@@ -237,6 +237,7 @@ function translateNames() {
 
 function act(action: string) {
   if (action === 'german') translateNames()
+  if (action === 'no-files') state.files = false
   if (action === 'reset') {
     state = seed(Date.now())
     limited = null
@@ -935,10 +936,112 @@ createServer(async (request, response) => {
       category_id: null,
       category_source: null,
       suggestion: null,
+      tax_mark_id: null,
       project_ids: [],
     }
     state.transactions.unshift(entry)
     return send(response, 201, entry)
+  }
+
+  if (resource === 'exports' && item === 'tax-years') {
+    response.writeHead(200, { 'Content-Type': 'application/zip' })
+    return response.end('zip')
+  }
+
+  if (resource === 'file-storage') {
+    return send(response, 200, { state: state.files ? 'ready' : 'not_configured' })
+  }
+
+  if (resource === 'tax-mark-counts') {
+    const account = url.searchParams.get('account_id')
+    const transaction = url.searchParams.get('transaction_id')
+    const going = state.taxMarks.filter((mark) => {
+      const booked = state.transactions.find((entry) => entry.id === mark.transaction_id)
+      if (url.searchParams.get('import_id')) return false
+      return (!account || booked?.account_id === account) && (!transaction || booked?.id === transaction)
+    })
+    const receipts = going.reduce((sum, mark) => sum + mark.receipts.length, 0)
+    return send(response, 200, { marks: going.length, receipts })
+  }
+
+  if (resource === 'tax-kinds') return send(response, 200, page(state.taxKinds))
+
+  if (resource === 'tax-years') {
+    const years = [...new Set(state.taxMarks.map((mark) => mark.year))]
+    const items = years.map((year) => {
+      const marks = state.taxMarks.filter((mark) => mark.year === year)
+      return { year, marks: marks.length, receipts: marks.flatMap((mark) => mark.receipts).length }
+    })
+    return send(response, 200, page(items))
+  }
+
+  if (resource === 'tax-receipts') {
+    if (method === 'DELETE') {
+      for (const mark of state.taxMarks) mark.receipts = mark.receipts.filter((entry) => entry.id !== item)
+      return send(response, 204)
+    }
+    response.writeHead(200, { 'Content-Type': 'application/pdf' })
+    return response.end('%PDF-1.7')
+  }
+
+  if (resource === 'tax-marks') {
+    if (!item) {
+      if (method === 'GET') {
+        const year = Number(url.searchParams.get('year'))
+        return send(response, 200, page(state.taxMarks.filter((mark) => mark.year === year)))
+      }
+      const booked = state.transactions.find((entry) => entry.id === body.transaction_id)
+      if (!booked) return problem(response, 404, 'not_found')
+      const chosen = body as unknown as Schemas['TaxMarkInput']
+      const mark: Schemas['TaxMark'] = {
+        id: id(counter++),
+        transaction_id: booked.id,
+        transaction_visible: true,
+        booking_date: booked.booking_date,
+        amount: booked.amount,
+        currency: booked.currency,
+        counterparty_name: booked.counterparty_name,
+        account_name: booked.account_name,
+        purpose: booked.purpose,
+        kind_key: chosen.kind_key ?? null,
+        kind_id: chosen.kind_id ?? null,
+        kind_name: null,
+        note: chosen.note ?? '',
+        tax_year: chosen.tax_year ?? null,
+        year: chosen.tax_year ?? Number(booked.booking_date.slice(0, 4)),
+        receipts: [],
+      }
+      state.taxMarks.push(mark)
+      booked.tax_mark_id = mark.id
+      publish()
+      return send(response, 201, mark)
+    }
+    const mark = state.taxMarks.find((entry) => entry.id === item)
+    if (!mark) return problem(response, 404, 'not_found')
+    if (action === 'receipts') {
+      const receipt = {
+        id: id(counter++),
+        name: 'receipt.pdf',
+        content_type: 'application/pdf' as const,
+        size_bytes: 2048,
+        created_at: new Date().toISOString(),
+      }
+      mark.receipts.push(receipt)
+      return send(response, 201, receipt)
+    }
+    if (method === 'DELETE') {
+      state.taxMarks = state.taxMarks.filter((entry) => entry !== mark)
+      for (const entry of state.transactions) if (entry.tax_mark_id === mark.id) entry.tax_mark_id = null
+      return send(response, 204)
+    }
+    if (method === 'PATCH') {
+      const chosen = body as unknown as Schemas['TaxMarkUpdate']
+      mark.kind_key = chosen.kind_key ?? null
+      mark.note = chosen.note
+      mark.tax_year = chosen.tax_year
+      mark.year = chosen.tax_year ?? Number(mark.booking_date.slice(0, 4))
+    }
+    return send(response, 200, mark)
   }
 
   if (resource === 'exports') {

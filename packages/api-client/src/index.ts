@@ -56,6 +56,12 @@ export type ConversationQuestion = Schemas['ConversationQuestion']
 export type ConversationQuery = Schemas['ConversationQuery']
 export type AnswerPart = Schemas['AnswerPart']
 export type QuestionError = Schemas['QuestionError']
+export type TaxKind = Schemas['TaxKind']
+export type TaxKindKey = Schemas['TaxKindKey']
+export type TaxYear = Schemas['TaxYear']
+export type TaxMark = Schemas['TaxMark']
+export type TaxReceipt = Schemas['TaxReceipt']
+export type TaxMarkCount = Schemas['TaxMarkCount']
 
 // The values of the enums of the contract. `satisfies` fails the type check when one is wrong.
 export const accountKinds = [
@@ -89,6 +95,15 @@ export const categoryKinds = [
   'contribution',
 ] as const satisfies readonly CategoryKind[]
 export const categorySources = ['manual', 'rule', 'transfer'] as const satisfies readonly CategorySource[]
+export const taxKindKeys = [
+  'work',
+  'home',
+  'insurance',
+  'health',
+  'donations',
+  'childcare',
+  'other',
+] as const satisfies readonly TaxKindKey[]
 
 /** Error thrown for every answer that is not successful. Carries the status and, when the API sent one, the problem. */
 export class ApiError extends Error {

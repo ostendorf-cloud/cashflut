@@ -100,6 +100,8 @@ const categoryChoices = computed(() => {
   ]
 })
 
+const marking = ref<TaxMarkTarget | null>(null)
+
 // Several rows at once go into a project or out of one. Only rows that are shown stay selected.
 const grouping = ref<Transaction | null>(null)
 const projects = useProjectsQuery()
@@ -262,6 +264,8 @@ function reset() {
         :more="transactions.hasNextPage.value"
         :busy="transactions.asyncStatus.value === 'loading'"
         show-account
+        taxable
+        @tax="marking = taxTargetOf($event)"
         @more="transactions.loadNextPage()"
         @categorize="correcting = rows.find((row) => row.id === $event) ?? null"
         @project="grouping = rows.find((row) => row.id === $event) ?? null"
@@ -271,6 +275,7 @@ function reset() {
     <template #dialogs>
       <CategoryFlow v-model:transaction="correcting" />
       <ProjectFlow v-model:transaction="grouping" />
+      <TaxMarkDialog v-model:target="marking" />
       <ProjectSelectionDialog
         v-model:open="selectionOpen"
         :action="action"

@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
+	"github.com/ostendorf-cloud/cashflut/internal/file"
 	"github.com/ostendorf-cloud/cashflut/internal/forecast"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
@@ -35,6 +36,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/statement"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 	"github.com/ostendorf-cloud/cashflut/internal/suggestion"
+	"github.com/ostendorf-cloud/cashflut/internal/tax"
 )
 
 const (
@@ -52,7 +54,10 @@ const (
 )
 
 // uploadRoutes take a file.
-var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports"}
+var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts"}
+
+// downloadRoutes answer with a file that a slow client needs longer for.
+var downloadRoutes = []string{"GET /v1/tax-receipts/{id}/content"}
 
 // Options are the inputs of the router.
 type Options struct {
@@ -82,6 +87,9 @@ type Options struct {
 	Forecasts   *forecast.Service
 	Suggestions *suggestion.Service
 	Questions   *question.Service
+	Taxes       *tax.Service
+	// Files says whether files can be stored.
+	Files *file.Service
 	// Events feeds the event stream.
 	Events *events.Bus
 	// Now is the clock, time.Now when nil.

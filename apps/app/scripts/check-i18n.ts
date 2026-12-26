@@ -12,6 +12,7 @@ import {
   categorySources,
   connectionStates,
   invitationStates,
+  taxKindKeys,
 } from '../../../packages/api-client/src/index.ts'
 import {
   checkFamilies,
@@ -72,6 +73,7 @@ const findings: Finding[] = [
     { prefix: 'accountKind', values: accountKinds },
     { prefix: 'categoryKind', values: categoryKinds },
     { prefix: 'categorySource', values: categorySources },
+    { prefix: 'taxKind', values: taxKindKeys },
     { prefix: 'connectionState', values: connectionStates },
     { prefix: 'invitationState', values: invitationStates },
     { prefix: 'syncState', values: ['queued', 'running', 'succeeded', 'failed'] },

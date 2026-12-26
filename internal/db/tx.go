@@ -57,6 +57,12 @@ func IsUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// IsForeignKeyViolation reports whether err breaks a foreign key.
+func IsForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
+
 // CheckRole refuses a database role that row-level security does not bind.
 func CheckRole(ctx context.Context, pool *pgxpool.Pool) error {
 	var super, bypass, owns bool

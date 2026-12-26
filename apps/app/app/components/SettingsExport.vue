@@ -7,6 +7,7 @@ import { Download } from '@lucide/vue'
 const { t } = useI18n()
 const { $api } = useNuxtApp()
 const notify = useNotify()
+const save = useSaveFile()
 
 const downloads = [
   { path: '/v1/exports/accounts', file: 'accounts.csv', label: messageKey('settings.export.accounts') },
@@ -23,13 +24,7 @@ const busy = ref(false)
 async function download(item: (typeof downloads)[number]) {
   busy.value = true
   try {
-    const content = body(await $api.GET(item.path, { parseAs: 'blob' })) as unknown as Blob
-    const address = URL.createObjectURL(content)
-    const link = document.createElement('a')
-    link.href = address
-    link.download = item.file
-    link.click()
-    URL.revokeObjectURL(address)
+    save(body(await $api.GET(item.path, { parseAs: 'blob' })) as unknown as Blob, item.file)
   } catch (error) {
     notify.failure(error)
   } finally {

@@ -41,6 +41,7 @@ export function useMutations() {
       'contracts',
       'conversations',
       'ai',
+      'tax',
     )
   }
 
@@ -111,7 +112,7 @@ export function useMutations() {
     // Only the list: the page of the deleted account is still open and would ask for it once more.
     onSuccess: () => {
       void cache.invalidateQueries({ key: ['accounts', 'list'] })
-      refresh('transactions', 'pending', 'statistics', 'contracts')
+      refresh('transactions', 'pending', 'statistics', 'contracts', 'tax')
     },
   })
   const assignAccount = useMutation({
@@ -162,7 +163,7 @@ export function useMutations() {
     mutation: async (id: string) => {
       await $api.DELETE('/v1/transactions/{id}', { params: { path: { id } } })
     },
-    onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
+    onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts', 'tax'),
   })
 
   // An upload is a multipart body. The client only serializes JSON, so the form is built here.
@@ -206,7 +207,7 @@ export function useMutations() {
         params: { path: { id: input.id, import_id: input.importId } },
       })
     },
-    onSettled: () => refresh('accounts', 'transactions', 'imports', 'statistics', 'contracts'),
+    onSettled: () => refresh('accounts', 'transactions', 'imports', 'statistics', 'contracts', 'tax'),
   })
 
   const addApplication = useMutation({
@@ -501,6 +502,65 @@ export function useMutations() {
     onSuccess: () => void cache.invalidateQueries({ key: ['conversations', 'list'] }),
   })
 
+  // A mark also shows on the row of its transaction.
+  const addTaxMark = useMutation({
+    mutation: async (input: Schemas['TaxMarkInput']) =>
+      body(await $api.POST('/v1/tax-marks', { body: input })),
+    onSettled: () => refresh('tax', 'transactions'),
+  })
+  const changeTaxMark = useMutation({
+    mutation: async (input: { id: string; mark: Schemas['TaxMarkUpdate'] }) =>
+      body(await $api.PATCH('/v1/tax-marks/{id}', { params: { path: { id: input.id } }, body: input.mark })),
+    onSettled: () => refresh('tax'),
+  })
+  const removeTaxMark = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/tax-marks/{id}', { params: { path: { id } } })
+    },
+    // Not the single mark: the dialog that asked for it is still open.
+    onSuccess: () => {
+      for (const part of ['marks', 'years']) void cache.invalidateQueries({ key: ['tax', part] })
+      refresh('transactions')
+    },
+  })
+  const addReceipt = useMutation({
+    mutation: async (input: { id: string; file: File }) =>
+      body(
+        await $api.POST('/v1/tax-marks/{id}/receipts', {
+          params: { path: { id: input.id } },
+          body: { file: '' },
+          bodySerializer: () => uploadForm(input.file, {}),
+        }),
+      ),
+    onSettled: () => refresh('tax'),
+  })
+  const removeReceipt = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/tax-receipts/{id}', { params: { path: { id } } })
+    },
+    onSettled: () => refresh('tax'),
+  })
+  const addTaxKind = useMutation({
+    mutation: async (name: string) => body(await $api.POST('/v1/tax-kinds', { body: { name } })),
+    onSettled: () => refresh('tax'),
+  })
+  const renameTaxKind = useMutation({
+    mutation: async (input: { id: string; name: string }) =>
+      body(
+        await $api.PATCH('/v1/tax-kinds/{id}', {
+          params: { path: { id: input.id } },
+          body: { name: input.name },
+        }),
+      ),
+    onSettled: () => refresh('tax'),
+  })
+  const removeTaxKind = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/tax-kinds/{id}', { params: { path: { id } } })
+    },
+    onSettled: () => refresh('tax'),
+  })
+
   const deleteMe = useMutation({
     mutation: async () => {
       await $api.DELETE('/v1/me')
@@ -567,5 +627,13 @@ export function useMutations() {
     askQuestion,
     deleteConversation,
     deleteMe,
+    addTaxMark,
+    changeTaxMark,
+    removeTaxMark,
+    addReceipt,
+    removeReceipt,
+    addTaxKind,
+    renameTaxKind,
+    removeTaxKind,
   }
 }

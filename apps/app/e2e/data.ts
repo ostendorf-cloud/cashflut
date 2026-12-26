@@ -35,6 +35,10 @@ export interface State {
   ai: Schemas['AiStatus']
   pushSettings: Schemas['PushSettings']
   conversations: Schemas['ConversationDetail'][]
+  taxMarks: Schemas['TaxMark'][]
+  taxKinds: Schemas['TaxKind'][]
+  /** False for an installation without a file store. */
+  files: boolean
 }
 
 type Seeded = [n: number, key: string, kind: Schemas['CategoryKind'], parent?: number]
@@ -281,6 +285,7 @@ export function seed(now: number): State {
       merchant_category_code: '',
       source: 'bank',
       suggestion: null,
+      tax_mark_id: null,
       project_ids: n === 1 ? [id(800)] : [],
       // The grocer is sorted by a rule, the bike shop by hand, the rest is not sorted.
       ...(name === 'Green Grocer'
@@ -475,6 +480,9 @@ export function seed(now: number): State {
     ],
     rejections: [],
     conversations: [],
+    taxMarks: [],
+    taxKinds: [],
+    files: true,
     pushSettings: {
       consent_ending: true,
       sync_failing: true,

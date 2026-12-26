@@ -51,7 +51,7 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 		if slices.Contains(public, r.path) {
 			continue
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id).Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{year}", "2026").Replace(r.path)
 		switch path {
 		case "/v1/banks":
 			path += "?country=DE"
@@ -123,6 +123,11 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 
 	trip := anna.addProject(projectBody(anna.me.PersonalSpaceId, "Private", ""))
 
+	var taxKind gen.TaxKind
+	anna.do(http.MethodPost, "/v1/tax-kinds", map[string]any{"name": "Private"}, http.StatusCreated, &taxKind)
+	taxMark := anna.mark(manual.Id, map[string]any{"kind_id": taxKind.Id})
+	taxReceipt := anna.attach(taxMark.Id, "%PDF-1.7 private")
+
 	f.withModel(t)
 	anna.switchAI(anna.me.PersonalSpaceId, true)
 	asked, _ := anna.ask("Private")
@@ -138,7 +143,8 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/bank-applications/": applications.Items[0].Id.String(), "/v1/households/": h.Id.String(), "/v1/invitations/": invitation.Id.String(),
 		"/v1/push/subscriptions/": device.Id.String(),
 		"/v1/categories/":         category.String(), "/v1/category-rules/": rule.String(),
-		"/v1/spaces/": anna.me.PersonalSpaceId.String(),
+		"/v1/spaces/":    anna.me.PersonalSpaceId.String(),
+		"/v1/tax-kinds/": taxKind.Id.String(), "/v1/tax-marks/": taxMark.Id.String(), "/v1/tax-receipts/": taxReceipt.Id.String(),
 	}
 	bodies := map[string]any{
 		"PATCH /v1/accounts/{id}": map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
@@ -160,6 +166,9 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"POST /v1/projects/{id}/remove-transactions": map[string]any{"transaction_ids": []string{transaction}},
 		"PUT /v1/spaces/{id}/ai":                     map[string]any{"enabled": false},
 		"POST /v1/conversations/{id}/questions":      map[string]any{"question": "x"},
+		"PATCH /v1/tax-kinds/{id}":                   map[string]any{"name": "x"},
+		"PATCH /v1/tax-marks/{id}":                   map[string]any{"kind_key": "work", "note": "", "tax_year": nil},
+		"POST /v1/tax-marks/{id}/receipts":           upload{file: "%PDF-1.7"},
 	}
 	called := 0
 	for _, r := range routes(t) {

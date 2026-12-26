@@ -12,10 +12,12 @@
       suggestion?: Transaction['suggestion']
       project_ids?: Transaction['project_ids']
       space_id?: Transaction['space_id']
+      tax_mark_id?: Transaction['tax_mark_id']
       counted_amount?: string | null
     }
   "
 >
+import { ReceiptText } from '@lucide/vue'
 import type { Transaction } from '@cashflut/api-client'
 
 // Transactions, newest first, with the button that loads the next page. The label names the list. A
@@ -24,7 +26,8 @@ import type { Transaction } from '@cashflut/api-client'
 // A pending row has no source and no category. A row behind a figure of the statistics shows what counts, and what was booked
 // when that differs, or that it does not count. A row with projects has a button for them, when it
 // is in one or an open one can hold it. With `takeOut` a row has the button that takes it out of the
-// project of the page. With `selectable` a row has a checkbox.
+// project of the page. With `selectable` a row has a checkbox. With `taxable` a booked row has the
+// button of its tax mark.
 const props = defineProps<{
   items: Row[]
   label: string
@@ -34,6 +37,7 @@ const props = defineProps<{
   editable?: boolean
   takeOut?: boolean
   selectable?: boolean
+  taxable?: boolean
 }>()
 const emit = defineEmits<{
   more: []
@@ -42,6 +46,7 @@ const emit = defineEmits<{
   categorize: [id: string]
   project: [id: string]
   takeOut: [id: string]
+  tax: [item: Row]
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
 const { t } = useI18n()
@@ -164,6 +169,20 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           <p v-if="item.counted_amount === null">
             <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
           </p>
+          <div v-if="taxable && item.tax_mark_id !== undefined">
+            <UiButton
+              :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
+              size="sm"
+              class="mt-1 max-md:h-11"
+              @click="emit('tax', item)"
+            >
+              <ReceiptText aria-hidden="true" />
+              {{ item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add') }}
+              <span class="sr-only">
+                {{ item.counterparty_name || t('transactions.noCounterparty') }}, {{ day(item.booking_date) }}
+              </span>
+            </UiButton>
+          </div>
           <div v-if="takeOut">
             <UiButton variant="outline" size="sm" class="mt-1 max-md:h-11" @click="emit('takeOut', item.id)">
               {{ t('projects.takeOut') }}

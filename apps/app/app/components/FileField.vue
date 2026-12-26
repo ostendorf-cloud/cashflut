@@ -2,7 +2,10 @@
 <script setup lang="ts">
 // A labeled file input with a hint and the error of its field. The error is a message key. It is
 // the native input, because the input of the library is bound to a text value.
-const props = defineProps<{ label: string; hint: string; error?: string; accept: string }>()
+const props = withDefaults(
+  defineProps<{ label: string; hint: string; error?: string; accept: string; required?: boolean }>(),
+  { error: undefined, required: true },
+)
 const emit = defineEmits<{ select: [file: File | null] }>()
 const { t } = useI18n()
 const id = useId()
@@ -20,7 +23,7 @@ function change(event: Event) {
       :id="id"
       type="file"
       :accept="accept"
-      aria-required="true"
+      :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"
       class="w-full min-w-0 rounded-md border border-input p-1.5 text-sm outline-none file:mr-3 file:rounded-sm file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive max-md:min-h-11"

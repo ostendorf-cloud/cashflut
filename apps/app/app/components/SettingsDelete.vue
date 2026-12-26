@@ -7,6 +7,8 @@ const notify = useNotify()
 const { deleteMe } = useMutations()
 const confirm = ref(false)
 
+const warning = useTaxWarning(() => (confirm.value ? {} : null))
+
 async function remove() {
   try {
     await deleteMe.mutateAsync()
@@ -38,6 +40,8 @@ async function remove() {
         :title="t('settings.delete.confirmTitle')"
         :description="t('settings.delete.confirmText', { email: session.me?.email ?? '' })"
         :confirm-label="t('settings.delete.action')"
+        :note="warning.note.value"
+        :blocked="warning.blocked.value"
         @confirm="remove"
       />
     </UiCardContent>

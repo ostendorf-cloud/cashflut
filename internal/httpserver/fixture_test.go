@@ -39,6 +39,8 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/dbtest"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
+	"github.com/ostendorf-cloud/cashflut/internal/file"
+	"github.com/ostendorf-cloud/cashflut/internal/filestore"
 	"github.com/ostendorf-cloud/cashflut/internal/forecast"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
@@ -51,6 +53,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/statement"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 	"github.com/ostendorf-cloud/cashflut/internal/suggestion"
+	"github.com/ostendorf-cloud/cashflut/internal/tax"
 	"github.com/ostendorf-cloud/cashflut/internal/worker"
 )
 
@@ -122,6 +125,9 @@ type fixture struct {
 	logger       *slog.Logger
 	cipher       *seal.Cipher
 	key          string
+	// files keeps the receipts in folder, until a test takes another store.
+	files  *file.Service
+	folder string
 	// hold sees every request to the bank before the stub answers it.
 	hold atomic.Pointer[func(*http.Request)]
 }
@@ -191,8 +197,15 @@ func newFixture(t *testing.T) *fixture {
 		}
 	})
 	f.questions = f.newQuestions(nil, 0)
+	f.folder = t.TempDir()
+	f.useStore(filestore.NewFolder(f.folder))
 	f.handler = f.build(connections, ada, grace, eve)
 	return f
+}
+
+// useStore makes the server keep files in this store, or in none. The caller builds the handler anew.
+func (f *fixture) useStore(store filestore.Store) {
+	f.files = file.New(f.pool, f.cipher, filestore.NewMonitor(store, f.logger, f.clock.Now), f.logger)
 }
 
 // newQuestions builds the service of the questions, without a model when provider is nil.
@@ -215,6 +228,7 @@ func (f *fixture) build(connections *connection.Service, allowed ...string) http
 		}),
 		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
 		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Suggestions: f.suggestions, Questions: f.questions,
+		Taxes: tax.New(f.pool, f.files), Files: f.files,
 		Events: f.bus, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
 	})
 }

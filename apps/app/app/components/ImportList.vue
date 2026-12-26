@@ -21,6 +21,8 @@ function ask(item: Import) {
   undoOpen.value = true
 }
 
+const warning = useTaxWarning(() => (undoOpen.value && target.value ? { import_id: target.value.id } : null))
+
 async function undo() {
   if (!target.value) return
   try {
@@ -77,6 +79,8 @@ async function undo() {
       :title="t('account.imports.confirmTitle', { date: target ? dateTime(target.created_at) : '' })"
       :description="t('account.imports.confirmText', target?.inserted ?? 0)"
       :confirm-label="t('account.imports.undo')"
+      :note="warning.note.value"
+      :blocked="warning.blocked.value"
       @confirm="undo"
     />
   </section>

@@ -23,7 +23,8 @@
     "questions": "Questions",
     "goals": "Savings goals",
     "projects": "Projects",
-    "forecast": "Forecast"
+    "forecast": "Forecast",
+    "taxes": "Taxes"
   },
   "userMenu": {
     "label": "Open your menu",
@@ -545,13 +546,18 @@
       "importTooManyRows": "The file has more than 10,000 rows. Export a shorter period from your bank.",
       "categoryInUse": "Transactions or rules use this category. Choose a category that takes over.",
       "categoryFixed": "Transfers and contributions have no subcategories and cannot be deleted.",
-      "limitReached": "The limit is reached. A space holds 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, and you can keep 200 conversations with 50 questions each. Delete one you no longer need.",
+      "limitReached": "The limit is reached. A space holds 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects. You can keep 200 conversations with 50 questions each and 50 own kinds for your tax return, and a tax mark holds 20 receipts. Delete one you no longer need.",
       "budgetExists": "This category already has a budget for this period and currency. Change that one.",
       "aiUnavailable": "The operator of this installation has set up no model, so there are no suggestions and no questions.",
       "aiSwitchedOff": "AI is off for your personal area. Switch it on in the settings.",
       "questionRunning": "A question is still being answered. Wait for it, then ask again.",
       "goalAccountUsed": "This account already serves another goal. Choose another account.",
-      "projectClosed": "This project is closed. Reopen it first."
+      "projectClosed": "This project is closed. Reopen it first.",
+      "taxMarkExists": "This transaction already has a tax mark. Reload the page.",
+      "taxKindExists": "You already have a kind with this name. Choose another name.",
+      "taxKindInUse": "Tax marks still have this kind. Give them another kind first, then delete it.",
+      "fileTypeUnsupported": "This file is no PDF, JPEG or PNG. Choose another file.",
+      "fileStorageUnavailable": "The file store does not answer. Try again later."
     }
   },
   "categoryName": {
@@ -1376,6 +1382,95 @@
       "saved": "Saved",
       "moved": "Moved out of or into these accounts",
       "contracts": "Contracts"
+    }
+  },
+  "taxKind": {
+    "work": "Work",
+    "home": "Home",
+    "insurance": "Insurance",
+    "health": "Health",
+    "donations": "Donations",
+    "childcare": "Childcare",
+    "other": "Other"
+  },
+  "tax": {
+    "title": "Taxes",
+    "description": "Cashflut collects what you mark for your tax return. It does not check what counts for it.",
+    "year": "Year",
+    "download": "Download {year} (ZIP)",
+    "list": "Tax marks of {year}",
+    "hidden": "You no longer see this transaction. The mark keeps its date, amount and name.",
+    "empty": {
+      "title": "No tax marks in {year}",
+      "text": "Mark a booked transaction for your tax return. Only you see your tax marks.",
+      "action": "Go to Transactions"
+    },
+    "mark": {
+      "add": "Mark for taxes",
+      "edit": "Tax mark"
+    },
+    "dialog": {
+      "description": "{name}, {date}, {amount}. Only you see this mark.",
+      "kind": "Kind",
+      "chooseKind": "Choose a kind",
+      "year": "Tax year",
+      "yearHint": "Leave empty to use the year of the booking date.",
+      "yearInvalid": "Enter a year from 1990 to 2100, or leave the field empty.",
+      "note": "Note",
+      "saved": "The tax mark is saved."
+    },
+    "remove": {
+      "action": "Remove mark",
+      "title": "Remove the tax mark?",
+      "text": "The mark and its note are deleted. The transaction stays.",
+      "withReceipts": "The mark, its note and {receipts} are deleted. The transaction stays. This cannot be undone.",
+      "done": "The tax mark is removed."
+    },
+    "receipts": {
+      "title": "Receipts",
+      "empty": "No receipt yet.",
+      "add": "Add a receipt",
+      "hint": "PDF, JPEG or PNG, at most 10 MiB. The file is stored as soon as you choose it.",
+      "uploading": "The receipt is uploading.",
+      "added": "The receipt is stored.",
+      "tooLarge": "The file is larger than 10 MiB. Choose a smaller one.",
+      "full": "This mark holds {count} receipts. Delete one to add another.",
+      "unavailable": "The file store does not answer. Try again later.",
+      "download": "Download the receipt {name}",
+      "delete": "Delete the receipt {name}",
+      "confirmTitle": "Delete the receipt {name}?",
+      "confirmText": "The file is deleted. This cannot be undone.",
+      "confirm": "Delete receipt",
+      "deleted": "The receipt is deleted."
+    },
+    "kinds": {
+      "title": "Your own kinds",
+      "text": "Add a kind when the fixed ones do not fit, for example Further training.",
+      "empty": "You have no own kind yet.",
+      "failed": "Your own kinds did not load.",
+      "add": "Add kind",
+      "rename": "Rename",
+      "renameName": "Rename the kind {name}",
+      "renameTitle": "Rename the kind",
+      "delete": "Delete",
+      "deleteName": "Delete the kind {name}",
+      "description": "Enter the name you choose this kind by when you mark a transaction.",
+      "name": "Name",
+      "saved": "The kind is saved.",
+      "confirmTitle": "Delete the kind {name}?",
+      "confirmText": "You can only delete a kind that no tax mark has.",
+      "deleted": "The kind is deleted."
+    },
+    "count": {
+      "marks": "{count} tax mark | {count} tax marks",
+      "receipts": "{count} receipt | {count} receipts"
+    },
+    "warning": {
+      "loading": "Cashflut counts the tax marks that would be deleted.",
+      "failed": "Cashflut could not count the tax marks that this would delete. Close the dialog and try again.",
+      "marks": "Also deleted: {marks}.",
+      "both": "Also deleted: {marks} and {receipts}.",
+      "members": "The count includes marks of other members, also of former ones."
     }
   }
 }

@@ -85,6 +85,8 @@ func toDataExport(data export.Data) gen.DataExport {
 		Accounts: []gen.ExportAccount{}, Shares: []gen.ExportShare{}, Budgets: []gen.ExportBudget{}, Goals: []gen.ExportGoal{},
 		Projects:             []gen.ExportProject{},
 		Conversations:        []gen.ConversationDetail{},
+		TaxKinds:             []gen.TaxKind{},
+		TaxMarks:             []gen.ExportTaxMark{},
 		NotificationSettings: toPushSettings(data.Notifications),
 	}
 	if data.Household != "" {
@@ -101,6 +103,22 @@ func toDataExport(data export.Data) gen.DataExport {
 	}
 	for _, s := range data.Shares {
 		out.Shares = append(out.Shares, gen.ExportShare{AccountId: s.AccountID, Percent: s.Percent})
+	}
+	for _, k := range data.TaxKinds {
+		out.TaxKinds = append(out.TaxKinds, toTaxKind(k.ID, k.Name, k.CreatedAt))
+	}
+	for _, m := range data.TaxMarks {
+		mark := gen.ExportTaxMark{
+			Id: m.ID, TransactionId: m.TransactionID, BookingDate: m.BookingDate, Amount: m.Amount, Currency: m.Currency,
+			CounterpartyName: m.CounterpartyName, KindKey: (*gen.TaxKindKey)(m.KindKey), KindName: m.KindName, Note: m.Note,
+			TaxYear: exportNumber(m.TaxYear), Year: int(m.Year), Receipts: []gen.ExportTaxReceipt{},
+		}
+		for _, r := range m.Receipts {
+			mark.Receipts = append(mark.Receipts, gen.ExportTaxReceipt{
+				Name: r.Name, ContentType: r.ContentType, SizeBytes: int(r.SizeBytes), CreatedAt: r.CreatedAt,
+			})
+		}
+		out.TaxMarks = append(out.TaxMarks, mark)
 	}
 	for _, b := range data.Budgets {
 		budget := gen.ExportBudget{

@@ -232,6 +232,15 @@ type CsvMapping struct {
 	UpdatedAt time.Time
 }
 
+type FileDeletion struct {
+	ID        uuid.UUID
+	ObjectKey string
+	State     string
+	DueAt     time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Goal struct {
 	ID          uuid.UUID
 	SpaceID     uuid.UUID
@@ -382,6 +391,43 @@ type SyncRun struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Scheduled        bool
+}
+
+type TaxKind struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type TaxMark struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	TransactionID    uuid.UUID
+	KindKey          *string
+	KindID           *uuid.UUID
+	Note             string
+	TaxYear          *int32
+	BookingDate      string
+	Amount           pgtype.Numeric
+	Currency         string
+	CounterpartyName string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
+type TaxReceipt struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	TaxMarkID   uuid.UUID
+	ObjectKey   string
+	KeyID       string
+	Name        string
+	ContentType string
+	SizeBytes   int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type Transaction struct {

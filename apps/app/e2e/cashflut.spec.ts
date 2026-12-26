@@ -654,6 +654,72 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('marks a transaction with a receipt, downloads the year and warns before a deletion', async ({
+    page,
+  }) => {
+    await page.goto(`/en-US/accounts/${savings}`)
+    await page.getByRole('button', { name: 'Add transaction' }).click()
+    const entry = page.getByRole('dialog')
+    await entry.getByLabel('Amount').fill('49.90')
+    await entry.getByLabel('Name').fill('Desk Shop')
+    await entry.getByRole('button', { name: 'Add transaction' }).click()
+    await expect(entry).toBeHidden()
+
+    await page.getByRole('button', { name: /^Mark for taxes Desk Shop/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Mark for taxes' })
+    await dialog.getByRole('button', { name: 'Mark for taxes' }).click()
+    await expect(dialog.getByLabel('Kind')).toBeFocused()
+    await dialog.getByLabel('Kind').selectOption('work')
+    await dialog.getByLabel('Note').fill('Desk')
+    await dialog.getByRole('button', { name: 'Mark for taxes' }).click()
+    const marked = page.getByRole('dialog', { name: 'Tax mark' })
+    await marked.getByLabel('Add a receipt').setInputFiles({
+      name: 'receipt.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7'),
+    })
+    await expect(marked.getByRole('list', { name: 'Receipts' })).toContainText('receipt.pdf')
+    await expectAccessible(page)
+    const stored = page.waitForEvent('download')
+    await marked.getByRole('button', { name: 'Download the receipt receipt.pdf' }).click()
+    expect((await stored).suggestedFilename()).toBe('receipt.pdf')
+    await marked.getByRole('button', { name: 'Remove mark' }).click()
+    await expect(page.getByRole('alertdialog')).toContainText('1 receipt are deleted')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
+    await marked.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('button', { name: /^Tax mark Desk Shop/ })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toContainText('Also deleted: 1 tax mark and 1 receipt.')
+    await expectAccessible(page)
+    await confirm.getByRole('button', { name: 'Cancel' }).click()
+
+    await page.getByRole('link', { name: 'Taxes', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Taxes' })).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Desk Shop' })).toContainText('Work')
+    await expectAccessible(page)
+    const year = new Date().getFullYear()
+    const archive = page.waitForEvent('download')
+    await page.getByRole('button', { name: `Download ${year} (ZIP)` }).click()
+    expect((await archive).suggestedFilename()).toBe(`taxes-${year}.zip`)
+  })
+
+  test('marks without a file store and offers no receipts', async ({ page, request }) => {
+    await mock(request, 'no-files')
+    await page.goto('/en-US/transactions')
+    await page
+      .getByRole('button', { name: /^Mark for taxes/ })
+      .first()
+      .click()
+    const dialog = page.getByRole('dialog', { name: 'Mark for taxes' })
+    await dialog.getByLabel('Kind').selectOption('donations')
+    await expect(dialog.getByLabel('Add a receipt')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Mark for taxes' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: /^Tax mark/ })).toHaveCount(1)
+  })
+
   test('deletes the own account after a confirmation', async ({ page }) => {
     await page.goto('/de-DE/settings')
     await expectAccessible(page)
@@ -1322,6 +1388,7 @@ test.describe('signed in', () => {
           `/accounts/${savings}`,
           `/import/${savings}`,
           '/transactions',
+          '/taxes',
           '/statistics',
           '/statistics?view=household&compare=average',
           '/statistics/transactions?currency=EUR&figure=spending',

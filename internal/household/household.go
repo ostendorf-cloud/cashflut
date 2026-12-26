@@ -300,9 +300,11 @@ func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 		for _, step := range []func(context.Context, uuid.UUID) error{
 			q.DeleteSyncRunsOfUser, q.DeleteConnectionsOfUser, q.DeleteBankApplicationsOfUser, q.DeletePushSubscriptionsOfUser,
 			q.DeleteNotificationSettingsOfUser, q.DeleteNotificationMarksOfUser,
+			// The receipts go with their marks, and the database lists their objects to be deleted.
+			q.DeleteTaxMarksOfUser, q.DeleteTaxKindsOfUser,
 		} {
 			if err := step(ctx, userID); err != nil {
-				return fmt.Errorf("delete the bank access and the notifications: %w", err)
+				return fmt.Errorf("delete the bank access, the notifications and the tax marks: %w", err)
 			}
 		}
 		household, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: userID, Kind: "household"})
