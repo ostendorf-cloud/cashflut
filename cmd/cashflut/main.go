@@ -18,6 +18,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/ai"
+	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/bank/enablebanking"
 	"github.com/ostendorf-cloud/cashflut/internal/budget"
@@ -194,9 +195,10 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	})
 	syncs := worker.New(worker.Options{Pool: pool, Cipher: cipher, Connections: connections, Metrics: counters, Logger: logger})
 
+	contracts, figures := contract.New(pool, nil), statistics.New(pool, nil)
 	notifications := push.New(push.Options{
 		Pool: pool, PublicKey: service.VAPID.PublicKey, PrivateKey: service.VAPID.PrivateKey, Subject: service.VAPID.Subject,
-		Allowed: signIn.Allowed, Logger: logger,
+		Allowed: signIn.Allowed, Alerts: alert.New(pool, contracts, nil), Logger: logger,
 	})
 
 	var model ai.Provider
@@ -208,7 +210,6 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Allowed: signIn.Allowed, Metrics: counters, Logger: logger,
 	})
 
-	contracts, figures := contract.New(pool, nil), statistics.New(pool, nil)
 	questions := question.New(question.Options{
 		Pool: pool, Provider: model, Model: service.AI.Model, DailyTokens: service.AI.DailyTokens,
 		Statistics: figures, Contracts: contracts, Metrics: counters, Logger: logger,

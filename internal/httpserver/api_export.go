@@ -83,8 +83,9 @@ func toDataExport(data export.Data) gen.DataExport {
 	out := gen.DataExport{
 		BankApplications: []gen.BankApplication{}, BankConnections: []gen.ExportConnection{},
 		Accounts: []gen.ExportAccount{}, Shares: []gen.ExportShare{}, Budgets: []gen.ExportBudget{}, Goals: []gen.ExportGoal{},
-		Projects:      []gen.ExportProject{},
-		Conversations: []gen.ConversationDetail{},
+		Projects:             []gen.ExportProject{},
+		Conversations:        []gen.ConversationDetail{},
+		NotificationSettings: toPushSettings(data.Notifications),
 	}
 	if data.Household != "" {
 		out.Household = &gen.ExportHousehold{Name: data.Household}

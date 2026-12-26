@@ -2,7 +2,7 @@
 
 // Package export reads what a person takes with them: the accounts they manage, with all their
 // transactions, their own shares and settings, the budgets, goals and projects
-// they see and their questions. It reads no key and no session.
+// they see, their questions and what they want to be notified about. It reads no key and no session.
 package export
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
+	"github.com/ostendorf-cloud/cashflut/internal/push"
 	"github.com/ostendorf-cloud/cashflut/internal/question"
 )
 
@@ -51,6 +52,8 @@ type Data struct {
 	Projects []Project
 	// Conversations are the questions to the own data with their answers.
 	Conversations []question.Conversation
+	// Notifications is what the person wants to hear about.
+	Notifications push.Settings
 }
 
 // Budget is a budget with every limit, oldest first.
@@ -227,6 +230,9 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 			return err
 		}
 		if out.Projects, err = projects(ctx, q, userID); err != nil {
+			return err
+		}
+		if out.Notifications, err = push.ReadSettings(ctx, q, userID); err != nil {
 			return err
 		}
 		if out.Conversations, err = question.All(ctx, q, userID, time.Now()); err != nil {
