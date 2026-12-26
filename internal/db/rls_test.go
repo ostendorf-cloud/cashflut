@@ -311,13 +311,13 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO budgets (id, space_id, category_id, period, currency) VALUES (gen_random_uuid(), $1, $2, 'yearly', 'EUR')`] = []any{anna.personal, anna.category}
 		statements[`INSERT INTO budget_limits (id, space_id, budget_id, valid_from, amount) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1)`] = []any{anna.personal, anna.budget}
 		statements[`INSERT INTO goals (id, space_id, name, amount, currency, saved_amount) VALUES (gen_random_uuid(), $1, 'g', 1, 'EUR', 0)`] = []any{anna.personal}
+		statements[`INSERT INTO projects (id, space_id, name) VALUES (gen_random_uuid(), $1, 'p')`] = []any{anna.personal}
+		statements[`INSERT INTO project_transactions (id, space_id, project_id, transaction_id) VALUES (gen_random_uuid(), $1, $2, $3)`] = []any{anna.personal, anna.project, anna.sharedTransaction}
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
 			}
 		}
-		statements[`INSERT INTO projects (id, space_id, name) VALUES (gen_random_uuid(), $1, 'p')`] = []any{anna.personal}
-		statements[`INSERT INTO project_transactions (id, space_id, project_id, transaction_id) VALUES (gen_random_uuid(), $1, $2, $3)`] = []any{anna.personal, anna.project, anna.sharedTransaction}
 		if len(statements) != len(want) {
 			t.Errorf("%d inserts for %d tables", len(statements), len(want))
 		}
