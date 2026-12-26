@@ -63,25 +63,38 @@ func New(key []byte) (*Cipher, error) {
 // Seal encrypts a value with a random nonce, which is the start of the result. context binds the
 // result to the record it belongs to. The key ID is stored next to it.
 func (c *Cipher) Seal(plain secret.String, context string) (sealed []byte, keyID string, err error) {
-	nonce := make([]byte, c.aead.NonceSize())
+	return c.SealBytes([]byte(plain.Reveal()), context)
+}
+
+// SealBytes is Seal for content that is no text, for example a file, which it does not copy through
+// a string.
+func (c *Cipher) SealBytes(plain []byte, context string) (sealed []byte, keyID string, err error) {
+	n := c.aead.NonceSize()
+	nonce := make([]byte, n, n+len(plain)+c.aead.Overhead())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, "", fmt.Errorf("make a nonce: %w", err)
 	}
-	return c.aead.Seal(nonce, nonce, []byte(plain.Reveal()), []byte(c.keyID+" "+context)), c.keyID, nil
+	return c.aead.Seal(nonce, nonce, plain, []byte(c.keyID+" "+context)), c.keyID, nil
 }
 
 // Open decrypts a value. It fails for another key or another context.
 func (c *Cipher) Open(sealed []byte, keyID, context string) (secret.String, error) {
+	plain, err := c.OpenBytes(sealed, keyID, context)
+	return secret.String(plain), err
+}
+
+// OpenBytes is Open for content that is no text.
+func (c *Cipher) OpenBytes(sealed []byte, keyID, context string) ([]byte, error) {
 	if keyID != c.keyID {
-		return "", ErrKeyID
+		return nil, ErrKeyID
 	}
 	n := c.aead.NonceSize()
 	if len(sealed) < n+c.aead.Overhead() {
-		return "", ErrDecrypt
+		return nil, ErrDecrypt
 	}
 	plain, err := c.aead.Open(nil, sealed[:n], sealed[n:], []byte(keyID+" "+context))
 	if err != nil {
-		return "", ErrDecrypt
+		return nil, ErrDecrypt
 	}
-	return secret.String(plain), nil
+	return plain, nil
 }
