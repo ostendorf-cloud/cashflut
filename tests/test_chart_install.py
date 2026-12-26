@@ -122,6 +122,24 @@ class InstallArgumentsTest(unittest.TestCase):
         self.assertEqual(loads, ["/de-DE/", "/de-DE/imprint/"])
         self.assertIn("landing.hardeningEnabled=false", chart_install.HARDENING_OFF)
 
+    def test_installs_the_documentation_below_a_path_of_the_web_app_host(self) -> None:
+        arguments = chart_install.install_arguments()
+        for argument in (
+            "docs.enabled=true",
+            "docs.imageRepository=localhost/cashflut-docs",
+            "docs.imageTag=local",
+            "docs.imagePullPolicy=Never",
+            "docs.ingressEnabled=true",
+            "docs.ingressHost=app.example.test",
+            "docs.ingressPath=/docs",
+        ):
+            self.assertIn(argument, arguments)
+        docs = chart_install.DOCS
+        page = "/docs/de-DE/getting-started/run-cashflut/"
+        loads = [(p, t) for service, p, t in chart_install.ADDRESSES if service == docs]
+        self.assertEqual(loads, [(page, f"https://app.example.test{page.rstrip('/')}")])
+        self.assertIn("docs.hardeningEnabled=false", chart_install.HARDENING_OFF)
+
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         arguments = chart_install.install_arguments()
         value = arguments[arguments.index("--set-json") + 1]
@@ -146,7 +164,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 6)
+        self.assertEqual(len(imports), 7)
         self.assertLess(max(imports), install)
 
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:

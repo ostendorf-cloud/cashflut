@@ -1,10 +1,10 @@
 # cashflut
 
-The Cashflut API server and web app.
+The Cashflut API server and web app with an optional landing page and documentation site.
 
 **Homepage:** <https://github.com/ostendorf-cloud/cashflut>
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. The documentation site has an image of its own and is not part of the chart.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
 
 Create the four Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, the migration as the owner of the database:
 
@@ -63,7 +63,7 @@ Kubernetes: `>=1.30.0-0`
 | api.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | api.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | api.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`. |
-| api.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| api.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `api.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | api.imageDigest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-api"` | Repository of the API image. |
@@ -110,7 +110,7 @@ Kubernetes: `>=1.30.0-0`
 | app.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | app.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | app.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`. |
-| app.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| app.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `app.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | app.imageDigest | string | `""` | Digest of the web app image, for example `sha256:...`. It replaces the tag. |
 | app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the web app image. |
 | app.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-app"` | Repository of the web app image. |
@@ -140,12 +140,51 @@ Kubernetes: `>=1.30.0-0`
 | app.tolerations | list | `[]` | Tolerations of the pod. |
 | app.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. It must be on the same site as `publicUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |
+| docs.affinity | object | `{}` | Affinity of the pod. |
+| docs.behindTlsProxy | bool | `true` | A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| docs.enabled | bool | `false` | Install the documentation site. It needs `docs.publicUrl` or `docs.ingressHost`. |
+| docs.extraEnv | list | `[]` | More environment variables of the documentation site container, in the form of a container `env` list. |
+| docs.extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
+| docs.extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
+| docs.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
+| docs.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
+| docs.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `docs.ingressHost`. |
+| docs.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `docs.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
+| docs.imageDigest | string | `""` | Digest of the documentation site image, for example `sha256:...`. It replaces the tag. |
+| docs.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the documentation site image. |
+| docs.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-docs"` | Repository of the documentation site image. |
+| docs.imageTag | string | `""` | Tag of the documentation site image. Empty means the `appVersion` of the chart. |
+| docs.imprintUrl | string | `""` | Address of the imprint. Empty means no link. |
+| docs.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
+| docs.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
+| docs.ingressEnabled | bool | `false` | Create an Ingress. It needs `docs.ingressHost`. |
+| docs.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
+| docs.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The site serves its pages below this path, so the proxy must keep it intact. Use a path such as `/docs` to share a host. |
+| docs.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
+| docs.nodeSelector | object | `{}` | Node selector of the pod. |
+| docs.podAnnotations | object | `{}` | Annotations of the pod. |
+| docs.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
+| docs.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
+| docs.priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
+| docs.privacyUrl | string | `""` | Address of the privacy notice. Empty means no link. |
+| docs.publicUrl | string | `""` | Public address of the documentation site (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `docs.ingressHost` and `docs.ingressPath`. |
+| docs.replicaCount | int | `1` | Number of documentation site pods. |
+| docs.resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 32Mi}}`. |
+| docs.securityContext | object | `{}` | Container security context. Used only with `hardeningEnabled: false`. |
+| docs.serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount. |
+| docs.serviceAccountCreate | bool | `true` | Create a ServiceAccount. The pod mounts no token. |
+| docs.serviceAccountName | string | `""` | Name of the ServiceAccount. Empty means the name of the resources of this component. |
+| docs.serviceAnnotations | object | `{}` | Annotations of the Service. |
+| docs.servicePort | int | `8080` | Port of the Service of the documentation site. |
+| docs.serviceType | string | `"ClusterIP"` | Type of the Service. |
+| docs.tolerations | list | `[]` | Tolerations of the pod. |
+| docs.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | fullnameOverride | string | `""` | Replaces the base name of every resource. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
 | landing.affinity | object | `{}` | Affinity of the pod. |
 | landing.appUrl | string | `""` | Address of the web app that the page links. Empty means `appUrl` of the chart. |
 | landing.behindTlsProxy | bool | `true` | A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
-| landing.docsUrl | string | `""` | Address of the documentation that the page links. Empty keeps the default of the image, `https://docs.cashflut.de`. |
+| landing.docsUrl | string | `""` | Address of the documentation that the page links. With `docs.enabled`, an empty value uses the documentation site of this chart. Otherwise it keeps the image default, `https://docs.cashflut.de`. |
 | landing.enabled | bool | `false` | Install the landing page. It needs `landing.publicUrl` or `landing.ingressHost`, on a host that neither the API nor the web app uses. |
 | landing.extraEnv | list | `[]` | More environment variables of the landing page container, in the form of a container `env` list. |
 | landing.extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
@@ -153,7 +192,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | landing.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | landing.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`. |
-| landing.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| landing.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `landing.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | landing.imageDigest | string | `""` | Digest of the landing page image, for example `sha256:...`. It replaces the tag. |
 | landing.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the landing page image. |
 | landing.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-landing"` | Repository of the landing page image. |
@@ -206,7 +245,7 @@ Kubernetes: `>=1.30.0-0`
 | migrate.extraEnv | list | `[]` | More environment variables of the migration, in the form of a container `env` list, for example `CASHFLUT_DB_WAIT`. |
 | migrate.resources | object | `{}` | Resource requests and limits of the container of the Job. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, the web app and, when it is on, the landing page. They limit ingress only. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, the web app and each enabled site (landing page and documentation). The policies limit ingress only. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), with `https` and without a path. Empty means `https://` plus `api.ingressHost`. It must be on the same site as `appUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |

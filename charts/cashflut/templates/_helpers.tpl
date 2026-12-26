@@ -178,8 +178,8 @@ or of the web app: each is a site of its own at the root of its host. */}}
 {{- default (printf "https://%s" $values.ingressHost) $values.publicUrl -}}
 {{- end }}
 
-{{/* The environment of the landing page, as the items of an env list. An address that is empty keeps
-the default of the image, and a legal address that is empty means no link. The server reads any value
+{{/* The environment of the landing page, as the items of an env list. An empty docsUrl links the local
+documentation when enabled. An empty legal address means no link. The server reads any value
 of a switch as on, also "false", so a switch that is off sets no variable. */}}
 {{- define "cashflut.landingEnv" -}}
 {{- $values := .Values.landing -}}
@@ -189,7 +189,15 @@ of a switch as on, also "false", so a switch that is off sets no variable. */}}
   value: {{ include "cashflut.landingUrl" . | quote }}
 - name: STATIC_SERVER_VAR_APP_URL
   value: {{ default (include "cashflut.appUrl" .) $values.appUrl | quote }}
-{{- range $key := list "docsUrl" "repositoryUrl" "imprintUrl" "privacyUrl" }}
+{{- $docsUrl := $values.docsUrl }}
+{{- if and (not $docsUrl) .Values.docs.enabled }}
+{{- $docsUrl = include "cashflut.docsUrl" . }}
+{{- end }}
+{{- with $docsUrl }}
+- name: STATIC_SERVER_VAR_DOCS_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- range $key := list "repositoryUrl" "imprintUrl" "privacyUrl" }}
 {{- with index $values $key }}
 - name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
   value: {{ . | quote }}
@@ -209,4 +217,54 @@ of a switch as on, also "false", so a switch that is off sets no variable. */}}
 {{- end }}
 - name: STATIC_SERVER_BEHIND_TLS_PROXY
   value: {{ $values.behindTlsProxy | quote }}
+{{- end }}
+
+{{/* The public address of the documentation, without a slash at the end. At the root of its host the
+documentation needs a host of its own. Below a path it may share one. */}}
+{{- define "cashflut.docsUrl" -}}
+{{- $values := .Values.docs -}}
+{{- if not (or $values.publicUrl $values.ingressHost) -}}
+{{- fail "docs.enabled needs docs.publicUrl or docs.ingressHost" -}}
+{{- end -}}
+{{- $path := trimSuffix "/" $values.ingressPath -}}
+{{- $url := trimSuffix "/" (default (printf "https://%s%s" $values.ingressHost $path) $values.publicUrl) -}}
+{{- if and (or $values.ingressEnabled $values.httpRouteEnabled) (ne $path (regexReplaceAll "^https?://[^/]+" $url "")) -}}
+{{- fail "docs.ingressPath must be the path of docs.publicUrl" -}}
+{{- end -}}
+{{- if and $values.ingressHost (not $path) -}}
+{{- $hosts := list .Values.api.ingressHost .Values.app.ingressHost (include "cashflut.hostOf" (include "cashflut.publicUrl" .)) (include "cashflut.hostOf" (include "cashflut.appUrl" .)) -}}
+{{- if .Values.landing.enabled -}}
+{{- $hosts = append (append $hosts .Values.landing.ingressHost) (include "cashflut.hostOf" (include "cashflut.landingUrl" .)) -}}
+{{- end -}}
+{{- if has $values.ingressHost $hosts -}}
+{{- fail "docs.ingressHost must differ from the host of the API, the web app and the landing page, or docs.ingressPath must be a path of its own" -}}
+{{- end -}}
+{{- end -}}
+{{- $url -}}
+{{- end }}
+
+{{/* The environment of the documentation, as the items of an env list. A legal address that is empty
+means no link. */}}
+{{- define "cashflut.docsEnv" -}}
+{{- $values := .Values.docs -}}
+- name: STATIC_SERVER_LISTEN_ADDR
+  value: ":8080"
+- name: STATIC_SERVER_PUBLIC_URL
+  value: {{ include "cashflut.docsUrl" . | quote }}
+{{- range $key := list "imprintUrl" "privacyUrl" }}
+{{- with index $values $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+- name: STATIC_SERVER_BEHIND_TLS_PROXY
+  value: {{ $values.behindTlsProxy | quote }}
+{{- end }}
+
+{{/* An HTTPRoute needs a parent to attach to. */}}
+{{- define "cashflut.parentRefs" -}}
+{{- if not .values.httpRouteParentRefs -}}
+{{- fail (printf "%s.httpRouteEnabled needs %s.httpRouteParentRefs" .component .component) -}}
+{{- end -}}
+{{- toYaml .values.httpRouteParentRefs -}}
 {{- end }}

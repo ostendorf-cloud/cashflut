@@ -135,3 +135,30 @@ tests:
     template: templates/deployment-landing.yaml
     asserts:
       - failedTemplate: {}
+
+  - it: links the documentation site of the chart by default
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      docs.enabled: true
+      docs.ingressHost: app.example.com
+      docs.ingressPath: /docs
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://app.example.com/docs" }
+
+  - it: keeps an explicit link when the documentation site is on
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.docsUrl: https://other.example.com
+      docs.enabled: true
+      docs.ingressHost: app.example.com
+      docs.ingressPath: /docs
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://other.example.com" }

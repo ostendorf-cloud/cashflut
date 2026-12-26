@@ -110,6 +110,7 @@ tests:
     template: templates/httproute-api.yaml
     set:
       api.httpRouteEnabled: true
+      api.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       api.ingressHost: cashflut.example.com
       app.ingressHost: cashflut.example.com
       api.ingressPath: /v1
@@ -121,6 +122,7 @@ tests:
     template: templates/httproute-app.yaml
     set:
       app.httpRouteEnabled: true
+      app.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       api.ingressHost: cashflut.example.com
       app.ingressHost: cashflut.example.com
       api.ingressPath: /v1
@@ -163,6 +165,7 @@ tests:
       landing.enabled: true
       landing.ingressEnabled: true
       landing.httpRouteEnabled: true
+      landing.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       landing.ingressHost: www.example.com
       landing.ingressTlsSecret: www-tls
     asserts:
@@ -191,6 +194,85 @@ tests:
         template: templates/service-landing.yaml
       - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }], from: [{ podSelector: {} }] }] }
         template: templates/networkpolicy-landing.yaml
+
+  - it: creates an Ingress and an HTTPRoute for the documentation site
+    templates:
+      - templates/ingress-docs.yaml
+      - templates/httproute-docs.yaml
+    set:
+      docs.enabled: true
+      docs.ingressEnabled: true
+      docs.httpRouteEnabled: true
+      docs.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+      docs.ingressHost: docs.example.com
+      docs.ingressPath: /docs
+      docs.ingressTlsSecret: docs-tls
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: docs.example.com }
+        template: templates/ingress-docs.yaml
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-cashflut-docs }
+        template: templates/ingress-docs.yaml
+      - equal: { path: spec.tls, value: [{ hosts: [docs.example.com], secretName: docs-tls }] }
+        template: templates/ingress-docs.yaml
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /docs }
+        template: templates/ingress-docs.yaml
+      - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
+        template: templates/httproute-docs.yaml
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /docs }
+        template: templates/httproute-docs.yaml
+      - equal: { path: spec.hostnames, value: [docs.example.com] }
+        template: templates/httproute-docs.yaml
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: wk-cashflut-docs, port: 8080 } }
+        template: templates/httproute-docs.yaml
+
+  - it: exposes the HTTP port of the documentation site only, and opens it to the named peers
+    templates:
+      - templates/service-docs.yaml
+      - templates/networkpolicy-docs.yaml
+    set:
+      docs.enabled: true
+      docs.ingressHost: docs.example.com
+      networkPolicyEnabled: true
+      networkPolicyIngressFrom: [{ podSelector: {} }]
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+        template: templates/service-docs.yaml
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }], from: [{ podSelector: {} }] }] }
+        template: templates/networkpolicy-docs.yaml
+
+  - it: rejects an HTTPRoute of api without parent references
+    template: templates/httproute-api.yaml
+    set:
+      api.httpRouteEnabled: true
+      api.ingressHost: api.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "api.httpRouteEnabled needs api.httpRouteParentRefs" }
+
+  - it: rejects an HTTPRoute of app without parent references
+    template: templates/httproute-app.yaml
+    set:
+      app.httpRouteEnabled: true
+      app.ingressHost: app.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "app.httpRouteEnabled needs app.httpRouteParentRefs" }
+
+  - it: rejects an HTTPRoute of landing without parent references
+    template: templates/httproute-landing.yaml
+    set:
+      landing.enabled: true
+      landing.httpRouteEnabled: true
+      landing.ingressHost: landing.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "landing.httpRouteEnabled needs landing.httpRouteParentRefs" }
+
+  - it: rejects an HTTPRoute of docs without parent references
+    template: templates/httproute-docs.yaml
+    set:
+      docs.enabled: true
+      docs.httpRouteEnabled: true
+      docs.ingressHost: docs.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "docs.httpRouteEnabled needs docs.httpRouteParentRefs" }
 
   - it: runs the health check of the API image against its Service as a helm test
     template: templates/tests/test-health.yaml

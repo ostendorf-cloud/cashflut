@@ -86,7 +86,7 @@ tasks:
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
-      - "{{.COMPOSE}} --profile app build api app landing oidc-stub"
+      - "{{.COMPOSE}} --profile app build api app docs landing oidc-stub"
       - python scripts/chart_install.py "{{.COMPOSE}}"
 
   check:chart-kubeconform:

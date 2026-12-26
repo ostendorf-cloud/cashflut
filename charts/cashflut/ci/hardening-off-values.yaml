@@ -35,3 +35,12 @@ landing:
     runAsUser: 65532
   securityContext:
     readOnlyRootFilesystem: true
+docs:
+  enabled: true
+  ingressHost: "docs.example.com"
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  securityContext:
+    readOnlyRootFilesystem: true

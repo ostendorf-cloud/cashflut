@@ -14,10 +14,8 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 spec:
-  {{- with $values.httpRouteParentRefs }}
   parentRefs:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- include "cashflut.parentRefs" (dict "component" "landing" "values" $values) | nindent 4 }}
   hostnames:
     - {{ required "set landing.ingressHost" $values.ingressHost | quote }}
   rules:
