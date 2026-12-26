@@ -210,3 +210,11 @@ of a switch as on, also "false", so a switch that is off sets no variable. */}}
 - name: STATIC_SERVER_BEHIND_TLS_PROXY
   value: {{ $values.behindTlsProxy | quote }}
 {{- end }}
+
+{{/* An HTTPRoute needs a parent to attach to. */}}
+{{- define "cashflut.parentRefs" -}}
+{{- if not .values.httpRouteParentRefs -}}
+{{- fail (printf "%s.httpRouteEnabled needs %s.httpRouteParentRefs" .component .component) -}}
+{{- end -}}
+{{- toYaml .values.httpRouteParentRefs -}}
+{{- end }}

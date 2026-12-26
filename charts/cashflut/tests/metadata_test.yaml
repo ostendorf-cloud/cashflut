@@ -36,13 +36,16 @@ tests:
       networkPolicyEnabled: true
       api.ingressEnabled: true
       api.httpRouteEnabled: true
+      api.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       api.ingressHost: api.example.com
       app.ingressEnabled: true
       app.httpRouteEnabled: true
+      app.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       app.ingressHost: app.example.com
       landing.enabled: true
       landing.ingressEnabled: true
       landing.httpRouteEnabled: true
+      landing.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       landing.ingressHost: www.example.com
     asserts:
       - equal: { path: 'metadata.labels["example.com/cost"]', value: platform }

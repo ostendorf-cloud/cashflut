@@ -63,7 +63,7 @@ Kubernetes: `>=1.30.0-0`
 | api.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | api.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | api.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`. |
-| api.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| api.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `api.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | api.imageDigest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-api"` | Repository of the API image. |
@@ -110,7 +110,7 @@ Kubernetes: `>=1.30.0-0`
 | app.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | app.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | app.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`. |
-| app.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| app.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `app.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | app.imageDigest | string | `""` | Digest of the web app image, for example `sha256:...`. It replaces the tag. |
 | app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the web app image. |
 | app.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-app"` | Repository of the web app image. |
@@ -153,7 +153,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | landing.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
 | landing.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`. |
-| landing.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| landing.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute. Required with `landing.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`. |
 | landing.imageDigest | string | `""` | Digest of the landing page image, for example `sha256:...`. It replaces the tag. |
 | landing.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the landing page image. |
 | landing.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-landing"` | Repository of the landing page image. |

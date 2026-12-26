@@ -110,6 +110,7 @@ tests:
     template: templates/httproute-api.yaml
     set:
       api.httpRouteEnabled: true
+      api.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       api.ingressHost: cashflut.example.com
       app.ingressHost: cashflut.example.com
       api.ingressPath: /v1
@@ -121,6 +122,7 @@ tests:
     template: templates/httproute-app.yaml
     set:
       app.httpRouteEnabled: true
+      app.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       api.ingressHost: cashflut.example.com
       app.ingressHost: cashflut.example.com
       api.ingressPath: /v1
@@ -163,6 +165,7 @@ tests:
       landing.enabled: true
       landing.ingressEnabled: true
       landing.httpRouteEnabled: true
+      landing.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
       landing.ingressHost: www.example.com
       landing.ingressTlsSecret: www-tls
     asserts:
@@ -191,6 +194,31 @@ tests:
         template: templates/service-landing.yaml
       - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }], from: [{ podSelector: {} }] }] }
         template: templates/networkpolicy-landing.yaml
+
+  - it: rejects an HTTPRoute of api without parent references
+    template: templates/httproute-api.yaml
+    set:
+      api.httpRouteEnabled: true
+      api.ingressHost: api.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "api.httpRouteEnabled needs api.httpRouteParentRefs" }
+
+  - it: rejects an HTTPRoute of app without parent references
+    template: templates/httproute-app.yaml
+    set:
+      app.httpRouteEnabled: true
+      app.ingressHost: app.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "app.httpRouteEnabled needs app.httpRouteParentRefs" }
+
+  - it: rejects an HTTPRoute of landing without parent references
+    template: templates/httproute-landing.yaml
+    set:
+      landing.enabled: true
+      landing.httpRouteEnabled: true
+      landing.ingressHost: landing.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "landing.httpRouteEnabled needs landing.httpRouteParentRefs" }
 
   - it: runs the health check of the API image against its Service as a helm test
     template: templates/tests/test-health.yaml

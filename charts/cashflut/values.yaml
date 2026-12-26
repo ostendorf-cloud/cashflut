@@ -135,7 +135,7 @@ api:
   ingressTlsSecret: ""
   # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`.
   httpRouteEnabled: false
-  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  # -- Parent references of the HTTPRoute. Required with `api.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []
   # -- Annotations of the HTTPRoute.
   httpRouteAnnotations: {}
@@ -212,7 +212,7 @@ app:
   ingressTlsSecret: ""
   # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`.
   httpRouteEnabled: false
-  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  # -- Parent references of the HTTPRoute. Required with `app.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []
   # -- Annotations of the HTTPRoute.
   httpRouteAnnotations: {}
@@ -336,7 +336,7 @@ landing:
   ingressTlsSecret: ""
   # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`.
   httpRouteEnabled: false
-  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  # -- Parent references of the HTTPRoute. Required with `landing.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []
   # -- Annotations of the HTTPRoute.
   httpRouteAnnotations: {}

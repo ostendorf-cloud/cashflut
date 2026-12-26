@@ -13,10 +13,8 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 spec:
-  {{- with $values.httpRouteParentRefs }}
   parentRefs:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- include "cashflut.parentRefs" (dict "component" "api" "values" $values) | nindent 4 }}
   hostnames:
     - {{ required "set api.ingressHost" $values.ingressHost | quote }}
   rules:
