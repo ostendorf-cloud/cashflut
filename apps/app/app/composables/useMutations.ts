@@ -340,6 +340,12 @@ export function useMutations() {
     onSettled: () => refresh('ai', 'transactions', 'statistics'),
   })
 
+  const setPushSettings = useMutation({
+    mutation: async (input: Schemas['PushSettingsInput']) =>
+      body(await $api.PATCH('/v1/push/settings', { body: input })),
+    onSettled: () => reread('push'),
+  })
+
   const createContract = useMutation({
     mutation: async (input: Schemas['ContractInput']) =>
       body(await $api.POST('/v1/contracts', { body: input })),
@@ -537,6 +543,7 @@ export function useMutations() {
     acceptSuggestion,
     dismissSuggestion,
     setAiEnabled,
+    setPushSettings,
     createContract,
     updateContract,
     deleteContract,

@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // The service worker of Cashflut. It does one thing: it shows the notification of a web push and
-// opens the page Bank access on a click. It keeps nothing and answers no request of the app. The
+// opens the page of its kind on a click. It keeps nothing and answers no request of the app. The
 // only file it reads is push-texts.json, the texts in each language, which `task generate:web-push`
 // writes from the message files of the app.
+
+/** The page a click on each kind of message opens. */
+const pages = {
+  consent_ending: 'bank-access',
+  sync_failing: 'bank-access',
+  unusual_charge: 'transactions',
+  double_charge: 'transactions',
+  low_leftover: 'contracts',
+  notice_date: 'contracts',
+}
 
 /** The language of the payload when the app has it, else the first one. */
 function pickLocale(locale, texts) {
@@ -13,12 +23,14 @@ function pickLocale(locale, texts) {
 
 /**
  * The notification for a payload `{ kind, locale }`. `texts` maps a language to the text of each
- * kind. Without a text it says only the name of the app: a push must always show something.
+ * kind. Without a text it says only the name of the app: a push must always show something. An
+ * unknown kind opens the start page of the language.
  */
 function buildNotification(payload, texts, base = '/') {
   const kind = payload && typeof payload.kind === 'string' ? payload.kind : ''
   const locale = pickLocale(payload && payload.locale, texts)
   const text = texts && texts[locale] ? texts[locale][kind] : undefined
+  const page = Object.hasOwn(pages, kind) ? '/' + pages[kind] : ''
   return {
     title: 'Cashflut',
     options: {
@@ -27,7 +39,7 @@ function buildNotification(payload, texts, base = '/') {
       tag: kind || 'cashflut',
       lang: locale,
       icon: base + 'icons/icon-192.png',
-      data: { url: base + locale + '/bank-access' },
+      data: { url: base + locale + page },
     },
   }
 }

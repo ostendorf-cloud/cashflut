@@ -87,14 +87,58 @@ describe('the switch', () => {
 
 describe('the service worker', () => {
   it.each([
-    ['consent_ending', 'en-US', 'A bank consent ends soon. Renew it in Cashflut.'],
-    ['consent_ending', 'de-DE', 'Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.'],
-    ['sync_failing', 'en-US', 'A bank sync keeps failing. See what is wrong in Cashflut.'],
-    ['sync_failing', 'de-DE', 'Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.'],
-  ])('shows %s in %s', (kind, locale, body) => {
+    ['consent_ending', 'en-US', 'bank-access', 'A bank consent ends soon. Renew it in Cashflut.'],
+    ['consent_ending', 'de-DE', 'bank-access', 'Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.'],
+    ['sync_failing', 'en-US', 'bank-access', 'A bank sync keeps failing. See what is wrong in Cashflut.'],
+    ['sync_failing', 'de-DE', 'bank-access', 'Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.'],
+    ['unusual_charge', 'en-US', 'transactions', 'A charge is much higher than usual. Check it in Cashflut.'],
+    [
+      'unusual_charge',
+      'de-DE',
+      'transactions',
+      'Eine Abbuchung ist viel höher als sonst. Prüfe sie in Cashflut.',
+    ],
+    ['double_charge', 'en-US', 'transactions', 'A charge may have been booked twice. Check it in Cashflut.'],
+    [
+      'double_charge',
+      'de-DE',
+      'transactions',
+      'Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.',
+    ],
+    [
+      'low_leftover',
+      'en-US',
+      'contracts',
+      'Little money is left for this month. See what is still due in Cashflut.',
+    ],
+    [
+      'low_leftover',
+      'de-DE',
+      'contracts',
+      'Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.',
+    ],
+    [
+      'notice_date',
+      'en-US',
+      'contracts',
+      'You can cancel a contract only for a short time. See which one in Cashflut.',
+    ],
+    [
+      'notice_date',
+      'de-DE',
+      'contracts',
+      'Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen.',
+    ],
+  ])('shows %s in %s and opens %s', (kind, locale, page, body) => {
     const note = buildNotification({ kind, locale }, texts, '/money/')
     expect(note.title).toBe('Cashflut')
-    expect(note.options).toMatchObject({ body, tag: kind, data: { url: `/money/${locale}/bank-access` } })
+    expect(note.options).toMatchObject({ body, tag: kind, data: { url: `/money/${locale}/${page}` } })
+  })
+
+  it.each(['budget_reached', 'constructor', ''])('opens the start page for the kind "%s"', (kind) => {
+    expect(buildNotification({ kind, locale: 'de-DE' }, texts, '/money/').options.data.url).toBe(
+      '/money/de-DE',
+    )
   })
 
   it('says only the name of the app without the texts', () => {

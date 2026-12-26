@@ -342,6 +342,24 @@ export function useContractSummaryQuery(scope: MaybeRefOrGetter<'person' | 'hous
   })
 }
 
+/** Whether this installation sends notifications: its key, or null. */
+export function usePushConfigQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['push', 'config'],
+    query: async ({ signal }) => body(await $api.GET('/v1/push/config', { signal })),
+  })
+}
+
+/** What the person wants to be notified about, on all devices. */
+export function usePushSettingsQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['push', 'settings'],
+    query: async ({ signal }) => body(await $api.GET('/v1/push/settings', { signal })),
+  })
+}
+
 /** Whether a model suggests categories, for which spaces, and what it used today. */
 export function useAiQuery() {
   const { $api } = useNuxtApp()

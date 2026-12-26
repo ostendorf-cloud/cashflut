@@ -1490,6 +1490,27 @@ test.describe('notifications', () => {
     expect(await device(page)).toBeNull()
   })
 
+  test('keeps what the person hears about', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    const group = page.getByRole('group', { name: 'What you hear about' })
+    const double = group.getByRole('switch', { name: 'A charge may have been booked twice' })
+    const amount = group.getByLabel('Warn when less than this amount is left')
+    await expect(group.getByRole('switch')).toHaveCount(6)
+    await expect(amount).toHaveValue('0.00')
+    await double.click()
+    await expect(double).not.toBeChecked()
+    await amount.fill('-1')
+    await group.getByRole('button', { name: 'Save amount' }).click()
+    await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
+    await amount.fill('250.50')
+    await group.getByRole('button', { name: 'Save amount' }).click()
+    await expect(page.getByText('The amount is saved.')).toBeVisible()
+    await page.reload()
+    await expect(double).not.toBeChecked()
+    await expect(amount).toHaveValue('250.50')
+    await expectAccessible(page)
+  })
+
   test('ends on the device with the sign-out', async ({ page }) => {
     await page.goto('/en-US/settings')
     const toggle = page.getByRole('switch', { name: 'Notify me on this device' })

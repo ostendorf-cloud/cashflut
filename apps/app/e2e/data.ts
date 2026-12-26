@@ -33,6 +33,7 @@ export interface State {
   suggestions: Schemas['ContractSuggestion'][]
   rejections: (Schemas['ContractRejection'] & { suggestion: Schemas['ContractSuggestion'] })[]
   ai: Schemas['AiStatus']
+  pushSettings: Schemas['PushSettings']
   conversations: Schemas['ConversationDetail'][]
 }
 
@@ -474,6 +475,15 @@ export function seed(now: number): State {
     ],
     rejections: [],
     conversations: [],
+    pushSettings: {
+      consent_ending: true,
+      sync_failing: true,
+      unusual_charge: true,
+      double_charge: true,
+      low_leftover: true,
+      notice_date: true,
+      low_leftover_below: '0',
+    },
     ai: {
       available: true,
       model: 'example-model',
