@@ -430,3 +430,80 @@ export function useProjectTransactionsQuery(id: MaybeRefOrGetter<string>) {
     getNextPageParam: (lastPage) => lastPage.next_cursor,
   })
 }
+
+// Every read about tax marks is under the root `tax`.
+
+export function useTaxYearsQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'years'],
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(await $api.GET('/v1/tax-years', { params: { query: { limit, cursor } }, signal })),
+      ),
+  })
+}
+
+/** The own marks that count for a year. */
+export function useTaxMarksQuery(year: MaybeRefOrGetter<number>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'marks', toValue(year)],
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(
+          await $api.GET('/v1/tax-marks', {
+            params: { query: { year: toValue(year), limit, cursor } },
+            signal,
+          }),
+        ),
+      ),
+  })
+}
+
+export function useTaxMarkQuery(id: MaybeRefOrGetter<string | null>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'mark', toValue(id)],
+    enabled: () => toValue(id) !== null,
+    // Gone with the dialog: its form fills once, so a kept answer would bring old values back.
+    gcTime: 0,
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/tax-marks/{id}', { params: { path: { id: toValue(id) ?? '' } }, signal })),
+  })
+}
+
+export function useTaxKindsQuery(enabled: MaybeRefOrGetter<boolean> = true) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'kinds'],
+    enabled: () => toValue(enabled),
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(await $api.GET('/v1/tax-kinds', { params: { query: { limit, cursor } }, signal })),
+      ),
+  })
+}
+
+/** Whether the installation has a file store for receipts, and whether it answers. */
+export function useFileStorageQuery(enabled: MaybeRefOrGetter<boolean> = true) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'storage'],
+    enabled: () => toValue(enabled),
+    query: async ({ signal }) => body(await $api.GET('/v1/file-storage', { signal })),
+  })
+}
+
+/** How many marks and receipts go with a deletion. An empty target is the own Cashflut account. */
+export function useTaxCountQuery(target: MaybeRefOrGetter<TaxCountTarget | null>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['tax', 'count', toValue(target) ?? 'closed'],
+    enabled: () => toValue(target) !== null,
+    // The dialog asks once more each time it opens.
+    staleTime: 0,
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/tax-mark-counts', { params: { query: toValue(target) ?? {} }, signal })),
+  })
+}

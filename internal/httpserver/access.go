@@ -41,6 +41,16 @@ func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.S
 
 type userKey struct{}
 
+type extendKey struct{}
+
+// extendDownload gives the answer of a download route its full time again, counted from now. A
+// handler calls it after it waited.
+func extendDownload(ctx context.Context) {
+	if extend, ok := ctx.Value(extendKey{}).(func()); ok {
+		extend()
+	}
+}
+
 func userFrom(ctx context.Context) auth.User {
 	u, _ := ctx.Value(userKey{}).(auth.User)
 	return u
@@ -90,7 +100,14 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			_ = rc.SetReadDeadline(time.Now().Add(uploadReadTimeout))
 			_ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout))
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+		ctx := context.WithValue(r.Context(), userKey{}, user)
+		if slices.Contains(downloadRoutes, pattern) {
+			rc := http.NewResponseController(w)
+			extend := func() { _ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout)) }
+			extend()
+			ctx = context.WithValue(ctx, extendKey{}, extend)
+		}
+		next(w, r.WithContext(ctx))
 	}
 }
 
@@ -131,6 +148,8 @@ type limits struct {
 	// statistics bounds the statistics, net worth, budget and project requests of a person that run at
 	// once.
 	statistics *auth.Gate
+	// yearExport lets one export of a year of a person run at once: it holds a file in memory.
+	yearExport *auth.Gate
 }
 
 func newLimits(now func() time.Time) limits {
@@ -144,6 +163,7 @@ func newLimits(now func() time.Time) limits {
 		contract:    auth.NewLimiter(120, time.Minute, now),
 		computing:   auth.NewGate(computingAtOnce, computingWaiting),
 		statistics:  auth.NewGate(statisticsAtOnce, statisticsWaiting),
+		yearExport:  auth.NewGate(1, 1),
 	}
 }
 

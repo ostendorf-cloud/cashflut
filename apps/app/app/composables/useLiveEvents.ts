@@ -23,6 +23,7 @@ export const staleRoots = [
   'applications',
   'ai',
   'conversations',
+  'tax',
 ] as const
 
 const retryAfter = 10_000

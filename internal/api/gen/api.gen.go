@@ -283,6 +283,27 @@ func (e ConversationQueryTool) Valid() bool {
 	}
 }
 
+// Defines values for FileStorageState.
+const (
+	StoreNotConfigured FileStorageState = "not_configured"
+	StoreReady         FileStorageState = "ready"
+	StoreUnavailable   FileStorageState = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the FileStorageState enum.
+func (e FileStorageState) Valid() bool {
+	switch e {
+	case StoreNotConfigured:
+		return true
+	case StoreReady:
+		return true
+	case StoreUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GoalState.
 const (
 	GoalStateOpen     GoalState = "open"
@@ -429,6 +450,8 @@ const (
 	CategoryFixed             ProblemCode = "category_fixed"
 	CategoryInUse             ProblemCode = "category_in_use"
 	ConnectionNotActive       ProblemCode = "connection_not_active"
+	FileStorageUnavailable    ProblemCode = "file_storage_unavailable"
+	FileTypeUnsupported       ProblemCode = "file_type_unsupported"
 	Forbidden                 ProblemCode = "forbidden"
 	GoalAccountUsed           ProblemCode = "goal_account_used"
 	HouseholdExists           ProblemCode = "household_exists"
@@ -447,6 +470,9 @@ const (
 	RateLimited               ProblemCode = "rate_limited"
 	SharesExceed              ProblemCode = "shares_exceed"
 	SyncLimitReached          ProblemCode = "sync_limit_reached"
+	TaxKindExists             ProblemCode = "tax_kind_exists"
+	TaxKindInUse              ProblemCode = "tax_kind_in_use"
+	TaxMarkExists             ProblemCode = "tax_mark_exists"
 	TooLarge                  ProblemCode = "too_large"
 	TransactionNotManual      ProblemCode = "transaction_not_manual"
 	Unauthenticated           ProblemCode = "unauthenticated"
@@ -486,6 +512,10 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ConnectionNotActive:
 		return true
+	case FileStorageUnavailable:
+		return true
+	case FileTypeUnsupported:
+		return true
 	case Forbidden:
 		return true
 	case GoalAccountUsed:
@@ -521,6 +551,12 @@ func (e ProblemCode) Valid() bool {
 	case SharesExceed:
 		return true
 	case SyncLimitReached:
+		return true
+	case TaxKindExists:
+		return true
+	case TaxKindInUse:
+		return true
+	case TaxMarkExists:
 		return true
 	case TooLarge:
 		return true
@@ -724,6 +760,60 @@ func (e SyncState) Valid() bool {
 	case SyncStateRunning:
 		return true
 	case SyncStateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaxKindKey.
+const (
+	TaxChildcare TaxKindKey = "childcare"
+	TaxDonations TaxKindKey = "donations"
+	TaxHealth    TaxKindKey = "health"
+	TaxHome      TaxKindKey = "home"
+	TaxInsurance TaxKindKey = "insurance"
+	TaxOther     TaxKindKey = "other"
+	TaxWork      TaxKindKey = "work"
+)
+
+// Valid indicates whether the value is a known member of the TaxKindKey enum.
+func (e TaxKindKey) Valid() bool {
+	switch e {
+	case TaxChildcare:
+		return true
+	case TaxDonations:
+		return true
+	case TaxHealth:
+		return true
+	case TaxHome:
+		return true
+	case TaxInsurance:
+		return true
+	case TaxOther:
+		return true
+	case TaxWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaxReceiptContentType.
+const (
+	ReceiptJPEG TaxReceiptContentType = "image/jpeg"
+	ReceiptPDF  TaxReceiptContentType = "application/pdf"
+	ReceiptPNG  TaxReceiptContentType = "image/png"
+)
+
+// Valid indicates whether the value is a known member of the TaxReceiptContentType enum.
+func (e TaxReceiptContentType) Valid() bool {
+	switch e {
+	case ReceiptJPEG:
+		return true
+	case ReceiptPDF:
+		return true
+	case ReceiptPNG:
 		return true
 	default:
 		return false
@@ -2242,6 +2332,12 @@ type DataExport struct {
 
 	// Shares The own shares.
 	Shares []ExportShare `json:"shares"`
+
+	// TaxKinds The own kinds of tax marks.
+	TaxKinds []TaxKind `json:"tax_kinds"`
+
+	// TaxMarks The own tax marks with the names of their receipts.
+	TaxMarks []ExportTaxMark `json:"tax_marks"`
 }
 
 // ExportAccount A managed account with its rows.
@@ -2625,6 +2721,88 @@ type ExportShare struct {
 	Percent string `json:"percent"`
 }
 
+// ExportTaxMark An own tax mark.
+type ExportTaxMark struct {
+	// Amount Negative is spent.
+	//
+	// Examples: -12.34
+	Amount string `json:"amount"`
+
+	// BookingDate The day it was booked.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// CounterpartyName The other side.
+	//
+	// Examples: Bakery
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// KindKey The fixed kind, or null for an own one.
+	KindKey *TaxKindKey `json:"kind_key"`
+
+	// KindName The name of the own kind, or null.
+	//
+	// Examples: Home office
+	KindName *string `json:"kind_name"`
+
+	// Note A note of the person.
+	//
+	// Examples: Laptop
+	Note string `json:"note"`
+
+	// Receipts The receipts.
+	Receipts []ExportTaxReceipt `json:"receipts"`
+
+	// TaxYear The year the person set, or null.
+	//
+	// Examples: 2025
+	TaxYear *int `json:"tax_year"`
+
+	// TransactionId The transaction.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+
+	// Year The year the mark counts for.
+	//
+	// Examples: 2026
+	Year int `json:"year"`
+}
+
+// ExportTaxReceipt The name of a receipt. The file is in the export of its year.
+type ExportTaxReceipt struct {
+	// ContentType The type.
+	//
+	// Examples: application/pdf
+	ContentType string `json:"content_type"`
+
+	// CreatedAt When it was added.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Name The name of the file.
+	//
+	// Examples: receipt.pdf
+	Name string `json:"name"`
+
+	// SizeBytes The size.
+	//
+	// Examples: 12345
+	SizeBytes int `json:"size_bytes"`
+}
+
 // ExportTransaction A transaction of a managed account.
 type ExportTransaction struct {
 	// Amount Negative is spent.
@@ -2706,6 +2884,19 @@ type ExportTransaction struct {
 	// Examples: 2026-01-15
 	ValueDate *string `json:"value_date"`
 }
+
+// FileStorage Whether files can be stored.
+type FileStorage struct {
+	// State ready, not_configured without a store, or unavailable when the store does not answer or cannot be used.
+	//
+	// Examples: ready
+	State FileStorageState `json:"state"`
+}
+
+// FileStorageState ready, not_configured without a store, or unavailable when the store does not answer or cannot be used.
+//
+// Examples: ready
+type FileStorageState string
 
 // Forecast The forecast of the liquid money of a view.
 type Forecast struct {
@@ -4399,6 +4590,264 @@ type SyncRun struct {
 // SyncState The state of a sync.
 type SyncState string
 
+// TaxKind A kind a person added.
+type TaxKind struct {
+	// CreatedAt When it was added.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name.
+	//
+	// Examples: Home office
+	Name string `json:"name"`
+}
+
+// TaxKindInput The name of a kind.
+type TaxKindInput struct {
+	// Name The name.
+	//
+	// Examples: Home office
+	Name string `json:"name"`
+}
+
+// TaxKindKey A fixed kind of tax mark. It says what a payment was for.
+type TaxKindKey string
+
+// TaxKindList A page of TaxKind entries.
+type TaxKindList struct {
+	// Items The entries.
+	Items []TaxKind `json:"items"`
+
+	// NextCursor The cursor of the next page, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
+// TaxMark A transaction a person marked for their tax return.
+type TaxMark struct {
+	// AccountName The account, or null without sight.
+	//
+	// Examples: Current account
+	AccountName *string `json:"account_name"`
+
+	// Amount Negative is spent.
+	//
+	// Examples: -12.34
+	Amount string `json:"amount"`
+
+	// BookingDate The day it was booked.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// CounterpartyName The other side.
+	//
+	// Examples: Bakery
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// KindId The own kind, or null for a fixed one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	KindId *openapi_types.UUID `json:"kind_id"`
+
+	// KindKey The fixed kind, or null for an own one.
+	KindKey *TaxKindKey `json:"kind_key"`
+
+	// KindName The name of the own kind, or null.
+	//
+	// Examples: Home office
+	KindName *string `json:"kind_name"`
+
+	// Note A note of the person.
+	//
+	// Examples: Laptop
+	Note string `json:"note"`
+
+	// Purpose The purpose text, or null without sight.
+	//
+	// Examples: Invoice 42
+	Purpose *string `json:"purpose"`
+
+	// Receipts The receipts, oldest first.
+	Receipts []TaxReceipt `json:"receipts"`
+
+	// TaxYear The year the person set, or null to follow the booking date.
+	//
+	// Examples: 2025
+	TaxYear *int `json:"tax_year"`
+
+	// TransactionId The transaction.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+
+	// TransactionVisible Whether the person still sees the transaction. Without sight the values of the booking are those at the time of the mark.
+	//
+	// Examples: true
+	TransactionVisible bool `json:"transaction_visible"`
+
+	// Year The year the mark counts for.
+	//
+	// Examples: 2026
+	Year int `json:"year"`
+}
+
+// TaxMarkCount What goes with a deletion.
+type TaxMarkCount struct {
+	// Marks The tax marks of everybody, those of former members too.
+	//
+	// Examples: 2
+	Marks int `json:"marks"`
+
+	// Receipts Their receipts.
+	//
+	// Examples: 1
+	Receipts int `json:"receipts"`
+}
+
+// TaxMarkInput A transaction to mark. Exactly one of kind_key and kind_id.
+type TaxMarkInput struct {
+	// KindId An own kind. Give it or kind_key.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	KindId *openapi_types.UUID `json:"kind_id"`
+
+	// KindKey A fixed kind. Give it or kind_id.
+	KindKey *TaxKindKey `json:"kind_key"`
+
+	// Note A note of the person.
+	//
+	// Examples: Laptop
+	Note *string `json:"note,omitempty"`
+
+	// TaxYear The year it counts for, or null to follow the booking date.
+	//
+	// Examples: 2025
+	TaxYear *int `json:"tax_year"`
+
+	// TransactionId The transaction.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+}
+
+// TaxMarkList A page of TaxMark entries.
+type TaxMarkList struct {
+	// Items The entries.
+	Items []TaxMark `json:"items"`
+
+	// NextCursor The cursor of the next page, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
+// TaxMarkUpdate What can change of a mark. Exactly one of kind_key and kind_id.
+type TaxMarkUpdate struct {
+	// KindId An own kind. Give it or kind_key.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	KindId *openapi_types.UUID `json:"kind_id"`
+
+	// KindKey A fixed kind. Give it or kind_id.
+	KindKey *TaxKindKey `json:"kind_key"`
+
+	// Note A note of the person.
+	//
+	// Examples: Laptop
+	Note string `json:"note"`
+
+	// TaxYear The year it counts for, or null to follow the booking date.
+	//
+	// Examples: 2025
+	TaxYear *int `json:"tax_year"`
+}
+
+// TaxReceipt A file attached to a mark.
+type TaxReceipt struct {
+	// ContentType The type, told from the content.
+	//
+	// Examples: application/pdf
+	ContentType TaxReceiptContentType `json:"content_type"`
+
+	// CreatedAt When it was added.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name of the file.
+	//
+	// Examples: receipt.pdf
+	Name string `json:"name"`
+
+	// SizeBytes The size.
+	//
+	// Examples: 12345
+	SizeBytes int `json:"size_bytes"`
+}
+
+// TaxReceiptContentType The type, told from the content.
+//
+// Examples: application/pdf
+type TaxReceiptContentType string
+
+// TaxReceiptInput A receipt to attach.
+type TaxReceiptInput struct {
+	// File A PDF, JPEG or PNG file of at most 10 MiB.
+	File openapi_types.File `json:"file"`
+}
+
+// TaxYear A year with tax marks.
+type TaxYear struct {
+	// Marks The number of marks.
+	//
+	// Examples: 3
+	Marks int `json:"marks"`
+
+	// Receipts The number of receipts.
+	//
+	// Examples: 2
+	Receipts int `json:"receipts"`
+
+	// Year The year.
+	//
+	// Examples: 2026
+	Year int `json:"year"`
+}
+
+// TaxYearList A page of TaxYear entries.
+type TaxYearList struct {
+	// Items The entries.
+	Items []TaxYear `json:"items"`
+
+	// NextCursor The cursor of the next page, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
 // Transaction A booked transaction.
 type Transaction struct {
 	// AccountId The account.
@@ -4477,6 +4926,11 @@ type Transaction struct {
 
 	// Suggestion A category that waits for a person, or null. Only a transaction that nothing sorted has one.
 	Suggestion *CategorySuggestion `json:"suggestion"`
+
+	// TaxMarkId The own tax mark, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TaxMarkId *openapi_types.UUID `json:"tax_mark_id"`
 
 	// ValueDate The value date.
 	//
@@ -4839,6 +5293,48 @@ type ListStatisticsTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListTaxKindsParams defines parameters for ListTaxKinds.
+type ListTaxKindsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CountTaxMarksParams defines parameters for CountTaxMarks.
+type CountTaxMarksParams struct {
+	// AccountId An account the person manages.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+
+	// ImportId An import of an account the person manages.
+	ImportId *openapi_types.UUID `form:"import_id,omitempty" json:"import_id,omitempty"`
+
+	// TransactionId A transaction of an account the person manages.
+	TransactionId *openapi_types.UUID `form:"transaction_id,omitempty" json:"transaction_id,omitempty"`
+}
+
+// ListTaxMarksParams defines parameters for ListTaxMarks.
+type ListTaxMarksParams struct {
+	// Year The year the marks count for.
+	Year int `form:"year" json:"year"`
+
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListTaxYearsParams defines parameters for ListTaxYears.
+type ListTaxYearsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListTransactionsParams defines parameters for ListTransactions.
 type ListTransactionsParams struct {
 	// AccountId Only this account.
@@ -4964,6 +5460,21 @@ type CreatePushSubscriptionJSONRequestBody = PushSubscriptionInput
 
 // SetAiEnabledJSONRequestBody defines body for SetAiEnabled for application/json ContentType.
 type SetAiEnabledJSONRequestBody = AiSpaceInput
+
+// CreateTaxKindJSONRequestBody defines body for CreateTaxKind for application/json ContentType.
+type CreateTaxKindJSONRequestBody = TaxKindInput
+
+// UpdateTaxKindJSONRequestBody defines body for UpdateTaxKind for application/json ContentType.
+type UpdateTaxKindJSONRequestBody = TaxKindInput
+
+// CreateTaxMarkJSONRequestBody defines body for CreateTaxMark for application/json ContentType.
+type CreateTaxMarkJSONRequestBody = TaxMarkInput
+
+// UpdateTaxMarkJSONRequestBody defines body for UpdateTaxMark for application/json ContentType.
+type UpdateTaxMarkJSONRequestBody = TaxMarkUpdate
+
+// UploadTaxReceiptMultipartRequestBody defines body for UploadTaxReceipt for multipart/form-data ContentType.
+type UploadTaxReceiptMultipartRequestBody = TaxReceiptInput
 
 // CreateTransactionJSONRequestBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONRequestBody = TransactionCreateInput
@@ -5126,9 +5637,15 @@ type ServerInterface interface {
 	// ExportData The own data as JSON
 	// (GET /v1/exports/data)
 	ExportData(w http.ResponseWriter, r *http.Request)
+	// ExportTaxYear The tax marks of a year as ZIP
+	// (GET /v1/exports/tax-years/{year})
+	ExportTaxYear(w http.ResponseWriter, r *http.Request, year int)
 	// ExportTransactions The transactions as CSV
 	// (GET /v1/exports/transactions)
 	ExportTransactions(w http.ResponseWriter, r *http.Request)
+	// GetFileStorage Whether files can be stored
+	// (GET /v1/file-storage)
+	GetFileStorage(w http.ResponseWriter, r *http.Request)
 	// GetForecast The forecast of the liquid money
 	// (GET /v1/forecast)
 	GetForecast(w http.ResponseWriter, r *http.Request, params GetForecastParams)
@@ -5246,6 +5763,48 @@ type ServerInterface interface {
 	// ListStatisticsTransactions The transactions behind a figure
 	// (GET /v1/statistics/transactions)
 	ListStatisticsTransactions(w http.ResponseWriter, r *http.Request, params ListStatisticsTransactionsParams)
+	// ListTaxKinds The own kinds of tax marks
+	// (GET /v1/tax-kinds)
+	ListTaxKinds(w http.ResponseWriter, r *http.Request, params ListTaxKindsParams)
+	// CreateTaxKind Add a kind
+	// (POST /v1/tax-kinds)
+	CreateTaxKind(w http.ResponseWriter, r *http.Request)
+	// DeleteTaxKind Delete a kind
+	// (DELETE /v1/tax-kinds/{id})
+	DeleteTaxKind(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateTaxKind Rename a kind
+	// (PATCH /v1/tax-kinds/{id})
+	UpdateTaxKind(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// CountTaxMarks What goes with a deletion
+	// (GET /v1/tax-mark-counts)
+	CountTaxMarks(w http.ResponseWriter, r *http.Request, params CountTaxMarksParams)
+	// ListTaxMarks The tax marks of a year
+	// (GET /v1/tax-marks)
+	ListTaxMarks(w http.ResponseWriter, r *http.Request, params ListTaxMarksParams)
+	// CreateTaxMark Mark a transaction for the tax return
+	// (POST /v1/tax-marks)
+	CreateTaxMark(w http.ResponseWriter, r *http.Request)
+	// DeleteTaxMark Remove a tax mark
+	// (DELETE /v1/tax-marks/{id})
+	DeleteTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetTaxMark A tax mark
+	// (GET /v1/tax-marks/{id})
+	GetTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateTaxMark Change a tax mark
+	// (PATCH /v1/tax-marks/{id})
+	UpdateTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UploadTaxReceipt Attach a receipt
+	// (POST /v1/tax-marks/{id}/receipts)
+	UploadTaxReceipt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// DeleteTaxReceipt Delete a receipt
+	// (DELETE /v1/tax-receipts/{id})
+	DeleteTaxReceipt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetTaxReceiptContent Download a receipt
+	// (GET /v1/tax-receipts/{id}/content)
+	GetTaxReceiptContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListTaxYears The years with tax marks
+	// (GET /v1/tax-years)
+	ListTaxYears(w http.ResponseWriter, r *http.Request, params ListTaxYearsParams)
 	// ListTransactions The transactions
 	// (GET /v1/transactions)
 	ListTransactions(w http.ResponseWriter, r *http.Request, params ListTransactionsParams)
@@ -6809,11 +7368,51 @@ func (siw *ServerInterfaceWrapper) ExportData(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ExportTaxYear operation middleware
+func (siw *ServerInterfaceWrapper) ExportTaxYear(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "year" -------------
+	var year int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "year", r.PathValue("year"), &year, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportTaxYear(w, r, year)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ExportTransactions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportTransactions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFileStorage operation middleware
+func (siw *ServerInterfaceWrapper) GetFileStorage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFileStorage(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8169,6 +8768,452 @@ func (siw *ServerInterfaceWrapper) ListStatisticsTransactions(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// ListTaxKinds operation middleware
+func (siw *ServerInterfaceWrapper) ListTaxKinds(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTaxKindsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTaxKinds(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTaxKind operation middleware
+func (siw *ServerInterfaceWrapper) CreateTaxKind(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTaxKind(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTaxKind operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTaxKind(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTaxKind(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTaxKind operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTaxKind(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTaxKind(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CountTaxMarks operation middleware
+func (siw *ServerInterfaceWrapper) CountTaxMarks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CountTaxMarksParams
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "import_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "import_id", r.URL.Query(), &params.ImportId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "import_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "import_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "transaction_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "transaction_id", r.URL.Query(), &params.TransactionId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "transaction_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transaction_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountTaxMarks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTaxMarks operation middleware
+func (siw *ServerInterfaceWrapper) ListTaxMarks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTaxMarksParams
+
+	// ------------- Required query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTaxMarks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTaxMark operation middleware
+func (siw *ServerInterfaceWrapper) CreateTaxMark(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTaxMark(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTaxMark operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTaxMark(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTaxMark(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTaxMark operation middleware
+func (siw *ServerInterfaceWrapper) GetTaxMark(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTaxMark(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTaxMark operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTaxMark(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTaxMark(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadTaxReceipt operation middleware
+func (siw *ServerInterfaceWrapper) UploadTaxReceipt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadTaxReceipt(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTaxReceipt operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTaxReceipt(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTaxReceipt(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTaxReceiptContent operation middleware
+func (siw *ServerInterfaceWrapper) GetTaxReceiptContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTaxReceiptContent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTaxYears operation middleware
+func (siw *ServerInterfaceWrapper) ListTaxYears(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTaxYearsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTaxYears(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *http.Request) {
 
@@ -8677,6 +9722,22 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exports/accounts", wrapper.ExportAccounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exports/transactions", wrapper.ExportTransactions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exports/data", wrapper.ExportData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-kinds", wrapper.ListTaxKinds)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/tax-kinds", wrapper.CreateTaxKind)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/tax-kinds/{id}", wrapper.DeleteTaxKind)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/tax-kinds/{id}", wrapper.UpdateTaxKind)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-years", wrapper.ListTaxYears)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-marks", wrapper.ListTaxMarks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/tax-marks", wrapper.CreateTaxMark)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/tax-marks/{id}", wrapper.DeleteTaxMark)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-marks/{id}", wrapper.GetTaxMark)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/tax-marks/{id}", wrapper.UpdateTaxMark)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/tax-marks/{id}/receipts", wrapper.UploadTaxReceipt)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/tax-receipts/{id}", wrapper.DeleteTaxReceipt)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-receipts/{id}/content", wrapper.GetTaxReceiptContent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/tax-mark-counts", wrapper.CountTaxMarks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/file-storage", wrapper.GetFileStorage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exports/tax-years/{year}", wrapper.ExportTaxYear)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push/config", wrapper.GetPushConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/push/subscriptions", wrapper.CreatePushSubscription)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/push/subscriptions/{id}", wrapper.DeletePushSubscription)
@@ -12689,6 +13750,106 @@ func (response ExportData429ApplicationProblemPlusJSONResponse) VisitExportDataR
 	return err
 }
 
+type ExportTaxYearRequestObject struct {
+	Year int `json:"year"`
+}
+
+type ExportTaxYearResponseObject interface {
+	VisitExportTaxYearResponse(w http.ResponseWriter) error
+}
+
+type ExportTaxYear200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportTaxYear200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportTaxYear200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportTaxYear200ApplicationzipResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportTaxYear400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ExportTaxYear400ApplicationProblemPlusJSONResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTaxYear401ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportTaxYear401ApplicationProblemPlusJSONResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTaxYear429ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportTaxYear429ApplicationProblemPlusJSONResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportTaxYear503ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportTaxYear503ApplicationProblemPlusJSONResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportTransactionsRequestObject struct {
 }
 
@@ -12756,6 +13917,43 @@ func (response ExportTransactions429ApplicationProblemPlusJSONResponse) VisitExp
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileStorageRequestObject struct {
+}
+
+type GetFileStorageResponseObject interface {
+	VisitGetFileStorageResponse(w http.ResponseWriter) error
+}
+
+type GetFileStorage200JSONResponse FileStorage
+
+func (response GetFileStorage200JSONResponse) VisitGetFileStorageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFileStorage401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetFileStorage401ApplicationProblemPlusJSONResponse) VisitGetFileStorageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -15560,6 +16758,1135 @@ func (response ListStatisticsTransactions429ApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type ListTaxKindsRequestObject struct {
+	Params ListTaxKindsParams
+}
+
+type ListTaxKindsResponseObject interface {
+	VisitListTaxKindsResponse(w http.ResponseWriter) error
+}
+
+type ListTaxKinds200JSONResponse TaxKindList
+
+func (response ListTaxKinds200JSONResponse) VisitListTaxKindsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxKinds400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTaxKinds400ApplicationProblemPlusJSONResponse) VisitListTaxKindsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxKinds401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTaxKinds401ApplicationProblemPlusJSONResponse) VisitListTaxKindsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxKindRequestObject struct {
+	Body *CreateTaxKindJSONRequestBody
+}
+
+type CreateTaxKindResponseObject interface {
+	VisitCreateTaxKindResponse(w http.ResponseWriter) error
+}
+
+type CreateTaxKind201JSONResponse TaxKind
+
+func (response CreateTaxKind201JSONResponse) VisitCreateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxKind400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTaxKind400ApplicationProblemPlusJSONResponse) VisitCreateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxKind401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxKind401ApplicationProblemPlusJSONResponse) VisitCreateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxKind403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxKind403ApplicationProblemPlusJSONResponse) VisitCreateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxKind409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxKind409ApplicationProblemPlusJSONResponse) VisitCreateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxKindRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteTaxKindResponseObject interface {
+	VisitDeleteTaxKindResponse(w http.ResponseWriter) error
+}
+
+type DeleteTaxKind204Response struct {
+}
+
+func (response DeleteTaxKind204Response) VisitDeleteTaxKindResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTaxKind401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTaxKind401ApplicationProblemPlusJSONResponse) VisitDeleteTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxKind403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxKind403ApplicationProblemPlusJSONResponse) VisitDeleteTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxKind404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxKind404ApplicationProblemPlusJSONResponse) VisitDeleteTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxKind409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxKind409ApplicationProblemPlusJSONResponse) VisitDeleteTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKindRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateTaxKindJSONRequestBody
+}
+
+type UpdateTaxKindResponseObject interface {
+	VisitUpdateTaxKindResponse(w http.ResponseWriter) error
+}
+
+type UpdateTaxKind200JSONResponse TaxKind
+
+func (response UpdateTaxKind200JSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKind400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaxKind400ApplicationProblemPlusJSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKind401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxKind401ApplicationProblemPlusJSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKind403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxKind403ApplicationProblemPlusJSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKind404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxKind404ApplicationProblemPlusJSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxKind409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxKind409ApplicationProblemPlusJSONResponse) VisitUpdateTaxKindResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountTaxMarksRequestObject struct {
+	Params CountTaxMarksParams
+}
+
+type CountTaxMarksResponseObject interface {
+	VisitCountTaxMarksResponse(w http.ResponseWriter) error
+}
+
+type CountTaxMarks200JSONResponse TaxMarkCount
+
+func (response CountTaxMarks200JSONResponse) VisitCountTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountTaxMarks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CountTaxMarks400ApplicationProblemPlusJSONResponse) VisitCountTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountTaxMarks401ApplicationProblemPlusJSONResponse Problem
+
+func (response CountTaxMarks401ApplicationProblemPlusJSONResponse) VisitCountTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountTaxMarks403ApplicationProblemPlusJSONResponse Problem
+
+func (response CountTaxMarks403ApplicationProblemPlusJSONResponse) VisitCountTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountTaxMarks404ApplicationProblemPlusJSONResponse Problem
+
+func (response CountTaxMarks404ApplicationProblemPlusJSONResponse) VisitCountTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxMarksRequestObject struct {
+	Params ListTaxMarksParams
+}
+
+type ListTaxMarksResponseObject interface {
+	VisitListTaxMarksResponse(w http.ResponseWriter) error
+}
+
+type ListTaxMarks200JSONResponse TaxMarkList
+
+func (response ListTaxMarks200JSONResponse) VisitListTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxMarks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTaxMarks400ApplicationProblemPlusJSONResponse) VisitListTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxMarks401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTaxMarks401ApplicationProblemPlusJSONResponse) VisitListTaxMarksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMarkRequestObject struct {
+	Body *CreateTaxMarkJSONRequestBody
+}
+
+type CreateTaxMarkResponseObject interface {
+	VisitCreateTaxMarkResponse(w http.ResponseWriter) error
+}
+
+type CreateTaxMark201JSONResponse TaxMark
+
+func (response CreateTaxMark201JSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMark400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateTaxMark400ApplicationProblemPlusJSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMark401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxMark401ApplicationProblemPlusJSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMark403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxMark403ApplicationProblemPlusJSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMark404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxMark404ApplicationProblemPlusJSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTaxMark409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateTaxMark409ApplicationProblemPlusJSONResponse) VisitCreateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxMarkRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteTaxMarkResponseObject interface {
+	VisitDeleteTaxMarkResponse(w http.ResponseWriter) error
+}
+
+type DeleteTaxMark204Response struct {
+}
+
+func (response DeleteTaxMark204Response) VisitDeleteTaxMarkResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTaxMark401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTaxMark401ApplicationProblemPlusJSONResponse) VisitDeleteTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxMark403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxMark403ApplicationProblemPlusJSONResponse) VisitDeleteTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxMark404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxMark404ApplicationProblemPlusJSONResponse) VisitDeleteTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxMarkRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetTaxMarkResponseObject interface {
+	VisitGetTaxMarkResponse(w http.ResponseWriter) error
+}
+
+type GetTaxMark200JSONResponse TaxMark
+
+func (response GetTaxMark200JSONResponse) VisitGetTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxMark401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaxMark401ApplicationProblemPlusJSONResponse) VisitGetTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxMark404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTaxMark404ApplicationProblemPlusJSONResponse) VisitGetTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxMarkRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateTaxMarkJSONRequestBody
+}
+
+type UpdateTaxMarkResponseObject interface {
+	VisitUpdateTaxMarkResponse(w http.ResponseWriter) error
+}
+
+type UpdateTaxMark200JSONResponse TaxMark
+
+func (response UpdateTaxMark200JSONResponse) VisitUpdateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxMark400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateTaxMark400ApplicationProblemPlusJSONResponse) VisitUpdateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxMark401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxMark401ApplicationProblemPlusJSONResponse) VisitUpdateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxMark403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxMark403ApplicationProblemPlusJSONResponse) VisitUpdateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateTaxMark404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateTaxMark404ApplicationProblemPlusJSONResponse) VisitUpdateTaxMarkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceiptRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *multipart.Reader
+}
+
+type UploadTaxReceiptResponseObject interface {
+	VisitUploadTaxReceiptResponse(w http.ResponseWriter) error
+}
+
+type UploadTaxReceipt201JSONResponse TaxReceipt
+
+func (response UploadTaxReceipt201JSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UploadTaxReceipt400ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt401ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt401ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt403ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt403ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt404ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt404ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt409ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt409ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt413ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt413ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt422ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt422ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt429ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt429ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTaxReceipt503ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadTaxReceipt503ApplicationProblemPlusJSONResponse) VisitUploadTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxReceiptRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteTaxReceiptResponseObject interface {
+	VisitDeleteTaxReceiptResponse(w http.ResponseWriter) error
+}
+
+type DeleteTaxReceipt204Response struct {
+}
+
+func (response DeleteTaxReceipt204Response) VisitDeleteTaxReceiptResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTaxReceipt401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteTaxReceipt401ApplicationProblemPlusJSONResponse) VisitDeleteTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxReceipt403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxReceipt403ApplicationProblemPlusJSONResponse) VisitDeleteTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTaxReceipt404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteTaxReceipt404ApplicationProblemPlusJSONResponse) VisitDeleteTaxReceiptResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxReceiptContentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetTaxReceiptContentResponseObject interface {
+	VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error
+}
+
+type GetTaxReceiptContent200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetTaxReceiptContent200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       GetTaxReceiptContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetTaxReceiptContent200ApplicationpdfResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetTaxReceiptContent200ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       GetTaxReceiptContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetTaxReceiptContent200ImagejpegResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetTaxReceiptContent200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetTaxReceiptContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetTaxReceiptContent200ImagepngResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetTaxReceiptContent401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetTaxReceiptContent401ApplicationProblemPlusJSONResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxReceiptContent404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTaxReceiptContent404ApplicationProblemPlusJSONResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTaxReceiptContent503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetTaxReceiptContent503ApplicationProblemPlusJSONResponse) VisitGetTaxReceiptContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxYearsRequestObject struct {
+	Params ListTaxYearsParams
+}
+
+type ListTaxYearsResponseObject interface {
+	VisitListTaxYearsResponse(w http.ResponseWriter) error
+}
+
+type ListTaxYears200JSONResponse TaxYearList
+
+func (response ListTaxYears200JSONResponse) VisitListTaxYearsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxYears400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListTaxYears400ApplicationProblemPlusJSONResponse) VisitListTaxYearsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTaxYears401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListTaxYears401ApplicationProblemPlusJSONResponse) VisitListTaxYearsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTransactionsRequestObject struct {
 	Params ListTransactionsParams
 }
@@ -16286,9 +18613,15 @@ type StrictServerInterface interface {
 	// ExportData The own data as JSON
 	// (GET /v1/exports/data)
 	ExportData(ctx context.Context, request ExportDataRequestObject) (ExportDataResponseObject, error)
+	// ExportTaxYear The tax marks of a year as ZIP
+	// (GET /v1/exports/tax-years/{year})
+	ExportTaxYear(ctx context.Context, request ExportTaxYearRequestObject) (ExportTaxYearResponseObject, error)
 	// ExportTransactions The transactions as CSV
 	// (GET /v1/exports/transactions)
 	ExportTransactions(ctx context.Context, request ExportTransactionsRequestObject) (ExportTransactionsResponseObject, error)
+	// GetFileStorage Whether files can be stored
+	// (GET /v1/file-storage)
+	GetFileStorage(ctx context.Context, request GetFileStorageRequestObject) (GetFileStorageResponseObject, error)
 	// GetForecast The forecast of the liquid money
 	// (GET /v1/forecast)
 	GetForecast(ctx context.Context, request GetForecastRequestObject) (GetForecastResponseObject, error)
@@ -16406,6 +18739,48 @@ type StrictServerInterface interface {
 	// ListStatisticsTransactions The transactions behind a figure
 	// (GET /v1/statistics/transactions)
 	ListStatisticsTransactions(ctx context.Context, request ListStatisticsTransactionsRequestObject) (ListStatisticsTransactionsResponseObject, error)
+	// ListTaxKinds The own kinds of tax marks
+	// (GET /v1/tax-kinds)
+	ListTaxKinds(ctx context.Context, request ListTaxKindsRequestObject) (ListTaxKindsResponseObject, error)
+	// CreateTaxKind Add a kind
+	// (POST /v1/tax-kinds)
+	CreateTaxKind(ctx context.Context, request CreateTaxKindRequestObject) (CreateTaxKindResponseObject, error)
+	// DeleteTaxKind Delete a kind
+	// (DELETE /v1/tax-kinds/{id})
+	DeleteTaxKind(ctx context.Context, request DeleteTaxKindRequestObject) (DeleteTaxKindResponseObject, error)
+	// UpdateTaxKind Rename a kind
+	// (PATCH /v1/tax-kinds/{id})
+	UpdateTaxKind(ctx context.Context, request UpdateTaxKindRequestObject) (UpdateTaxKindResponseObject, error)
+	// CountTaxMarks What goes with a deletion
+	// (GET /v1/tax-mark-counts)
+	CountTaxMarks(ctx context.Context, request CountTaxMarksRequestObject) (CountTaxMarksResponseObject, error)
+	// ListTaxMarks The tax marks of a year
+	// (GET /v1/tax-marks)
+	ListTaxMarks(ctx context.Context, request ListTaxMarksRequestObject) (ListTaxMarksResponseObject, error)
+	// CreateTaxMark Mark a transaction for the tax return
+	// (POST /v1/tax-marks)
+	CreateTaxMark(ctx context.Context, request CreateTaxMarkRequestObject) (CreateTaxMarkResponseObject, error)
+	// DeleteTaxMark Remove a tax mark
+	// (DELETE /v1/tax-marks/{id})
+	DeleteTaxMark(ctx context.Context, request DeleteTaxMarkRequestObject) (DeleteTaxMarkResponseObject, error)
+	// GetTaxMark A tax mark
+	// (GET /v1/tax-marks/{id})
+	GetTaxMark(ctx context.Context, request GetTaxMarkRequestObject) (GetTaxMarkResponseObject, error)
+	// UpdateTaxMark Change a tax mark
+	// (PATCH /v1/tax-marks/{id})
+	UpdateTaxMark(ctx context.Context, request UpdateTaxMarkRequestObject) (UpdateTaxMarkResponseObject, error)
+	// UploadTaxReceipt Attach a receipt
+	// (POST /v1/tax-marks/{id}/receipts)
+	UploadTaxReceipt(ctx context.Context, request UploadTaxReceiptRequestObject) (UploadTaxReceiptResponseObject, error)
+	// DeleteTaxReceipt Delete a receipt
+	// (DELETE /v1/tax-receipts/{id})
+	DeleteTaxReceipt(ctx context.Context, request DeleteTaxReceiptRequestObject) (DeleteTaxReceiptResponseObject, error)
+	// GetTaxReceiptContent Download a receipt
+	// (GET /v1/tax-receipts/{id}/content)
+	GetTaxReceiptContent(ctx context.Context, request GetTaxReceiptContentRequestObject) (GetTaxReceiptContentResponseObject, error)
+	// ListTaxYears The years with tax marks
+	// (GET /v1/tax-years)
+	ListTaxYears(ctx context.Context, request ListTaxYearsRequestObject) (ListTaxYearsResponseObject, error)
 	// ListTransactions The transactions
 	// (GET /v1/transactions)
 	ListTransactions(ctx context.Context, request ListTransactionsRequestObject) (ListTransactionsResponseObject, error)
@@ -17893,6 +20268,32 @@ func (sh *strictHandler) ExportData(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ExportTaxYear operation middleware
+func (sh *strictHandler) ExportTaxYear(w http.ResponseWriter, r *http.Request, year int) {
+	var request ExportTaxYearRequestObject
+
+	request.Year = year
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportTaxYear(ctx, request.(ExportTaxYearRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportTaxYear")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportTaxYearResponseObject); ok {
+		if err := validResponse.VisitExportTaxYearResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportTransactions operation middleware
 func (sh *strictHandler) ExportTransactions(w http.ResponseWriter, r *http.Request) {
 	var request ExportTransactionsRequestObject
@@ -17910,6 +20311,30 @@ func (sh *strictHandler) ExportTransactions(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportTransactionsResponseObject); ok {
 		if err := validResponse.VisitExportTransactionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFileStorage operation middleware
+func (sh *strictHandler) GetFileStorage(w http.ResponseWriter, r *http.Request) {
+	var request GetFileStorageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetFileStorage(ctx, request.(GetFileStorageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFileStorage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFileStorageResponseObject); ok {
+		if err := validResponse.VisitGetFileStorageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -18995,6 +21420,401 @@ func (sh *strictHandler) ListStatisticsTransactions(w http.ResponseWriter, r *ht
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListStatisticsTransactionsResponseObject); ok {
 		if err := validResponse.VisitListStatisticsTransactionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTaxKinds operation middleware
+func (sh *strictHandler) ListTaxKinds(w http.ResponseWriter, r *http.Request, params ListTaxKindsParams) {
+	var request ListTaxKindsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTaxKinds(ctx, request.(ListTaxKindsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTaxKinds")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTaxKindsResponseObject); ok {
+		if err := validResponse.VisitListTaxKindsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTaxKind operation middleware
+func (sh *strictHandler) CreateTaxKind(w http.ResponseWriter, r *http.Request) {
+	var request CreateTaxKindRequestObject
+
+	var body CreateTaxKindJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTaxKind(ctx, request.(CreateTaxKindRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTaxKind")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTaxKindResponseObject); ok {
+		if err := validResponse.VisitCreateTaxKindResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTaxKind operation middleware
+func (sh *strictHandler) DeleteTaxKind(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteTaxKindRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTaxKind(ctx, request.(DeleteTaxKindRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTaxKind")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTaxKindResponseObject); ok {
+		if err := validResponse.VisitDeleteTaxKindResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTaxKind operation middleware
+func (sh *strictHandler) UpdateTaxKind(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateTaxKindRequestObject
+
+	request.Id = id
+
+	var body UpdateTaxKindJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateTaxKind(ctx, request.(UpdateTaxKindRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTaxKind")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTaxKindResponseObject); ok {
+		if err := validResponse.VisitUpdateTaxKindResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CountTaxMarks operation middleware
+func (sh *strictHandler) CountTaxMarks(w http.ResponseWriter, r *http.Request, params CountTaxMarksParams) {
+	var request CountTaxMarksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CountTaxMarks(ctx, request.(CountTaxMarksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountTaxMarks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountTaxMarksResponseObject); ok {
+		if err := validResponse.VisitCountTaxMarksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTaxMarks operation middleware
+func (sh *strictHandler) ListTaxMarks(w http.ResponseWriter, r *http.Request, params ListTaxMarksParams) {
+	var request ListTaxMarksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTaxMarks(ctx, request.(ListTaxMarksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTaxMarks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTaxMarksResponseObject); ok {
+		if err := validResponse.VisitListTaxMarksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTaxMark operation middleware
+func (sh *strictHandler) CreateTaxMark(w http.ResponseWriter, r *http.Request) {
+	var request CreateTaxMarkRequestObject
+
+	var body CreateTaxMarkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTaxMark(ctx, request.(CreateTaxMarkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTaxMark")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTaxMarkResponseObject); ok {
+		if err := validResponse.VisitCreateTaxMarkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTaxMark operation middleware
+func (sh *strictHandler) DeleteTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteTaxMarkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTaxMark(ctx, request.(DeleteTaxMarkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTaxMark")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTaxMarkResponseObject); ok {
+		if err := validResponse.VisitDeleteTaxMarkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTaxMark operation middleware
+func (sh *strictHandler) GetTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetTaxMarkRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTaxMark(ctx, request.(GetTaxMarkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTaxMark")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTaxMarkResponseObject); ok {
+		if err := validResponse.VisitGetTaxMarkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTaxMark operation middleware
+func (sh *strictHandler) UpdateTaxMark(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateTaxMarkRequestObject
+
+	request.Id = id
+
+	var body UpdateTaxMarkJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateTaxMark(ctx, request.(UpdateTaxMarkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTaxMark")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTaxMarkResponseObject); ok {
+		if err := validResponse.VisitUpdateTaxMarkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadTaxReceipt operation middleware
+func (sh *strictHandler) UploadTaxReceipt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UploadTaxReceiptRequestObject
+
+	request.Id = id
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadTaxReceipt(ctx, request.(UploadTaxReceiptRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadTaxReceipt")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadTaxReceiptResponseObject); ok {
+		if err := validResponse.VisitUploadTaxReceiptResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTaxReceipt operation middleware
+func (sh *strictHandler) DeleteTaxReceipt(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteTaxReceiptRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTaxReceipt(ctx, request.(DeleteTaxReceiptRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTaxReceipt")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTaxReceiptResponseObject); ok {
+		if err := validResponse.VisitDeleteTaxReceiptResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTaxReceiptContent operation middleware
+func (sh *strictHandler) GetTaxReceiptContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetTaxReceiptContentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTaxReceiptContent(ctx, request.(GetTaxReceiptContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTaxReceiptContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTaxReceiptContentResponseObject); ok {
+		if err := validResponse.VisitGetTaxReceiptContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTaxYears operation middleware
+func (sh *strictHandler) ListTaxYears(w http.ResponseWriter, r *http.Request, params ListTaxYearsParams) {
+	var request ListTaxYearsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTaxYears(ctx, request.(ListTaxYearsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTaxYears")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTaxYearsResponseObject); ok {
+		if err := validResponse.VisitListTaxYearsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -23,7 +23,8 @@
     "questions": "Fragen",
     "goals": "Sparziele",
     "projects": "Projekte",
-    "forecast": "Prognose"
+    "forecast": "Prognose",
+    "taxes": "Steuern"
   },
   "userMenu": {
     "label": "Dein Menü öffnen",
@@ -545,13 +546,18 @@
       "importTooManyRows": "Die Datei hat mehr als 10.000 Zeilen. Exportiere bei deiner Bank einen kürzeren Zeitraum.",
       "categoryInUse": "Umsätze oder Regeln benutzen diese Kategorie. Wähle eine Kategorie, die übernimmt.",
       "categoryFixed": "Umbuchungen und Beiträge haben keine Unterkategorien und lassen sich nicht löschen.",
-      "limitReached": "Die Grenze ist erreicht. Ein Bereich fasst je 200 Kategorien, Regeln und Verträge, 100 Budgets, 100 Sparziele und 100 Projekte, und du kannst 200 Gespräche mit je 50 Fragen behalten. Lösche, was du nicht mehr brauchst.",
+      "limitReached": "Die Grenze ist erreicht. Ein Bereich fasst je 200 Kategorien, Regeln und Verträge, 100 Budgets, 100 Sparziele und 100 Projekte. Du kannst 200 Gespräche mit je 50 Fragen und 50 eigene Arten für die Steuer behalten, und eine Steuermarkierung fasst 20 Belege. Lösche, was du nicht mehr brauchst.",
       "budgetExists": "Diese Kategorie hat für Zeitraum und Währung schon ein Budget. Ändere das vorhandene.",
       "aiUnavailable": "Wer diese Installation betreibt, hat kein Modell eingerichtet. Deshalb gibt es keine Vorschläge und keine Fragen.",
       "aiSwitchedOff": "KI ist für deinen persönlichen Bereich aus. Schalte sie in den Einstellungen ein.",
       "questionRunning": "Eine Frage wird noch beantwortet. Warte darauf und frage dann erneut.",
       "goalAccountUsed": "Dieses Konto dient schon einem anderen Ziel. Wähle ein anderes Konto.",
-      "projectClosed": "Dieses Projekt ist abgeschlossen. Öffne es zuerst wieder."
+      "projectClosed": "Dieses Projekt ist abgeschlossen. Öffne es zuerst wieder.",
+      "taxMarkExists": "Dieser Umsatz ist schon für die Steuer markiert. Lade die Seite neu.",
+      "taxKindExists": "Du hast schon eine Art mit diesem Namen. Wähle einen anderen Namen.",
+      "taxKindInUse": "Steuermarkierungen haben diese Art noch. Gib ihnen zuerst eine andere Art, dann lösche sie.",
+      "fileTypeUnsupported": "Diese Datei ist kein PDF, JPEG oder PNG. Wähle eine andere Datei.",
+      "fileStorageUnavailable": "Der Dateispeicher antwortet nicht. Versuche es später noch einmal."
     }
   },
   "categoryName": {
@@ -1376,6 +1382,95 @@
       "saved": "Gespart",
       "moved": "Von oder auf diese Konten verschoben",
       "contracts": "Verträge"
+    }
+  },
+  "taxKind": {
+    "work": "Arbeit",
+    "home": "Wohnen",
+    "insurance": "Versicherung",
+    "health": "Gesundheit",
+    "donations": "Spenden",
+    "childcare": "Kinderbetreuung",
+    "other": "Sonstiges"
+  },
+  "tax": {
+    "title": "Steuern",
+    "description": "Cashflut sammelt, was du für deine Steuererklärung markierst. Es prüft nicht, was dort zählt.",
+    "year": "Jahr",
+    "download": "{year} herunterladen (ZIP)",
+    "list": "Steuermarkierungen {year}",
+    "hidden": "Du siehst diesen Umsatz nicht mehr. Die Markierung behält Datum, Betrag und Namen.",
+    "empty": {
+      "title": "Keine Steuermarkierungen {year}",
+      "text": "Markiere einen gebuchten Umsatz für deine Steuererklärung. Nur du siehst deine Steuermarkierungen.",
+      "action": "Zu den Umsätzen"
+    },
+    "mark": {
+      "add": "Für die Steuer markieren",
+      "edit": "Steuermarkierung"
+    },
+    "dialog": {
+      "description": "{name}, {date}, {amount}. Nur du siehst diese Markierung.",
+      "kind": "Art",
+      "chooseKind": "Art wählen",
+      "year": "Steuerjahr",
+      "yearHint": "Leer lassen für das Jahr des Buchungstags.",
+      "yearInvalid": "Gib ein Jahr von 1990 bis 2100 ein oder lass das Feld leer.",
+      "note": "Notiz",
+      "saved": "Die Steuermarkierung ist gespeichert."
+    },
+    "remove": {
+      "action": "Markierung entfernen",
+      "title": "Die Steuermarkierung entfernen?",
+      "text": "Die Markierung und ihre Notiz werden gelöscht. Der Umsatz bleibt.",
+      "withReceipts": "Die Markierung, ihre Notiz und {receipts} werden gelöscht. Der Umsatz bleibt. Das lässt sich nicht rückgängig machen.",
+      "done": "Die Steuermarkierung ist entfernt."
+    },
+    "receipts": {
+      "title": "Belege",
+      "empty": "Noch kein Beleg.",
+      "add": "Beleg hinzufügen",
+      "hint": "PDF, JPEG oder PNG, höchstens 10 MiB. Die Datei wird gespeichert, sobald du sie wählst.",
+      "uploading": "Der Beleg wird hochgeladen.",
+      "added": "Der Beleg ist gespeichert.",
+      "tooLarge": "Die Datei ist größer als 10 MiB. Wähle eine kleinere.",
+      "full": "Diese Markierung hat {count} Belege. Lösche einen, um einen weiteren hinzuzufügen.",
+      "unavailable": "Der Dateispeicher antwortet nicht. Versuche es später noch einmal.",
+      "download": "Beleg {name} herunterladen",
+      "delete": "Beleg {name} löschen",
+      "confirmTitle": "Beleg {name} löschen?",
+      "confirmText": "Die Datei wird gelöscht. Das lässt sich nicht rückgängig machen.",
+      "confirm": "Beleg löschen",
+      "deleted": "Der Beleg ist gelöscht."
+    },
+    "kinds": {
+      "title": "Deine eigenen Arten",
+      "text": "Lege eine Art an, wenn die festen nicht passen, zum Beispiel Fortbildung.",
+      "empty": "Du hast noch keine eigene Art.",
+      "failed": "Deine eigenen Arten wurden nicht geladen.",
+      "add": "Art hinzufügen",
+      "rename": "Umbenennen",
+      "renameName": "Art {name} umbenennen",
+      "renameTitle": "Art umbenennen",
+      "delete": "Löschen",
+      "deleteName": "Art {name} löschen",
+      "description": "Gib den Namen ein, unter dem du diese Art beim Markieren wählst.",
+      "name": "Name",
+      "saved": "Die Art ist gespeichert.",
+      "confirmTitle": "Die Art {name} löschen?",
+      "confirmText": "Löschen lässt sich nur eine Art, die keine Steuermarkierung hat.",
+      "deleted": "Die Art ist gelöscht."
+    },
+    "count": {
+      "marks": "{count} Steuermarkierung | {count} Steuermarkierungen",
+      "receipts": "{count} Beleg | {count} Belege"
+    },
+    "warning": {
+      "loading": "Cashflut zählt die Steuermarkierungen, die gelöscht würden.",
+      "failed": "Cashflut konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+      "marks": "Außerdem gelöscht: {marks}.",
+      "both": "Außerdem gelöscht: {marks} und {receipts}.",
+      "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."
     }
   }
 }

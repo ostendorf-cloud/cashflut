@@ -54,6 +54,9 @@ type Data struct {
 	Conversations []question.Conversation
 	// Notifications is what the person wants to hear about.
 	Notifications push.Settings
+	// TaxKinds and TaxMarks are the own ones for the tax return.
+	TaxKinds []sqlcgen.ListTaxKindsRow
+	TaxMarks []TaxMark
 }
 
 // Budget is a budget with every limit, oldest first.
@@ -124,22 +127,23 @@ func transactions(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, eac
 	}
 }
 
-// cell keeps a spreadsheet from reading a text as a formula.
-func cell(text string) string {
+// Cell keeps a spreadsheet from reading a text as a formula.
+func Cell(text string) string {
 	if text != "" && strings.ContainsRune("=+-@\t\r\n", rune(text[0])) {
 		return "'" + text
 	}
 	return text
 }
 
-// file starts a CSV file with a byte order mark, so that a spreadsheet reads it as UTF-8.
-func file(header ...string) (*bytes.Buffer, *csv.Writer, error) {
+// NewCSV starts a CSV file with a byte order mark, so that a spreadsheet reads it as UTF-8.
+func NewCSV(header ...string) (*bytes.Buffer, *csv.Writer, error) {
 	buf := bytes.NewBufferString("\ufeff")
 	w := csv.NewWriter(buf)
 	return buf, w, w.Write(header)
 }
 
-func flush(buf *bytes.Buffer, w *csv.Writer) ([]byte, error) {
+// Bytes is the content of a CSV file of NewCSV.
+func Bytes(buf *bytes.Buffer, w *csv.Writer) ([]byte, error) {
 	w.Flush()
 	if err := w.Error(); err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
@@ -149,7 +153,7 @@ func flush(buf *bytes.Buffer, w *csv.Writer) ([]byte, error) {
 
 // Accounts is the CSV file of the managed accounts.
 func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	buf, w, err := file("name", "kind", "currency", "iban", "space", "balance", "balance_date")
+	buf, w, err := NewCSV("name", "kind", "currency", "iban", "space", "balance", "balance_date")
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
@@ -163,7 +167,7 @@ func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error
 			if a.Iban != nil {
 				iban = *a.Iban
 			}
-			if err := w.Write([]string{cell(a.Name), a.Kind, a.Currency, cell(iban), cell(a.SpaceName), a.Balance, a.BalanceAsOf}); err != nil {
+			if err := w.Write([]string{Cell(a.Name), a.Kind, a.Currency, Cell(iban), Cell(a.SpaceName), a.Balance, a.BalanceAsOf}); err != nil {
 				return fmt.Errorf("write the file: %w", err)
 			}
 		}
@@ -172,12 +176,12 @@ func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	return flush(buf, w)
+	return Bytes(buf, w)
 }
 
 // Transactions is the CSV file of the transactions of the managed accounts.
 func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	buf, w, err := file("account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
+	buf, w, err := NewCSV("account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
 		"bank_code", "merchant_category_code", "source",
 		"category_key", "category_name", "category_source")
 	if err != nil {
@@ -186,16 +190,16 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		return transactions(ctx, q, userID, func(t sqlcgen.ExportTransactionsRow) error {
 			return w.Write([]string{
-				cell(t.AccountName), t.BookingDate, t.ValueDate, t.Amount, t.Currency, cell(t.CounterpartyName),
-				cell(t.CounterpartyIban), cell(t.Purpose), cell(t.BankCode), cell(t.MerchantCategoryCode), t.Source,
-				t.CategoryKey, cell(t.CategoryName), t.CategorySource,
+				Cell(t.AccountName), t.BookingDate, t.ValueDate, t.Amount, t.Currency, Cell(t.CounterpartyName),
+				Cell(t.CounterpartyIban), Cell(t.Purpose), Cell(t.BankCode), Cell(t.MerchantCategoryCode), t.Source,
+				t.CategoryKey, Cell(t.CategoryName), t.CategorySource,
 			})
 		})
 	})
 	if err != nil {
 		return nil, err
 	}
-	return flush(buf, w)
+	return Bytes(buf, w)
 }
 
 // Data is everything of a person.
@@ -236,6 +240,12 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 			return err
 		}
 		if out.Conversations, err = question.All(ctx, q, userID, time.Now()); err != nil {
+			return err
+		}
+		if out.TaxKinds, err = q.ListTaxKinds(ctx, sqlcgen.ListTaxKindsParams{UserID: userID, MaxRows: MaxTaxKinds}); err != nil {
+			return fmt.Errorf("list the kinds: %w", err)
+		}
+		if out.TaxMarks, err = TaxMarks(ctx, q, userID, nil); err != nil {
 			return err
 		}
 		out.Accounts, err = accounts(ctx, q, userID)

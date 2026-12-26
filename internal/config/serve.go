@@ -55,6 +55,8 @@ type Service struct {
 	VAPID VAPID
 	// AI is empty while no model is set up.
 	AI AI
+	// Files says where files are kept. It is empty without a store.
+	Files Files
 }
 
 type reader struct {
@@ -165,6 +167,7 @@ func LoadService(getenv Getenv) (Service, error) {
 	}
 	s.VAPID = r.vapid()
 	s.AI = r.ai()
+	s.Files = r.files()
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()
 	// Plain HTTP sends the session in the clear, so it is for this machine only.

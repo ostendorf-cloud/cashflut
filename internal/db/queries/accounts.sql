@@ -101,9 +101,12 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
            JOIN space_members pm ON pm.space_id = x.space_id AND pm.user_id = sqlc.arg(user_id)
            WHERE x.transaction_id = t.id AND (pm.kind = 'personal' OR x.space_id = t.space_id)
            ORDER BY pm.kind DESC
-       )::uuid[] AS project_ids
+       )::uuid[] AS project_ids,
+       -- The own mark for the tax return.
+       tm.id AS tax_mark_id
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
+LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = sqlc.arg(user_id)
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('id')::uuid IS NULL OR t.id = sqlc.narg('id'))
   AND (sqlc.narg('account_id')::uuid IS NULL OR t.account_id = sqlc.narg('account_id'))

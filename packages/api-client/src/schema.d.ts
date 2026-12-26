@@ -1221,6 +1221,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/tax-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The own kinds of tax marks
+         * @description The kinds the person added, by name. The fixed ones are the values of TaxKindKey.
+         */
+        get: operations["listTaxKinds"];
+        put?: never;
+        /**
+         * Add a kind
+         * @description A person has at most 50 own kinds.
+         */
+        post: operations["createTaxKind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-kinds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a kind
+         * @description Refused with tax_kind_in_use while a mark has it.
+         */
+        delete: operations["deleteTaxKind"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a kind
+         * @description The marks of the kind keep it.
+         */
+        patch: operations["updateTaxKind"];
+        trace?: never;
+    };
+    "/v1/tax-years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The years with tax marks
+         * @description The years with own marks, newest first.
+         */
+        get: operations["listTaxYears"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tax marks of a year
+         * @description The own marks, the newest booking first. Nobody else sees them.
+         */
+        get: operations["listTaxMarks"];
+        put?: never;
+        /**
+         * Mark a transaction for the tax return
+         * @description Only a booked transaction the person sees. Refused with tax_mark_exists when the person has marked it.
+         */
+        post: operations["createTaxMark"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-marks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tax mark
+         * @description Works also after the person lost sight of the transaction.
+         */
+        get: operations["getTaxMark"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a tax mark
+         * @description Its receipts are deleted with it.
+         */
+        delete: operations["deleteTaxMark"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a tax mark
+         * @description Sets the kind, the note and the year. Works also after the person lost sight of the transaction.
+         */
+        patch: operations["updateTaxMark"];
+        trace?: never;
+    };
+    "/v1/tax-marks/{id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach a receipt
+         * @description A PDF, JPEG or PNG file of at most 10 MiB, told from its content. A mark has at most 20 receipts.
+         */
+        post: operations["uploadTaxReceipt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-receipts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a receipt
+         * @description The mark stays.
+         */
+        delete: operations["deleteTaxReceipt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-receipts/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a receipt
+         * @description The file as it was uploaded.
+         */
+        get: operations["getTaxReceiptContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/tax-mark-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What goes with a deletion
+         * @description How many marks and receipts of everybody go with an account, an import, a transaction entered by hand or, without a parameter, the own account at Cashflut. At most one parameter. It does not say whose they are.
+         */
+        get: operations["countTaxMarks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/file-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether files can be stored
+         * @description Without a file store the app offers no files.
+         */
+        get: operations["getFileStorage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exports/tax-years/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tax marks of a year as ZIP
+         * @description A CSV file of the own marks and their receipts.
+         */
+        get: operations["exportTaxYear"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/config": {
         parameters: {
             query?: never;
@@ -1589,7 +1829,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "question_running";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -2234,6 +2474,12 @@ export interface components {
             suggestion: components["schemas"]["CategorySuggestion"] | null;
             /** @description The projects of the own spaces that hold it, the personal one first. */
             project_ids: string[];
+            /**
+             * Format: uuid
+             * @description The own tax mark, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            tax_mark_id: string | null;
         };
         /**
          * @description Who suggested the category.
@@ -3946,9 +4192,366 @@ export interface components {
             goals: components["schemas"]["ExportGoal"][];
             /** @description The own projects and those of the household. */
             projects: components["schemas"]["ExportProject"][];
+            /** @description The own kinds of tax marks. */
+            tax_kinds: components["schemas"]["TaxKind"][];
+            /** @description The own tax marks with the names of their receipts. */
+            tax_marks: components["schemas"]["ExportTaxMark"][];
             /** @description The questions to the own data with their answers, oldest first. */
             conversations: components["schemas"]["ConversationDetail"][];
             notification_settings: components["schemas"]["PushSettings"];
+        };
+        /**
+         * @description A fixed kind of tax mark. It says what a payment was for.
+         * @enum {string}
+         */
+        TaxKindKey: "work" | "home" | "insurance" | "health" | "donations" | "childcare" | "other";
+        /** @description A kind a person added. */
+        TaxKind: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description The name.
+             * @example Home office
+             */
+            name: string;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             * @example 2026-01-15T08:00:00Z
+             */
+            created_at: string;
+        };
+        /** @description A page of TaxKind entries. */
+        TaxKindList: {
+            /** @description The entries. */
+            items: components["schemas"]["TaxKind"][];
+            /**
+             * @description The cursor of the next page, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+        };
+        /** @description The name of a kind. */
+        TaxKindInput: {
+            /**
+             * @description The name.
+             * @example Home office
+             */
+            name: string;
+        };
+        /** @description A year with tax marks. */
+        TaxYear: {
+            /**
+             * @description The year.
+             * @example 2026
+             */
+            year: number;
+            /**
+             * @description The number of marks.
+             * @example 3
+             */
+            marks: number;
+            /**
+             * @description The number of receipts.
+             * @example 2
+             */
+            receipts: number;
+        };
+        /** @description A page of TaxYear entries. */
+        TaxYearList: {
+            /** @description The entries. */
+            items: components["schemas"]["TaxYear"][];
+            /**
+             * @description The cursor of the next page, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+        };
+        /** @description A file attached to a mark. */
+        TaxReceipt: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description The name of the file.
+             * @example receipt.pdf
+             */
+            name: string;
+            /**
+             * @description The type, told from the content.
+             * @example application/pdf
+             * @enum {string}
+             */
+            content_type: "application/pdf" | "image/jpeg" | "image/png";
+            /**
+             * @description The size.
+             * @example 12345
+             */
+            size_bytes: number;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             * @example 2026-01-15T08:00:00Z
+             */
+            created_at: string;
+        };
+        /** @description A transaction a person marked for their tax return. */
+        TaxMark: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The transaction.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description Whether the person still sees the transaction. Without sight the values of the booking are those at the time of the mark.
+             * @example true
+             */
+            transaction_visible: boolean;
+            /**
+             * @description The day it was booked.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * @description Negative is spent.
+             * @example -12.34
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The other side.
+             * @example Bakery
+             */
+            counterparty_name: string;
+            /**
+             * @description The account, or null without sight.
+             * @example Current account
+             */
+            account_name: string | null;
+            /**
+             * @description The purpose text, or null without sight.
+             * @example Invoice 42
+             */
+            purpose: string | null;
+            /** @description The fixed kind, or null for an own one. */
+            kind_key: components["schemas"]["TaxKindKey"] | null;
+            /**
+             * Format: uuid
+             * @description The own kind, or null for a fixed one.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            kind_id: string | null;
+            /**
+             * @description The name of the own kind, or null.
+             * @example Home office
+             */
+            kind_name: string | null;
+            /**
+             * @description A note of the person.
+             * @example Laptop
+             */
+            note: string;
+            /**
+             * @description The year the person set, or null to follow the booking date.
+             * @example 2025
+             */
+            tax_year: number | null;
+            /**
+             * @description The year the mark counts for.
+             * @example 2026
+             */
+            year: number;
+            /** @description The receipts, oldest first. */
+            receipts: components["schemas"]["TaxReceipt"][];
+        };
+        /** @description A page of TaxMark entries. */
+        TaxMarkList: {
+            /** @description The entries. */
+            items: components["schemas"]["TaxMark"][];
+            /**
+             * @description The cursor of the next page, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+        };
+        /** @description A transaction to mark. Exactly one of kind_key and kind_id. */
+        TaxMarkInput: {
+            /**
+             * Format: uuid
+             * @description The transaction.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /** @description A fixed kind. Give it or kind_id. */
+            kind_key?: components["schemas"]["TaxKindKey"] | null;
+            /**
+             * Format: uuid
+             * @description An own kind. Give it or kind_key.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            kind_id?: string | null;
+            /**
+             * @description A note of the person.
+             * @example Laptop
+             */
+            note?: string;
+            /**
+             * @description The year it counts for, or null to follow the booking date.
+             * @example 2025
+             */
+            tax_year?: number | null;
+        };
+        /** @description What can change of a mark. Exactly one of kind_key and kind_id. */
+        TaxMarkUpdate: {
+            /** @description A fixed kind. Give it or kind_id. */
+            kind_key?: components["schemas"]["TaxKindKey"] | null;
+            /**
+             * Format: uuid
+             * @description An own kind. Give it or kind_key.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            kind_id?: string | null;
+            /**
+             * @description A note of the person.
+             * @example Laptop
+             */
+            note: string;
+            /**
+             * @description The year it counts for, or null to follow the booking date.
+             * @example 2025
+             */
+            tax_year: number | null;
+        };
+        /** @description A receipt to attach. */
+        TaxReceiptInput: {
+            /**
+             * Format: binary
+             * @description A PDF, JPEG or PNG file of at most 10 MiB.
+             */
+            file: string;
+        };
+        /** @description What goes with a deletion. */
+        TaxMarkCount: {
+            /**
+             * @description The tax marks of everybody, those of former members too.
+             * @example 2
+             */
+            marks: number;
+            /**
+             * @description Their receipts.
+             * @example 1
+             */
+            receipts: number;
+        };
+        /** @description Whether files can be stored. */
+        FileStorage: {
+            /**
+             * @description ready, not_configured without a store, or unavailable when the store does not answer or cannot be used.
+             * @example ready
+             * @enum {string}
+             */
+            state: "ready" | "not_configured" | "unavailable";
+        };
+        /** @description The name of a receipt. The file is in the export of its year. */
+        ExportTaxReceipt: {
+            /**
+             * @description The name of the file.
+             * @example receipt.pdf
+             */
+            name: string;
+            /**
+             * @description The type.
+             * @example application/pdf
+             */
+            content_type: string;
+            /**
+             * @description The size.
+             * @example 12345
+             */
+            size_bytes: number;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             * @example 2026-01-15T08:00:00Z
+             */
+            created_at: string;
+        };
+        /** @description An own tax mark. */
+        ExportTaxMark: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The transaction.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description The day it was booked.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * @description Negative is spent.
+             * @example -12.34
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The other side.
+             * @example Bakery
+             */
+            counterparty_name: string;
+            /** @description The fixed kind, or null for an own one. */
+            kind_key: components["schemas"]["TaxKindKey"] | null;
+            /**
+             * @description The name of the own kind, or null.
+             * @example Home office
+             */
+            kind_name: string | null;
+            /**
+             * @description A note of the person.
+             * @example Laptop
+             */
+            note: string;
+            /**
+             * @description The year the person set, or null.
+             * @example 2025
+             */
+            tax_year: number | null;
+            /**
+             * @description The year the mark counts for.
+             * @example 2026
+             */
+            year: number;
+            /** @description The receipts. */
+            receipts: components["schemas"]["ExportTaxReceipt"][];
         };
         /** @description What a project may cost. Only spending in this currency counts against it. */
         ProjectBudget: {
@@ -7938,6 +8541,517 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
+        };
+    };
+    listTaxKinds: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxKindList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    createTaxKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxKindInput"];
+            };
+        };
+        responses: {
+            /** @description The kind. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxKind"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deleteTaxKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the kind.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    updateTaxKind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the kind.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxKindInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxKind"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listTaxYears: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxYearList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    listTaxMarks: {
+        parameters: {
+            query: {
+                /**
+                 * @description The year the marks count for.
+                 * @example 2026
+                 */
+                year: number;
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxMarkList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    createTaxMark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxMarkInput"];
+            };
+        };
+        responses: {
+            /** @description The mark. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxMark"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getTaxMark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the mark.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxMark"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deleteTaxMark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the mark.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateTaxMark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the mark.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxMarkUpdate"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxMark"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    uploadTaxReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the mark.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["TaxReceiptInput"];
+            };
+        };
+        responses: {
+            /** @description The receipt. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReceipt"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteTaxReceipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the receipt.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getTaxReceiptContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the receipt.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer is a file to save.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    countTaxMarks: {
+        parameters: {
+            query?: {
+                /**
+                 * @description An account the person manages.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
+                /**
+                 * @description An import of an account the person manages.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                import_id?: string;
+                /**
+                 * @description A transaction of an account the person manages.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                transaction_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxMarkCount"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getFileStorage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileStorage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    exportTaxYear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The year the marks count for.
+                 * @example 2026
+                 */
+                year: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer is a file to save.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getPushConfig: {

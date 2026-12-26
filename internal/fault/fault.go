@@ -43,7 +43,7 @@ var (
 	BankRateLimited           = &Error{Status: 429, Code: "bank_rate_limited", Detail: "The bank allows no further request for now."}
 	CategoryInUse             = &Error{Status: 409, Code: "category_in_use", Detail: "Name a category that takes over its transactions and rules."}
 	CategoryFixed             = &Error{Status: 409, Code: "category_fixed", Detail: "Transfers and contributions have no subcategories and cannot be deleted."}
-	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, a person 200 conversations with 50 questions each."}
+	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, a person 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
 	BudgetExists              = &Error{Status: 409, Code: "budget_exists", Detail: "This category has a budget for this period and currency."}
 	GoalAccountUsed           = &Error{Status: 409, Code: "goal_account_used", Detail: "This account serves another goal."}
 	ProjectClosed             = &Error{Status: 409, Code: "project_closed", Detail: "Reopen the project first."}
@@ -58,6 +58,11 @@ var (
 	PreviewChanged            = &Error{Status: 409, Code: "preview_changed", Detail: "The account changed since the preview. Look at the preview again."}
 	ImportUnreadable          = &Error{Status: 422, Code: "import_unreadable", Detail: "The file cannot be read as CAMT.053 or CSV."}
 	ImportWrongAccount        = &Error{Status: 422, Code: "import_wrong_account", Detail: "The file belongs to another account or currency."}
+	TaxMarkExists             = &Error{Status: 409, Code: "tax_mark_exists", Detail: "You have marked this transaction."}
+	TaxKindExists             = &Error{Status: 409, Code: "tax_kind_exists", Detail: "You have a kind of this name."}
+	TaxKindInUse              = &Error{Status: 409, Code: "tax_kind_in_use", Detail: "A tax mark has this kind."}
+	FileTypeUnsupported       = &Error{Status: 422, Code: "file_type_unsupported", Detail: "Only PDF, JPEG and PNG files can be stored."}
+	FileStorageUnavailable    = &Error{Status: 503, Code: "file_storage_unavailable", Detail: "The file store does not answer or is not set up."}
 	ImportTooManyRows         = &Error{Status: 422, Code: "import_too_many_rows", Detail: "A file has at most 10,000 rows."}
 )
 

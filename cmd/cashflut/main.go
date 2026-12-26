@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel"
 
 	"github.com/ostendorf-cloud/cashflut/internal/account"
@@ -30,6 +31,8 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/dbwait"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
+	"github.com/ostendorf-cloud/cashflut/internal/file"
+	"github.com/ostendorf-cloud/cashflut/internal/filestore"
 	"github.com/ostendorf-cloud/cashflut/internal/forecast"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
@@ -42,6 +45,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/statement"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 	"github.com/ostendorf-cloud/cashflut/internal/suggestion"
+	"github.com/ostendorf-cloud/cashflut/internal/tax"
 	"github.com/ostendorf-cloud/cashflut/internal/telemetry"
 	"github.com/ostendorf-cloud/cashflut/internal/worker"
 )
@@ -215,11 +219,17 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Statistics: figures, Contracts: contracts, Metrics: counters, Logger: logger,
 	})
 
+	files, err := fileService(pool, cipher, service.Files, logger)
+	if err != nil {
+		return err
+	}
+
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle, Pool: pool, Auth: signIn,
 		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
 		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Suggestions: suggestions, Questions: questions,
+		Taxes: tax.New(pool, files), Files: files,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 
@@ -240,9 +250,28 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	jobs.Go(func() { notifications.Run(background) })
 	jobs.Go(func() { suggestions.Run(background) })
 	jobs.Go(func() { questions.Run(background) })
+	jobs.Go(func() { files.Run(background) })
 	// The jobs end before the pool closes.
 	defer jobs.Wait()
 	defer stop()
 
 	return httpserver.Run(ctx, logger, cfg.ShutdownTimeout, cfg.ShutdownDrainDelay, lifecycle, api, metricsServer)
+}
+
+// fileService builds the store of the files: an S3 store, a folder for development, or none.
+func fileService(pool *pgxpool.Pool, cipher *seal.Cipher, cfg config.Files, logger *slog.Logger) (*file.Service, error) {
+	var store filestore.Store
+	switch {
+	case cfg.Endpoint != "":
+		s3, err := filestore.NewS3(filestore.S3Options{
+			Endpoint: cfg.Endpoint, Region: cfg.Region, Bucket: cfg.Bucket, AccessKey: cfg.AccessKey, SecretKey: cfg.SecretKey,
+		})
+		if err != nil {
+			return nil, err
+		}
+		store = s3
+	case cfg.Folder != "":
+		store = filestore.NewFolder(cfg.Folder)
+	}
+	return file.New(pool, cipher, filestore.NewMonitor(store, logger, nil), logger), nil
 }

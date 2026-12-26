@@ -120,7 +120,12 @@ services:
     profiles: [app]
     image: cashflut-api:local
     build: *api-build
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      # Receipts are sealed and kept in a folder of this volume, without a file store.
+      CASHFLUT_FILE_FOLDER: /files
+    volumes:
+      - files:/files
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
       - "127.0.0.1:${METRICS_PORT:-9090}:9090"
@@ -210,4 +215,5 @@ services:
       retries: 10
 
 volumes:
+  files:
   postgres-data:

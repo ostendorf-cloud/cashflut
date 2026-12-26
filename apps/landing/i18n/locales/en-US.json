@@ -80,6 +80,10 @@
     "install": {
       "title": "Installs like an app",
       "text": "You install the web app on a phone or computer. A message tells you about unusual or double charges, little money left and notice dates. A push message names no amount, bank or counterparty."
+    },
+    "taxes": {
+      "title": "Collect for your tax return",
+      "text": "Mark transactions for your tax return, add receipts and download a year as a ZIP. Only you see your marks. Cashflut gives no tax advice."
     }
   },
   "how": {
@@ -113,7 +117,7 @@
     "eyebrow": "Self-hosting and license",
     "title": "You run Cashflut yourself",
     "intro": "Compose runs Cashflut on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
-    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs and raw bank answers are encrypted, while transactions are readable in the database.",
+    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, raw bank answers and receipts are encrypted, while transactions are readable in the database.",
     "license": "Source available under the Elastic License 2.0"
   },
   "cta": {

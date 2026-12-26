@@ -42,6 +42,11 @@ const byCode: Record<ErrorCode, string> = {
   ai_unavailable: messageKey('errors.code.aiUnavailable'),
   ai_switched_off: messageKey('errors.code.aiSwitchedOff'),
   question_running: messageKey('errors.code.questionRunning'),
+  tax_mark_exists: messageKey('errors.code.taxMarkExists'),
+  tax_kind_exists: messageKey('errors.code.taxKindExists'),
+  tax_kind_in_use: messageKey('errors.code.taxKindInUse'),
+  file_type_unsupported: messageKey('errors.code.fileTypeUnsupported'),
+  file_storage_unavailable: messageKey('errors.code.fileStorageUnavailable'),
 }
 
 export interface ErrorMessage {

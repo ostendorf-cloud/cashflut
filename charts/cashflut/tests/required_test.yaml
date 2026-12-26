@@ -187,6 +187,41 @@ tests:
       api.vapidSubject: mailto:operator@example.com
     asserts:
       - failedTemplate: { errorMessage: "set api.vapidPrivateKeySecretName" }
+
+  - it: fails deployment-api with a file store without api.objectStoreBucket
+    template: templates/deployment-api.yaml
+    set:
+      publicUrl: https://api.example.com
+      appUrl: https://app.example.com
+      api.oidcIssuer: https://id.example.com
+      api.oidcClientId: cashflut
+      api.allowedEmails: [user@example.com]
+      api.databaseUrlSecretName: database
+      api.oidcClientSecretName: oidc
+      api.encryptionKeySecretName: key
+      migrate.databaseUrlSecretName: owner
+      api.objectStoreEndpoint: https://s3.example.com
+      api.objectStoreSecretName: files
+    asserts:
+      - failedTemplate: { errorMessage: "set api.objectStoreBucket" }
+
+  - it: fails deployment-api with a file store without api.objectStoreSecretName
+    template: templates/deployment-api.yaml
+    set:
+      publicUrl: https://api.example.com
+      appUrl: https://app.example.com
+      api.oidcIssuer: https://id.example.com
+      api.oidcClientId: cashflut
+      api.allowedEmails: [user@example.com]
+      api.databaseUrlSecretName: database
+      api.oidcClientSecretName: oidc
+      api.encryptionKeySecretName: key
+      migrate.databaseUrlSecretName: owner
+      api.objectStoreEndpoint: https://s3.example.com
+      api.objectStoreBucket: cashflut
+    asserts:
+      - failedTemplate: { errorMessage: "set api.objectStoreSecretName" }
+
 ---
 # SPDX-License-Identifier: Elastic-2.0
 suite: the settings deployment-app needs

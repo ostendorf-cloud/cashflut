@@ -124,6 +124,26 @@ spec:
                   key: {{ $values.aiTokenSecretKey | quote }}
             {{- end }}
             {{- end }}
+            {{- with $values.objectStoreEndpoint }}
+            - name: CASHFLUT_OBJECT_STORE_ENDPOINT
+              value: {{ . | quote }}
+            {{- with $values.objectStoreRegion }}
+            - name: CASHFLUT_OBJECT_STORE_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            - name: CASHFLUT_OBJECT_STORE_BUCKET
+              value: {{ required "set api.objectStoreBucket" $values.objectStoreBucket | quote }}
+            - name: CASHFLUT_OBJECT_STORE_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set api.objectStoreSecretName" $values.objectStoreSecretName | quote }}
+                  key: {{ $values.objectStoreAccessKeySecretKey | quote }}
+            - name: CASHFLUT_OBJECT_STORE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $values.objectStoreSecretName | quote }}
+                  key: {{ $values.objectStoreSecretKeySecretKey | quote }}
+            {{- end }}
             {{- with $values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

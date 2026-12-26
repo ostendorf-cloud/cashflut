@@ -353,10 +353,13 @@ tasks:
       # 32 zero bytes, for this machine only.
       CASHFLUT_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       CASHFLUT_ENABLEBANKING_URL: http://localhost:8091
+      # Receipts are sealed and kept in this folder.
+      CASHFLUT_FILE_FOLDER: .data/files
       # The stub names itself as the server on the host reaches it.
       STUB_ISSUER: http://localhost:8090
     cmds:
       - "{{.COMPOSE}} up --detach --wait postgres oidc-stub bank-stub"
+      - mkdir -p .data/files
       - go run ./cmd/cashflut migrate
       - air
 
@@ -382,11 +385,12 @@ tasks:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
       - "{{.COMPOSE}} --profile app down --volumes"
+      - rm -rf .data/files
 
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf .tmp dist apps/app/.output apps/app/.nuxt apps/app/dist apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt
+      - rm -rf .tmp .data dist apps/app/.output apps/app/.nuxt apps/app/dist apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt
 
   install:web:
     desc: Install the packages of the web workspace from the lockfile

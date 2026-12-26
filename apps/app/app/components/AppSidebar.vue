@@ -15,6 +15,7 @@ import {
   Users,
   Wallet,
   FolderOpen,
+  ReceiptText,
 } from '@lucide/vue'
 import { useSidebar } from '#ui/components/ui/sidebar'
 
@@ -40,6 +41,7 @@ const items = [
   { to: '/budgets', icon: PiggyBank, labelKey: 'nav.budgets' },
   { to: '/goals', icon: Target, labelKey: 'nav.goals' },
   { to: '/projects', icon: FolderOpen, labelKey: 'nav.projects' },
+  { to: '/taxes', icon: ReceiptText, labelKey: 'nav.taxes' },
   { to: '/categories', icon: Tags, labelKey: 'nav.categories' },
   { to: '/rules', icon: ListFilter, labelKey: 'nav.rules' },
   { to: '/household', icon: Users, labelKey: 'nav.household' },

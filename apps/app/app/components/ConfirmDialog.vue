@@ -2,9 +2,17 @@
 <script setup lang="ts">
 // A dialog that asks before something that cannot be taken back, and names what is lost.
 // It closes itself when the person chooses. The parent sends the request.
+// `note` is what the dialog learns after it opened. While `blocked`, the person cannot choose.
 withDefaults(
-  defineProps<{ title: string; description: string; confirmLabel: string; destructive?: boolean }>(),
-  { destructive: true },
+  defineProps<{
+    title: string
+    description: string
+    confirmLabel: string
+    destructive?: boolean
+    note?: string
+    blocked?: boolean
+  }>(),
+  { destructive: true, note: '', blocked: false },
 )
 const emit = defineEmits<{ confirm: [] }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -24,9 +32,10 @@ function confirm() {
         <UiAlertDialogTitle>{{ title }}</UiAlertDialogTitle>
         <UiAlertDialogDescription>{{ description }}</UiAlertDialogDescription>
       </UiAlertDialogHeader>
+      <p role="status" class="text-sm empty:hidden">{{ note }}</p>
       <UiAlertDialogFooter>
         <UiAlertDialogCancel>{{ t('dialog.cancel') }}</UiAlertDialogCancel>
-        <UiButton :variant="destructive ? 'destructive' : 'default'" @click="confirm">
+        <UiButton :variant="destructive ? 'destructive' : 'default'" :disabled="blocked" @click="confirm">
           {{ confirmLabel }}
         </UiButton>
       </UiAlertDialogFooter>

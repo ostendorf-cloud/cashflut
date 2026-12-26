@@ -55,6 +55,12 @@ function askRemove(item: Transaction) {
   removeOpen.value = true
 }
 
+const entryWarning = useTaxWarning(() =>
+  removeOpen.value && removeTarget.value ? { transaction_id: removeTarget.value.id } : null,
+)
+const accountWarning = useTaxWarning(() => (deleteOpen.value ? { account_id: id.value } : null))
+const marking = ref<TaxMarkTarget | null>(null)
+
 async function removeEntry() {
   if (!removeTarget.value) return
   try {
@@ -207,6 +213,8 @@ async function remove() {
           :more="transactions.hasNextPage.value"
           :busy="transactions.asyncStatus.value === 'loading'"
           :editable="manager"
+          taxable
+          @tax="marking = taxTargetOf($event)"
           @more="transactions.loadNextPage()"
           @edit="startEntry"
           @remove="askRemove"
@@ -257,11 +265,14 @@ async function remove() {
             })
           "
           :confirm-label="t('transactions.remove')"
+          :note="entryWarning.note.value"
+          :blocked="entryWarning.blocked.value"
           @confirm="removeEntry"
         />
       </template>
       <CategoryFlow v-model:transaction="correcting" />
       <ProjectFlow v-model:transaction="grouping" />
+      <TaxMarkDialog v-model:target="marking" />
       <FormDialog
         v-model:open="renameOpen"
         :title="t('account.rename.action')"
@@ -284,6 +295,8 @@ async function remove() {
         :title="t('account.delete.confirmTitle', { name: title })"
         :description="t('account.delete.confirmText')"
         :confirm-label="t('account.delete.action')"
+        :note="accountWarning.note.value"
+        :blocked="accountWarning.blocked.value"
         @confirm="remove"
       />
     </template>

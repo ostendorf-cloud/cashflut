@@ -18,6 +18,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/dbtest"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
@@ -74,6 +75,7 @@ func TestEveryTableHasRowLevelSecurity(t *testing.T) {
 type person struct {
 	id, personal, application, connection, account, shared, invitation, category, budget, goal, conversation uuid.UUID
 	project, transaction, sharedTransaction                                                                  uuid.UUID
+	taxKind, taxMark                                                                                         uuid.UUID
 }
 
 func newPerson() person {
@@ -81,6 +83,7 @@ func newPerson() person {
 		id: uuid.New(), personal: uuid.New(), application: uuid.New(), connection: uuid.New(),
 		account: uuid.New(), shared: uuid.New(), invitation: uuid.New(), category: uuid.New(), budget: uuid.New(), goal: uuid.New(),
 		conversation: uuid.New(), project: uuid.New(), transaction: uuid.New(), sharedTransaction: uuid.New(),
+		taxKind: uuid.New(), taxMark: uuid.New(),
 	}
 }
 
@@ -167,6 +170,21 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 	}
 	exec(t, owner, `INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
 		VALUES (gen_random_uuid(), $1, $2, $3, 'uid')`, p.id, p.connection, p.account)
+	exec(t, owner, `INSERT INTO tax_kinds (id, user_id, name) VALUES ($1, $2, 'k')`, p.taxKind, p.id)
+	exec(t, owner, `INSERT INTO tax_marks (id, user_id, transaction_id, kind_id, booking_date, amount, currency, counterparty_name)
+		VALUES ($1, $2, $3, $4, current_date, 1, 'EUR', 'x')`, p.taxMark, p.id, p.transaction, p.taxKind)
+	receipt(t, owner, p.id, p.taxMark)
+	// An object that waits to be deleted, which names nobody.
+	exec(t, owner, `INSERT INTO file_deletions (id, object_key, state, due_at) VALUES (gen_random_uuid(), 'files/' || gen_random_uuid(), 'reserved', now())`)
+}
+
+// receipt attaches a receipt to a mark, as the owner, and returns the key of its object.
+func receipt(t *testing.T, owner *pgxpool.Pool, user, mark uuid.UUID) string {
+	t.Helper()
+	key := "files/" + uuid.NewString()
+	exec(t, owner, `INSERT INTO tax_receipts (id, user_id, tax_mark_id, object_key, key_id, name, content_type, size_bytes)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'k', 'r.pdf', 'application/pdf', 1)`, user, mark, key)
+	return key
 }
 
 // as runs one statement as the person, or without one for uuid.Nil, and rolls it back.
@@ -191,6 +209,54 @@ func denied(err error) bool {
 	var pgErr *pgconn.PgError
 	// insufficient_privilege covers a missing grant and a row that breaks a policy.
 	return errors.As(err, &pgErr) && pgErr.Code == "42501"
+}
+
+// inTx runs fn as the person, or without one for uuid.Nil, and rolls it back.
+func inTx(t *testing.T, app *pgxpool.Pool, user uuid.UUID, fn func(pgx.Tx)) {
+	t.Helper()
+	ctx := context.WithoutCancel(t.Context())
+	tx, err := app.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if user != uuid.Nil {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", user.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fn(tx)
+}
+
+// A deletion by the manager of an account takes the marks of other members with it, and the database
+// lists their objects to be deleted.
+func TestADeletionListsTheFilesOfEverybody(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	household := uuid.New()
+	exec(t, owner, `INSERT INTO spaces (id, kind, name) VALUES ($1, 'household', 'h')`, household)
+	anna, ben := newPerson(), newPerson()
+	seed(t, owner, anna, household)
+	seed(t, owner, ben, household)
+	mark := uuid.New()
+	exec(t, owner, `INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, booking_date, amount, currency, counterparty_name)
+		VALUES ($1, $2, $3, 'work', current_date, 1, 'EUR', 'x')`, mark, ben.id, anna.sharedTransaction)
+	key := receipt(t, owner, ben.id, mark)
+
+	if err := db.InUserTx(t.Context(), app, anna.id, func(q *sqlcgen.Queries) error {
+		return q.DeleteAccount(t.Context(), sqlcgen.DeleteAccountParams{ID: anna.shared, ManagedBy: anna.id})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var marks, due int
+	if err := owner.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM tax_marks WHERE id = $1),
+		(SELECT count(*) FROM file_deletions WHERE object_key = $2 AND state = 'due')`, mark, key).Scan(&marks, &due); err != nil {
+		t.Fatal(err)
+	}
+	if marks != 0 || due != 1 {
+		t.Errorf("%d marks left, %d objects due", marks, due)
+	}
 }
 
 // TestPolicies fills two people with one shared household and a stranger, and asks every policy
@@ -246,6 +312,11 @@ func TestPolicies(t *testing.T) {
 		"project_transactions": {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"contracts":            {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"contract_rejections":  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"tax_kinds":            {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_marks":            {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_receipts":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		// Nobody reads it: the server reaches it through four functions.
+		"file_deletions": {},
 		// One per space.
 		"ai_spaces": {anna.id: 2, ben.id: 2, stranger.id: 1},
 	}
@@ -319,6 +390,12 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO project_transactions (id, space_id, project_id, transaction_id) VALUES (gen_random_uuid(), $1, $2, $3)`] = []any{anna.personal, anna.project, anna.sharedTransaction}
 		statements[`INSERT INTO notification_settings (id, user_id) VALUES (gen_random_uuid(), $1)`] = []any{anna.id}
 		statements[`INSERT INTO notification_marks (id, user_id, kind, subject) VALUES (gen_random_uuid(), $1, 'notice_date', 'x')`] = []any{anna.id}
+		statements[`INSERT INTO tax_kinds (id, user_id, name) VALUES (gen_random_uuid(), $1, 'x')`] = []any{anna.id}
+		statements[`INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, booking_date, amount, currency, counterparty_name)
+			VALUES (gen_random_uuid(), $1, $2, 'work', current_date, 1, 'EUR', 'x')`] = []any{anna.id, anna.sharedTransaction}
+		statements[`INSERT INTO tax_receipts (id, user_id, tax_mark_id, object_key, key_id, name, content_type, size_bytes)
+			VALUES (gen_random_uuid(), $1, $2, 'files/x', 'k', 'x', 'image/png', 1)`] = []any{anna.id, anna.taxMark}
+		statements[`INSERT INTO file_deletions (id, object_key, state, due_at) VALUES (gen_random_uuid(), 'files/y', 'due', now())`] = nil
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
@@ -344,6 +421,61 @@ func TestPolicies(t *testing.T) {
 		// Taking over an account of the household fails on the key of its manager.
 		if _, err := as(t, app, ben.id, `UPDATE accounts SET space_id = $1 WHERE id = $2`, ben.personal, anna.shared); err == nil {
 			t.Error("a member moved the account of another into the own space")
+		}
+	})
+
+	t.Run("a household member reaches no tax mark of another", func(t *testing.T) {
+		// Both may mark one transaction of the household, and neither sees the mark of the other.
+		exec(t, owner, `INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, booking_date, amount, currency, counterparty_name)
+			VALUES (gen_random_uuid(), $1, $2, 'work', current_date, 1, 'EUR', 'x')`, anna.id, anna.sharedTransaction)
+		defer exec(t, owner, `DELETE FROM tax_marks WHERE user_id = $1 AND transaction_id = $2`, anna.id, anna.sharedTransaction)
+		for sql, id := range map[string]uuid.UUID{
+			`SELECT 1 FROM tax_marks WHERE transaction_id = $1`:                    anna.sharedTransaction,
+			`UPDATE tax_marks SET note = 'x' WHERE id = $1`:                        anna.taxMark,
+			`DELETE FROM tax_marks WHERE id = $1`:                                  anna.taxMark,
+			`SELECT 1 FROM tax_receipts WHERE tax_mark_id = $1`:                    anna.taxMark,
+			`DELETE FROM tax_receipts WHERE tax_mark_id = $1`:                      anna.taxMark,
+			`SELECT 1 FROM tax_kinds WHERE id = $1`:                                anna.taxKind,
+			`UPDATE tax_kinds SET name = 'x' WHERE id = $1`:                        anna.taxKind,
+			`SELECT 1 FROM tax_marks WHERE kind_id = $1 OR transaction_id IS NULL`: anna.taxKind,
+		} {
+			if n, err := as(t, app, ben.id, sql, id); err != nil || n != 0 {
+				t.Errorf("%s: %d rows, %v", sql, n, err)
+			}
+		}
+		// Under the own ID a receipt at the mark of another has no mark to belong to.
+		if _, err := as(t, app, ben.id, `INSERT INTO tax_receipts (id, user_id, tax_mark_id, object_key, key_id, name, content_type, size_bytes)
+			VALUES (gen_random_uuid(), $1, $2, 'files/z', 'k', 'x', 'image/png', 1)`, ben.id, anna.taxMark); err == nil {
+			t.Error("a member attached a receipt to the mark of another")
+		}
+		if _, err := as(t, app, ben.id, `INSERT INTO tax_marks (id, user_id, transaction_id, kind_id, booking_date, amount, currency, counterparty_name)
+			VALUES (gen_random_uuid(), $1, $2, $3, current_date, 1, 'EUR', 'x')`, ben.id, ben.sharedTransaction, anna.taxKind); err == nil {
+			t.Error("a member used the kind of another")
+		}
+	})
+
+	t.Run("the counts of the tax marks", func(t *testing.T) {
+		for _, c := range []struct {
+			name            string
+			user            uuid.UUID
+			account         any
+			marks, receipts int64
+		}{
+			{"the manager", anna.id, anna.account, 1, 1},
+			{"a member", ben.id, anna.account, 0, 0},
+			{"a stranger", stranger.id, anna.account, 0, 0},
+			{"nobody", uuid.Nil, anna.account, 0, 0},
+			{"the own account", anna.id, nil, 1, 1},
+		} {
+			var marks, receipts int64
+			inTx(t, app, c.user, func(tx pgx.Tx) {
+				if err := tx.QueryRow(t.Context(), `SELECT marks, receipts FROM cashflut_count_tax_marks($1, NULL, NULL)`, c.account).Scan(&marks, &receipts); err != nil {
+					t.Fatal(err)
+				}
+			})
+			if marks != c.marks || receipts != c.receipts {
+				t.Errorf("%s counts %d marks and %d receipts, want %d and %d", c.name, marks, receipts, c.marks, c.receipts)
+			}
 		}
 	})
 

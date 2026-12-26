@@ -310,6 +310,27 @@
         "aiTokenSecretKey": {
           "type": "string",
           "minLength": 1
+        },
+        "objectStoreEndpoint": {
+          "type": "string",
+          "pattern": "^(https?://[^/?#@]+/?)?$"
+        },
+        "objectStoreRegion": {
+          "type": "string"
+        },
+        "objectStoreBucket": {
+          "type": "string"
+        },
+        "objectStoreSecretName": {
+          "type": "string"
+        },
+        "objectStoreAccessKeySecretKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "objectStoreSecretKeySecretKey": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
