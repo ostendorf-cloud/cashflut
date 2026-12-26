@@ -11,7 +11,7 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# -- Create a NetworkPolicy for the API, the web app and, when it is on, the landing page. They limit ingress only.
+# -- Create a NetworkPolicy for the API, the web app and each enabled site (landing page and documentation). The policies limit ingress only.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []
@@ -238,7 +238,7 @@ landing:
   publicUrl: ""
   # -- Address of the web app that the page links. Empty means `appUrl` of the chart.
   appUrl: ""
-  # -- Address of the documentation that the page links. Empty keeps the default of the image, `https://docs.cashflut.de`.
+  # -- Address of the documentation that the page links. With `docs.enabled`, an empty value uses the documentation site of this chart. Otherwise it keeps the image default, `https://docs.cashflut.de`.
   docsUrl: ""
   # -- Address of the repository that the page links. Empty keeps the default of the image.
   repositoryUrl: ""
@@ -337,6 +337,87 @@ landing:
   # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`.
   httpRouteEnabled: false
   # -- Parent references of the HTTPRoute. Required with `landing.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+# The documentation site.
+docs:
+  # -- Install the documentation site. It needs `docs.publicUrl` or `docs.ingressHost`.
+  enabled: false
+  # -- Repository of the documentation site image.
+  imageRepository: "ghcr.io/ostendorf-cloud/cashflut-docs"
+  # -- Tag of the documentation site image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the documentation site image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the documentation site image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of documentation site pods.
+  replicaCount: 1
+  # -- A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Public address of the documentation site (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `docs.ingressHost` and `docs.ingressPath`.
+  publicUrl: ""
+  # -- Address of the imprint. Empty means no link.
+  imprintUrl: ""
+  # -- Address of the privacy notice. Empty means no link.
+  privacyUrl: ""
+  # -- More environment variables of the documentation site container, in the form of a container `env` list.
+  extraEnv: []
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service of the documentation site.
+  servicePort: 8080
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 32Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the resources of this component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+  # -- Create an Ingress. It needs `docs.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute. The site serves its pages below this path, so the proxy must keep it intact. Use a path such as `/docs` to share a host.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `docs.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute. Required with `docs.httpRouteEnabled`, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []
   # -- Annotations of the HTTPRoute.
   httpRouteAnnotations: {}

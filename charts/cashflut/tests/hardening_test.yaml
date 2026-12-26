@@ -86,3 +86,18 @@ tests:
     asserts:
       - notExists: { path: spec.template.spec.securityContext }
       - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-docs by default
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - equal: { path: spec.template.spec.securityContext, value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } } }
+      - equal: { path: 'spec.template.spec.containers[0].securityContext', value: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] }, readOnlyRootFilesystem: true } }
+      - equal: { path: spec.template.spec.automountServiceAccountToken, value: false }
+
+  - it: sets no security context of the documentation site with the hardening off and no values
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com, docs.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
