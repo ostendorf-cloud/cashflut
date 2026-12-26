@@ -1,0 +1,151 @@
+{
+  "app": {
+    "name": "Cashflut"
+  },
+  "meta": {
+    "title": "Cashflut: Finanzübersicht auf deinem eigenen Server",
+    "description": "Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle, auf deinem eigenen Server. Cashflut liest nur und zahlt nichts. Quellcode verfügbar."
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "preferences": {
+    "languageCurrent": "Sprache: {name}",
+    "theme": "Darstellung"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "home": "Cashflut, zur Startseite",
+    "docs": "Dokumentation",
+    "repository": "Repository auf GitHub"
+  },
+  "hero": {
+    "eyebrow": "Selbst gehostete Finanzübersicht",
+    "title": "Die Konten deines Haushalts, auf deinem eigenen Server",
+    "lead": "Cashflut zeigt Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle. Es läuft auf deinem Server oder auf dem eines Menschen, dem du vertraust.",
+    "docs": "Dokumentation lesen",
+    "source": "Auf GitHub ansehen",
+    "appLink": "Zur App",
+    "appNote": "Anmelden kann sich dort nur, wen der Betreiber zulässt.",
+    "screenshot": "Die Seite Konten in Cashflut mit den Salden und Beispieldaten"
+  },
+  "run": {
+    "label": "Art der Installation",
+    "compose": "Compose",
+    "helm": "Helm",
+    "composeNote": "Nur für den eigenen Rechner: Anmeldung und Bank sind hier Attrappen. Du brauchst mise und Podman. Mit Docker hängst du COMPOSE=\"docker compose\" an.",
+    "helmNote": "Vorher legst du die Secrets und die values.yaml an.",
+    "helmLink": "Mit Helm installieren"
+  },
+  "features": {
+    "eyebrow": "Funktionen",
+    "title": "Was Cashflut zeigt",
+    "banks": {
+      "title": "Deine Banken, nur lesend",
+      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. Cashflut liest Konten, Salden und Umsätze, gebuchte und vorgemerkte."
+    },
+    "import": {
+      "title": "Dateien und Handkonten",
+      "text": "Ältere Umsätze importierst du aus CAMT.053 oder CSV. Ein Konto wie die Bargeldkasse führst du von Hand."
+    },
+    "household": {
+      "title": "Haushalt mit Anteilen",
+      "text": "Mitglieder sehen nur die Konten des Haushalts, nie die privaten der anderen. Jedes Konto im Haushalt hat einen Anteil in Prozent je Mitglied."
+    },
+    "categories": {
+      "title": "Kategorien und Auswertungen",
+      "text": "Regeln und erkannte Umbuchungen ordnen Umsätze ein. Die Auswertungen zeigen Einnahmen, Ausgaben und Empfänger je Monat."
+    },
+    "contracts": {
+      "title": "Verträge und Abos",
+      "text": "Cashflut schlägt sie aus wiederkehrenden Zahlungen vor, und du bestätigst oder verwirfst sie. Du siehst die Fixkosten je Monat und Jahr."
+    },
+    "plans": {
+      "title": "Budgets, Sparziele, Projekte",
+      "text": "Du setzt Grenzen je Kategorie, sparst auf ein Ziel hin und fasst Ausgaben zu Projekten mit eigenem Budget zusammen."
+    },
+    "forecast": {
+      "title": "Vermögen und Prognose",
+      "text": "Cashflut zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate, mit einer Spanne."
+    },
+    "model": {
+      "title": "Optionales Modell",
+      "text": "Es ist aus, bis der Betreiber ein Modell einträgt und du es für einen Bereich einschaltest. Es schlägt Kategorien vor, die du bestätigst, und beantwortet Fragen: Die Abfragen führt der Server aus, und er setzt die Zahlen ein. Dabei bekommt das Modell, das der Betreiber wählt, Daten zu deinen Zahlungen."
+    },
+    "install": {
+      "title": "Als App installierbar",
+      "text": "Die Web-App installierst du auf Handy oder Computer. Push-Nachrichten nennen keinen Betrag, keine Bank und keinen Empfänger."
+    }
+  },
+  "how": {
+    "eyebrow": "Ablauf",
+    "title": "So richtest du Cashflut ein",
+    "install": {
+      "title": "Installieren",
+      "text": "Du installierst Cashflut und trägst die E-Mail-Adressen ein, die sich anmelden dürfen."
+    },
+    "connect": {
+      "title": "Banken verbinden",
+      "text": "Jede Person registriert eine Anwendung bei Enable Banking und verbindet damit ihre Banken."
+    },
+    "share": {
+      "title": "Konten teilen",
+      "text": "Du lädst in den Haushalt ein und gibst ihm die Konten, die alle Mitglieder sehen sollen."
+    }
+  },
+  "limits": {
+    "eyebrow": "Grenzen",
+    "title": "Was Cashflut nicht macht",
+    "payments": "Keine Zahlungen: Cashflut liest nur.",
+    "registration": "Keine offene Registrierung: Der Betreiber entscheidet, wer hineinkommt.",
+    "hosted": "Kein gehosteter Dienst: Cashflut betreibst du selbst.",
+    "currency": "Keine Währungsumrechnung.",
+    "securities": "Keine Wertpapierkurse: Den Wert eines Depots trägst du ein.",
+    "mail": "Keine E-Mails: Eine Einladung erscheint nach der Anmeldung.",
+    "tested": "Das Lesen von der Bank ist gegen eine Attrappe getestet, noch nicht gegen die echte Schnittstelle von Enable Banking."
+  },
+  "hosting": {
+    "eyebrow": "Selbsthosting und Lizenz",
+    "title": "Du betreibst Cashflut selbst",
+    "intro": "Mit Compose probierst du Cashflut auf deinem Rechner aus. Das Helm-Chart installiert es auf Kubernetes, mit einer PostgreSQL-Datenbank, die du stellst.",
+    "security": "Du meldest dich über deinen eigenen OpenID-Connect-Anbieter mit einer Liste erlaubter Adressen an, und Row-Level-Security in PostgreSQL trennt die Bereiche. Bankschlüssel, Sitzungs-IDs und die Rohantworten der Bank sind verschlüsselt, Umsätze sind in der Datenbank lesbar.",
+    "license": "Quellcode verfügbar unter der Elastic License 2.0"
+  },
+  "cta": {
+    "title": "Probier es auf deinem Rechner aus",
+    "text": "Die Anleitung startet Cashflut mit Compose und einer Attrappe anstelle der Bank.",
+    "start": "Cashflut starten"
+  },
+  "imprint": {
+    "title": "Impressum",
+    "description": "Wer diese Website betreibt."
+  },
+  "privacy": {
+    "title": "Datenschutz",
+    "description": "Welche Daten diese Website verarbeitet."
+  },
+  "legal": {
+    "missing": "Für diese Website sind keine Angaben zum Betreiber hinterlegt."
+  },
+  "footer": {
+    "copyright": "© {year} Cashflut",
+    "license": "Quellcode verfügbar unter der Elastic License 2.0.",
+    "licenseLink": "Lizenz",
+    "github": "GitHub",
+    "docs": "Dokumentation",
+    "imprint": "Impressum",
+    "privacy": "Datenschutz",
+    "label": "Projekt",
+    "legalLabel": "Rechtliches"
+  },
+  "error": {
+    "title": "Seite nicht gefunden",
+    "text": "Unter dieser Adresse liegt keine Seite.",
+    "home": "Zur Startseite"
+  }
+}

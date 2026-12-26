@@ -29,7 +29,7 @@ Cashflut is a self-hosted, source available finance overview for people you admi
 task up
 ```
 
-It starts PostgreSQL, the API, the web app and stubs for sign-in and bank. Open <http://localhost:3000>. [Getting started](docs/01.getting-started/1.run-cashflut.md) has the steps.
+It starts PostgreSQL, the API, the web app and stubs for sign-in and bank. Open <http://localhost:3000>. The landing page is on <http://localhost:3200>. [Getting started](docs/01.getting-started/1.run-cashflut.md) has the steps.
 
 ## ☸️ Install with Helm
 

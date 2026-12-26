@@ -187,7 +187,7 @@ def metadata_writer(recorder: Recorder, unsigned: bool = False):
 
 class Build(unittest.TestCase):
     def test_each_image_has_its_name_its_containerfile_and_one_tag(self) -> None:
-        for name in ("api", "app", "docs"):
+        for name in ("api", "app", "docs", "landing"):
             with self.subTest(name):
                 command = release.build_command(name, "1.2.3", REVISION, "Owner", "now")
                 tags = [command[i + 1] for i, part in enumerate(command) if part == "--tag"]
@@ -203,7 +203,7 @@ class Build(unittest.TestCase):
                 self.assertIn(f"name=ghcr.io/owner/cashflut-{name},", output)
 
     def test_no_stub_is_published(self) -> None:
-        self.assertEqual(sorted(release.IMAGES), ["api", "app", "docs"])
+        self.assertEqual(sorted(release.IMAGES), ["api", "app", "docs", "landing"])
         parts = [part for image in release.IMAGES.values() for part in image]
         self.assertFalse(any("stub" in part for part in parts))
 
