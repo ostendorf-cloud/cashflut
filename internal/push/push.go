@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package push keeps the devices on which a person switched notifications on and sends them a web
-// push when a bank consent ends soon or a sync keeps failing. Push is off without a VAPID key pair.
+// Package push keeps the devices on which a person switched notifications on and what they want to
+// hear about, and sends them a web push: when a bank consent ends soon or a sync keeps failing, and
+// for what package alert finds in the transactions and contracts. Push is off without a VAPID key
+// pair.
 //
 // No log line and no error of this package holds the address of a device or a key: the address is
 // enough to send to it, so a line names the id of the subscription.
@@ -15,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +27,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
@@ -34,6 +38,10 @@ import (
 const (
 	KindConsentEnding = "consent_ending"
 	KindSyncFailing   = "sync_failing"
+	KindUnusualCharge = alert.UnusualCharge
+	KindDoubleCharge  = alert.DoubleCharge
+	KindLowLeftover   = alert.LowLeftover
+	KindNoticeDate    = alert.NoticeDate
 )
 
 const (
@@ -65,6 +73,8 @@ type Options struct {
 	// Allowed reports whether a person with this address may still use the installation. Nil allows
 	// everybody.
 	Allowed func(email string) bool
+	// Alerts computes the messages about money. Nil sends the ones about the bank access only.
+	Alerts *alert.Service
 	// Logger is slog.Default() when nil.
 	Logger *slog.Logger
 	// Now is the clock, time.Now when nil.
@@ -145,7 +155,8 @@ func (s *Service) Subscribe(ctx context.Context, userID uuid.UUID, sub Subscript
 		if err := q.DeleteOldPushSubscriptions(ctx, sqlcgen.DeleteOldPushSubscriptionsParams{UserID: userID, Kept: devicesKept}); err != nil {
 			return fmt.Errorf("delete the oldest subscriptions: %w", err)
 		}
-		return nil
+		// From here on a stored charge is news.
+		return ensureSettings(ctx, q, userID)
 	})
 	return id, err
 }
@@ -212,9 +223,18 @@ type notice struct {
 	release func(ctx context.Context, q *sqlcgen.Queries) error
 }
 
-// claim marks the due messages of a person as sent and returns them with the devices. The mark is
-// what keeps two processes from sending the same message.
-func (s *Service) claim(ctx context.Context, userID uuid.UUID) (notices []notice, devices []sqlcgen.ListPushSubscriptionsRow, err error) {
+// claimed is what one round has for a person.
+type claimed struct {
+	notices []notice
+	devices []sqlcgen.ListPushSubscriptionsRow
+	// wanted is set when the kinds that read the transactions are to be checked now.
+	wanted *alert.Wanted
+}
+
+// claim marks the due messages about the bank access as sent and returns them with the devices.
+// The mark is what keeps two processes from sending the same message. A kind that is off is not
+// claimed, so it is still due when it is switched on again.
+func (s *Service) claim(ctx context.Context, userID uuid.UUID) (out claimed, err error) {
 	err = db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
 		// A person who is no longer allowed gets nothing from this installation.
 		if s.o.Allowed != nil {
@@ -229,47 +249,153 @@ func (s *Service) claim(ctx context.Context, userID uuid.UUID) (notices []notice
 				return nil
 			}
 		}
+		// Also for a device from before there were settings, so that nothing old is announced.
+		if err := ensureSettings(ctx, q, userID); err != nil {
+			return err
+		}
+		settings, err := q.GetNotificationSettings(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("read the settings: %w", err)
+		}
 		now := s.o.Now().UTC()
-		warnUntil := now.Add(consentWarning)
-		ending, err := q.ClaimConsentNotices(ctx, sqlcgen.ClaimConsentNoticesParams{UserID: userID, Now: &now, WarnUntil: &warnUntil})
-		if err != nil {
-			return fmt.Errorf("claim the ending consents: %w", err)
+		if settings.ConsentEnding {
+			warnUntil := now.Add(consentWarning)
+			ending, err := q.ClaimConsentNotices(ctx, sqlcgen.ClaimConsentNoticesParams{UserID: userID, Now: &now, WarnUntil: &warnUntil})
+			if err != nil {
+				return fmt.Errorf("claim the ending consents: %w", err)
+			}
+			if len(ending) > 0 {
+				out.notices = append(out.notices, notice{kind: KindConsentEnding, release: func(ctx context.Context, q *sqlcgen.Queries) error {
+					return q.ReleaseConsentNotices(ctx, sqlcgen.ReleaseConsentNoticesParams{UserID: userID, Ids: ending})
+				}})
+			}
 		}
-		if len(ending) > 0 {
-			notices = append(notices, notice{kind: KindConsentEnding, release: func(ctx context.Context, q *sqlcgen.Queries) error {
-				return q.ReleaseConsentNotices(ctx, sqlcgen.ReleaseConsentNoticesParams{UserID: userID, Ids: ending})
-			}})
+		if settings.SyncFailing {
+			failing, err := q.ClaimFailureNotices(ctx, sqlcgen.ClaimFailureNoticesParams{UserID: userID, Now: &now, NoSuccessSince: now.Add(-failingFor)})
+			if err != nil {
+				return fmt.Errorf("claim the failing syncs: %w", err)
+			}
+			if len(failing) > 0 {
+				out.notices = append(out.notices, notice{kind: KindSyncFailing, release: func(ctx context.Context, q *sqlcgen.Queries) error {
+					return q.ReleaseFailureNotices(ctx, sqlcgen.ReleaseFailureNoticesParams{UserID: userID, Ids: failing})
+				}})
+			}
 		}
-		failing, err := q.ClaimFailureNotices(ctx, sqlcgen.ClaimFailureNoticesParams{UserID: userID, Now: &now, NoSuccessSince: now.Add(-failingFor)})
-		if err != nil {
-			return fmt.Errorf("claim the failing syncs: %w", err)
+		if out.wanted, err = s.claimCheck(ctx, q, userID, settings, now); err != nil {
+			return err
 		}
-		if len(failing) > 0 {
-			notices = append(notices, notice{kind: KindSyncFailing, release: func(ctx context.Context, q *sqlcgen.Queries) error {
-				return q.ReleaseFailureNotices(ctx, sqlcgen.ReleaseFailureNoticesParams{UserID: userID, Ids: failing})
-			}})
-		}
-		if len(notices) == 0 {
+		if len(out.notices) == 0 && out.wanted == nil {
 			return nil
 		}
-		devices, err = q.ListPushSubscriptions(ctx, userID)
+		out.devices, err = q.ListPushSubscriptions(ctx, userID)
 		if err != nil {
 			return fmt.Errorf("list the devices: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, nil, err
+		return claimed{}, err
 	}
-	return notices, devices, nil
+	return out, nil
+}
+
+// claimCheck claims the hourly check of the kinds that read the transactions. It returns nil when
+// none of them is on or the last check is too young.
+func (s *Service) claimCheck(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID,
+	settings sqlcgen.GetNotificationSettingsRow, now time.Time,
+) (*alert.Wanted, error) {
+	if s.o.Alerts == nil || (!settings.UnusualCharge && !settings.DoubleCharge && !settings.LowLeftover && !settings.NoticeDate) {
+		return nil, nil
+	}
+	n, err := q.ClaimAlertCheck(ctx, sqlcgen.ClaimAlertCheckParams{UserID: userID, At: now})
+	if err != nil {
+		return nil, fmt.Errorf("claim the check: %w", err)
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	oldest, err := q.GetOldestDeviceTime(ctx, userID)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find the oldest device: %w", err)
+	}
+	// A charge kind is active since the later of its switch and the oldest device.
+	active := func(on bool, since time.Time) *time.Time {
+		if !on {
+			return nil
+		}
+		if oldest.After(since) {
+			since = oldest
+		}
+		return &since
+	}
+	wanted := &alert.Wanted{
+		Unusual: active(settings.UnusualCharge, settings.UnusualChargeSince),
+		Double:  active(settings.DoubleCharge, settings.DoubleChargeSince),
+		Notice:  settings.NoticeDate,
+	}
+	if settings.LowLeftover {
+		below, ok := new(big.Rat).SetString(settings.LowLeftoverBelow)
+		if !ok {
+			return nil, errors.New("read the amount of the settings")
+		}
+		wanted.LeftoverBelow = below
+	}
+	return wanted, nil
+}
+
+// claimAlerts computes what is due outside of a transaction and marks what was not announced yet.
+// A kind of which nothing is new gives no message.
+func (s *Service) claimAlerts(ctx context.Context, userID uuid.UUID, wanted alert.Wanted) (out []notice, err error) {
+	due, err := s.o.Alerts.Due(ctx, userID, wanted)
+	if err != nil {
+		return nil, fmt.Errorf("check the transactions: %w", err)
+	}
+	err = db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
+		for _, a := range due {
+			ids := make([]uuid.UUID, len(a.Subjects))
+			for i := range ids {
+				ids[i] = uuid.Must(uuid.NewV7())
+			}
+			fresh, err := q.ClaimNotices(ctx, sqlcgen.ClaimNoticesParams{Ids: ids, UserID: userID, Kind: a.Kind, Subjects: a.Subjects})
+			if err != nil {
+				return fmt.Errorf("claim the alerts: %w", err)
+			}
+			if len(fresh) > 0 {
+				out = append(out, notice{kind: a.Kind, release: func(ctx context.Context, q *sqlcgen.Queries) error {
+					return q.ReleaseNotices(ctx, sqlcgen.ReleaseNoticesParams{UserID: userID, Kind: a.Kind, Subjects: fresh})
+				}})
+			}
+		}
+		if err := q.DeleteOldNotices(ctx, userID); err != nil {
+			return fmt.Errorf("delete the old marks: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // notify claims what is due for a person and sends it after the transaction. A message that no
 // device accepted is due again.
 func (s *Service) notify(ctx context.Context, userID uuid.UUID) error {
-	notices, devices, err := s.claim(ctx, userID)
+	round, err := s.claim(ctx, userID)
 	if err != nil {
 		return err
+	}
+	notices, devices := round.notices, round.devices
+	var failed []error
+	if round.wanted != nil {
+		// A failure here must not lose the messages that are claimed already.
+		alerts, err := s.claimAlerts(ctx, userID, *round.wanted)
+		if err != nil {
+			failed = append(failed, err)
+		}
+		notices = append(notices, alerts...)
 	}
 	// The writes after a send also run while the server stops: a claim that stays loses a message.
 	write := func(fn func(ctx context.Context, q *sqlcgen.Queries) error) error {
@@ -277,7 +403,6 @@ func (s *Service) notify(ctx context.Context, userID uuid.UUID) error {
 		defer cancel()
 		return db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error { return fn(ctx, q) })
 	}
-	var failed []error
 	for _, n := range notices {
 		delivered := false
 		var gone []uuid.UUID

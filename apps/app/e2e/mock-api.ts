@@ -361,6 +361,10 @@ createServer(async (request, response) => {
 
   if (resource === 'push') {
     if (item === 'config') return send(response, 200, { public_key: 'AQIDBA' })
+    if (item === 'settings') {
+      if (method === 'PATCH') Object.assign(state.pushSettings, body)
+      return send(response, 200, state.pushSettings)
+    }
     if (method === 'DELETE') return send(response, 204)
     return send(response, 201, { id: id(70) })
   }

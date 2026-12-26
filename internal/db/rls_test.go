@@ -105,6 +105,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 	exec(t, owner, `INSERT INTO sync_runs (id, user_id, bank_connection_id) VALUES (gen_random_uuid(), $1, $2)`, p.id, p.connection)
 	exec(t, owner, `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, locale)
 		VALUES (gen_random_uuid(), $1, 'https://push.example.com/a', 'k', 'a', 'en-US')`, p.id)
+	exec(t, owner, `INSERT INTO notification_settings (id, user_id) VALUES (gen_random_uuid(), $1)`, p.id)
+	exec(t, owner, `INSERT INTO notification_marks (id, user_id, kind, subject) VALUES (gen_random_uuid(), $1, 'notice_date', 's')`, p.id)
 	exec(t, owner, `INSERT INTO conversations (id, user_id) VALUES ($1, $2)`, p.conversation, p.id)
 	exec(t, owner, `INSERT INTO conversation_questions (id, user_id, conversation_id, question, state)
 		VALUES (gen_random_uuid(), $1, $2, 'q', 'answered')`, p.id, p.conversation)
@@ -221,6 +223,8 @@ func TestPolicies(t *testing.T) {
 		"sync_runs":              {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"account_links":          {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"push_subscriptions":     {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"notification_settings":  {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"notification_marks":     {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"conversations":          {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"conversation_questions": {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// The own private account and the two of the household.
@@ -311,13 +315,15 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO budgets (id, space_id, category_id, period, currency) VALUES (gen_random_uuid(), $1, $2, 'yearly', 'EUR')`] = []any{anna.personal, anna.category}
 		statements[`INSERT INTO budget_limits (id, space_id, budget_id, valid_from, amount) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1)`] = []any{anna.personal, anna.budget}
 		statements[`INSERT INTO goals (id, space_id, name, amount, currency, saved_amount) VALUES (gen_random_uuid(), $1, 'g', 1, 'EUR', 0)`] = []any{anna.personal}
+		statements[`INSERT INTO projects (id, space_id, name) VALUES (gen_random_uuid(), $1, 'p')`] = []any{anna.personal}
+		statements[`INSERT INTO project_transactions (id, space_id, project_id, transaction_id) VALUES (gen_random_uuid(), $1, $2, $3)`] = []any{anna.personal, anna.project, anna.sharedTransaction}
+		statements[`INSERT INTO notification_settings (id, user_id) VALUES (gen_random_uuid(), $1)`] = []any{anna.id}
+		statements[`INSERT INTO notification_marks (id, user_id, kind, subject) VALUES (gen_random_uuid(), $1, 'notice_date', 'x')`] = []any{anna.id}
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
 			}
 		}
-		statements[`INSERT INTO projects (id, space_id, name) VALUES (gen_random_uuid(), $1, 'p')`] = []any{anna.personal}
-		statements[`INSERT INTO project_transactions (id, space_id, project_id, transaction_id) VALUES (gen_random_uuid(), $1, $2, $3)`] = []any{anna.personal, anna.project, anna.sharedTransaction}
 		if len(statements) != len(want) {
 			t.Errorf("%d inserts for %d tables", len(statements), len(want))
 		}

@@ -465,12 +465,28 @@
     "notifications": {
       "title": "Mitteilungen",
       "label": "Auf diesem Gerät benachrichtigen",
-      "text": "Zeigt hier eine Mitteilung, wenn eine Zustimmung bald endet oder Abrufe wiederholt fehlschlagen. Sie nennt weder Bank noch Betrag.",
+      "text": "Zeigt die unten gewählten Mitteilungen auf diesem Gerät. Sie nennen weder Bank noch Konto oder Betrag.",
       "install": "Füge Cashflut auf dem iPhone oder iPad zum Home-Bildschirm hinzu und öffne es von dort. Danach kannst du das hier einschalten.",
       "unconfigured": "Diese Installation sendet keine Mitteilungen. Wer sie betreibt, muss das einrichten.",
       "unsupported": "Dieser Browser kann keine Mitteilungen von Cashflut anzeigen. Nutze einen anderen Browser oder ein anderes Gerät.",
       "denied": "Dein Browser blockiert die Mitteilungen von Cashflut. Erlaube sie in den Einstellungen des Browsers und schalte sie dann hier ein.",
-      "failed": "Die Mitteilungen dieses Geräts ließen sich nicht lesen oder ändern. Prüfe deine Verbindung und lade die Seite neu."
+      "failed": "Die Mitteilungen dieses Geräts ließen sich nicht lesen oder ändern. Prüfe deine Verbindung und lade die Seite neu.",
+      "kinds": {
+        "title": "Worüber du Mitteilungen bekommst",
+        "text": "Diese Auswahl gilt für dich auf allen deinen Geräten. Der Betrag gilt für jede Währung.",
+        "consent_ending": "Eine Bank-Zustimmung endet bald",
+        "sync_failing": "Ein Bankabruf schlägt wiederholt fehl",
+        "unusual_charge": "Eine Abbuchung ist viel höher als sonst",
+        "double_charge": "Eine Abbuchung kam vielleicht doppelt",
+        "low_leftover": "Für den Monat bleibt wenig Geld übrig",
+        "notice_date": "Der letzte Tag zum Kündigen eines Vertrags ist nah",
+        "amount": "Warnen, wenn weniger als dieser Betrag bleibt",
+        "amountHint": "Zum Beispiel 100. Bei 0 hörst du erst, wenn dein Geld für das noch Fällige nicht reicht.",
+        "amountError": "Gib einen Betrag ab 0 ein, etwa 100.",
+        "save": "Betrag speichern",
+        "saved": "Der Betrag ist gespeichert.",
+        "failed": "Deine Auswahl für die Mitteilungen wurde nicht geladen."
+      }
     },
     "ai": {
       "title": "Vorschläge und Fragen mit KI",
@@ -802,7 +818,11 @@
   "push": {
     "message": {
       "consent_ending": "Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.",
-      "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach."
+      "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.",
+      "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in Cashflut.",
+      "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.",
+      "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.",
+      "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen."
     }
   },
   "netWorth": {

@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// Package alert holds the rules of the notifications about money: a charge far above the usual
+// ones, a charge that may be booked twice, little money left for the month and a contract whose
+// last day for notice is near. Every threshold is a constant of this file.
+//
+// The rules compute subjects, which hold only IDs, dates and currencies. No error of this package
+// holds a name, an amount or a subject.
+package alert
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/goal"
+)
+
+// The kinds of an alert. They are also the kinds of the messages and of the stored marks.
+const (
+	UnusualCharge = "unusual_charge"
+	DoubleCharge  = "double_charge"
+	LowLeftover   = "low_leftover"
+	NoticeDate    = "notice_date"
+)
+
+const (
+	// unusualFactor is how many times the largest earlier charge a charge has to exceed.
+	unusualFactor = 2
+	// unusualEarlier is how many earlier charges it takes to know what is usual.
+	unusualEarlier = 3
+	// historyMonths is how far before a charge the earlier ones and earlier doubles count.
+	historyMonths = 12
+	// newsDays is how long after its booking date a charge is still announced.
+	newsDays = 7
+	// doubleDays is how far apart two equal charges are still a double.
+	doubleDays = 1
+	// noticeDays is how long before the last day for notice it is announced.
+	noticeDays = 14
+)
+
+// leftoverKinds are the kinds of the accounts whose money counts as left over.
+var leftoverKinds = []string{"current", "card", "cash"}
+
+// Wanted says which alerts a person wants.
+type Wanted struct {
+	// Unusual and Double are nil when the kind is off, else only charges stored after that moment
+	// are announced.
+	Unusual, Double *time.Time
+	// LeftoverBelow is nil when the kind is off, else less than this amount left is announced, in
+	// each currency.
+	LeftoverBelow *big.Rat
+	Notice        bool
+}
+
+// Alert is one kind with what is due of it.
+type Alert struct {
+	Kind     string
+	Subjects []string
+}
+
+// Input is what the rules are computed from.
+type Input struct {
+	Signals contract.Signals
+	// Accounts are the ones the person sees. Only the leftover reads them.
+	Accounts map[uuid.UUID]sqlcgen.ListAccountsRow
+	// Today is the UTC day.
+	Today time.Time
+}
+
+// Evaluate applies the wanted rules. A kind with nothing due is not part of the result. It stops
+// between two rules when ctx ends, and the rule for double charges also between two charges.
+func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
+	var out []Alert
+	add := func(kind string, subjects []string) {
+		if len(subjects) > 0 {
+			out = append(out, Alert{Kind: kind, Subjects: subjects})
+		}
+	}
+	var parties parties
+	steps := []func() error{
+		func() error {
+			if wanted.Unusual != nil || wanted.Double != nil {
+				parties = byCounterparty(in.Signals.Charges)
+			}
+			return nil
+		},
+		func() error {
+			if wanted.Unusual != nil {
+				add(UnusualCharge, unusual(parties, in.Today, *wanted.Unusual))
+			}
+			return nil
+		},
+		func() error {
+			if wanted.Double == nil {
+				return nil
+			}
+			subjects, err := double(ctx, parties, in.Today, *wanted.Double)
+			add(DoubleCharge, subjects)
+			return err
+		},
+		func() error {
+			if wanted.LeftoverBelow == nil {
+				return nil
+			}
+			subjects, err := leftover(in, wanted.LeftoverBelow)
+			add(LowLeftover, subjects)
+			return err
+		},
+		func() error {
+			if wanted.Notice {
+				add(NoticeDate, notice(in.Signals.States, in.Today))
+			}
+			return nil
+		},
+	}
+	for _, step := range steps {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("apply the rules: %w", err)
+		}
+		if err := step(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Service reads what the rules need.
+type Service struct {
+	pool      *pgxpool.Pool
+	contracts *contract.Service
+	now       func() time.Time
+}
+
+// New builds a Service. contracts should run on the same clock. now is time.Now when nil.
+func New(pool *pgxpool.Pool, contracts *contract.Service, now func() time.Time) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	return &Service{pool: pool, contracts: contracts, now: now}
+}
+
+// Due returns the wanted alerts of a person as of today. It does not know what was announced.
+func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]Alert, error) {
+	y, m, d := s.now().UTC().Date()
+	in := Input{Today: time.Date(y, m, d, 0, 0, 0, 0, time.UTC)}
+	var err error
+	if in.Signals, err = s.contracts.Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)); err != nil {
+		return nil, fmt.Errorf("read what the alerts need: %w", err)
+	}
+	if wanted.LeftoverBelow != nil {
+		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+			in.Accounts, err = goal.Accounts(ctx, q, userID)
+			return err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read the balances: %w", err)
+		}
+	}
+	return Evaluate(ctx, in, wanted)
+}

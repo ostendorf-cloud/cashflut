@@ -156,6 +156,7 @@ func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			out = append(out, &Charge{
 				ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
 				Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
+				Stored: row.CreatedAt, Origin: row.Origin,
 			})
 		}
 		if len(rows) < pageRows {

@@ -59,3 +59,55 @@ RETURNING c.id;
 -- name: ReleaseFailureNotices :exec
 UPDATE bank_connections SET failure_notified_at = NULL, updated_at = now()
 WHERE user_id = @user_id AND id = ANY(@ids::uuid[]);
+
+-- name: EnsureNotificationSettings :exec
+INSERT INTO notification_settings (id, user_id) VALUES (@id, @user_id)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: GetNotificationSettings :one
+SELECT consent_ending, sync_failing, unusual_charge, double_charge, low_leftover, notice_date,
+       trim_scale(low_leftover_below)::text AS low_leftover_below, unusual_charge_since, double_charge_since
+FROM notification_settings WHERE user_id = @user_id;
+
+-- name: UpdateNotificationSettings :exec
+-- A missing value stays. A charge kind that is switched on again starts over.
+UPDATE notification_settings SET
+    consent_ending = COALESCE(sqlc.narg('consent_ending'), consent_ending),
+    sync_failing = COALESCE(sqlc.narg('sync_failing'), sync_failing),
+    unusual_charge = COALESCE(sqlc.narg('unusual_charge'), unusual_charge),
+    unusual_charge_since = CASE WHEN NOT unusual_charge AND sqlc.narg('unusual_charge')::boolean THEN now() ELSE unusual_charge_since END,
+    double_charge = COALESCE(sqlc.narg('double_charge'), double_charge),
+    double_charge_since = CASE WHEN NOT double_charge AND sqlc.narg('double_charge')::boolean THEN now() ELSE double_charge_since END,
+    low_leftover = COALESCE(sqlc.narg('low_leftover'), low_leftover),
+    notice_date = COALESCE(sqlc.narg('notice_date'), notice_date),
+    low_leftover_below = COALESCE(CAST(CAST(sqlc.narg('low_leftover_below') AS text) AS numeric), low_leftover_below),
+    updated_at = now()
+WHERE user_id = sqlc.arg(user_id);
+
+-- name: GetOldestDeviceTime :one
+SELECT created_at FROM push_subscriptions WHERE user_id = @user_id ORDER BY created_at, id LIMIT 1;
+
+-- name: ClaimAlertCheck :execrows
+-- One check of the kinds that read the transactions per hour.
+UPDATE notification_settings SET checked_at = sqlc.arg(at)::timestamptz, updated_at = now()
+WHERE user_id = sqlc.arg(user_id)
+  AND (checked_at IS NULL OR checked_at <= sqlc.arg(at)::timestamptz - interval '1 hour');
+
+-- name: ClaimNotices :many
+INSERT INTO notification_marks (id, user_id, kind, subject)
+SELECT unnest(@ids::uuid[]), @user_id, @kind, unnest(@subjects::text[])
+ON CONFLICT (user_id, kind, subject) DO NOTHING
+RETURNING subject;
+
+-- name: ReleaseNotices :exec
+DELETE FROM notification_marks WHERE user_id = @user_id AND kind = @kind AND subject = ANY(@subjects::text[]);
+
+-- name: DeleteOldNotices :exec
+-- Longer than any mark can matter.
+DELETE FROM notification_marks WHERE user_id = @user_id AND created_at < now() - interval '90 days';
+
+-- name: DeleteNotificationSettingsOfUser :exec
+DELETE FROM notification_settings WHERE user_id = @user_id;
+
+-- name: DeleteNotificationMarksOfUser :exec
+DELETE FROM notification_marks WHERE user_id = @user_id;

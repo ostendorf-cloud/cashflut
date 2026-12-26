@@ -465,12 +465,28 @@
     "notifications": {
       "title": "Notifications",
       "label": "Notify me on this device",
-      "text": "Shows a message here when a bank consent ends soon or a sync keeps failing. It names no bank and no amount.",
+      "text": "Shows the messages chosen below on this device. They name no bank, account or amount.",
       "install": "On an iPhone or iPad, add Cashflut to the Home Screen and open it from there. Then you can switch this on.",
       "unconfigured": "This installation sends no notifications. Its operator has to set them up.",
       "unsupported": "This browser cannot show notifications from Cashflut. Use another browser or device.",
       "denied": "Your browser blocks notifications from Cashflut. Allow them in the settings of the browser, then switch this on.",
-      "failed": "The notifications of this device could not be read or changed. Check your connection and reload the page."
+      "failed": "The notifications of this device could not be read or changed. Check your connection and reload the page.",
+      "kinds": {
+        "title": "What you hear about",
+        "text": "These choices hold for you on all your devices. The amount applies to each currency.",
+        "consent_ending": "A bank consent ends soon",
+        "sync_failing": "A bank sync keeps failing",
+        "unusual_charge": "A charge is much higher than usual",
+        "double_charge": "A charge may have been booked twice",
+        "low_leftover": "Little money is left for the month",
+        "notice_date": "The last day to cancel a contract is near",
+        "amount": "Warn when less than this amount is left",
+        "amountHint": "For example 100. With 0 you hear only when your money does not cover what is still due.",
+        "amountError": "Enter an amount of 0 or more, such as 100.",
+        "save": "Save amount",
+        "saved": "The amount is saved.",
+        "failed": "Your choices for the messages did not load."
+      }
     },
     "ai": {
       "title": "AI suggestions and questions",
@@ -802,7 +818,11 @@
   "push": {
     "message": {
       "consent_ending": "A bank consent ends soon. Renew it in Cashflut.",
-      "sync_failing": "A bank sync keeps failing. See what is wrong in Cashflut."
+      "sync_failing": "A bank sync keeps failing. See what is wrong in Cashflut.",
+      "unusual_charge": "A charge is much higher than usual. Check it in Cashflut.",
+      "double_charge": "A charge may have been booked twice. Check it in Cashflut.",
+      "low_leftover": "Little money is left for this month. See what is still due in Cashflut.",
+      "notice_date": "You can cancel a contract only for a short time. See which one in Cashflut."
     }
   },
   "netWorth": {

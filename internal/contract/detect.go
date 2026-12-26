@@ -49,6 +49,11 @@ type Charge struct {
 	Currency string
 	Party    Party
 	Saving   bool
+	// Stored is when the row was written. Origin is "bank" for a row of the bank or one that stands
+	// for it, "manual" for a row entered by hand, and else the import it came with. Incoming
+	// payments have neither.
+	Stored time.Time
+	Origin string
 }
 
 // Party is a counterparty as the bank or file names it.

@@ -2231,6 +2231,9 @@ type DataExport struct {
 	// Household The household, or null.
 	Household *ExportHousehold `json:"household"`
 
+	// NotificationSettings What a person hears about.
+	NotificationSettings PushSettings `json:"notification_settings"`
+
 	// Person The person.
 	Person ExportPerson `json:"person"`
 
@@ -3772,6 +3775,82 @@ type PushConfig struct {
 	PublicKey *string `json:"public_key"`
 }
 
+// PushSettings What a person hears about.
+type PushSettings struct {
+	// ConsentEnding A message when a bank consent ends soon.
+	//
+	// Examples: true
+	ConsentEnding bool `json:"consent_ending"`
+
+	// DoubleCharge A message when a charge may have been booked twice.
+	//
+	// Examples: true
+	DoubleCharge bool `json:"double_charge"`
+
+	// LowLeftover A message when little money is left for the month.
+	//
+	// Examples: true
+	LowLeftover bool `json:"low_leftover"`
+
+	// LowLeftoverBelow The message about little money comes when less than this amount is left, in each currency.
+	//
+	// Examples: 100.00
+	LowLeftoverBelow string `json:"low_leftover_below"`
+
+	// NoticeDate A message when the last day to give notice on a contract is near.
+	//
+	// Examples: true
+	NoticeDate bool `json:"notice_date"`
+
+	// SyncFailing A message when a bank sync keeps failing.
+	//
+	// Examples: true
+	SyncFailing bool `json:"sync_failing"`
+
+	// UnusualCharge A message when a charge is much higher than the earlier ones of its counterparty.
+	//
+	// Examples: true
+	UnusualCharge bool `json:"unusual_charge"`
+}
+
+// PushSettingsInput The fields to change. A missing one stays as it is.
+type PushSettingsInput struct {
+	// ConsentEnding A message when a bank consent ends soon.
+	//
+	// Examples: true
+	ConsentEnding *bool `json:"consent_ending,omitempty"`
+
+	// DoubleCharge A message when a charge may have been booked twice.
+	//
+	// Examples: true
+	DoubleCharge *bool `json:"double_charge,omitempty"`
+
+	// LowLeftover A message when little money is left for the month.
+	//
+	// Examples: true
+	LowLeftover *bool `json:"low_leftover,omitempty"`
+
+	// LowLeftoverBelow The message about little money comes when less than this amount is left, in each currency.
+	//
+	// Examples: 100.00
+	LowLeftoverBelow *string `json:"low_leftover_below,omitempty"`
+
+	// NoticeDate A message when the last day to give notice on a contract is near.
+	//
+	// Examples: true
+	NoticeDate *bool `json:"notice_date,omitempty"`
+
+	// SyncFailing A message when a bank sync keeps failing.
+	//
+	// Examples: true
+	SyncFailing *bool `json:"sync_failing,omitempty"`
+
+	// UnusualCharge A message when a charge is much higher than the earlier ones of its counterparty.
+	//
+	// Examples: true
+	UnusualCharge *bool `json:"unusual_charge,omitempty"`
+}
+
 // PushSubscription A stored subscription.
 type PushSubscription struct {
 	// Id The id.
@@ -4877,6 +4956,9 @@ type AddSelectionToProjectJSONRequestBody = ProjectSelection
 // RemoveSelectionFromProjectJSONRequestBody defines body for RemoveSelectionFromProject for application/json ContentType.
 type RemoveSelectionFromProjectJSONRequestBody = ProjectSelection
 
+// UpdatePushSettingsJSONRequestBody defines body for UpdatePushSettings for application/json ContentType.
+type UpdatePushSettingsJSONRequestBody = PushSettingsInput
+
 // CreatePushSubscriptionJSONRequestBody defines body for CreatePushSubscription for application/json ContentType.
 type CreatePushSubscriptionJSONRequestBody = PushSubscriptionInput
 
@@ -5143,6 +5225,12 @@ type ServerInterface interface {
 	// GetPushConfig How to subscribe to notifications
 	// (GET /v1/push/config)
 	GetPushConfig(w http.ResponseWriter, r *http.Request)
+	// GetPushSettings What a person hears about
+	// (GET /v1/push/settings)
+	GetPushSettings(w http.ResponseWriter, r *http.Request)
+	// UpdatePushSettings Change what a person hears about
+	// (PATCH /v1/push/settings)
+	UpdatePushSettings(w http.ResponseWriter, r *http.Request)
 	// CreatePushSubscription Switch notifications on for a device
 	// (POST /v1/push/subscriptions)
 	CreatePushSubscription(w http.ResponseWriter, r *http.Request)
@@ -7778,6 +7866,34 @@ func (siw *ServerInterfaceWrapper) GetPushConfig(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetPushSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetPushSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPushSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePushSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePushSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePushSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreatePushSubscription operation middleware
 func (siw *ServerInterfaceWrapper) CreatePushSubscription(w http.ResponseWriter, r *http.Request) {
 
@@ -8564,6 +8680,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push/config", wrapper.GetPushConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/push/subscriptions", wrapper.CreatePushSubscription)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/push/subscriptions/{id}", wrapper.DeletePushSubscription)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push/settings", wrapper.GetPushSettings)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/push/settings", wrapper.UpdatePushSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/statistics", wrapper.GetStatistics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/net-worth", wrapper.GetNetWorth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/statistics/transactions", wrapper.ListStatisticsTransactions)
@@ -14958,6 +15076,109 @@ func (response GetPushConfig401ApplicationProblemPlusJSONResponse) VisitGetPushC
 	return err
 }
 
+type GetPushSettingsRequestObject struct {
+}
+
+type GetPushSettingsResponseObject interface {
+	VisitGetPushSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetPushSettings200JSONResponse PushSettings
+
+func (response GetPushSettings200JSONResponse) VisitGetPushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPushSettings401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetPushSettings401ApplicationProblemPlusJSONResponse) VisitGetPushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePushSettingsRequestObject struct {
+	Body *UpdatePushSettingsJSONRequestBody
+}
+
+type UpdatePushSettingsResponseObject interface {
+	VisitUpdatePushSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdatePushSettings200JSONResponse PushSettings
+
+func (response UpdatePushSettings200JSONResponse) VisitUpdatePushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePushSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdatePushSettings400ApplicationProblemPlusJSONResponse) VisitUpdatePushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePushSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdatePushSettings401ApplicationProblemPlusJSONResponse) VisitUpdatePushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePushSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdatePushSettings403ApplicationProblemPlusJSONResponse) VisitUpdatePushSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreatePushSubscriptionRequestObject struct {
 	Body *CreatePushSubscriptionJSONRequestBody
 }
@@ -16164,6 +16385,12 @@ type StrictServerInterface interface {
 	// GetPushConfig How to subscribe to notifications
 	// (GET /v1/push/config)
 	GetPushConfig(ctx context.Context, request GetPushConfigRequestObject) (GetPushConfigResponseObject, error)
+	// GetPushSettings What a person hears about
+	// (GET /v1/push/settings)
+	GetPushSettings(ctx context.Context, request GetPushSettingsRequestObject) (GetPushSettingsResponseObject, error)
+	// UpdatePushSettings Change what a person hears about
+	// (PATCH /v1/push/settings)
+	UpdatePushSettings(ctx context.Context, request UpdatePushSettingsRequestObject) (UpdatePushSettingsResponseObject, error)
 	// CreatePushSubscription Switch notifications on for a device
 	// (POST /v1/push/subscriptions)
 	CreatePushSubscription(ctx context.Context, request CreatePushSubscriptionRequestObject) (CreatePushSubscriptionResponseObject, error)
@@ -18571,6 +18798,61 @@ func (sh *strictHandler) GetPushConfig(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPushConfigResponseObject); ok {
 		if err := validResponse.VisitGetPushConfigResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPushSettings operation middleware
+func (sh *strictHandler) GetPushSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetPushSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPushSettings(ctx, request.(GetPushSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPushSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPushSettingsResponseObject); ok {
+		if err := validResponse.VisitGetPushSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePushSettings operation middleware
+func (sh *strictHandler) UpdatePushSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdatePushSettingsRequestObject
+
+	var body UpdatePushSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdatePushSettings(ctx, request.(UpdatePushSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePushSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePushSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdatePushSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

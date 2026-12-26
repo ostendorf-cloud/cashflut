@@ -44,16 +44,22 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
-	for _, state := range v.states {
+	out.Payments = expectedPayments(v.states, scope, until)
+	out.Paid = paidBy(v.states, v.charges, v.claimed, since)
+	return out, nil
+}
+
+// expectedPayments lists what the contracts still expect until a day, as the scope counts it.
+func expectedPayments(states []State, scope Scope, until time.Time) (out []Payment) {
+	for _, state := range states {
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
-			out.Payments = append(out.Payments, Payment{
+			out = append(out, Payment{
 				AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
 		}
 	}
-	out.Paid = paidBy(v.states, v.charges, v.claimed, since)
-	return out, nil
+	return out
 }
 
 // paidBy adds to the claimed charges those before the first one that Follow looks at: for each

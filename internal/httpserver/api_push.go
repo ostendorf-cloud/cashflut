@@ -33,3 +33,34 @@ func (a *api) DeletePushSubscription(ctx context.Context, r gen.DeletePushSubscr
 	}
 	return gen.DeletePushSubscription204Response{}, nil
 }
+
+func toPushSettings(s push.Settings) gen.PushSettings {
+	return gen.PushSettings{
+		ConsentEnding: s.ConsentEnding, SyncFailing: s.SyncFailing, UnusualCharge: s.UnusualCharge,
+		DoubleCharge: s.DoubleCharge, LowLeftover: s.LowLeftover, NoticeDate: s.NoticeDate,
+		LowLeftoverBelow: s.LowLeftoverBelow,
+	}
+}
+
+func (a *api) GetPushSettings(ctx context.Context, _ gen.GetPushSettingsRequestObject) (gen.GetPushSettingsResponseObject, error) {
+	settings, err := a.Push.Settings(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetPushSettings200JSONResponse(toPushSettings(settings)), nil
+}
+
+func (a *api) UpdatePushSettings(ctx context.Context, r gen.UpdatePushSettingsRequestObject) (gen.UpdatePushSettingsResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	settings, err := a.Push.SaveSettings(ctx, userFrom(ctx).ID, push.Change{
+		ConsentEnding: r.Body.ConsentEnding, SyncFailing: r.Body.SyncFailing, UnusualCharge: r.Body.UnusualCharge,
+		DoubleCharge: r.Body.DoubleCharge, LowLeftover: r.Body.LowLeftover, NoticeDate: r.Body.NoticeDate,
+		LowLeftoverBelow: r.Body.LowLeftoverBelow,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdatePushSettings200JSONResponse(toPushSettings(settings)), nil
+}

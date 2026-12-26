@@ -1281,6 +1281,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/push/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a person hears about
+         * @description The switches and the amount of the signed-in person. They hold on all devices. A person who never changed them gets every kind and the amount 0.
+         */
+        get: operations["getPushSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change what a person hears about
+         * @description Changes the given fields and leaves the others. It works while the installation sends no notifications.
+         */
+        patch: operations["updatePushSettings"];
+        trace?: never;
+    };
     "/v1/auth/login": {
         parameters: {
             query?: never;
@@ -3924,6 +3948,7 @@ export interface components {
             projects: components["schemas"]["ExportProject"][];
             /** @description The questions to the own data with their answers, oldest first. */
             conversations: components["schemas"]["ConversationDetail"][];
+            notification_settings: components["schemas"]["PushSettings"];
         };
         /** @description What a project may cost. Only spending in this currency counts against it. */
         ProjectBudget: {
@@ -4294,6 +4319,82 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             id: string;
+        };
+        /** @description What a person hears about. */
+        PushSettings: {
+            /**
+             * @description A message when a bank consent ends soon.
+             * @example true
+             */
+            consent_ending: boolean;
+            /**
+             * @description A message when a bank sync keeps failing.
+             * @example true
+             */
+            sync_failing: boolean;
+            /**
+             * @description A message when a charge is much higher than the earlier ones of its counterparty.
+             * @example true
+             */
+            unusual_charge: boolean;
+            /**
+             * @description A message when a charge may have been booked twice.
+             * @example true
+             */
+            double_charge: boolean;
+            /**
+             * @description A message when little money is left for the month.
+             * @example true
+             */
+            low_leftover: boolean;
+            /**
+             * @description A message when the last day to give notice on a contract is near.
+             * @example true
+             */
+            notice_date: boolean;
+            /**
+             * @description The message about little money comes when less than this amount is left, in each currency.
+             * @example 100.00
+             */
+            low_leftover_below: string;
+        };
+        /** @description The fields to change. A missing one stays as it is. */
+        PushSettingsInput: {
+            /**
+             * @description A message when a bank consent ends soon.
+             * @example true
+             */
+            consent_ending?: boolean;
+            /**
+             * @description A message when a bank sync keeps failing.
+             * @example true
+             */
+            sync_failing?: boolean;
+            /**
+             * @description A message when a charge is much higher than the earlier ones of its counterparty.
+             * @example true
+             */
+            unusual_charge?: boolean;
+            /**
+             * @description A message when a charge may have been booked twice.
+             * @example true
+             */
+            double_charge?: boolean;
+            /**
+             * @description A message when little money is left for the month.
+             * @example true
+             */
+            low_leftover?: boolean;
+            /**
+             * @description A message when the last day to give notice on a contract is near.
+             * @example true
+             */
+            notice_date?: boolean;
+            /**
+             * @description The message about little money comes when less than this amount is left, in each currency.
+             * @example 100.00
+             */
+            low_leftover_below?: string;
         };
         /**
          * @description How a category counts.
@@ -7912,6 +8013,54 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getPushSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    updatePushSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushSettingsInput"];
+            };
+        };
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
     startSignIn: {

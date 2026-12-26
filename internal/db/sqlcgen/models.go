@@ -279,6 +279,32 @@ type LoginAttempt struct {
 	UpdatedAt  time.Time
 }
 
+type NotificationMark struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Kind      string
+	Subject   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type NotificationSetting struct {
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	ConsentEnding      bool
+	SyncFailing        bool
+	UnusualCharge      bool
+	DoubleCharge       bool
+	LowLeftover        bool
+	NoticeDate         bool
+	LowLeftoverBelow   pgtype.Numeric
+	UnusualChargeSince time.Time
+	DoubleChargeSince  time.Time
+	CheckedAt          *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
 type PendingTransaction struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID

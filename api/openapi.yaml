@@ -2572,6 +2572,45 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/push/settings":
+    get:
+      operationId: "getPushSettings"
+      tags: ["push"]
+      summary: "What a person hears about"
+      description: "The switches and the amount of the signed-in person. They hold on all devices. A person who never changed them gets every kind and the amount 0."
+      responses:
+        "200":
+          description: "The settings."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PushSettings"
+        "401":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: "updatePushSettings"
+      tags: ["push"]
+      summary: "Change what a person hears about"
+      description: "Changes the given fields and leaves the others. It works while the installation sends no notifications."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/PushSettingsInput"
+      responses:
+        "200":
+          description: "The settings."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PushSettings"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
   "/v1/auth/login":
     get:
       operationId: "startSignIn"
@@ -5661,7 +5700,7 @@ components:
     DataExport:
       type: "object"
       description: "The own data."
-      required: ["person", "household", "bank_applications", "bank_connections", "accounts", "shares", "budgets", "goals", "projects", "conversations"]
+      required: ["person", "household", "bank_applications", "bank_connections", "accounts", "shares", "budgets", "goals", "projects", "conversations", "notification_settings"]
       properties:
         person:
           $ref: "#/components/schemas/ExportPerson"
@@ -5710,6 +5749,8 @@ components:
           description: "The questions to the own data with their answers, oldest first."
           items:
             $ref: "#/components/schemas/ConversationDetail"
+        notification_settings:
+          $ref: "#/components/schemas/PushSettings"
     ProjectBudget:
       type: "object"
       description: "What a project may cost. Only spending in this currency counts against it."
@@ -6167,6 +6208,73 @@ components:
           description: "The id."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+    PushSettings:
+      type: "object"
+      description: "What a person hears about."
+      required: ["consent_ending", "sync_failing", "unusual_charge", "double_charge", "low_leftover", "notice_date", "low_leftover_below"]
+      properties:
+        consent_ending:
+          type: "boolean"
+          description: "A message when a bank consent ends soon."
+          examples: [true]
+        sync_failing:
+          type: "boolean"
+          description: "A message when a bank sync keeps failing."
+          examples: [true]
+        unusual_charge:
+          type: "boolean"
+          description: "A message when a charge is much higher than the earlier ones of its counterparty."
+          examples: [true]
+        double_charge:
+          type: "boolean"
+          description: "A message when a charge may have been booked twice."
+          examples: [true]
+        low_leftover:
+          type: "boolean"
+          description: "A message when little money is left for the month."
+          examples: [true]
+        notice_date:
+          type: "boolean"
+          description: "A message when the last day to give notice on a contract is near."
+          examples: [true]
+        low_leftover_below:
+          type: "string"
+          description: "The message about little money comes when less than this amount is left, in each currency."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["100.00"]
+    PushSettingsInput:
+      type: "object"
+      description: "The fields to change. A missing one stays as it is."
+      properties:
+        consent_ending:
+          type: "boolean"
+          description: "A message when a bank consent ends soon."
+          examples: [true]
+        sync_failing:
+          type: "boolean"
+          description: "A message when a bank sync keeps failing."
+          examples: [true]
+        unusual_charge:
+          type: "boolean"
+          description: "A message when a charge is much higher than the earlier ones of its counterparty."
+          examples: [true]
+        double_charge:
+          type: "boolean"
+          description: "A message when a charge may have been booked twice."
+          examples: [true]
+        low_leftover:
+          type: "boolean"
+          description: "A message when little money is left for the month."
+          examples: [true]
+        notice_date:
+          type: "boolean"
+          description: "A message when the last day to give notice on a contract is near."
+          examples: [true]
+        low_leftover_below:
+          type: "string"
+          description: "The message about little money comes when less than this amount is left, in each currency."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["100.00"]
     CategoryKind:
       type: "string"
       description: "How a category counts."

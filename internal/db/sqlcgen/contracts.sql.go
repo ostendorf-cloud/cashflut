@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -129,7 +130,10 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 const listCharges = `-- name: ListCharges :many
 SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
        t.currency, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
-       COALESCE(k.kind = 'saving', false)::boolean AS saving
+       COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
+       (CASE WHEN t.source = 'manual' THEN 'manual'
+             WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
+             ELSE t.import_id::text END)::text AS origin
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
@@ -162,6 +166,8 @@ type ListChargesRow struct {
 	CounterpartyIban string
 	AccountIban      string
 	Saving           bool
+	CreatedAt        time.Time
+	Origin           string
 }
 
 // The booked outgoing payments from a day on that can be part of a contract: no transfer between
@@ -192,6 +198,8 @@ func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]Lis
 			&i.CounterpartyIban,
 			&i.AccountIban,
 			&i.Saving,
+			&i.CreatedAt,
+			&i.Origin,
 		); err != nil {
 			return nil, err
 		}
@@ -321,6 +329,79 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.MySharePercent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIncome = `-- name: ListIncome :many
+SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
+       t.currency, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
+WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND t.amount > 0
+  AND t.booking_date >= CAST(CAST($2 AS text) AS date)
+  AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
+  AND ($3::text IS NULL
+       OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
+ORDER BY t.booking_date, t.id
+LIMIT $5
+`
+
+type ListIncomeParams struct {
+	UserID    uuid.UUID
+	FromDate  string
+	AfterDate *string
+	AfterID   *uuid.UUID
+	MaxRows   int32
+}
+
+type ListIncomeRow struct {
+	ID               uuid.UUID
+	AccountID        uuid.UUID
+	SpaceID          uuid.UUID
+	BookingDate      string
+	Amount           string
+	Currency         string
+	CounterpartyName string
+	CounterpartyIban string
+	AccountIban      string
+}
+
+// The incoming payments, with the exclusions, paging and order of ListCharges.
+func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListIncomeRow, error) {
+	rows, err := q.db.Query(ctx, listIncome,
+		arg.UserID,
+		arg.FromDate,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIncomeRow{}
+	for rows.Next() {
+		var i ListIncomeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.SpaceID,
+			&i.BookingDate,
+			&i.Amount,
+			&i.Currency,
+			&i.CounterpartyName,
+			&i.CounterpartyIban,
+			&i.AccountIban,
 		); err != nil {
 			return nil, err
 		}

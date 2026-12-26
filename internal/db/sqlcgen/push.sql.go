@@ -12,6 +12,26 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimAlertCheck = `-- name: ClaimAlertCheck :execrows
+UPDATE notification_settings SET checked_at = $1::timestamptz, updated_at = now()
+WHERE user_id = $2
+  AND (checked_at IS NULL OR checked_at <= $1::timestamptz - interval '1 hour')
+`
+
+type ClaimAlertCheckParams struct {
+	At     time.Time
+	UserID uuid.UUID
+}
+
+// One check of the kinds that read the transactions per hour.
+func (q *Queries) ClaimAlertCheck(ctx context.Context, arg ClaimAlertCheckParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimAlertCheck, arg.At, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimConsentNotices = `-- name: ClaimConsentNotices :many
 UPDATE bank_connections SET consent_notified_for = consent_expires_at, updated_at = now()
 WHERE user_id = $1 AND deleted_at IS NULL AND state = 'active'
@@ -90,6 +110,73 @@ func (q *Queries) ClaimFailureNotices(ctx context.Context, arg ClaimFailureNotic
 	return items, nil
 }
 
+const claimNotices = `-- name: ClaimNotices :many
+INSERT INTO notification_marks (id, user_id, kind, subject)
+SELECT unnest($1::uuid[]), $2, $3, unnest($4::text[])
+ON CONFLICT (user_id, kind, subject) DO NOTHING
+RETURNING subject
+`
+
+type ClaimNoticesParams struct {
+	Ids      []uuid.UUID
+	UserID   uuid.UUID
+	Kind     string
+	Subjects []string
+}
+
+func (q *Queries) ClaimNotices(ctx context.Context, arg ClaimNoticesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, claimNotices,
+		arg.Ids,
+		arg.UserID,
+		arg.Kind,
+		arg.Subjects,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var subject string
+		if err := rows.Scan(&subject); err != nil {
+			return nil, err
+		}
+		items = append(items, subject)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteNotificationMarksOfUser = `-- name: DeleteNotificationMarksOfUser :exec
+DELETE FROM notification_marks WHERE user_id = $1
+`
+
+func (q *Queries) DeleteNotificationMarksOfUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteNotificationMarksOfUser, userID)
+	return err
+}
+
+const deleteNotificationSettingsOfUser = `-- name: DeleteNotificationSettingsOfUser :exec
+DELETE FROM notification_settings WHERE user_id = $1
+`
+
+func (q *Queries) DeleteNotificationSettingsOfUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteNotificationSettingsOfUser, userID)
+	return err
+}
+
+const deleteOldNotices = `-- name: DeleteOldNotices :exec
+DELETE FROM notification_marks WHERE user_id = $1 AND created_at < now() - interval '90 days'
+`
+
+// Longer than any mark can matter.
+func (q *Queries) DeleteOldNotices(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOldNotices, userID)
+	return err
+}
+
 const deleteOldPushSubscriptions = `-- name: DeleteOldPushSubscriptions :exec
 DELETE FROM push_subscriptions p
 WHERE p.user_id = $1 AND p.id NOT IN (
@@ -133,6 +220,67 @@ DELETE FROM push_subscriptions WHERE user_id = $1
 func (q *Queries) DeletePushSubscriptionsOfUser(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deletePushSubscriptionsOfUser, userID)
 	return err
+}
+
+const ensureNotificationSettings = `-- name: EnsureNotificationSettings :exec
+INSERT INTO notification_settings (id, user_id) VALUES ($1, $2)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+type EnsureNotificationSettingsParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) EnsureNotificationSettings(ctx context.Context, arg EnsureNotificationSettingsParams) error {
+	_, err := q.db.Exec(ctx, ensureNotificationSettings, arg.ID, arg.UserID)
+	return err
+}
+
+const getNotificationSettings = `-- name: GetNotificationSettings :one
+SELECT consent_ending, sync_failing, unusual_charge, double_charge, low_leftover, notice_date,
+       trim_scale(low_leftover_below)::text AS low_leftover_below, unusual_charge_since, double_charge_since
+FROM notification_settings WHERE user_id = $1
+`
+
+type GetNotificationSettingsRow struct {
+	ConsentEnding      bool
+	SyncFailing        bool
+	UnusualCharge      bool
+	DoubleCharge       bool
+	LowLeftover        bool
+	NoticeDate         bool
+	LowLeftoverBelow   string
+	UnusualChargeSince time.Time
+	DoubleChargeSince  time.Time
+}
+
+func (q *Queries) GetNotificationSettings(ctx context.Context, userID uuid.UUID) (GetNotificationSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getNotificationSettings, userID)
+	var i GetNotificationSettingsRow
+	err := row.Scan(
+		&i.ConsentEnding,
+		&i.SyncFailing,
+		&i.UnusualCharge,
+		&i.DoubleCharge,
+		&i.LowLeftover,
+		&i.NoticeDate,
+		&i.LowLeftoverBelow,
+		&i.UnusualChargeSince,
+		&i.DoubleChargeSince,
+	)
+	return i, err
+}
+
+const getOldestDeviceTime = `-- name: GetOldestDeviceTime :one
+SELECT created_at FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at, id LIMIT 1
+`
+
+func (q *Queries) GetOldestDeviceTime(ctx context.Context, userID uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getOldestDeviceTime, userID)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const listPeopleWithDevices = `-- name: ListPeopleWithDevices :many
@@ -225,6 +373,62 @@ type ReleaseFailureNoticesParams struct {
 
 func (q *Queries) ReleaseFailureNotices(ctx context.Context, arg ReleaseFailureNoticesParams) error {
 	_, err := q.db.Exec(ctx, releaseFailureNotices, arg.UserID, arg.Ids)
+	return err
+}
+
+const releaseNotices = `-- name: ReleaseNotices :exec
+DELETE FROM notification_marks WHERE user_id = $1 AND kind = $2 AND subject = ANY($3::text[])
+`
+
+type ReleaseNoticesParams struct {
+	UserID   uuid.UUID
+	Kind     string
+	Subjects []string
+}
+
+func (q *Queries) ReleaseNotices(ctx context.Context, arg ReleaseNoticesParams) error {
+	_, err := q.db.Exec(ctx, releaseNotices, arg.UserID, arg.Kind, arg.Subjects)
+	return err
+}
+
+const updateNotificationSettings = `-- name: UpdateNotificationSettings :exec
+UPDATE notification_settings SET
+    consent_ending = COALESCE($1, consent_ending),
+    sync_failing = COALESCE($2, sync_failing),
+    unusual_charge = COALESCE($3, unusual_charge),
+    unusual_charge_since = CASE WHEN NOT unusual_charge AND $3::boolean THEN now() ELSE unusual_charge_since END,
+    double_charge = COALESCE($4, double_charge),
+    double_charge_since = CASE WHEN NOT double_charge AND $4::boolean THEN now() ELSE double_charge_since END,
+    low_leftover = COALESCE($5, low_leftover),
+    notice_date = COALESCE($6, notice_date),
+    low_leftover_below = COALESCE(CAST(CAST($7 AS text) AS numeric), low_leftover_below),
+    updated_at = now()
+WHERE user_id = $8
+`
+
+type UpdateNotificationSettingsParams struct {
+	ConsentEnding    *bool
+	SyncFailing      *bool
+	UnusualCharge    *bool
+	DoubleCharge     *bool
+	LowLeftover      *bool
+	NoticeDate       *bool
+	LowLeftoverBelow *string
+	UserID           uuid.UUID
+}
+
+// A missing value stays. A charge kind that is switched on again starts over.
+func (q *Queries) UpdateNotificationSettings(ctx context.Context, arg UpdateNotificationSettingsParams) error {
+	_, err := q.db.Exec(ctx, updateNotificationSettings,
+		arg.ConsentEnding,
+		arg.SyncFailing,
+		arg.UnusualCharge,
+		arg.DoubleCharge,
+		arg.LowLeftover,
+		arg.NoticeDate,
+		arg.LowLeftoverBelow,
+		arg.UserID,
+	)
 	return err
 }
 
