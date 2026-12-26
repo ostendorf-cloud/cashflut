@@ -15,11 +15,12 @@ the chart with the NetworkPolicies and the Ingresses on. The install runs with `
 
 The check proves both policies: a pod of the namespace of the chart reaches the API and the
 database, a pod of `default` reaches neither. It runs `helm test`, loads the probes of the API, the
-settings of the web app and two pages of the landing page through the Services, starts a sign-in,
-which proves that the API reaches its provider, and upgrades twice, with a changed log level and
-with the container hardening switched off. `helm test` runs after each upgrade. A test that did not
-run, or did not pass, fails the check. The cluster is deleted at the end, also after a failure. A
-failure prints the pods, the events and the logs of the API and of the migration.
+settings of the web app, two pages of the landing page and a page of the documentation through the
+Services, starts a sign-in, which proves that the API reaches its provider, and upgrades twice, with
+a changed log level and with the container hardening switched off. `helm test` runs after each
+upgrade. A test that did not run, or did not pass, fails the check. The cluster is deleted at the
+end, also after a failure. A failure prints the pods, the events and the logs of the API and of the
+migration.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -53,6 +54,7 @@ RELEASE = PROJECT
 API = f"{RELEASE}-api"
 APP = f"{RELEASE}-app"
 LANDING = f"{RELEASE}-landing"
+DOCS = f"{RELEASE}-docs"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
@@ -60,8 +62,12 @@ K3S_IMAGE = (
 )
 # Compose builds these images. The engines name them differently (Podman adds localhost/), so the
 # check tags each as localhost/<name>:local and loads that name into the cluster.
-BUILT_IMAGES = tuple(f"{PROJECT}-{name}:local" for name in ("api", "app", "landing", "oidc-stub"))
-IMAGE, APP_IMAGE, LANDING_IMAGE, STUB_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
+BUILT_IMAGES = tuple(
+    f"{PROJECT}-{name}:local" for name in ("api", "app", "landing", "docs", "oidc-stub")
+)
+IMAGE, APP_IMAGE, LANDING_IMAGE, DOCS_IMAGE, STUB_IMAGE = (
+    f"localhost/{built}" for built in BUILT_IMAGES
+)
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
@@ -131,6 +137,13 @@ ADDRESSES = (
     (APP, "/config.json", "http://localhost:8080"),
     (LANDING, "/de-DE/", 'lang="de-DE"'),
     (LANDING, "/de-DE/imprint/", OPERATOR["name"]),
+    # The canonical address proves that the public address, with its path, reached the page. The
+    # start page of a language is only a redirect, so this is the first page it leads to.
+    (
+        DOCS,
+        "/docs/de-DE/getting-started/run-cashflut/",
+        "https://app.example.test/docs/de-DE/getting-started/run-cashflut",
+    ),
 )
 
 # The contexts of the second upgrade. The values file of ci/ is not used: it holds example hosts and
@@ -139,12 +152,15 @@ HARDENING_OFF = (
     "--set", "api.hardeningEnabled=false",
     "--set", "app.hardeningEnabled=false",
     "--set", "landing.hardeningEnabled=false",
+    "--set", "docs.hardeningEnabled=false",
     "--set-json", 'api.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532,"fsGroup":65532}',
     "--set-json", 'api.securityContext={"readOnlyRootFilesystem":true}',
     "--set-json", 'app.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532}',
     "--set-json", 'app.securityContext={"readOnlyRootFilesystem":true}',
     "--set-json", 'landing.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532}',
     "--set-json", 'landing.securityContext={"readOnlyRootFilesystem":true}',
+    "--set-json", 'docs.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532}',
+    "--set-json", 'docs.securityContext={"readOnlyRootFilesystem":true}',
 )  # fmt: skip
 
 
@@ -206,6 +222,14 @@ def install_arguments() -> list[str]:
         "landing.ingressEnabled": "true",
         "landing.ingressHost": "www.example.test",
         **{f"landing.operator.{key}": value for key, value in OPERATOR.items()},
+        "docs.enabled": "true",
+        "docs.imageRepository": DOCS_IMAGE.rsplit(":", 1)[0],
+        "docs.imageTag": "local",
+        "docs.imagePullPolicy": "Never",
+        "docs.ingressEnabled": "true",
+        # The host of the web app, below a path: the install proves the probes and pages there.
+        "docs.ingressHost": "app.example.test",
+        "docs.ingressPath": "/docs",
         "migrate.databaseUrlSecretName": f"{PROJECT}-database-owner",
     }
     arguments: list[str] = []
@@ -287,7 +311,15 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
-    for image in (IMAGE, APP_IMAGE, LANDING_IMAGE, STUB_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
+    for image in (
+        IMAGE,
+        APP_IMAGE,
+        LANDING_IMAGE,
+        DOCS_IMAGE,
+        STUB_IMAGE,
+        POSTGRES_IMAGE,
+        CURL_IMAGE,
+    ):
         images += image_steps(engine, name, archive_dir, image)
     secrets = [
         Step(
@@ -352,7 +384,8 @@ def sign_in_step(kubeconfig: str) -> Step:
 
 
 def address_steps(kubeconfig: str) -> list[Step]:
-    """Loads the probes, the web app settings and the landing page through the Services."""
+    """Loads the probes, the web app settings, the landing page and the documentation
+    through the Services."""
     steps_: list[Step] = []
     for service, path, text in ADDRESSES:
         raw = f"/api/v1/namespaces/{NAMESPACE}/services/{service}:http/proxy{path}"
