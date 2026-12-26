@@ -76,7 +76,7 @@ type Input struct {
 }
 
 // Evaluate applies the wanted rules. A kind with nothing due is not part of the result. It stops
-// between two rules when ctx ends.
+// between two rules when ctx ends, and the rule for double charges also between two charges.
 func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
 	var out []Alert
 	add := func(kind string, subjects []string) {
@@ -99,10 +99,12 @@ func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
 			return nil
 		},
 		func() error {
-			if wanted.Double != nil {
-				add(DoubleCharge, double(parties, in.Today, *wanted.Double))
+			if wanted.Double == nil {
+				return nil
 			}
-			return nil
+			subjects, err := double(ctx, parties, in.Today, *wanted.Double)
+			add(DoubleCharge, subjects)
+			return err
 		},
 		func() error {
 			if wanted.LeftoverBelow == nil {
