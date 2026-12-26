@@ -466,6 +466,8 @@ export function useTaxMarkQuery(id: MaybeRefOrGetter<string | null>) {
   return useQuery({
     key: () => ['tax', 'mark', toValue(id)],
     enabled: () => toValue(id) !== null,
+    // Gone with the dialog: its form fills once, so a kept answer would bring old values back.
+    gcTime: 0,
     query: async ({ signal }) =>
       body(await $api.GET('/v1/tax-marks/{id}', { params: { path: { id: toValue(id) ?? '' } }, signal })),
   })

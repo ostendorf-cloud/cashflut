@@ -705,6 +705,89 @@ test.describe('signed in', () => {
     expect((await archive).suggestedFilename()).toBe(`taxes-${year}.zip`)
   })
 
+  test('shows the stored values when a changed mark is opened again', async ({ page }) => {
+    await page.goto('/en-US/transactions')
+    await page
+      .getByRole('button', { name: /^Mark for taxes/ })
+      .first()
+      .click()
+    const added = page.getByRole('dialog', { name: 'Mark for taxes' })
+    await added.getByLabel('Kind').selectOption('work')
+    await added.getByLabel('Note').fill('first')
+    await added.getByRole('button', { name: 'Mark for taxes' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Tax mark' })
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+    const reopen = page.getByRole('button', { name: /^Tax mark/ })
+    await reopen.click()
+    await expect(dialog.getByLabel('Note')).toHaveValue('first')
+    await dialog.getByLabel('Kind').selectOption('health')
+    await dialog.getByLabel('Year').fill('2020')
+    await dialog.getByLabel('Note').fill('second')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
+
+    await reopen.click()
+    await expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await expect(dialog.getByLabel('Note')).toHaveValue('second')
+    await expect(dialog.getByLabel('Kind')).toHaveValue('health')
+    await expect(dialog.getByLabel('Year')).toHaveValue('2020')
+  })
+
+  test('counts the marks of each deletion for its own target', async ({ page, request }) => {
+    await mock(request, 'tax-marks')
+    const confirm = page.getByRole('alertdialog')
+    const counted = async (open: () => Promise<void>, query: RegExp, text: string) => {
+      const asked = page.waitForRequest(/\/v1\/tax-mark-counts/)
+      await open()
+      expect(new URL((await asked).url()).search).toMatch(query)
+      await expect(confirm).toContainText(text)
+      await confirm.getByRole('button', { name: 'Cancel' }).click()
+      await expect(confirm).toBeHidden()
+    }
+
+    await page.goto(`/en-US/accounts/${savings}`)
+    await counted(
+      () => page.getByRole('button', { name: /^Delete Desk Shop/ }).click(),
+      /^\?transaction_id=[\w-]+$/,
+      'Also deleted: 1 tax mark and 1 receipt.',
+    )
+    await counted(
+      () => page.getByRole('button', { name: /^Undo import of/ }).click(),
+      /^\?import_id=[\w-]+$/,
+      'Also deleted: 1 tax mark.',
+    )
+    await page.goto('/en-US/settings')
+    await counted(
+      () => page.getByRole('button', { name: 'Delete account' }).click(),
+      /^$/,
+      'Also deleted: 3 tax marks and 1 receipt.',
+    )
+  })
+
+  test.describe('when the marks cannot be counted', () => {
+    test.use({ allowStatuses: [401, 500] })
+
+    test('keeps the deletion off', async ({ page }) => {
+      await page.route(/\/v1\/tax-mark-counts/, (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          headers: {
+            'Access-Control-Allow-Origin': new URL(page.url()).origin,
+            'Access-Control-Allow-Credentials': 'true',
+          },
+          body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
+        }),
+      )
+      await page.goto('/en-US/settings')
+      await page.getByRole('button', { name: 'Delete account' }).click()
+      const confirm = page.getByRole('alertdialog')
+      await expect(confirm).toContainText('Cashflut could not count the tax marks')
+      await expect(confirm.getByRole('button', { name: 'Delete account' })).toBeDisabled()
+    })
+  })
+
   test('marks without a file store and offers no receipts', async ({ page, request }) => {
     await mock(request, 'no-files')
     await page.goto('/en-US/transactions')

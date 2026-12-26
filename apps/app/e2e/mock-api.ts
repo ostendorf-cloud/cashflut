@@ -235,7 +235,77 @@ function translateNames() {
   }
 }
 
+/** A mark with the kind `other` on a booked transaction, with a receipt when `receipt`. */
+function seedTaxMark(booked: Schemas['Transaction'], receipt: boolean) {
+  const mark: Schemas['TaxMark'] = {
+    id: id(counter++),
+    transaction_id: booked.id,
+    transaction_visible: true,
+    booking_date: booked.booking_date,
+    amount: booked.amount,
+    currency: booked.currency,
+    counterparty_name: booked.counterparty_name,
+    account_name: booked.account_name,
+    purpose: booked.purpose,
+    kind_key: 'other',
+    kind_id: null,
+    kind_name: null,
+    note: '',
+    tax_year: null,
+    year: Number(booked.booking_date.slice(0, 4)),
+    receipts: receipt
+      ? [
+          {
+            id: id(counter++),
+            name: 'receipt.pdf',
+            content_type: 'application/pdf',
+            size_bytes: 2048,
+            created_at: new Date().toISOString(),
+          },
+        ]
+      : [],
+  }
+  state.taxMarks.push(mark)
+  booked.tax_mark_id = mark.id
+}
+
+/**
+ * Three marks, so that each deletion has its own count: a manual and an imported transaction of the
+ * savings account, and one of another account.
+ */
+function seedTaxMarks() {
+  const savings = state.accounts.find((entry) => entry.id === id(102))!
+  const other = state.transactions.find((entry) => entry.account_id !== savings.id)!
+  const own = (name: string, source: 'manual' | 'import') => {
+    const booked: Schemas['Transaction'] = {
+      ...other,
+      id: id(counter++),
+      account_id: savings.id,
+      account_name: savings.name,
+      space_id: savings.space.id,
+      counterparty_name: name,
+      source,
+      tax_mark_id: null,
+    }
+    state.transactions.unshift(booked)
+    return booked
+  }
+  seedTaxMark(own('Desk Shop', 'manual'), true)
+  seedTaxMark(own('Paper Mill', 'import'), false)
+  seedTaxMark(other, false)
+  state.imports.unshift({
+    id: id(counter++),
+    account_id: savings.id,
+    created_at: new Date().toISOString(),
+    format: 'csv',
+    inserted: 1,
+    first_date: today(),
+    last_date: today(),
+  })
+}
+
 function act(action: string) {
+  if (action === 'tax-marks') seedTaxMarks()
   if (action === 'german') translateNames()
   if (action === 'no-files') state.files = false
   if (action === 'reset') {
@@ -955,9 +1025,11 @@ createServer(async (request, response) => {
   if (resource === 'tax-mark-counts') {
     const account = url.searchParams.get('account_id')
     const transaction = url.searchParams.get('transaction_id')
+    const imported = url.searchParams.get('import_id')
+    const taken = state.imports.find((entry) => entry.id === imported)
     const going = state.taxMarks.filter((mark) => {
       const booked = state.transactions.find((entry) => entry.id === mark.transaction_id)
-      if (url.searchParams.get('import_id')) return false
+      if (imported) return booked?.account_id === taken?.account_id && booked?.source === 'import'
       return (!account || booked?.account_id === account) && (!transaction || booked?.id === transaction)
     })
     const receipts = going.reduce((sum, mark) => sum + mark.receipts.length, 0)

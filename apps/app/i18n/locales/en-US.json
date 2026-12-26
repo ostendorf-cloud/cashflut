@@ -1470,7 +1470,7 @@
       "failed": "Cashflut could not count the tax marks that this would delete. Close the dialog and try again.",
       "marks": "Also deleted: {marks}.",
       "both": "Also deleted: {marks} and {receipts}.",
-      "members": "The count includes marks of other members, also of former ones."
+      "members": "The count may include marks of other members, also of former ones."
     }
   }
 }

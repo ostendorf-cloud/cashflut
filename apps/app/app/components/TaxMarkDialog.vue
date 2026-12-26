@@ -181,7 +181,7 @@ async function remove() {
     :description="description"
     :submit-label="markId ? t('form.save') : t('tax.mark.add')"
     :busy="busy"
-    :failure="failure ?? query.error.value"
+    :failure="failure ?? query.error.value ?? kinds.error.value"
     @submit="submit"
   >
     <SelectField v-model="kind" :label="t('tax.dialog.kind')" :options="kindOptions" :error="errors.kind" />

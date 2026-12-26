@@ -1470,7 +1470,7 @@
       "failed": "Cashflut konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
       "marks": "Außerdem gelöscht: {marks}.",
       "both": "Außerdem gelöscht: {marks} und {receipts}.",
-      "members": "Mitgezählt sind Markierungen anderer Mitglieder, auch ehemaliger."
+      "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."
     }
   }
 }
