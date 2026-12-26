@@ -76,6 +76,12 @@ Kubernetes: `>=1.30.0-0`
 | api.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`CASHFLUT_LOG_LEVEL`). The migration uses it too. |
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
+| api.objectStoreAccessKeySecretKey | string | `"accessKey"` | Key of the access key in that Secret. |
+| api.objectStoreBucket | string | `""` | Name of an existing bucket without versioning (`CASHFLUT_OBJECT_STORE_BUCKET`). Required with `api.objectStoreEndpoint`. |
+| api.objectStoreEndpoint | string | `""` | Address of an S3 store for the receipts of the tax marks, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file. |
+| api.objectStoreRegion | string | `""` | Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`. |
+| api.objectStoreSecretKeySecretKey | string | `"secretKey"` | Key of the secret key in that Secret. |
+| api.objectStoreSecretName | string | `""` | Name of the existing Secret that holds the access key and the secret key of the store (`CASHFLUT_OBJECT_STORE_ACCESS_KEY`, `CASHFLUT_OBJECT_STORE_SECRET_KEY`). Required with `api.objectStoreEndpoint`. |
 | api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required. |

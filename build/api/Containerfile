@@ -18,6 +18,8 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     CGO_ENABLED=0 go build -trimpath \
     -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" \
     -o /out/cashflut ./cmd/cashflut
+# An empty folder for files: a volume mounted there takes its owner.
+RUN mkdir /out/files
 
 FROM scratch
 
@@ -34,6 +36,7 @@ LABEL org.opencontainers.image.title="Cashflut API" \
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/share/zoneinfo /usr/share/zoneinfo
 COPY --from=build /out/cashflut /cashflut
+COPY --from=build --chown=65532:65532 /out/files /files
 
 USER 65532:65532
 EXPOSE 8080 9090

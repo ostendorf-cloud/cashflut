@@ -81,6 +81,18 @@ api:
   aiTokenSecretName: ""
   # -- Key in that Secret.
   aiTokenSecretKey: "token"
+  # -- Address of an S3 store for the receipts of the tax marks, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file.
+  objectStoreEndpoint: ""
+  # -- Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`.
+  objectStoreRegion: ""
+  # -- Name of an existing bucket without versioning (`CASHFLUT_OBJECT_STORE_BUCKET`). Required with `api.objectStoreEndpoint`.
+  objectStoreBucket: ""
+  # -- Name of the existing Secret that holds the access key and the secret key of the store (`CASHFLUT_OBJECT_STORE_ACCESS_KEY`, `CASHFLUT_OBJECT_STORE_SECRET_KEY`). Required with `api.objectStoreEndpoint`.
+  objectStoreSecretName: ""
+  # -- Key of the access key in that Secret.
+  objectStoreAccessKeySecretKey: "accessKey"
+  # -- Key of the secret key in that Secret.
+  objectStoreSecretKeySecretKey: "secretKey"
   # -- More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. Settings without a value of their own go here, such as `CASHFLUT_ENABLEBANKING_URL`, `CASHFLUT_DB_WAIT` and the `OTEL_*` variables of OpenTelemetry.
   extraEnv: []
   # -- Type of the Service.

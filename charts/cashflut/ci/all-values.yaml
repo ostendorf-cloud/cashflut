@@ -103,6 +103,12 @@ api:
   aiDailyTokens: 2000000
   aiTokenSecretName: "cashflut-ai"
   aiTokenSecretKey: "token"
+  objectStoreEndpoint: "https://s3.example.com"
+  objectStoreRegion: "eu-central-1"
+  objectStoreBucket: "cashflut"
+  objectStoreSecretName: "cashflut-files"
+  objectStoreAccessKeySecretKey: "accessKey"
+  objectStoreSecretKeySecretKey: "secretKey"
   extraEnv:
     - name: CASHFLUT_DB_WAIT
       value: "30s"
