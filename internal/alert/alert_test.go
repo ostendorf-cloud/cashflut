@@ -79,7 +79,7 @@ func charges(rows []row) []*contract.Charge {
 func evaluate(t *testing.T, in alert.Input, wanted alert.Wanted) []alert.Alert {
 	t.Helper()
 	in.Today = day(today)
-	out, err := alert.Evaluate(in, wanted)
+	out, err := alert.Evaluate(t.Context(), in, wanted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +171,8 @@ func TestDoubleCharge(t *testing.T) {
 		"three equal charges":             {append(pair(row{}, row{}), row{date: "2026-06-18", amount: "4.50"}), []int{2}},
 		"a habit":                         {append([]row{{date: "2026-03-01", amount: "3"}, {date: "2026-03-02", amount: "3"}}, pair(row{}, row{})...), nil},
 		"a habit of more than 12 months":  {append([]row{{date: "2025-06-17", amount: "3"}, {date: "2025-06-17", amount: "3"}}, pair(row{}, row{})...), []int{4}},
+		"a pair with and without IBAN":    {pair(row{}, row{iban: "DE89370400440532013000"}), []int{2}},
+		"a habit with and without IBAN":   {append([]row{{date: "2026-03-01", amount: "3"}, {date: "2026-03-02", amount: "3", iban: "DE89370400440532013000"}}, pair(row{iban: "DE89370400440532013000"}, row{iban: "DE89370400440532013000"})...), nil},
 		"a file and the bank is no habit": {append([]row{{date: "2026-03-01", amount: "3", origin: "import-1"}, {date: "2026-03-01", amount: "3"}}, pair(row{}, row{})...), []int{4}},
 	} {
 		t.Run(name, func(t *testing.T) {

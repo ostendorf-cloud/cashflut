@@ -2,35 +2,21 @@
 
 package contract
 
-import (
-	"slices"
-
-	"github.com/google/uuid"
-)
+import "slices"
 
 // CompareCharges puts charges in the order of their booking date, then their ID.
 func CompareCharges(a, b *Charge) int { return compareCharges(a, b) }
 
-// Counterparties finds the charges of one counterparty without looking at the others. It is not
-// safe for concurrent use.
+// Counterparties finds the charges of one counterparty without looking at the others.
 type Counterparties struct {
 	byIBAN, byName map[partyKey][]*Charge
 	// bare are the charges without an IBAN, by name: they also match a counterparty with one.
-	bare   map[partyKey][]*Charge
-	merged map[mergedKey][]*Charge
-}
-
-type mergedKey struct {
-	account              uuid.UUID
-	currency, iban, name string
+	bare map[partyKey][]*Charge
 }
 
 // ByCounterparty groups charges by account, currency and counterparty.
 func ByCounterparty(charges []*Charge) *Counterparties {
-	g := &Counterparties{
-		byIBAN: map[partyKey][]*Charge{}, byName: map[partyKey][]*Charge{}, bare: map[partyKey][]*Charge{},
-		merged: map[mergedKey][]*Charge{},
-	}
+	g := &Counterparties{byIBAN: map[partyKey][]*Charge{}, byName: map[partyKey][]*Charge{}, bare: map[partyKey][]*Charge{}}
 	for _, c := range slices.SortedFunc(slices.Values(charges), compareCharges) {
 		p := c.Party.compared()
 		if p.iban != "" {
@@ -48,20 +34,17 @@ func ByCounterparty(charges []*Charge) *Counterparties {
 	return g
 }
 
-// Of returns the charges with the account, currency and counterparty of c, in the order of
-// CompareCharges and c among them. The counterparty is the same by the IBAN when both have one,
-// else by the name. Without name and IBAN there is none. The caller does not change the result.
-func (g *Counterparties) Of(c *Charge) []*Charge {
+// Lists returns the charges with the account, currency and counterparty of c, in one or two lists
+// in the order of CompareCharges, c in the first. No charge is in both. The counterparty is the same
+// by the IBAN when both have one, else by the name. Without name and IBAN there is none.
+//
+// The lists are shared between the charges of a counterparty, so that they take no memory of their
+// own: the caller does not change them, and can tell them apart by their first element.
+func (g *Counterparties) Lists(c *Charge) [2][]*Charge {
 	p := c.Party.compared()
+	name := partyKey{c.AccountID, c.Currency, p.name}
 	if p.iban == "" {
-		return g.byName[partyKey{c.AccountID, c.Currency, p.name}]
+		return [2][]*Charge{g.byName[name]}
 	}
-	key := mergedKey{c.AccountID, c.Currency, p.iban, p.name}
-	out, ok := g.merged[key]
-	if !ok {
-		out = slices.Concat(g.byIBAN[partyKey{c.AccountID, c.Currency, p.iban}], g.bare[partyKey{c.AccountID, c.Currency, p.name}])
-		slices.SortFunc(out, compareCharges)
-		g.merged[key] = out
-	}
-	return out
+	return [2][]*Charge{g.byIBAN[partyKey{c.AccountID, c.Currency, p.iban}], g.bare[name]}
 }

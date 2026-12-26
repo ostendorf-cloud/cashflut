@@ -75,32 +75,57 @@ type Input struct {
 	Today time.Time
 }
 
-// Evaluate applies the wanted rules. A kind with nothing due is not part of the result.
-func Evaluate(in Input, wanted Wanted) ([]Alert, error) {
+// Evaluate applies the wanted rules. A kind with nothing due is not part of the result. It stops
+// between two rules when ctx ends.
+func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
 	var out []Alert
 	add := func(kind string, subjects []string) {
 		if len(subjects) > 0 {
 			out = append(out, Alert{Kind: kind, Subjects: subjects})
 		}
 	}
-	if wanted.Unusual != nil || wanted.Double != nil {
-		parties := byCounterparty(in.Signals.Charges)
-		if wanted.Unusual != nil {
-			add(UnusualCharge, unusual(parties, in.Today, *wanted.Unusual))
-		}
-		if wanted.Double != nil {
-			add(DoubleCharge, double(parties, in.Today, *wanted.Double))
-		}
+	var parties parties
+	steps := []func() error{
+		func() error {
+			if wanted.Unusual != nil || wanted.Double != nil {
+				parties = byCounterparty(in.Signals.Charges)
+			}
+			return nil
+		},
+		func() error {
+			if wanted.Unusual != nil {
+				add(UnusualCharge, unusual(parties, in.Today, *wanted.Unusual))
+			}
+			return nil
+		},
+		func() error {
+			if wanted.Double != nil {
+				add(DoubleCharge, double(parties, in.Today, *wanted.Double))
+			}
+			return nil
+		},
+		func() error {
+			if wanted.LeftoverBelow == nil {
+				return nil
+			}
+			subjects, err := leftover(in, wanted.LeftoverBelow)
+			add(LowLeftover, subjects)
+			return err
+		},
+		func() error {
+			if wanted.Notice {
+				add(NoticeDate, notice(in.Signals.States, in.Today))
+			}
+			return nil
+		},
 	}
-	if wanted.LeftoverBelow != nil {
-		subjects, err := leftover(in, wanted.LeftoverBelow)
-		if err != nil {
+	for _, step := range steps {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("apply the rules: %w", err)
+		}
+		if err := step(); err != nil {
 			return nil, err
 		}
-		add(LowLeftover, subjects)
-	}
-	if wanted.Notice {
-		add(NoticeDate, notice(in.Signals.States, in.Today))
 	}
 	return out, nil
 }
@@ -137,5 +162,5 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 			return nil, fmt.Errorf("read the balances: %w", err)
 		}
 	}
-	return Evaluate(in, wanted)
+	return Evaluate(ctx, in, wanted)
 }

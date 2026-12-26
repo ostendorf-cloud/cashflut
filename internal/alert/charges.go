@@ -12,7 +12,9 @@ import (
 // manual is the origin of a row entered by hand. The person typed it, so no rule reads it.
 const manual = "manual"
 
-// parties are the charges the two rules about charges read.
+// parties are the charges the two rules about charges read, in the order of CompareCharges. A rule
+// goes once through them and through each list of a counterparty, so that the work does not grow
+// with the square of the charges, however they share names and IBANs.
 type parties struct {
 	charges []*contract.Charge
 	groups  *contract.Counterparties
@@ -21,21 +23,11 @@ type parties struct {
 // byCounterparty groups the charges once, so that the rules do not compare every pair.
 func byCounterparty(all []*contract.Charge) parties {
 	charges := slices.DeleteFunc(slices.Clone(all), func(c *contract.Charge) bool { return c.Origin == manual })
+	slices.SortFunc(charges, contract.CompareCharges)
 	return parties{charges: charges, groups: contract.ByCounterparty(charges)}
 }
 
 // recent says that the booking date is young enough to be news.
 func recent(c *contract.Charge, today time.Time) bool {
 	return !c.Date.Before(today.AddDate(0, 0, -newsDays))
-}
-
-// of returns the charges of the counterparty of c and where c is among them. It is empty when c has
-// no counterparty.
-func (p parties) of(c *contract.Charge) ([]*contract.Charge, int) {
-	list := p.groups.Of(c)
-	at, found := slices.BinarySearchFunc(list, c, contract.CompareCharges)
-	if !found {
-		return nil, 0
-	}
-	return list, at
 }
