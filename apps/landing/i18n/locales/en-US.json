@@ -1,0 +1,151 @@
+{
+  "app": {
+    "name": "Cashflut"
+  },
+  "meta": {
+    "title": "Cashflut: finance overview on your own server",
+    "description": "Bank accounts, balances and transactions of you and your household in one place, on your own server. Cashflut only reads and makes no payments. Source available."
+  },
+  "a11y": {
+    "skip": "Skip to content"
+  },
+  "preferences": {
+    "languageCurrent": "Language: {name}",
+    "theme": "Theme"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Cashflut, to the start page",
+    "docs": "Documentation",
+    "repository": "Repository on GitHub"
+  },
+  "hero": {
+    "eyebrow": "Self-hosted finance overview",
+    "title": "The accounts of your household, on your own server",
+    "lead": "Cashflut shows the bank accounts, balances and transactions of you and your household in one place. It runs on your server or on that of someone you trust.",
+    "docs": "Read the documentation",
+    "source": "View on GitHub",
+    "appLink": "Open the app",
+    "appNote": "Only people whom the operator admits can sign in there.",
+    "screenshot": "The page Accounts in Cashflut with balances and example data"
+  },
+  "run": {
+    "label": "Way to run it",
+    "compose": "Compose",
+    "helm": "Helm",
+    "composeNote": "For your own machine only: sign-in and bank are stubs here. You need mise and Podman. With Docker, add COMPOSE=\"docker compose\".",
+    "helmNote": "Create the Secrets and values.yaml first.",
+    "helmLink": "Install with Helm"
+  },
+  "features": {
+    "eyebrow": "Features",
+    "title": "What Cashflut shows",
+    "banks": {
+      "title": "Your banks, read only",
+      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. Cashflut reads accounts, balances, and booked and pending transactions."
+    },
+    "import": {
+      "title": "Files and manual accounts",
+      "text": "You import older transactions from CAMT.053 or CSV. You keep an account such as cash by hand."
+    },
+    "household": {
+      "title": "Household with shares",
+      "text": "Members see the accounts of the household, never the private ones of each other. Each household account has a share in percent per member."
+    },
+    "categories": {
+      "title": "Categories and statistics",
+      "text": "Rules and the detection of transfers sort transactions. The statistics show income, spending and counterparties per month."
+    },
+    "contracts": {
+      "title": "Contracts and subscriptions",
+      "text": "Cashflut suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year."
+    },
+    "plans": {
+      "title": "Budgets, savings goals, projects",
+      "text": "You set limits per category, save toward a goal and group spending into projects with a budget of their own."
+    },
+    "forecast": {
+      "title": "Net worth and forecast",
+      "text": "Cashflut shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with a range."
+    },
+    "model": {
+      "title": "Optional model",
+      "text": "It is off until the operator sets a model and you switch it on for an area. It suggests categories, which you confirm, and answers questions: the server runs the queries and writes the figures. For this, a model that the operator chooses gets data about your payments."
+    },
+    "install": {
+      "title": "Installs like an app",
+      "text": "You install the web app on a phone or computer. A push message names no amount, bank or counterparty."
+    }
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "How you set up Cashflut",
+    "install": {
+      "title": "Install",
+      "text": "You install Cashflut and list the email addresses that may sign in."
+    },
+    "connect": {
+      "title": "Connect banks",
+      "text": "Each person registers an application at Enable Banking and connects their banks."
+    },
+    "share": {
+      "title": "Share accounts",
+      "text": "You invite people to your household and add the accounts that all members should see."
+    }
+  },
+  "limits": {
+    "eyebrow": "Limits",
+    "title": "What Cashflut does not do",
+    "payments": "No payments: Cashflut only reads.",
+    "registration": "No open registration: the operator decides who gets in.",
+    "hosted": "No hosted service: you run Cashflut yourself.",
+    "currency": "No currency conversion.",
+    "securities": "No prices of securities: you enter the value of a depot.",
+    "mail": "No email: an invitation shows up after sign-in.",
+    "tested": "Reading from a bank is tested against a stub, not yet against the live API of Enable Banking."
+  },
+  "hosting": {
+    "eyebrow": "Self-hosting and license",
+    "title": "You run Cashflut yourself",
+    "intro": "Compose runs Cashflut on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
+    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs and raw bank answers are encrypted, while transactions are readable in the database.",
+    "license": "Source available under the Elastic License 2.0"
+  },
+  "cta": {
+    "title": "Try it on your machine",
+    "text": "The guide starts Cashflut with Compose and a stub in place of the bank.",
+    "start": "Run Cashflut"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who operates this website."
+  },
+  "privacy": {
+    "title": "Privacy",
+    "description": "Which data this website processes."
+  },
+  "legal": {
+    "missing": "No details about the operator are set for this website."
+  },
+  "footer": {
+    "copyright": "© {year} Cashflut",
+    "license": "Source available under the Elastic License 2.0.",
+    "licenseLink": "License",
+    "github": "GitHub",
+    "docs": "Documentation",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "label": "Project",
+    "legalLabel": "Legal"
+  },
+  "error": {
+    "title": "Page not found",
+    "text": "There is no page at this address.",
+    "home": "To the start page"
+  }
+}

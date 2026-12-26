@@ -23,6 +23,7 @@ A feature changes every component it touches.
 - Migrations and queries: `internal/db/migrations/`, `internal/db/queries/`.
 - Web app: `apps/app`, texts in both `i18n/locales` files.
 - Chart: `charts/cashflut`. A new setting also goes into the chart.
+- Landing page: `apps/landing`, changes with `CONCEPT.md`.
 - Docs: `docs/` in English and `docs/de/` in German, the site that shows them in `apps/docs`.
 - Compose: `compose.yaml`, images in `build/`.
 - Tests: Go tests beside the code, web tests in `apps/app/tests` and `apps/app/e2e`, script tests in `tests/`.

@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test as base, type Page } from '@playwright/test'
+
+const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+
+// Every test fails on a console error, a page error, a policy violation or a request to another
+// origin. A violation of the policy is a console error in Chromium.
+const test = base.extend({
+  page: async ({ page, baseURL }, use) => {
+    const problems: string[] = []
+    page.on('console', (message) => {
+      if (message.type() !== 'error') return
+      // An unknown address is meant to answer 404. Chromium reports that, and Nuxt reports that the
+      // prerendered page holds the error it shows (NUXT_E1005).
+      const expected = page.url().includes('/nowhere') && /404|NUXT_E1005/.test(message.text())
+      if (!expected) problems.push(message.text())
+    })
+    page.on('pageerror', (error) => problems.push(error.message))
+    page.on('request', (request) => {
+      const url = new URL(request.url())
+      // The server without an operator is the same build on another port of this machine.
+      const own = [new URL(baseURL!).origin, bare]
+      if (url.protocol !== 'data:' && !own.includes(url.origin)) {
+        problems.push(`request to another origin: ${url.href}`)
+      }
+    })
+    await use(page)
+    expect(problems).toEqual([])
+  },
+})
+
+async function expectAccessible(page: Page) {
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
+    await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+    const result = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+      .analyze()
+    expect(result.violations, `axe findings in ${mode} mode`).toEqual([])
+  }
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+}
+
+const sizes = [
+  { width: 1440, height: 900 },
+  { width: 360, height: 800 },
+]
+
+const languages = [
+  {
+    locale: 'en-US',
+    heading: 'The accounts of your household, on your own server',
+    imprint: 'Imprint',
+    privacy: 'Privacy',
+    missing: 'No details about the operator are set for this website.',
+    docs: 'Read the documentation',
+    license: 'Source available under the Elastic License 2.0',
+    missingPage: 'Page not found',
+  },
+  {
+    locale: 'de-DE',
+    heading: 'Die Konten deines Haushalts, auf deinem eigenen Server',
+    imprint: 'Impressum',
+    privacy: 'Datenschutz',
+    missing: 'Für diese Website sind keine Angaben zum Betreiber hinterlegt.',
+    docs: 'Dokumentation lesen',
+    license: 'Quellcode verfügbar unter der Elastic License 2.0',
+    missingPage: 'Seite nicht gefunden',
+  },
+]
+
+for (const language of languages) {
+  const { locale } = language
+  test.describe(locale, () => {
+    test('has one heading, the head and links that follow the settings', async ({ page, baseURL }) => {
+      await page.goto(`/${locale}/`)
+      await expect(page.locator('html')).toHaveAttribute('lang', locale)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(language.heading)
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${baseURL}/${locale}/`)
+      await expect(page.locator('link[rel="alternate"][hreflang="x-default"]')).toHaveAttribute(
+        'href',
+        `${baseURL}/en-US/`,
+      )
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+        'content',
+        `${baseURL}/og-${locale}.png`,
+      )
+      await expect(page.getByRole('link', { name: language.docs })).toHaveAttribute(
+        'href',
+        `https://docs.example.com/${locale}/`,
+      )
+      await expect(page.getByRole('tabpanel')).toContainText(
+        'git clone https://git.example.com/cashflut\ncd cashflut\nmise trust',
+        { useInnerText: true },
+      )
+      await expect(page.getByRole('link', { name: language.license })).toHaveAttribute(
+        'href',
+        'https://git.example.com/cashflut/blob/main/LICENSE',
+      )
+      await expect(page.locator('a[href="https://app.example.com"]')).toBeVisible()
+      const footer = page.getByRole('contentinfo')
+      await expect(footer.getByRole('link', { name: language.imprint })).toHaveAttribute(
+        'href',
+        'https://example.com/imprint',
+      )
+      await expect(footer.getByRole('link', { name: language.privacy })).toHaveAttribute(
+        'href',
+        'https://example.com/privacy',
+      )
+    })
+
+    test('shows the screenshot of its language and color mode', async ({ page }) => {
+      await page.goto(`/${locale}/`)
+      for (const mode of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: mode })
+        const shot = page.locator(`img[src$="app-${locale}-${mode}.png"]`)
+        await shot.scrollIntoViewIfNeeded()
+        await expect(shot).toBeVisible()
+        await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1920)
+      }
+    })
+
+    for (const size of sizes) {
+      test(`has no finding of axe and no sideways scrolling at ${size.width} pixels`, async ({ page }) => {
+        await page.setViewportSize(size)
+        for (const path of ['', 'imprint/', 'privacy/']) {
+          await page.goto(`/${locale}/${path}`)
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+          await expectNoSidewaysScroll(page)
+          await expectAccessible(page)
+        }
+      })
+    }
+
+    test('shows the operator on the legal pages', async ({ page }) => {
+      for (const path of ['imprint', 'privacy']) {
+        await page.goto(`/${locale}/${path}/`)
+        await expect(page.getByRole('main')).toContainText('Erika Beispiel')
+        await expect(page.getByRole('main')).not.toContainText(language.missing)
+      }
+    })
+
+    test('shows the title and one sentence without an operator', async ({ page }) => {
+      for (const [path, title] of [
+        ['imprint', language.imprint],
+        ['privacy', language.privacy],
+      ] as const) {
+        await page.goto(`${bare}/${locale}/${path}/`)
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+        await expect(page.getByRole('main')).toContainText(language.missing)
+        await expect(page.getByRole('main').getByRole('heading')).toHaveCount(1)
+      }
+    })
+
+    test('has no link and no clone command without the addresses, and hydrates', async ({ page }) => {
+      await page.goto(`${bare}/${locale}/`)
+      const footer = page.getByRole('contentinfo')
+      await expect(footer.getByRole('link', { name: language.imprint })).toHaveCount(0)
+      await expect(footer.getByRole('link', { name: language.privacy })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: language.docs })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: language.license })).toHaveCount(0)
+      await expect(page.locator('a[href*="example.com"], a[href*="__ss_"]')).toHaveCount(0)
+      const panel = page.getByRole('tabpanel')
+      await expect(panel).toContainText('mise exec -- task up')
+      await expect(panel).not.toContainText('git clone')
+      await expect(panel).not.toContainText('cd cashflut')
+      // The page is interactive, so a mismatch of the hydration would be on the console by now.
+      await page.getByRole('tab', { name: 'Helm' }).click()
+      await expect(panel).toContainText('helm install cashflut')
+    })
+
+    test('answers an unknown address with its own page', async ({ page }) => {
+      const response = await page.goto(`/${locale}/nowhere`)
+      expect(response?.status()).toBe(404)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(language.missingPage)
+      await expect(page.getByRole('banner')).toBeVisible()
+    })
+  })
+}
+
+for (const path of ['/', '/imprint', '/privacy']) {
+  const target = path === '/' ? '/' : `${path}/`
+
+  test(`leads ${path} to the language of the browser, else to English`, async ({ browser }) => {
+    for (const [locale, expected] of [
+      ['de-DE', 'de-DE'],
+      ['fr-FR', 'en-US'],
+    ] as const) {
+      const context = await browser.newContext({ locale })
+      const page = await context.newPage()
+      await page.goto(`${process.env.E2E_LANDING_ORIGIN}${path}`)
+      await expect(page).toHaveURL(new RegExp(`/${expected}${target}$`))
+      expect(await context.cookies()).toEqual([])
+      await context.close()
+    }
+  })
+
+  test(`leads ${path} to the stored language`, async ({ page, context }) => {
+    await page.goto('/en-US/')
+    await page.getByRole('button', { name: 'Language: English' }).click()
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+    await expect(page).toHaveURL(/\/de-DE\/$/)
+    await page.goto(path)
+    await expect(page).toHaveURL(new RegExp(`/de-DE${target}$`))
+    expect(await context.cookies()).toEqual([])
+  })
+}

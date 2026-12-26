@@ -14,12 +14,12 @@ the chart with the NetworkPolicies and the Ingresses on. The install runs with `
 `--wait-for-jobs` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4).
 
 The check proves both policies: a pod of the namespace of the chart reaches the API and the
-database, a pod of `default` reaches neither. It runs `helm test`, loads the probes of the API and
-the settings of the web app through the Services, starts a sign-in, which proves that the API
-reaches its provider, and upgrades twice, with a changed log level and with the container hardening
-switched off. `helm test` runs after each upgrade. A test that did not run, or did not pass, fails
-the check. The cluster is deleted at the end, also after a failure. A failure prints the pods, the
-events and the logs of the API and of the migration.
+database, a pod of `default` reaches neither. It runs `helm test`, loads the probes of the API, the
+settings of the web app and two pages of the landing page through the Services, starts a sign-in,
+which proves that the API reaches its provider, and upgrades twice, with a changed log level and
+with the container hardening switched off. `helm test` runs after each upgrade. A test that did not
+run, or did not pass, fails the check. The cluster is deleted at the end, also after a failure. A
+failure prints the pods, the events and the logs of the API and of the migration.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -52,6 +52,7 @@ RELEASE = PROJECT
 # The Services of the chart.
 API = f"{RELEASE}-api"
 APP = f"{RELEASE}-app"
+LANDING = f"{RELEASE}-landing"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
@@ -59,8 +60,8 @@ K3S_IMAGE = (
 )
 # Compose builds these images. The engines name them differently (Podman adds localhost/), so the
 # check tags each as localhost/<name>:local and loads that name into the cluster.
-BUILT_IMAGES = (f"{PROJECT}-api:local", f"{PROJECT}-app:local", f"{PROJECT}-oidc-stub:local")
-IMAGE, APP_IMAGE, STUB_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
+BUILT_IMAGES = tuple(f"{PROJECT}-{name}:local" for name in ("api", "app", "landing", "oidc-stub"))
+IMAGE, APP_IMAGE, LANDING_IMAGE, STUB_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
@@ -85,6 +86,15 @@ SECRETS = {
     f"{PROJECT}-database-owner": f"url=postgres://cashflut:cashflut@{DATABASE}",
     f"{PROJECT}-oidc": "clientSecret=cashflut-local-secret",
     f"{PROJECT}-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+}
+# The invented operator of the landing page. The imprint page holds the name only when the server
+# has all five values.
+OPERATOR = {
+    "name": "Erika Beispiel",
+    "street": "Beispielweg 1",
+    "postalCode": "12345",
+    "city": "Beispielstadt",
+    "email": "mail@example.com",
 }
 # How long a pod of a policy proof tries, allowed and blocked alike.
 PROBE_SECONDS = 20
@@ -119,6 +129,8 @@ ADDRESSES = (
     (API, "/healthz", "ok"),
     (API, "/readyz", "ready"),
     (APP, "/config.json", "http://localhost:8080"),
+    (LANDING, "/de-DE/", 'lang="de-DE"'),
+    (LANDING, "/de-DE/imprint/", OPERATOR["name"]),
 )
 
 # The contexts of the second upgrade. The values file of ci/ is not used: it holds example hosts and
@@ -126,10 +138,13 @@ ADDRESSES = (
 HARDENING_OFF = (
     "--set", "api.hardeningEnabled=false",
     "--set", "app.hardeningEnabled=false",
+    "--set", "landing.hardeningEnabled=false",
     "--set-json", 'api.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532,"fsGroup":65532}',
     "--set-json", 'api.securityContext={"readOnlyRootFilesystem":true}',
     "--set-json", 'app.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532}',
     "--set-json", 'app.securityContext={"readOnlyRootFilesystem":true}',
+    "--set-json", 'landing.podSecurityContext={"runAsNonRoot":true,"runAsUser":65532}',
+    "--set-json", 'landing.securityContext={"readOnlyRootFilesystem":true}',
 )  # fmt: skip
 
 
@@ -184,11 +199,20 @@ def install_arguments() -> list[str]:
         "app.imagePullPolicy": "Never",
         "app.ingressEnabled": "true",
         "app.ingressHost": "app.example.test",
+        "landing.enabled": "true",
+        "landing.imageRepository": LANDING_IMAGE.rsplit(":", 1)[0],
+        "landing.imageTag": "local",
+        "landing.imagePullPolicy": "Never",
+        "landing.ingressEnabled": "true",
+        "landing.ingressHost": "www.example.test",
+        **{f"landing.operator.{key}": value for key, value in OPERATOR.items()},
         "migrate.databaseUrlSecretName": f"{PROJECT}-database-owner",
     }
     arguments: list[str] = []
     for key, value in values.items():
-        arguments += ["--set", f"{key}={value}"]
+        # A postal code is a number to --set, which the schema refuses.
+        flag = "--set-string" if key.startswith("landing.operator.") else "--set"
+        arguments += [flag, f"{key}={value}"]
     # A pod selector without a namespace selector means the namespace of the policy.
     return [*arguments, "--set-json", 'networkPolicyIngressFrom=[{"podSelector":{}}]']
 
@@ -263,7 +287,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
-    for image in (IMAGE, APP_IMAGE, STUB_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
+    for image in (IMAGE, APP_IMAGE, LANDING_IMAGE, STUB_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
         images += image_steps(engine, name, archive_dir, image)
     secrets = [
         Step(
@@ -328,7 +352,7 @@ def sign_in_step(kubeconfig: str) -> Step:
 
 
 def address_steps(kubeconfig: str) -> list[Step]:
-    """Loads the probes and the settings of the web app through the Services."""
+    """Loads the probes, the web app settings and the landing page through the Services."""
     steps_: list[Step] = []
     for service, path, text in ADDRESSES:
         raw = f"/api/v1/namespaces/{NAMESPACE}/services/{service}:http/proxy{path}"

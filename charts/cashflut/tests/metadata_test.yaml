@@ -12,16 +12,22 @@ tests:
     templates:
       - templates/deployment-api.yaml
       - templates/deployment-app.yaml
+      - templates/deployment-landing.yaml
       - templates/service-api.yaml
       - templates/service-app.yaml
+      - templates/service-landing.yaml
       - templates/serviceaccount-api.yaml
       - templates/serviceaccount-app.yaml
+      - templates/serviceaccount-landing.yaml
       - templates/ingress-api.yaml
       - templates/ingress-app.yaml
+      - templates/ingress-landing.yaml
       - templates/httproute-api.yaml
       - templates/httproute-app.yaml
+      - templates/httproute-landing.yaml
       - templates/networkpolicy-api.yaml
       - templates/networkpolicy-app.yaml
+      - templates/networkpolicy-landing.yaml
       - templates/job-migrate.yaml
       - templates/tests/test-health.yaml
     set:
@@ -34,6 +40,10 @@ tests:
       app.ingressEnabled: true
       app.httpRouteEnabled: true
       app.ingressHost: app.example.com
+      landing.enabled: true
+      landing.ingressEnabled: true
+      landing.httpRouteEnabled: true
+      landing.ingressHost: www.example.com
     asserts:
       - equal: { path: 'metadata.labels["example.com/cost"]', value: platform }
       - equal: { path: 'metadata.annotations["example.com/owner"]', value: platform }
@@ -126,3 +136,31 @@ tests:
     asserts:
       - matchRegexRaw: { pattern: "helm test wk" }
       - matchRegexRaw: { pattern: "Service wk-cashflut-app" }
+
+  - it: keeps the additional labels out of the selectors of landing
+    templates:
+      - templates/deployment-landing.yaml
+      - templates/service-landing.yaml
+      - templates/networkpolicy-landing.yaml
+    set:
+      additionalLabels: { example.com/cost: platform }
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.podLabels: { team: pod, app.kubernetes.io/name: other }
+      networkPolicyEnabled: true
+    asserts:
+      - equal: { path: spec.selector.matchLabels, value: { app.kubernetes.io/name: cashflut, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+        template: templates/deployment-landing.yaml
+      - equal: { path: 'spec.template.metadata.labels["app.kubernetes.io/name"]', value: cashflut }
+        template: templates/deployment-landing.yaml
+      - equal: { path: spec.selector, value: { app.kubernetes.io/name: cashflut, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+        template: templates/service-landing.yaml
+      - equal: { path: spec.podSelector.matchLabels, value: { app.kubernetes.io/name: cashflut, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+        template: templates/networkpolicy-landing.yaml
+
+  - it: creates a ServiceAccount of landing without a token
+    template: templates/serviceaccount-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: www.example.com }
+    asserts:
+      - equal: { path: metadata.name, value: wk-cashflut-landing }
+      - equal: { path: automountServiceAccountToken, value: false }

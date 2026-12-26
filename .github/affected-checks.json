@@ -36,6 +36,8 @@
     "apps/app/**",
     "packages/**",
     "build/app/**",
+    "apps/landing/**",
+    "build/landing/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -91,6 +93,60 @@
   ],
   "docs-typecheck": [
     "apps/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-build": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-e2e": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-i18n": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-lint": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-test": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
+  ],
+  "landing-typecheck": [
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/app/scripts/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",

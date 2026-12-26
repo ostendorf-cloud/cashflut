@@ -174,6 +174,96 @@ app:
   extraEnv:
     - name: TZ
       value: "UTC"
+landing:
+  enabled: true
+  imageTag: "1.2.3"
+  replicaCount: 2
+  serviceType: "ClusterIP"
+  servicePort: 8080
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/os
+                operator: In
+                values: [linux]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: landing
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: landing
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "cashflut-landing-account"
+  serviceAccountAnnotations:
+    example.com/role: "landing"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "www.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "www-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+  publicUrl: "https://www.example.com"
+  appUrl: "https://app.example.com"
+  docsUrl: "https://docs.example.com"
+  repositoryUrl: "https://git.example.com/cashflut"
+  imprintUrl: "https://www.example.com/imprint"
+  privacyUrl: "https://www.example.com/privacy"
+  privacySelfHosting: true
+  privacyHetznerHosting: true
+  privacyCloudflare: true
+  privacyHetznerMail: true
+  operator:
+    name: "Erika Beispiel"
+    street: "Beispielweg 1"
+    postalCode: "12345"
+    city: "Beispielstadt"
+    email: "mail@example.com"
+    country: "Germany"
+    phone: "+49 30 1234567"
+    representative: "Max Beispiel"
+    register: "HRB 12345"
+    vatId: "DE123456789"
+    contentResponsible: "Erika Beispiel"
+    dataProtection: "privacy@example.com"
+  extraEnv:
+    - name: TZ
+      value: "UTC"
 migrate:
   databaseUrlSecretName: "cashflut-database-owner"
   databaseUrlSecretKey: "url"

@@ -102,11 +102,25 @@ class InstallArgumentsTest(unittest.TestCase):
         self.assertIn("api.imageRepository=localhost/cashflut-api", joined)
         self.assertIn("app.imageTag=local", joined)
         self.assertIn("api.imagePullPolicy=Never", joined)
+        self.assertIn("landing.imageRepository=localhost/cashflut-landing", joined)
+        self.assertIn("landing.imagePullPolicy=Never", joined)
 
     def test_switches_on_what_production_has(self) -> None:
         joined = " ".join(chart_install.install_arguments())
         for part in ("networkPolicyEnabled=true", "api.ingressEnabled=true", "app.ingressHost="):
             self.assertIn(part, joined)
+
+    def test_installs_the_landing_page_with_a_host_and_an_operator(self) -> None:
+        arguments = chart_install.install_arguments()
+        self.assertIn("landing.enabled=true", arguments)
+        self.assertIn("landing.ingressHost=www.example.test", arguments)
+        # --set would turn the postal code into a number, which the schema refuses.
+        code = arguments.index("landing.operator.postalCode=12345")
+        self.assertEqual(arguments[code - 1], "--set-string")
+        landing = chart_install.LANDING
+        loads = [path for service, path, _ in chart_install.ADDRESSES if service == landing]
+        self.assertEqual(loads, ["/de-DE/", "/de-DE/imprint/"])
+        self.assertIn("landing.hardeningEnabled=false", chart_install.HARDENING_OFF)
 
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         arguments = chart_install.install_arguments()
@@ -132,7 +146,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 5)
+        self.assertEqual(len(imports), 6)
         self.assertLess(max(imports), install)
 
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:

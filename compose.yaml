@@ -7,7 +7,7 @@
 # The stubs stand for the sign-in provider and for Enable Banking, so no outside account is needed.
 #
 # Ports are bound to 127.0.0.1: API 8080, metrics 9090, sign-in stub 8090, bank stub 8091, web app
-# 3000, documentation 3100, PostgreSQL 5432.
+# 3000, documentation 3100, landing page 3200, PostgreSQL 5432.
 
 x-api-build: &api-build
   context: .
@@ -174,6 +174,35 @@ services:
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
     ports:
       - "127.0.0.1:${DOCS_PORT:-3100}:8080"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  landing:
+    <<: *hardening
+    profiles: [app]
+    image: cashflut-landing:local
+    build:
+      context: .
+      dockerfile: build/landing/Containerfile
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":8080"
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
+      STATIC_SERVER_VAR_APP_URL: http://localhost:${WEB_PORT:-3000}
+      STATIC_SERVER_VAR_DOCS_URL: http://localhost:${DOCS_PORT:-3100}
+      # The page has an imprint and a privacy page of its own, here for an invented operator.
+      STATIC_SERVER_VAR_IMPRINT_URL: http://localhost:${LANDING_PORT:-3200}/imprint
+      STATIC_SERVER_VAR_PRIVACY_URL: http://localhost:${LANDING_PORT:-3200}/privacy
+      STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING: "on"
+      STATIC_SERVER_VAR_OPERATOR_NAME: Erika Beispiel
+      STATIC_SERVER_VAR_OPERATOR_STREET: Beispielweg 1
+      STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE: "12345"
+      STATIC_SERVER_VAR_OPERATOR_CITY: Beispielstadt
+      STATIC_SERVER_VAR_OPERATOR_EMAIL: mail@example.com
+    ports:
+      - "127.0.0.1:${LANDING_PORT:-3200}:8080"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s

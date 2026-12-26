@@ -11,7 +11,7 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# -- Create a NetworkPolicy for the API and one for the web app. They limit ingress only.
+# -- Create a NetworkPolicy for the API, the web app and, when it is on, the landing page. They limit ingress only.
 networkPolicyEnabled: false
 # -- Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source.
 networkPolicyIngressFrom: []
@@ -211,6 +211,130 @@ app:
   # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
   ingressTlsSecret: ""
   # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+# The landing page, a static site that presents Cashflut. It is off by default: an installation for
+# your own people needs no product page.
+landing:
+  # -- Install the landing page. It needs `landing.publicUrl` or `landing.ingressHost`, on a host that neither the API nor the web app uses.
+  enabled: false
+  # -- Repository of the landing page image.
+  imageRepository: "ghcr.io/ostendorf-cloud/cashflut-landing"
+  # -- Tag of the landing page image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the landing page image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the landing page image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of landing page pods.
+  replicaCount: 1
+  # -- A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Public address of the landing page (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `landing.ingressHost`.
+  publicUrl: ""
+  # -- Address of the web app that the page links. Empty means `appUrl` of the chart.
+  appUrl: ""
+  # -- Address of the documentation that the page links. Empty keeps the default of the image, `https://docs.cashflut.de`.
+  docsUrl: ""
+  # -- Address of the repository that the page links. Empty keeps the default of the image.
+  repositoryUrl: ""
+  # -- Address of the imprint that the footer links, for example the `/imprint` of this page. Empty means no link.
+  imprintUrl: ""
+  # -- Address of the privacy notice that the footer links, for example the `/privacy` of this page. Empty means no link.
+  privacyUrl: ""
+  # -- The privacy page says that you host on your own hardware in Germany.
+  privacySelfHosting: false
+  # -- The privacy page says that you host on a server of Hetzner in Germany or Finland.
+  privacyHetznerHosting: false
+  # -- The privacy page describes the proxy of Cloudflare.
+  privacyCloudflare: false
+  # -- The privacy page says that your mail server runs at Hetzner.
+  privacyHetznerMail: false
+  # The operator for the imprint and the privacy page of the landing page. Both pages show their text
+  # only when name, street, postalCode, city and email are set. The values are ASCII only, for
+  # example `Beispielstrasse`.
+  operator:
+    # -- Name of the operator.
+    name: ""
+    # -- Street and house number.
+    street: ""
+    # -- Postal code.
+    postalCode: ""
+    # -- City.
+    city: ""
+    # -- Email address.
+    email: ""
+    # -- Country.
+    country: ""
+    # -- Phone number.
+    phone: ""
+    # -- Person who represents the operator.
+    representative: ""
+    # -- Register entry.
+    register: ""
+    # -- VAT ID.
+    vatId: ""
+    # -- Person responsible for the content.
+    contentResponsible: ""
+    # -- Data protection contact.
+    dataProtection: ""
+  # -- More environment variables of the landing page container, in the form of a container `env` list.
+  extraEnv: []
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service of the landing page.
+  servicePort: 8080
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the resources of this component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+  # -- Create an Ingress. It needs `landing.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute. The page is served at the root of its host, so keep `/`.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`.
   httpRouteEnabled: false
   # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []

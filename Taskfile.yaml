@@ -37,6 +37,12 @@ tasks:
       - check:go-vuln
       - check:image-build
       - check:image-run
+      - check:landing-build
+      - check:landing-e2e
+      - check:landing-i18n
+      - check:landing-lint
+      - check:landing-test
+      - check:landing-typecheck
       - check:license-headers
       - check:license-spdx
       - check:renovate-config
@@ -80,7 +86,7 @@ tasks:
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:
-      - "{{.COMPOSE}} --profile app build api app oidc-stub"
+      - "{{.COMPOSE}} --profile app build api app landing oidc-stub"
       - python scripts/chart_install.py "{{.COMPOSE}}"
 
   check:chart-kubeconform:
@@ -197,7 +203,7 @@ tasks:
       - python scripts/check_spelling.py
 
   check:image-build:
-    desc: Builds the container images of the server, the web app, the documentation and the two stubs. Needs a container engine
+    desc: Builds the container images of the server, the web app, the documentation, the landing page and the two stubs. Needs a container engine
     cmds:
       - task: image
 
@@ -302,6 +308,7 @@ tasks:
     deps:
       - build:api
       - build:docs
+      - build:landing
       - build:web
 
   build:api:
@@ -324,7 +331,7 @@ tasks:
       VERSION: "{{.VERSION}}"
       REVISION: "{{.REVISION}}"
     cmds:
-      - "{{.COMPOSE}} --profile app build api oidc-stub bank-stub app docs"
+      - "{{.COMPOSE}} --profile app build api oidc-stub bank-stub app docs landing"
 
   dev:
     desc: Run the server on the host with reload on 127.0.0.1:8080, with PostgreSQL and both stubs from Compose. The web app has its own task, dev:web
@@ -354,7 +361,7 @@ tasks:
       - air
 
   up:
-    desc: Build the images and run the whole application through Compose, the web app on http://localhost:3000
+    desc: Build the images and run the whole application through Compose, the web app on http://localhost:3000, the landing page on http://localhost:3200
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     env:
@@ -379,7 +386,7 @@ tasks:
   clean:
     desc: Remove build output
     cmds:
-      - rm -rf .tmp dist apps/app/.output apps/app/.nuxt apps/app/dist apps/docs/.output apps/docs/.nuxt apps/docs/.data
+      - rm -rf .tmp dist apps/app/.output apps/app/.nuxt apps/app/dist apps/docs/.output apps/docs/.nuxt apps/docs/.data apps/landing/.output apps/landing/.nuxt
 
   install:web:
     desc: Install the packages of the web workspace from the lockfile
@@ -436,7 +443,7 @@ tasks:
       - python scripts/release.py verify-release
 
   release:image:
-    desc: Build one release image (api, app or docs) locally for amd64 and arm64 with QEMU, without pushing. Needs RELEASE_TAG and REPO_OWNER.
+    desc: Build one release image (api, app, docs or landing) locally for amd64 and arm64 with QEMU, without pushing. Needs RELEASE_TAG and REPO_OWNER.
     vars:
       NAME: '{{.NAME | default "api"}}'
     cmds:
@@ -552,3 +559,69 @@ tasks:
     cmds:
       - pnpm --filter @cashflut/api-client exec tsc -p .
       - pnpm --filter @cashflut/app exec vue-tsc --noEmit
+
+  prepare:landing:
+    desc: Generate the types and the ESLint config of the landing page
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @cashflut/landing exec nuxt prepare
+
+  dev:landing:
+    desc: Start the landing page with reload on 127.0.0.1
+    deps: [prepare:landing]
+    vars:
+      LANDING_PORT: '{{.LANDING_PORT | default "3200"}}'
+    cmds:
+      - pnpm --filter @cashflut/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
+  build:landing:
+    desc: Build the landing page as static files in apps/landing/.output/public, with the placeholders of its image
+    run: once
+    deps: [install:web]
+    dotenv: [build/landing/build.env]
+    cmds:
+      - pnpm --filter @cashflut/landing exec nuxt generate
+
+  landing:screenshots:
+    desc: Write the screenshots of the landing page into apps/landing/public from the built web app with demo data. The files are committed
+    deps: [build:web, install:web]
+    cmds:
+      - pnpm --filter @cashflut/landing exec playwright install chromium
+      - pnpm --filter @cashflut/landing exec node scripts/screenshots.ts
+
+  check:landing-build:
+    desc: The landing page builds as static files
+    cmds:
+      - task: build:landing
+
+  check:landing-e2e:
+    desc: Playwright tests with axe of the built landing page, in Chromium
+    deps: [build:landing]
+    cmds:
+      - pnpm --filter @cashflut/landing exec playwright install chromium
+      - pnpm --filter @cashflut/landing exec playwright test
+
+  check:landing-i18n:
+    desc: Both languages of the landing page have the same keys and placeholders, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @cashflut/landing exec node scripts/check-i18n.ts
+
+  check:landing-lint:
+    desc: ESLint of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @cashflut/landing exec eslint .
+
+  check:landing-test:
+    desc: Vitest tests of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @cashflut/landing exec vitest run
+
+  check:landing-typecheck:
+    desc: Type check of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @cashflut/landing exec vue-tsc --noEmit

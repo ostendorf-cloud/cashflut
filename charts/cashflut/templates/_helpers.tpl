@@ -159,3 +159,54 @@ tolerations:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
+
+{{/* The host of an address, without scheme, path and port. */}}
+{{- define "cashflut.hostOf" -}}
+{{- regexReplaceAll "^[a-z]+://([^/:]+).*$" . "${1}" | lower -}}
+{{- end }}
+
+{{/* The public address of the landing page. The chart refuses a landing page on the host of the API
+or of the web app: each is a site of its own at the root of its host. */}}
+{{- define "cashflut.landingUrl" -}}
+{{- $values := .Values.landing -}}
+{{- if not (or $values.publicUrl $values.ingressHost) -}}
+{{- fail "landing.enabled needs landing.publicUrl or landing.ingressHost" -}}
+{{- end -}}
+{{- if and $values.ingressHost (or (eq $values.ingressHost (include "cashflut.hostOf" (include "cashflut.publicUrl" .))) (eq $values.ingressHost (include "cashflut.hostOf" (include "cashflut.appUrl" .))) (eq $values.ingressHost .Values.api.ingressHost) (eq $values.ingressHost .Values.app.ingressHost)) -}}
+{{- fail "landing.ingressHost must differ from the host of the API and of the web app" -}}
+{{- end -}}
+{{- default (printf "https://%s" $values.ingressHost) $values.publicUrl -}}
+{{- end }}
+
+{{/* The environment of the landing page, as the items of an env list. An address that is empty keeps
+the default of the image, and a legal address that is empty means no link. The server reads any value
+of a switch as on, also "false", so a switch that is off sets no variable. */}}
+{{- define "cashflut.landingEnv" -}}
+{{- $values := .Values.landing -}}
+- name: STATIC_SERVER_LISTEN_ADDR
+  value: ":8080"
+- name: STATIC_SERVER_PUBLIC_URL
+  value: {{ include "cashflut.landingUrl" . | quote }}
+- name: STATIC_SERVER_VAR_APP_URL
+  value: {{ default (include "cashflut.appUrl" .) $values.appUrl | quote }}
+{{- range $key := list "docsUrl" "repositoryUrl" "imprintUrl" "privacyUrl" }}
+{{- with index $values $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- range $key := list "privacySelfHosting" "privacyHetznerHosting" "privacyCloudflare" "privacyHetznerMail" }}
+{{- if index $values $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: "true"
+{{- end }}
+{{- end }}
+{{- range $field := list "name" "street" "postalCode" "city" "email" "country" "phone" "representative" "register" "vatId" "contentResponsible" "dataProtection" }}
+{{- with index $values.operator $field }}
+- name: STATIC_SERVER_VAR_OPERATOR_{{ $field | snakecase | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+- name: STATIC_SERVER_BEHIND_TLS_PROXY
+  value: {{ $values.behindTlsProxy | quote }}
+{{- end }}

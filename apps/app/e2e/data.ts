@@ -198,6 +198,15 @@ function goal(
   }
 }
 
+/** The German names of the accounts and the household, for the screenshots of the landing page. */
+export const german: Record<string, string> = {
+  'Everyday account': 'Girokonto',
+  'Holiday savings': 'Urlaubskasse',
+  'Joint account': 'Gemeinschaftskonto',
+  'Shared card': 'Gemeinsame Karte',
+  Home: 'Zuhause',
+}
+
 export function seed(now: number): State {
   const accounts = [
     account(now, { id: id(101), name: 'Everyday account', kind: 'current' }, '2431.18'),
