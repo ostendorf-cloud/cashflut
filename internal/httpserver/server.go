@@ -56,8 +56,9 @@ const (
 // uploadRoutes take a file.
 var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts"}
 
-// downloadRoutes answer with a file that a slow client needs longer for.
-var downloadRoutes = []string{"GET /v1/tax-receipts/{id}/content"}
+// downloadRoutes answer with a file that a slow client needs longer for, or that waits for the file
+// store before its first byte.
+var downloadRoutes = []string{"GET /v1/tax-receipts/{id}/content", "GET /v1/exports/tax-years/{year}"}
 
 // Options are the inputs of the router.
 type Options struct {

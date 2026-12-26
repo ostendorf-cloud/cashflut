@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -21,8 +22,9 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/filestore"
 )
 
-// maxEntryName keeps the path of an entry short enough for every system.
-const maxEntryName = 100
+// maxEntryName is the most bytes of a receipt name in an entry. Common file systems take 255 bytes
+// for a name, which leaves room for the number and the extension.
+const maxEntryName = 200
 
 // Archive is the ZIP of the marks of a year: a CSV file and the receipts.
 type Archive struct {
@@ -88,8 +90,12 @@ func entryName(number int, name, contentType string) string {
 		}
 		return r
 	}, name)
-	if runes := []rune(name); len(runes) > maxEntryName {
-		name = string(runes[:maxEntryName])
+	if len(name) > maxEntryName {
+		cut := maxEntryName
+		for !utf8.RuneStart(name[cut]) {
+			cut--
+		}
+		name = name[:cut]
 	}
 	if name = strings.TrimRight(name, ". "); name == "" {
 		name = "receipt"

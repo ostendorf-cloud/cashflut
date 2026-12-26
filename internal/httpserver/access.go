@@ -41,6 +41,16 @@ func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.S
 
 type userKey struct{}
 
+type extendKey struct{}
+
+// extendDownload gives the answer of a download route its full time again, counted from now. A
+// handler calls it after it waited.
+func extendDownload(ctx context.Context) {
+	if extend, ok := ctx.Value(extendKey{}).(func()); ok {
+		extend()
+	}
+}
+
 func userFrom(ctx context.Context) auth.User {
 	u, _ := ctx.Value(userKey{}).(auth.User)
 	return u
@@ -90,10 +100,14 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			_ = rc.SetReadDeadline(time.Now().Add(uploadReadTimeout))
 			_ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout))
 		}
+		ctx := context.WithValue(r.Context(), userKey{}, user)
 		if slices.Contains(downloadRoutes, pattern) {
-			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(uploadWriteTimeout))
+			rc := http.NewResponseController(w)
+			extend := func() { _ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout)) }
+			extend()
+			ctx = context.WithValue(ctx, extendKey{}, extend)
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
+		next(w, r.WithContext(ctx))
 	}
 }
 

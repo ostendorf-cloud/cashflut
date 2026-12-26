@@ -334,6 +334,8 @@ func (a *api) ExportTaxYear(ctx context.Context, r gen.ExportTaxYearRequestObjec
 	if err != nil {
 		return nil, err
 	}
+	// The wait for the turn used time that the file store may need before the first byte.
+	extendDownload(ctx)
 	archive, err := a.Taxes.Archive(ctx, id, r.Year)
 	if err != nil {
 		leave()

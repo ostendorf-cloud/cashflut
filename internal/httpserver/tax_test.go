@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -437,6 +438,56 @@ func TestAStoreThatFailsDuringAnExport(t *testing.T) {
 	}
 	if _, err := zip.NewReader(bytes.NewReader(body), int64(len(body))); err == nil {
 		t.Error("the cut answer is a complete archive")
+	}
+}
+
+// deadlines records when the handler last moved the time limit of its answer.
+type deadlines struct {
+	*httptest.ResponseRecorder
+	last atomic.Pointer[time.Time]
+}
+
+func (d *deadlines) SetWriteDeadline(t time.Time) error {
+	d.last.Store(&t)
+	return nil
+}
+
+// hooked calls before at every read.
+type hooked struct {
+	filestore.Folder
+	before func()
+}
+
+func (s hooked) Get(ctx context.Context, key string) ([]byte, error) {
+	s.before()
+	return s.Folder.Get(ctx, key)
+}
+
+// The server ends an answer after a time. The export reads from the store before its first byte, so
+// it needs the time of a download from the start of that read, also after it waited for its turn.
+func TestAnExportHasItsTimeWhenItReadsTheStore(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "100")
+	p.attach(p.mark(p.pay(cash.Id, "-1", "Shop", today()).Id, nil).Id, pdf)
+
+	out := &deadlines{ResponseRecorder: httptest.NewRecorder()}
+	var left atomic.Int64
+	f.useStore(hooked{Folder: filestore.NewFolder(f.folder), before: func() {
+		if at := out.last.Load(); at != nil {
+			left.Store(int64(time.Until(*at)))
+		}
+	}})
+	f.handler = f.build(f.connections, ada)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/exports/tax-years/"+strconv.Itoa(thisYear()), nil)
+	req.Host = "api.example.com"
+	for _, c := range p.cookies {
+		req.AddCookie(c)
+	}
+	f.handler.ServeHTTP(out, req)
+	if out.Code != http.StatusOK || time.Duration(left.Load()) < 2*time.Minute {
+		t.Errorf("%d, the store was read with %s left", out.Code, time.Duration(left.Load()))
 	}
 }
 
