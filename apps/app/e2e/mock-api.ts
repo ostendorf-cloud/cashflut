@@ -2,7 +2,7 @@
 
 // A small stand-in for the Cashflut API, for the browser tests. It answers the calls of the web app
 // and keeps the changes in memory. It is not a server.
-// `POST /__mock/<action>` changes the data: reset, empty, no-household, invitation, limit, ending,
+// `POST /__mock/<action>` changes the data: reset, german, empty, no-household, invitation, limit, ending,
 // fail, new-transaction, suggest, no-model,
 // ask-on, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -15,6 +15,7 @@ import {
   id,
   netWorthOf,
   forecastOf,
+  german,
   personalSpace,
   seed,
   statisticsOf,
@@ -220,7 +221,22 @@ function move(entry: Schemas['Transaction'], project: Schemas['Project'], add: b
     : entry.project_ids.filter((other) => other !== project.id)
 }
 
+/** Gives the accounts and the household their German names. `reset` brings the English ones back. */
+function translateNames() {
+  const named = (name: string) => german[name] ?? name
+  if (state.household) state.household.name = named(state.household.name)
+  // The space is copied: the accounts share the constant of data.ts, which `reset` reads again.
+  for (const account of state.accounts) {
+    account.name = named(account.name)
+    account.space = { ...account.space, name: named(account.space.name) }
+  }
+  for (const entry of [...state.transactions, ...state.pending]) {
+    entry.account_name = named(entry.account_name)
+  }
+}
+
 function act(action: string) {
+  if (action === 'german') translateNames()
   if (action === 'reset') {
     state = seed(Date.now())
     limited = null
