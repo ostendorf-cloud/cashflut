@@ -24,7 +24,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
 - The web app installs on a phone or computer.
-- A person switches push on per device. A message goes out when a consent ends within 14 days, or when the last 3 syncs of a connection failed and none succeeded for 24 hours.
+- A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, and when the last day to cancel a contract is at most 14 days away.
+- A person switches each kind of message off for all their devices. Cashflut detects regular income only to compute what is left for the month.
 - Every booked transaction has one category or is unsorted. Rules and the detection of transfers set it, and a value a person sets is never overwritten.
 - An account belongs to a person or to the household. A household account has a share in percent per member.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
