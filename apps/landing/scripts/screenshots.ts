@@ -116,7 +116,6 @@ try {
           scale: 1.5,
         })
       }
-      // The picture of a link preview.
       // A preview of 1200x630 pixels. The smaller scale fits the whole page into it, so nothing is cut.
       await take(browser, {
         file: `og-${locale}.png`,

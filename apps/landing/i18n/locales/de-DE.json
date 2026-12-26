@@ -59,7 +59,7 @@
     },
     "categories": {
       "title": "Kategorien und Auswertungen",
-      "text": "Regeln und erkannte Umbuchungen ordnen Umsätze ein. Die Auswertungen zeigen Einnahmen, Ausgaben und Empfänger je Monat."
+      "text": "Regeln und erkannte Umbuchungen ordnen Umsätze ein. Die Auswertungen zeigen Einnahmen, Ausgaben und Gegenseiten je Monat."
     },
     "contracts": {
       "title": "Verträge und Abos",
@@ -79,7 +79,7 @@
     },
     "install": {
       "title": "Als App installierbar",
-      "text": "Die Web-App installierst du auf Handy oder Computer. Push-Nachrichten nennen keinen Betrag, keine Bank und keinen Empfänger."
+      "text": "Die Web-App installierst du auf Handy oder Computer. Push-Nachrichten nennen keinen Betrag, keine Bank und keine Gegenseite."
     }
   },
   "how": {

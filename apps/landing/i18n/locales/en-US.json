@@ -47,7 +47,7 @@
     "title": "What Cashflut shows",
     "banks": {
       "title": "Your banks, read only",
-      "text": "Each person registers an own application at Enable Banking and connects their banks with it. Cashflut reads accounts, balances, and booked and pending transactions."
+      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. Cashflut reads accounts, balances, and booked and pending transactions."
     },
     "import": {
       "title": "Files and manual accounts",
