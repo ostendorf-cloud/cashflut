@@ -4,7 +4,7 @@ The Cashflut API server and web app.
 
 **Homepage:** <https://github.com/ostendorf-cloud/cashflut>
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. The documentation site has an image of its own and is not part of the chart.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. The documentation site has an image of its own and is not part of the chart.
 
 Create the four Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, the migration as the owner of the database:
 
@@ -142,13 +142,71 @@ Kubernetes: `>=1.30.0-0`
 | appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. It must be on the same site as `publicUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |
 | fullnameOverride | string | `""` | Replaces the base name of every resource. |
 | imagePullSecrets | list | `[]` | Names of existing image pull Secrets, for example `[{name: registry-pull}]`. |
+| landing.affinity | object | `{}` | Affinity of the pod. |
+| landing.appUrl | string | `""` | Address of the web app that the page links. Empty means `appUrl` of the chart. |
+| landing.behindTlsProxy | bool | `true` | A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| landing.docsUrl | string | `""` | Address of the documentation that the page links. Empty keeps the default of the image, `https://docs.cashflut.de`. |
+| landing.enabled | bool | `false` | Install the landing page. It needs `landing.publicUrl` or `landing.ingressHost`, on a host that neither the API nor the web app uses. |
+| landing.extraEnv | list | `[]` | More environment variables of the landing page container, in the form of a container `env` list. |
+| landing.extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
+| landing.extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
+| landing.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
+| landing.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
+| landing.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`. |
+| landing.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
+| landing.imageDigest | string | `""` | Digest of the landing page image, for example `sha256:...`. It replaces the tag. |
+| landing.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the landing page image. |
+| landing.imageRepository | string | `"ghcr.io/ostendorf-cloud/cashflut-landing"` | Repository of the landing page image. |
+| landing.imageTag | string | `""` | Tag of the landing page image. Empty means the `appVersion` of the chart. |
+| landing.imprintUrl | string | `""` | Address of the imprint that the footer links, for example the `/imprint` of this page. Empty means no link. |
+| landing.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
+| landing.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
+| landing.ingressEnabled | bool | `false` | Create an Ingress. It needs `landing.ingressHost`. |
+| landing.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
+| landing.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The page is served at the root of its host, so keep `/`. |
+| landing.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
+| landing.nodeSelector | object | `{}` | Node selector of the pod. |
+| landing.operator.city | string | `""` | City. |
+| landing.operator.contentResponsible | string | `""` | Person responsible for the content. |
+| landing.operator.country | string | `""` | Country. |
+| landing.operator.dataProtection | string | `""` | Data protection contact. |
+| landing.operator.email | string | `""` | Email address. |
+| landing.operator.name | string | `""` | Name of the operator. |
+| landing.operator.phone | string | `""` | Phone number. |
+| landing.operator.postalCode | string | `""` | Postal code. |
+| landing.operator.register | string | `""` | Register entry. |
+| landing.operator.representative | string | `""` | Person who represents the operator. |
+| landing.operator.street | string | `""` | Street and house number. |
+| landing.operator.vatId | string | `""` | VAT ID. |
+| landing.podAnnotations | object | `{}` | Annotations of the pod. |
+| landing.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
+| landing.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
+| landing.priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
+| landing.privacyCloudflare | bool | `false` | The privacy page describes the proxy of Cloudflare. |
+| landing.privacyHetznerHosting | bool | `false` | The privacy page says that you host on a server of Hetzner in Germany or Finland. |
+| landing.privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs at Hetzner. |
+| landing.privacySelfHosting | bool | `false` | The privacy page says that you host on your own hardware in Germany. |
+| landing.privacyUrl | string | `""` | Address of the privacy notice that the footer links, for example the `/privacy` of this page. Empty means no link. |
+| landing.publicUrl | string | `""` | Public address of the landing page (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `landing.ingressHost`. |
+| landing.replicaCount | int | `1` | Number of landing page pods. |
+| landing.repositoryUrl | string | `""` | Address of the repository that the page links. Empty keeps the default of the image. |
+| landing.resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`. |
+| landing.securityContext | object | `{}` | Container security context. Used only with `hardeningEnabled: false`. |
+| landing.serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount. |
+| landing.serviceAccountCreate | bool | `true` | Create a ServiceAccount. The pod mounts no token. |
+| landing.serviceAccountName | string | `""` | Name of the ServiceAccount. Empty means the name of the resources of this component. |
+| landing.serviceAnnotations | object | `{}` | Annotations of the Service. |
+| landing.servicePort | int | `8080` | Port of the Service of the landing page. |
+| landing.serviceType | string | `"ClusterIP"` | Type of the Service. |
+| landing.tolerations | list | `[]` | Tolerations of the pod. |
+| landing.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | migrate.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | migrate.databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the connection string of the owner of the database (`CASHFLUT_MIGRATE_DATABASE_URL`). Required. |
 | migrate.deadlineSeconds | int | `240` | Seconds the Job may run. Keep it below the timeout of Helm, which is 5 minutes by default. |
 | migrate.extraEnv | list | `[]` | More environment variables of the migration, in the form of a container `env` list, for example `CASHFLUT_DB_WAIT`. |
 | migrate.resources | object | `{}` | Resource requests and limits of the container of the Job. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
-| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API and one for the web app. They limit ingress only. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, the web app and, when it is on, the landing page. They limit ingress only. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), with `https` and without a path. Empty means `https://` plus `api.ingressHost`. It must be on the same site as `appUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |

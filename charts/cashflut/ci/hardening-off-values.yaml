@@ -26,3 +26,12 @@ app:
     runAsUser: 65532
   securityContext:
     readOnlyRootFilesystem: true
+landing:
+  enabled: true
+  ingressHost: "www.example.com"
+  hardeningEnabled: false
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  securityContext:
+    readOnlyRootFilesystem: true

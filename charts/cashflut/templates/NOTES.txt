@@ -6,10 +6,17 @@ Wait for the deployments:
 
 Check the API Service from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+{{- if .Values.landing.enabled }}
+
+The landing page is on, at {{ include "cashflut.landingUrl" . }}. Wait for it too:
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "cashflut.componentName" (dict "root" . "component" "landing") }}
+{{- end }}
 
 The API is configured for {{ include "cashflut.publicUrl" . }}, the web app for {{ include "cashflut.appUrl" . }}.
 The redirect URI of the sign-in at your OpenID Connect provider is {{ include "cashflut.publicUrl" . }}/v1/auth/callback
-{{- range $component := list "api" "app" }}
+{{- $components := list "api" "app" }}
+{{- if .Values.landing.enabled }}{{- $components = append $components "landing" }}{{- end }}
+{{- range $component := $components }}
 {{- $values := index $.Values $component }}
 {{- if not (or $values.ingressEnabled $values.httpRouteEnabled) }}
 

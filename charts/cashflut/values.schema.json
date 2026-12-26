@@ -313,6 +313,263 @@
         }
       }
     },
+    "landing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "imageRepository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imageTag": {
+          "type": "string"
+        },
+        "imageDigest": {
+          "type": "string",
+          "pattern": "^(sha256:[a-f0-9]{64})?$"
+        },
+        "imagePullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "extraEnv": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "serviceType": {
+          "type": "string",
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "servicePort": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "serviceAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "hardeningEnabled": {
+          "type": "boolean"
+        },
+        "podSecurityContext": {
+          "type": "object"
+        },
+        "securityContext": {
+          "type": "object"
+        },
+        "resources": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "podLabels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "nodeSelector": {
+          "type": "object"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "topologySpreadConstraints": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "priorityClassName": {
+          "type": "string"
+        },
+        "extraVolumes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "extraVolumeMounts": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "serviceAccountCreate": {
+          "type": "boolean"
+        },
+        "serviceAccountName": {
+          "type": "string"
+        },
+        "serviceAccountAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "ingressEnabled": {
+          "type": "boolean"
+        },
+        "ingressClassName": {
+          "type": "string"
+        },
+        "ingressHost": {
+          "type": "string",
+          "pattern": "^[a-z0-9.-]*$"
+        },
+        "ingressPath": {
+          "type": "string",
+          "pattern": "^/.*$"
+        },
+        "ingressAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "ingressTlsSecret": {
+          "type": "string"
+        },
+        "httpRouteEnabled": {
+          "type": "boolean"
+        },
+        "httpRouteParentRefs": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "httpRouteAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "behindTlsProxy": {
+          "type": "boolean"
+        },
+        "imprintUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "privacyUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "publicUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "appUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "docsUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "repositoryUrl": {
+          "type": "string",
+          "pattern": "^(https?://.+)?$"
+        },
+        "privacySelfHosting": {
+          "type": "boolean"
+        },
+        "privacyHetznerHosting": {
+          "type": "boolean"
+        },
+        "privacyCloudflare": {
+          "type": "boolean"
+        },
+        "privacyHetznerMail": {
+          "type": "boolean"
+        },
+        "operator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "street": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "postalCode": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "city": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "email": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "country": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "phone": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "representative": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "register": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "vatId": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "contentResponsible": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "dataProtection": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            }
+          }
+        }
+      }
+    },
     "app": {
       "type": "object",
       "additionalProperties": false,

@@ -155,6 +155,43 @@ tests:
       - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }], from: [{ podSelector: {} }] }] }
       - equal: { path: spec.podSelector.matchLabels, value: { app.kubernetes.io/name: cashflut, app.kubernetes.io/instance: wk, app.kubernetes.io/component: app } }
 
+  - it: creates an Ingress and an HTTPRoute for the landing page
+    templates:
+      - templates/ingress-landing.yaml
+      - templates/httproute-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressEnabled: true
+      landing.httpRouteEnabled: true
+      landing.ingressHost: www.example.com
+      landing.ingressTlsSecret: www-tls
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: www.example.com }
+        template: templates/ingress-landing.yaml
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-cashflut-landing }
+        template: templates/ingress-landing.yaml
+      - equal: { path: spec.tls, value: [{ hosts: [www.example.com], secretName: www-tls }] }
+        template: templates/ingress-landing.yaml
+      - equal: { path: spec.hostnames, value: [www.example.com] }
+        template: templates/httproute-landing.yaml
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: wk-cashflut-landing, port: 8080 } }
+        template: templates/httproute-landing.yaml
+
+  - it: exposes the HTTP port of the landing page only, and opens it to the named peers
+    templates:
+      - templates/service-landing.yaml
+      - templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      networkPolicyEnabled: true
+      networkPolicyIngressFrom: [{ podSelector: {} }]
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+        template: templates/service-landing.yaml
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }], from: [{ podSelector: {} }] }] }
+        template: templates/networkpolicy-landing.yaml
+
   - it: runs the health check of the API image against its Service as a helm test
     template: templates/tests/test-health.yaml
     set: { fullnameOverride: svc }
