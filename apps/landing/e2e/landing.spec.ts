@@ -98,7 +98,10 @@ for (const language of languages) {
         'href',
         `https://docs.example.com/${locale}/`,
       )
-      await expect(page.getByRole('tabpanel')).toContainText('git clone https://git.example.com/cashflut')
+      await expect(page.getByRole('tabpanel')).toContainText(
+        'git clone https://git.example.com/cashflut\ncd cashflut\nmise trust',
+        { useInnerText: true },
+      )
       await expect(page.getByRole('link', { name: language.license })).toHaveAttribute(
         'href',
         'https://git.example.com/cashflut/blob/main/LICENSE',
@@ -158,20 +161,27 @@ for (const language of languages) {
       }
     })
 
-    test('has no legal link without the addresses, and hydrates', async ({ page }) => {
+    test('has no link and no clone command without the addresses, and hydrates', async ({ page }) => {
       await page.goto(`${bare}/${locale}/`)
       const footer = page.getByRole('contentinfo')
       await expect(footer.getByRole('link', { name: language.imprint })).toHaveCount(0)
       await expect(footer.getByRole('link', { name: language.privacy })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: language.docs })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: language.license })).toHaveCount(0)
+      await expect(page.locator('a[href*="example.com"], a[href*="__ss_"]')).toHaveCount(0)
+      const panel = page.getByRole('tabpanel')
+      await expect(panel).toContainText('mise exec -- task up')
+      await expect(panel).not.toContainText('git clone')
+      await expect(panel).not.toContainText('cd cashflut')
       // The page is interactive, so a mismatch of the hydration would be on the console by now.
       await page.getByRole('tab', { name: 'Helm' }).click()
-      await expect(page.getByRole('tabpanel')).toContainText('helm install cashflut')
+      await expect(panel).toContainText('helm install cashflut')
     })
 
     test('answers an unknown address with its own page', async ({ page }) => {
       const response = await page.goto(`/${locale}/nowhere`)
       expect(response?.status()).toBe(404)
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(language.missingPage)
       await expect(page.getByRole('banner')).toBeVisible()
     })
   })

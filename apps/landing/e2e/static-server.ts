@@ -14,26 +14,24 @@ import { substitute } from './placeholders.ts'
 const port = Number(process.env.E2E_LANDING_PORT)
 const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 
-// A second server of the suite runs without an operator and without legal addresses.
+// A second server of the suite runs without an operator and with every address empty.
 const bare = process.env.E2E_LANDING_BARE === '1'
 
-const values: Record<string, string> = {
-  app_url: 'https://app.example.com',
-  docs_url: 'https://docs.example.com',
-  repository_url: 'https://git.example.com/cashflut',
-  ...(bare
-    ? {}
-    : {
-        imprint_url: 'https://example.com/imprint',
-        privacy_url: 'https://example.com/privacy',
-        privacy_self_hosting: 'on',
-        operator_name: 'Erika Beispiel',
-        operator_street: 'Beispielweg 1',
-        operator_postal_code: '12345',
-        operator_city: 'Beispielstadt',
-        operator_email: 'mail@example.com',
-      }),
-}
+const values: Record<string, string> = bare
+  ? {}
+  : {
+      app_url: 'https://app.example.com',
+      docs_url: 'https://docs.example.com',
+      repository_url: 'https://git.example.com/cashflut',
+      imprint_url: 'https://example.com/imprint',
+      privacy_url: 'https://example.com/privacy',
+      privacy_self_hosting: 'on',
+      operator_name: 'Erika Beispiel',
+      operator_street: 'Beispielweg 1',
+      operator_postal_code: '12345',
+      operator_city: 'Beispielstadt',
+      operator_email: 'mail@example.com',
+    }
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
