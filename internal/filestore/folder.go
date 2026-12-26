@@ -25,12 +25,12 @@ var _ Store = Folder{}
 func NewFolder(dir string) Folder { return Folder{dir: dir} }
 
 // Check implements Store.
-func (f Folder) Check(context.Context) State {
+func (f Folder) Check(context.Context) (State, string) {
 	info, err := os.Stat(f.dir)
 	if err != nil || !info.IsDir() {
-		return Unreachable
+		return Unreachable, ""
 	}
-	return Ready
+	return Ready, ""
 }
 
 func (f Folder) root() (*os.Root, error) {

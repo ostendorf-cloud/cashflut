@@ -125,18 +125,20 @@ func (s *S3) Delete(ctx context.Context, key string) error {
 }
 
 // Check implements Store. A store that does not know the call for versioning has none.
-func (s *S3) Check(ctx context.Context) State {
+func (s *S3) Check(ctx context.Context) (State, string) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	versioning, err := s.client.GetBucketVersioning(ctx, s.bucket)
 	if err != nil {
 		response := minio.ToErrorResponse(err)
 		if response.Code != "NotImplemented" && response.StatusCode != http.StatusNotImplemented {
-			return Unreachable
+			// Without the answer, versioning cannot be ruled out. A store that did not answer
+			// has no code.
+			return Unreachable, response.Code
 		}
 	}
 	if versioning.Enabled() {
-		return Versioned
+		return Versioned, ""
 	}
-	return Ready
+	return Ready, ""
 }

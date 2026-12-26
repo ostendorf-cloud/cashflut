@@ -74,8 +74,10 @@ func TestFolder(t *testing.T) {
 	if _, err := store.Get(t.Context(), "files/one"); !errors.Is(err, filestore.ErrNotFound) {
 		t.Errorf("a missing file: %v", err)
 	}
-	if store.Check(t.Context()) != filestore.Ready || filestore.NewFolder(filepath.Join(dir, "none")).Check(t.Context()) != filestore.Unreachable {
-		t.Error("wrong state of the folder")
+	there, _ := store.Check(t.Context())
+	gone, _ := filestore.NewFolder(filepath.Join(dir, "none")).Check(t.Context())
+	if there != filestore.Ready || gone != filestore.Unreachable {
+		t.Errorf("wrong state of the folder: %s, %s", there, gone)
 	}
 }
 
@@ -83,12 +85,13 @@ func TestFolder(t *testing.T) {
 type checked struct {
 	filestore.Folder
 	state filestore.State
+	code  string
 	calls int
 }
 
-func (c *checked) Check(context.Context) filestore.State {
+func (c *checked) Check(context.Context) (filestore.State, string) {
 	c.calls++
-	return c.state
+	return c.state, c.code
 }
 
 func TestMonitor(t *testing.T) {
@@ -117,6 +120,19 @@ func TestMonitor(t *testing.T) {
 	store.state = filestore.Ready
 	now = now.Add(time.Minute)
 	want(filestore.Ready, 4, 2)
+
+	// A store that answers again with a refusal is a new reason, although the state stays.
+	store.state = filestore.Unreachable
+	now = now.Add(time.Minute)
+	want(filestore.Unreachable, 5, 3)
+	store.code = "AccessDenied"
+	now = now.Add(time.Minute)
+	want(filestore.Unreachable, 6, 4)
+	if !strings.Contains(log.String(), `"code":"AccessDenied"`) {
+		t.Errorf("the log does not name the code: %s", log.String())
+	}
+	now = now.Add(time.Minute)
+	want(filestore.Unreachable, 7, 4)
 
 	if got := filestore.NewMonitor(nil, nil, nil).State(t.Context()); got != filestore.NotConfigured {
 		t.Errorf("without a store: %s", got)

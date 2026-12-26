@@ -42,8 +42,9 @@ type Store interface {
 	Get(ctx context.Context, key string) ([]byte, error)
 	// Delete removes an object. One that is missing counts as removed.
 	Delete(ctx context.Context, key string) error
-	// Check looks at the store now.
-	Check(ctx context.Context) State
+	// Check looks at the store now. The code is the error code of a store that refused the check,
+	// and empty otherwise. It holds no address and no key.
+	Check(ctx context.Context) (state State, code string)
 }
 
 // The types of the files a person can store.
@@ -79,6 +80,7 @@ type Monitor struct {
 
 	mu      sync.Mutex
 	state   State
+	code    string
 	checked time.Time
 }
 
@@ -96,7 +98,7 @@ func NewMonitor(store Store, logger *slog.Logger, now func() time.Time) *Monitor
 // Store returns the store, which is nil when none is configured.
 func (m *Monitor) Store() Store { return m.store }
 
-// State returns the state of the store. A change of it is logged.
+// State returns the state of the store. A change of it, or of the error code, is logged.
 func (m *Monitor) State(ctx context.Context) State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -104,14 +106,15 @@ func (m *Monitor) State(ctx context.Context) State {
 	if m.state != "" && now.Sub(m.checked) < stateTTL {
 		return m.state
 	}
-	state := NotConfigured
+	state, code := NotConfigured, ""
 	if m.store != nil {
 		// A request that goes away must not leave "unreachable" behind for the next minute.
-		state = m.store.Check(context.WithoutCancel(ctx))
-		if state != m.state && (m.state != "" || state != Ready) {
-			m.logger.WarnContext(ctx, "file store state changed", "state", string(state), "before", string(m.state))
+		state, code = m.store.Check(context.WithoutCancel(ctx))
+		if (state != m.state || code != m.code) && (m.state != "" || state != Ready) {
+			m.logger.WarnContext(ctx, "file store state changed",
+				"state", string(state), "before", string(m.state), "code", code)
 		}
 	}
-	m.state, m.checked = state, now
+	m.state, m.code, m.checked = state, code, now
 	return state
 }

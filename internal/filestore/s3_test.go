@@ -27,7 +27,7 @@ type fakeS3 struct {
 	mu      sync.Mutex
 	objects map[string][]byte
 
-	versioned, noVersioningCall bool
+	versioned, noVersioningCall, refusesVersioning bool
 }
 
 func (f *fakeS3) fail(w http.ResponseWriter, status int, code string) {
@@ -44,6 +44,10 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case bucket != "files" || !strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 "):
 		f.fail(w, http.StatusForbidden, "AccessDenied")
 	case r.URL.Query().Has("versioning"):
+		if f.refusesVersioning {
+			f.fail(w, http.StatusForbidden, "AccessDenied")
+			return
+		}
 		if f.noVersioningCall {
 			f.fail(w, http.StatusNotImplemented, "NotImplemented")
 			return
@@ -132,13 +136,15 @@ func TestS3Check(t *testing.T) {
 	for name, tt := range map[string]struct {
 		fake *fakeS3
 		want filestore.State
+		code string
 	}{
-		"without versioning":       {&fakeS3{}, filestore.Ready},
-		"with versioning":          {&fakeS3{versioned: true}, filestore.Versioned},
-		"a store without the call": {&fakeS3{noVersioningCall: true}, filestore.Ready},
+		"without versioning":       {&fakeS3{}, filestore.Ready, ""},
+		"with versioning":          {&fakeS3{versioned: true}, filestore.Versioned, ""},
+		"a store without the call": {&fakeS3{noVersioningCall: true}, filestore.Ready, ""},
+		"a key that may not ask":   {&fakeS3{refusesVersioning: true}, filestore.Unreachable, "AccessDenied"},
 	} {
-		if got := serve(t, tt.fake).Check(t.Context()); got != tt.want {
-			t.Errorf("%s: Check = %s, want %s", name, got, tt.want)
+		if got, code := serve(t, tt.fake).Check(t.Context()); got != tt.want || code != tt.code {
+			t.Errorf("%s: Check = %s %q, want %s %q", name, got, code, tt.want, tt.code)
 		}
 	}
 }
@@ -148,8 +154,8 @@ func TestS3WithoutAnAnswer(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()
 	gone := s3(t, server.URL)
-	if got := gone.Check(t.Context()); got != filestore.Unreachable {
-		t.Errorf("Check = %s", got)
+	if got, code := gone.Check(t.Context()); got != filestore.Unreachable || code != "" {
+		t.Errorf("Check = %s %q", got, code)
 	}
 	_, getErr := gone.Get(t.Context(), "files/one")
 	for _, err := range []error{gone.Put(t.Context(), "files/one", []byte("x")), getErr, gone.Delete(t.Context(), "files/one")} {
