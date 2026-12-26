@@ -23,6 +23,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
+- A person marks booked transactions for their tax return, with a kind, a year, a note and receipts, and downloads the marks of a year as a ZIP with a CSV file and the receipts. Nobody else sees the marks, also not in the household.
+- Receipts are kept in an S3 store the operator sets, sealed before they reach it. Without a store, Cashflut takes no file.
 - The web app installs on a phone or computer.
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, and when the last day to cancel a contract is at most 14 days away.
 - A person switches each kind of message off for all their devices. Cashflut detects regular income only to compute what is left for the month.
@@ -43,6 +45,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - No shared bank application of the operator: the free access of Enable Banking covers only accounts of the person who registered the application.
 - No open registration: the operator decides who gets in, and Cashflut is not a public service.
 - No payments: Cashflut only reads.
+- No tax advice: Cashflut collects what a person marks and does not check what counts for a tax return.
 - No prices of securities: the person enters the value of a depot.
 - No currency conversion: it needs historical exchange rates.
 - No model other than the one the operator sets: transactions are private.
@@ -60,4 +63,4 @@ The people the operator admits by email address: the operator, their partner, a 
 - A bank entry stands for an imported row with the same day, amount and currency, so the booking is stored once. A row of a file that only resembles a stored one is imported when the person selects it.
 - An imported file is read and not kept.
 - A push names no amount, bank or counterparty, and the app keeps no bank data on the device.
-- Bank keys, session ids and raw bank answers are sealed with the key of the installation.
+- Bank keys, session ids, raw bank answers and receipts are sealed with the key of the installation.
