@@ -547,6 +547,26 @@
           "type": "integer",
           "minimum": 0
         },
+        "privacyFileStore": {
+          "type": "boolean"
+        },
+        "privacyPush": {
+          "type": "boolean"
+        },
+        "modelProvider": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            },
+            "country": {
+              "type": "string",
+              "pattern": "^[ -~]*$"
+            }
+          }
+        },
         "operator": {
           "type": "object",
           "additionalProperties": false,

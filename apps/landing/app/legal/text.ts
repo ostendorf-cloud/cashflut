@@ -1,0 +1,270 @@
+// Content, all rights reserved. See NOTICE.
+
+// The own sections of the privacy page of Cashflut: what the web app processes, and what the browser
+// stores for the web app and the documentation beyond the shared text of the library. They describe the code as it is: a change of
+// what the app stores, sends or deletes changes this text in both languages. The German text is the
+// binding one.
+
+export type LegalLocale = 'de-DE' | 'en-US'
+
+/** What an installation switches on. A section with a feature shows only when it is on. */
+export type Feature = 'files' | 'push' | 'model'
+
+export interface PrivacySection {
+  id: string
+  feature?: Feature
+  title: string
+  paragraphs: readonly string[]
+}
+
+export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
+  'de-DE': [
+    {
+      id: 'scope',
+      title: 'Geltungsbereich',
+      paragraphs: [
+        'Diese Datenschutzerklärung gilt für diese Website, für die Dokumentation von Cashflut und für die Web-App Cashflut mit ihrem Server. Cashflut zeigt Bankkonten, Salden und Umsätze einer Person und ihres Haushalts. Anmelden kann sich nur, wessen E-Mail-Adresse wir zugelassen haben. Was diese Erklärung zum Hosting, zur Verschlüsselung der Übertragung und zu Server-Log-Dateien sagt, gilt auch für die Dokumentation und die Web-App.',
+      ],
+    },
+    {
+      id: 'account',
+      title: 'Konto und Anmeldung',
+      paragraphs: [
+        'Sie melden sich über einen Anmeldedienst (OpenID Connect) an, den wir festgelegt haben. Er erfährt, dass und wann Sie sich bei Cashflut anmelden. Wir fragen die Berechtigungen „openid profile email“ an und speichern die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen Ihr Konto angelegt und geändert wurde. E-Mail-Adresse und Namen übernehmen wir bei jeder Anmeldung neu. Ein Token des Dienstes bewahren wir nicht auf.',
+        'Die zugelassenen E-Mail-Adressen stehen in den Einstellungen des Servers. Cashflut prüft sie bei jeder Anfrage.',
+        'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält, und ihre Zeitpunkte. Sie endet, wenn Sie sich abmelden, sonst in der Voreinstellung nach 7 Tagen. Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache der Web-App. Sie gilt 10 Minuten. Abgelaufene Einträge löscht der Server, wenn sich das nächste Mal jemand anmeldet.',
+        'Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für den Schutz vor fremdem Zugriff Art. 6 Abs. 1 lit. f DSGVO.',
+      ],
+    },
+    {
+      id: 'bank-access',
+      title: 'Bankzugang über Enable Banking',
+      paragraphs: [
+        'Wenn Sie eine Bank verbinden, liest Cashflut Ihre Konten über den Dienst der Enable Banking Oy. Dafür registrieren Sie dort eine eigene Anwendung und stimmen dem Zugriff bei Ihrer Bank zu. Cashflut liest nur und löst keine Zahlung aus.',
+        'Wir speichern die Kennung Ihrer Anwendung und ihren privaten Schlüssel, zu jeder Verbindung den Namen und das Land der Bank, die Kennung der Sitzung, den Zustand und das Ende Ihrer Zustimmung sowie zu jedem Abruf die Zeitpunkte, die Zahl der neuen Umsätze und einen Fehlercode. Den privaten Schlüssel und die Kennung der Sitzung verschlüsseln wir.',
+        'An Enable Banking senden wir die Bank, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Der Abruf läuft nach Ihrer Zustimmung, nach einem Zeitplan und wenn Sie ihn anfordern, höchstens 4 Mal in 24 Stunden je Verbindung.',
+        'Wenn Sie die Verbindung entfernen, beendet Cashflut die Zustimmung bei der Bank. Antwortet deren Schnittstelle nicht, läuft die Zustimmung von selbst ab. Die Konten und Umsätze bleiben gespeichert, bis Sie das Konto in Cashflut löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+      ],
+    },
+    {
+      id: 'finances',
+      title: 'Konten, Umsätze und Ihre Eingaben',
+      paragraphs: [
+        'Zu einem Konto speichern wir Name, Art, Währung, IBAN und Salden. Zu einem Umsatz speichern wir die Daten der Buchung und der Wertstellung, Betrag, Währung, Name und IBAN der Gegenseite, Verwendungszweck, den Buchungscode der Bank und die Händlerkategorie, bei gebuchten Umsätzen außerdem die Rohantwort der Bank.',
+        'Wenn Sie eine Datei importieren (CAMT.053 oder CSV), liest Cashflut sie und bewahrt die Datei nicht auf. Gespeichert werden die Umsätze und Salden daraus, zu jeder Zeile ihr ursprünglicher Inhalt, der Zeitpunkt und der Zeitraum des Imports und Ihre Zuordnung der Spalten.',
+        'Außerdem speichern wir, was Sie selbst anlegen: Konten und Depots von Hand, Kategorien und Regeln, Verträge mit Notizen, Budgets, Sparziele, Projekte und Steuermarkierungen mit Notizen. Eine Steuermarkierung enthält eine Kopie von Buchungstag, Betrag, Währung und Name der Gegenseite.',
+        'Die Rohantworten der Bank und den ursprünglichen Inhalt importierter Zeilen verschlüsseln wir mit AES-256-GCM. Die übrigen Angaben stehen lesbar in der Datenbank, damit Cashflut darin suchen und rechnen kann. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+      ],
+    },
+    {
+      id: 'household',
+      title: 'Haushalt',
+      paragraphs: [
+        'Wenn Sie einem Haushalt angehören, sehen die anderen Mitglieder Ihren Namen, Ihre E-Mail-Adresse und Ihre Anteile, die Konten des Haushalts mit allen Salden, Umsätzen und Verträgen sowie seine Kategorien, Regeln, Budgets, Sparziele und Projekte. Ihre persönlichen Konten, Ihren Bankzugang und Ihre Steuermarkierungen sehen sie nicht.',
+        'Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, wer eingeladen hat, den Zustand und die Zeitpunkte. Eine E-Mail senden wir nicht: Die eingeladene Person sieht nach ihrer Anmeldung den Namen des Haushalts und Ihren Namen mit Ihrer E-Mail-Adresse. Eine Einladung gilt 14 Tage. Ihr Eintrag bleibt gespeichert, bis der Haushalt endet oder eine der beiden Personen ihr Cashflut-Konto löscht.',
+        'Wenn Sie den Haushalt verlassen, werden die Konten, die Sie verwalten, wieder persönlich. Hat ein anderes Mitglied einen Umsatz davon für seine Steuer markiert, behält es die Kopie in seiner Markierung, bis diese oder der Umsatz gelöscht wird. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+      ],
+    },
+    {
+      id: 'files',
+      feature: 'files',
+      title: 'Belege und Vertragsdokumente',
+      paragraphs: [
+        'Sie können Belege zu Steuermarkierungen und Dokumente zu Verträgen hochladen. Unser Server verschlüsselt jede Datei mit AES-256-GCM, bevor er sie im Dateispeicher ablegt. Name, Typ und Größe der Datei stehen lesbar in der Datenbank.',
+        'Belege sehen nur Sie. Dokumente zu einem Vertrag des Haushalts sehen alle Mitglieder, und jedes Mitglied kann sie löschen. Wird eine Datei gelöscht, auch zusammen mit ihrer Markierung, ihrem Vertrag oder dem Konto, entfernt der Server sie innerhalb weniger Minuten aus dem Dateispeicher, sobald dieser erreichbar ist. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+      ],
+    },
+    {
+      id: 'push',
+      feature: 'push',
+      title: 'Mitteilungen',
+      paragraphs: [
+        'Mitteilungen erhalten Sie nur auf Geräten, auf denen Sie sie einschalten. Dann speichern wir die Adresse Ihres Geräts beim Push-Dienst, zwei Schlüssel Ihres Browsers und Ihre Sprache, außerdem Ihre Auswahl, worüber Sie informiert werden möchten, und Ihren Betrag für die Warnung. Damit keine Mitteilung doppelt kommt, merken wir uns die gesendeten mit Kennungen, Datum oder Währung. Diese Einträge löschen wir nach 90 Tagen, sobald die nächste Prüfung läuft.',
+        'Den Push-Dienst bestimmt Ihr Browser, betrieben wird er in der Regel von dessen Hersteller, zum Beispiel Google, Apple, Mozilla oder Microsoft. Er kann Daten auch außerhalb der Europäischen Union verarbeiten. Er erhält die Adresse Ihres Geräts, den Zeitpunkt und eine verschlüsselte Nachricht. Sie enthält nur die Art der Mitteilung und die Sprache, aber keinen Namen, keine Bank und keinen Betrag.',
+        'Wenn Sie die Mitteilungen auf einem Gerät ausschalten oder sich dort abmelden, löschen wir die Angaben zu diesem Gerät. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+      ],
+    },
+    {
+      id: 'model',
+      feature: 'model',
+      title: 'Sprachmodell',
+      paragraphs: [
+        'Daten gehen nur dann an ein Sprachmodell, wenn Sie es für Ihren persönlichen Bereich einschalten oder ein Mitglied es für den Haushalt einschaltet. Im Haushalt gilt das für alle gemeinsamen Konten.',
+        'Für einen Vorschlag zur Kategorie erhält das Modell je Umsatz den Namen der Gegenseite und den Verwendungszweck, jeweils höchstens 500 Zeichen, den Betrag mit Währung, die Händlerkategorie und die Namen der Kategorien. Für eine Frage erhält es Ihre Frage, bis zu fünf Fragen davor mit ihren Abfragen, die Namen Ihrer Kategorien, das Datum und die Ergebnisse der Abfragen. Das sind Summen, Verträge und höchstens 20 Umsätze je Suche mit Datum, Name, Verwendungszweck und Betrag.',
+        'Vor dem Senden ersetzt unser Server IBANs, Kartennummern, Zahlen ab acht Ziffern und die Namen der Personen, die Cashflut hier nutzen. Ein falsch geschriebener Name, ein Spitzname oder der Name einer anderen Person kann trotzdem beim Modell ankommen.',
+        'Die Anfragen an das Modell und seine Rohantworten speichern wir nicht. Vorschläge bleiben gespeichert, bis Sie sie annehmen oder verwerfen oder der Bereich ausgeschaltet wird. Ihre Fragen mit Antworten und Ergebnissen bleiben, bis Sie die Unterhaltung löschen. Unterhaltungen mit Zahlen des Haushalts löschen wir auch, wenn Sie ihn verlassen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
+      ],
+    },
+    {
+      id: 'third-parties',
+      title: 'Daten von Personen ohne Konto',
+      paragraphs: [
+        'Umsätze und Verträge enthalten Namen, IBANs und Verwendungszwecke von Personen, die Cashflut nicht nutzen. Wir erhalten sie von der Bank, aus einer importierten Datei oder durch eine Eingabe. Von einer eingeladenen Person speichern wir die E-Mail-Adresse, wie im Abschnitt „Haushalt“ beschrieben.',
+        'Grundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, dass eine Person ihre eigenen Zahlungen überblicken und Konten mit ihrem Haushalt teilen kann.',
+      ],
+    },
+    {
+      id: 'deletion',
+      title: 'Export und Löschen',
+      paragraphs: [
+        'Unter „Einstellungen“ laden Sie Ihre Konten und Umsätze als CSV und Ihre Daten als JSON herunter. Ihre Daten bleiben gespeichert, bis Sie sie löschen oder Ihr Cashflut-Konto löschen.',
+        'Wenn Sie Ihr Cashflut-Konto löschen, beendet Cashflut Ihre Zustimmungen bei den Banken, wie im Abschnitt „Bankzugang über Enable Banking“ beschrieben, und löscht Ihre Anmeldedaten, Ihren Bankzugang, die Konten, die Sie verwalten, mit ihren Umsätzen und Verträgen und alles in Ihrem persönlichen Bereich. Gelöscht werden auch Markierungen, die andere Mitglieder an diesen Umsätzen gesetzt haben. Was zum Haushalt gehört, zum Beispiel ein gemeinsames Budget, bleibt für die anderen Mitglieder erhalten.',
+        'Wenn Sie sich nicht mehr anmelden können, löschen wir Ihr Konto auf Anfrage. In Sicherungskopien der Datenbank sind gelöschte Daten noch enthalten, bis die Sicherungskopien ablaufen.',
+      ],
+    },
+    {
+      id: 'api-log',
+      title: 'Protokoll der Web-App und IP-Adresse',
+      paragraphs: [
+        'Der Server der Web-App protokolliert zu jeder Anfrage Zeitpunkt, Methode, das Muster des Pfads, Status, Größe, Dauer und eine Kennung der Anfrage. Dieses Protokoll enthält keine IP-Adresse, keinen Namen, keine IBAN, keinen Verwendungszweck und keinen Betrag.',
+        'Um die Anmeldung und die Rückkehr von der Bank vor Missbrauch zu schützen, zählt der Server die Aufrufe je IP-Adresse. Die Adresse steht dafür nur im Arbeitsspeicher und nicht in der Datenbank. Grundlage ist unser berechtigtes Interesse an diesem Schutz nach Art. 6 Abs. 1 lit. f DSGVO.',
+      ],
+    },
+    {
+      id: 'cookies',
+      title: 'Cookies',
+      paragraphs: [
+        'Diese Website setzt keine Cookies. Der Server der Web-App setzt „__Host-cashflut_session“, das Sie angemeldet hält, bis Sie sich abmelden oder die Sitzung endet, und beim Beginn einer Anmeldung ein Cookie, dessen Name mit „__Host-cashflut_login_“ beginnt. Es gilt 10 Minuten und ordnet die Antwort des Anmeldedienstes Ihrem Browser zu.',
+        'Die Web-App setzt „sidebar_state“ erst, wenn Sie die Seitenleiste auf einem breiten Bildschirm ein- oder ausklappen. Es merkt sich, ob sie offen ist, und gilt 7 Tage.',
+        'Die Dokumentation setzt ein Cookie erst, wenn Sie in der API-Referenz eine Auswahl treffen: „duxt-request-sample“ merkt sich die Programmiersprache der Beispiele und „duxt-request-body-view“ die Ansicht der Eingabe. Beide gelten 1 Jahr.',
+        'Die Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG). Sie können sie in den Einstellungen Ihres Browsers löschen.',
+      ],
+    },
+  ],
+  'en-US': [
+    {
+      id: 'scope',
+      title: 'Scope',
+      paragraphs: [
+        'This privacy policy applies to this website, to the documentation of Cashflut and to the Cashflut web app with its server. Cashflut shows the bank accounts, balances and transactions of a person and their household. Only a person whose email address we have admitted can sign in. What this policy says about hosting, the encryption of the transfer and server log files also applies to the documentation and the web app.',
+      ],
+    },
+    {
+      id: 'account',
+      title: 'Account and sign-in',
+      paragraphs: [
+        'You sign in through a sign-in service (OpenID Connect) that we have chosen. It learns that and when you sign in to Cashflut. We ask for the scopes "openid profile email" and store the address of the service, the ID under which it knows you, your email address, your name and the times at which your account was created and changed. We take over the email address and the name again at each sign-in. We keep no token of the service.',
+        'The admitted email addresses are in the settings of the server. Cashflut checks them on every request.',
+        'For each sign-in we store a session with a hash of its token, a check value that does not contain the token, and its times. It ends when you sign out, otherwise after 7 days by default. For a started sign-in we store check values and the language of the web app. It is valid for 10 minutes. The server deletes expired entries the next time somebody signs in.',
+        'The basis is Art. 6(1)(b) GDPR, for the protection against access by others Art. 6(1)(f) GDPR.',
+      ],
+    },
+    {
+      id: 'bank-access',
+      title: 'Bank access through Enable Banking',
+      paragraphs: [
+        'If you connect a bank, Cashflut reads your accounts through the service of Enable Banking Oy. For this you register an application of your own there and consent to the access at your bank. Cashflut only reads and makes no payment.',
+        'We store the ID of your application and its private key, for each connection the name and the country of the bank, the ID of the session, the state and the end of your consent, and for each sync the times, the number of new transactions and an error code. We encrypt the private key and the ID of the session.',
+        'We send Enable Banking the bank, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. The sync runs after your consent, on a schedule and when you ask for it, at most 4 times in 24 hours per connection.',
+        'If you remove the connection, Cashflut ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in Cashflut. The basis is Art. 6(1)(b) GDPR.',
+      ],
+    },
+    {
+      id: 'finances',
+      title: 'Accounts, transactions and your entries',
+      paragraphs: [
+        'For an account we store the name, kind, currency, IBAN and balances. For a transaction we store the booking date and the value date, amount, currency, name and IBAN of the other side, purpose, the booking code of the bank and the merchant category, and for a booked transaction also the raw answer of the bank.',
+        'If you import a file (CAMT.053 or CSV), Cashflut reads it and does not keep the file. Stored are the transactions and balances in it, the original content of each row, the time and the period of the import and your assignment of the columns.',
+        'We also store what you create yourself: accounts and depots kept by hand, categories and rules, contracts with notes, budgets, savings goals, projects and tax marks with notes. A tax mark holds a copy of the booking date, the amount, the currency and the name of the other side.',
+        'We encrypt the raw answers of the bank and the original content of imported rows with AES-256-GCM. The other data is readable in the database, so that Cashflut can search it and calculate with it. The basis is Art. 6(1)(b) GDPR.',
+      ],
+    },
+    {
+      id: 'household',
+      title: 'Household',
+      paragraphs: [
+        'If you belong to a household, the other members see your name, your email address and your shares, the accounts of the household with all balances, transactions and contracts, and its categories, rules, budgets, savings goals and projects. They do not see your personal accounts, your bank access and your tax marks.',
+        'For an invitation we store the invited email address, who sent the invitation, the state and the times. We send no email: after signing in, the invited person sees the name of the household and your name with your email address. An invitation is valid for 14 days. Its entry stays stored until the household ends or one of the two people deletes their Cashflut account.',
+        'If you leave the household, the accounts you manage become personal again. If another member marked one of their transactions for their taxes, that member keeps the copy in their mark until the mark or the transaction is deleted. The basis is Art. 6(1)(b) GDPR.',
+      ],
+    },
+    {
+      id: 'files',
+      feature: 'files',
+      title: 'Receipts and contract documents',
+      paragraphs: [
+        'You can upload receipts for tax marks and documents for contracts. Our server encrypts each file with AES-256-GCM before it puts it into the file store. The name, type and size of the file are readable in the database.',
+        'Only you see receipts. All members see the documents of a contract of the household, and each member can delete them. If a file is deleted, also together with its mark, its contract or the account, the server removes it from the file store within a few minutes, as soon as the store can be reached. The basis is Art. 6(1)(b) GDPR.',
+      ],
+    },
+    {
+      id: 'push',
+      feature: 'push',
+      title: 'Notifications',
+      paragraphs: [
+        'You get notifications only on devices on which you switch them on. We then store the address of your device at the push service, two keys of your browser and your language, and also your choice of what you want to hear about and your amount for the warning. So that no notification comes twice, we remember the ones we sent with IDs, a date or a currency. We delete these entries after 90 days, as soon as the next check runs.',
+        'Your browser determines the push service, which is usually run by its vendor, for example Google, Apple, Mozilla or Microsoft. It can also process data outside the European Union. It receives the address of your device, the time and an encrypted message. The message holds only the kind of notification and the language, but no name, no bank and no amount.',
+        'If you switch notifications off on a device or sign out there, we delete the data about this device. The basis is Art. 6(1)(b) GDPR.',
+      ],
+    },
+    {
+      id: 'model',
+      feature: 'model',
+      title: 'Language model',
+      paragraphs: [
+        'Data goes to a language model only if you switch it on for your personal area or a member switches it on for the household. In a household this covers all shared accounts.',
+        'For a suggested category the model receives, for each transaction, the name of the other side and the purpose, each at most 500 characters, the amount with its currency, the merchant category and the names of the categories. For a question it receives your question, up to five questions before it with their queries, the names of your categories, the date and the results of the queries. These are sums, contracts and at most 20 transactions per search with date, name, purpose and amount.',
+        'Before sending, our server replaces IBANs, card numbers, numbers of eight digits or more and the names of the people who use Cashflut here. A misspelled name, a nickname or the name of another person can still reach the model.',
+        'We do not store the requests to the model or its raw answers. Suggestions stay stored until you accept or dismiss them or the area is switched off. Your questions with their answers and results stay until you delete the conversation. We also delete conversations with figures of the household when you leave it. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
+      ],
+    },
+    {
+      id: 'third-parties',
+      title: 'Data of people without an account',
+      paragraphs: [
+        'Transactions and contracts hold names, IBANs and purposes of people who do not use Cashflut. We receive them from the bank, from an imported file or through an entry. Of an invited person we store the email address, as the section "Household" describes.',
+        'The basis is Art. 6(1)(f) GDPR. The legitimate interest is that a person can keep track of their own payments and share accounts with their household.',
+      ],
+    },
+    {
+      id: 'deletion',
+      title: 'Export and deletion',
+      paragraphs: [
+        'Under "Settings" you download your accounts and transactions as CSV and your data as JSON. Your data stays stored until you delete it or delete your Cashflut account.',
+        'If you delete your Cashflut account, Cashflut ends your consents at the banks, as the section "Bank access through Enable Banking" describes, and deletes your sign-in data, your bank access, the accounts you manage with their transactions and contracts, and everything in your personal area. Marks that other members set on these transactions are deleted too. What belongs to the household, for example a shared budget, stays for the other members.',
+        'If you can no longer sign in, we delete your account at your request. Backups of the database still hold deleted data until the backups expire.',
+      ],
+    },
+    {
+      id: 'api-log',
+      title: 'Log of the web app and IP address',
+      paragraphs: [
+        'For each request the server of the web app logs the time, the method, the pattern of the path, status, size, duration and an ID of the request. This log holds no IP address, no name, no IBAN, no purpose and no amount.',
+        'To protect the sign-in and the return from the bank against abuse, the server counts the requests per IP address. For this the address is only in memory and not in the database. The basis is our legitimate interest in this protection under Art. 6(1)(f) GDPR.',
+      ],
+    },
+    {
+      id: 'cookies',
+      title: 'Cookies',
+      paragraphs: [
+        'This website sets no cookies. The server of the web app sets "__Host-cashflut_session", which keeps you signed in until you sign out or the session ends, and at the start of a sign-in a cookie whose name starts with "__Host-cashflut_login_". It lasts 10 minutes and matches the answer of the sign-in service to your browser.',
+        'The web app sets "sidebar_state" only when you collapse or expand the sidebar on a wide screen. It remembers whether the sidebar is open and lasts 7 days.',
+        'The documentation sets a cookie only when you make a choice in the API reference: "duxt-request-sample" remembers the programming language of the examples and "duxt-request-body-view" the view of the input. Both last 1 year.',
+        'The cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG). You can delete them in the settings of your browser.',
+      ],
+    },
+  ],
+}
+
+/** The words before the provider of the model and before its country. */
+export const modelProviderWords: Record<LegalLocale, { provider: string; country: string }> = {
+  'de-DE': { provider: 'Anbieter des Modells und damit Empfänger dieser Daten:', country: 'Land:' },
+  'en-US': {
+    provider: 'The provider of the model, and with that the recipient of this data:',
+    country: 'Country:',
+  },
+}
+
+/** What the browser stores for the web app, for its notifications once push is on, and for the documentation. */
+export const browserStorage: Record<LegalLocale, { app: string; push: string; docs: string }> = {
+  'de-DE': {
+    app: 'Die Web-App setzt außerdem die Cookies, die im Abschnitt „Cookies“ stehen. Anders als diese Website sendet sie die Sprache, in der Sie sie benutzen, an unseren Server, wenn Sie sich anmelden oder eine Bank verbinden, damit Sie danach zur richtigen Seite zurückkehren.',
+    push: 'Wenn Sie in der Web-App Mitteilungen einschalten, speichert Ihr Browser unter „cashflut-push-subscription“ die Kennung dieses Geräts, die Kennung Ihres Kontos und die Sprache. Die Sprache senden wir dabei an unseren Server, damit die Mitteilungen in ihr kommen. Außerdem richtet Ihr Browser einen Service Worker ein, der die Mitteilungen anzeigt und keine Bankdaten speichert. Der Eintrag wird gelöscht, wenn Sie die Mitteilungen ausschalten oder sich abmelden.',
+    docs: 'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der letzten 5 Seiten, die Sie dort gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen oder die Sprache wechseln, speichert Ihr Browser den Inhalt der Dokumentation für die Suche unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
+  },
+  'en-US': {
+    app: 'The web app also sets the cookies named in the section "Cookies". Unlike this website, it sends the language in which you use it to our server when you sign in or connect a bank, so that you return to the right page afterwards.',
+    push: 'If you switch on notifications in the web app, your browser stores the ID of this device, the ID of your account and the language under "cashflut-push-subscription". We send the language to our server so that the notifications come in it. Your browser also sets up a service worker, which shows the notifications and stores no bank data. The entry is deleted when you switch notifications off or sign out.',
+    docs: 'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the last 5 pages you read there under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search or change the language, your browser stores the content of the documentation for the search under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
+  },
+}

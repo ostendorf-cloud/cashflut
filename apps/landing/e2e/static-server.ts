@@ -17,6 +17,10 @@ const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 // A second server of the suite runs without an operator and with every address empty.
 const bare = process.env.E2E_LANDING_BARE === '1'
 
+// A third one has the operator and none of the features of the web app.
+const plain = process.env.E2E_LANDING_PLAIN === '1'
+const features = ['privacy_file_store', 'privacy_push', 'model_provider_name', 'model_provider_country']
+
 const values: Record<string, string> = bare
   ? {}
   : {
@@ -29,12 +33,18 @@ const values: Record<string, string> = bare
       privacy_hetzner_database_backup_days: '30',
       privacy_hetzner_file_backup_days: '40',
       privacy_hetzner_file_lock_days: '50',
+      privacy_file_store: 'on',
+      privacy_push: 'on',
+      model_provider_name: 'Example Model Provider',
+      model_provider_country: 'Exampleland',
       operator_name: 'Erika Beispiel',
       operator_street: 'Beispielweg 1',
       operator_postal_code: '12345',
       operator_city: 'Beispielstadt',
       operator_email: 'mail@example.com',
     }
+
+if (plain) for (const name of features) values[name] = ''
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

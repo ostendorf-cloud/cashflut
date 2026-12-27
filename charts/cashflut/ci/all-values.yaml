@@ -257,6 +257,11 @@ landing:
   privacyHetznerDatabaseBackupDays: 30
   privacyHetznerFileBackupDays: 40
   privacyHetznerFileLockDays: 50
+  privacyFileStore: true
+  privacyPush: true
+  modelProvider:
+    name: "Example Model Provider"
+    country: "Exampleland"
   operator:
     name: "Erika Beispiel"
     street: "Beispielweg 1"

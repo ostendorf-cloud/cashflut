@@ -204,7 +204,7 @@ of a switch as on, also "false", so a switch that is off sets no variable. A num
   value: {{ . | quote }}
 {{- end }}
 {{- end }}
-{{- range $key := list "privacySelfHosting" "privacyHetznerHosting" "privacyCloudflare" "privacyHetznerMail" }}
+{{- range $key := list "privacySelfHosting" "privacyHetznerHosting" "privacyCloudflare" "privacyHetznerMail" "privacyFileStore" "privacyPush" }}
 {{- if index $values $key }}
 - name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
   value: "true"
@@ -214,6 +214,12 @@ of a switch as on, also "false", so a switch that is off sets no variable. A num
 {{- with index $values $key }}
 - name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
   value: {{ . | int | quote }}
+{{- end }}
+{{- end }}
+{{- range $field := list "name" "country" }}
+{{- with index $values.modelProvider $field }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_{{ $field | upper }}
+  value: {{ . | quote }}
 {{- end }}
 {{- end }}
 {{- range $field := list "name" "street" "postalCode" "city" "email" "country" "phone" "representative" "register" "vatId" "contentResponsible" "dataProtection" }}

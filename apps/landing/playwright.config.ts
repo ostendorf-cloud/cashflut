@@ -15,6 +15,8 @@ const site = `http://127.0.0.1:${process.env.E2E_LANDING_PORT}`
 process.env.E2E_LANDING_ORIGIN = site
 process.env.E2E_LANDING_BARE_PORT ||= freePort()
 const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+process.env.E2E_LANDING_PLAIN_PORT ||= freePort()
+const plain = `http://127.0.0.1:${process.env.E2E_LANDING_PLAIN_PORT}`
 
 // The suite runs the build of the image. `task check:landing-e2e` builds first.
 export default defineConfig({
@@ -31,6 +33,12 @@ export default defineConfig({
       command: 'node e2e/static-server.ts',
       url: `${bare}/en-US/`,
       env: { E2E_LANDING_PORT: process.env.E2E_LANDING_BARE_PORT, E2E_LANDING_BARE: '1' },
+      reuseExistingServer: false,
+    },
+    {
+      command: 'node e2e/static-server.ts',
+      url: `${plain}/en-US/`,
+      env: { E2E_LANDING_PORT: process.env.E2E_LANDING_PLAIN_PORT, E2E_LANDING_PLAIN: '1' },
       reuseExistingServer: false,
     },
   ],
