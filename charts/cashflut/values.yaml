@@ -266,6 +266,12 @@ landing:
   privacyCloudflare: false
   # -- The privacy page says that your mail server runs at Hetzner.
   privacyHetznerMail: false
+  # -- Longest time in days that a deleted record stays in the database backups at Hetzner Online GmbH in Germany. The privacy page then names these backups. `0` means no such text.
+  privacyHetznerDatabaseBackupDays: 0
+  # -- Longest time in days that a deleted or replaced receipt or contract document stays in copies at Hetzner Online GmbH in Germany that expire by themselves. The privacy page then names these copies. `0` means no such text.
+  privacyHetznerFileBackupDays: 0
+  # -- Days for which each copy of a receipt or contract document at Hetzner Online GmbH in Germany is locked, counted from the copy, when the copies stay until someone deletes them. The privacy page then names these copies. `0` means no such text.
+  privacyHetznerFileLockDays: 0
   # The operator for the imprint and the privacy page of the landing page. Both pages show their text
   # only when name, street, postalCode, city and email are set. The values are ASCII only, for
   # example `Beispielstrasse`.

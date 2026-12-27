@@ -65,6 +65,9 @@ tests:
       landing.enabled: true
       landing.ingressHost: www.example.com
       landing.privacyCloudflare: false
+      landing.privacyHetznerDatabaseBackupDays: 0
+      landing.privacyHetznerFileBackupDays: 0
+      landing.privacyHetznerFileLockDays: 0
     asserts:
       - equal:
           path: spec.template.spec.containers[0].env
@@ -88,6 +91,9 @@ tests:
       landing.privacyHetznerHosting: true
       landing.privacyCloudflare: true
       landing.privacyHetznerMail: true
+      landing.privacyHetznerDatabaseBackupDays: 30
+      landing.privacyHetznerFileBackupDays: 40
+      landing.privacyHetznerFileLockDays: 50
       landing.operator.name: Erika Beispiel
       landing.operator.street: Beispielweg 1
       landing.operator.postalCode: "12345"
@@ -115,6 +121,9 @@ tests:
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" }
             - { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE, value: "true" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" }
+            - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS, value: "30" }
+            - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_BACKUP_DAYS, value: "40" }
+            - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_LOCK_DAYS, value: "50" }
             - { name: STATIC_SERVER_VAR_OPERATOR_NAME, value: "Erika Beispiel" }
             - { name: STATIC_SERVER_VAR_OPERATOR_STREET, value: "Beispielweg 1" }
             - { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "12345" }
