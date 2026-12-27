@@ -278,9 +278,9 @@ landing:
   privacyPush: false
   # The provider of the language model of `api`, which the privacy page names as the recipient.
   modelProvider:
-    # -- Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. ASCII only.
+    # -- Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case.
     name: ""
-    # -- Country of the provider. Shown only with a name. ASCII only.
+    # -- Country of the provider. Shown only with a name. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case.
     country: ""
   # The operator for the imprint and the privacy page of the landing page. Both pages show their text
   # only when name, street, postalCode, city and email are set. The values are ASCII only, for
