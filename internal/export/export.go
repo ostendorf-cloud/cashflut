@@ -88,8 +88,14 @@ type Account struct {
 	Transactions []sqlcgen.ExportTransactionsRow
 	Imports      []sqlcgen.ExportImportsRow
 	Mapping      *importer.Mapping
-	Contracts    []sqlcgen.ExportContractsRow
+	Contracts    []Contract
 	Rejections   []sqlcgen.ExportContractRejectionsRow
+}
+
+// Contract is a contract with the names of its documents.
+type Contract struct {
+	sqlcgen.ExportContractsRow
+	Documents []sqlcgen.ExportContractDocumentsRow
 }
 
 func managed(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]sqlcgen.ListAccountsRow, error) {
@@ -360,9 +366,17 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	if err != nil {
 		return nil, fmt.Errorf("list the contracts: %w", err)
 	}
+	documents, err := q.ExportContractDocuments(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the contract documents: %w", err)
+	}
+	held := map[uuid.UUID][]sqlcgen.ExportContractDocumentsRow{}
+	for _, d := range documents {
+		held[d.ContractID] = append(held[d.ContractID], d)
+	}
 	for _, c := range contracts {
 		if a := byID[c.AccountID]; a != nil {
-			a.Contracts = append(a.Contracts, c)
+			a.Contracts = append(a.Contracts, Contract{ExportContractsRow: c, Documents: held[c.ID]})
 		}
 	}
 	rejections, err := q.ExportContractRejections(ctx, userID)

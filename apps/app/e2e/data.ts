@@ -39,6 +39,7 @@ export interface State {
   taxKinds: Schemas['TaxKind'][]
   /** False for an installation without a file store. */
   files: boolean
+  documents: (Schemas['ContractDocument'] & { contract_id: string })[]
 }
 
 type Seeded = [n: number, key: string, kind: Schemas['CategoryKind'], parent?: number]
@@ -434,6 +435,16 @@ export function seed(now: number): State {
     ],
     received: [],
     imports: [],
+    documents: [
+      {
+        id: id(450),
+        contract_id: id(400),
+        name: 'contract.pdf',
+        content_type: 'application/pdf',
+        size_bytes: 2048,
+        created_at: days(now, -30),
+      },
+    ],
     contracts: [
       contract({
         id: id(400),

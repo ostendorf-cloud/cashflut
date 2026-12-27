@@ -507,3 +507,38 @@ export function useTaxCountQuery(target: MaybeRefOrGetter<TaxCountTarget | null>
       body(await $api.GET('/v1/tax-mark-counts', { params: { query: toValue(target) ?? {} }, signal })),
   })
 }
+
+// Every read about contract documents is under the root `documents`.
+
+/** The documents of a contract, oldest first. */
+export function useContractDocumentsQuery(id: MaybeRefOrGetter<string | null>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['documents', 'list', toValue(id)],
+    enabled: () => toValue(id) !== null,
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(
+          await $api.GET('/v1/contracts/{id}/documents', {
+            params: { path: { id: toValue(id) ?? '' }, query: { limit, cursor } },
+            signal,
+          }),
+        ),
+      ),
+  })
+}
+
+/** How many contract documents go with a deletion. An empty target is the own Cashflut account. */
+export function useDocumentCountQuery(target: MaybeRefOrGetter<DocumentCountTarget | null>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['documents', 'count', toValue(target) ?? 'closed'],
+    enabled: () => toValue(target) !== null,
+    // The dialog asks once more each time it opens.
+    staleTime: 0,
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/contract-document-counts', { params: { query: toValue(target) ?? {} }, signal }),
+      ),
+  })
+}

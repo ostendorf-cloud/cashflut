@@ -220,6 +220,27 @@ func (e ConnectionState) Valid() bool {
 	}
 }
 
+// Defines values for ContractDocumentContentType.
+const (
+	DocumentJPEG ContractDocumentContentType = "image/jpeg"
+	DocumentPDF  ContractDocumentContentType = "application/pdf"
+	DocumentPNG  ContractDocumentContentType = "image/png"
+)
+
+// Valid indicates whether the value is a known member of the ContractDocumentContentType enum.
+func (e ContractDocumentContentType) Valid() bool {
+	switch e {
+	case DocumentJPEG:
+		return true
+	case DocumentPDF:
+		return true
+	case DocumentPNG:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ContractInterval.
 const (
 	ContractIntervalMonthly   ContractInterval = "monthly"
@@ -1742,6 +1763,64 @@ type Contract struct {
 	SpaceId openapi_types.UUID `json:"space_id"`
 }
 
+// ContractDocument A file kept at a contract.
+type ContractDocument struct {
+	// ContentType The type, told from the content.
+	//
+	// Examples: application/pdf
+	ContentType ContractDocumentContentType `json:"content_type"`
+
+	// CreatedAt When it was added.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name of the file.
+	//
+	// Examples: contract.pdf
+	Name string `json:"name"`
+
+	// SizeBytes The size.
+	//
+	// Examples: 12345
+	SizeBytes int `json:"size_bytes"`
+}
+
+// ContractDocumentContentType The type, told from the content.
+//
+// Examples: application/pdf
+type ContractDocumentContentType string
+
+// ContractDocumentCount Documents that go with a deletion.
+type ContractDocumentCount struct {
+	// Documents The contract documents, whoever added them.
+	//
+	// Examples: 1
+	Documents int `json:"documents"`
+}
+
+// ContractDocumentInput A document to add.
+type ContractDocumentInput struct {
+	// File A PDF, JPEG or PNG file of at most 10 MiB.
+	File openapi_types.File `json:"file"`
+}
+
+// ContractDocumentList A page of ContractDocument entries.
+type ContractDocumentList struct {
+	// Items The entries of this page.
+	Items []ContractDocument `json:"items"`
+
+	// NextCursor The cursor of the next page, or null on the last one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
 // ContractExpected A payment expected until the end of the month.
 type ContractExpected struct {
 	// Amount The amount that counts.
@@ -2490,6 +2569,9 @@ type ExportContract struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// Documents The documents kept at the contract, without the files.
+	Documents []ExportContractDocument `json:"documents"`
+
 	// DueOn The stored due date.
 	//
 	// Examples: 2026-01-15
@@ -2535,6 +2617,29 @@ type ExportContract struct {
 	//
 	// Examples: false
 	Saving bool `json:"saving"`
+}
+
+// ExportContractDocument The name of a contract document. The file is downloaded from its contract.
+type ExportContractDocument struct {
+	// ContentType The type.
+	//
+	// Examples: application/pdf
+	ContentType string `json:"content_type"`
+
+	// CreatedAt When it was added.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// Name The name of the file.
+	//
+	// Examples: contract.pdf
+	Name string `json:"name"`
+
+	// SizeBytes The size.
+	//
+	// Examples: 12345
+	SizeBytes int `json:"size_bytes"`
 }
 
 // ExportContractRejection A rejected suggestion.
@@ -5107,6 +5212,15 @@ type ListCategoryRulesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CountContractDocumentsParams defines parameters for CountContractDocuments.
+type CountContractDocumentsParams struct {
+	// ContractId A contract the person sees.
+	ContractId *openapi_types.UUID `form:"contract_id,omitempty" json:"contract_id,omitempty"`
+
+	// AccountId An account the person manages.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+}
+
 // ListContractRejectionsParams defines parameters for ListContractRejections.
 type ListContractRejectionsParams struct {
 	// SpaceId Only this space.
@@ -5142,6 +5256,15 @@ type ListContractsParams struct {
 	// SpaceId Only this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListContractDocumentsParams defines parameters for ListContractDocuments.
+type ListContractDocumentsParams struct {
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -5419,6 +5542,9 @@ type CreateContractJSONRequestBody = ContractInput
 // UpdateContractJSONRequestBody defines body for UpdateContract for application/json ContentType.
 type UpdateContractJSONRequestBody = ContractInput
 
+// UploadContractDocumentMultipartRequestBody defines body for UploadContractDocument for multipart/form-data ContentType.
+type UploadContractDocumentMultipartRequestBody = ContractDocumentInput
+
 // CreateConversationJSONRequestBody defines body for CreateConversation for application/json ContentType.
 type CreateConversationJSONRequestBody = QuestionInput
 
@@ -5589,6 +5715,15 @@ type ServerInterface interface {
 	// UpdateCategoryRule Change a rule
 	// (PUT /v1/category-rules/{id})
 	UpdateCategoryRule(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// CountContractDocuments Documents that go with a deletion
+	// (GET /v1/contract-document-counts)
+	CountContractDocuments(w http.ResponseWriter, r *http.Request, params CountContractDocumentsParams)
+	// DeleteContractDocument Delete a document
+	// (DELETE /v1/contract-documents/{id})
+	DeleteContractDocument(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetContractDocumentContent Download a document
+	// (GET /v1/contract-documents/{id}/content)
+	GetContractDocumentContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListContractRejections Rejected suggestions
 	// (GET /v1/contract-rejections)
 	ListContractRejections(w http.ResponseWriter, r *http.Request, params ListContractRejectionsParams)
@@ -5616,6 +5751,12 @@ type ServerInterface interface {
 	// UpdateContract Change a contract
 	// (PUT /v1/contracts/{id})
 	UpdateContract(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListContractDocuments The documents of a contract
+	// (GET /v1/contracts/{id}/documents)
+	ListContractDocuments(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListContractDocumentsParams)
+	// UploadContractDocument Add a document to a contract
+	// (POST /v1/contracts/{id}/documents)
+	UploadContractDocument(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListConversations The own conversations
 	// (GET /v1/conversations)
 	ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams)
@@ -6874,6 +7015,104 @@ func (siw *ServerInterfaceWrapper) UpdateCategoryRule(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// CountContractDocuments operation middleware
+func (siw *ServerInterfaceWrapper) CountContractDocuments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CountContractDocumentsParams
+
+	// ------------- Optional query parameter "contract_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "contract_id", r.URL.Query(), &params.ContractId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "contract_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "contract_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountContractDocuments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteContractDocument operation middleware
+func (siw *ServerInterfaceWrapper) DeleteContractDocument(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteContractDocument(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetContractDocumentContent operation middleware
+func (siw *ServerInterfaceWrapper) GetContractDocumentContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetContractDocumentContent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListContractRejections operation middleware
 func (siw *ServerInterfaceWrapper) ListContractRejections(w http.ResponseWriter, r *http.Request) {
 
@@ -7193,6 +7432,87 @@ func (siw *ServerInterfaceWrapper) UpdateContract(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateContract(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListContractDocuments operation middleware
+func (siw *ServerInterfaceWrapper) ListContractDocuments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListContractDocumentsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListContractDocuments(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadContractDocument operation middleware
+func (siw *ServerInterfaceWrapper) UploadContractDocument(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadContractDocument(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9697,6 +10017,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contracts", wrapper.CreateContract)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/contracts/{id}", wrapper.DeleteContract)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/contracts/{id}", wrapper.UpdateContract)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contracts/{id}/documents", wrapper.ListContractDocuments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contracts/{id}/documents", wrapper.UploadContractDocument)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/contract-documents/{id}", wrapper.DeleteContractDocument)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contract-documents/{id}/content", wrapper.GetContractDocumentContent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contract-document-counts", wrapper.CountContractDocuments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contract-suggestions", wrapper.ListContractSuggestions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contract-suggestions/{id}/reject", wrapper.RejectContractSuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contract-rejections", wrapper.ListContractRejections)
@@ -12514,6 +12839,292 @@ func (response UpdateCategoryRule404ApplicationProblemPlusJSONResponse) VisitUpd
 	return err
 }
 
+type CountContractDocumentsRequestObject struct {
+	Params CountContractDocumentsParams
+}
+
+type CountContractDocumentsResponseObject interface {
+	VisitCountContractDocumentsResponse(w http.ResponseWriter) error
+}
+
+type CountContractDocuments200JSONResponse ContractDocumentCount
+
+func (response CountContractDocuments200JSONResponse) VisitCountContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountContractDocuments400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CountContractDocuments400ApplicationProblemPlusJSONResponse) VisitCountContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountContractDocuments401ApplicationProblemPlusJSONResponse Problem
+
+func (response CountContractDocuments401ApplicationProblemPlusJSONResponse) VisitCountContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountContractDocuments403ApplicationProblemPlusJSONResponse Problem
+
+func (response CountContractDocuments403ApplicationProblemPlusJSONResponse) VisitCountContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountContractDocuments404ApplicationProblemPlusJSONResponse Problem
+
+func (response CountContractDocuments404ApplicationProblemPlusJSONResponse) VisitCountContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteContractDocumentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteContractDocumentResponseObject interface {
+	VisitDeleteContractDocumentResponse(w http.ResponseWriter) error
+}
+
+type DeleteContractDocument204Response struct {
+}
+
+func (response DeleteContractDocument204Response) VisitDeleteContractDocumentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteContractDocument401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteContractDocument401ApplicationProblemPlusJSONResponse) VisitDeleteContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteContractDocument403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteContractDocument403ApplicationProblemPlusJSONResponse) VisitDeleteContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteContractDocument404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteContractDocument404ApplicationProblemPlusJSONResponse) VisitDeleteContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContractDocumentContentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetContractDocumentContentResponseObject interface {
+	VisitGetContractDocumentContentResponse(w http.ResponseWriter) error
+}
+
+type GetContractDocumentContent200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetContractDocumentContent200ApplicationpdfResponse struct {
+	Body          io.Reader
+	Headers       GetContractDocumentContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetContractDocumentContent200ApplicationpdfResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/pdf")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetContractDocumentContent200ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       GetContractDocumentContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetContractDocumentContent200ImagejpegResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetContractDocumentContent200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetContractDocumentContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetContractDocumentContent200ImagepngResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetContractDocumentContent401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetContractDocumentContent401ApplicationProblemPlusJSONResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContractDocumentContent404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetContractDocumentContent404ApplicationProblemPlusJSONResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetContractDocumentContent503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetContractDocumentContent503ApplicationProblemPlusJSONResponse) VisitGetContractDocumentContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListContractRejectionsRequestObject struct {
 	Params ListContractRejectionsParams
 }
@@ -13185,6 +13796,224 @@ func (response UpdateContract429ApplicationProblemPlusJSONResponse) VisitUpdateC
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContractDocumentsRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params ListContractDocumentsParams
+}
+
+type ListContractDocumentsResponseObject interface {
+	VisitListContractDocumentsResponse(w http.ResponseWriter) error
+}
+
+type ListContractDocuments200JSONResponse ContractDocumentList
+
+func (response ListContractDocuments200JSONResponse) VisitListContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContractDocuments400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListContractDocuments400ApplicationProblemPlusJSONResponse) VisitListContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContractDocuments401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListContractDocuments401ApplicationProblemPlusJSONResponse) VisitListContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListContractDocuments404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListContractDocuments404ApplicationProblemPlusJSONResponse) VisitListContractDocumentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocumentRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *multipart.Reader
+}
+
+type UploadContractDocumentResponseObject interface {
+	VisitUploadContractDocumentResponse(w http.ResponseWriter) error
+}
+
+type UploadContractDocument201JSONResponse ContractDocument
+
+func (response UploadContractDocument201JSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UploadContractDocument400ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument401ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument401ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument403ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument403ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument404ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument404ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument409ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument409ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument413ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument413ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument422ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument422ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument429ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument429ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadContractDocument503ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadContractDocument503ApplicationProblemPlusJSONResponse) VisitUploadContractDocumentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18565,6 +19394,15 @@ type StrictServerInterface interface {
 	// UpdateCategoryRule Change a rule
 	// (PUT /v1/category-rules/{id})
 	UpdateCategoryRule(ctx context.Context, request UpdateCategoryRuleRequestObject) (UpdateCategoryRuleResponseObject, error)
+	// CountContractDocuments Documents that go with a deletion
+	// (GET /v1/contract-document-counts)
+	CountContractDocuments(ctx context.Context, request CountContractDocumentsRequestObject) (CountContractDocumentsResponseObject, error)
+	// DeleteContractDocument Delete a document
+	// (DELETE /v1/contract-documents/{id})
+	DeleteContractDocument(ctx context.Context, request DeleteContractDocumentRequestObject) (DeleteContractDocumentResponseObject, error)
+	// GetContractDocumentContent Download a document
+	// (GET /v1/contract-documents/{id}/content)
+	GetContractDocumentContent(ctx context.Context, request GetContractDocumentContentRequestObject) (GetContractDocumentContentResponseObject, error)
 	// ListContractRejections Rejected suggestions
 	// (GET /v1/contract-rejections)
 	ListContractRejections(ctx context.Context, request ListContractRejectionsRequestObject) (ListContractRejectionsResponseObject, error)
@@ -18592,6 +19430,12 @@ type StrictServerInterface interface {
 	// UpdateContract Change a contract
 	// (PUT /v1/contracts/{id})
 	UpdateContract(ctx context.Context, request UpdateContractRequestObject) (UpdateContractResponseObject, error)
+	// ListContractDocuments The documents of a contract
+	// (GET /v1/contracts/{id}/documents)
+	ListContractDocuments(ctx context.Context, request ListContractDocumentsRequestObject) (ListContractDocumentsResponseObject, error)
+	// UploadContractDocument Add a document to a contract
+	// (POST /v1/contracts/{id}/documents)
+	UploadContractDocument(ctx context.Context, request UploadContractDocumentRequestObject) (UploadContractDocumentResponseObject, error)
 	// ListConversations The own conversations
 	// (GET /v1/conversations)
 	ListConversations(ctx context.Context, request ListConversationsRequestObject) (ListConversationsResponseObject, error)
@@ -19832,6 +20676,84 @@ func (sh *strictHandler) UpdateCategoryRule(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// CountContractDocuments operation middleware
+func (sh *strictHandler) CountContractDocuments(w http.ResponseWriter, r *http.Request, params CountContractDocumentsParams) {
+	var request CountContractDocumentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CountContractDocuments(ctx, request.(CountContractDocumentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountContractDocuments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountContractDocumentsResponseObject); ok {
+		if err := validResponse.VisitCountContractDocumentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteContractDocument operation middleware
+func (sh *strictHandler) DeleteContractDocument(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteContractDocumentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteContractDocument(ctx, request.(DeleteContractDocumentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteContractDocument")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteContractDocumentResponseObject); ok {
+		if err := validResponse.VisitDeleteContractDocumentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetContractDocumentContent operation middleware
+func (sh *strictHandler) GetContractDocumentContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetContractDocumentContentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetContractDocumentContent(ctx, request.(GetContractDocumentContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetContractDocumentContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetContractDocumentContentResponseObject); ok {
+		if err := validResponse.VisitGetContractDocumentContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListContractRejections operation middleware
 func (sh *strictHandler) ListContractRejections(w http.ResponseWriter, r *http.Request, params ListContractRejectionsParams) {
 	var request ListContractRejectionsRequestObject
@@ -20071,6 +20993,66 @@ func (sh *strictHandler) UpdateContract(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateContractResponseObject); ok {
 		if err := validResponse.VisitUpdateContractResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListContractDocuments operation middleware
+func (sh *strictHandler) ListContractDocuments(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListContractDocumentsParams) {
+	var request ListContractDocumentsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListContractDocuments(ctx, request.(ListContractDocumentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListContractDocuments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListContractDocumentsResponseObject); ok {
+		if err := validResponse.VisitListContractDocumentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadContractDocument operation middleware
+func (sh *strictHandler) UploadContractDocument(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UploadContractDocumentRequestObject
+
+	request.Id = id
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadContractDocument(ctx, request.(UploadContractDocumentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadContractDocument")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadContractDocumentResponseObject); ok {
+		if err := validResponse.VisitUploadContractDocumentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1748,7 +1748,7 @@ paths:
       operationId: "deleteContract"
       tags: ["contracts"]
       summary: "Delete a contract"
-      description: "For a contract that was added by mistake. Its payments can be suggested again."
+      description: "For a contract that was added by mistake. Its documents are deleted with it. Its payments can be suggested again."
       parameters:
         - name: "id"
           in: "path"
@@ -1761,6 +1761,189 @@ paths:
       responses:
         "204":
           description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/contracts/{id}/documents":
+    get:
+      operationId: "listContractDocuments"
+      tags: ["contracts"]
+      summary: "The documents of a contract"
+      description: "Oldest first. Every person who sees the contract sees its documents."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the contract."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ContractDocumentList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: "uploadContractDocument"
+      tags: ["contracts"]
+      summary: "Add a document to a contract"
+      description: "A PDF, JPEG or PNG file of at most 10 MiB, told from its content. A contract has at most 20 documents."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the contract."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "multipart/form-data":
+            schema:
+              $ref: "#/components/schemas/ContractDocumentInput"
+      responses:
+        "201":
+          description: "The document."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ContractDocument"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  "/v1/contract-documents/{id}":
+    delete:
+      operationId: "deleteContractDocument"
+      tags: ["contracts"]
+      summary: "Delete a document"
+      description: "The contract stays."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the document."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Deleted."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/contract-documents/{id}/content":
+    get:
+      operationId: "getContractDocumentContent"
+      tags: ["contracts"]
+      summary: "Download a document"
+      description: "The file as it was uploaded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the document."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The file."
+          headers:
+            Content-Disposition:
+              description: "The answer is a file to save."
+              schema:
+                type: "string"
+              example: "attachment"
+          content:
+            "application/pdf":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["%PDF-1.7"]
+            "image/jpeg":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["%PDF-1.7"]
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["%PDF-1.7"]
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  "/v1/contract-document-counts":
+    get:
+      operationId: "countContractDocuments"
+      tags: ["contracts"]
+      summary: "Documents that go with a deletion"
+      description: "How many contract documents go with a contract, an account or, without a parameter, the own account at Cashflut. At most one parameter."
+      parameters:
+        - name: "contract_id"
+          in: "query"
+          required: false
+          description: "A contract the person sees."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "account_id"
+          in: "query"
+          required: false
+          description: "An account the person manages."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ContractDocumentCount"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -5265,6 +5448,89 @@ components:
           type: ["string", "null"]
           description: "The cursor of the next page, or null on the last one."
           examples: ["01970000-0000-7000-8000-000000000001"]
+    ContractDocument:
+      type: "object"
+      description: "A file kept at a contract."
+      required: ["id", "name", "content_type", "size_bytes", "created_at"]
+      properties:
+        id:
+          type: "string"
+          description: "The id."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        name:
+          type: "string"
+          description: "The name of the file."
+          examples: ["contract.pdf"]
+        content_type:
+          type: "string"
+          description: "The type, told from the content."
+          enum: ["application/pdf", "image/jpeg", "image/png"]
+          x-enum-varnames: ["DocumentPDF", "DocumentJPEG", "DocumentPNG"]
+          examples: ["application/pdf"]
+        size_bytes:
+          type: "integer"
+          description: "The size."
+          examples: [12345]
+        created_at:
+          type: "string"
+          description: "When it was added."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+    ContractDocumentList:
+      type: "object"
+      description: "A page of ContractDocument entries."
+      required: ["items", "next_cursor"]
+      properties:
+        items:
+          type: "array"
+          description: "The entries of this page."
+          items:
+            $ref: "#/components/schemas/ContractDocument"
+        next_cursor:
+          type: ["string", "null"]
+          description: "The cursor of the next page, or null on the last one."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    ContractDocumentInput:
+      type: "object"
+      description: "A document to add."
+      required: ["file"]
+      properties:
+        file:
+          type: "string"
+          format: "binary"
+          description: "A PDF, JPEG or PNG file of at most 10 MiB."
+    ContractDocumentCount:
+      type: "object"
+      description: "Documents that go with a deletion."
+      required: ["documents"]
+      properties:
+        documents:
+          type: "integer"
+          description: "The contract documents, whoever added them."
+          examples: [1]
+    ExportContractDocument:
+      type: "object"
+      description: "The name of a contract document. The file is downloaded from its contract."
+      required: ["name", "content_type", "size_bytes", "created_at"]
+      properties:
+        name:
+          type: "string"
+          description: "The name of the file."
+          examples: ["contract.pdf"]
+        content_type:
+          type: "string"
+          description: "The type."
+          examples: ["application/pdf"]
+        size_bytes:
+          type: "integer"
+          description: "The size."
+          examples: [12345]
+        created_at:
+          type: "string"
+          description: "When it was added."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
     ContractSuggestion:
       type: "object"
       description: "A recurring payment that is no contract yet."
@@ -5500,7 +5766,7 @@ components:
     ExportContract:
       type: "object"
       description: "A stored contract. The amount and the due date are the ones that were entered."
-      required: ["id", "name", "amount", "currency", "interval", "due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban"]
+      required: ["id", "name", "amount", "currency", "interval", "due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "documents"]
       properties:
         id:
           type: "string"
@@ -5571,6 +5837,11 @@ components:
           description: "The IBAN the payments carry, or empty."
           maxLength: 34
           examples: ["DE02120300000000202051"]
+        documents:
+          type: "array"
+          description: "The documents kept at the contract, without the files."
+          items:
+            $ref: "#/components/schemas/ExportContractDocument"
     ExportContractRejection:
       type: "object"
       description: "A rejected suggestion."

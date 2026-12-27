@@ -83,6 +83,9 @@ async function reject() {
 
 const deleteOpen = ref(false)
 const deleting = ref<Contract | null>(null)
+const deleteWarning = useDocumentWarning(() =>
+  deleteOpen.value && deleting.value ? { contract_id: deleting.value.id } : null,
+)
 function askDelete(contract: Contract) {
   deleting.value = contract
   deleteOpen.value = true
@@ -95,6 +98,19 @@ async function remove() {
   } catch (failure) {
     notify.failure(failure)
   }
+}
+
+// Without a file store the app offers no documents.
+const storage = useFileStorageQuery()
+const keepsFiles = computed(() => {
+  const state = storage.data.value?.state
+  return state !== undefined && state !== 'not_configured'
+})
+const documentsOpen = ref(false)
+const documented = ref<Contract | null>(null)
+function showDocuments(contract: Contract) {
+  documented.value = contract
+  documentsOpen.value = true
 }
 
 async function restore(rejection: ContractRejection) {
@@ -288,7 +304,17 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
                 <UiBadge variant="secondary">{{ t('contracts.saving') }}</UiBadge>
               </div>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
+              <UiButton
+                v-if="keepsFiles"
+                variant="outline"
+                size="sm"
+                class="max-md:h-11"
+                @click="showDocuments(item)"
+              >
+                {{ t('contracts.documents.title') }}
+                <span class="sr-only">{{ item.name }}</span>
+              </UiButton>
               <UiButton variant="outline" size="sm" class="max-md:h-11" @click="edit(item)">
                 {{ t('contracts.edit') }}
                 <span class="sr-only">{{ item.name }}</span>
@@ -337,6 +363,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         :contract="editing"
         :suggestion="confirming"
       />
+      <ContractDocumentsDialog v-model:open="documentsOpen" :contract="documented" />
       <ConfirmDialog
         v-model:open="rejectOpen"
         :title="t('contracts.suggestions.rejectTitle', { name: rejecting?.name ?? '' })"
@@ -349,6 +376,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         :title="t('contracts.delete.title', { name: deleting?.name ?? '' })"
         :description="t('contracts.delete.text')"
         :confirm-label="t('contracts.delete.action')"
+        :note="deleteWarning.note.value"
+        :blocked="deleteWarning.blocked.value"
         @confirm="remove"
       />
     </template>

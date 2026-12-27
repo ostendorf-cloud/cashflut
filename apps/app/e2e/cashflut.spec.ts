@@ -1046,6 +1046,84 @@ test.describe('signed in', () => {
     await expect(page.getByRole('heading', { name: 'Wochenzeitung' })).toHaveCount(0)
   })
 
+  test('keeps the documents of a contract', async ({ page }) => {
+    await page.goto('/en-US/contracts')
+    await page.getByRole('button', { name: 'Documents Phone plan' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Phone plan' })
+    await expect(dialog).toContainText('Only you see these documents.')
+    const list = dialog.getByRole('list', { name: 'Documents' })
+    await expect(list).toContainText('contract.pdf')
+    await dialog.getByLabel('Add a document').setInputFiles({
+      name: 'letter.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7'),
+    })
+    await expect(list).toContainText('letter.pdf')
+    await expectAccessible(page)
+    const stored = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'Download the document letter.pdf' }).click()
+    expect((await stored).suggestedFilename()).toBe('letter.pdf')
+    await dialog.getByRole('button', { name: 'Delete the document letter.pdf' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete document' }).click()
+    await expect(list).not.toContainText('letter.pdf')
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Documents Home internet' }).click()
+    const shared = page.getByRole('dialog', { name: 'Home internet' })
+    await expect(shared).toContainText('All members of Home see these documents and can delete them.')
+    await expect(shared).toContainText('No document yet.')
+  })
+
+  test('names the documents before each deletion', async ({ page, request }) => {
+    await mock(request, 'savings-contract')
+    const confirm = page.getByRole('alertdialog')
+    const counted = async (open: () => Promise<void>) => {
+      await open()
+      await expect(confirm).toContainText('Also deleted: 1 contract document.')
+      await confirm.getByRole('button', { name: 'Cancel' }).click()
+      await expect(confirm).toBeHidden()
+    }
+    await page.goto('/en-US/contracts')
+    await counted(() => page.getByRole('button', { name: 'Delete Phone plan' }).click())
+    await page.goto(`/en-US/accounts/${savings}`)
+    await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
+    await page.goto('/en-US/settings')
+    await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
+  })
+
+  test.describe('when the documents cannot be counted', () => {
+    test.use({ allowStatuses: [401, 500] })
+
+    test('keeps the deletion of a contract off', async ({ page }) => {
+      await page.route(/\/v1\/contract-document-counts/, (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          headers: {
+            'Access-Control-Allow-Origin': new URL(page.url()).origin,
+            'Access-Control-Allow-Credentials': 'true',
+          },
+          body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
+        }),
+      )
+      await page.goto('/en-US/contracts')
+      await page.getByRole('button', { name: 'Delete Phone plan' }).click()
+      const confirm = page.getByRole('alertdialog')
+      await expect(confirm).toContainText('Cashflut could not count the contract documents')
+      await expect(confirm.getByRole('button', { name: 'Delete' })).toBeDisabled()
+    })
+  })
+
+  test('offers no documents without a file store', async ({ page, request }) => {
+    await mock(request, 'no-files')
+    const asked = page.waitForResponse(/\/v1\/file-storage/)
+    await page.goto('/en-US/contracts')
+    await asked
+    await expect(page.getByRole('button', { name: 'Delete Phone plan' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Documents/ })).toHaveCount(0)
+  })
+
   test('sums the own part and the household apart', async ({ page }) => {
     await page.goto('/en-US/contracts')
     const costs = page.getByRole('region', { name: 'Costs' })

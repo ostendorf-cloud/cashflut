@@ -18,6 +18,8 @@ export function useMutations() {
       all.add('goals')
       all.add('forecast')
     }
+    // A contract takes its documents along.
+    if (all.has('contracts')) all.add('documents')
     return Promise.all([...all].map((root) => cache.invalidateQueries({ key: [root] })))
   }
 
@@ -540,6 +542,24 @@ export function useMutations() {
     },
     onSettled: () => refresh('tax'),
   })
+  // Only the documents: a file changes nothing that the contracts compute.
+  const addDocument = useMutation({
+    mutation: async (input: { id: string; file: File }) =>
+      body(
+        await $api.POST('/v1/contracts/{id}/documents', {
+          params: { path: { id: input.id } },
+          body: { file: '' },
+          bodySerializer: () => uploadForm(input.file, {}),
+        }),
+      ),
+    onSettled: () => refresh('documents'),
+  })
+  const removeDocument = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/contract-documents/{id}', { params: { path: { id } } })
+    },
+    onSettled: () => refresh('documents'),
+  })
   const addTaxKind = useMutation({
     mutation: async (name: string) => body(await $api.POST('/v1/tax-kinds', { body: { name } })),
     onSettled: () => refresh('tax'),
@@ -632,6 +652,8 @@ export function useMutations() {
     removeTaxMark,
     addReceipt,
     removeReceipt,
+    addDocument,
+    removeDocument,
     addTaxKind,
     renameTaxKind,
     removeTaxKind,

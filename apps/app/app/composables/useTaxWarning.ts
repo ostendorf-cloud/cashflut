@@ -8,7 +8,7 @@ export function useTaxWarning(target: () => TaxCountTarget | null) {
   const { t } = useI18n()
   const query = useTaxCountQuery(target)
   const state = computed(() =>
-    countState(query.status.value, query.asyncStatus.value === 'loading', query.data.value),
+    countState(query.status.value, query.asyncStatus.value === 'loading', query.data.value?.marks),
   )
   const note = computed(() => {
     if (target() === null || state.value === 'none') return ''

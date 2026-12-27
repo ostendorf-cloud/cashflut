@@ -5,6 +5,14 @@ import { amountInput, parseEnteredAmount } from './amount'
 import { normalizeIban } from './entry'
 import { messageKey } from './message-key'
 
+export const maxDocuments = 20
+
+/** The documents that go with one deletion. Empty means the own Cashflut account. */
+export interface DocumentCountTarget {
+  contract_id?: string
+  account_id?: string
+}
+
 /** The fields of the form of a contract, as the person typed them. */
 export interface ContractForm {
   account_id: string

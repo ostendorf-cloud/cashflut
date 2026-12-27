@@ -76,7 +76,7 @@ var extensions = map[string]string{filestore.TypePDF: ".pdf", filestore.TypeJPEG
 // entryName is the name of a receipt in the archive: a number, the name without what Windows refuses,
 // and the extension of the type found in the content.
 func entryName(number int, name, contentType string) string {
-	name = cleanName(name)
+	name = file.CleanName(name, fallbackName)
 	lower := strings.ToLower(name)
 	for _, ext := range []string{".pdf", ".jpeg", ".jpg", ".png"} {
 		if strings.HasSuffix(lower, ext) {
@@ -98,7 +98,7 @@ func entryName(number int, name, contentType string) string {
 		name = name[:cut]
 	}
 	if name = strings.TrimRight(name, ". "); name == "" {
-		name = "receipt"
+		name = fallbackName
 	}
 	return "receipts/" + strconv.Itoa(number) + "-" + name + extensions[contentType]
 }

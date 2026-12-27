@@ -63,7 +63,7 @@
     },
     "contracts": {
       "title": "Contracts and subscriptions",
-      "text": "Cashflut suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year."
+      "text": "Cashflut suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year and keep documents at a contract."
     },
     "plans": {
       "title": "Budgets, savings goals, projects",
@@ -117,7 +117,7 @@
     "eyebrow": "Self-hosting and license",
     "title": "You run Cashflut yourself",
     "intro": "Compose runs Cashflut on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
-    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, raw bank answers and receipts are encrypted, while transactions are readable in the database.",
+    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, raw bank answers, receipts and contract documents are encrypted, while transactions are readable in the database.",
     "license": "Source available under the Elastic License 2.0"
   },
   "cta": {

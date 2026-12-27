@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/document"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
@@ -54,11 +55,11 @@ const (
 )
 
 // uploadRoutes take a file.
-var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts"}
+var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts", "POST /v1/contracts/{id}/documents"}
 
 // downloadRoutes answer with a file that a slow client needs longer for, or that waits for the file
 // store before its first byte.
-var downloadRoutes = []string{"GET /v1/tax-receipts/{id}/content", "GET /v1/exports/tax-years/{year}"}
+var downloadRoutes = []string{"GET /v1/tax-receipts/{id}/content", "GET /v1/contract-documents/{id}/content", "GET /v1/exports/tax-years/{year}"}
 
 // Options are the inputs of the router.
 type Options struct {
@@ -89,6 +90,7 @@ type Options struct {
 	Suggestions *suggestion.Service
 	Questions   *question.Service
 	Taxes       *tax.Service
+	Documents   *document.Service
 	// Files says whether files can be stored.
 	Files *file.Service
 	// Events feeds the event stream.

@@ -59,6 +59,7 @@ const entryWarning = useTaxWarning(() =>
   removeOpen.value && removeTarget.value ? { transaction_id: removeTarget.value.id } : null,
 )
 const accountWarning = useTaxWarning(() => (deleteOpen.value ? { account_id: id.value } : null))
+const documentWarning = useDocumentWarning(() => (deleteOpen.value ? { account_id: id.value } : null))
 const marking = ref<TaxMarkTarget | null>(null)
 
 async function removeEntry() {
@@ -295,8 +296,8 @@ async function remove() {
         :title="t('account.delete.confirmTitle', { name: title })"
         :description="t('account.delete.confirmText')"
         :confirm-label="t('account.delete.action')"
-        :note="accountWarning.note.value"
-        :blocked="accountWarning.blocked.value"
+        :note="[accountWarning.note.value, documentWarning.note.value].filter(Boolean).join(' ')"
+        :blocked="accountWarning.blocked.value || documentWarning.blocked.value"
         @confirm="remove"
       />
     </template>

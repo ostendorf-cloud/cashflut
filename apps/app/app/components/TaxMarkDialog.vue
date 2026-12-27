@@ -1,12 +1,11 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { Download, Trash2 } from '@lucide/vue'
 import { taxKindKeys, type TaxKindKey, type TaxReceipt } from '@cashflut/api-client'
 
 // The tax mark of one transaction: its kind, year and note, and once it exists its receipts. The
 // page keeps it outside its list, because a marked row may be read again while the dialog is open.
 const target = defineModel<TaxMarkTarget | null>('target', { required: true })
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { $api } = useNuxtApp()
 const notify = useNotify()
 const { day, signedMoney } = useFormat()
@@ -109,7 +108,7 @@ async function upload(file: File | null) {
   errors.value = {}
   failure.value = null
   if (!file || !markId.value) return
-  if (file.size > maxReceiptBytes) {
+  if (file.size > maxFileBytes) {
     errors.value = { file: messageKey('tax.receipts.tooLarge') }
     return
   }
@@ -201,35 +200,16 @@ async function remove() {
         {{ t('tax.receipts.unavailable') }}
       </p>
       <p v-if="receipts.length === 0" class="text-sm text-muted-foreground">{{ t('tax.receipts.empty') }}</p>
-      <ul v-else class="divide-y rounded-lg border" :aria-label="t('tax.receipts.title')">
-        <li v-for="receipt in receipts" :key="receipt.id" class="flex flex-wrap items-center gap-2 p-3">
-          <div class="flex min-w-0 flex-1 flex-col">
-            <p class="text-sm break-all">{{ receipt.name }}</p>
-            <p class="text-xs text-muted-foreground">{{ fileSize(locale, receipt.size_bytes) }}</p>
-          </div>
-          <UiButton
-            v-if="storageState === 'ready'"
-            type="button"
-            variant="outline"
-            size="icon"
-            class="max-md:size-11"
-            :aria-label="t('tax.receipts.download', { name: receipt.name })"
-            @click="download(receipt)"
-          >
-            <Download aria-hidden="true" />
-          </UiButton>
-          <UiButton
-            type="button"
-            variant="outline"
-            size="icon"
-            class="max-md:size-11"
-            :aria-label="t('tax.receipts.delete', { name: receipt.name })"
-            @click="askReceipt(receipt)"
-          >
-            <Trash2 aria-hidden="true" />
-          </UiButton>
-        </li>
-      </ul>
+      <FileList
+        v-else
+        :label="t('tax.receipts.title')"
+        :files="receipts"
+        :can-download="storageState === 'ready'"
+        :download-label="(name) => t('tax.receipts.download', { name })"
+        :delete-label="(name) => t('tax.receipts.delete', { name })"
+        @download="download"
+        @remove="askReceipt"
+      />
       <template v-if="storageState === 'ready'">
         <p v-if="receipts.length >= maxReceipts" class="text-sm text-muted-foreground">
           {{ t('tax.receipts.full', { count: maxReceipts }) }}
@@ -239,7 +219,7 @@ async function remove() {
           :key="fileKey"
           :label="t('tax.receipts.add')"
           :hint="t('tax.receipts.hint')"
-          :accept="receiptTypes"
+          :accept="fileTypes"
           :error="errors.file"
           :required="false"
           @select="upload"

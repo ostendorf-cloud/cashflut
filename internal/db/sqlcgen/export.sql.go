@@ -107,6 +107,49 @@ func (q *Queries) ExportBudgets(ctx context.Context, userID uuid.UUID) ([]Export
 	return items, nil
 }
 
+const exportContractDocuments = `-- name: ExportContractDocuments :many
+SELECT d.contract_id, d.name, d.content_type, d.size_bytes, d.created_at
+FROM contract_documents d
+JOIN contracts c ON c.space_id = d.space_id AND c.id = d.contract_id
+JOIN accounts a ON a.id = c.account_id
+WHERE a.managed_by = $1
+ORDER BY d.contract_id, d.id
+`
+
+type ExportContractDocumentsRow struct {
+	ContractID  uuid.UUID
+	Name        string
+	ContentType string
+	SizeBytes   int32
+	CreatedAt   time.Time
+}
+
+func (q *Queries) ExportContractDocuments(ctx context.Context, managedBy uuid.UUID) ([]ExportContractDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, exportContractDocuments, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportContractDocumentsRow{}
+	for rows.Next() {
+		var i ExportContractDocumentsRow
+		if err := rows.Scan(
+			&i.ContractID,
+			&i.Name,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportContractRejections = `-- name: ExportContractRejections :many
 SELECT r.id, r.account_id, r.counterparty_name, r.counterparty_iban, r.amount::text AS amount, r.currency,
        r.billing_interval, r.last_charge_on::text AS last_charge_on

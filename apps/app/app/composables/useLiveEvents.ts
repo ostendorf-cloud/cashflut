@@ -13,6 +13,7 @@ export const staleRoots = [
   'projects',
   'forecast',
   'contracts',
+  'documents',
   'pending',
   'imports',
   'categories',

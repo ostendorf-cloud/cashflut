@@ -76,6 +76,7 @@ type person struct {
 	id, personal, application, connection, account, shared, invitation, category, budget, goal, conversation uuid.UUID
 	project, transaction, sharedTransaction                                                                  uuid.UUID
 	taxKind, taxMark                                                                                         uuid.UUID
+	contract, document                                                                                       uuid.UUID
 }
 
 func newPerson() person {
@@ -83,7 +84,7 @@ func newPerson() person {
 		id: uuid.New(), personal: uuid.New(), application: uuid.New(), connection: uuid.New(),
 		account: uuid.New(), shared: uuid.New(), invitation: uuid.New(), category: uuid.New(), budget: uuid.New(), goal: uuid.New(),
 		conversation: uuid.New(), project: uuid.New(), transaction: uuid.New(), sharedTransaction: uuid.New(),
-		taxKind: uuid.New(), taxMark: uuid.New(),
+		taxKind: uuid.New(), taxMark: uuid.New(), contract: uuid.New(), document: uuid.New(),
 	}
 }
 
@@ -159,8 +160,14 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO budget_limits (id, space_id, budget_id, valid_from, amount)
 			VALUES (gen_random_uuid(), $1, $2, '2026-01-01', 1)`, space, budget)
+		contract, document := uuid.New(), uuid.New()
+		if space == p.personal {
+			contract, document = p.contract, p.document
+		}
 		exec(t, owner, `INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, due_on)
-			VALUES (gen_random_uuid(), $1, $2, 'c', 1, 'EUR', 'monthly', current_date)`, space, account)
+			VALUES ($3, $1, $2, 'c', 1, 'EUR', 'monthly', current_date)`, space, account, contract)
+		exec(t, owner, `INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
+			VALUES ($1, $2, $3, 'files/' || gen_random_uuid(), 'k', 'c.pdf', 'application/pdf', 1)`, document, space, contract)
 		exec(t, owner, `INSERT INTO goals (id, space_id, name, amount, currency, account_id)
 			VALUES ($1, $2, 'g', 1, 'EUR', $3)`, goal, space, account)
 		exec(t, owner, `INSERT INTO contract_rejections (id, space_id, account_id, counterparty_name, amount, currency, billing_interval, last_charge_on)
@@ -312,6 +319,7 @@ func TestPolicies(t *testing.T) {
 		"project_transactions": {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"contracts":            {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"contract_rejections":  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_documents":   {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"tax_kinds":            {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"tax_marks":            {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"tax_receipts":         {anna.id: 1, ben.id: 1, stranger.id: 1},
@@ -381,6 +389,8 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO contract_rejections (id, space_id, account_id, counterparty_name, amount, currency, billing_interval, last_charge_on) VALUES (gen_random_uuid(), $1, $2, 'x', 1, 'EUR', 'monthly', current_date)`: {anna.personal, anna.account},
 			`INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true)`:                                                                                                                           {anna.personal},
 		}
+		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
+			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
 		statements[`INSERT INTO conversations (id, user_id) VALUES (gen_random_uuid(), $1)`] = []any{anna.id}
 		statements[`INSERT INTO conversation_questions (id, user_id, conversation_id, question, state) VALUES (gen_random_uuid(), $1, $2, 'x', 'answered')`] = []any{anna.id, anna.conversation}
 		statements[`INSERT INTO budgets (id, space_id, category_id, period, currency) VALUES (gen_random_uuid(), $1, $2, 'yearly', 'EUR')`] = []any{anna.personal, anna.category}
@@ -421,6 +431,24 @@ func TestPolicies(t *testing.T) {
 		// Taking over an account of the household fails on the key of its manager.
 		if _, err := as(t, app, ben.id, `UPDATE accounts SET space_id = $1 WHERE id = $2`, ben.personal, anna.shared); err == nil {
 			t.Error("a member moved the account of another into the own space")
+		}
+	})
+
+	t.Run("a household member reaches no private contract document", func(t *testing.T) {
+		for _, sql := range []string{
+			`SELECT 1 FROM contract_documents WHERE id = $1`, `UPDATE contract_documents SET name = 'x' WHERE id = $1`,
+			`DELETE FROM contract_documents WHERE id = $1`,
+		} {
+			if n, err := as(t, app, ben.id, sql, anna.document); err != nil || n != 0 {
+				t.Errorf("%s: %d rows, %v", sql, n, err)
+			}
+		}
+		// Neither under the space of the contract nor under the own one.
+		for _, space := range []uuid.UUID{anna.personal, ben.personal, household} {
+			if _, err := as(t, app, ben.id, `INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
+				VALUES (gen_random_uuid(), $1, $2, 'files/d', 'k', 'x', 'image/png', 1)`, space, anna.contract); err == nil {
+				t.Error("a member attached a document to the contract of another")
+			}
 		}
 	})
 
