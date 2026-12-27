@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+### Features
+
+- **web:** sort and search banks by name or BIC ([#32](https://github.com/ostendorf-cloud/cashflut/pull/32))
+- **accounts:** edit names and kinds and recognize savings accounts ([#33](https://github.com/ostendorf-cloud/cashflut/pull/33))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.1.0...v0.2.0) (2026-12-27)
 
 ### Features
