@@ -40,6 +40,20 @@ describe('the own text of the privacy page', () => {
     expect(german.flatMap((section) => section.paragraphs.flatMap(names))).toHaveLength(5)
   })
 
+  it.each([
+    ['de-DE', 'Sprache der App', 'Bankverbindung', 'erneut'],
+    ['en-US', 'app language', 'bank connection', 'again'],
+  ] as const)('describes the data and the limits of cleanup in %s', (locale, language, bank, retry) => {
+    const section = (id: string) =>
+      privacySections[locale].find((item) => item.id === id)!.paragraphs.join(' ')
+    expect(section('bank-access')).toContain(language)
+    expect(section('push')).toContain('90')
+    expect(section('push')).toContain(bank)
+    expect(section('push')).toContain(retry)
+    expect(browserStorage[locale].push).toContain(retry)
+    expect(section('api-log')).toMatch(/IPv4.*IPv6.*\/64/)
+  })
+
   it('has the same names on the browser storage', () => {
     expect(names(browserStorage['de-DE'].push)).toEqual(['cashflut-push-subscription'])
     expect(names(browserStorage['en-US'].push)).toEqual(names(browserStorage['de-DE'].push))

@@ -42,7 +42,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'Wenn Sie eine Bank verbinden, liest Cashflut Ihre Konten über den Dienst der Enable Banking Oy. Dafür registrieren Sie dort eine eigene Anwendung und stimmen dem Zugriff bei Ihrer Bank zu. Cashflut liest nur und löst keine Zahlung aus.',
         'Wir speichern die Kennung Ihrer Anwendung und ihren privaten Schlüssel, zu jeder Verbindung den Namen und das Land der Bank, die Kennung der Sitzung, den Zustand und das Ende Ihrer Zustimmung sowie zu jedem Abruf die Zeitpunkte, die Zahl der neuen Umsätze und einen Fehlercode. Den privaten Schlüssel und die Kennung der Sitzung verschlüsseln wir.',
-        'An Enable Banking senden wir die Bank, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Der Abruf läuft nach Ihrer Zustimmung, nach einem Zeitplan und wenn Sie ihn anfordern, höchstens 4 Mal in 24 Stunden je Verbindung.',
+        'An Enable Banking senden wir die Bank, die Sprache der App, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Der Abruf läuft nach Ihrer Zustimmung, nach einem Zeitplan und wenn Sie ihn anfordern, höchstens 4 Mal in 24 Stunden je Verbindung.',
         'Wenn Sie die Verbindung entfernen, beendet Cashflut die Zustimmung bei der Bank. Antwortet deren Schnittstelle nicht, läuft die Zustimmung von selbst ab. Die Konten und Umsätze bleiben gespeichert, bis Sie das Konto in Cashflut löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -79,9 +79,9 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       feature: 'push',
       title: 'Mitteilungen',
       paragraphs: [
-        'Mitteilungen erhalten Sie nur auf Geräten, auf denen Sie sie einschalten. Dann speichern wir die Adresse Ihres Geräts beim Push-Dienst, zwei Schlüssel Ihres Browsers und Ihre Sprache, außerdem Ihre Auswahl, worüber Sie informiert werden möchten, und Ihren Betrag für die Warnung. Damit keine Mitteilung doppelt kommt, merken wir uns die gesendeten mit Kennungen, Datum oder Währung. Diese Einträge löschen wir nach 90 Tagen, sobald die nächste Prüfung läuft.',
+        'Mitteilungen erhalten Sie nur auf Geräten, auf denen Sie sie einschalten. Dann speichern wir die Adresse Ihres Geräts beim Push-Dienst, zwei Schlüssel Ihres Browsers und Ihre Sprache, außerdem Ihre Auswahl, worüber Sie informiert werden möchten, und Ihren Betrag für die Warnung. Damit Sie dieselbe Warnung zu Umsätzen, zum Restbetrag oder zu Kündigungsfristen nur einmal erhalten, speichern wir je nach Warnung Kennungen, ein Datum oder eine Währung. Bei der nächsten Prüfung dieser Warnungen löschen wir Einträge, die älter als 90 Tage sind. Die Prüfung läuft nur, wenn Sie mindestens ein Gerät angemeldet und mindestens eine dieser Warnungen eingeschaltet haben. Für Hinweise auf eine auslaufende Zustimmung oder einen fehlgeschlagenen Abruf speichern wir gesondert an der Bankverbindung, wann die Zustimmung endet oder wann wir Sie über den Fehler informiert haben.',
         'Den Push-Dienst bestimmt Ihr Browser, betrieben wird er in der Regel von dessen Hersteller, zum Beispiel Google, Apple, Mozilla oder Microsoft. Er kann Daten auch außerhalb der Europäischen Union verarbeiten. Er erhält die Adresse Ihres Geräts, den Zeitpunkt und eine verschlüsselte Nachricht. Sie enthält nur die Art der Mitteilung und die Sprache, aber keinen Namen, keine Bank und keinen Betrag.',
-        'Wenn Sie die Mitteilungen auf einem Gerät ausschalten oder sich dort abmelden, löschen wir die Angaben zu diesem Gerät. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        'Wenn Sie die Mitteilungen auf einem Gerät ausschalten oder sich dort abmelden, fordert die App den Server auf, die Angaben zu diesem Gerät zu löschen. Schlägt die Anfrage fehl, können die Angaben auch nach der Abmeldung gespeichert bleiben, bis ein erneuter Versuch gelingt. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
     {
@@ -117,7 +117,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Protokoll der Web-App und IP-Adresse',
       paragraphs: [
         'Der Server der Web-App protokolliert zu jeder Anfrage Zeitpunkt, Methode, das Muster des Pfads, Status, Größe, Dauer und eine Kennung der Anfrage. Dieses Protokoll enthält keine IP-Adresse, keinen Namen, keine IBAN, keinen Verwendungszweck und keinen Betrag.',
-        'Um die Anmeldung und die Rückkehr von der Bank vor Missbrauch zu schützen, zählt der Server die Aufrufe je IP-Adresse. Die Adresse steht dafür nur im Arbeitsspeicher und nicht in der Datenbank. Grundlage ist unser berechtigtes Interesse an diesem Schutz nach Art. 6 Abs. 1 lit. f DSGVO.',
+        'Um die Anmeldung und die Rückkehr von der Bank vor Missbrauch zu schützen, zählt der Server die Aufrufe je IPv4-Adresse oder je IPv6-Netz mit dem Präfix /64. Der Server speichert die Adresse oder das Netz dafür nur im Arbeitsspeicher. Grundlage ist unser berechtigtes Interesse an diesem Schutz nach Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
     {
@@ -155,7 +155,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'If you connect a bank, Cashflut reads your accounts through the service of Enable Banking Oy. For this you register an application of your own there and consent to the access at your bank. Cashflut only reads and makes no payment.',
         'We store the ID of your application and its private key, for each connection the name and the country of the bank, the ID of the session, the state and the end of your consent, and for each sync the times, the number of new transactions and an error code. We encrypt the private key and the ID of the session.',
-        'We send Enable Banking the bank, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. The sync runs after your consent, on a schedule and when you ask for it, at most 4 times in 24 hours per connection.',
+        'We send Enable Banking the bank, the app language, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. The sync runs after your consent, on a schedule and when you ask for it, at most 4 times in 24 hours per connection.',
         'If you remove the connection, Cashflut ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in Cashflut. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
@@ -192,9 +192,9 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       feature: 'push',
       title: 'Notifications',
       paragraphs: [
-        'You get notifications only on devices on which you switch them on. We then store the address of your device at the push service, two keys of your browser and your language, and also your choice of what you want to hear about and your amount for the warning. So that no notification comes twice, we remember the ones we sent with IDs, a date or a currency. We delete these entries after 90 days, as soon as the next check runs.',
+        'You get notifications only on devices on which you switch them on. We then store the address of your device at the push service, two keys of your browser and your language, and also your choice of what you want to hear about and your amount for the warning. To avoid duplicate alerts about transactions, money left over or cancellation deadlines, we store IDs, a date or a currency depending on the alert. The next check for these alerts deletes records older than 90 days. This check runs only if you have at least one registered device and at least one of these alerts turned on. For notices about expiring consent or a failed sync, we store separate timestamps on the bank connection. They record when consent expires or when we notified you of the failure.',
         'Your browser determines the push service, which is usually run by its vendor, for example Google, Apple, Mozilla or Microsoft. It can also process data outside the European Union. It receives the address of your device, the time and an encrypted message. The message holds only the kind of notification and the language, but no name, no bank and no amount.',
-        'If you switch notifications off on a device or sign out there, we delete the data about this device. The basis is Art. 6(1)(b) GDPR.',
+        'If you switch notifications off on a device or sign out there, the app asks the server to delete the data about that device. If the request fails, the data may remain after sign-out until the app tries again and succeeds. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
     {
@@ -230,7 +230,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Log of the web app and IP address',
       paragraphs: [
         'For each request the server of the web app logs the time, the method, the pattern of the path, status, size, duration and an ID of the request. This log holds no IP address, no name, no IBAN, no purpose and no amount.',
-        'To protect the sign-in and the return from the bank against abuse, the server counts the requests per IP address. For this the address is only in memory and not in the database. The basis is our legitimate interest in this protection under Art. 6(1)(f) GDPR.',
+        'To protect the sign-in and the return from the bank against abuse, the server counts the requests per IPv4 address or per IPv6 network with a /64 prefix. For this purpose the server keeps the address or network only in memory. The basis is our legitimate interest in this protection under Art. 6(1)(f) GDPR.',
       ],
     },
     {
@@ -259,12 +259,12 @@ export const modelProviderWords: Record<LegalLocale, { provider: string; country
 export const browserStorage: Record<LegalLocale, { app: string; push: string; docs: string }> = {
   'de-DE': {
     app: 'Die Web-App setzt außerdem die Cookies, die im Abschnitt „Cookies“ stehen. Anders als diese Website sendet sie die Sprache, in der Sie sie benutzen, an unseren Server, wenn Sie sich anmelden oder eine Bank verbinden, damit Sie danach zur richtigen Seite zurückkehren.',
-    push: 'Wenn Sie in der Web-App Mitteilungen einschalten, speichert Ihr Browser unter „cashflut-push-subscription“ die Kennung dieses Geräts, die Kennung Ihres Kontos und die Sprache. Die Sprache senden wir dabei an unseren Server, damit die Mitteilungen in ihr kommen. Außerdem richtet Ihr Browser einen Service Worker ein, der die Mitteilungen anzeigt und keine Bankdaten speichert. Der Eintrag wird gelöscht, wenn Sie die Mitteilungen ausschalten oder sich abmelden.',
+    push: 'Wenn Sie in der Web-App Mitteilungen einschalten, speichert Ihr Browser unter „cashflut-push-subscription“ die Kennung dieses Geräts, die Kennung Ihres Kontos und die Sprache. Die Sprache senden wir dabei an unseren Server, damit die Mitteilungen in ihr kommen. Außerdem richtet Ihr Browser einen Service Worker ein, der die Mitteilungen anzeigt und keine Bankdaten speichert. Wenn Sie die Mitteilungen ausschalten oder sich abmelden, löscht die App den Eintrag, sobald der Server die Löschung bestätigt oder die Kennung nicht kennt. Schlägt die Anfrage fehl, bleibt der Eintrag für einen erneuten Versuch gespeichert.',
     docs: 'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der letzten 5 Seiten, die Sie dort gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen oder die Sprache wechseln, speichert Ihr Browser den Inhalt der Dokumentation für die Suche unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   },
   'en-US': {
     app: 'The web app also sets the cookies named in the section "Cookies". Unlike this website, it sends the language in which you use it to our server when you sign in or connect a bank, so that you return to the right page afterwards.',
-    push: 'If you switch on notifications in the web app, your browser stores the ID of this device, the ID of your account and the language under "cashflut-push-subscription". We send the language to our server so that the notifications come in it. Your browser also sets up a service worker, which shows the notifications and stores no bank data. The entry is deleted when you switch notifications off or sign out.',
+    push: 'If you switch on notifications in the web app, your browser stores the ID of this device, the ID of your account and the language under "cashflut-push-subscription". We send the language to our server so that the notifications come in it. Your browser also sets up a service worker, which shows the notifications and stores no bank data. When you switch notifications off or sign out, the app removes the entry once the server confirms deletion or does not recognize the ID. If the request fails, the entry stays so the app can try again.',
     docs: 'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the last 5 pages you read there under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search or change the language, your browser stores the content of the documentation for the search under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   },
 }
