@@ -122,7 +122,7 @@ services:
     build: *api-build
     environment:
       <<: *api-environment
-      # Receipts are sealed and kept in a folder of this volume, without a file store.
+      # Receipts and contract documents are sealed and kept in a folder of this volume.
       CASHFLUT_FILE_FOLDER: /files
     volumes:
       - files:/files

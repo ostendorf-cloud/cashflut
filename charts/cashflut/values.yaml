@@ -81,7 +81,7 @@ api:
   aiTokenSecretName: ""
   # -- Key in that Secret.
   aiTokenSecretKey: "token"
-  # -- Address of an S3 store for the receipts of the tax marks, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file.
+  # -- Address of an S3 store for the receipts of the tax marks and the contract documents, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file.
   objectStoreEndpoint: ""
   # -- Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`.
   objectStoreRegion: ""
