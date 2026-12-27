@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+### Features
+
+- describe the web app and documentation on the privacy page ([#31](https://github.com/ostendorf-cloud/cashflut/pull/31))
+- name the copies at Hetzner on the privacy page ([#29](https://github.com/ostendorf-cloud/cashflut/pull/29))
+- **web:** share the ui basics and one color scheme across the sites ([#25](https://github.com/ostendorf-cloud/cashflut/pull/25))
+
+### Bug Fixes
+
+- **web:** keep the settings error page after a language switch ([#28](https://github.com/ostendorf-cloud/cashflut/pull/28))
+- **web:** set language and title on the error page ([#27](https://github.com/ostendorf-cloud/cashflut/pull/27))
+
 ## v0.1.0 (2026-12-27)
 
 ### Breaking Changes
