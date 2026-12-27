@@ -36,9 +36,10 @@
   },
   "run": {
     "label": "Art der Installation",
-    "compose": "Compose",
+    "docker": "Docker",
+    "podman": "Podman",
     "helm": "Helm",
-    "composeNote": "Nur für den eigenen Rechner: Anmeldung und Bank sind hier Attrappen. Du brauchst mise und Podman. Mit Docker hängst du COMPOSE=\"docker compose\" an.",
+    "composeNote": "Nutze diese Konfiguration nur auf deinem Rechner, da die Zugangsdaten fest vorgegeben sind und Attrappen die Anmeldung und die Bank ersetzen. Melde dich unter http://localhost:3000 an.",
     "helmNote": "Vorher legst du die Secrets und die values.yaml an.",
     "helmLink": "Mit Helm installieren"
   },
