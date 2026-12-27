@@ -52,7 +52,7 @@
     },
     "import": {
       "title": "Files and manual accounts",
-      "text": "You import older transactions from CAMT.053 or CSV. You keep an account such as cash by hand."
+      "text": "You import older transactions from CAMT.053 or CSV. You can track cash by hand and change the name and kind of any account you manage."
     },
     "household": {
       "title": "Household with shares",
