@@ -70,12 +70,24 @@ test.describe('language and color mode', () => {
         await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
         await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
         await expect(page).toHaveTitle('Cashflut kann nicht starten - Cashflut')
+      })
+    })
+
+    test.describe('and a page that does not exist', () => {
+      // Nuxt logs the error that opens the error page as NUXT_E1005.
+      test.use({ allowErrors: ['NUXT_E1005'] })
+
+      test('switches the language of the error page', async ({ page, context }) => {
+        await signIn(context)
+        await page.goto('/de-DE/gibt-es-nicht')
+        await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
+        await expect(page).toHaveTitle('Diese Seite gibt es nicht - Cashflut')
         // The switch works without a reload, so language and title follow it.
         await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
         await page.getByRole('menuitemradio', { name: 'English' }).click()
-        await expect(page.getByRole('heading', { level: 1, name: 'Cashflut cannot start' })).toBeVisible()
+        await expect(page.getByRole('heading', { level: 1, name: 'This page does not exist' })).toBeVisible()
         await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
-        await expect(page).toHaveTitle('Cashflut cannot start - Cashflut')
+        await expect(page).toHaveTitle('This page does not exist - Cashflut')
       })
     })
   })
