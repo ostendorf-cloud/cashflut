@@ -412,3 +412,29 @@ func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountProducts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ code, details, product, name, kind string }{
+		{"CACC", " Tagesgeldkonto ", "", "Tagesgeldkonto", "savings"},
+		{"CACC", "Reserve", "TAGESGELD", "Reserve", "savings"},
+		{"", "Sparkonto", "", "Sparkonto", "savings"},
+		{"CACC", " ", " Sparkonto ", "Sparkonto", "savings"},
+		{"SVGS", "Festgeldkonto", "", "Festgeldkonto", "fixed_term"},
+		{"CACC", "Reserve", "Festgeld", "Reserve", "fixed_term"},
+		{"CACC", "Kreditkarte", "", "Kreditkarte", "card"},
+		{"", "Gold", "Kreditkarte", "Gold", "card"},
+		{"CACC", "Festgeld", "Tagesgeld", "Festgeld", "current"},
+		{"CARD", "Sparkonto", "", "Sparkonto", "card"},
+		{"LOAN", "", "Festgeld", "Festgeld", "loan"},
+		{"SVGS", "", "", "", "savings"},
+		{"OTHR", "", "", "", "other"},
+	} {
+		body := `{"session_id":"stub","accounts":[{"uid":"stub","name":"Holder","details":"` + tc.details + `","product":"` + tc.product + `","cash_account_type":"` + tc.code + `"}]}`
+		c := newClient(t, serve(t, answer(body)), http.DefaultClient)
+		session, err := c.CreateSession(t.Context(), "stub")
+		if err != nil || len(session.Accounts) != 1 || session.Accounts[0].Name != tc.name || session.Accounts[0].Kind != tc.kind {
+			t.Errorf("wrong account mapping for %s / %s: %v", tc.details, tc.product, err)
+		}
+	}
+}

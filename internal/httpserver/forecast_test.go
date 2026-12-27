@@ -91,6 +91,22 @@ func TestForecastOfAPersonAndAHousehold(t *testing.T) {
 		}
 	}
 
+	path := "/v1/accounts/" + current.Id.String()
+	f.exec(t, "UPDATE accounts SET bank_kind='current',kind_overridden=false WHERE id=$1", current.Id)
+	anna.do(http.MethodPatch, path, map[string]any{"kind": "savings"}, 200, nil)
+	if diff := cmp.Diff(got, anna.euros("person")); diff != "" {
+		t.Error(diff)
+	}
+	anna.do(http.MethodPatch, path, map[string]any{"kind": "fixed_term"}, 200, nil)
+	locked := anna.euros("person")
+	if text(locked.Balance) != "200.00" || text(locked.LeftPerMonth) != "-50.00" || locked.Months[1].Contracts != "0.00" {
+		t.Error("forecast kept locked balance, history or contract")
+	}
+	anna.do(http.MethodPatch, path, map[string]any{"reset_kind": true}, 200, nil)
+	if diff := cmp.Diff(got, anna.euros("person")); diff != "" {
+		t.Error(diff)
+	}
+
 	home := ben.euros("household")
 	if text(home.Balance) != "400.00" || text(home.LeftPerMonth) != "-100.00" {
 		t.Errorf("household %+v", home)

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	eb "github.com/ostendorf-cloud/enablebanking-go"
 
@@ -29,12 +30,9 @@ func signed(amount string, negative bool) string {
 }
 
 func mapAccount(a eb.AccountResource) bank.Account {
-	name := a.Name
+	name := strings.TrimSpace(a.Details)
 	if name == "" {
-		name = a.Product
-	}
-	if name == "" {
-		name = a.Details
+		name = strings.TrimSpace(a.Product)
 	}
 
 	// XXX is the code for no currency. Failing here would lose a session whose code is spent.
@@ -43,26 +41,50 @@ func mapAccount(a eb.AccountResource) bank.Account {
 		currency = "XXX"
 	}
 
-	kind := bank.KindOther
-	switch a.CashAccountType {
-	case "CACC":
-		kind = bank.KindCurrent
-	case "SVGS":
-		kind = bank.KindSavings
-	case "CARD":
-		kind = bank.KindCard
-	case "LOAN":
-		kind = bank.KindLoan
-	}
-
 	return bank.Account{
 		UID:                a.UID,
 		IdentificationHash: a.IdentificationHash,
 		IBAN:               a.AccountID.IBAN,
 		Name:               name,
 		Currency:           currency,
-		Kind:               kind,
+		Kind:               accountKind(a.CashAccountType, a.Details, a.Product),
 	}
+}
+
+func accountKind(code, details, product string) string {
+	fallback := bank.KindOther
+	switch code {
+	case "CARD":
+		return bank.KindCard
+	case "LOAN":
+		return bank.KindLoan
+	case "CACC":
+		fallback = bank.KindCurrent
+	case "SVGS":
+		fallback = bank.KindSavings
+	}
+	hint := ""
+	for _, word := range strings.FieldsFunc(strings.ToLower(details+" "+product), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		var kind string
+		switch word {
+		case "tagesgeld", "tagesgeldkonto", "sparkonto":
+			kind = bank.KindSavings
+		case "festgeld", "festgeldkonto":
+			kind = bank.KindFixedTerm
+		case "kreditkarte", "kreditkartenkonto":
+			kind = bank.KindCard
+		default:
+			continue
+		}
+		if hint != "" && hint != kind {
+			return fallback
+		}
+		hint = kind
+	}
+	if hint == "" || code == "SVGS" && hint != bank.KindFixedTerm {
+		return fallback
+	}
+	return hint
 }
 
 // mapPage maps one page. Canceled, rejected, scheduled and unknown entries moved no money and are

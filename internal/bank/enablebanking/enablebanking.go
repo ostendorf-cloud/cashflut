@@ -202,6 +202,15 @@ func (c *client) CreateSession(ctx context.Context, code string) (bank.Session, 
 	return out, nil
 }
 
+// AccountKind implements bank.Client.
+func (c *client) AccountKind(ctx context.Context, uid string) (string, error) {
+	a, err := c.api.GetAccountDetails(ctx, uid)
+	if err != nil {
+		return "", mapError(err)
+	}
+	return accountKind(a.CashAccountType, a.Details, a.Product), nil
+}
+
 // EndSession implements bank.Client.
 func (c *client) EndSession(ctx context.Context, sessionID secret.String) error {
 	if err := c.api.DeleteSession(ctx, sessionID.Reveal()); err != nil {

@@ -47,16 +47,17 @@ type Server struct {
 	now        func() time.Time
 	mux        *http.ServeMux
 
-	mu          sync.Mutex
-	accounts    [2][]entry
-	codes       map[string]time.Time // code to the end of the consent
-	sessions    map[string]*session
-	uids        map[string]uid
-	rateLimited bool
-	rejected    bool
-	failPage    int
-	ended       int
-	withheld    [2]bool
+	mu             sync.Mutex
+	accounts       [2][]entry
+	savingsProduct string
+	codes          map[string]time.Time // code to the end of the consent
+	sessions       map[string]*session
+	uids           map[string]uid
+	rateLimited    bool
+	rejected       bool
+	failPage       int
+	ended          int
+	withheld       [2]bool
 }
 
 type entry struct {
@@ -372,15 +373,29 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 
 var accountInfo = [2]struct{ iban, name, kind, hash string }{
 	CurrentAccount: {CurrentIBAN, CurrentName, "CACC", "stub-hash-current"},
-	SavingsAccount: {SavingsIBAN, SavingsName, "SVGS", "stub-hash-savings"},
+	SavingsAccount: {SavingsIBAN, SavingsName, "CACC", "stub-hash-savings"},
 }
 
-func accountJSON(id string, i int) map[string]any {
+// SetSavingsProduct changes the description and product on later bank reads.
+func (s *Server) SetSavingsProduct(product string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.savingsProduct = product
+}
+
+func (s *Server) accountJSON(id string, i int) map[string]any {
 	a := accountInfo[i]
+	product := "Girokonto"
+	if i == SavingsAccount {
+		product = "Tagesgeld"
+		if s.savingsProduct != "" {
+			product, a.name = s.savingsProduct, s.savingsProduct
+		}
+	}
 
 	return map[string]any{
 		"uid": id, "identification_hash": a.hash, "account_id": map[string]any{"iban": a.iban},
-		"name": a.name, "currency": "EUR", "cash_account_type": a.kind,
+		"name": "Stub Holder", "details": a.name, "product": product, "currency": "EUR", "cash_account_type": a.kind,
 	}
 }
 
@@ -410,7 +425,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		}
 		v.uids[i] = rand.Text()
 		s.uids[v.uids[i]] = uid{session: v, account: i}
-		accounts = append(accounts, accountJSON(v.uids[i], i))
+		accounts = append(accounts, s.accountJSON(v.uids[i], i))
 	}
 	s.sessions[id] = v
 
@@ -489,7 +504,7 @@ func (s *Server) account(next func(http.ResponseWriter, *http.Request, int)) htt
 }
 
 func (s *Server) details(w http.ResponseWriter, r *http.Request, i int) {
-	writeJSON(w, http.StatusOK, accountJSON(r.PathValue("uid"), i))
+	writeJSON(w, http.StatusOK, s.accountJSON(r.PathValue("uid"), i))
 }
 
 var openingCents = [2]int64{CurrentAccount: 150000, SavingsAccount: 800000}

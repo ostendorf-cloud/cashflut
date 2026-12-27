@@ -44,7 +44,13 @@ func TestHouseholdSharesAnAccount(t *testing.T) {
 	if a.Space.Kind != "household" || a.MySharePercent != "50.00" || a.UnassignedPercent != "0.00" || len(a.Shares) != 2 || a.Shares[0].Email == "" || a.Shares[1].Email == "" {
 		t.Fatalf("%+v", a)
 	}
+	anna.do(http.MethodPatch, path, map[string]any{"name": "Home", "kind": "fixed_term"}, 200, &a)
 	seen := ben.account(bankstub.CurrentIBAN)
+	if seen.Name != "Home" || seen.Kind != "fixed_term" || seen.BankName != nil || seen.BankKind != nil || seen.NameOverridden != nil || seen.KindOverridden != nil {
+		t.Error("a member must see only the effective values")
+	}
+	ben.refused(http.MethodPatch, "/v1/accounts/"+savings.Id.String(), map[string]any{"kind": "card"}, 404, "not_found")
+	ben.refused(http.MethodPatch, path, map[string]any{"reset_kind": true}, 403, "not_manager")
 	if seen.Connected || seen.MySharePercent != "50.00" || len(ben.accounts()) != 1 || len(ben.transactions("")) != own {
 		t.Errorf("the member sees %+v and %d entries", seen, len(ben.transactions("")))
 	}

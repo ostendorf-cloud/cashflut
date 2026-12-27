@@ -90,6 +90,13 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, source := range provider.ListSources() {
+		defaults := strings.HasSuffix(source.Path, "_account_defaults.sql")
+		if defaults {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid,created_at)
+                SELECT a.id,a.managed_by,c.id,a.id,'stub',a.created_at FROM accounts a JOIN bank_connections c ON c.user_id=a.managed_by`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
@@ -105,6 +112,23 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if !strings.Contains(string(sql), "-- +goose Down") {
 			continue
 		}
+		if defaults {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT name='a' AND kind='current' AND name_overridden AND NOT kind_overridden AND bank_name IS NULL AND bank_kind IS NULL FROM accounts`).Scan(&kept); err != nil || !kept {
+				t.Fatalf("bank account before defaults: %v", err)
+			}
+			for _, statement := range []string{
+				"UPDATE accounts SET bank_name=' '", "UPDATE accounts SET bank_name=repeat('a',101)",
+				"UPDATE accounts SET bank_kind='unknown'", "UPDATE accounts SET kind='unknown'",
+			} {
+				if _, err := conn.ExecContext(t.Context(), statement); err == nil {
+					t.Error("bad default accepted")
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE accounts SET name='Edited', kind='fixed_term', bank_kind='fixed_term', bank_name='Reserve'"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}
@@ -113,6 +137,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up again %d: %v", source.Version, err)
+		}
+		if defaults {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT name='Edited' AND kind='other' AND bank_name IS NULL AND bank_kind IS NULL FROM accounts`).Scan(&kept); err != nil || !kept {
+				t.Fatalf("downgrade: %v", err)
+			}
 		}
 		if diff := cmp.Diff(up, schema(t, conn)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)

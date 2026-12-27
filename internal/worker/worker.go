@@ -262,6 +262,17 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 		}
 		from = last.AddDate(0, 0, -overlapDays).Format(time.DateOnly)
 	}
+	if link.NeedsKind {
+		// Only accounts created by the bank before defaults were stored need this read.
+		// An unavailable description must not prevent a balance or booking update.
+		if kind, err := client.AccountKind(ctx, link.ProviderUid); err == nil {
+			if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, _ uuid.UUID) (int, error) {
+				return 0, q.SetMissingBankKind(ctx, sqlcgen.SetMissingBankKindParams{ID: link.AccountID, ManagedBy: r.userID, Kind: &kind})
+			}); err != nil {
+				return err
+			}
+		}
+	}
 	balance, ok, err := client.Balance(ctx, link.ProviderUid)
 	if err != nil {
 		return fromBank(err)

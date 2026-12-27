@@ -88,7 +88,7 @@ DELETE FROM bank_applications WHERE user_id = @user_id;
 
 -- name: ListLinks :many
 SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::text AS synced_until,
-       a.space_id, a.currency
+       a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
 WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id
@@ -120,9 +120,22 @@ LIMIT 1;
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id)
 VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_id);
 
+-- name: InsertBankAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
+    bank_name, bank_kind, name_overridden, kind_overridden)
+VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_id,
+    @name, @kind, false, false);
+
+-- name: SetMissingBankKind :exec
+UPDATE accounts SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END, updated_at = now()
+WHERE id = @id AND managed_by = @managed_by AND bank_kind IS NULL;
+
 -- name: UpdateBankAccount :exec
 UPDATE accounts
-SET iban = COALESCE(sqlc.narg('iban'), iban), external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
+SET bank_name = @name, bank_kind = @kind,
+    name = CASE WHEN name_overridden THEN name ELSE @name END,
+    kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
+    iban = COALESCE(sqlc.narg('iban'), iban), external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
 WHERE id = sqlc.arg(id) AND managed_by = sqlc.arg(managed_by);
 
 -- name: UpsertLink :exec

@@ -67,11 +67,12 @@ type Session struct {
 
 // The kinds of accounts.
 const (
-	KindCurrent = "current"
-	KindSavings = "savings"
-	KindCard    = "card"
-	KindLoan    = "loan"
-	KindOther   = "other"
+	KindCurrent   = "current"
+	KindSavings   = "savings"
+	KindFixedTerm = "fixed_term"
+	KindCard      = "card"
+	KindLoan      = "loan"
+	KindOther     = "other"
 )
 
 // Account is one account of a session.
@@ -125,6 +126,8 @@ type Client interface {
 	Authorize(ctx context.Context, request ConsentRequest) (string, error)
 	// CreateSession trades the code of the redirect for a session.
 	CreateSession(ctx context.Context, code string) (Session, error)
+	// AccountKind reads the product of a legacy account without a stored default.
+	AccountKind(ctx context.Context, uid string) (string, error)
 	// EndSession ends a consent.
 	EndSession(ctx context.Context, sessionID secret.String) error
 	// Balance returns the most current balance of an account, or false when the bank sends none.

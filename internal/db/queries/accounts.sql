@@ -7,11 +7,13 @@
 -- A personal account counts in full. numeric rounds half away from zero.
 -- ListBalanceCourse follows the same rule for the newest balance: keep both the same.
 SELECT a.id, a.name, a.kind, a.currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
        COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance
 FROM accounts a
+LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = sqlc.arg(user_id)
 JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(user_id)
@@ -37,14 +39,16 @@ ORDER BY sh.account_id, u.name, sh.user_id
 LIMIT 5000;
 
 -- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.iban, a.currency, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = @id AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
 FOR UPDATE OF a;
 
--- name: RenameAccount :exec
-UPDATE accounts SET name = @name, updated_at = now() WHERE id = @id;
+-- name: EditAccount :exec
+UPDATE accounts SET name = @name, kind = @kind, name_overridden = @name_overridden,
+    kind_overridden = @kind_overridden, updated_at = now()
+WHERE id = @id AND managed_by = @managed_by;
 
 -- name: MoveAccount :exec
 -- The shares, balances and transactions follow through ON UPDATE CASCADE.

@@ -454,9 +454,10 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	if err != nil {
 		return "", fmt.Errorf("find the personal space: %w", err)
 	}
+	labels := newLabels(row.BankName, session.Accounts)
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
-		accountID, err := storeAccount(ctx, q, userID, personal.ID, row.BankName, a)
+		accountID, err := storeAccount(ctx, q, userID, personal.ID, labels, a)
 		if err != nil {
 			return "", err
 		}
@@ -494,9 +495,53 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	return old, events.Announce(ctx, q, userID)
 }
 
+type accountLabels struct {
+	bankName string
+	counts   map[string]int
+}
+
+func shortLabel(s string, limit int) string {
+	r := []rune(strings.TrimSpace(strings.ReplaceAll(s, "\x00", "")))
+	if len(r) > limit {
+		r = r[:limit]
+	}
+	return strings.TrimSpace(string(r))
+}
+
+// Reserve even the labels later in the session so a suffix cannot hide one.
+func newLabels(bankName string, accounts []bank.Account) *accountLabels {
+	labels := &accountLabels{bankName: bankName, counts: make(map[string]int)}
+	for _, a := range accounts {
+		labels.counts[shortLabel(a.Name, 100)]++
+	}
+	return labels
+}
+
+func (l *accountLabels) label(name string, id uuid.UUID) string {
+	base := shortLabel(name, 100)
+	if base == "" {
+		base = shortLabel(l.bankName, 100)
+	} else if l.counts[base] == 1 {
+		return base
+	}
+	// UUIDv7 ends in random digits. Keep the suffix short even on collision.
+	tail := id.String()[30:]
+	for n := 1; ; n++ {
+		suffix := tail
+		if n > 1 {
+			suffix = fmt.Sprintf("%s-%d", tail, n)
+		}
+		candidate := strings.TrimSpace(shortLabel(base, 99-len(suffix)) + " " + suffix)
+		if l.counts[candidate] == 0 {
+			l.counts[candidate]++
+			return candidate
+		}
+	}
+}
+
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
 // or adds it to the personal space. The uid of a session never identifies an account.
-func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, bankName string, a bank.Account) (uuid.UUID, error) {
+func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, labels *accountLabels, a bank.Account) (uuid.UUID, error) {
 	var hash, iban *string
 	if a.IdentificationHash != "" {
 		hash = &a.IdentificationHash
@@ -522,21 +567,19 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	if err != nil && !db.IsNoRows(err) {
 		return uuid.Nil, fmt.Errorf("look for the account: %w", err)
 	}
+	if !found {
+		id = uuid.Must(uuid.NewV7())
+	}
+	name := labels.label(a.Name, id)
 	if found {
-		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash}); err != nil {
+		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
+			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Name: &name, Kind: &a.Kind,
+		}); err != nil {
 			return uuid.Nil, fmt.Errorf("update the account: %w", err)
 		}
 		return id, nil
 	}
-	id = uuid.Must(uuid.NewV7())
-	name := strings.TrimSpace(a.Name)
-	if name == "" {
-		name = bankName
-	}
-	if r := []rune(name); len(r) > 100 {
-		name = string(r[:100])
-	}
-	if err := q.InsertAccount(ctx, sqlcgen.InsertAccountParams{
+	if err := q.InsertBankAccount(ctx, sqlcgen.InsertBankAccountParams{
 		ID: id, SpaceID: personal, ManagedBy: userID, Name: name, Kind: a.Kind, Currency: a.Currency, Iban: iban, ExternalID: hash,
 	}); err != nil {
 		return uuid.Nil, fmt.Errorf("add the account: %w", err)

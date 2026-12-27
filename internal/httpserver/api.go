@@ -329,6 +329,12 @@ func toAccount(x account.Account) gen.Account {
 		ManagedBy: gen.Person{UserId: x.ManagedBy, Name: x.ManagerName, Email: x.ManagerEmail},
 		Shares:    []gen.Share{}, MySharePercent: x.MySharePercent, UnassignedPercent: x.Unassigned, MyBalance: optional(x.MyBalance),
 	}
+	if x.BankName != nil {
+		out.BankName, out.NameOverridden = x.BankName, x.NameOverridden
+	}
+	if x.BankKind != nil {
+		out.BankKind, out.KindOverridden = (*gen.AccountKind)(x.BankKind), x.KindOverridden
+	}
 	for _, s := range x.Shares {
 		out.Shares = append(out.Shares, gen.Share{UserId: s.UserID, Name: s.Name, Email: s.Email, Percent: s.Percent})
 	}
@@ -370,7 +376,11 @@ func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObjec
 	if r.Body == nil {
 		return nil, fault.Invalid
 	}
-	x, err := a.Accounts.Rename(ctx, userFrom(ctx).ID, r.Id, r.Body.Name)
+	x, err := a.Accounts.Update(ctx, userFrom(ctx).ID, r.Id, account.Edit{
+		Name: r.Body.Name, Kind: (*string)(r.Body.Kind),
+		ResetName: r.Body.ResetName != nil && *r.Body.ResetName,
+		ResetKind: r.Body.ResetKind != nil && *r.Body.ResetKind,
+	})
 	if err != nil {
 		return nil, err
 	}

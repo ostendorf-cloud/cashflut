@@ -225,17 +225,56 @@ func LockManaged(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) 
 	return row, err
 }
 
-// Rename changes the name. Only the manager may.
-func (s *Service) Rename(ctx context.Context, userID, id uuid.UUID, name string) (a Account, err error) {
-	if name, err = household.Name(name); err != nil {
-		return a, err
+func validKind(kind string) bool {
+	switch kind {
+	case "current", "savings", "fixed_term", "card", "loan", "cash", "depot", "other":
+		return true
 	}
+	return false
+}
+
+func allowsIBAN(kind string) bool { return kind != "cash" && kind != "depot" }
+
+// Edit selects a value or restores the latest bank default for each field.
+type Edit struct {
+	Name, Kind           *string
+	ResetName, ResetKind bool
+}
+
+// Update applies both choices under the same lock as consent renewal.
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if _, err := LockManaged(ctx, q, userID, id); err != nil {
+		row, err := LockManaged(ctx, q, userID, id)
+		if err != nil {
 			return err
 		}
-		if err := q.RenameAccount(ctx, sqlcgen.RenameAccountParams{ID: id, Name: name}); err != nil {
-			return fmt.Errorf("rename the account: %w", err)
+		if in.Name == nil && in.Kind == nil && !in.ResetName && !in.ResetKind ||
+			in.ResetName && (in.Name != nil || row.BankName == nil) ||
+			in.ResetKind && (in.Kind != nil || row.BankKind == nil) {
+			return fault.Invalid
+		}
+		if in.ResetName {
+			row.Name, row.NameOverridden = *row.BankName, false
+		} else if in.Name != nil {
+			name, err := household.Name(*in.Name)
+			if err != nil || strings.ContainsRune(name, 0) {
+				return fault.Invalid
+			}
+			row.Name, row.NameOverridden = name, true
+		}
+		if in.ResetKind {
+			row.Kind, row.KindOverridden = *row.BankKind, false
+		} else if in.Kind != nil {
+			row.Kind, row.KindOverridden = *in.Kind, true
+		}
+		if !validKind(row.Kind) || row.Iban != nil && !allowsIBAN(row.Kind) {
+			return fault.Invalid
+		}
+		if err := q.EditAccount(ctx, sqlcgen.EditAccountParams{
+			ID: id, ManagedBy: userID, Name: row.Name, Kind: row.Kind,
+			NameOverridden: row.NameOverridden, KindOverridden: row.KindOverridden,
+		}); err != nil {
+			return fmt.Errorf("edit the account: %w", err)
 		}
 		if a, err = one(ctx, q, userID, id); err != nil {
 			return err
