@@ -26,6 +26,9 @@ const texts: Record<Kind, string> = {
   unreachable: messageKey('errors.unreachable.text'),
   page: messageKey('errors.page.text'),
 }
+
+useAppHead()
+useHead({ title: () => t(titles[kind.value]) })
 </script>
 
 <template>

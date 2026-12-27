@@ -68,6 +68,14 @@ test.describe('language and color mode', () => {
           page.getByRole('heading', { level: 1, name: 'Cashflut kann nicht starten' }),
         ).toBeVisible()
         await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
+        await expect(page).toHaveTitle('Cashflut kann nicht starten - Cashflut')
+        // The switch works without a reload, so language and title follow it.
+        await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
+        await page.getByRole('menuitemradio', { name: 'English' }).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Cashflut cannot start' })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+        await expect(page).toHaveTitle('Cashflut cannot start - Cashflut')
       })
     })
   })
