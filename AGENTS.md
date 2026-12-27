@@ -22,6 +22,7 @@ A feature changes every component it touches.
 - Server: `cmd/` only wires, the code is in `internal/`.
 - Migrations and queries: `internal/db/migrations/`, `internal/db/queries/`.
 - Web app: `apps/app`, texts in both `i18n/locales` files.
+- Colors of app, documentation and landing page: `packages/theme`.
 - Chart: `charts/cashflut`. A new setting also goes into the chart.
 - Landing page: `apps/landing`, changes with `CONCEPT.md`.
 - Docs: `docs/` in English and `docs/de/` in German, the site that shows them in `apps/docs`.

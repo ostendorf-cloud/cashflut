@@ -11,8 +11,8 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
 
-  // The tokens of the app, loaded after the layer. They override the defaults of the library.
-  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+  // The tokens of the product, loaded after the layer. They override the defaults of the library.
+  css: ['vue-sonner/style.css', '@cashflut/theme/tokens.css'],
 
   // Nuxt would reload the page by itself when a new version is there, and take away what somebody
   // is typing. The plugin 02.update.client.ts says it instead.
@@ -51,15 +51,8 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'cashflut_locale',
-      // Secure outside development. The development server runs on plain http.
-      cookieSecure: !import.meta.dev,
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en-US',
-    },
+    // No cookie: the path carries the language, and a choice is in the local storage. The route
+    // middleware sends `/` to a language.
+    detectBrowserLanguage: false,
   },
 })

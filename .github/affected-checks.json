@@ -66,7 +66,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "docs-i18n": [
     "apps/docs/**",
@@ -80,14 +81,16 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "docs-lint": [
     "apps/docs/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "docs-test": [
     "apps/docs/**",
@@ -101,7 +104,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "landing-build": [
     "apps/landing/**",
@@ -110,7 +114,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "landing-e2e": [
     "apps/landing/**",
@@ -119,7 +124,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "landing-i18n": [
     "apps/landing/**",
@@ -137,7 +143,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "landing-test": [
     "apps/landing/**",
@@ -155,7 +162,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "commit-signatures": [
     "**"
@@ -257,7 +265,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "build/app/build.env"
+    "build/app/build.env",
+    "packages/theme/**"
   ],
   "web-e2e": [
     "apps/app/**",
@@ -266,7 +275,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "build/app/**"
+    "build/app/**",
+    "packages/theme/**"
   ],
   "web-format": [
     "apps/**",
@@ -301,7 +311,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "web-test": [
     "apps/app/**",
@@ -309,7 +320,8 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ],
   "web-typecheck": [
     "apps/app/**",
@@ -317,6 +329,7 @@
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
-    ".npmrc"
+    ".npmrc",
+    "packages/theme/**"
   ]
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Elastic-2.0
 # The base image is static-server, pinned by tag and digest. The digest is the one of the
 # multi-platform index. A check or a release build can pass another base with --build-arg BASE.
-ARG BASE=ghcr.io/ostendorf-cloud/static-server:0.2.0@sha256:69f3a0e6c6db4a06445c52e0c62b2e328491bbfd7e4af2a6fedc4cf519808a26
+ARG BASE=ghcr.io/ostendorf-cloud/static-server:0.4.2@sha256:5a0d1fafd0b2281d8e33db811885a31b63cbc916c4d3060c91c7f0dea4ad62ac
 
 # The Node and pnpm versions match mise.toml.
 # The site does not depend on the architecture, so this stage runs on the build platform only.
@@ -13,12 +13,14 @@ RUN npm install --global pnpm@12.29.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/docs/package.json apps/docs/package.json
+COPY packages/theme/package.json packages/theme/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @cashflut/docs...
 
 # The pages, the API contract and the app of the site.
 COPY docs ./docs
 COPY api/openapi.yaml ./api/openapi.yaml
 COPY apps/docs ./apps/docs
+COPY packages/theme ./packages/theme
 # The site is built once. The origin, the base path and the legal links are placeholders of
 # static-server, which writes the real values into the files when the container starts
 # (STATIC_SERVER_PUBLIC_URL and the variables of build/docs/static-server.yaml). The file

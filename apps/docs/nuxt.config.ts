@@ -26,7 +26,7 @@ export default defineNuxtConfig({
   ogImage: { defaults: { width: 1200, height: 630 }, security: { renderTimeout: 120_000 } },
 
   // The brand tokens, loaded after the layer.
-  css: ['~/assets/css/main.css'],
+  css: ['@cashflut/theme/tokens.css'],
 
   devServer: {
     host: '127.0.0.1',

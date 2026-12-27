@@ -10,13 +10,13 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
 
-  // The shared UI library, in a newer version than the web app: it has the parts of a site.
+  // The shared UI library.
   extends: ['@ostendorf-cloud/ui'],
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n'],
 
   // The tokens of the product, loaded after the layer. They override the defaults of the library.
-  css: ['~/assets/css/landing.css'],
+  css: ['@cashflut/theme/tokens.css', '~/assets/css/landing.css'],
 
   typescript: { strict: true, typeCheck: false },
 

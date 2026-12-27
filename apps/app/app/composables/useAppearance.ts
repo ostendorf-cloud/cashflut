@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { storeLocale } from '#ui/locale'
+
 /** The language and the color mode of the person, for the places that offer them. */
 export const colorModes = ['light', 'dark', 'system'] as const
 export type ColorMode = (typeof colorModes)[number]
@@ -14,6 +16,7 @@ export function useAppearance() {
   const language = computed({
     get: () => locale.value as string,
     set: (code: string) => {
+      storeLocale(code)
       void setLocale(code as typeof locale.value)
     },
   })
@@ -26,14 +29,11 @@ export function useAppearance() {
       colorModes.includes(colorMode.preference as ColorMode) ? (colorMode.preference as ColorMode) : 'system',
     set: (value) => {
       colorMode.preference = value
+      // The UI library updates this attribute, which picks the icon of its theme switch, only while
+      // the switch is on the page, and the pages with the sidebar have none. Without this line the
+      // sign-in page shows the old icon after a choice in the account menu.
+      document.documentElement.dataset.themePreference = value
     },
   })
-  const nextMode = computed<ColorMode>(
-    () => colorModes[(colorModes.indexOf(mode.value) + 1) % colorModes.length]!,
-  )
-  function cycleMode() {
-    mode.value = nextMode.value
-  }
-
-  return { languages, language, languageName, mode, nextMode, cycleMode }
+  return { languages, language, languageName, mode }
 }

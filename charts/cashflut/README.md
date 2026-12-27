@@ -175,7 +175,7 @@ Kubernetes: `>=1.30.0-0`
 | docs.privacyUrl | string | `""` | Address of the privacy notice. Empty means no link. |
 | docs.publicUrl | string | `""` | Public address of the documentation site (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `docs.ingressHost` and `docs.ingressPath`. |
 | docs.replicaCount | int | `1` | Number of documentation site pods. |
-| docs.resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 32Mi}}`. |
+| docs.resources | object | `{}` | Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 352Mi}, limits: {memory: 352Mi}}`. |
 | docs.securityContext | object | `{}` | Container security context. Used only with `hardeningEnabled: false`. |
 | docs.serviceAccountAnnotations | object | `{}` | Annotations of the ServiceAccount. |
 | docs.serviceAccountCreate | bool | `true` | Create a ServiceAccount. The pod mounts no token. |
@@ -228,7 +228,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
 | landing.priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
 | landing.privacyCloudflare | bool | `false` | The privacy page describes the proxy of Cloudflare. |
-| landing.privacyHetznerHosting | bool | `false` | The privacy page says that you host on a server of Hetzner in Germany or Finland. |
+| landing.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a rented server in the European Union. |
 | landing.privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs at Hetzner. |
 | landing.privacySelfHosting | bool | `false` | The privacy page says that you host on your own hardware in Germany. |
 | landing.privacyUrl | string | `""` | Address of the privacy notice that the footer links, for example the `/privacy` of this page. Empty means no link. |
