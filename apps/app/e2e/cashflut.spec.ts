@@ -674,6 +674,8 @@ test.describe('signed in', () => {
     await bank.click()
     await page.getByRole('option', { name: 'Demo Bank', exact: true }).click()
     await expect(bank).toHaveValue('Demo Bank')
+    // Let the old list finish its exit animation before advancing the catalog clock.
+    await expect(page.getByRole('listbox', { includeHidden: true })).toHaveCount(0)
 
     await page.route('**/v1/banks?*', (route) =>
       route.fulfill({ json: { items: [{ country: 'DE', name: 'Demo Bank East' }], next_cursor: null } }),
@@ -683,7 +685,8 @@ test.describe('signed in', () => {
     await expect(bank).toHaveValue('')
     await page.getByRole('button', { name: 'Connect bank' }).click()
     await expect(page.getByText('Choose a bank first.')).toBeVisible()
-    await bank.click()
+    await bank.press('ArrowDown')
+    await expect(bank).toHaveAttribute('aria-expanded', 'true')
     await expect(page.getByRole('listbox').getByRole('option')).toHaveText('Demo Bank East')
   })
 
