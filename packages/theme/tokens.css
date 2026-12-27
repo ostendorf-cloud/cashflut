@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: Elastic-2.0 */
 /*
- * The brand of Cashflut is calm neutral grays and one restrained accent in teal. The accent is the
- * role `primary`: it marks the main action, the focus ring and the brand mark, and nothing else.
- * The tokens override those of the UI library. This file is the only place with color values.
+ * The colors of Cashflut: white and very pale teal surfaces in light, and one restrained accent in
+ * teal. This is the only place with color values for the app, the documentation and the landing
+ * page. It overrides the tokens of the UI library and of duxt. The accent is the role `primary`: it
+ * marks the main action, the focus ring and the brand mark, and nothing else. The favicons repeat
+ * it. `apps/app/tests/theme-contrast.test.ts` checks the contrast of the pairs.
  */
 :root {
   --radius: 0.5rem;
@@ -16,11 +18,11 @@
 
   --primary: oklch(0.47 0.09 190);
   --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.968 0.003 250);
+  --secondary: oklch(0.975 0.012 190);
   --secondary-foreground: oklch(0.27 0.005 250);
-  --muted: oklch(0.968 0.003 250);
+  --muted: oklch(0.975 0.012 190);
   --muted-foreground: oklch(0.49 0.01 250);
-  --accent: oklch(0.955 0.004 250);
+  --accent: oklch(0.95 0.024 190);
   --accent-foreground: oklch(0.21 0.005 250);
   --destructive: oklch(0.5 0.19 27);
 
@@ -28,11 +30,11 @@
   --input: oklch(0.62 0.01 250);
   --ring: oklch(0.47 0.09 190);
 
-  --sidebar: oklch(0.985 0.002 250);
+  --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.27 0.005 250);
   --sidebar-primary: oklch(0.47 0.09 190);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.955 0.004 250);
+  --sidebar-accent: oklch(0.95 0.024 190);
   --sidebar-accent-foreground: oklch(0.21 0.005 250);
   --sidebar-border: oklch(0.92 0.003 250);
   --sidebar-ring: oklch(0.47 0.09 190);

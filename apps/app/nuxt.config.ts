@@ -11,8 +11,8 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
 
-  // The tokens of the app, loaded after the layer. They override the defaults of the library.
-  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+  // The tokens of the product, loaded after the layer. They override the defaults of the library.
+  css: ['vue-sonner/style.css', '@cashflut/theme/tokens.css'],
 
   // Nuxt would reload the page by itself when a new version is there, and take away what somebody
   // is typing. The plugin 02.update.client.ts says it instead.
