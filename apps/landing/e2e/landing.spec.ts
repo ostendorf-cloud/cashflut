@@ -58,6 +58,8 @@ const sizes = [
 const languages = [
   {
     locale: 'en-US',
+    composeNote:
+      'Use this setup only on your own machine. It uses fixed development credentials and stubs for sign-in and banking. Sign in at http://localhost:3000.',
     heading: 'The accounts of your household, on your own server',
     imprint: 'Imprint',
     privacy: 'Privacy',
@@ -75,6 +77,8 @@ const languages = [
   },
   {
     locale: 'de-DE',
+    composeNote:
+      'Nutze diese Konfiguration nur auf deinem Rechner, da die Zugangsdaten fest vorgegeben sind und Attrappen die Anmeldung und die Bank ersetzen. Melde dich unter http://localhost:3000 an.',
     heading: 'Die Konten deines Haushalts, auf deinem eigenen Server',
     imprint: 'Impressum',
     privacy: 'Datenschutz',
@@ -91,6 +95,20 @@ const languages = [
     ],
   },
 ]
+
+async function expectCompose(page: Page, prefix: string, note: string) {
+  const panel = page.getByRole('tabpanel')
+  for (const engine of ['Docker', 'Podman']) {
+    const tab = page.getByRole('tab', { name: engine })
+    if (engine === 'Podman') await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(panel.locator('code')).toHaveJSProperty(
+      'textContent',
+      `${prefix}${engine.toLowerCase()} compose --profile app up --build --detach`,
+    )
+    await expect(panel).toContainText(note)
+  }
+}
 
 for (const language of languages) {
   const { locale } = language
@@ -112,9 +130,15 @@ for (const language of languages) {
         'href',
         `https://docs.example.com/${locale}/`,
       )
-      await expect(page.getByRole('tabpanel')).toContainText(
-        'git clone https://git.example.com/cashflut\ncd cashflut\nmise trust',
-        { useInnerText: true },
+      await expectCompose(
+        page,
+        'git clone https://git.example.com/cashflut\ncd cashflut\n',
+        language.composeNote,
+      )
+      await page.getByRole('tab', { name: 'Helm' }).click()
+      await expect(page.getByRole('tabpanel').getByRole('link')).toHaveAttribute(
+        'href',
+        `https://docs.example.com/${locale}/getting-started/install-with-helm/`,
       )
       await expect(page.getByRole('link', { name: language.license })).toHaveAttribute(
         'href',
@@ -192,9 +216,7 @@ for (const language of languages) {
       await expect(page.getByRole('link', { name: language.license })).toHaveCount(0)
       await expect(page.locator('a[href*="example.com"], a[href*="__ss_"]')).toHaveCount(0)
       const panel = page.getByRole('tabpanel')
-      await expect(panel).toContainText('mise exec -- task up')
-      await expect(panel).not.toContainText('git clone')
-      await expect(panel).not.toContainText('cd cashflut')
+      await expectCompose(page, '', language.composeNote)
       // The page is interactive, so a mismatch of the hydration would be on the console by now.
       await page.getByRole('tab', { name: 'Helm' }).click()
       await expect(panel).toContainText('helm install cashflut')

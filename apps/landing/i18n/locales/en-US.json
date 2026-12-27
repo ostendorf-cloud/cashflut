@@ -36,9 +36,10 @@
   },
   "run": {
     "label": "Way to run it",
-    "compose": "Compose",
+    "docker": "Docker",
+    "podman": "Podman",
     "helm": "Helm",
-    "composeNote": "For your own machine only: sign-in and bank are stubs here. You need mise and Podman. With Docker, add COMPOSE=\"docker compose\".",
+    "composeNote": "Use this setup only on your own machine. It uses fixed development credentials and stubs for sign-in and banking. Sign in at http://localhost:3000.",
     "helmNote": "Create the Secrets and values.yaml first.",
     "helmLink": "Install with Helm"
   },

@@ -1,12 +1,11 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-// The two ways to run Cashflut that exist, with the commands of the documentation. The switch does
-// not remember a choice: the page stores nothing that the privacy page would have to name.
 const { t } = useI18n()
 const links = useSiteLinks()
 
 const commands = {
-  compose: ['mise trust', 'mise install', 'mise exec -- task up'].join('\n'),
+  docker: 'docker compose --profile app up --build --detach',
+  podman: 'podman compose --profile app up --build --detach',
   helm: [
     'helm install cashflut oci://ghcr.io/ostendorf-cloud/charts/cashflut --version <version> \\',
     '  --namespace cashflut --values values.yaml --wait',
@@ -19,8 +18,16 @@ const ways = computed(
   () =>
     [
       {
-        value: 'compose',
-        label: 'run.compose',
+        value: 'docker',
+        label: 'run.docker',
+        note: 'run.composeNote',
+        clone: links.value.repository,
+        more: null,
+        moreLabel: '',
+      },
+      {
+        value: 'podman',
+        label: 'run.podman',
         note: 'run.composeNote',
         clone: links.value.repository,
         more: null,
@@ -39,7 +46,7 @@ const ways = computed(
 </script>
 
 <template>
-  <UiTabs default-value="compose">
+  <UiTabs default-value="docker">
     <UiTabsList :aria-label="t('run.label')" class="mx-auto">
       <UiTabsTrigger v-for="way in ways" :key="way.value" :value="way.value" class="px-4">
         {{ t(way.label) }}

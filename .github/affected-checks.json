@@ -253,10 +253,19 @@
     "**/*.go",
     "go.mod",
     "go.sum",
-    "build/api/**",
-    "build/postgres/**",
+    "internal/**",
+    "build/**",
     "scripts/image_run.py",
-    ".dockerignore"
+    "compose.yaml",
+    ".dockerignore",
+    "apps/**",
+    "packages/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "api/openapi.yaml",
+    "docs/**"
   ],
   "web-build": [
     "apps/app/**",
