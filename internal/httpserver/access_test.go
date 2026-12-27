@@ -108,6 +108,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	terms := contractBody(private.Id, "Private", "1", "monthly", today())
 	var owned gen.Contract
 	anna.do(http.MethodPost, "/v1/contracts", terms, http.StatusCreated, &owned)
+	contractDocument := anna.addDocument(owned.Id)
 	// A suggestion and a rejection of the private account.
 	for _, days := range []int{62, 31, 0} {
 		anna.pay(cash.Id, "-7", "Club", ago(days))
@@ -145,6 +146,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/categories/":         category.String(), "/v1/category-rules/": rule.String(),
 		"/v1/spaces/":    anna.me.PersonalSpaceId.String(),
 		"/v1/tax-kinds/": taxKind.Id.String(), "/v1/tax-marks/": taxMark.Id.String(), "/v1/tax-receipts/": taxReceipt.Id.String(),
+		"/v1/contract-documents/": contractDocument.Id.String(),
 	}
 	bodies := map[string]any{
 		"PATCH /v1/accounts/{id}": map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
@@ -169,6 +171,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PATCH /v1/tax-kinds/{id}":                   map[string]any{"name": "x"},
 		"PATCH /v1/tax-marks/{id}":                   map[string]any{"kind_key": "work", "note": "", "tax_year": nil},
 		"POST /v1/tax-marks/{id}/receipts":           upload{file: "%PDF-1.7"},
+		"POST /v1/contracts/{id}/documents":          upload{file: "%PDF-1.7"},
 	}
 	called := 0
 	for _, r := range routes(t) {

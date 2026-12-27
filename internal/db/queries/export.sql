@@ -52,6 +52,14 @@ JOIN accounts a ON a.id = c.account_id
 WHERE a.managed_by = @managed_by
 ORDER BY c.account_id, c.id;
 
+-- name: ExportContractDocuments :many
+SELECT d.contract_id, d.name, d.content_type, d.size_bytes, d.created_at
+FROM contract_documents d
+JOIN contracts c ON c.space_id = d.space_id AND c.id = d.contract_id
+JOIN accounts a ON a.id = c.account_id
+WHERE a.managed_by = @managed_by
+ORDER BY d.contract_id, d.id;
+
 -- name: ExportContractRejections :many
 SELECT r.id, r.account_id, r.counterparty_name, r.counterparty_iban, r.amount::text AS amount, r.currency,
        r.billing_interval, r.last_charge_on::text AS last_charge_on

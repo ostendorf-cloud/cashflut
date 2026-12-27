@@ -156,11 +156,18 @@ func toDataExport(data export.Data) gen.DataExport {
 			Contracts:  []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
 		}
 		for _, c := range x.Contracts {
+			documents := []gen.ExportContractDocument{}
+			for _, d := range c.Documents {
+				documents = append(documents, gen.ExportContractDocument{
+					Name: d.Name, ContentType: d.ContentType, SizeBytes: int(d.SizeBytes), CreatedAt: d.CreatedAt,
+				})
+			}
 			acc.Contracts = append(acc.Contracts, gen.ExportContract{
 				Id: c.ID, Name: c.Name, Amount: c.Amount, Currency: c.Currency, Interval: gen.ContractInterval(c.BillingInterval),
 				DueOn: c.DueOn, NoticeCount: exportNumber(c.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(c.NoticeUnit),
 				EndsOn: optional(c.EndsOn), RenewalMonths: exportNumber(c.RenewalMonths), PriceNote: c.PriceNote,
 				Saving: c.IsSaving, CounterpartyName: c.CounterpartyName, CounterpartyIban: c.CounterpartyIban,
+				Documents: documents,
 			})
 		}
 		for _, r := range x.Rejections {

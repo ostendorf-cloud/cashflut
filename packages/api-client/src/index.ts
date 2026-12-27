@@ -62,6 +62,8 @@ export type TaxYear = Schemas['TaxYear']
 export type TaxMark = Schemas['TaxMark']
 export type TaxReceipt = Schemas['TaxReceipt']
 export type TaxMarkCount = Schemas['TaxMarkCount']
+export type ContractDocument = Schemas['ContractDocument']
+export type ContractDocumentCount = Schemas['ContractDocumentCount']
 
 // The values of the enums of the contract. `satisfies` fails the type check when one is wrong.
 export const accountKinds = [

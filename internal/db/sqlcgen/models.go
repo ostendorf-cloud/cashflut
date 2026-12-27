@@ -170,6 +170,19 @@ type Contract struct {
 	UpdatedAt        time.Time
 }
 
+type ContractDocument struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	ContractID  uuid.UUID
+	ObjectKey   string
+	KeyID       string
+	Name        string
+	ContentType string
+	SizeBytes   int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type ContractRejection struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID

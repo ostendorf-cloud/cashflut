@@ -809,9 +809,93 @@ export interface paths {
         post?: never;
         /**
          * Delete a contract
-         * @description For a contract that was added by mistake. Its payments can be suggested again.
+         * @description For a contract that was added by mistake. Its documents are deleted with it. Its payments can be suggested again.
          */
         delete: operations["deleteContract"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contracts/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The documents of a contract
+         * @description Oldest first. Every person who sees the contract sees its documents.
+         */
+        get: operations["listContractDocuments"];
+        put?: never;
+        /**
+         * Add a document to a contract
+         * @description A PDF, JPEG or PNG file of at most 10 MiB, told from its content. A contract has at most 20 documents.
+         */
+        post: operations["uploadContractDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract-documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a document
+         * @description The contract stays.
+         */
+        delete: operations["deleteContractDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract-documents/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a document
+         * @description The file as it was uploaded.
+         */
+        get: operations["getContractDocumentContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract-document-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documents that go with a deletion
+         * @description How many contract documents go with a contract, an account or, without a parameter, the own account at Cashflut. At most one parameter.
+         */
+        get: operations["countContractDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3330,6 +3414,87 @@ export interface components {
              */
             next_cursor: string | null;
         };
+        /** @description A file kept at a contract. */
+        ContractDocument: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description The name of the file.
+             * @example contract.pdf
+             */
+            name: string;
+            /**
+             * @description The type, told from the content.
+             * @example application/pdf
+             * @enum {string}
+             */
+            content_type: "application/pdf" | "image/jpeg" | "image/png";
+            /**
+             * @description The size.
+             * @example 12345
+             */
+            size_bytes: number;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             * @example 2026-01-15T08:00:00Z
+             */
+            created_at: string;
+        };
+        /** @description A page of ContractDocument entries. */
+        ContractDocumentList: {
+            /** @description The entries of this page. */
+            items: components["schemas"]["ContractDocument"][];
+            /**
+             * @description The cursor of the next page, or null on the last one.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+        };
+        /** @description A document to add. */
+        ContractDocumentInput: {
+            /**
+             * Format: binary
+             * @description A PDF, JPEG or PNG file of at most 10 MiB.
+             */
+            file: string;
+        };
+        /** @description Documents that go with a deletion. */
+        ContractDocumentCount: {
+            /**
+             * @description The contract documents, whoever added them.
+             * @example 1
+             */
+            documents: number;
+        };
+        /** @description The name of a contract document. The file is downloaded from its contract. */
+        ExportContractDocument: {
+            /**
+             * @description The name of the file.
+             * @example contract.pdf
+             */
+            name: string;
+            /**
+             * @description The type.
+             * @example application/pdf
+             */
+            content_type: string;
+            /**
+             * @description The size.
+             * @example 12345
+             */
+            size_bytes: number;
+            /**
+             * Format: date-time
+             * @description When it was added.
+             * @example 2026-01-15T08:00:00Z
+             */
+            created_at: string;
+        };
         /** @description A recurring payment that is no contract yet. */
         ContractSuggestion: {
             /**
@@ -3614,6 +3779,8 @@ export interface components {
              * @example DE02120300000000202051
              */
             counterparty_iban: string;
+            /** @description The documents kept at the contract, without the files. */
+            documents: components["schemas"]["ExportContractDocument"][];
         };
         /** @description A rejected suggestion. */
         ExportContractRejection: {
@@ -7735,6 +7902,183 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listContractDocuments: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the contract.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDocumentList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    uploadContractDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the contract.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ContractDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description The document. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDocument"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteContractDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the document.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getContractDocumentContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the document.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer is a file to save.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    countContractDocuments: {
+        parameters: {
+            query?: {
+                /**
+                 * @description A contract the person sees.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                contract_id?: string;
+                /**
+                 * @description An account the person manages.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractDocumentCount"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
