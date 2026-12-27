@@ -30,6 +30,7 @@ const banks = useBanksQuery(props.registration, country)
 const catalog = computed(() => bankCatalog(banks.data.value?.items ?? [], locale.value))
 const status = computed(() => pickViewStatus(banks.status.value, catalog.value.length))
 const id = useId()
+const open = ref(false)
 const search = ref('')
 const bank = ref<string | null>(null)
 const bankError = ref(false)
@@ -47,7 +48,20 @@ function clearChoice() {
   bankError.value = false
 }
 
+const selectedBank = computed(
+  () =>
+    catalog.value.find(({ bank: item }) => item.country === country.value && item.name === bank.value)?.bank,
+)
+
+watch(catalog, () => {
+  if (bank.value && !selectedBank.value) {
+    search.value = ''
+    clearChoice()
+  }
+})
+
 watch(country, () => {
+  open.value = false
   search.value = ''
   clearChoice()
 })
@@ -59,15 +73,13 @@ function select(value: unknown) {
 }
 
 async function connect() {
-  const selected = catalog.value.find(
-    ({ bank: item }) => item.country === country.value && item.name === bank.value,
-  )
+  const selected = selectedBank.value
   bankError.value = !selected
   if (!selected) return
   try {
     const connection = await addConnection.mutateAsync({
-      bank_name: selected.bank.name,
-      bank_country: selected.bank.country,
+      bank_name: selected.name,
+      bank_country: selected.country,
     })
     await consent.start(connection.id)
   } catch (error) {
@@ -127,11 +139,13 @@ async function connect() {
           <UiCombobox
             :key="country"
             :model-value="bank"
+            :open="open && matches.length > 0"
             ignore-filter
             open-on-click
             open-on-focus
             :reset-search-term-on-blur="false"
             :reset-search-term-on-select="false"
+            @update:open="open = $event"
             @update:model-value="select"
           >
             <UiComboboxAnchor
@@ -171,7 +185,7 @@ async function connect() {
           <UiFieldDescription :id="id + '-hint'">{{ t('banks.add.hint') }}</UiFieldDescription>
           <p role="status" class="text-sm">{{ !matches.length ? t('banks.add.noMatch') : '' }}</p>
         </UiField>
-        <p v-if="bankError && !bank" role="alert" class="text-sm text-destructive">
+        <p v-if="bankError" role="alert" class="text-sm text-destructive">
           {{ t('banks.add.bankMissing') }}
         </p>
         <UiButton

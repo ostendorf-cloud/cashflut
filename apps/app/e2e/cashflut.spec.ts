@@ -627,8 +627,15 @@ test.describe('signed in', () => {
       .toBeGreaterThan(30)
     await bank.press('Escape')
     await expect(page.getByRole('listbox')).toBeHidden()
-    await bank.fill('missing')
+    await bank.press('ArrowDown')
+    await expect(bank).toHaveAttribute('aria-activedescendant', /.+/)
+    await bank.pressSequentially('missing')
     await expect(page.getByText('No bank matches your search.')).toBeVisible()
+    await expectAccessible(page)
+    await expect(bank).not.toHaveAttribute('aria-activedescendant')
+    await bank.press('Escape')
+    await expect(bank).toHaveAttribute('aria-expanded', 'false')
+    await expect(bank).toHaveValue('missing')
     for (const input of ['münchen', 'MUENCHEN', 'munchen']) {
       await bank.fill(input)
       await expect(rows.first()).toHaveText('München Mitte')
@@ -657,6 +664,27 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL(/country=AT/)
     await page.reload()
     await expect(country).toHaveValue('AT')
+  })
+
+  test('clears a bank removed by a catalog refresh', async ({ page }) => {
+    const now = new Date()
+    await page.clock.setFixedTime(now)
+    await page.goto('/en-US/bank-access')
+    const bank = page.getByLabel('Bank', { exact: true }).and(page.getByRole('combobox'))
+    await bank.click()
+    await page.getByRole('option', { name: 'Demo Bank', exact: true }).click()
+    await expect(bank).toHaveValue('Demo Bank')
+
+    await page.route('**/v1/banks?*', (route) =>
+      route.fulfill({ json: { items: [{ country: 'DE', name: 'Demo Bank East' }], next_cursor: null } }),
+    )
+    await page.clock.setFixedTime(new Date(now.getTime() + 11 * 60_000))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(bank).toHaveValue('')
+    await page.getByRole('button', { name: 'Connect bank' }).click()
+    await expect(page.getByText('Choose a bank first.')).toBeVisible()
+    await bank.click()
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText('Demo Bank East')
   })
 
   test('ignores a delayed bank list after switching countries', async ({ page }) => {
