@@ -6,6 +6,13 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const now = useNow()
+const addOpen = ref(false)
+
+function focusAddAccount(event: Event) {
+  event.preventDefault()
+  document.getElementById('add-account')?.focus()
+}
+
 useHead({ title: () => t('banks.title') })
 
 const applications = useApplicationsQuery()
@@ -72,9 +79,22 @@ function dismiss() {
         <p v-if="rows.length === 0" class="text-sm text-muted-foreground">
           {{ t('banks.connections.empty') }}
         </p>
-        <ul v-else class="divide-y rounded-lg border bg-card">
-          <ConnectionCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
-        </ul>
+        <template v-else>
+          <ul class="divide-y rounded-lg border bg-card">
+            <ConnectionCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
+          </ul>
+          <div class="mt-4 flex flex-col items-start gap-2">
+            <h3 class="font-semibold">{{ t('banks.connections.missingTitle') }}</h3>
+            <p class="text-sm text-muted-foreground">
+              {{ t('banks.connections.restricted', { renew: t('banks.connections.renew') }) }}
+            </p>
+            <p class="text-sm text-muted-foreground">{{ t('banks.connections.manual') }}</p>
+            <UiButton id="add-account" variant="outline" class="max-md:h-11" @click="addOpen = true">
+              {{ t('accounts.add.action') }}
+            </UiButton>
+            <AddAccount v-model:open="addOpen" @close-auto-focus="focusAddAccount" />
+          </div>
+        </template>
       </section>
       <AddConnection v-if="application" :key="application.id" :registration="application.id" />
     </div>

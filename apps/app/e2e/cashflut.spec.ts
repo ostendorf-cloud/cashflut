@@ -770,6 +770,8 @@ test.describe('signed in', () => {
     await file.setInputFiles({ name: 'a.pem', mimeType: 'text/plain', buffer: Buffer.from(pem) })
     await page.getByRole('button', { name: 'Save application' }).click()
     await expect(page.getByRole('heading', { name: 'Add a connection' })).toBeVisible()
+    const hint = page.getByRole('heading', { name: 'Missing an account?' })
+    await expect(hint).toHaveCount(0)
     expect((await sent(request)).private_key).toBe(pem)
     const bank = page.getByRole('combobox', { name: 'Bank', exact: true })
     await bank.fill('munchen stdt')
@@ -785,6 +787,32 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL('/en-US/bank-access?result=connected')
     await expect(page.getByText('Bank connected')).toBeVisible()
     await expect(page.getByRole('heading', { level: 3, name: /München Stadtbank/ })).toBeVisible()
+    await expect(hint).toHaveCount(1)
+    await expect(
+      page.getByText(/restricted access.*link to your application.*control panel.*Renew consent/),
+    ).toBeVisible()
+    await expect(page.getByText(/bank may leave some accounts out of its interface/)).toBeVisible()
+  })
+
+  test('adds a missing depot from Bank access', async ({ page, request }) => {
+    await page.goto('/en-US/bank-access')
+    const add = page.getByRole('button', { name: 'Add account' })
+    await add.press('Enter')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Cancel' }).press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(add).toBeFocused()
+
+    await add.press('Enter')
+    await dialog.getByLabel('Name').fill('Broker')
+    await dialog.getByRole('combobox', { name: 'Kind' }).selectOption('depot')
+    await dialog.getByLabel('Balance today').fill('5000.25')
+    await dialog.getByRole('button', { name: 'Add account' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Broker' })).toBeVisible()
+    await expect(page.getByRole('main')).toContainText('€5,000.25')
+    const body = await sent(request)
+    expect(body).toMatchObject({ kind: 'depot', balance: '5000.25' })
+    expect(body).not.toHaveProperty('iban')
   })
 
   test.describe('the limit of syncs', () => {
