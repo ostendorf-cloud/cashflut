@@ -70,6 +70,18 @@ test.describe('language and color mode', () => {
         await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
         await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
         await expect(page).toHaveTitle('Cashflut kann nicht starten - Cashflut')
+
+        await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
+        await page.getByRole('menuitemradio', { name: 'English' }).click()
+        await expect(page.getByRole('heading', { level: 1, name: 'Cashflut cannot start' })).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en-US')
+        // The second switch needs the error page to be still there after the first one.
+        await page.getByRole('button', { name: 'Language: English' }).click()
+        await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+        await expect(
+          page.getByRole('heading', { level: 1, name: 'Cashflut kann nicht starten' }),
+        ).toBeVisible()
+        await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
       })
     })
 
