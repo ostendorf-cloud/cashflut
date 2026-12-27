@@ -3,35 +3,45 @@
 package connection
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
-
-	"github.com/ostendorf-cloud/cashflut/internal/bank"
 )
 
 func TestAccountLabels(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("ä", 110)
-	accounts := []bank.Account{{Name: long}, {Name: long}, {Name: ""}, {Name: "Bank 000003"}}
-	var first []string
-	for range 2 {
-		labels := newLabels("Bank", accounts)
-		seen := map[string]bool{}
-		for i, a := range accounts {
-			id := uuid.UUID{15: byte(i + 1)}
-			got := labels.label(a.Name, id)
-			if seen[got] || utf8.RuneCountInString(got) > 100 || got == "" || i == 2 && !strings.HasPrefix(got, "Bank ") {
-				t.Error("missing, duplicate or long bank label")
-			}
-			seen[got] = true
-			if len(first) == i {
-				first = append(first, got)
-			} else if first[i] != got {
-				t.Error("unstable label")
-			}
+	labels := []accountLabel{
+		{uuid.UUID{0: 1, 15: 1}, long},
+		{uuid.UUID{0: 2, 15: 1}, long},
+		{uuid.UUID{15: 3}, ""},
+		{uuid.UUID{15: 4}, "Bank 000003"},
+	}
+	resolve := func() map[uuid.UUID]string {
+		got := map[uuid.UUID]string{}
+		for _, l := range labels {
+			got[l.id] = l.name
 		}
+		for _, l := range suffixedLabels("Bank", slices.Clone(labels)) {
+			got[l.id] = l.name
+		}
+		return got
+	}
+	first := resolve()
+	seen := map[string]bool{}
+	for _, l := range labels {
+		name := first[l.id]
+		if seen[name] || utf8.RuneCountInString(name) > 100 || name == "" || l.name == "" && !strings.HasPrefix(name, "Bank ") {
+			t.Error("missing, duplicate or long bank label")
+		}
+		seen[name] = true
+	}
+	slices.Reverse(labels)
+	if !cmp.Equal(first, resolve()) {
+		t.Error("bank labels changed with consent order")
 	}
 }

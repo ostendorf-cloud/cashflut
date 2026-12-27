@@ -998,6 +998,22 @@ func (q *Queries) SetAuthState(ctx context.Context, arg SetAuthStateParams) erro
 	return err
 }
 
+const setBankLabel = `-- name: SetBankLabel :exec
+UPDATE accounts SET bank_name = $1, name = CASE WHEN name_overridden THEN name ELSE $1 END
+WHERE id = $2 AND managed_by = $3
+`
+
+type SetBankLabelParams struct {
+	Name      *string
+	ID        uuid.UUID
+	ManagedBy uuid.UUID
+}
+
+func (q *Queries) SetBankLabel(ctx context.Context, arg SetBankLabelParams) error {
+	_, err := q.db.Exec(ctx, setBankLabel, arg.Name, arg.ID, arg.ManagedBy)
+	return err
+}
+
 const setConnectionState = `-- name: SetConnectionState :exec
 UPDATE bank_connections SET state = $1, updated_at = now() WHERE user_id = $2 AND id = $3
 `

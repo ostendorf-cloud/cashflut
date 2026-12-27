@@ -6,10 +6,12 @@
 package connection
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -454,18 +456,25 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	if err != nil {
 		return "", fmt.Errorf("find the personal space: %w", err)
 	}
-	labels := newLabels(row.BankName, session.Accounts)
+	labels := make([]accountLabel, 0, len(session.Accounts))
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
-		accountID, err := storeAccount(ctx, q, userID, personal.ID, labels, a)
+		accountID, err := storeAccount(ctx, q, userID, personal.ID, row.BankName, a)
 		if err != nil {
 			return "", err
 		}
 		kept = append(kept, accountID)
+		labels = append(labels, accountLabel{id: accountID, name: a.Name})
 		if err := q.UpsertLink(ctx, sqlcgen.UpsertLinkParams{
 			ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id, AccountID: accountID, ProviderUid: a.UID,
 		}); err != nil {
 			return "", fmt.Errorf("link an account: %w", err)
+		}
+	}
+	// Match in consent order, then resolve duplicate and missing labels by local ID.
+	for _, label := range suffixedLabels(row.BankName, labels) {
+		if err := q.SetBankLabel(ctx, sqlcgen.SetBankLabelParams{ID: label.id, ManagedBy: userID, Name: &label.name}); err != nil {
+			return "", fmt.Errorf("set the bank label: %w", err)
 		}
 	}
 	// A running sync reads with the replaced session, so it ends and a new one takes its place. This
@@ -495,9 +504,9 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	return old, events.Announce(ctx, q, userID)
 }
 
-type accountLabels struct {
-	bankName string
-	counts   map[string]int
+type accountLabel struct {
+	id   uuid.UUID
+	name string
 }
 
 func shortLabel(s string, limit int) string {
@@ -508,22 +517,28 @@ func shortLabel(s string, limit int) string {
 	return strings.TrimSpace(string(r))
 }
 
-// Reserve even the labels later in the session so a suffix cannot hide one.
-func newLabels(bankName string, accounts []bank.Account) *accountLabels {
-	labels := &accountLabels{bankName: bankName, counts: make(map[string]int)}
-	for _, a := range accounts {
-		labels.counts[shortLabel(a.Name, 100)]++
+func suffixedLabels(bankName string, labels []accountLabel) []accountLabel {
+	counts := make(map[string]int)
+	for _, l := range labels {
+		counts[shortLabel(l.name, 100)]++
 	}
-	return labels
+	slices.SortFunc(labels, func(a, b accountLabel) int { return bytes.Compare(a.id[:], b.id[:]) })
+	var result []accountLabel
+	for _, l := range labels {
+		base := shortLabel(l.name, 100)
+		if base == "" {
+			base = shortLabel(bankName, 100)
+		} else if counts[base] == 1 {
+			continue
+		}
+		l.name = uniqueLabel(base, l.id, counts)
+		counts[l.name]++
+		result = append(result, l)
+	}
+	return result
 }
 
-func (l *accountLabels) label(name string, id uuid.UUID) string {
-	base := shortLabel(name, 100)
-	if base == "" {
-		base = shortLabel(l.bankName, 100)
-	} else if l.counts[base] == 1 {
-		return base
-	}
+func uniqueLabel(base string, id uuid.UUID, counts map[string]int) string {
 	// UUIDv7 ends in random digits. Keep the suffix short even on collision.
 	tail := id.String()[30:]
 	for n := 1; ; n++ {
@@ -532,8 +547,7 @@ func (l *accountLabels) label(name string, id uuid.UUID) string {
 			suffix = fmt.Sprintf("%s-%d", tail, n)
 		}
 		candidate := strings.TrimSpace(shortLabel(base, 99-len(suffix)) + " " + suffix)
-		if l.counts[candidate] == 0 {
-			l.counts[candidate]++
+		if counts[candidate] == 0 {
 			return candidate
 		}
 	}
@@ -541,7 +555,7 @@ func (l *accountLabels) label(name string, id uuid.UUID) string {
 
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
 // or adds it to the personal space. The uid of a session never identifies an account.
-func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, labels *accountLabels, a bank.Account) (uuid.UUID, error) {
+func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, bankName string, a bank.Account) (uuid.UUID, error) {
 	var hash, iban *string
 	if a.IdentificationHash != "" {
 		hash = &a.IdentificationHash
@@ -570,7 +584,10 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	if !found {
 		id = uuid.Must(uuid.NewV7())
 	}
-	name := labels.label(a.Name, id)
+	name := shortLabel(a.Name, 100)
+	if name == "" {
+		name = shortLabel(bankName, 100)
+	}
 	if found {
 		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
 			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Name: &name, Kind: &a.Kind,

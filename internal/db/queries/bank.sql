@@ -140,6 +140,10 @@ SET bank_name = @name, bank_kind = @kind,
     external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
 WHERE id = sqlc.arg(id) AND managed_by = sqlc.arg(managed_by);
 
+-- name: SetBankLabel :exec
+UPDATE accounts SET bank_name = @name, name = CASE WHEN name_overridden THEN name ELSE @name END
+WHERE id = @id AND managed_by = @managed_by;
+
 -- name: UpsertLink :exec
 INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
 VALUES (@id, @user_id, @bank_connection_id, @account_id, @provider_uid)
