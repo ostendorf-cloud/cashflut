@@ -693,3 +693,62 @@ func TestRenewalWithNewIBAN(t *testing.T) {
 		})
 	}
 }
+
+func TestBankCountries(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	const path = "/v1/bank-countries"
+	if f.send(t, call{method: http.MethodGet, path: path, origin: appURL}).Code != http.StatusUnauthorized {
+		t.Fatal("missing session accepted")
+	}
+	p := f.signIn(t, ada)
+	p.refused(http.MethodGet, path, nil, http.StatusConflict, "application_missing")
+	p.addApplication()
+	other := f.signIn(t, grace)
+	other.addApplication()
+	var first, last gen.BankCountryList
+	p.get(path+"?limit=1", &first)
+	if !slices.Equal(first.Items, []string{"AT"}) || first.NextCursor == nil {
+		t.Fatal("wrong first page")
+	}
+	f.bank.SetRejectApplications(true)
+	p.get(path+"?limit=1&cursor="+*first.NextCursor, &last)
+	if !slices.Equal(last.Items, []string{"DE"}) || last.NextCursor != nil {
+		t.Fatal("wrong cached page")
+	}
+	other.refused(http.MethodGet, path, nil, 422, "application_rejected")
+	f.bank.SetRejectApplications(false)
+	other.get(path, &last)
+	if len(last.Items) != 2 {
+		t.Fatal("failed discovery was cached")
+	}
+
+	var banks gen.BankList
+	p.get("/v1/banks?country=DE", &banks)
+	if len(banks.Items) != 1 || banks.Items[0].Bic == nil || *banks.Items[0].Bic != "STUBDEFF" {
+		t.Fatal("missing BIC")
+	}
+	var austrian gen.BankList
+	p.get("/v1/banks?country=AT", &austrian)
+	if len(austrian.Items) != 1 || austrian.Items[0].Bic != nil {
+		t.Fatal("unexpected BIC")
+	}
+
+	var applications gen.BankApplicationList
+	p.get("/v1/bank-applications", &applications)
+	p.do(http.MethodDelete, "/v1/bank-applications/"+applications.Items[0].Id.String(), nil, http.StatusNoContent, nil)
+	p.refused(http.MethodGet, path, nil, http.StatusConflict, "application_missing")
+	p.addApplication()
+	f.bank.SetRejectApplications(true)
+	p.refused(http.MethodGet, path, nil, 422, "application_rejected")
+
+	// The browser session also lasts a day, so check the boundary at the service.
+	f.clock.Advance(23 * time.Hour)
+	if _, err := f.connections.Countries(t.Context(), other.me.Id); err != nil {
+		t.Fatal("coverage expired before a day")
+	}
+	f.clock.Advance(time.Hour)
+	if _, err := f.connections.Countries(t.Context(), other.me.Id); err == nil {
+		t.Fatal("expired coverage still in use")
+	}
+}

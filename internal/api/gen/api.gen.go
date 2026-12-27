@@ -1145,6 +1145,11 @@ type BalanceInput struct {
 
 // Bank A bank that can be connected.
 type Bank struct {
+	// Bic The bank identifier code when the provider supplies one.
+	//
+	// Examples: STUBDEFF
+	Bic *string `json:"bic,omitempty"`
+
 	// Country The country as two letters.
 	//
 	// Examples: DE
@@ -1269,6 +1274,17 @@ type BankConnectionInput struct {
 type BankConnectionList struct {
 	// Items The entries of this page.
 	Items []BankConnection `json:"items"`
+
+	// NextCursor The cursor of the next page, or null on the last one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
+// BankCountryList A page of country codes.
+type BankCountryList struct {
+	// Items The entries of this page.
+	Items []string `json:"items"`
 
 	// NextCursor The cursor of the next page, or null on the last one.
 	//
@@ -5194,6 +5210,15 @@ type ListBankConnectionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListBankCountriesParams defines parameters for ListBankCountries.
+type ListBankCountriesParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListBanksParams defines parameters for ListBanks.
 type ListBanksParams struct {
 	// Country The country as two letters.
@@ -5709,6 +5734,9 @@ type ServerInterface interface {
 	// SyncBankConnection Read the bank now
 	// (POST /v1/bank-connections/{id}/sync)
 	SyncBankConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListBankCountries List available bank countries
+	// (GET /v1/bank-countries)
+	ListBankCountries(w http.ResponseWriter, r *http.Request, params ListBankCountriesParams)
 	// ListBanks The banks of a country
 	// (GET /v1/banks)
 	ListBanks(w http.ResponseWriter, r *http.Request, params ListBanksParams)
@@ -6578,6 +6606,52 @@ func (siw *ServerInterfaceWrapper) SyncBankConnection(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SyncBankConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBankCountries operation middleware
+func (siw *ServerInterfaceWrapper) ListBankCountries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBankCountriesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBankCountries(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10012,6 +10086,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-applications", wrapper.ListBankApplications)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-applications", wrapper.CreateBankApplication)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.DeleteBankApplication)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-countries", wrapper.ListBankCountries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/banks", wrapper.ListBanks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-connections", wrapper.ListBankConnections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-connections", wrapper.CreateBankConnection)
@@ -11737,6 +11812,114 @@ func (response SyncBankConnection429ApplicationProblemPlusJSONResponse) VisitSyn
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountriesRequestObject struct {
+	Params ListBankCountriesParams
+}
+
+type ListBankCountriesResponseObject interface {
+	VisitListBankCountriesResponse(w http.ResponseWriter) error
+}
+
+type ListBankCountries200JSONResponse BankCountryList
+
+func (response ListBankCountries200JSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListBankCountries400ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries401ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries409ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries422ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries429ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBankCountries502ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries502ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19388,6 +19571,9 @@ type StrictServerInterface interface {
 	// SyncBankConnection Read the bank now
 	// (POST /v1/bank-connections/{id}/sync)
 	SyncBankConnection(ctx context.Context, request SyncBankConnectionRequestObject) (SyncBankConnectionResponseObject, error)
+	// ListBankCountries List available bank countries
+	// (GET /v1/bank-countries)
+	ListBankCountries(ctx context.Context, request ListBankCountriesRequestObject) (ListBankCountriesResponseObject, error)
 	// ListBanks The banks of a country
 	// (GET /v1/banks)
 	ListBanks(ctx context.Context, request ListBanksRequestObject) (ListBanksResponseObject, error)
@@ -20299,6 +20485,32 @@ func (sh *strictHandler) SyncBankConnection(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SyncBankConnectionResponseObject); ok {
 		if err := validResponse.VisitSyncBankConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBankCountries operation middleware
+func (sh *strictHandler) ListBankCountries(w http.ResponseWriter, r *http.Request, params ListBankCountriesParams) {
+	var request ListBankCountriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBankCountries(ctx, request.(ListBankCountriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBankCountries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBankCountriesResponseObject); ok {
+		if err := validResponse.VisitListBankCountriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

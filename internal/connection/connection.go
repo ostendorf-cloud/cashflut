@@ -11,8 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -79,7 +81,19 @@ type Options struct {
 }
 
 // Service keeps bank access.
-type Service struct{ o Options }
+type Service struct {
+	o         Options
+	mu        sync.Mutex
+	countries map[countryKey]countryEntry
+}
+
+type (
+	countryKey   struct{ person, registration uuid.UUID }
+	countryEntry struct {
+		codes   []string
+		expires time.Time
+	}
+)
 
 // New builds a Service.
 func New(o Options) *Service {
@@ -89,7 +103,7 @@ func New(o Options) *Service {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	return &Service{o: o}
+	return &Service{o: o, countries: make(map[countryKey]countryEntry)}
 }
 
 // RedirectURL is the address a person registers for their application.
@@ -200,6 +214,38 @@ func (s *Service) Client(ctx context.Context, userID uuid.UUID) (bank.Client, uu
 		return nil, uuid.Nil, s.bankError(ctx, "reading a bank application failed", err)
 	}
 	return client, row.ID, nil
+}
+
+// Countries checks the current registration even when its coverage is cached.
+func (s *Service) Countries(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	client, id, err := s.Client(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	key := countryKey{userID, id}
+	if codes := s.cachedCountries(key); len(codes) > 0 {
+		return codes, nil
+	}
+
+	codes, err := client.Countries(ctx)
+	if err != nil {
+		return nil, s.bankError(ctx, "listing bank countries failed", err)
+	}
+	// Empty coverage may be temporary. Let the person retry immediately.
+	if len(codes) > 0 {
+		s.mu.Lock()
+		s.countries[key] = countryEntry{slices.Clone(codes), s.o.Now().Add(24 * time.Hour)}
+		s.mu.Unlock()
+	}
+	return codes, nil
+}
+
+func (s *Service) cachedCountries(key countryKey) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.o.Now()
+	maps.DeleteFunc(s.countries, func(_ countryKey, e countryEntry) bool { return !now.Before(e.expires) })
+	return slices.Clone(s.countries[key].codes)
 }
 
 // Banks lists the banks of a country.

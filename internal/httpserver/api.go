@@ -236,6 +236,19 @@ func (a *api) DeleteBankApplication(ctx context.Context, r gen.DeleteBankApplica
 	return gen.DeleteBankApplication204Response{}, nil
 }
 
+func (a *api) ListBankCountries(ctx context.Context, r gen.ListBankCountriesRequestObject) (gen.ListBankCountriesResponseObject, error) {
+	codes, err := a.Connections.Countries(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	id := func(code string) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceOID, []byte(code)) }
+	items, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, codes, id)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListBankCountries200JSONResponse{Items: items, NextCursor: next}, nil
+}
+
 func (a *api) ListBanks(ctx context.Context, r gen.ListBanksRequestObject) (gen.ListBanksResponseObject, error) {
 	country := r.Params.Country
 	if len(country) != 2 || strings.ToUpper(country) != country {
@@ -253,7 +266,11 @@ func (a *api) ListBanks(ctx context.Context, r gen.ListBanksRequestObject) (gen.
 	}
 	out := gen.ListBanks200JSONResponse{Items: []gen.Bank{}, NextCursor: next}
 	for _, b := range banks {
-		out.Items = append(out.Items, gen.Bank{Name: b.Name, Country: b.Country})
+		item := gen.Bank{Name: b.Name, Country: b.Country}
+		if b.BIC != "" {
+			item.Bic = &b.BIC
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
