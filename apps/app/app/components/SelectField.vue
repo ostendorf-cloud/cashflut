@@ -5,7 +5,7 @@
 // app forbids.
 const props = defineProps<{
   label: string
-  options: { value: string; label: string }[]
+  options: { value: string; label: string; disabled?: boolean }[]
   hint?: string
   error?: string
   disabled?: boolean
@@ -31,7 +31,12 @@ const describedBy = computed(
       :aria-invalid="!!error"
       :aria-describedby="describedBy"
     >
-      <UiNativeSelectOption v-for="option in options" :key="option.value" :value="option.value">
+      <UiNativeSelectOption
+        v-for="option in options"
+        :key="option.value"
+        :value="option.value"
+        :disabled="option.disabled"
+      >
         {{ option.label }}
       </UiNativeSelectOption>
     </UiNativeSelect>

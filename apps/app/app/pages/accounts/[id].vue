@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { ArrowLeft } from '@lucide/vue'
-import type { Transaction } from '@cashflut/api-client'
+import { accountKinds, type AccountKind, type AccountInput, type Transaction } from '@cashflut/api-client'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -9,7 +9,7 @@ const localePath = useLocalePath()
 const session = useSessionStore()
 const notify = useNotify()
 const { money, signedMoney, day, dateTime } = useFormat()
-const { renameAccount, deleteAccount, removeTransaction } = useMutations()
+const { updateAccount, deleteAccount, removeTransaction } = useMutations()
 
 const id = computed(() => String(route.params.id))
 const query = useAccountQuery(id)
@@ -33,10 +33,21 @@ const pendingRows = computed(() => pending.data.value?.items ?? [])
 const correcting = ref<Transaction | null>(null)
 const grouping = ref<Transaction | null>(null)
 
-const renameOpen = ref(false)
+const editOpen = ref(false)
 const name = ref('')
+const kind = ref<AccountKind>('current')
+const original = ref({ name: '', kind: 'current' as AccountKind })
+const resetName = ref(false)
+const resetKind = ref(false)
+const kinds = computed(() =>
+  accountKinds.map((value) => ({
+    value,
+    label: t(`accountKind.${value}`),
+    disabled: !!account.value?.iban && (value === 'cash' || value === 'depot'),
+  })),
+)
 const nameError = ref<string>()
-const renameFailure = ref<unknown>(null)
+const editFailure = ref<unknown>(null)
 const deleteOpen = ref(false)
 
 const balanceOpen = ref(false)
@@ -72,24 +83,56 @@ async function removeEntry() {
   }
 }
 
-function startRename() {
-  name.value = account.value?.name ?? ''
+function startEdit() {
+  if (!account.value) return
+  name.value = account.value.name
+  kind.value = account.value.kind
+  original.value = { name: name.value, kind: kind.value }
+  resetName.value = false
+  resetKind.value = false
   nameError.value = undefined
-  renameFailure.value = null
-  renameOpen.value = true
+  editFailure.value = null
+  editOpen.value = true
 }
 
-async function rename() {
+function useBankName() {
+  if (!account.value?.bank_name) return
+  name.value = account.value.bank_name
+  resetName.value = true
+  nameError.value = undefined
+}
+
+function useBankKind() {
+  if (!account.value?.bank_kind) return
+  kind.value = account.value.bank_kind
+  resetKind.value = true
+}
+
+function chooseKind(value: string) {
+  kind.value = value as AccountKind
+  resetKind.value = false
+}
+
+async function edit() {
   const value = name.value.trim()
   nameError.value = value ? undefined : messageKey('form.required')
   if (!value) return
-  renameFailure.value = null
+  const changes: AccountInput = {}
+  if (resetName.value) changes.reset_name = true
+  else if (value !== original.value.name) changes.name = value
+  if (resetKind.value) changes.reset_kind = true
+  else if (kind.value !== original.value.kind) changes.kind = kind.value
+  if (!Object.keys(changes).length) {
+    editOpen.value = false
+    return
+  }
+  editFailure.value = null
   try {
-    await renameAccount.mutateAsync({ id: id.value, name: value })
-    renameOpen.value = false
-    notify.success(t('account.rename.saved'))
+    await updateAccount.mutateAsync({ id: id.value, changes })
+    editOpen.value = false
+    notify.success(t('account.edit.saved'))
   } catch (error) {
-    renameFailure.value = error
+    editFailure.value = error
   }
 }
 
@@ -135,8 +178,8 @@ async function remove() {
         <UiButton as-child variant="outline" class="max-md:h-11">
           <NuxtLink :to="localePath(`/import/${account.id}`)">{{ t('account.import') }}</NuxtLink>
         </UiButton>
-        <UiButton variant="outline" class="max-md:h-11" @click="startRename">
-          {{ t('account.rename.action') }}
+        <UiButton variant="outline" class="max-md:h-11" @click="startEdit">
+          {{ t('account.edit.action') }}
         </UiButton>
       </template>
     </template>
@@ -275,21 +318,52 @@ async function remove() {
       <ProjectFlow v-model:transaction="grouping" />
       <TaxMarkDialog v-model:target="marking" />
       <FormDialog
-        v-model:open="renameOpen"
-        :title="t('account.rename.action')"
-        :description="t('account.rename.description')"
+        v-if="manager && account"
+        v-model:open="editOpen"
+        :title="t('account.edit.action')"
+        :description="t('account.edit.description')"
         :submit-label="t('form.save')"
-        :busy="renameAccount.isLoading.value"
-        :failure="renameFailure"
-        @submit="rename"
+        :busy="updateAccount.isLoading.value"
+        :failure="editFailure"
+        @submit="edit"
       >
         <TextField
           v-model="name"
-          :label="t('account.rename.field')"
+          :hint="account.bank_name ? t('account.edit.bankName', { name: account.bank_name }) : undefined"
+          :label="t('account.edit.field')"
           :error="nameError"
           :maxlength="100"
           required
+          @update:model-value="resetName = false"
         />
+        <UiButton
+          v-if="account.bank_name && account.name_overridden"
+          type="button"
+          variant="outline"
+          :disabled="resetName"
+          @click="useBankName"
+        >
+          {{ t('account.edit.resetName') }}
+        </UiButton>
+        <SelectField
+          :model-value="kind"
+          :label="t('account.details.kind')"
+          :options="kinds"
+          :hint="account.iban ? t('account.edit.iban') : undefined"
+          @update:model-value="chooseKind"
+        />
+        <p v-if="account.bank_kind" class="text-sm text-muted-foreground">
+          {{ t('account.edit.bankKind', { kind: t(`accountKind.${account.bank_kind}`) }) }}
+        </p>
+        <UiButton
+          v-if="account.bank_kind && account.kind_overridden"
+          type="button"
+          variant="outline"
+          :disabled="resetKind"
+          @click="useBankKind"
+        >
+          {{ t('account.edit.resetKind') }}
+        </UiButton>
       </FormDialog>
       <ConfirmDialog
         v-model:open="deleteOpen"

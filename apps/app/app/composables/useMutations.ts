@@ -97,12 +97,12 @@ export function useMutations() {
     onSettled: () => refresh('received'),
   })
 
-  const renameAccount = useMutation({
-    mutation: async (input: { id: string; name: string }) =>
+  const updateAccount = useMutation({
+    mutation: async (input: { id: string; changes: Schemas['AccountInput'] }) =>
       body(
         await $api.PATCH('/v1/accounts/{id}', {
           params: { path: { id: input.id } },
-          body: { name: input.name },
+          body: input.changes,
         }),
       ),
     onSettled: () => refresh('accounts', 'transactions', 'pending', 'statistics', 'contracts'),
@@ -595,7 +595,7 @@ export function useMutations() {
     withdrawInvitation,
     acceptInvitation,
     declineInvitation,
-    renameAccount,
+    updateAccount,
     deleteAccount,
     assignAccount,
     createAccount,

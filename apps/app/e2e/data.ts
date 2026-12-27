@@ -215,7 +215,19 @@ export const german: Record<string, string> = {
 
 export function seed(now: number): State {
   const accounts = [
-    account(now, { id: id(101), name: 'Everyday account', kind: 'current' }, '2431.18'),
+    account(
+      now,
+      {
+        id: id(101),
+        name: 'Everyday account',
+        kind: 'current',
+        bank_name: 'Reserve',
+        bank_kind: 'savings',
+        name_overridden: true,
+        kind_overridden: true,
+      },
+      '2431.18',
+    ),
     account(
       now,
       {
