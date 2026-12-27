@@ -29,6 +29,68 @@ test.describe('sign-in', () => {
   }
 })
 
+test.describe('language and color mode', () => {
+  test.describe('with a German browser', () => {
+    test.use({ locale: 'de-DE' })
+
+    for (const [state, target] of [
+      ['signed in', '/de-DE?a=1#x'],
+      ['signed out', '/de-DE/sign-in'],
+    ] as const) {
+      test(`leads from the root to German when ${state}, without a cookie`, async ({ page, context }) => {
+        if (state === 'signed in') await signIn(context)
+        await page.goto('/?a=1#x')
+        await expect(page).toHaveURL(target)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        // The cookie of the mock API is the session. The app sets none of its own.
+        expect((await context.cookies()).filter((cookie) => cookie.name !== 'mock_session')).toEqual([])
+      })
+    }
+
+    test('keeps the chosen language', async ({ page }) => {
+      await page.goto('/de-DE/sign-in')
+      await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
+      await page.getByRole('menuitemradio', { name: 'English' }).click()
+      await expect(page).toHaveURL('/en-US/sign-in')
+      await page.goto('/')
+      await expect(page).toHaveURL('/en-US/sign-in')
+    })
+
+    test.describe('and settings that are not valid', () => {
+      // Nuxt logs the failed plugin of the settings as NUXT_E1005.
+      test.use({ allowErrors: ['NUXT_E1005'] })
+
+      test('shows the error page in German', async ({ page }) => {
+        await page.route('**/config.json', (route) => route.fulfill({ json: {} }))
+        await page.goto('/')
+        await expect(page).toHaveURL('/de-DE')
+        await expect(
+          page.getByRole('heading', { level: 1, name: 'Cashflut kann nicht starten' }),
+        ).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Erneut versuchen' })).toBeVisible()
+      })
+    })
+  })
+
+  test('shows the chosen color mode on the sign-in page after signing out', async ({ page, context }) => {
+    await signIn(context)
+    await page.goto('/en-US')
+    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Color mode' }).click()
+    await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    // The choice may leave the menu open.
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL('/en-US/sign-in')
+    const button = page.getByRole('button', { name: 'Color mode' })
+    await expect(button.locator('.theme-icon-dark')).toBeVisible()
+    await expect(button.locator('.theme-icon-system')).toBeHidden()
+  })
+})
+
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
 

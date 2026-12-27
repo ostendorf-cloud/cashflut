@@ -51,15 +51,8 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'cashflut_locale',
-      // Secure outside development. The development server runs on plain http.
-      cookieSecure: !import.meta.dev,
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en-US',
-    },
+    // No cookie: the path carries the language, and a choice is in the local storage. The route
+    // middleware sends `/` to a language.
+    detectBrowserLanguage: false,
   },
 })

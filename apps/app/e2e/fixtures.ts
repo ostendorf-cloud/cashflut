@@ -11,15 +11,18 @@ export function signIn(context: BrowserContext) {
 
 // Every test starts from the same data, and fails on a console error or an error of the page. A
 // violation of the Content-Security-Policy is a console error too.
-export const test = base.extend<{ allowStatuses: number[] }>({
+export const test = base.extend<{ allowStatuses: number[]; allowErrors: string[] }>({
   // The session call of a person who is not signed in answers 401. That is the normal case.
   allowStatuses: [[401], { option: true }],
-  page: async ({ page, request, allowStatuses }, use) => {
+  // Console errors that a test expects, by a part of their text.
+  allowErrors: [[], { option: true }],
+  page: async ({ page, request, allowStatuses, allowErrors }, use) => {
     await request.post(`${apiOrigin}/__mock/reset`)
     const problems: string[] = []
     page.on('console', (message) => {
       if (message.type() !== 'error') return
       if (allowStatuses.some((status) => message.text().includes(`status of ${status}`))) return
+      if (allowErrors.some((text) => message.text().includes(text))) return
       problems.push(message.text())
     })
     page.on('pageerror', (error) => problems.push(error.message))
