@@ -17,7 +17,7 @@ allowBuilds:
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
   # and pnpm refuses the install when a build script is not allowed.
   vue-demi: true
-# Our own UI library, taken on the day of its release, which pnpm refuses without this: 0.5.2 for
-# the shared basics of all sites and apps.
+# Our own UI library, taken on the day of its release, which pnpm refuses without this: 0.6.0 for
+# the block on the copies at Hetzner.
 minimumReleaseAgeExclude:
-  - '@ostendorf-cloud/ui@0.5.2'
+  - '@ostendorf-cloud/ui@0.6.0'

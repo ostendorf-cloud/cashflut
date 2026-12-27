@@ -65,6 +65,13 @@ const languages = [
     docs: 'Read the documentation',
     license: 'Source available under the Elastic License 2.0',
     missingPage: 'Page not found',
+    copies: 'Copies at Hetzner',
+    copiesText: [
+      'remain stored in the backups for up to 30 days',
+      'copies of these files: receipts of tax marks and documents of contracts.',
+      'its copy can remain stored for up to 40 days',
+      'Each copy is locked for 50 days',
+    ],
   },
   {
     locale: 'de-DE',
@@ -75,6 +82,13 @@ const languages = [
     docs: 'Dokumentation lesen',
     license: 'Quellcode verfügbar unter der Elastic License 2.0',
     missingPage: 'Seite nicht gefunden',
+    copies: 'Kopien bei Hetzner',
+    copiesText: [
+      'in den Sicherungen noch bis zu 30 Tage gespeichert',
+      'Kopien: Belege zu Steuermarkierungen und Dokumente zu Verträgen.',
+      'ihre Kopie noch bis zu 40 Tage gespeichert',
+      'ab dem Kopieren für 50 Tage gesperrt',
+    ],
   },
 ]
 
@@ -147,6 +161,14 @@ for (const language of languages) {
         await expect(page.getByRole('main')).toContainText('Erika Beispiel')
         await expect(page.getByRole('main')).not.toContainText(language.missing)
       }
+    })
+
+    test('names the copies at Hetzner with their days', async ({ page }) => {
+      await page.goto(`/${locale}/privacy/`)
+      const copies = page.locator('#copies-at-hetzner')
+      await expect(copies).toHaveCount(1)
+      await expect(copies.getByRole('heading', { level: 2 })).toHaveText(language.copies)
+      for (const text of language.copiesText) await expect(copies).toContainText(text)
     })
 
     test('shows the title and one sentence without an operator', async ({ page }) => {

@@ -2,6 +2,9 @@
 <script setup lang="ts">
 import {
   cloudflarePlaceholder,
+  hetznerDatabaseBackupDaysPlaceholder,
+  hetznerFileBackupDaysPlaceholder,
+  hetznerFileLockDaysPlaceholder,
   hetznerHostingPlaceholder,
   hetznerMailPlaceholder,
   operatorPlaceholders,
@@ -30,6 +33,13 @@ useLegalHead('/privacy', () => ({ title: t('privacy.title'), description: t('pri
       :hetzner-hosting="hetznerHostingPlaceholder"
     />
     <LegalCloudflare :locale="locale" :cloudflare="cloudflarePlaceholder" />
+    <LegalCopies
+      :locale="locale"
+      :database-backup-days="hetznerDatabaseBackupDaysPlaceholder"
+      :file-backup-days="hetznerFileBackupDaysPlaceholder"
+      :file-lock-days="hetznerFileLockDaysPlaceholder"
+      :files="t('privacy.files')"
+    />
     <LegalController :locale="locale" :operator="operatorPlaceholders" />
     <LegalRights :locale="locale" />
     <LegalEncryption :locale="locale" :cloudflare="cloudflarePlaceholder" />

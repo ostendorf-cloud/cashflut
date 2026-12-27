@@ -131,7 +131,8 @@
   },
   "privacy": {
     "title": "Privacy",
-    "description": "Which data this website processes."
+    "description": "Which data this website processes.",
+    "files": "receipts of tax marks and documents of contracts"
   },
   "legal": {
     "missing": "No details about the operator are set for this website."

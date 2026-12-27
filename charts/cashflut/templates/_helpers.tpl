@@ -180,7 +180,8 @@ or of the web app: each is a site of its own at the root of its host. */}}
 
 {{/* The environment of the landing page, as the items of an env list. An empty docsUrl links the local
 documentation when enabled. An empty legal address means no link. The server reads any value
-of a switch as on, also "false", so a switch that is off sets no variable. */}}
+of a switch as on, also "false", so a switch that is off sets no variable. A number of days that is
+`0` sets no variable either. */}}
 {{- define "cashflut.landingEnv" -}}
 {{- $values := .Values.landing -}}
 - name: STATIC_SERVER_LISTEN_ADDR
@@ -207,6 +208,12 @@ of a switch as on, also "false", so a switch that is off sets no variable. */}}
 {{- if index $values $key }}
 - name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
   value: "true"
+{{- end }}
+{{- end }}
+{{- range $key := list "privacyHetznerDatabaseBackupDays" "privacyHetznerFileBackupDays" "privacyHetznerFileLockDays" }}
+{{- with index $values $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: {{ . | int | quote }}
 {{- end }}
 {{- end }}
 {{- range $field := list "name" "street" "postalCode" "city" "email" "country" "phone" "representative" "register" "vatId" "contentResponsible" "dataProtection" }}

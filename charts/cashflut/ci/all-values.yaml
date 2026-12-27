@@ -254,6 +254,9 @@ landing:
   privacyHetznerHosting: true
   privacyCloudflare: true
   privacyHetznerMail: true
+  privacyHetznerDatabaseBackupDays: 30
+  privacyHetznerFileBackupDays: 40
+  privacyHetznerFileLockDays: 50
   operator:
     name: "Erika Beispiel"
     street: "Beispielweg 1"
