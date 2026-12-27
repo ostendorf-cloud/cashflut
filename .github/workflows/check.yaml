@@ -324,6 +324,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Start Cashflut from a fresh checkout
+        run: docker compose --profile app up --build --detach
+      - name: Check the web app and API
+        run: |
+          for url in http://localhost:3000/ http://localhost:8080/healthz http://localhost:8080/readyz; do
+            echo "Checking $url"
+            status=$(curl --silent --show-error --fail --max-time 5 --retry 20 --retry-delay 2 \
+              --retry-all-errors --output /dev/null --write-out '%{http_code}' "$url")
+            if [[ $status != 2?? ]]; then
+              echo "Unexpected HTTP status $status for $url"
+              exit 1
+            fi
+          done
+      - name: Remove the local stack and its volumes
+        if: always()
+        run: docker compose --profile app down --volumes
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:image-run
         env:
