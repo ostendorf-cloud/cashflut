@@ -140,9 +140,11 @@ SET bank_name = @name, bank_kind = @kind,
     external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
 WHERE id = sqlc.arg(id) AND managed_by = sqlc.arg(managed_by);
 
--- name: SetBankLabel :exec
-UPDATE accounts SET bank_name = @name, name = CASE WHEN name_overridden THEN name ELSE @name END
-WHERE id = @id AND managed_by = @managed_by;
+-- name: SetBankLabels :exec
+UPDATE accounts AS a
+SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@labels::text[]) AS label) AS l
+WHERE a.id = l.id AND a.managed_by = @managed_by;
 
 -- name: UpsertLink :exec
 INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)

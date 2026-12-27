@@ -522,6 +522,30 @@ func TestSearchableLogKeepsAllButTimeAndDuration(t *testing.T) {
 	}
 }
 
+func TestRenewalWithDuplicateBankLabels(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	current := p.account(bankstub.CurrentIBAN)
+	p.do(http.MethodPatch, "/v1/accounts/"+current.Id.String(), map[string]any{"name": "Everyday"}, 200, nil)
+
+	f.bank.SetSavingsProduct(bankstub.CurrentName)
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	current = p.account(bankstub.CurrentIBAN)
+	savings := p.account(bankstub.SavingsIBAN)
+	for _, a := range []gen.Account{current, savings} {
+		if a.BankName == nil || !strings.HasPrefix(*a.BankName, bankstub.CurrentName+" "+a.Id.String()[30:]) {
+			t.Fatal("renewal did not save the bank label for its account")
+		}
+	}
+	if current.Name != "Everyday" || !*current.NameOverridden || savings.Name != *savings.BankName || *savings.NameOverridden {
+		t.Fatal("renewal must change only the unpinned name")
+	}
+}
+
 func TestBankDefaults(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

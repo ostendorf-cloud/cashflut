@@ -472,9 +472,14 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 		}
 	}
 	// Match in consent order, then resolve duplicate and missing labels by local ID.
-	for _, label := range suffixedLabels(row.BankName, labels) {
-		if err := q.SetBankLabel(ctx, sqlcgen.SetBankLabelParams{ID: label.id, ManagedBy: userID, Name: &label.name}); err != nil {
-			return "", fmt.Errorf("set the bank label: %w", err)
+	if resolved := suffixedLabels(row.BankName, labels); len(resolved) > 0 {
+		batch := sqlcgen.SetBankLabelsParams{ManagedBy: userID}
+		for _, label := range resolved {
+			batch.Ids = append(batch.Ids, label.id)
+			batch.Labels = append(batch.Labels, label.name)
+		}
+		if err := q.SetBankLabels(ctx, batch); err != nil {
+			return "", fmt.Errorf("set the bank labels: %w", err)
 		}
 	}
 	// A running sync reads with the replaced session, so it ends and a new one takes its place. This
