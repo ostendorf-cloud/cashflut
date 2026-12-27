@@ -308,6 +308,10 @@ function act(action: string) {
   if (action === 'tax-marks') seedTaxMarks()
   if (action === 'german') translateNames()
   if (action === 'no-files') state.files = false
+  // The contract with the document is paid from the savings account, whose page offers its deletion.
+  if (action === 'savings-contract') {
+    state.contracts.find((entry) => entry.id === id(400))!.account_id = id(102)
+  }
   if (action === 'reset') {
     state = seed(Date.now())
     limited = null
@@ -620,6 +624,41 @@ createServer(async (request, response) => {
 
   if (resource === 'contract-summary') {
     return send(response, 200, summaryOf(url.searchParams.get('scope')!))
+  }
+
+  if (resource === 'contract-document-counts') {
+    const contract = url.searchParams.get('contract_id')
+    const account = url.searchParams.get('account_id')
+    const going = state.documents.filter((document) => {
+      const held = state.contracts.find((entry) => entry.id === document.contract_id)
+      return held && (!contract || held.id === contract) && (!account || held.account_id === account)
+    })
+    return send(response, 200, { documents: going.length })
+  }
+
+  if (resource === 'contract-documents') {
+    if (method === 'DELETE') {
+      state.documents = state.documents.filter((entry) => entry.id !== item)
+      return send(response, 204)
+    }
+    response.writeHead(200, { 'Content-Type': 'application/pdf' })
+    return response.end('%PDF-1.7')
+  }
+
+  if (resource === 'contracts' && action === 'documents') {
+    if (method === 'GET') {
+      return send(response, 200, page(state.documents.filter((entry) => entry.contract_id === item)))
+    }
+    const document = {
+      id: id(counter++),
+      contract_id: item!,
+      name: 'letter.pdf',
+      content_type: 'application/pdf' as const,
+      size_bytes: 2048,
+      created_at: new Date().toISOString(),
+    }
+    state.documents.push(document)
+    return send(response, 201, document)
   }
 
   if (resource === 'contracts') {
