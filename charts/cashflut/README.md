@@ -210,6 +210,8 @@ Kubernetes: `>=1.30.0-0`
 | landing.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
 | landing.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The page is served at the root of its host, so keep `/`. |
 | landing.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
+| landing.modelProvider.country | string | `""` | Country of the provider. Shown only with a name. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
+| landing.modelProvider.name | string | `""` | Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
 | landing.nodeSelector | object | `{}` | Node selector of the pod. |
 | landing.operator.city | string | `""` | City. |
 | landing.operator.contentResponsible | string | `""` | Person responsible for the content. |
@@ -228,11 +230,13 @@ Kubernetes: `>=1.30.0-0`
 | landing.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
 | landing.priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
 | landing.privacyCloudflare | bool | `false` | The privacy page describes the proxy of Cloudflare. |
+| landing.privacyFileStore | bool | `false` | The privacy page describes receipts and contract documents. Set it when `api` has a file store. |
 | landing.privacyHetznerDatabaseBackupDays | int | `0` | Longest time in days that a deleted record stays in the database backups at Hetzner Online GmbH in Germany. The privacy page then names these backups. `0` means no such text. |
 | landing.privacyHetznerFileBackupDays | int | `0` | Longest time in days that a deleted or replaced receipt or contract document stays in copies at Hetzner Online GmbH in Germany that expire by themselves. The privacy page then names these copies. `0` means no such text. |
 | landing.privacyHetznerFileLockDays | int | `0` | Days for which each copy of a receipt or contract document at Hetzner Online GmbH in Germany is locked, counted from the copy, when the copies stay until someone deletes them. The privacy page then names these copies. `0` means no such text. |
 | landing.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a rented server in the European Union. |
 | landing.privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs at Hetzner. |
+| landing.privacyPush | bool | `false` | The privacy page describes push notifications. Set it when `api` has a VAPID pair. |
 | landing.privacySelfHosting | bool | `false` | The privacy page says that you host on your own hardware in Germany. |
 | landing.privacyUrl | string | `""` | Address of the privacy notice that the footer links, for example the `/privacy` of this page. Empty means no link. |
 | landing.publicUrl | string | `""` | Public address of the landing page (`STATIC_SERVER_PUBLIC_URL`). Canonical links and the sitemap carry it. Empty means `https://` plus `landing.ingressHost`. |

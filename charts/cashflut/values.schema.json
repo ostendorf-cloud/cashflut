@@ -3,6 +3,14 @@
   "title": "Cashflut chart values",
   "type": "object",
   "additionalProperties": false,
+  "definitions": {
+    "staticServerText": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9 _.,:@/+()!?#~*-]*$",
+      "not": { "pattern": "__[sS][sS]_" }
+    }
+  },
   "properties": {
     "nameOverride": {
       "type": "string"
@@ -546,6 +554,24 @@
         "privacyHetznerFileLockDays": {
           "type": "integer",
           "minimum": 0
+        },
+        "privacyFileStore": {
+          "type": "boolean"
+        },
+        "privacyPush": {
+          "type": "boolean"
+        },
+        "modelProvider": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/definitions/staticServerText"
+            },
+            "country": {
+              "$ref": "#/definitions/staticServerText"
+            }
+          }
         },
         "operator": {
           "type": "object",

@@ -10,9 +10,15 @@ import {
   operatorPlaceholders,
   selfHostingPlaceholder,
 } from '#ui/operator'
+import {
+  fileStorePlaceholder,
+  modelProviderCountryPlaceholder,
+  modelProviderPlaceholder,
+  pushPlaceholder,
+} from '../legal/features'
 
-// The blocks come from the UI library, and the settings of the running image choose them. The page
-// stores nothing beyond what the block of the local storage names, so its slot stays empty.
+// The shared blocks of the UI library with the sections on the web app between them. The settings of
+// the running image choose the blocks and the sections.
 const { t, locale } = useI18n()
 const switchLocalePath = useSwitchLocalePath()
 
@@ -43,7 +49,16 @@ useLegalHead('/privacy', () => ({ title: t('privacy.title'), description: t('pri
     <LegalController :locale="locale" :operator="operatorPlaceholders" />
     <LegalRights :locale="locale" />
     <LegalEncryption :locale="locale" :cloudflare="cloudflarePlaceholder" />
-    <LegalLocalStorage :locale="locale" />
+    <PrivacySections
+      :locale="locale"
+      :files="fileStorePlaceholder"
+      :push="pushPlaceholder"
+      :model="modelProviderPlaceholder"
+      :model-country="modelProviderCountryPlaceholder"
+    />
+    <LegalLocalStorage :locale="locale">
+      <PrivacyStorage :locale="locale" :push="pushPlaceholder" />
+    </LegalLocalStorage>
     <LegalServerLogs
       :locale="locale"
       :self-hosting="selfHostingPlaceholder"

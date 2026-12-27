@@ -16,6 +16,12 @@ variables:
   privacy_hetzner_database_backup_days: {type: text}
   privacy_hetzner_file_backup_days: {type: text}
   privacy_hetzner_file_lock_days: {type: text}
+  # What the installation of the web app switches on. Any value shows the section on it.
+  privacy_file_store: {type: text}
+  privacy_push: {type: text}
+  # The provider of the language model. The name shows the section on the model.
+  model_provider_name: {type: text}
+  model_provider_country: {type: text}
   # The operator of the site, for the imprint and the privacy page. The pages show their text only
   # when name, street, postal code, city and email are set.
   operator_name: {type: text}

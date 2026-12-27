@@ -94,6 +94,10 @@ tests:
       landing.privacyHetznerDatabaseBackupDays: 30
       landing.privacyHetznerFileBackupDays: 40
       landing.privacyHetznerFileLockDays: 50
+      landing.privacyFileStore: true
+      landing.privacyPush: true
+      landing.modelProvider.name: Example Model Provider
+      landing.modelProvider.country: Exampleland
       landing.operator.name: Erika Beispiel
       landing.operator.street: Beispielweg 1
       landing.operator.postalCode: "12345"
@@ -121,9 +125,13 @@ tests:
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING, value: "true" }
             - { name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE, value: "true" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL, value: "true" }
+            - { name: STATIC_SERVER_VAR_PRIVACY_FILE_STORE, value: "true" }
+            - { name: STATIC_SERVER_VAR_PRIVACY_PUSH, value: "true" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS, value: "30" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_BACKUP_DAYS, value: "40" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_LOCK_DAYS, value: "50" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Exampleland" }
             - { name: STATIC_SERVER_VAR_OPERATOR_NAME, value: "Erika Beispiel" }
             - { name: STATIC_SERVER_VAR_OPERATOR_STREET, value: "Beispielweg 1" }
             - { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "12345" }

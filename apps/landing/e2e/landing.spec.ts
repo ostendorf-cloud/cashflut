@@ -2,8 +2,10 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { browserStorage, privacySections, type LegalLocale } from '../app/legal/text.ts'
 
 const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+const plain = `http://127.0.0.1:${process.env.E2E_LANDING_PLAIN_PORT}`
 
 // Every test fails on a console error, a page error, a policy violation or a request to another
 // origin. A violation of the policy is a console error in Chromium.
@@ -20,8 +22,8 @@ const test = base.extend({
     page.on('pageerror', (error) => problems.push(error.message))
     page.on('request', (request) => {
       const url = new URL(request.url())
-      // The server without an operator is the same build on another port of this machine.
-      const own = [new URL(baseURL!).origin, bare]
+      // The servers without an operator and without the features are the same build on other ports.
+      const own = [new URL(baseURL!).origin, bare, plain]
       if (url.protocol !== 'data:' && !own.includes(url.origin)) {
         problems.push(`request to another origin: ${url.href}`)
       }
@@ -193,6 +195,38 @@ for (const language of languages) {
       await expect(copies).toHaveCount(1)
       await expect(copies.getByRole('heading', { level: 2 })).toHaveText(language.copies)
       for (const text of language.copiesText) await expect(copies).toContainText(text)
+    })
+
+    test('describes the web app with what the installation switches on', async ({ page }) => {
+      const code = locale as LegalLocale
+      const sections = privacySections[code]
+      const storage = page.locator('#local-storage')
+      const provider = page.locator('#model [data-model-provider]')
+      await page.goto(`/${locale}/privacy/`)
+      for (const section of sections) {
+        const element = page.locator(`section#${section.id}`)
+        await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
+        await expect(element.locator('p:not([data-model-provider])')).toHaveText([...section.paragraphs])
+      }
+      await expect(provider).toContainText('Example Model Provider.')
+      await expect(provider).toContainText('Exampleland.')
+      await expect(storage).toContainText(browserStorage[code].app)
+      await expect(storage).toContainText(browserStorage[code].docs)
+      await expect(storage).toContainText(browserStorage[code].push)
+
+      await page.goto(`${plain}/${locale}/privacy/`)
+      // The language menu works only after the hydration, which must not bring a section back.
+      await page
+        .getByRole('banner')
+        .getByRole('button', { name: /English|Deutsch/ })
+        .click()
+      await expect(page.getByRole('menuitemradio', { name: 'Deutsch' })).toBeVisible()
+      for (const section of sections) {
+        await expect(page.locator(`section#${section.id}`)).toHaveCount(section.feature ? 0 : 1)
+      }
+      await expect(storage).toContainText(browserStorage[code].app)
+      await expect(storage).toContainText(browserStorage[code].docs)
+      await expect(storage).not.toContainText('cashflut-push-subscription')
     })
 
     test('shows the title and one sentence without an operator', async ({ page }) => {

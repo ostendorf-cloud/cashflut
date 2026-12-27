@@ -220,6 +220,8 @@
     "ruff.toml"
   ],
   "scripts-test": [
+    "charts/cashflut/values.schema.json",
+    "charts/cashflut/ci/all-values.yaml",
     "**/*.py",
     "charts/cashflut/README.md"
   ],
