@@ -33,6 +33,18 @@ describe('createApiClient', () => {
     expect(request.credentials).toBe('include')
   })
 
+  it('sends an account correction without setting the omitted fields', async () => {
+    const fetchMock = vi.fn(async (_request: Request) => Response.json({}))
+    const client = createApiClient('https://api.example.com', {
+      fetch: fetchMock as unknown as typeof fetch,
+    })
+    await client.PATCH('/v1/accounts/{id}', {
+      params: { path: { id: '01970000-0000-7000-8000-000000000101' } },
+      body: { kind: 'fixed_term', reset_name: true },
+    })
+    expect(await fetchMock.mock.calls[0]![0].json()).toEqual({ kind: 'fixed_term', reset_name: true })
+  })
+
   it('throws an ApiError and reports a missing session', async () => {
     const fetchMock = async () =>
       new Response(JSON.stringify({ title: 'Sign in', status: 401, code: 'unauthenticated' }), {

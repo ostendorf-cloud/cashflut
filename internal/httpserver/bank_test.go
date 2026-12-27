@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -518,5 +519,177 @@ func TestSearchableLogKeepsAllButTimeAndDuration(t *testing.T) {
 `
 	if got != want {
 		t.Errorf("got %s", got)
+	}
+}
+
+func TestRenewalWithDuplicateBankLabels(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	current := p.account(bankstub.CurrentIBAN)
+	p.do(http.MethodPatch, "/v1/accounts/"+current.Id.String(), map[string]any{"name": "Everyday"}, 200, nil)
+
+	f.bank.SetSavingsProduct(bankstub.CurrentName)
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	current = p.account(bankstub.CurrentIBAN)
+	savings := p.account(bankstub.SavingsIBAN)
+	for _, a := range []gen.Account{current, savings} {
+		if a.BankName == nil || !strings.HasPrefix(*a.BankName, bankstub.CurrentName+" "+a.Id.String()[30:]) {
+			t.Fatal("renewal did not save the bank label for its account")
+		}
+	}
+	if current.Name != "Everyday" || !*current.NameOverridden || savings.Name != *savings.BankName || *savings.NameOverridden {
+		t.Fatal("renewal must change only the unpinned name")
+	}
+}
+
+func TestBankDefaults(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	manual := p.currentAccount()
+	path := "/v1/accounts/" + manual.Id.String()
+	p.refused(http.MethodPatch, path, map[string]any{"reset_kind": true, "name": "Ignored"}, 400, "invalid_request")
+	p.do(http.MethodPatch, path, map[string]any{"kind": "fixed_term"}, 200, nil)
+	c := p.connect()
+	attached := p.account(bankstub.CurrentIBAN)
+	if attached.Id != manual.Id || attached.Name != manual.Name || attached.Kind != "fixed_term" || attached.BankKind == nil || *attached.BankKind != "current" || !*attached.KindOverridden || !*attached.NameOverridden {
+		t.Fatal("manual choices lost on attachment")
+	}
+	a := p.account(bankstub.SavingsIBAN)
+	if a.Kind != "savings" || a.Name != bankstub.SavingsName || a.KindOverridden == nil || *a.KindOverridden || *a.NameOverridden {
+		t.Fatal("missing initial defaults")
+	}
+	path = "/v1/accounts/" + a.Id.String()
+	edit := func(body map[string]any) gen.Account {
+		t.Helper()
+		var out gen.Account
+		p.do(http.MethodPatch, path, body, 200, &out)
+		return out
+	}
+	for _, bad := range []map[string]any{
+		{},
+		{"reset_name": false},
+		{"name": " "},
+		{"name": "a\x00b"},
+		{"name": strings.Repeat("ü", 101)},
+		{"name": nil, "kind": "loan"},
+		{"name": "x", "kind": nil},
+		{"name": "x", "reset_kind": nil},
+		{"name": "x", "reset_name": true},
+		{"kind": "loan", "reset_kind": true},
+		{"name": "x", "kind": "cash"},
+		{"name": "x", "kind": "depot"},
+		{"name": "x", "kind": "bad"},
+	} {
+		p.refused(http.MethodPatch, path, bad, 400, "invalid_request")
+	}
+	if got := p.account(bankstub.SavingsIBAN); got.Name != a.Name || got.Kind != a.Kind || *got.NameOverridden || *got.KindOverridden {
+		t.Fatal("invalid edits changed account")
+	}
+	if got := edit(map[string]any{"name": " Travel "}); got.Name != "Travel" || *got.KindOverridden {
+		t.Fatal("name-only edit")
+	}
+	edit(map[string]any{"kind": "savings"})
+	f.bank.SetSavingsProduct("Festgeld")
+	syncNow(p, c.Id.String())
+	if got := p.account(bankstub.SavingsIBAN); *got.BankKind != "savings" {
+		t.Fatal("ordinary sync changed defaults")
+	}
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	f.run(t)
+	got := p.account(bankstub.SavingsIBAN)
+	if got.Id != a.Id || got.Kind != "savings" || got.Name != "Travel" || *got.BankKind != "fixed_term" || *got.BankName != "Festgeld" {
+		t.Fatal("renewal lost overrides or failed to update defaults")
+	}
+	if got := edit(map[string]any{"reset_kind": true}); got.Name != "Travel" || got.Kind != "fixed_term" || *got.KindOverridden {
+		t.Fatal("kind reset")
+	}
+	if got := edit(map[string]any{"reset_name": true, "kind": "current"}); got.Name != "Festgeld" || got.Kind != "current" || *got.NameOverridden {
+		t.Fatal("name reset")
+	}
+	csv := p.send(http.MethodGet, "/v1/exports/accounts", nil)
+	if !strings.Contains(csv.Body.String(), "Festgeld,current") {
+		t.Error("export missed effective values")
+	}
+
+	// Whichever writer gets the account lock first, the manager's choice wins.
+	f.bank.SetSavingsProduct("Sparkonto")
+	back := p.authorize(c.Id.String())
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if response := p.send(http.MethodPatch, path, map[string]any{"name": "Private reserve", "kind": "card"}); response.Code != http.StatusOK {
+			t.Errorf("edit during renewal returned %d", response.Code)
+		}
+	})
+	if result := p.callback(back); result != "connected" {
+		t.Error(result)
+	}
+	wg.Wait()
+	got = p.account(bankstub.SavingsIBAN)
+	if got.Name != "Private reserve" || got.Kind != "card" || *got.BankName != "Sparkonto" || *got.BankKind != "savings" {
+		t.Error("concurrent renewal lost a choice or default")
+	}
+	edit(map[string]any{"reset_name": true, "reset_kind": true})
+	f.bank.SetSavingsProduct("Festgeld")
+	if result := p.callback(p.authorize(c.Id.String())); result != "connected" {
+		t.Fatal(result)
+	}
+	got = p.account(bankstub.SavingsIBAN)
+	if got.Name != "Festgeld" || got.Kind != "fixed_term" {
+		t.Error("defaults stopped following the bank")
+	}
+}
+
+func TestLegacyKindOnSync(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.SavingsIBAN)
+	f.exec(t, "UPDATE accounts SET name='Reserve', name_overridden=true, bank_name=NULL, kind='current', bank_kind=NULL, kind_overridden=false WHERE id=$1", a.Id)
+	syncNow(p, c.Id.String())
+	got := p.account(bankstub.SavingsIBAN)
+	if got.Kind != "savings" || got.BankKind == nil || *got.BankKind != "savings" || got.Name != "Reserve" || got.BankName != nil {
+		t.Fatal("first sync did not correct only the legacy kind")
+	}
+}
+
+func TestRenewalWithNewIBAN(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"cash", "depot"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			f.bank.OmitSavingsIBAN(true)
+			c := p.connect()
+			var path string
+			for _, a := range p.accounts() {
+				if a.Kind == "savings" && a.Iban == nil {
+					path = "/v1/accounts/" + a.Id.String()
+				}
+			}
+			if path == "" {
+				t.Fatal("missing savings account without an IBAN")
+			}
+			p.do(http.MethodPatch, path, map[string]any{"kind": kind}, 200, nil)
+			f.bank.OmitSavingsIBAN(false)
+			f.bank.SetSavingsProduct("Festgeld")
+			if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+				t.Fatal(got)
+			}
+			f.run(t)
+			var got gen.Account
+			p.do(http.MethodPatch, path, map[string]any{"name": "Travel"}, 200, &got)
+			if got.Name != "Travel" || string(got.Kind) != kind || got.Iban != nil || got.BankKind == nil || *got.BankKind != "fixed_term" {
+				t.Fatal("renewal did not preserve the chosen kind without an IBAN")
+			}
+		})
 	}
 }

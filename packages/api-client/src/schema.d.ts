@@ -387,8 +387,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename an account
-         * @description Only the person who manages it.
+         * Edit an account name or kind
+         * @description Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN.
          */
         patch: operations["updateAccount"];
         trace?: never;
@@ -2335,7 +2335,7 @@ export interface components {
          * @description The kind of an account.
          * @enum {string}
          */
-        AccountKind: "current" | "savings" | "card" | "loan" | "cash" | "depot" | "other";
+        AccountKind: "current" | "savings" | "fixed_term" | "card" | "loan" | "cash" | "depot" | "other";
         /** @description The part of a household account that counts for a member. */
         Share: {
             /**
@@ -2387,6 +2387,23 @@ export interface components {
              */
             name: string;
             kind: components["schemas"]["AccountKind"];
+            /**
+             * @description The bank’s account label, shown only to the manager when available.
+             * @example Tagesgeld
+             */
+            bank_name?: string;
+            /** @description The bank default, shown only to the manager when available. */
+            bank_kind?: components["schemas"]["AccountKind"];
+            /**
+             * @description Whether the manager keeps a chosen name. Only present with bank_name.
+             * @example true
+             */
+            name_overridden?: boolean;
+            /**
+             * @description Whether the manager keeps a chosen kind. Only present with bank_kind.
+             * @example false
+             */
+            kind_overridden?: boolean;
             /**
              * @description ISO 4217.
              * @example EUR
@@ -2442,13 +2459,39 @@ export interface components {
              */
             next_cursor: string | null;
         };
-        /** @description The new name of an account. */
+        /**
+         * @description Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid.
+         * @example {
+         *       "name": "Home"
+         *     }
+         * @example {
+         *       "kind": "fixed_term"
+         *     }
+         * @example {
+         *       "name": "Reserve",
+         *       "reset_kind": true
+         *     }
+         * @example {
+         *       "reset_name": true
+         *     }
+         */
         AccountInput: {
             /**
              * @description A name of 1 to 100 characters.
              * @example Home
              */
-            name: string;
+            name?: string;
+            kind?: components["schemas"]["AccountKind"];
+            /**
+             * @description Follow the bank’s account label again.
+             * @example true
+             */
+            reset_name?: boolean;
+            /**
+             * @description Follow the bank’s account kind again.
+             * @example true
+             */
+            reset_kind?: boolean;
         };
         /** @description A share to set. */
         ShareInput: {

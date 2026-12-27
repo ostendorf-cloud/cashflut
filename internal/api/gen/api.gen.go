@@ -21,13 +21,14 @@ import (
 
 // Defines values for AccountKind.
 const (
-	Card    AccountKind = "card"
-	Cash    AccountKind = "cash"
-	Current AccountKind = "current"
-	Depot   AccountKind = "depot"
-	Loan    AccountKind = "loan"
-	Other   AccountKind = "other"
-	Savings AccountKind = "savings"
+	Card      AccountKind = "card"
+	Cash      AccountKind = "cash"
+	Current   AccountKind = "current"
+	Depot     AccountKind = "depot"
+	FixedTerm AccountKind = "fixed_term"
+	Loan      AccountKind = "loan"
+	Other     AccountKind = "other"
+	Savings   AccountKind = "savings"
 )
 
 // Valid indicates whether the value is a known member of the AccountKind enum.
@@ -40,6 +41,8 @@ func (e AccountKind) Valid() bool {
 	case Current:
 		return true
 	case Depot:
+		return true
+	case FixedTerm:
 		return true
 	case Loan:
 		return true
@@ -867,6 +870,14 @@ type Account struct {
 	// Balance Null before a balance is known.
 	Balance *Balance `json:"balance"`
 
+	// BankKind The bank default, shown only to the manager when available.
+	BankKind *AccountKind `json:"bank_kind,omitempty"`
+
+	// BankName The bank’s account label, shown only to the manager when available.
+	//
+	// Examples: Tagesgeld
+	BankName *string `json:"bank_name,omitempty"`
+
 	// Connected Whether the own bank connection reads this account. False for accounts of others.
 	//
 	// Examples: true
@@ -893,6 +904,11 @@ type Account struct {
 	// Kind The kind of an account.
 	Kind AccountKind `json:"kind"`
 
+	// KindOverridden Whether the manager keeps a chosen kind. Only present with bank_kind.
+	//
+	// Examples: false
+	KindOverridden *bool `json:"kind_overridden,omitempty"`
+
 	// ManagedBy A member of a household.
 	ManagedBy Person `json:"managed_by"`
 
@@ -910,6 +926,11 @@ type Account struct {
 	//
 	// Examples: Current account
 	Name string `json:"name"`
+
+	// NameOverridden Whether the manager keeps a chosen name. Only present with bank_name.
+	//
+	// Examples: true
+	NameOverridden *bool `json:"name_overridden,omitempty"`
 
 	// Shares The shares of a household account. Empty for a personal account.
 	Shares []Share `json:"shares"`
@@ -959,12 +980,27 @@ type AccountCreateInput struct {
 	Name string `json:"name"`
 }
 
-// AccountInput The new name of an account.
+// AccountInput Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid.
+//
+// Examples: {"name":"Home"}, {"kind":"fixed_term"}, {"name":"Reserve","reset_kind":true}, {"reset_name":true}
 type AccountInput struct {
+	// Kind The kind of an account.
+	Kind *AccountKind `json:"kind,omitempty"`
+
 	// Name A name of 1 to 100 characters.
 	//
 	// Examples: Home
-	Name string `json:"name"`
+	Name *string `json:"name,omitempty"`
+
+	// ResetKind Follow the bank’s account kind again.
+	//
+	// Examples: true
+	ResetKind *bool `json:"reset_kind,omitempty"`
+
+	// ResetName Follow the bank’s account label again.
+	//
+	// Examples: true
+	ResetName *bool `json:"reset_name,omitempty"`
 }
 
 // AccountKind The kind of an account.
@@ -5625,7 +5661,7 @@ type ServerInterface interface {
 	// GetAccount An account
 	// (GET /v1/accounts/{id})
 	GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-	// UpdateAccount Rename an account
+	// UpdateAccount Edit an account name or kind
 	// (PATCH /v1/accounts/{id})
 	UpdateAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// AssignAccount Assign an account or change its shares
@@ -19304,7 +19340,7 @@ type StrictServerInterface interface {
 	// GetAccount An account
 	// (GET /v1/accounts/{id})
 	GetAccount(ctx context.Context, request GetAccountRequestObject) (GetAccountResponseObject, error)
-	// UpdateAccount Rename an account
+	// UpdateAccount Edit an account name or kind
 	// (PATCH /v1/accounts/{id})
 	UpdateAccount(ctx context.Context, request UpdateAccountRequestObject) (UpdateAccountResponseObject, error)
 	// AssignAccount Assign an account or change its shares

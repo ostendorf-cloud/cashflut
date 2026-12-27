@@ -698,8 +698,8 @@ paths:
     patch:
       operationId: "updateAccount"
       tags: ["accounts"]
-      summary: "Rename an account"
-      description: "Only the person who manages it."
+      summary: "Edit an account name or kind"
+      description: "Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN."
       parameters:
         - name: "id"
           in: "path"
@@ -4319,7 +4319,7 @@ components:
     AccountKind:
       type: "string"
       description: "The kind of an account."
-      enum: ["current", "savings", "card", "loan", "cash", "depot", "other"]
+      enum: ["current", "savings", "fixed_term", "card", "loan", "cash", "depot", "other"]
     Share:
       type: "object"
       description: "The part of a household account that counts for a member."
@@ -4374,6 +4374,21 @@ components:
           examples: ["Current account"]
         kind:
           $ref: "#/components/schemas/AccountKind"
+        bank_name:
+          type: "string"
+          description: "The bank’s account label, shown only to the manager when available."
+          examples: ["Tagesgeld"]
+        bank_kind:
+          $ref: "#/components/schemas/AccountKind"
+          description: "The bank default, shown only to the manager when available."
+        name_overridden:
+          type: "boolean"
+          description: "Whether the manager keeps a chosen name. Only present with bank_name."
+          examples: [true]
+        kind_overridden:
+          type: "boolean"
+          description: "Whether the manager keeps a chosen kind. Only present with bank_kind."
+          examples: [false]
         currency:
           type: "string"
           description: "ISO 4217."
@@ -4441,8 +4456,9 @@ components:
           examples: ["01970000-0000-7000-8000-000000000001"]
     AccountInput:
       type: "object"
-      description: "The new name of an account."
-      required: ["name"]
+      description: "Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid."
+      minProperties: 1
+      examples: [{name: "Home"}, {kind: "fixed_term"}, {name: "Reserve", reset_kind: true}, {reset_name: true}]
       properties:
         name:
           type: "string"
@@ -4450,6 +4466,16 @@ components:
           minLength: 1
           maxLength: 100
           examples: ["Home"]
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        reset_name:
+          type: "boolean"
+          description: "Follow the bank’s account label again."
+          examples: [true]
+        reset_kind:
+          type: "boolean"
+          description: "Follow the bank’s account kind again."
+          examples: [true]
     ShareInput:
       type: "object"
       description: "A share to set."

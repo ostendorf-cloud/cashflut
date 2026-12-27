@@ -52,7 +52,7 @@
     },
     "import": {
       "title": "Dateien und Handkonten",
-      "text": "Ältere Umsätze importierst du aus CAMT.053 oder CSV. Ein Konto wie die Bargeldkasse führst du von Hand."
+      "text": "Ältere Umsätze importierst du aus CAMT.053 oder CSV. Bargeld erfasst du von Hand. Bei allen Konten, die du verwaltest, kannst du Namen und Kontoart ändern."
     },
     "household": {
       "title": "Haushalt mit Anteilen",

@@ -202,14 +202,16 @@ func TestLowLeftover(t *testing.T) {
 		below            string
 		want             []string
 	}{
-		"exactly the amount":        {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "100", "100")}, below: "100"},
-		"a cent less":               {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "99.99", "100")}, below: "100", want: euro},
-		"payments and income":       {accounts: []sqlcgen.ListAccountsRow{account("card", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150.01")}, below: "0", want: euro},
-		"income keeps it at 0":      {accounts: []sqlcgen.ListAccountsRow{account("cash", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150")}, below: "0"},
-		"savings do not count":      {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("savings", "EUR", "1000", "100")}, payments: []contract.Payment{payment(0, "2"), payment(1, "0")}, income: []contract.Payment{payment(1, "1000")}, below: "0", want: euro},
-		"a share of nothing":        {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "", "0")}, below: "100"},
-		"a missing balance":         {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("card", "EUR", "", "50"), account("current", "USD", "1", "100")}, below: "100", want: []string{"USD:2026-06"}},
-		"two currencies, one below": {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "500", "100"), account("current", "USD", "50", "100")}, below: "100", want: []string{"USD:2026-06"}},
+		"exactly the amount":                     {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "100", "100")}, below: "100"},
+		"a cent less":                            {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "99.99", "100")}, below: "100", want: euro},
+		"payments and income":                    {accounts: []sqlcgen.ListAccountsRow{account("card", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150.01")}, below: "0", want: euro},
+		"income keeps it at 0":                   {accounts: []sqlcgen.ListAccountsRow{account("cash", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150")}, below: "0"},
+		"savings do not count":                   {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("savings", "EUR", "1000", "100")}, payments: []contract.Payment{payment(0, "2"), payment(1, "0")}, income: []contract.Payment{payment(1, "1000")}, below: "0", want: euro},
+		"fixed term excludes income and balance": {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("fixed_term", "EUR", "100", "100")}, income: []contract.Payment{payment(1, "100")}, below: "2", want: euro},
+		"fixed term excludes payments":           {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("fixed_term", "EUR", "0", "100")}, payments: []contract.Payment{payment(1, "100")}, below: "0"},
+		"a share of nothing":                     {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "", "0")}, below: "100"},
+		"a missing balance":                      {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("card", "EUR", "", "50"), account("current", "USD", "1", "100")}, below: "100", want: []string{"USD:2026-06"}},
+		"two currencies, one below":              {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "500", "100"), account("current", "USD", "50", "100")}, below: "100", want: []string{"USD:2026-06"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

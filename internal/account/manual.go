@@ -117,9 +117,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 	if err != nil {
 		return a, err
 	}
-	switch in.Kind {
-	case "current", "savings", "card", "loan", "cash", "depot", "other":
-	default:
+	if !validKind(in.Kind) {
 		return a, fault.Invalid
 	}
 	if strings.ContainsRune(name, 0) || !currencyPattern.MatchString(in.Currency) || !amountPattern.MatchString(in.Balance) {
@@ -128,7 +126,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 	var iban *string
 	if in.IBAN != nil {
 		if v := strings.ToUpper(strings.ReplaceAll(*in.IBAN, " ", "")); v != "" {
-			if in.Kind == "cash" || in.Kind == "depot" || !validIBAN(v) {
+			if !allowsIBAN(in.Kind) || !validIBAN(v) {
 				return a, fault.Invalid
 			}
 			iban = &v

@@ -568,7 +568,18 @@ createServer(async (request, response) => {
       }
       return send(response, 200, account)
     }
-    if (method === 'PATCH') account.name = String(body.name)
+    if (method === 'PATCH') {
+      if (body.name) account.name = String(body.name)
+      if (body.kind) account.kind = body.kind as typeof account.kind
+      if (account.bank_name && (body.reset_name || body.name)) {
+        account.name_overridden = !body.reset_name
+        if (body.reset_name) account.name = account.bank_name
+      }
+      if (account.bank_kind && (body.reset_kind || body.kind)) {
+        account.kind_overridden = !body.reset_kind
+        if (body.reset_kind) account.kind = account.bank_kind
+      }
+    }
     if (method === 'DELETE') {
       if (account.connected) return problem(response, 409, 'account_connected')
       state.accounts = state.accounts.filter((entry) => entry !== account)

@@ -78,6 +78,7 @@
   "accountKind": {
     "current": "Girokonto",
     "savings": "Sparkonto",
+    "fixed_term": "Festgeld",
     "card": "Karte",
     "loan": "Kredit",
     "cash": "Bargeld",
@@ -160,11 +161,16 @@
     },
     "filter": "Suchen und filtern",
     "noTransactions": "Dieses Konto hat noch keine Umsätze. Sie erscheinen nach dem nächsten Abruf, einem Import oder einem Eintrag von Hand.",
-    "rename": {
-      "action": "Konto umbenennen",
-      "description": "Wähle den Namen, unter dem alle das Konto finden, die es sehen.",
+    "edit": {
+      "action": "Konto bearbeiten",
+      "description": "Alle, die das Konto sehen, sehen auch den neuen Namen und die Kontoart. Die Kontoart gilt auch für frühere Berechnungen.",
       "field": "Name",
-      "saved": "Das Konto ist umbenannt."
+      "saved": "Konto gespeichert.",
+      "bankName": "Kontoname laut Bank · {name}",
+      "bankKind": "Kontoart laut Bank · {kind}",
+      "resetName": "Namen der Bank übernehmen",
+      "resetKind": "Kontoart der Bank übernehmen",
+      "iban": "Dieses Konto hat eine IBAN. Deshalb kannst du weder Bargeld noch Depot wählen."
     },
     "delete": {
       "title": "Konto löschen",

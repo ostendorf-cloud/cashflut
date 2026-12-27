@@ -72,6 +72,33 @@ func (q *Queries) DeleteSharesOfUser(ctx context.Context, arg DeleteSharesOfUser
 	return err
 }
 
+const editAccount = `-- name: EditAccount :exec
+UPDATE accounts SET name = $1, kind = $2, name_overridden = $3,
+    kind_overridden = $4, updated_at = now()
+WHERE id = $5 AND managed_by = $6
+`
+
+type EditAccountParams struct {
+	Name           string
+	Kind           string
+	NameOverridden bool
+	KindOverridden bool
+	ID             uuid.UUID
+	ManagedBy      uuid.UUID
+}
+
+func (q *Queries) EditAccount(ctx context.Context, arg EditAccountParams) error {
+	_, err := q.db.Exec(ctx, editAccount,
+		arg.Name,
+		arg.Kind,
+		arg.NameOverridden,
+		arg.KindOverridden,
+		arg.ID,
+		arg.ManagedBy,
+	)
+	return err
+}
+
 const findSameAccount = `-- name: FindSameAccount :one
 SELECT other.id FROM accounts other
 JOIN accounts mine ON mine.id = $1
@@ -232,11 +259,13 @@ func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]Li
 const listAccounts = `-- name: ListAccounts :many
 
 SELECT a.id, a.name, a.kind, a.currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
        COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance
 FROM accounts a
+LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = $1
 JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $1
@@ -268,6 +297,10 @@ type ListAccountsRow struct {
 	ManagedBy      uuid.UUID
 	ManagerName    string
 	ManagerEmail   string
+	BankName       *string
+	BankKind       *string
+	NameOverridden *bool
+	KindOverridden *bool
 	SpaceID        uuid.UUID
 	SpaceKind      string
 	SpaceName      string
@@ -301,6 +334,10 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.ManagedBy,
 			&i.ManagerName,
 			&i.ManagerEmail,
+			&i.BankName,
+			&i.BankKind,
+			&i.NameOverridden,
+			&i.KindOverridden,
 			&i.SpaceID,
 			&i.SpaceKind,
 			&i.SpaceName,
@@ -604,7 +641,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 }
 
 const lockAccount = `-- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.iban, a.currency, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = $1 AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
@@ -617,13 +654,19 @@ type LockAccountParams struct {
 }
 
 type LockAccountRow struct {
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ManagedBy  uuid.UUID
-	ExternalID *string
-	Iban       *string
-	Currency   string
-	SpaceKind  string
+	ID             uuid.UUID
+	SpaceID        uuid.UUID
+	ManagedBy      uuid.UUID
+	ExternalID     *string
+	Name           string
+	Kind           string
+	BankName       *string
+	BankKind       *string
+	NameOverridden bool
+	KindOverridden bool
+	Iban           *string
+	Currency       string
+	SpaceKind      string
 }
 
 func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) (LockAccountRow, error) {
@@ -634,6 +677,12 @@ func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) (LockA
 		&i.SpaceID,
 		&i.ManagedBy,
 		&i.ExternalID,
+		&i.Name,
+		&i.Kind,
+		&i.BankName,
+		&i.BankKind,
+		&i.NameOverridden,
+		&i.KindOverridden,
 		&i.Iban,
 		&i.Currency,
 		&i.SpaceKind,
@@ -653,20 +702,6 @@ type MoveAccountParams struct {
 // The shares, balances and transactions follow through ON UPDATE CASCADE.
 func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error {
 	_, err := q.db.Exec(ctx, moveAccount, arg.SpaceID, arg.ID)
-	return err
-}
-
-const renameAccount = `-- name: RenameAccount :exec
-UPDATE accounts SET name = $1, updated_at = now() WHERE id = $2
-`
-
-type RenameAccountParams struct {
-	Name string
-	ID   uuid.UUID
-}
-
-func (q *Queries) RenameAccount(ctx context.Context, arg RenameAccountParams) error {
-	_, err := q.db.Exec(ctx, renameAccount, arg.Name, arg.ID)
 	return err
 }
 

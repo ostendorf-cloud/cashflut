@@ -388,6 +388,38 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 	return err
 }
 
+const insertBankAccount = `-- name: InsertBankAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
+    bank_name, bank_kind, name_overridden, kind_overridden)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $4, $5, false, false)
+`
+
+type InsertBankAccountParams struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	ManagedBy  uuid.UUID
+	Name       string
+	Kind       string
+	Currency   string
+	Iban       *string
+	ExternalID *string
+}
+
+func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountParams) error {
+	_, err := q.db.Exec(ctx, insertBankAccount,
+		arg.ID,
+		arg.SpaceID,
+		arg.ManagedBy,
+		arg.Name,
+		arg.Kind,
+		arg.Currency,
+		arg.Iban,
+		arg.ExternalID,
+	)
+	return err
+}
+
 const insertBankApplication = `-- name: InsertBankApplication :one
 INSERT INTO bank_applications (id, user_id, provider, application_id, private_key, key_id)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -739,7 +771,7 @@ func (q *Queries) ListLatestRuns(ctx context.Context, userID uuid.UUID) ([]ListL
 
 const listLinks = `-- name: ListLinks :many
 SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::text AS synced_until,
-       a.space_id, a.currency
+       a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
 WHERE l.user_id = $1 AND l.bank_connection_id = $2
@@ -759,6 +791,7 @@ type ListLinksRow struct {
 	SyncedUntil string
 	SpaceID     uuid.UUID
 	Currency    string
+	NeedsKind   bool
 }
 
 func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLinksRow, error) {
@@ -777,6 +810,7 @@ func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLin
 			&i.SyncedUntil,
 			&i.SpaceID,
 			&i.Currency,
+			&i.NeedsKind,
 		); err != nil {
 			return nil, err
 		}
@@ -964,6 +998,24 @@ func (q *Queries) SetAuthState(ctx context.Context, arg SetAuthStateParams) erro
 	return err
 }
 
+const setBankLabels = `-- name: SetBankLabels :exec
+UPDATE accounts AS a
+SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::text[]) AS label) AS l
+WHERE a.id = l.id AND a.managed_by = $1
+`
+
+type SetBankLabelsParams struct {
+	ManagedBy uuid.UUID
+	Ids       []uuid.UUID
+	Labels    []string
+}
+
+func (q *Queries) SetBankLabels(ctx context.Context, arg SetBankLabelsParams) error {
+	_, err := q.db.Exec(ctx, setBankLabels, arg.ManagedBy, arg.Ids, arg.Labels)
+	return err
+}
+
 const setConnectionState = `-- name: SetConnectionState :exec
 UPDATE bank_connections SET state = $1, updated_at = now() WHERE user_id = $2 AND id = $3
 `
@@ -991,6 +1043,22 @@ type SetConnectionSyncedParams struct {
 
 func (q *Queries) SetConnectionSynced(ctx context.Context, arg SetConnectionSyncedParams) error {
 	_, err := q.db.Exec(ctx, setConnectionSynced, arg.LastSyncedAt, arg.UserID, arg.ID)
+	return err
+}
+
+const setMissingBankKind = `-- name: SetMissingBankKind :exec
+UPDATE accounts SET bank_kind = $1, kind = CASE WHEN kind_overridden THEN kind ELSE $1 END, updated_at = now()
+WHERE id = $2 AND managed_by = $3 AND bank_kind IS NULL
+`
+
+type SetMissingBankKindParams struct {
+	Kind      *string
+	ID        uuid.UUID
+	ManagedBy uuid.UUID
+}
+
+func (q *Queries) SetMissingBankKind(ctx context.Context, arg SetMissingBankKindParams) error {
+	_, err := q.db.Exec(ctx, setMissingBankKind, arg.Kind, arg.ID, arg.ManagedBy)
 	return err
 }
 
@@ -1042,11 +1110,18 @@ func (q *Queries) TakeAuthState(ctx context.Context, arg TakeAuthStateParams) (T
 
 const updateBankAccount = `-- name: UpdateBankAccount :exec
 UPDATE accounts
-SET iban = COALESCE($1, iban), external_id = COALESCE($2, external_id), updated_at = now()
-WHERE id = $3 AND managed_by = $4
+SET bank_name = $1, bank_kind = $2,
+    name = CASE WHEN name_overridden THEN name ELSE $1 END,
+    kind = CASE WHEN kind_overridden THEN kind ELSE $2 END,
+    iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
+                ELSE COALESCE($3, iban) END,
+    external_id = COALESCE($4, external_id), updated_at = now()
+WHERE id = $5 AND managed_by = $6
 `
 
 type UpdateBankAccountParams struct {
+	Name       *string
+	Kind       *string
 	Iban       *string
 	ExternalID *string
 	ID         uuid.UUID
@@ -1055,6 +1130,8 @@ type UpdateBankAccountParams struct {
 
 func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountParams) error {
 	_, err := q.db.Exec(ctx, updateBankAccount,
+		arg.Name,
+		arg.Kind,
 		arg.Iban,
 		arg.ExternalID,
 		arg.ID,

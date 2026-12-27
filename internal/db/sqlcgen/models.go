@@ -12,16 +12,20 @@ import (
 )
 
 type Account struct {
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ManagedBy  uuid.UUID
-	Name       string
-	Kind       string
-	Currency   string
-	Iban       *string
-	ExternalID *string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID             uuid.UUID
+	SpaceID        uuid.UUID
+	ManagedBy      uuid.UUID
+	Name           string
+	Kind           string
+	Currency       string
+	Iban           *string
+	ExternalID     *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	BankName       *string
+	BankKind       *string
+	NameOverridden bool
+	KindOverridden bool
 }
 
 type AccountLink struct {

@@ -6,10 +6,12 @@
 package connection
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -454,6 +456,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	if err != nil {
 		return "", fmt.Errorf("find the personal space: %w", err)
 	}
+	labels := make([]accountLabel, 0, len(session.Accounts))
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
 		accountID, err := storeAccount(ctx, q, userID, personal.ID, row.BankName, a)
@@ -461,10 +464,22 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 			return "", err
 		}
 		kept = append(kept, accountID)
+		labels = append(labels, accountLabel{id: accountID, name: a.Name})
 		if err := q.UpsertLink(ctx, sqlcgen.UpsertLinkParams{
 			ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id, AccountID: accountID, ProviderUid: a.UID,
 		}); err != nil {
 			return "", fmt.Errorf("link an account: %w", err)
+		}
+	}
+	// Match in consent order, then resolve duplicate and missing labels by local ID.
+	if resolved := suffixedLabels(row.BankName, labels); len(resolved) > 0 {
+		batch := sqlcgen.SetBankLabelsParams{ManagedBy: userID}
+		for _, label := range resolved {
+			batch.Ids = append(batch.Ids, label.id)
+			batch.Labels = append(batch.Labels, label.name)
+		}
+		if err := q.SetBankLabels(ctx, batch); err != nil {
+			return "", fmt.Errorf("set the bank labels: %w", err)
 		}
 	}
 	// A running sync reads with the replaced session, so it ends and a new one takes its place. This
@@ -492,6 +507,55 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 		}
 	}
 	return old, events.Announce(ctx, q, userID)
+}
+
+type accountLabel struct {
+	id   uuid.UUID
+	name string
+}
+
+func shortLabel(s string, limit int) string {
+	r := []rune(strings.TrimSpace(strings.ReplaceAll(s, "\x00", "")))
+	if len(r) > limit {
+		r = r[:limit]
+	}
+	return strings.TrimSpace(string(r))
+}
+
+func suffixedLabels(bankName string, labels []accountLabel) []accountLabel {
+	counts := make(map[string]int)
+	for _, l := range labels {
+		counts[shortLabel(l.name, 100)]++
+	}
+	slices.SortFunc(labels, func(a, b accountLabel) int { return bytes.Compare(a.id[:], b.id[:]) })
+	var result []accountLabel
+	for _, l := range labels {
+		base := shortLabel(l.name, 100)
+		if base == "" {
+			base = shortLabel(bankName, 100)
+		} else if counts[base] == 1 {
+			continue
+		}
+		l.name = uniqueLabel(base, l.id, counts)
+		counts[l.name]++
+		result = append(result, l)
+	}
+	return result
+}
+
+func uniqueLabel(base string, id uuid.UUID, counts map[string]int) string {
+	// UUIDv7 ends in random digits. Keep the suffix short even on collision.
+	tail := id.String()[30:]
+	for n := 1; ; n++ {
+		suffix := tail
+		if n > 1 {
+			suffix = fmt.Sprintf("%s-%d", tail, n)
+		}
+		candidate := strings.TrimSpace(shortLabel(base, 99-len(suffix)) + " " + suffix)
+		if counts[candidate] == 0 {
+			return candidate
+		}
+	}
 }
 
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
@@ -522,21 +586,22 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	if err != nil && !db.IsNoRows(err) {
 		return uuid.Nil, fmt.Errorf("look for the account: %w", err)
 	}
+	if !found {
+		id = uuid.Must(uuid.NewV7())
+	}
+	name := shortLabel(a.Name, 100)
+	if name == "" {
+		name = shortLabel(bankName, 100)
+	}
 	if found {
-		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash}); err != nil {
+		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
+			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Name: &name, Kind: &a.Kind,
+		}); err != nil {
 			return uuid.Nil, fmt.Errorf("update the account: %w", err)
 		}
 		return id, nil
 	}
-	id = uuid.Must(uuid.NewV7())
-	name := strings.TrimSpace(a.Name)
-	if name == "" {
-		name = bankName
-	}
-	if r := []rune(name); len(r) > 100 {
-		name = string(r[:100])
-	}
-	if err := q.InsertAccount(ctx, sqlcgen.InsertAccountParams{
+	if err := q.InsertBankAccount(ctx, sqlcgen.InsertBankAccountParams{
 		ID: id, SpaceID: personal, ManagedBy: userID, Name: name, Kind: a.Kind, Currency: a.Currency, Iban: iban, ExternalID: hash,
 	}); err != nil {
 		return uuid.Nil, fmt.Errorf("add the account: %w", err)

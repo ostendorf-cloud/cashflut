@@ -166,6 +166,16 @@ func TestNetWorthCourseOfADepot(t *testing.T) {
 		t.Error(diff)
 	}
 
+	path := "/v1/accounts/" + current.Id.String()
+	p.do(http.MethodPatch, path, map[string]any{"kind": "depot"}, 200, nil)
+	if fixed(t, p.netWorth("person", chosen)[0].Months[2].Amount) != "5450.00" {
+		t.Error("depot should carry the last stored balance plus the manual entry")
+	}
+	p.do(http.MethodPatch, path, map[string]any{"kind": "fixed_term"}, 200, nil)
+	if diff := cmp.Diff(want, p.netWorth("person", chosen)[0].Months, cmpAmounts()); diff != "" {
+		t.Error(diff)
+	}
+
 	// The balances of the statistics have the same values of the depot.
 	balances := p.currency("person", chosen, "EUR").Balances
 	if len(balances) != len(got[0].Months) {

@@ -21,6 +21,7 @@ export type BankConnection = Schemas['BankConnection']
 export type ConnectionState = Schemas['ConnectionState']
 export type SyncRun = Schemas['SyncRun']
 export type Account = Schemas['Account']
+export type AccountInput = Schemas['AccountInput']
 export type AccountKind = Schemas['AccountKind']
 export type SpaceKind = Schemas['SpaceKind']
 export type Share = Schemas['Share']
@@ -69,6 +70,7 @@ export type ContractDocumentCount = Schemas['ContractDocumentCount']
 export const accountKinds = [
   'current',
   'savings',
+  'fixed_term',
   'card',
   'loan',
   'cash',

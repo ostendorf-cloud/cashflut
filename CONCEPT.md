@@ -16,6 +16,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - People form a household. A member invites another by address. A person is in at most one household.
 - Each person registers an own application at Enable Banking and connects their banks with it.
 - Cashflut reads accounts, balances, and booked and pending transactions.
+- Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
