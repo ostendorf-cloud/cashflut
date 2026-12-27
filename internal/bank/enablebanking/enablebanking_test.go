@@ -133,7 +133,9 @@ func TestConnectAndRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]bank.Bank{request.Bank}, banks); diff != "" {
+	wantBank := request.Bank
+	wantBank.BIC = "STUBDEFF"
+	if diff := cmp.Diff([]bank.Bank{wantBank}, banks); diff != "" {
 		t.Error(diff)
 	}
 
@@ -436,5 +438,28 @@ func TestAccountProducts(t *testing.T) {
 		if err != nil || len(session.Accounts) != 1 || session.Accounts[0].Name != tc.name || session.Accounts[0].Kind != tc.kind {
 			t.Errorf("wrong account mapping for %s / %s: %v", tc.details, tc.product, err)
 		}
+	}
+}
+
+func TestCountries(t *testing.T) {
+	t.Parallel()
+	endpoint := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.URL.Path != "/aspsps" || q.Has("country") || q.Get("service") != "AIS" || q.Get("psu_type") != "personal" {
+			t.Error("wrong discovery filters")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"aspsps":[{"country":"DE"},{"country":"at"},{"country":"AT"},{"country":"DE"},{"country":"USA"},{"country":"12"},{}]}`)
+	}))
+	c := newClient(t, endpoint, &http.Client{})
+	got, err := c.Countries(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{"AT", "DE"}, got); diff != "" {
+		t.Error(diff)
+	}
+	if _, err := c.Banks(t.Context(), ""); err == nil {
+		t.Error("missing country accepted")
 	}
 }

@@ -295,9 +295,13 @@ func wellFormed(header string) bool {
 
 func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
 	list := []map[string]any{}
-	if c := r.URL.Query().Get("country"); c == "" || c == BankCountry {
+	c := r.URL.Query().Get("country")
+	if c == "" || c == "AT" {
+		list = append(list, map[string]any{"name": "Alpenbank", "country": "AT", "psu_types": []string{"personal"}})
+	}
+	if c == "" || c == BankCountry {
 		list = append(list, map[string]any{
-			"name": BankName, "country": BankCountry, "psu_types": []string{"personal"},
+			"name": BankName, "country": BankCountry, "bic": "STUBDEFF", "psu_types": []string{"personal"},
 			"maximum_consent_validity": consentSeconds,
 		})
 	}

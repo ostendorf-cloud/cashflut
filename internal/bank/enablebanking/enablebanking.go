@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -118,6 +119,22 @@ func (c *client) aspsps(ctx context.Context, country string) ([]eb.ASPSP, error)
 	return list, nil
 }
 
+// Countries lists the distinct countries in a stable order for pagination.
+func (c *client) Countries(ctx context.Context) ([]string, error) {
+	list, err := c.aspsps(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	codes := []string{}
+	for _, a := range list {
+		if countryPattern.MatchString(a.Country) {
+			codes = append(codes, a.Country)
+		}
+	}
+	slices.Sort(codes)
+	return slices.Compact(codes), nil
+}
+
 // Banks implements bank.Client.
 func (c *client) Banks(ctx context.Context, country string) ([]bank.Bank, error) {
 	if !countryPattern.MatchString(country) {
@@ -131,7 +148,7 @@ func (c *client) Banks(ctx context.Context, country string) ([]bank.Bank, error)
 
 	out := make([]bank.Bank, 0, len(list))
 	for _, a := range list {
-		out = append(out, bank.Bank{Name: a.Name, Country: a.Country})
+		out = append(out, bank.Bank{Name: a.Name, Country: a.Country, BIC: a.BIC})
 	}
 
 	return out, nil

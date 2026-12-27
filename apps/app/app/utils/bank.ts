@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { BankConnection } from '@cashflut/api-client'
+import type { Bank, BankConnection } from '@cashflut/api-client'
 
 /** When the next sync of a connection is possible, or null when it is possible now. */
 export function syncBlockedUntil(connection: BankConnection, now: number): string | null {
@@ -48,4 +48,45 @@ export const maxKeyLength = 10_000
 /** True for a file that can be the private key: a PEM block of a private key. */
 export function looksLikePrivateKey(text: string): boolean {
   return text.length <= maxKeyLength && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)
+}
+
+function fold(text: string) {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+}
+
+function germanKey(text: string) {
+  return text.replace(/([aou])e/g, '$1')
+}
+
+/** Prepare and sort once. Typing only partitions the matching entries. */
+export function bankCatalog(banks: Bank[], locale: string) {
+  const collator = new Intl.Collator(locale, { sensitivity: 'base' })
+  return banks
+    .map((bank) => {
+      const name = fold(bank.name)
+      return { bank, name, key: germanKey(name), bic: fold(bank.bic ?? '') }
+    })
+    .sort((a, b) => collator.compare(a.key, b.key))
+}
+
+export function searchBanks(catalog: ReturnType<typeof bankCatalog>, input: string): Bank[] {
+  const query = fold(input.trim())
+  if (!query) return catalog.map(({ bank }) => bank)
+  const words = query.split(/\s+/).map((word) => ({ word, key: germanKey(word) }))
+  const first: Bank[] = []
+  const rest: Bank[] = []
+  for (const { bank, name, key, bic } of catalog) {
+    if (!words.every((w) => name.includes(w.word) || key.includes(w.key) || bic.includes(w.word))) continue
+    const prefix = words.some((w) => name.startsWith(w.word) || key.startsWith(w.key))
+    ;(prefix ? first : rest).push(bank)
+  }
+  return first.concat(rest)
+}
+
+export function countryOptions(codes: string[], locale: string) {
+  const names = new Intl.DisplayNames([locale], { type: 'region' })
+  const collator = new Intl.Collator(locale)
+  return codes
+    .map((value) => ({ value, label: names.of(value) ?? value }))
+    .sort((a, b) => (a.value === 'DE' ? -1 : b.value === 'DE' ? 1 : collator.compare(a.label, b.label)))
 }

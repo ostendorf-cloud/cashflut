@@ -449,6 +449,35 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+  "/v1/bank-countries":
+    get:
+      operationId: "listBankCountries"
+      tags: ["banks"]
+      summary: "List available bank countries"
+      description: "Lists countries with personal account access through your registered application, in country code order."
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/BankCountryList"
+              example: { items: ["AT", "DE"], next_cursor: null }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
   "/v1/banks":
     get:
       operationId: "listBanks"
@@ -4177,6 +4206,26 @@ components:
           description: "The country as two letters."
           pattern: "^[A-Z]{2}$"
           examples: ["DE"]
+        bic:
+          type: "string"
+          description: "The bank identifier code when the provider supplies one."
+          examples: ["STUBDEFF"]
+    BankCountryList:
+      type: "object"
+      description: "A page of country codes."
+      required: ["items", "next_cursor"]
+      properties:
+        items:
+          type: "array"
+          description: "The entries of this page."
+          items:
+            type: "string"
+            pattern: "^[A-Z]{2}$"
+            examples: ["DE"]
+        next_cursor:
+          type: ["string", "null"]
+          description: "The cursor of the next page, or null on the last one."
+          examples: ["01970000-0000-7000-8000-000000000001"]
     BankList:
       type: "object"
       description: "A page of Bank entries."

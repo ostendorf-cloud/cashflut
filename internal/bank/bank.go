@@ -46,6 +46,7 @@ type Provider interface {
 
 // Bank is a bank that can be connected.
 type Bank struct {
+	BIC     string
 	Name    string
 	Country string
 }
@@ -120,6 +121,7 @@ type Transaction struct {
 
 // Client calls the provider with one application.
 type Client interface {
+	Countries(ctx context.Context) ([]string, error)
 	Banks(ctx context.Context, country string) ([]Bank, error)
 	// Authorize starts a consent that lasts as long as the bank allows and returns the address the
 	// person has to open.

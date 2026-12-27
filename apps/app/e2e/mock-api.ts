@@ -27,6 +27,26 @@ const appOrigin = process.env.E2E_APP_ORIGIN ?? ''
 const self = `http://127.0.0.1:${port}`
 const cookie = 'mock_session'
 
+// A deterministic permutation keeps the virtual window independent of provider order.
+const germanBanks = [
+  ...Array.from({ length: 2200 }, (_, index) => ({
+    name: 'Regionalbank ' + String((index * 37) % 2200).padStart(4, '0'),
+    country: 'DE',
+  })),
+  ...[
+    'Demo Bank',
+    'Sample Savings Bank',
+    'Stub Bank',
+    'Sparbank München',
+    'Muenchen Nord',
+    'München West',
+    'Munchen Ost',
+    'München Mitte',
+    'München Süd',
+  ].map((name) => ({ name, country: 'DE' })),
+  { name: 'München Stadtbank', country: 'DE', bic: 'STDTDEMM' },
+]
+
 let state: State = seed(Date.now())
 let counter = 5000
 let sent: unknown = null
@@ -1222,10 +1242,19 @@ createServer(async (request, response) => {
     return send(response, 201, application)
   }
 
+  if (resource === 'bank-countries') return send(response, 200, page(['FR', 'AT', 'DE']))
+
   if (resource === 'banks') {
-    const country = url.searchParams.get('country')!
-    const names = country === 'DE' ? ['Demo Bank', 'Sample Savings Bank', 'Stub Bank'] : []
-    return send(response, 200, page(names.map((name) => ({ name, country }))))
+    const country = url.searchParams.get('country')
+    if (country !== 'DE')
+      return send(response, 200, page(country === 'AT' ? [{ name: 'Alpenbank', country }] : []))
+    const cursor = url.searchParams.get('cursor')
+    const start = cursor ? Number(cursor.slice(-12)) : 0
+    const end = start + Number(url.searchParams.get('limit') ?? 50)
+    return send(response, 200, {
+      items: germanBanks.slice(start, end),
+      next_cursor: end < germanBanks.length ? id(end) : null,
+    })
   }
 
   if (resource === 'bank-connections') {

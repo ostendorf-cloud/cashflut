@@ -76,7 +76,11 @@ async function remove() {
         </dl>
         <CopyBlock :label="t('banks.application.redirect')" :value="redirectUrl" />
         <div>
-          <UiButton variant="outline" class="max-md:h-11" @click="deleteOpen = true">
+          <UiButton
+            variant="outline"
+            class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
+            @click="deleteOpen = true"
+          >
             {{ t('banks.application.delete') }}
           </UiButton>
         </div>

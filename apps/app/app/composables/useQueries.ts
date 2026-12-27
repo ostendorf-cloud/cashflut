@@ -211,22 +211,34 @@ export function useConnectionsQuery() {
   })
 }
 
-export function useBanksQuery(country: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+export function useBankCountriesQuery(registration: string) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['banks', toValue(country)],
-    enabled: () => toValue(enabled),
-    // The list of a country changes rarely, and the provider limits the requests.
-    staleTime: 10 * 60_000,
+    key: () => ['bank-countries', registration],
     query: ({ signal }) =>
-      collect(async (cursor) =>
+      collectCatalog(async (cursor) =>
+        body(await $api.GET('/v1/bank-countries', { params: { query: { limit, cursor } }, signal })),
+      ),
+  })
+}
+
+export function useBanksQuery(registration: string, country: MaybeRefOrGetter<string>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['banks', registration, toValue(country)],
+    enabled: () => !!toValue(country),
+    staleTime: 10 * 60_000,
+    query: ({ signal }) => {
+      const code = toValue(country)
+      return collectCatalog(async (cursor) =>
         body(
           await $api.GET('/v1/banks', {
-            params: { query: { country: toValue(country), limit, cursor } },
+            params: { query: { country: code, limit, cursor } },
             signal,
           }),
         ),
-      ),
+      )
+    },
   })
 }
 

@@ -598,6 +598,162 @@ test.describe('signed in', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Zuhause' })).toBeVisible()
   })
 
+  test('searches the virtual bank list without another request', async ({ page }) => {
+    const requests: string[] = []
+    page.on('request', (req) => {
+      if (req.url().includes('/v1/banks?')) requests.push(req.url())
+    })
+    await page.goto('/en-US/bank-access?country=ZZ&keep=yes')
+    const country = page.getByLabel('Country', { exact: true })
+    await expect(country).toHaveValue('DE')
+    await expect(country.locator('option')).toHaveText(['Germany', 'Austria', 'France'])
+    const bank = page.getByLabel('Bank', { exact: true }).and(page.getByRole('combobox'))
+    await bank.click()
+    const rows = page.getByRole('listbox').getByRole('option')
+    await expect(rows.first()).toHaveText('Demo Bank')
+    expect(await rows.count()).toBeLessThan(50)
+    await expectAccessible(page)
+    for (let i = 0; i < 36; i++) await bank.press('ArrowDown')
+    await expect
+      .poll(() =>
+        bank.evaluate((el) =>
+          Number(
+            document
+              .getElementById(el.getAttribute('aria-activedescendant') ?? '')
+              ?.getAttribute('aria-posinset'),
+          ),
+        ),
+      )
+      .toBeGreaterThan(30)
+    await bank.press('Escape')
+    await expect(page.getByRole('listbox')).toBeHidden()
+    await bank.press('ArrowDown')
+    await expect(bank).toHaveAttribute('aria-activedescendant', /.+/)
+    await bank.pressSequentially('missing')
+    await expect(page.getByText('No bank matches your search.')).toBeVisible()
+    await expectAccessible(page)
+    await expect(bank).not.toHaveAttribute('aria-activedescendant')
+    await bank.press('Escape')
+    await expect(bank).toHaveAttribute('aria-expanded', 'false')
+    await expect(bank).toHaveValue('missing')
+    for (const input of ['münchen', 'MUENCHEN', 'munchen']) {
+      await bank.fill(input)
+      await expect(rows.first()).toHaveText('München Mitte')
+      await expect(rows.last()).toHaveText('Sparbank München')
+    }
+    await bank.fill('stdt munchen')
+    await expect(rows).toHaveCount(1)
+    await bank.press('ArrowDown')
+    await bank.press('Enter')
+    await expect(bank).toHaveValue('München Stadtbank')
+    expect(requests).toHaveLength(12)
+    await bank.fill('edited')
+    await page.getByRole('button', { name: 'Connect bank' }).click()
+    await expect(page.getByText('Choose a bank first.')).toBeVisible()
+    await country.selectOption('AT')
+    await expect(bank).toHaveValue('')
+    await expect(page.getByText('Choose a bank first.')).toBeHidden()
+    await expect(page).toHaveURL(/country=AT&keep=yes/)
+    await bank.click()
+    await rows.first().click()
+    await expect(bank).toHaveValue('Alpenbank')
+    await country.selectOption('DE')
+    await expect(bank).toHaveValue('')
+    expect(requests).toHaveLength(13)
+    await country.selectOption('AT')
+    await expect(page).toHaveURL(/country=AT/)
+    await page.reload()
+    await expect(country).toHaveValue('AT')
+  })
+
+  test('clears a bank removed by a catalog refresh', async ({ page }) => {
+    const now = new Date()
+    await page.clock.setFixedTime(now)
+    await page.goto('/en-US/bank-access')
+    const bank = page.getByLabel('Bank', { exact: true }).and(page.getByRole('combobox'))
+    await bank.click()
+    await page.getByRole('option', { name: 'Demo Bank', exact: true }).click()
+    await expect(bank).toHaveValue('Demo Bank')
+    // Let the old list finish its exit animation before advancing the catalog clock.
+    await expect(page.getByRole('listbox', { includeHidden: true })).toHaveCount(0)
+
+    await page.route('**/v1/banks?*', (route) =>
+      route.fulfill({ json: { items: [{ country: 'DE', name: 'Demo Bank East' }], next_cursor: null } }),
+    )
+    await page.clock.setFixedTime(new Date(now.getTime() + 11 * 60_000))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(bank).toHaveValue('')
+    await page.getByRole('button', { name: 'Connect bank' }).click()
+    await expect(page.getByText('Choose a bank first.')).toBeVisible()
+    await bank.press('ArrowDown')
+    await expect(bank).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText('Demo Bank East')
+  })
+
+  test('ignores a delayed bank list after switching countries', async ({ page }) => {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route('**/v1/banks?*country=AT*', async (route) => {
+      await held
+      await route.continue()
+    })
+    const pending = page.waitForRequest('**/v1/banks?*country=AT*')
+    await page.goto('/en-US/bank-access?country=AT')
+    await pending
+    const country = page.getByLabel('Country', { exact: true })
+    await country.selectOption('FR')
+    await expect(page.getByText(/This country has no banks/)).toBeVisible()
+    release()
+    await country.selectOption('DE')
+    await page.getByRole('combobox', { name: 'Bank', exact: true }).click()
+    await expect(page.getByRole('option', { name: 'Demo Bank' })).toBeVisible()
+  })
+
+  test('uses localized coverage without Germany on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.route('**/v1/bank-countries*', (route) =>
+      route.fulfill({ json: { items: ['FR', 'AT'], next_cursor: null } }),
+    )
+    await page.goto('/en-US/bank-access')
+    await expect(page.getByLabel('Country', { exact: true })).toHaveValue('AT')
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    await page.getByRole('combobox', { name: 'Bank', exact: true }).click()
+    await expect(page.getByRole('option', { name: 'Alpenbank' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+  })
+
+  test.describe('country discovery', () => {
+    test.use({ allowStatuses: [401, 502] })
+    for (const empty of [true, false]) {
+      test('keeps German banks available on ' + (empty ? 'empty coverage' : 'failure'), async ({ page }) => {
+        await page.route(
+          '**/v1/bank-countries*',
+          (route) =>
+            route.fulfill(
+              empty
+                ? { json: { items: [], next_cursor: null } }
+                : {
+                    status: 502,
+                    contentType: 'application/problem+json',
+                    json: { title: 'Unavailable', status: 502, code: 'bank_unavailable' },
+                  },
+            ),
+          { times: 1 },
+        )
+        await page.goto('/en-US/bank-access?country=AT')
+        const country = page.getByLabel('Country', { exact: true })
+        await expect(country).toHaveValue('DE')
+        await expect(page.getByRole('combobox', { name: 'Bank', exact: true })).toBeVisible()
+        await page.getByRole('button', { name: 'Retry country list' }).click()
+        await expect(country).toHaveValue('AT')
+      })
+    }
+  })
+
   test('sets up the application and connects a bank', async ({ page, request }) => {
     await mock(request, 'empty')
     await page.goto('/en-US/bank-access')
@@ -615,11 +771,20 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Save application' }).click()
     await expect(page.getByRole('heading', { name: 'Add a connection' })).toBeVisible()
     expect((await sent(request)).private_key).toBe(pem)
-    await page.getByRole('combobox', { name: 'Bank' }).selectOption('Stub Bank')
+    const bank = page.getByRole('combobox', { name: 'Bank', exact: true })
+    await bank.fill('munchen stdt')
+    await expect(page.getByRole('option', { name: 'München Stadtbank' })).toBeVisible()
+    await bank.press('ArrowDown')
+    await bank.press('Enter')
+    await expect(bank).toHaveValue('München Stadtbank')
+    const posted = page.waitForRequest(
+      (req) => req.method() === 'POST' && req.url().endsWith('/v1/bank-connections'),
+    )
     await page.getByRole('button', { name: 'Connect bank' }).click()
+    expect((await posted).postDataJSON()).toEqual({ bank_country: 'DE', bank_name: 'München Stadtbank' })
     await expect(page).toHaveURL('/en-US/bank-access?result=connected')
     await expect(page.getByText('Bank connected')).toBeVisible()
-    await expect(page.getByRole('heading', { level: 3, name: /Stub Bank/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: /München Stadtbank/ })).toBeVisible()
   })
 
   test.describe('the limit of syncs', () => {

@@ -26,3 +26,17 @@ export async function collect<T>(
   }
   return { items, more: true }
 }
+
+/** A search result is meaningful only if the entire catalog was read. */
+export async function collectCatalog<T>(read: (cursor: string | undefined) => Promise<Page<T>>) {
+  const seen = new Set<string>()
+  return collect(async (cursor) => {
+    const result = await read(cursor)
+    const next = result.next_cursor
+    if (next !== null) {
+      if (!next || seen.has(next)) throw new Error('Invalid catalog pagination')
+      seen.add(next)
+    }
+    return result
+  }, Infinity)
+}

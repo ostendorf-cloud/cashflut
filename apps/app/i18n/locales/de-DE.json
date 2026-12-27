@@ -378,14 +378,15 @@
       "title": "Verbindung hinzufügen",
       "text": "Wähle deine Bank. Danach stimmst du auf den Seiten der Bank zu.",
       "country": "Land",
-      "countryHint": "Zwei Buchstaben, zum Beispiel DE oder AT.",
-      "countryInvalid": "Gib zwei Buchstaben ein, zum Beispiel DE.",
-      "show": "Banken anzeigen",
       "bank": "Bank",
-      "choose": "Bank wählen",
       "bankMissing": "Wähle zuerst eine Bank.",
-      "none": "Für dieses Land gibt es keine Bank. Gib ein anderes ein.",
-      "connect": "Bank verbinden"
+      "none": "Für dieses Land gibt es keine Banken. Wähle ein anderes Land.",
+      "connect": "Bank verbinden",
+      "fallback": "Die Länderliste ist nicht verfügbar. Du kannst weiterhin eine Bank in Deutschland wählen.",
+      "retryCountries": "Länder erneut laden",
+      "search": "Name oder BIC",
+      "hint": "Gib einen Teil des Banknamens oder der BIC ein und wähle eine Bank aus der Liste.",
+      "noMatch": "Keine Bank passt zu deiner Suche."
     },
     "connections": {
       "title": "Verbindungen",

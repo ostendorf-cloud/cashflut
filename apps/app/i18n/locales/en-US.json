@@ -378,14 +378,15 @@
       "title": "Add a connection",
       "text": "Choose your bank. You then give your consent on the pages of the bank.",
       "country": "Country",
-      "countryHint": "Two letters, for example DE or AT.",
-      "countryInvalid": "Enter two letters, for example DE.",
-      "show": "Show banks",
       "bank": "Bank",
-      "choose": "Choose a bank",
       "bankMissing": "Choose a bank first.",
-      "none": "There is no bank for this country. Enter another one.",
-      "connect": "Connect bank"
+      "none": "This country has no banks. Choose another country.",
+      "connect": "Connect bank",
+      "fallback": "The country list is unavailable. You can still choose a bank in Germany.",
+      "retryCountries": "Retry country list",
+      "search": "Name or BIC",
+      "hint": "Type part of the bank name or BIC, then select a bank from the list.",
+      "noMatch": "No bank matches your search."
     },
     "connections": {
       "title": "Connections",
