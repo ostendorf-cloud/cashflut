@@ -47,17 +47,18 @@ type Server struct {
 	now        func() time.Time
 	mux        *http.ServeMux
 
-	mu             sync.Mutex
-	accounts       [2][]entry
-	savingsProduct string
-	codes          map[string]time.Time // code to the end of the consent
-	sessions       map[string]*session
-	uids           map[string]uid
-	rateLimited    bool
-	rejected       bool
-	failPage       int
-	ended          int
-	withheld       [2]bool
+	mu              sync.Mutex
+	accounts        [2][]entry
+	savingsProduct  string
+	omitSavingsIBAN bool
+	codes           map[string]time.Time // code to the end of the consent
+	sessions        map[string]*session
+	uids            map[string]uid
+	rateLimited     bool
+	rejected        bool
+	failPage        int
+	ended           int
+	withheld        [2]bool
 }
 
 type entry struct {
@@ -383,11 +384,21 @@ func (s *Server) SetSavingsProduct(product string) {
 	s.savingsProduct = product
 }
 
+// OmitSavingsIBAN controls whether the bank supplies an IBAN for savings.
+func (s *Server) OmitSavingsIBAN(omit bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.omitSavingsIBAN = omit
+}
+
 func (s *Server) accountJSON(id string, i int) map[string]any {
 	a := accountInfo[i]
 	product := "Girokonto"
 	if i == SavingsAccount {
 		product = "Tagesgeld"
+		if s.omitSavingsIBAN {
+			a.iban = ""
+		}
 		if s.savingsProduct != "" {
 			product, a.name = s.savingsProduct, s.savingsProduct
 		}

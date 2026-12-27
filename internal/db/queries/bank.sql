@@ -135,7 +135,9 @@ UPDATE accounts
 SET bank_name = @name, bank_kind = @kind,
     name = CASE WHEN name_overridden THEN name ELSE @name END,
     kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
-    iban = COALESCE(sqlc.narg('iban'), iban), external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
+    iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
+                ELSE COALESCE(sqlc.narg('iban'), iban) END,
+    external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
 WHERE id = sqlc.arg(id) AND managed_by = sqlc.arg(managed_by);
 
 -- name: UpsertLink :exec

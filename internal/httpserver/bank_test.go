@@ -635,3 +635,37 @@ func TestLegacyKindOnSync(t *testing.T) {
 		t.Fatal("first sync did not correct only the legacy kind")
 	}
 }
+
+func TestRenewalWithNewIBAN(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"cash", "depot"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			f.bank.OmitSavingsIBAN(true)
+			c := p.connect()
+			var path string
+			for _, a := range p.accounts() {
+				if a.Kind == "savings" && a.Iban == nil {
+					path = "/v1/accounts/" + a.Id.String()
+				}
+			}
+			if path == "" {
+				t.Fatal("missing savings account without an IBAN")
+			}
+			p.do(http.MethodPatch, path, map[string]any{"kind": kind}, 200, nil)
+			f.bank.OmitSavingsIBAN(false)
+			f.bank.SetSavingsProduct("Festgeld")
+			if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+				t.Fatal(got)
+			}
+			f.run(t)
+			var got gen.Account
+			p.do(http.MethodPatch, path, map[string]any{"name": "Travel"}, 200, &got)
+			if got.Name != "Travel" || string(got.Kind) != kind || got.Iban != nil || got.BankKind == nil || *got.BankKind != "fixed_term" {
+				t.Fatal("renewal did not preserve the chosen kind without an IBAN")
+			}
+		})
+	}
+}

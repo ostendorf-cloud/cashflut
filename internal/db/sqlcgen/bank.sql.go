@@ -1095,7 +1095,9 @@ UPDATE accounts
 SET bank_name = $1, bank_kind = $2,
     name = CASE WHEN name_overridden THEN name ELSE $1 END,
     kind = CASE WHEN kind_overridden THEN kind ELSE $2 END,
-    iban = COALESCE($3, iban), external_id = COALESCE($4, external_id), updated_at = now()
+    iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
+                ELSE COALESCE($3, iban) END,
+    external_id = COALESCE($4, external_id), updated_at = now()
 WHERE id = $5 AND managed_by = $6
 `
 
