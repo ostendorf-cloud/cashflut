@@ -10,11 +10,9 @@ package tax
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -27,16 +25,16 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
-	"github.com/ostendorf-cloud/cashflut/internal/filestore"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
 )
 
 const (
 	maxKindName = 60
 	maxNote     = 500
-	maxFileName = 200
-	minYear     = 1990
-	maxYear     = 2100
+	// fallbackName names a receipt whose file name holds nothing to keep.
+	fallbackName = "receipt"
+	minYear      = 1990
+	maxYear      = 2100
 	// maxYears is above the years that marks can count for and that bookings can have.
 	maxYears = 1000
 )
@@ -365,22 +363,11 @@ func (s *Service) Upload(ctx context.Context, userID, markID uuid.UUID, read fun
 	}); err != nil {
 		return out, err
 	}
-	if s.files.State(ctx) != filestore.Ready {
-		return out, fault.FileStorageUnavailable
-	}
-	name, content, err := read()
+	upload, err := s.files.Prepare(ctx, read, fallbackName)
 	if err != nil {
 		return out, err
 	}
-	if len(content) > filestore.MaxSize {
-		return out, fault.TooLarge
-	}
-	contentType, ok := filestore.DetectType(content)
-	if !ok {
-		return out, fault.FileTypeUnsupported
-	}
-	name = cleanName(name)
-	err = s.files.Save(ctx, userID, content, func(q *sqlcgen.Queries, objectKey, keyID string) error {
+	err = s.files.Save(ctx, userID, upload.Data, func(q *sqlcgen.Queries, objectKey, keyID string) error {
 		// The lock of the mark keeps two uploads from both taking the last place.
 		if _, err := q.LockTaxMark(ctx, sqlcgen.LockTaxMarkParams{UserID: userID, ID: markID}); err != nil {
 			if db.IsNoRows(err) {
@@ -392,8 +379,8 @@ func (s *Service) Upload(ctx context.Context, userID, markID uuid.UUID, read fun
 			return err
 		}
 		out, err = q.InsertTaxReceipt(ctx, sqlcgen.InsertTaxReceiptParams{
-			ID: uuid.Must(uuid.NewV7()), UserID: userID, TaxMarkID: markID, ObjectKey: objectKey, KeyID: keyID, Name: name,
-			ContentType: contentType, SizeBytes: int32(len(content)), //nolint:gosec // At most filestore.MaxSize.
+			ID: uuid.Must(uuid.NewV7()), UserID: userID, TaxMarkID: markID, ObjectKey: objectKey, KeyID: keyID, Name: upload.Name,
+			ContentType: upload.ContentType, SizeBytes: int32(len(upload.Data)), //nolint:gosec // At most filestore.MaxSize.
 		})
 		if err != nil {
 			return fmt.Errorf("store the receipt: %w", err)
@@ -403,33 +390,8 @@ func (s *Service) Upload(ctx context.Context, userID, markID uuid.UUID, read fun
 	return out, err
 }
 
-// cleanName keeps a file name without path and control characters, cut to what the database takes.
-func cleanName(name string) string {
-	name = strings.ToValidUTF8(name, "")
-	name = name[strings.LastIndexAny(name, `/\`)+1:]
-	name = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return -1
-		}
-		return r
-	}, name))
-	if runes := []rune(name); len(runes) > maxFileName {
-		name = strings.TrimSpace(string(runes[:maxFileName]))
-	}
-	if name == "" || name == "." || name == ".." {
-		return "receipt"
-	}
-	return name
-}
-
-// Content is a receipt with its file.
-type Content struct {
-	Name, ContentType string
-	Data              []byte
-}
-
 // Receipt reads the file of a receipt.
-func (s *Service) Receipt(ctx context.Context, userID, id uuid.UUID) (out Content, err error) {
+func (s *Service) Receipt(ctx context.Context, userID, id uuid.UUID) (out file.Content, err error) {
 	var row sqlcgen.GetTaxReceiptRow
 	err = s.read(ctx, userID, func(q *sqlcgen.Queries) (err error) {
 		row, err = q.GetTaxReceipt(ctx, sqlcgen.GetTaxReceiptParams{UserID: userID, ID: id})
@@ -444,16 +406,7 @@ func (s *Service) Receipt(ctx context.Context, userID, id uuid.UUID) (out Conten
 	if err != nil {
 		return out, err
 	}
-	data, err := s.files.Open(ctx, row.ObjectKey, row.KeyID)
-	switch {
-	case errors.Is(err, file.ErrNotConfigured):
-		return out, fault.FileStorageUnavailable
-	case errors.Is(err, file.ErrMissing):
-		return out, fault.NotFound
-	case err != nil:
-		return out, err
-	}
-	return Content{Name: row.Name, ContentType: row.ContentType, Data: data}, nil
+	return s.files.Load(ctx, row.ObjectKey, row.KeyID, row.Name, row.ContentType)
 }
 
 // RemoveReceipt deletes a receipt. The mark stays.
