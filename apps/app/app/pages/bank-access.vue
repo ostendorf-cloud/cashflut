@@ -76,7 +76,7 @@ function dismiss() {
           <ConnectionCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
         </ul>
       </section>
-      <AddConnection v-if="application" />
+      <AddConnection v-if="application" :key="application.id" :registration="application.id" />
     </div>
   </ViewFrame>
 </template>

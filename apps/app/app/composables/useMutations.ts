@@ -215,13 +215,13 @@ export function useMutations() {
   const addApplication = useMutation({
     mutation: async (input: Schemas['BankApplicationInput']) =>
       body(await $api.POST('/v1/bank-applications', { body: input })),
-    onSettled: () => refresh('applications'),
+    onSettled: () => refresh('applications', 'bank-countries', 'banks'),
   })
   const deleteApplication = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/v1/bank-applications/{id}', { params: { path: { id } } })
     },
-    onSettled: () => refresh('applications', 'banks'),
+    onSettled: () => refresh('applications', 'bank-countries', 'banks'),
   })
   const addConnection = useMutation({
     mutation: async (input: Schemas['BankConnectionInput']) =>

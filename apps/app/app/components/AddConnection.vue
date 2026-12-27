@@ -1,7 +1,10 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-// Picks a bank of a country, adds the connection and starts the consent.
-const { t } = useI18n()
+import { ComboboxVirtualizer } from 'reka-ui'
+import type { Directive } from 'vue'
+
+const props = defineProps<{ registration: string }>()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const textOf = useErrorText()
@@ -9,44 +12,68 @@ const notify = useNotify()
 const { addConnection } = useMutations()
 const consent = useConsent()
 
-// The country lives in the address, so a reload shows the same list.
-const country = computed(() => parseCountry(route.query.country) ?? 'DE')
-const input = ref(country.value)
-const inputError = ref<string>()
-watch(country, (value) => (input.value = value))
-
-const banks = useBanksQuery(country, true)
-const names = computed(() => banks.data.value?.items.map((bank) => bank.name) ?? [])
-const status = computed(() => pickViewStatus(banks.status.value, names.value.length))
-const bank = ref('')
-const bankError = ref(false)
-watch(names, (list) => {
-  if (!list.includes(bank.value)) bank.value = ''
+const countries = useBankCountriesQuery(props.registration)
+const codes = computed(() => countries.data.value?.items ?? [])
+const fallback = computed(() => countries.status.value !== 'pending' && !codes.value.length)
+const options = computed(() => countryOptions(fallback.value ? ['DE'] : codes.value, locale.value))
+const country = computed({
+  get() {
+    const requested = parseCountry(route.query.country)
+    return requested && codes.value.includes(requested) ? requested : (options.value[0]?.value ?? '')
+  },
+  set(value: string) {
+    void router.replace({ query: { ...route.query, country: value } })
+  },
 })
 
-function show() {
-  const value = parseCountry(input.value)
-  inputError.value = value ? undefined : messageKey('banks.add.countryInvalid')
-  if (!value) return
-  if (value === country.value) void banks.refetch()
-  else void router.replace({ query: { ...route.query, country: value } })
+const banks = useBanksQuery(props.registration, country)
+const catalog = computed(() => bankCatalog(banks.data.value?.items ?? [], locale.value))
+const status = computed(() => pickViewStatus(banks.status.value, catalog.value.length))
+const id = useId()
+const search = ref('')
+const bank = ref<string | null>(null)
+const bankError = ref(false)
+const matches = computed(() => searchBanks(catalog.value, search.value).map((item) => item.name))
+
+// Rows can wrap when text is enlarged. Let the virtualizer observe their actual height.
+const vMeasure: Directive<HTMLElement, { measureElement: (element: HTMLElement) => void }> = {
+  mounted(element, { value }) {
+    value.measureElement(element)
+  },
+}
+
+function clearChoice() {
+  bank.value = null
+  bankError.value = false
+}
+
+watch(country, () => {
+  search.value = ''
+  clearChoice()
+})
+
+function select(value: unknown) {
+  if (typeof value !== 'string') return
+  bank.value = search.value = value
+  bankError.value = false
 }
 
 async function connect() {
-  bankError.value = !bank.value
-  if (!bank.value) return
+  const selected = catalog.value.find(
+    ({ bank: item }) => item.country === country.value && item.name === bank.value,
+  )
+  bankError.value = !selected
+  if (!selected) return
   try {
-    const connection = await addConnection.mutateAsync({ bank_name: bank.value, bank_country: country.value })
+    const connection = await addConnection.mutateAsync({
+      bank_name: selected.bank.name,
+      bank_country: selected.bank.country,
+    })
     await consent.start(connection.id)
   } catch (error) {
     notify.failure(error)
   }
 }
-
-const options = computed(() => [
-  { value: '', label: t('banks.add.choose') },
-  ...names.value.map((name) => ({ value: name, label: name })),
-])
 </script>
 
 <template>
@@ -56,44 +83,106 @@ const options = computed(() => [
       <UiCardDescription>{{ t('banks.add.text') }}</UiCardDescription>
     </UiCardHeader>
     <UiCardContent class="flex flex-col gap-4">
-      <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="show">
-        <TextField
-          v-model="input"
-          class="max-w-xs"
-          :label="t('banks.add.country')"
-          :hint="t('banks.add.countryHint')"
-          :error="inputError"
-          :maxlength="2"
-        />
-        <UiButton type="submit" variant="outline" class="max-md:h-11">{{ t('banks.add.show') }}</UiButton>
-      </form>
+      <SelectField
+        v-model="country"
+        :label="t('banks.add.country')"
+        :options="options"
+        :disabled="!country"
+      />
+      <UiAlert v-if="fallback" role="alert">
+        <UiAlertDescription>
+          <p>{{ t('banks.add.fallback') }}</p>
+          <UiButton
+            variant="outline"
+            class="mt-3 max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
+            :disabled="countries.isLoading.value"
+            @click="countries.refetch()"
+          >
+            {{ t('banks.add.retryCountries') }}
+          </UiButton>
+        </UiAlertDescription>
+      </UiAlert>
 
-      <div v-if="status === 'loading'" role="status">
+      <div v-if="!country || status === 'loading'" role="status">
         <span class="sr-only">{{ t('states.loading') }}</span>
         <UiSkeleton class="h-9" />
       </div>
       <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
         <UiAlertDescription>
           <p>{{ textOf(banks.error.value) }}</p>
-          <UiButton variant="outline" size="sm" class="mt-3" @click="banks.refetch()">
+          <UiButton
+            variant="outline"
+            size="sm"
+            class="mt-3 max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
+            @click="banks.refetch()"
+          >
             {{ t('states.error.retry') }}
           </UiButton>
         </UiAlertDescription>
       </UiAlert>
       <p v-else-if="status === 'empty'" class="text-sm text-muted-foreground">{{ t('banks.add.none') }}</p>
-      <form v-else novalidate class="flex flex-col items-start gap-3" @submit.prevent="connect">
-        <SelectField v-model="bank" :label="t('banks.add.bank')" :options="options" />
+      <div v-else class="flex flex-col items-start gap-3">
+        <UiField>
+          <UiFieldLabel :for="id">{{ t('banks.add.bank') }}</UiFieldLabel>
+          <UiCombobox
+            :key="country"
+            :model-value="bank"
+            ignore-filter
+            open-on-click
+            open-on-focus
+            :reset-search-term-on-blur="false"
+            :reset-search-term-on-select="false"
+            @update:model-value="select"
+          >
+            <UiComboboxAnchor
+              class="w-full rounded-md border focus-within:ring-2 focus-within:ring-ring [&>div]:h-11"
+            >
+              <UiComboboxInput
+                :id="id"
+                v-model="search"
+                class="h-11 min-w-0"
+                autocomplete="off"
+                :aria-invalid="bankError"
+                :aria-describedby="id + '-hint'"
+                :placeholder="t('banks.add.search')"
+                @input="clearChoice"
+              />
+            </UiComboboxAnchor>
+            <UiComboboxList
+              v-if="matches.length"
+              :aria-label="t('banks.add.bank')"
+              class="w-(--reka-combobox-trigger-width)"
+            >
+              <!-- Bound the first render before the popover has measured the available space. -->
+              <div
+                class="max-h-[min(16rem,var(--reka-combobox-content-available-height,16rem))] overflow-y-auto"
+              >
+                <ComboboxVirtualizer v-slot="{ option, virtualizer }" :options="matches" :estimate-size="44">
+                  <UiComboboxItem
+                    v-measure="virtualizer"
+                    :value="option"
+                    class="min-h-11 w-full wrap-anywhere"
+                    >{{ option }}</UiComboboxItem
+                  >
+                </ComboboxVirtualizer>
+              </div>
+            </UiComboboxList>
+          </UiCombobox>
+          <UiFieldDescription :id="id + '-hint'">{{ t('banks.add.hint') }}</UiFieldDescription>
+          <p role="status" class="text-sm">{{ !matches.length ? t('banks.add.noMatch') : '' }}</p>
+        </UiField>
         <p v-if="bankError && !bank" role="alert" class="text-sm text-destructive">
           {{ t('banks.add.bankMissing') }}
         </p>
         <UiButton
-          type="submit"
-          class="max-md:h-11"
+          type="button"
+          class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
           :disabled="addConnection.isLoading.value || consent.busy.value"
+          @click="connect"
         >
           {{ t('banks.add.connect') }}
         </UiButton>
-      </form>
+      </div>
     </UiCardContent>
   </UiCard>
 </template>

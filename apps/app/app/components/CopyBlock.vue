@@ -23,7 +23,7 @@ async function copy() {
 
 <template>
   <div class="flex min-w-0 flex-col gap-1.5">
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <span :id="`${id}-label`" class="text-sm font-medium">{{ label }}</span>
       <UiButton type="button" variant="outline" size="sm" class="max-md:h-11" @click="copy">
         <Check v-if="copied" aria-hidden="true" />

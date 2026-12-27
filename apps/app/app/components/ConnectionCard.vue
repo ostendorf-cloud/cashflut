@@ -98,7 +98,7 @@ async function remove() {
     <div class="flex flex-wrap gap-2">
       <UiButton
         v-if="connection.state === 'active'"
-        class="max-md:h-11"
+        class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
         :disabled="!!blockedUntil || syncing || syncConnection.isLoading.value"
         :aria-describedby="blockedUntil ? `${id}-limit` : undefined"
         @click="sync"
@@ -108,14 +108,18 @@ async function remove() {
       </UiButton>
       <UiButton
         :variant="connection.state === 'active' ? 'outline' : 'default'"
-        class="max-md:h-11"
+        class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
         :disabled="consent.busy.value"
         @click="consent.start(connection.id)"
       >
         {{ connection.state === 'pending' ? t('banks.connections.give') : t('banks.connections.renew') }}
         <span class="sr-only">{{ connection.bank_name }}</span>
       </UiButton>
-      <UiButton variant="outline" class="max-md:h-11" @click="removeOpen = true">
+      <UiButton
+        variant="outline"
+        class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
+        @click="removeOpen = true"
+      >
         {{ t('banks.connections.remove') }}
         <span class="sr-only">{{ connection.bank_name }}</span>
       </UiButton>
