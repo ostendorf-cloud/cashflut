@@ -190,17 +190,21 @@ func Detect(charges []*Charge, today time.Time) []*Series {
 	}
 	var out []*Series
 	for _, k := range keys {
-		out = append(out, detectGroup(groups[k])...)
+		out = append(out, detectGroup(groups[k], nil)...)
 	}
 	return out
 }
 
 // detectGroup finds the series among the sorted charges of one counterparty. Its work per charge
 // does not grow with the number of series, so many payments to one counterparty stay cheap.
-func detectGroup(group []*Charge) []*Series {
+func detectGroup(group []*Charge, candidates *int) []*Series {
 	var all []*Series
 	amounts := rankAmounts(group)
-	open := openSeries{waiting: map[seriesDay][]*Series{}, ladders: map[seriesDay]*ladder[*Series, int]{}}
+	open := openSeries{
+		waiting:    map[seriesDay][]*Series{},
+		ladders:    map[seriesDay]*ladder[*Series, int]{},
+		candidates: candidates,
+	}
 	for _, c := range group {
 		rank := amounts.from(c.Amount)
 		s := open.extend(c, rank)
@@ -261,6 +265,7 @@ func dayNumber(t time.Time) int64 { return t.Unix() / (24 * 60 * 60) }
 
 // openSeries finds the series a charge can extend by day and amount.
 type openSeries struct {
+	candidates *int // Optional count of series checked for fit.
 	// waiting are the series of a day until the first later charge looks at them. By then the day
 	// is over, as the shortest interval is longer than a day, so none is added after.
 	waiting map[seriesDay][]*Series
@@ -311,11 +316,11 @@ func (o openSeries) extend(c *Charge, rank int) *Series {
 				}
 				// The amounts that fit lie around c, so the nearest one on each side is enough.
 				up, down := l.nearest(rank, nil)
-				if s := fitting(l, up, rank); s != nil && (above.series == nil ||
+				if s := o.fitting(l, up, rank); s != nil && (above.series == nil ||
 					cmp.Or(cmp.Compare(s.rank, above.series.rank), preferred(s, above.series)) < 0) {
 					above = waitingSeries{s, interval, l, up}
 				}
-				if s := fitting(l, down, rank); s != nil && (below.series == nil ||
+				if s := o.fitting(l, down, rank); s != nil && (below.series == nil ||
 					cmp.Or(cmp.Compare(below.series.rank, s.rank), preferred(s, below.series)) < 0) {
 					below = waitingSeries{s, interval, l, down}
 				}
@@ -339,8 +344,14 @@ func (o openSeries) extend(c *Charge, rank int) *Series {
 }
 
 // fitting is the series at i when a charge of this rank extends it.
-func fitting(l *ladder[*Series, int], i, rank int) *Series {
-	if i < 0 || rank < l.items[i].low || rank >= l.items[i].high {
+func (o openSeries) fitting(l *ladder[*Series, int], i, rank int) *Series {
+	if i < 0 {
+		return nil
+	}
+	if o.candidates != nil {
+		(*o.candidates)++
+	}
+	if rank < l.items[i].low || rank >= l.items[i].high {
 		return nil
 	}
 	return l.items[i]
