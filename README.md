@@ -25,11 +25,33 @@ Cashflut is a self-hosted, source available finance overview for people you admi
 
 ## 🚀 Run it locally
 
+You need Git and Docker or Podman with Compose. For Podman, replace `docker compose` with `podman compose` in every command.
+
+**Use this setup only on your own machine.** The sign-in and bank stubs accept every request. Compose uses fixed development passwords and an encryption key of zeros.
+
 ```sh
-task up
+git clone https://github.com/ostendorf-cloud/cashflut.git
+cd cashflut
+docker compose --profile app up --build --detach
 ```
 
-It starts PostgreSQL, the API, the web app and stubs for sign-in and bank. Open <http://localhost:3000>. The landing page is on <http://localhost:3200>. [Getting started](docs/01.getting-started/1.run-cashflut.md) has the steps.
+Open <http://localhost:3000> and choose **Sign in**. The stub signs you in as `user@example.com`. You can read the documentation at <http://localhost:3100> and visit the landing page at <http://localhost:3200>.
+
+[Getting started](docs/01.getting-started/1.run-cashflut.md) explains how to connect the stub bank and sign in as a second person.
+
+### Stop or reset Cashflut
+
+Run this command to stop the services and keep your data.
+
+```sh
+docker compose --profile app down
+```
+
+**The following command deletes the local database and all uploaded files.** Run it only if you want to start over.
+
+```sh
+docker compose --profile app down --volumes
+```
 
 ## ☸️ Install with Helm
 
@@ -41,4 +63,4 @@ The documentation is in [docs/](docs/index.md) and in German in [docs/de/](docs/
 
 ## 🛠️ Development
 
-Run `task setup` once, then `task check` before every push. [CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, live reload and checks.

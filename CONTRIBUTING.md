@@ -8,6 +8,10 @@ task setup
 
 `task setup` installs the tools that `mise.toml` pins and sets `core.hooksPath` to `hooks/git`. The commit hook needs `python3` on the path. Turn on commit signing with `git config commit.gpgsign true`: the check `commit-signatures` fails for a commit that GitHub does not report as verified.
 
+## Develop with reload
+
+Run `task dev` to start PostgreSQL and the stubs through Compose and the server on your machine. For Docker, use `COMPOSE="docker compose" task dev`. In another terminal, run `task dev:web` to start the web app. Both the server and the web app reload when you change a file.
+
 ## Checks
 
 ```sh
