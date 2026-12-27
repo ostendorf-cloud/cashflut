@@ -5,7 +5,7 @@ import { preferredLocale } from '#ui/locale'
 // `/` goes to the language of the person: the stored choice, then the browser. Without a session
 // every page goes to the sign-in page of the active locale. When the API cannot be reached, a retry
 // view replaces the page.
-export default defineNuxtRouteMiddleware(async (to) => {
+export default defineNuxtRouteMiddleware(async (to, from) => {
   const nuxtApp = useNuxtApp()
   // Before the settings are asked for, so that the page about a failed /config.json has the language
   // of the person too.
@@ -14,8 +14,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const wanted = preferredLocale(codes, 'en-US')
     return navigateTo({ path: `/${wanted}`, query: to.query, hash: to.hash }, { replace: true })
   }
-  // The settings failed to load. The error page of the app is already showing.
-  if (!nuxtApp.$api) return
+  // The settings failed to load, and the error page is showing. Nuxt removes it after a navigation
+  // that succeeds, for example the one of a language switch. The first navigation, which comes from
+  // `/`, has to succeed, so that the page gets the language of the person.
+  if (!nuxtApp.$api) return from.path === '/' ? undefined : abortNavigation()
   const session = useSessionStore()
   let signedIn: boolean
   try {
