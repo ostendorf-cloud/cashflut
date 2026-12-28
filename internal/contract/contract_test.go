@@ -440,27 +440,42 @@ func TestFollowStaysFastWithManyPaymentsAndOldDueDates(t *testing.T) {
 func TestManyPaymentsToOneCounterpartyStayFast(t *testing.T) {
 	t.Parallel()
 	today := date(t, "2026-06-30")
-	charges := make([]*Charge, 100000)
-	for i := range charges {
-		text := fmt.Sprintf("%d.%02d", 1+i*7919%9973, i%100)
-		charges[i] = &Charge{
-			ID: uuid.Must(uuid.NewV7()), AccountID: testAccount, Currency: "EUR", Text: text, Amount: rat(text),
-			Date: today.AddDate(0, 0, -(i % 20)), Party: Party{Name: "Streaming"},
+	const n = 513
+	entries := make([]string, 0, 3*n)
+	for _, day := range []string{"2026-04-15", "2026-05-15", "2026-06-15"} {
+		entries = append(entries, day+" 10")
+		for i := range n - 1 {
+			entries = append(entries, fmt.Sprintf("%s %d", day, 1000+i))
 		}
 	}
-	// These follow all of the above, a month later.
-	charges = append(charges, payments(t, "2026-04-15 12.99", "2026-05-15 12.99", "2026-06-15 12.99")...)
+	charges := payments(t, entries...)
+	var candidates int
+	measured := detectGroup(charges, &candidates)
+	// Each May and June payment has an exact match in one bucket. The lookup
+	// checks at least that match and at most one candidate on each side.
+	if candidates < 2*n || candidates > 4*n {
+		t.Errorf("checked %d candidates, want %d to %d", candidates, 2*n, 4*n)
+	}
+
+	sameID := func(a, b *Charge) bool { return a.ID == b.ID }
+	isolated := []*Charge{charges[0], charges[n], charges[2*n]}
+	if !slices.ContainsFunc(measured, func(s *Series) bool {
+		return s.Interval == Monthly && slices.EqualFunc(s.Charges, isolated, sameID)
+	}) {
+		t.Error("missing the isolated monthly series")
+	}
+	series := Detect(charges, today)
+	if !slices.EqualFunc(measured, series, func(a, b *Series) bool {
+		return a.Interval == b.Interval && slices.EqualFunc(a.Charges, b.Charges, sameID)
+	}) {
+		t.Error("Detect and detectGroup disagree on intervals or charge IDs")
+	}
+
 	contracts := make([]Contract, 200)
 	for i := range contracts {
 		contracts[i] = monthlyContract(t, i, fmt.Sprintf("%d", 10+i), "2026-06-15")
 	}
-	start := time.Now()
-	series := Detect(charges, today)
 	states, _ := Follow(contracts, charges, series, today)
-	// Comparing each charge with each open series takes minutes, this a few seconds at most.
-	if took := time.Since(start); took > 30*time.Second {
-		t.Errorf("took %s", took)
-	}
 	if len(states) != 200 || states[0].LastCharge.IsZero() {
 		t.Errorf("%d states, the first without a payment", len(states))
 	}
