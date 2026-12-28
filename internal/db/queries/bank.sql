@@ -213,7 +213,7 @@ ORDER BY bank_connection_id, created_at DESC, id DESC
 LIMIT 200;
 
 -- name: ClaimSyncRun :one
-SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run(@lease_seconds::integer);
+SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run(@lease_seconds::integer, true);
 
 -- name: GetSyncRun :one
 SELECT bank_connection_id, attended, request_data, request_key_id FROM sync_runs WHERE user_id = @user_id AND id = @id AND state = 'running';

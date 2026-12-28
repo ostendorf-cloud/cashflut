@@ -121,9 +121,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 					t.Error("invalid request accepted")
 				}
 			}
-			if _, err := conn.ExecContext(t.Context(), "UPDATE sync_runs SET attended=true,request_data='x',request_key_id='x'"); err != nil {
+			if _, err := conn.ExecContext(t.Context(), "UPDATE sync_runs SET attended=true,request_data='x',request_key_id='x' WHERE state='queued'"); err != nil {
 				t.Fatal(err)
 			}
+			checkLegacyWorker(t, conn)
 		}
 		if unreadable {
 			checkLink(t, conn, 0)
@@ -252,5 +253,46 @@ func checkLink(t *testing.T, conn *sql.DB, want int) {
 	err := conn.QueryRowContext(t.Context(), "SELECT unreadable_entries FROM account_links WHERE provider_uid='stub' AND synced_until='2026-12-01'").Scan(&count)
 	if err != nil || count != want {
 		t.Fatalf("link after migration: count %d, want %d, error %v", count, want, err)
+	}
+}
+
+// An older instance can still poll the queue and revoke consent during rollout.
+func checkLegacyWorker(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	const claim = "SELECT id::uuid, user_id::uuid FROM cashflut_claim_sync_run($1::integer)"
+	var id, user string
+	if err := tx.QueryRowContext(ctx, claim, 60).Scan(&id, &user); err != sql.ErrNoRows {
+		t.Fatalf("legacy worker could claim a manual run or query failed: %v", err)
+	}
+	if err := tx.QueryRowContext(ctx, "SELECT id,user_id FROM cashflut_claim_sync_run(60,true)").Scan(&id, &user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE sync_runs SET lease_expires_at=now()-interval '1 minute' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRowContext(ctx, claim, 60).Scan(&id, &user); err != sql.ErrNoRows {
+		t.Fatalf("legacy worker could reclaim a manual run or query failed: %v", err)
+	}
+	const cancel = `UPDATE sync_runs
+SET state = 'failed', error_code = $1, lease_expires_at = NULL, finished_at = now(), updated_at = now()
+WHERE user_id = $2 AND bank_connection_id = $3 AND state = 'running'`
+	if _, err := tx.ExecContext(ctx, cancel, "revoked", user, "01999999-0000-7000-8000-000000000005"); err != nil {
+		t.Fatal(err)
+	}
+	var clean bool
+	if err := tx.QueryRowContext(ctx, "SELECT attended AND state='failed' AND request_data IS NULL AND request_key_id IS NULL FROM sync_runs WHERE id=$1", id).Scan(&clean); err != nil || !clean {
+		t.Fatalf("legacy cancellation did not clear the manual request: %v", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE sync_runs SET attended=false,state='queued' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRowContext(ctx, claim, 60).Scan(&id, &user); err != nil {
+		t.Fatalf("legacy worker cannot claim unattended work: %v", err)
 	}
 }

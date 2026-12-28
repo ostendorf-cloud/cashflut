@@ -14,6 +14,49 @@ ALTER TABLE sync_runs
 ALTER TABLE sync_runs VALIDATE CONSTRAINT sync_runs_origin;
 ALTER TABLE sync_runs VALIDATE CONSTRAINT sync_runs_request;
 
+-- Only workers that can read sealed requests opt into attended work.
+CREATE FUNCTION cashflut_claim_sync_run(p_lease_seconds integer, p_include_attended boolean)
+RETURNS TABLE (id uuid, user_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+    UPDATE public.sync_runs r
+    SET state = 'running', lease_expires_at = now() + make_interval(secs => p_lease_seconds),
+        started_at = COALESCE(r.started_at, now()), updated_at = now()
+    WHERE r.id = (
+        SELECT q.id FROM public.sync_runs q
+        WHERE (p_include_attended OR NOT q.attended)
+          AND (q.state = 'queued' OR (q.state = 'running' AND q.lease_expires_at < now()))
+        ORDER BY q.created_at, q.id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING r.id, r.user_id
+$$;
+REVOKE ALL ON FUNCTION cashflut_claim_sync_run(integer, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cashflut_claim_sync_run(integer, boolean) TO cashflut_app;
+
+CREATE OR REPLACE FUNCTION cashflut_claim_sync_run(p_lease_seconds integer)
+RETURNS TABLE (id uuid, user_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+    SELECT r.id, r.user_id FROM public.cashflut_claim_sync_run(p_lease_seconds, false) r
+$$;
+
+-- Older instances can still cancel a run when replacing a session.
+-- +goose StatementBegin
+CREATE FUNCTION cashflut_clear_sync_request() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.request_data := NULL;
+    NEW.request_key_id := NULL;
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER clear_sync_request BEFORE UPDATE OF state ON sync_runs
+    FOR EACH ROW WHEN (NEW.state IN ('succeeded', 'failed'))
+    EXECUTE FUNCTION cashflut_clear_sync_request();
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION cashflut_idle_connections(p_idle_seconds integer)
 RETURNS TABLE (id uuid, user_id uuid)
@@ -37,6 +80,27 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
+DROP TRIGGER clear_sync_request ON sync_runs;
+DROP FUNCTION cashflut_clear_sync_request();
+
+CREATE OR REPLACE FUNCTION cashflut_claim_sync_run(p_lease_seconds integer)
+RETURNS TABLE (id uuid, user_id uuid)
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public
+AS $$
+    UPDATE public.sync_runs r
+    SET state = 'running', lease_expires_at = now() + make_interval(secs => p_lease_seconds),
+        started_at = COALESCE(r.started_at, now()), updated_at = now()
+    WHERE r.id = (
+        SELECT q.id FROM public.sync_runs q
+        WHERE q.state = 'queued' OR (q.state = 'running' AND q.lease_expires_at < now())
+        ORDER BY q.created_at, q.id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING r.id, r.user_id
+$$;
+DROP FUNCTION cashflut_claim_sync_run(integer, boolean);
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION cashflut_idle_connections(p_idle_seconds integer)
 RETURNS TABLE (id uuid, user_id uuid)
