@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/config"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
 
@@ -34,10 +36,10 @@ var (
 // Service keeps the library transactions on their own pool so that concurrent
 // space locks cannot exhaust the connections needed by the library.
 type Service struct {
-	store                        ai.Postgres
-	pool                         *pgxpool.Pool
-	policy                       config.AI
-	client, sorting, diagnostics *ai.Service
+	store           ai.Postgres
+	pool            *pgxpool.Pool
+	policy          config.AI
+	client, sorting *ai.Service
 }
 
 // New configures both daily thresholds against the same usage ledger.
@@ -47,18 +49,22 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 	cfg.Executor = executor
 	store := ai.Postgres{Pool: storage}
 	s := &Service{store: store, pool: pool, policy: policy}
-	for sorting, target := range map[bool]**ai.Service{false: &s.client, true: &s.sorting} {
+	newClient := func(sorting bool) (*ai.Service, error) {
 		client, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(guardedStore{store, s}, sorting))
 		if err != nil {
 			return nil, fmt.Errorf("configure model: %w", err)
 		}
-		*target = client
+		return client, nil
 	}
-	diagnostics, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(store, false))
+	var err error
+	s.client, err = newClient(false)
 	if err != nil {
-		return nil, fmt.Errorf("configure tests: %w", err)
+		return nil, err
 	}
-	s.diagnostics = diagnostics
+	s.sorting, err = newClient(true)
+	if err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -151,7 +157,9 @@ func (s *Service) change(ctx context.Context, user, id uuid.UUID, fn operation) 
 
 func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (Space, error) {
 	subject := id.String()
-	o := Space{ID: id, Source: "none", AllowOwn: s.policy.AllowOwn, AllowOperator: s.policy.Enabled() && (s.policy.OperatorSubjects == nil || slices.Contains(s.policy.OperatorSubjects, subject)) && (s.policy.SubjectDailyTokens == nil || *s.policy.SubjectDailyTokens > 0)}
+	listed := s.policy.OperatorSubjects == nil || slices.Contains(s.policy.OperatorSubjects, subject)
+	allowed := s.policy.SubjectDailyTokens == nil || *s.policy.SubjectDailyTokens > 0
+	o := Space{ID: id, Source: "none", AllowOwn: s.policy.AllowOwn, AllowOperator: s.policy.Enabled() && listed && allowed}
 	if !o.AllowOwn {
 		record, err := s.store.Read(ctx, subject)
 		if err != nil {
@@ -217,9 +225,18 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 	return o, nil
 }
 
+func (s *Service) update(ctx context.Context, user, id uuid.UUID, fn operation) (Space, error) {
+	return s.change(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
+		if err := fn(q, o); err != nil {
+			return err
+		}
+		return events.Announce(ctx, q, user)
+	})
+}
+
 // Confirm records only the current member’s decision for this revision.
 func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID) (Space, error) {
-	return s.change(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
+	return s.update(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
 		if revision != o.Revision {
 			return ErrChanged
 		}
@@ -251,7 +268,7 @@ func switchModel(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, on bool)
 
 // Switch requires confirmation to enable and invalidates consent on withdrawal.
 func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool) (Space, error) {
-	return s.change(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
+	return s.update(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
 		if on && o.Source == "none" {
 			return fault.AIUnavailable
 		}
@@ -284,6 +301,20 @@ func validate(d Draft) error {
 	if len(m.Name) > 256 || len(m.Endpoint) > 2048 || strings.ContainsAny(m.Endpoint, "\\ \t\r\n") || !strings.HasPrefix(m.Endpoint, "https://") {
 		return fault.Invalid
 	}
+	// Reject obvious local destinations without resolving a draft. The
+	// transport checks the actual address again when it connects.
+	u, err := url.Parse(m.Endpoint)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(m.Endpoint, "?#") {
+		return fault.Invalid
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if !ip.Unmap().IsGlobalUnicast() || ip.Unmap().IsPrivate() {
+			return fault.Invalid
+		}
+	} else if !strings.Contains(host, ".") || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+		return fault.Invalid
+	}
 	return nil
 }
 
@@ -304,7 +335,7 @@ func safe(err error) error {
 
 // Save changes the model and its supplier without sending data.
 func (s *Service) Save(ctx context.Context, user, id uuid.UUID, d Draft) (Space, error) {
-	return s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
+	return s.update(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
 		if d.Revision != o.Revision {
 			return ErrChanged
 		}
@@ -320,7 +351,7 @@ func (s *Service) Save(ctx context.Context, user, id uuid.UUID, d Draft) (Space,
 
 // Remove deletes the saved key even if own models are no longer allowed.
 func (s *Service) Remove(ctx context.Context, user, id, revision uuid.UUID) (Space, error) {
-	return s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
+	return s.update(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
 		if revision != o.Revision {
 			return ErrChanged
 		}
@@ -330,43 +361,48 @@ func (s *Service) Remove(ctx context.Context, user, id, revision uuid.UUID) (Spa
 
 // Test uses synthetic inputs and returns only a fixed diagnostic.
 func (s *Service) Test(ctx context.Context, user, id uuid.UUID, d Draft) (string, error) {
-	result := "success"
-	_, err := s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
-		if d.Revision != o.Revision {
-			return ErrChanged
+	for _, feature := range []ai.Capability{ai.CapabilityJSONSchema, ai.CapabilityTools} {
+		o, err := s.change(ctx, user, id, nil)
+		if err != nil {
+			return "", err
 		}
+		if d.Revision != o.Revision {
+			return "", ErrChanged
+		}
+		auth := &authorization{dispatch: Dispatch{User: user, Space: id, Revision: d.Revision}, testSource: ai.Own}
+		var diag ai.Diagnostic
+		check := context.WithValue(ctx, guardKey{}, auth)
 		if d.Selected {
 			m := d.Credentials.Model
 			if o.Source == "none" || m.Endpoint != o.Destination || string(m.Provider) != o.Provider || m.Name != o.Model {
-				return ErrChanged
+				return "", ErrChanged
 			}
-		} else if err := validate(d); err != nil {
-			return err
+			auth.testSource = ai.Source(o.Source)
+			diag, err = s.client.CheckCapabilityForSupplier(check, id.String(), user.String(), feature, 1024)
+		} else {
+			if err := validate(d); err != nil {
+				return "", err
+			}
+			diag, err = s.client.CheckOwnCapabilityForSupplier(check, id.String(), user.String(), d.Credentials, feature, 1024)
 		}
-		for _, feature := range []ai.Capability{ai.CapabilityJSONSchema, ai.CapabilityTools} {
-			var diag ai.Diagnostic
-			var err error
-			if d.Selected {
-				diag, err = s.diagnostics.CheckCapabilityForSupplier(ctx, id.String(), user.String(), feature, 1024)
-			} else {
-				diag, err = s.diagnostics.CheckOwnCapabilityForSupplier(ctx, id.String(), user.String(), d.Credentials, feature, 1024)
+		if auth.denied != nil {
+			if Limited(auth.denied) {
+				return "", limited
 			}
-			if diag.Status == ai.Unsupported {
-				result = "schema"
-				if feature == ai.CapabilityTools {
-					result = "tools"
-				}
-				return nil
-			}
-			if diag.Reason != "" {
-				result = map[ai.DiagnosticReason]string{ai.ReasonKeyRefused: "refused", ai.ReasonModelUnknown: "unknown", ai.ReasonUnreachable: "unreachable", ai.ReasonProviderLimit: "limited", ai.ReasonUnclear: "inconclusive"}[diag.Reason]
-				return nil
-			}
-			if err != nil {
-				return safe(err)
-			}
+			return "", auth.denied
 		}
-		return nil
-	})
-	return result, err
+		if diag.Status == ai.Unsupported {
+			if feature == ai.CapabilityTools {
+				return "tools", nil
+			}
+			return "schema", nil
+		}
+		if diag.Reason != "" {
+			return map[ai.DiagnosticReason]string{ai.ReasonKeyRefused: "refused", ai.ReasonModelUnknown: "unknown", ai.ReasonUnreachable: "unreachable", ai.ReasonProviderLimit: "limited", ai.ReasonUnclear: "inconclusive"}[diag.Reason], nil
+		}
+		if err != nil {
+			return "", safe(err)
+		}
+	}
+	return "success", nil
 }

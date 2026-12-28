@@ -23,8 +23,9 @@ type Dispatch struct {
 type (
 	guardKey      struct{}
 	authorization struct {
-		dispatch Dispatch
-		denied   error
+		dispatch   Dispatch
+		testSource ai.Source
+		denied     error
 	}
 )
 
@@ -43,7 +44,14 @@ func (g guardedStore) Reserve(ctx context.Context, id string, source ai.Source, 
 	d := auth.dispatch
 	var receipt string
 	_, err := g.service.change(ctx, d.User, d.Space, func(q *sqlcgen.Queries, o Space) error {
-		if !o.Enabled || o.Revision != d.Revision || id != d.Space.String() || o.Source != string(source) {
+		if o.Revision != d.Revision || id != d.Space.String() {
+			return ErrChanged
+		}
+		if auth.testSource != "" {
+			if source != auth.testSource {
+				return ErrChanged
+			}
+		} else if !o.Enabled || o.Source != string(source) {
 			return fault.AISwitchedOff
 		}
 		if d.Check != nil {

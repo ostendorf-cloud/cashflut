@@ -680,6 +680,12 @@ func TestOwnHouseholdModel(t *testing.T) {
 	}
 	draft := map[string]any{"revision": rev, "provider": "openai", "model": "small", "endpoint": "https://ai.example.com/v1", "action": "replace", "key": modelToken}
 	c.refused(http.MethodPut, path+"/model", draft, 404, "not_found")
+	for _, endpoint := range []string{"http://ai.example.com", "https://127.0.0.1", "https://[::1]", "https://ai.local", "https://ai.example.com/?query"} {
+		draft["endpoint"] = endpoint
+		a.refused(http.MethodPut, path+"/model", draft, 400, "invalid_request")
+		a.refused(http.MethodPost, path+"/model/test", draft, 400, "invalid_request")
+	}
+	draft["endpoint"] = "https://ai.example.com/v1"
 	var saved gen.AiSpace
 	a.do(http.MethodPut, path+"/model", draft, 200, &saved)
 	if saved.Enabled || saved.SupplierId == nil || *saved.SupplierId != a.me.Id || *saved.Revision == *rev {
@@ -775,5 +781,76 @@ func TestDistinctSpaceRecipients(t *testing.T) {
 	}
 	if strings.Contains(a.send(http.MethodGet, "/v1/exports/data", nil).Body.String(), modelToken) {
 		t.Fatal("export included a credential")
+	}
+}
+
+func TestOperatorFallbackRequiresConfirmation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.signIn(t, ada)
+	space := a.me.PersonalSpaceId
+	path := "/v1/spaces/" + space.String() + "/ai"
+	_, address := newModel(t)
+	f.useModel(t, address, largeBudget, nil, "")
+	draft := map[string]any{"revision": a.aiStatus().Spaces[0].Revision, "provider": "openai", "model": "small", "endpoint": "https://ai.example.com/v1", "action": "replace", "key": modelToken}
+	a.do(http.MethodPut, path+"/model", draft, 200, nil)
+	a.switchAI(space, true)
+	own := a.aiStatus().Spaces[0]
+	if !own.Enabled || *own.Source != "own" {
+		t.Fatal("own provider not selected")
+	}
+	cfg := config.AI{URL: address, Model: "shared", DailyTokens: largeBudget, OperatorSubjects: []string{uuid.NewString()}}
+	apply := func() gen.AiSpace {
+		t.Helper()
+		var err error
+		f.models, err = model.New(f.pool, f.pool, cfg, make([]byte, 32), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.handler = f.build(f.connections, ada, grace, eve)
+		return a.aiStatus().Spaces[0]
+	}
+	denied := apply()
+	if denied.Enabled || *denied.Source != "none" || *denied.AllowOperator {
+		t.Fatal("unlisted access")
+	}
+	cfg.OperatorSubjects = []string{space.String()}
+	fallback := apply()
+	if fallback.Enabled || *fallback.Confirmed || *fallback.Source != "operator" || !*fallback.HasKey || *fallback.Revision == *own.Revision {
+		t.Fatal("fallback inherited consent or lost key")
+	}
+	draft["revision"] = fallback.Revision
+	a.refused(http.MethodPut, path+"/model", draft, 403, "ai_forbidden")
+	a.refused(http.MethodPut, path, map[string]bool{"enabled": true}, 409, "ai_unconfirmed")
+	a.switchAI(space, true)
+	if !a.aiStatus().Spaces[0].Enabled {
+		t.Fatal("operator not enabled")
+	}
+	a.do(http.MethodDelete, path+"/model?revision="+fallback.Revision.String(), nil, 200, nil)
+	if got := a.aiStatus().Spaces[0]; *got.HasKey || got.Enabled {
+		t.Fatal("withdrawal while own models disabled")
+	}
+}
+
+func TestWithdrawalBetweenCapabilityChecks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.signIn(t, ada)
+	m := f.withModel(t)
+	space := a.me.PersonalSpaceId
+	a.switchAI(space, true)
+	s := a.aiStatus().Spaces[0]
+	m.answer(func(int) reply {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if _, err := f.models.Switch(ctx, a.me.Id, space, false); err != nil {
+			t.Error("could not withdraw during provider test")
+		}
+		return reply{status: http.StatusOK, content: `{"value":7}`}
+	})
+	draft := map[string]any{"revision": s.Revision, "provider": s.Provider, "model": s.Model, "endpoint": s.Destination, "action": "selected"}
+	a.refused(http.MethodPost, "/v1/spaces/"+space.String()+"/ai/model/test", draft, 409, "ai_changed")
+	if len(m.requests()) != 1 {
+		t.Fatal("expected only the first capability check")
 	}
 }
