@@ -12,6 +12,7 @@ import {
 } from '#ui/operator'
 import {
   fileStorePlaceholder,
+  localizedModelCountry,
   modelProviderCountryPlaceholder,
   modelProviderPlaceholder,
   pushPlaceholder,
@@ -55,6 +56,7 @@ useLegalHead('/privacy', () => ({ title: t('privacy.title'), description: t('pri
       :push="pushPlaceholder"
       :model="modelProviderPlaceholder"
       :model-country="modelProviderCountryPlaceholder"
+      :localized-country="localizedModelCountry[locale]"
     />
     <LegalLocalStorage :locale="locale">
       <PrivacyStorage :locale="locale" :push="pushPlaceholder" />

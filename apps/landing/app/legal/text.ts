@@ -248,15 +248,6 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
   ],
 }
 
-/** The words before the provider of the model and before its country. */
-export const modelProviderWords: Record<LegalLocale, { provider: string; country: string }> = {
-  'de-DE': { provider: 'Anbieter des Modells und damit Empfänger dieser Daten:', country: 'Land:' },
-  'en-US': {
-    provider: 'The provider of the model, and with that the recipient of this data:',
-    country: 'Country:',
-  },
-}
-
 /** What the browser stores for the web app, for its notifications once push is on, and for the documentation. */
 export const browserStorage: Record<LegalLocale, { app: string; push: string; docs: string }> = {
   'de-DE': {
