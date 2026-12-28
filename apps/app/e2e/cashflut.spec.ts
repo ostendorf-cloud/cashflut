@@ -104,6 +104,29 @@ test.describe('language and color mode', () => {
     })
   })
 
+  test('keeps the full ring color on keyboard focus in both modes', async ({ page, context }) => {
+    await signIn(context)
+    await page.goto('/en-US')
+    const add = page.getByRole('button', { name: 'Add account' })
+    for (const mode of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
+      await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
+      await add.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(add).toBeFocused()
+      // The solid primary fill and the ring share a color. A translucent ring fails this comparison.
+      await expect
+        .poll(() =>
+          add.evaluate((el) => {
+            const style = getComputedStyle(el)
+            return style.boxShadow.includes(style.backgroundColor)
+          }),
+        )
+        .toBe(true)
+    }
+  })
+
   test('shows the chosen color mode on the sign-in page after signing out', async ({ page, context }) => {
     await signIn(context)
     await page.goto('/en-US')
