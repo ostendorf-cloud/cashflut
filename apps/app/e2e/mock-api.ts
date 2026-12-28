@@ -421,6 +421,10 @@ function act(action: string) {
       }),
     )
   }
+  if (action === 'unreadable-key') {
+    act('own-models')
+    Object.assign(state.ai.spaces[0]!, { source: 'none', enabled: false, confirmed: false, pending: true })
+  }
   if (action === 'no-model') {
     Object.assign(state.ai, { available: false, model: null, daily_tokens: null, tokens_used: 0 })
     // A switch that stayed on can still be switched off.
@@ -1077,6 +1081,9 @@ createServer(async (request, response) => {
     const space = state.ai.spaces.find((entry) => entry.space_id === item)
     if (!space) return problem(response, 404, 'not_found')
     if (sub === 'model' && path.endsWith('/test')) return send(response, 200, { result: 'success' })
+    if (sub === 'model' && method === 'DELETE') {
+      return send(response, 200, Object.assign(space, { revision: id(900), has_key: false, source: 'none' }))
+    }
     if (sub === 'confirmation')
       return send(response, 200, Object.assign(space, { confirmed: true, enabled: !space.pending }))
     if (body.enabled && !state.ai.available) return problem(response, 409, 'ai_unavailable')

@@ -140,6 +140,7 @@ async function send(
       'result' in response
         ? (diagnostics.find((value) => value === response.result) ?? 'inconclusive')
         : 'updated'
+    if (action === 'save' || action === 'remove') notify.success(labels.value.updated)
     status.value = { ...operation, result }
   } catch (error) {
     status.value = { ...operation, result: 'failed' }
@@ -151,7 +152,8 @@ async function send(
   <div class="space-y-3 border-t py-4">
     <p class="text-sm text-muted-foreground">{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
     <p v-if="space.has_key">{{ t('settings.ai.supplier', { name: supplier }) }}</p>
-    <template v-if="space.has_key && !space.allow_own">
+    <template v-if="space.has_key && space.source !== 'own'">
+      <p v-if="space.allow_own">{{ t('settings.ai.unreadable') }}</p>
       <UiButton variant="outline" @click="removeOpen = true">{{ labels.remove }}</UiButton>
       <ConfirmDialog
         v-model:open="removeOpen"

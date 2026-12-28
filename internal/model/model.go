@@ -160,7 +160,16 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 	listed := s.policy.OperatorSubjects == nil || slices.Contains(s.policy.OperatorSubjects, subject)
 	allowed := s.policy.SubjectDailyTokens == nil || *s.policy.SubjectDailyTokens > 0
 	o := Space{ID: id, Source: "none", AllowOwn: s.policy.AllowOwn, AllowOperator: s.policy.Enabled() && listed && allowed}
-	if !o.AllowOwn {
+	choice, err := s.client.Resolve(ctx, subject)
+	unreadable := errors.Is(err, ai.ErrKey)
+	if err != nil && !unreadable && !errors.Is(err, ai.ErrNoModel) {
+		return Space{}, fault.Unavailable
+	}
+	// Keep the supplier visible for removal, but never fall back on a key error.
+	if unreadable {
+		choice = ai.Choice{}
+	}
+	if !o.AllowOwn || unreadable {
 		record, err := s.store.Read(ctx, subject)
 		if err != nil {
 			return Space{}, fault.Unavailable
@@ -172,10 +181,6 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 			}
 			o.Supplier = &uid
 		}
-	}
-	choice, err := s.client.Resolve(ctx, subject)
-	if err != nil && !errors.Is(err, ai.ErrNoModel) {
-		return Space{}, fault.Unavailable
 	}
 	if choice.Source == ai.Operator && !o.AllowOperator {
 		choice = ai.Choice{}

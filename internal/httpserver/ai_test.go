@@ -916,3 +916,42 @@ func TestSortingFailurePausesOnlyOneSpace(t *testing.T) {
 		t.Fatalf("requests after pause: failed %d, healthy %d", fake.failed, fake.healthy)
 	}
 }
+
+func TestUnreadableModelKey(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	fake := &upstream.Script{}
+	f.ownModels(t, make([]byte, 32), fake)
+	const endpoint = "https://personal.example.com"
+	a.savePersonalModel(endpoint)
+	id := a.me.PersonalSpaceId
+	a.switchAI(id, true)
+	h := makeHousehold(t, a, b)
+	check := func() gen.AiSpace {
+		t.Helper()
+		status := a.aiStatus()
+		if len(status.Spaces) != 2 || status.Spaces[1].SpaceId != h.Id {
+			t.Fatal("missing household")
+		}
+		s := status.Spaces[0]
+		if s.Enabled || *s.Source != "none" || !*s.HasKey || *s.Confirmed {
+			t.Fatal("unexpected state with unreadable key")
+		}
+		return s
+	}
+	f.ownModels(t, []byte(strings.Repeat("x", 32)), fake)
+	check()
+	a.refused(http.MethodPut, "/v1/spaces/"+id.String()+"/ai", map[string]bool{"enabled": true}, http.StatusConflict, "ai_unavailable")
+	a.switchAI(id, false)
+	a.savePersonalModel(endpoint)
+	if s := a.aiStatus().Spaces[0]; *s.Source != "own" || s.Enabled {
+		t.Fatal("replacement must require confirmation")
+	}
+	f.ownModels(t, make([]byte, 32), fake)
+	s := check()
+	a.do(http.MethodDelete, "/v1/spaces/"+id.String()+"/ai/model?revision="+s.Revision.String(), nil, 200, nil)
+	if *a.aiStatus().Spaces[0].HasKey || len(fake.Calls) != 0 {
+		t.Fatal("removal failed or provider contacted")
+	}
+}

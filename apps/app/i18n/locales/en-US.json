@@ -517,6 +517,7 @@
       "world": "Processing may be worldwide",
       "local": "Germany or local",
       "identifier": "Space ID for operator access: {id}",
+      "unreadable": "Cashflut cannot read the saved key. Sending is off. Enter a new key or remove the model.",
       "supplier": "Key supplied by {name}. Sending stops if this person leaves.",
       "pending": "You confirmed. Waiting for the other members."
     },

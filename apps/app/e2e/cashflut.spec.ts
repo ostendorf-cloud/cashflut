@@ -564,6 +564,17 @@ test.describe('signed in', () => {
       },
     )
   }
+  test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
+    await mock(request, 'unreadable-key')
+    await page.goto('/en-US/settings')
+    const warning = page.getByText('Cashflut cannot read the saved key.', { exact: false })
+    await expect(warning).toBeVisible()
+    await warning.locator('..').getByRole('button', { name: 'Remove model' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove model' }).click()
+    await expect(page.getByText('Settings updated.').first()).toBeVisible()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByText('You confirmed. Waiting for the other members.')).toBeVisible()
+  })
   test('requires a choice when both areas can answer', async ({ page, request }) => {
     await mock(request, 'both-models')
     await page.goto('/en-US/questions')
