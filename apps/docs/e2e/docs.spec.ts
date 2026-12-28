@@ -50,6 +50,12 @@ for (const [locale, scripts, root] of [
   })
 }
 
+// The static page shows both buttons before Vue has attached their handlers.
+async function openGuide(page: Page, language: typeof english) {
+  await page.goto('./' + language.code + '/guides/share-an-account/')
+  await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+}
+
 async function checkGuide(page: Page, language: typeof english, initial = false) {
   const section = base + language.code + '/guides/'
   const path = section + 'share-an-account'
@@ -59,7 +65,7 @@ async function checkGuide(page: Page, language: typeof english, initial = false)
   const current = sidebar.locator('a[aria-current="page"]')
   await expect(current).toHaveText(language.title)
   await expect(current).toHaveAttribute('href', path)
-  await expect(sidebar).toContainText(language.section)
+  await expect(sidebar.locator('[data-duxt-sidebar-group="/guides"]')).toContainText(language.section)
   const crumbs = page.locator('[data-slot="breadcrumb"]')
   await expect(crumbs.locator('a')).toHaveText(language.section)
   await expect(crumbs).toContainText(language.title)
@@ -72,7 +78,7 @@ async function checkGuide(page: Page, language: typeof english, initial = false)
 }
 
 test('switch a guide twice in one document', async ({ page }) => {
-  await page.goto('./en-US/guides/share-an-account/')
+  await openGuide(page, english)
   await checkGuide(page, english, true)
   const document = await page.evaluateHandle(() => window.document)
   for (const [from, to] of [
@@ -80,15 +86,22 @@ test('switch a guide twice in one document', async ({ page }) => {
     [german, english],
   ] as const) {
     await page.getByRole('button', { name: from.switch }).click()
-    await page.getByRole('menuitem', { name: from.target }).click()
+    const choices = page.getByRole('menuitem')
+    await expect(choices).toHaveCount(2)
+    const choice = choices.filter({ hasText: from.target })
+    await expect(choice).toHaveAttribute('href', base + to.code + '/guides/share-an-account')
+    await choice.click()
     await checkGuide(page, to)
     expect(await document.evaluate((original) => original === window.document)).toBe(true)
   }
+  await page.getByRole('navigation', { name: english.navigation }).locator('a').last().click()
+  await expect(page).toHaveURL(site + '/en-US/guides/import-a-file')
+  await expect(page.locator('h1')).toHaveText(english.next)
 })
 
 for (const language of [english, german]) {
   test('search in ' + language.code, async ({ page }) => {
-    await page.goto('./' + language.code + '/guides/share-an-account')
+    await openGuide(page, language)
     await page
       .locator('[data-duxt-sidebar] button')
       .filter({ hasText: /Search|Suchen/ })
