@@ -107,10 +107,13 @@ test.describe('language and color mode', () => {
   test('shows the chosen color mode on the sign-in page after signing out', async ({ page, context }) => {
     await signIn(context)
     await page.goto('/en-US')
+    const color = page.locator('meta[name="theme-color"]')
+    await expect(color).toHaveAttribute('content', '#296944')
     await page.getByRole('button', { name: /Open your menu/ }).click()
     await page.getByRole('menuitem', { name: 'Color mode' }).click()
     await page.getByRole('menuitemradio', { name: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(color).toHaveAttribute('content', '#88d1a2')
     // The choice may leave the menu open.
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
@@ -120,6 +123,8 @@ test.describe('language and color mode', () => {
     const button = page.getByRole('button', { name: 'Color mode' })
     await expect(button.locator('.theme-icon-dark')).toBeVisible()
     await expect(button.locator('.theme-icon-system')).toBeHidden()
+    await page.reload()
+    await expect(color).toHaveAttribute('content', '#88d1a2')
   })
 })
 
@@ -1984,7 +1989,14 @@ test.describe('installable app', () => {
     const href = await page.locator('link[rel="manifest"]').getAttribute('href')
     const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')
     const manifest = await (await page.request.get(href!)).json()
-    expect(manifest).toMatchObject({ name: 'Cashflut', display: 'standalone', start_url: './' })
+    expect(manifest).toMatchObject({
+      name: 'Cashflut',
+      display: 'standalone',
+      start_url: './',
+      scope: './',
+      theme_color: '#296944',
+      background_color: '#ffffff',
+    })
     const base = new URL(href!, page.url())
     for (const src of [...manifest.icons.map((icon: { src: string }) => icon.src), touch!]) {
       const response = await page.request.get(new URL(src, base).href)
