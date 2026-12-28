@@ -224,7 +224,9 @@ async function remove() {
       </div>
 
       <UiAlert v-if="account.unreadable_entries" role="status">
-        <UiAlertDescription>{{ t('account.unreadableEntries', account.unreadable_entries) }}</UiAlertDescription>
+        <UiAlertDescription>{{
+          t('account.unreadableEntries', account.unreadable_entries)
+        }}</UiAlertDescription>
       </UiAlert>
 
       <PendingRows :items="pendingRows" :failed="!!pending.error.value" @retry="pending.refetch()" />

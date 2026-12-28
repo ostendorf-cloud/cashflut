@@ -3,6 +3,8 @@
 import { ApiError, toApiError } from '@cashflut/api-client'
 import { describe, expect, it } from 'vitest'
 import { errorMessage, isNotFound, syncErrorKey } from '../app/utils/errors'
+import de from '../i18n/locales/de-DE.json'
+import en from '../i18n/locales/en-US.json'
 
 const problem = (code: string, extra: object = {}) =>
   toApiError(409, { title: code, status: 409, code, ...extra })
@@ -59,4 +61,16 @@ describe('errorMessage', () => {
     expect(syncErrorKey('consent_expired')).toBe('banks.syncError.consentExpired')
     expect(syncErrorKey('something new')).toBe('banks.syncError.internal')
   })
+})
+
+describe('bank sync messages', () => {
+  for (const [locale, messages] of Object.entries({ de, en })) {
+    it(`distinguishes failures and counts skipped entries in ${locale}`, () => {
+      const reasons = messages.banks.syncError
+      expect(reasons.bankResponseUnreadable).not.toEqual(reasons.bankUnavailable)
+      const forms = messages.account.unreadableEntries.split('|')
+      expect(forms).toHaveLength(2)
+      for (const form of forms) expect(form).toContain('{count}')
+    })
+  }
 })
