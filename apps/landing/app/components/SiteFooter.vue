@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { AppVersion } from '#ui/app-version'
 
 // The footer of the UI library. A link without an address is not there.
@@ -19,17 +21,17 @@ onMounted(() => {
   mounted.value = true
 })
 const version = computed<AppVersion>(() => {
-  if (!releaseNotesUrl) return { kind: 'build', value, label: t('footer.build', { value }) }
+  if (!releaseNotesUrl) return { kind: 'build', value, label: t('footer.build', { product, value }) }
   return mounted.value && links.value.repository
-    ? { kind: 'release', value, releaseNotesUrl, label: t('footer.release', { value }) }
-    : { kind: 'release', value, label: t('footer.version', { value }) }
+    ? { kind: 'release', value, releaseNotesUrl, label: t('footer.release', { product, value }) }
+    : { kind: 'release', value, label: t('footer.version', { product, value }) }
 })
 </script>
 
 <template>
   <CustomSiteFooter
     :version="version"
-    :copyright="t('footer.copyright', { year })"
+    :copyright="t('footer.copyright', { product, year })"
     :repository-url="links.repository ?? ''"
     :docs-url="links.docs ?? ''"
     :imprint-url="links.imprint ?? ''"
@@ -44,7 +46,7 @@ const version = computed<AppVersion>(() => {
   >
     <span class="flex items-center gap-2 text-base font-semibold text-foreground">
       <BrandMark />
-      {{ t('app.name') }}
+      {{ product }}
     </span>
     <p>{{ t('footer.license') }}</p>
   </CustomSiteFooter>

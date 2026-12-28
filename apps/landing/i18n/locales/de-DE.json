@@ -1,10 +1,7 @@
 {
-  "app": {
-    "name": "Cashflut"
-  },
   "meta": {
-    "title": "Cashflut: Finanzübersicht auf deinem eigenen Server",
-    "description": "Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle, auf deinem eigenen Server. Cashflut liest nur und zahlt nichts. Quellcode verfügbar."
+    "title": "{product}: Finanzübersicht auf deinem eigenen Server",
+    "description": "Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle, auf deinem eigenen Server. {product} liest nur und zahlt nichts. Quellcode verfügbar."
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
@@ -20,35 +17,36 @@
   },
   "nav": {
     "label": "Hauptnavigation",
-    "home": "Cashflut, zur Startseite",
+    "home": "{product}, zur Startseite",
     "docs": "Dokumentation",
     "repository": "Repository auf GitHub"
   },
   "hero": {
     "eyebrow": "Selbst gehostete Finanzübersicht",
     "title": "Die Konten deines Haushalts, auf deinem eigenen Server",
-    "lead": "Cashflut zeigt Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle. Es läuft auf deinem Server oder auf dem eines Menschen, dem du vertraust.",
+    "lead": "{product} zeigt Konten, Salden und Umsätze von dir und deinem Haushalt an einer Stelle. Es läuft auf deinem Server oder auf dem eines Menschen, dem du vertraust.",
     "docs": "Dokumentation lesen",
     "source": "Auf GitHub ansehen",
     "appLink": "Zur App",
     "appNote": "Anmelden kann sich dort nur, wen der Betreiber zulässt.",
-    "screenshot": "Die Seite Konten in Cashflut mit den Salden und Beispieldaten"
+    "screenshot": "Die Seite Konten in {product} mit den Salden und Beispieldaten"
   },
   "run": {
     "label": "Art der Installation",
     "docker": "Docker",
     "podman": "Podman",
     "helm": "Helm",
-    "composeNote": "Nutze diese Konfiguration nur auf deinem Rechner, da die Zugangsdaten fest vorgegeben sind und Attrappen die Anmeldung und die Bank ersetzen. Melde dich unter http://localhost:3000 an.",
+    "composeNote": "Probiere Compose auf deinem Rechner aus. Dabei ersetzen Attrappen die Anmeldung und die Bank.",
+    "trialLink": "Zur Anleitung",
     "helmNote": "Vorher legst du die Secrets und die values.yaml an.",
     "helmLink": "Mit Helm installieren"
   },
   "features": {
     "eyebrow": "Funktionen",
-    "title": "Was Cashflut zeigt",
+    "title": "Was {product} zeigt",
     "banks": {
       "title": "Deine Banken, nur lesend",
-      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. Cashflut liest Konten, Salden und Umsätze, gebuchte und vorgemerkte."
+      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte."
     },
     "import": {
       "title": "Dateien und Handkonten",
@@ -64,7 +62,7 @@
     },
     "contracts": {
       "title": "Verträge und Abos",
-      "text": "Cashflut schlägt sie aus wiederkehrenden Zahlungen vor, und du bestätigst oder verwirfst sie. Du siehst die Fixkosten je Monat und Jahr und legst Dokumente zu einem Vertrag ab."
+      "text": "{product} schlägt sie aus wiederkehrenden Zahlungen vor, und du bestätigst oder verwirfst sie. Du siehst die Fixkosten je Monat und Jahr und legst Dokumente zu einem Vertrag ab."
     },
     "plans": {
       "title": "Budgets, Sparziele, Projekte",
@@ -72,7 +70,7 @@
     },
     "forecast": {
       "title": "Vermögen und Prognose",
-      "text": "Cashflut zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate, mit einer Spanne."
+      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate, mit einer Spanne."
     },
     "model": {
       "title": "Optionales Modell",
@@ -84,15 +82,15 @@
     },
     "taxes": {
       "title": "Für die Steuererklärung sammeln",
-      "text": "Markiere Umsätze für die Steuererklärung, füge Belege hinzu und lade ein Jahr als ZIP herunter. Nur du siehst deine Markierungen. Cashflut berät nicht zur Steuer."
+      "text": "Markiere Umsätze für die Steuererklärung, füge Belege hinzu und lade ein Jahr als ZIP herunter. Nur du siehst deine Markierungen. {product} berät nicht zur Steuer."
     }
   },
   "how": {
     "eyebrow": "Ablauf",
-    "title": "So richtest du Cashflut ein",
+    "title": "So richtest du {product} ein",
     "install": {
       "title": "Installieren",
-      "text": "Du installierst Cashflut und trägst die E-Mail-Adressen ein, die sich anmelden dürfen."
+      "text": "Du installierst {product} und trägst die E-Mail-Adressen ein, die sich anmelden dürfen."
     },
     "connect": {
       "title": "Banken verbinden",
@@ -105,10 +103,10 @@
   },
   "limits": {
     "eyebrow": "Grenzen",
-    "title": "Was Cashflut nicht macht",
-    "payments": "Keine Zahlungen: Cashflut liest nur.",
+    "title": "Was {product} nicht macht",
+    "payments": "Keine Zahlungen: {product} liest nur.",
     "registration": "Keine offene Registrierung: Der Betreiber entscheidet, wer hineinkommt.",
-    "hosted": "Kein gehosteter Dienst: Cashflut betreibst du selbst.",
+    "hosted": "Kein gehosteter Dienst: {product} betreibst du selbst.",
     "currency": "Keine Währungsumrechnung.",
     "securities": "Keine Wertpapierkurse: Den Wert eines Depots trägst du ein.",
     "mail": "Keine E-Mails: Eine Einladung erscheint nach der Anmeldung.",
@@ -116,15 +114,15 @@
   },
   "hosting": {
     "eyebrow": "Selbsthosting und Lizenz",
-    "title": "Du betreibst Cashflut selbst",
-    "intro": "Mit Compose probierst du Cashflut auf deinem Rechner aus. Das Helm-Chart installiert es auf Kubernetes, mit einer PostgreSQL-Datenbank, die du stellst.",
+    "title": "Du betreibst {product} selbst",
+    "intro": "Mit Compose probierst du {product} auf deinem Rechner aus. Das Helm-Chart installiert es auf Kubernetes, mit einer PostgreSQL-Datenbank, die du stellst.",
     "security": "Du meldest dich über deinen eigenen OpenID-Connect-Anbieter mit einer Liste erlaubter Adressen an, und Row-Level-Security in PostgreSQL trennt die Bereiche. Bankschlüssel, Sitzungs-IDs, die Rohantworten der Bank, Belege und Vertragsdokumente sind verschlüsselt, Umsätze sind in der Datenbank lesbar.",
     "license": "Quellcode verfügbar unter der Elastic License 2.0"
   },
   "cta": {
     "title": "Probier es auf deinem Rechner aus",
-    "text": "Die Anleitung startet Cashflut mit Compose und einer Attrappe anstelle der Bank.",
-    "start": "Cashflut starten"
+    "text": "Die Anleitung startet {product} mit Compose und einer Attrappe anstelle der Bank.",
+    "start": "{product} starten"
   },
   "imprint": {
     "title": "Impressum",
@@ -132,17 +130,17 @@
   },
   "privacy": {
     "title": "Datenschutz",
-    "description": "Welche Daten diese Website, die Web-App und die Dokumentation von Cashflut verarbeiten.",
+    "description": "Welche Daten diese Website, die Web-App und die Dokumentation von {product} verarbeiten.",
     "files": "Belege zu Steuermarkierungen und Dokumente zu Verträgen"
   },
   "legal": {
     "missing": "Für diese Website sind keine Angaben zum Betreiber hinterlegt."
   },
   "footer": {
-    "build": "Cashflut-Entwicklungsstand {value}",
-    "version": "Cashflut-Version {value}",
-    "release": "Änderungen in Cashflut {value}",
-    "copyright": "© {year} Cashflut",
+    "build": "{product}-Entwicklungsstand {value}",
+    "version": "{product}-Version {value}",
+    "release": "Änderungen in {product} {value}",
+    "copyright": "© {year} {product}",
     "license": "Quellcode verfügbar unter der Elastic License 2.0.",
     "licenseLink": "Lizenz",
     "github": "GitHub",

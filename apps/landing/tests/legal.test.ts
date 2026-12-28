@@ -13,6 +13,13 @@ const german = privacySections['de-DE']
 const english = privacySections['en-US']
 
 describe('the own text of the privacy page', () => {
+  it('names the product in both languages', () => {
+    for (const sections of [german, english]) {
+      expect(sections[0]?.paragraphs.join(' ')).toContain('Cashflut')
+      expect(JSON.stringify(sections)).not.toContain('{product}')
+    }
+  })
+
   it('has the sections of this product in both languages', () => {
     expect(german.map(({ id, feature }) => (feature ? `${id}: ${feature}` : id))).toEqual([
       'scope',

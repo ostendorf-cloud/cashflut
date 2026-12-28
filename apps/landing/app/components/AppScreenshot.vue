@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 // The page Accounts in a window frame, in the language and the color mode of the page. The
 // pictures are written by scripts/screenshots.ts from the web app with example data. The size
 // is fixed, so nothing moves when a picture arrives. A hidden lazy picture is not loaded.
@@ -18,7 +20,7 @@ const source = (mode: 'light' | 'dark') => `${base}/app-${locale.value}-${mode}.
       :key="mode"
       :class="[`shot-${mode}`, 'h-auto w-full']"
       :src="source(mode)"
-      :alt="t('hero.screenshot')"
+      :alt="t('hero.screenshot', { product })"
       width="1920"
       height="1200"
       loading="lazy"

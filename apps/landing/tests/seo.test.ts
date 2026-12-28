@@ -19,6 +19,8 @@ describe('the head of a page', () => {
   })
 
   it('presents the software on the start page only', () => {
+    expect(head('').meta).toContainEqual({ property: 'og:site_name', content: 'Cashflut' })
+    expect(head('').script[0]?.innerHTML).toContain('"name":"Cashflut"')
     expect(head('').script[0]?.innerHTML).toContain('"FinanceApplication"')
     expect(head('/privacy').script).toEqual([])
   })
