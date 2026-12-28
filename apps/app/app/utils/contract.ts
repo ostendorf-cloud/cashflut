@@ -127,7 +127,12 @@ export function contractInput(
   const notice = noticed ? count(form.notice_count, 365) : null
   const months = form.renews ? count(form.renewal_months, 120) : null
 
-  if (!account) errors.account_id = messageKey('contracts.error.account')
+  if (
+    !account ||
+    (account.currency === 'XXX' &&
+      (form.currency_account !== account.id || !form.currency || form.currency === 'XXX'))
+  )
+    errors.account_id = messageKey('contracts.error.account')
   if (!name) errors.name = messageKey('form.required')
   if (!amount || !/[1-9]/.test(amount)) errors.amount = messageKey('contracts.error.amount')
   if (!isDay(form.next_due_on)) errors.next_due_on = messageKey('contracts.error.date')

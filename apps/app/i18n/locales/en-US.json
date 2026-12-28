@@ -113,7 +113,7 @@
     "managedBy": "managed by {name}",
     "consentEnded": "The bank consent has ended. Renew it on the page Bank access.",
     "asOf": "as of {date}",
-    "noBalance": "No balance yet",
+    "noBalance": "No balance yet ({currency})",
     "ownShare": "Your share {percent}",
     "ownPart": "your part {amount}",
     "unassigned": "Unassigned {percent}",

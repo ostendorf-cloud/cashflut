@@ -83,7 +83,7 @@ export function goalAccounts(
   return accounts.filter(
     (account) =>
       account.kind !== 'loan' &&
-      account.currency === currency.trim().toUpperCase() &&
+      (account.balances ?? [account]).some((entry) => entry.currency === currency.trim().toUpperCase()) &&
       (!household || account.space.id === spaceId),
   )
 }

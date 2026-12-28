@@ -147,6 +147,13 @@ function account(
     unassigned_percent: '0',
     balance: { amount, as_of: day(now, 0) },
     my_balance: amount,
+    balances: [
+      {
+        currency: input.currency ?? 'EUR',
+        balance: { amount, as_of: day(now, 0) },
+        my_balance: input.my_balance ?? amount,
+      },
+    ],
     connected: true,
     connection_state: 'active',
     synced_at: days(now, 0),

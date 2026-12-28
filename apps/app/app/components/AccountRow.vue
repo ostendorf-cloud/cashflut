@@ -35,24 +35,28 @@ const broken = computed(
       </p>
     </div>
     <div class="flex flex-col items-end gap-1 text-right tabular-nums">
-      <template v-if="account.balance">
-        <p class="font-semibold">{{ money(account.balance.amount, account.currency) }}</p>
-        <p class="text-xs text-muted-foreground">
-          {{ t('accounts.asOf', { date: day(account.balance.as_of) }) }}
+      <template v-for="entry in account.balances" :key="entry.currency">
+        <template v-if="entry.balance">
+          <p class="font-semibold">{{ money(entry.balance.amount, entry.currency) }}</p>
+          <p class="text-xs text-muted-foreground">
+            {{ t('accounts.asOf', { date: day(entry.balance.as_of) }) }}
+          </p>
+        </template>
+        <p v-else class="text-sm text-muted-foreground">
+          {{ t('accounts.noBalance', { currency: entry.currency }) }}
         </p>
-      </template>
-      <p v-else class="text-sm text-muted-foreground">{{ t('accounts.noBalance') }}</p>
-      <template v-if="shared">
-        <p class="text-sm">
-          {{ t('accounts.ownShare', { percent: percent(account.my_share_percent) }) }}
-          <template v-if="account.my_balance !== null">
-            · {{ t('accounts.ownPart', { amount: money(account.my_balance, account.currency) }) }}
-          </template>
-        </p>
-        <p v-if="!isZeroPercent(account.unassigned_percent)" class="text-sm text-muted-foreground">
-          {{ t('accounts.unassigned', { percent: percent(account.unassigned_percent) }) }}
-        </p>
-      </template>
+        <template v-if="shared">
+          <p class="text-sm">
+            {{ t('accounts.ownShare', { percent: percent(account.my_share_percent) }) }}
+            <template v-if="entry.my_balance !== null">
+              · {{ t('accounts.ownPart', { amount: money(entry.my_balance, entry.currency) }) }}
+            </template>
+          </p>
+          <p v-if="!isZeroPercent(account.unassigned_percent)" class="text-sm text-muted-foreground">
+            {{ t('accounts.unassigned', { percent: percent(account.unassigned_percent) }) }}
+          </p>
+        </template></template
+      >
     </div>
   </li>
 </template>

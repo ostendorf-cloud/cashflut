@@ -326,6 +326,17 @@ function seedTaxMarks() {
 
 function act(action: string) {
   if (action === 'tax-marks') seedTaxMarks()
+  if (action === 'mixed') {
+    const account = state.accounts[2]!
+    account.currency = 'XXX'
+    account.balance = null
+    account.my_balance = null
+    account.balances.push({
+      currency: 'USD',
+      balance: { amount: '40.00', as_of: '2026-01-02' },
+      my_balance: '20.00',
+    })
+  }
   if (action === 'german') translateNames()
   if (action === 'no-files') state.files = false
   // The contract with the document is paid from the savings account, whose page offers its deletion.
@@ -527,6 +538,13 @@ createServer(async (request, response) => {
           my_share_percent: '100',
           balance: { amount: String(body.balance), as_of: String(body.date) },
           my_balance: String(body.balance),
+          balances: [
+            {
+              currency: String(body.currency),
+              balance: { amount: String(body.balance), as_of: String(body.date) },
+              my_balance: String(body.balance),
+            },
+          ],
           connected: false,
           connection_state: null,
           synced_at: null,
@@ -542,6 +560,9 @@ createServer(async (request, response) => {
     if (action === 'balance') {
       account.balance = { amount: String(body.amount), as_of: String(body.date) }
       account.my_balance = String(body.amount)
+      account.balances = [
+        { currency: account.currency, balance: account.balance, my_balance: account.my_balance },
+      ]
       return send(response, 200, account)
     }
     if (action === 'import-preview') return send(response, 200, previewOf(body))
@@ -879,7 +900,8 @@ createServer(async (request, response) => {
     )
     if (taken) return problem(response, 409, 'goal_account_used')
     const account = state.accounts.find((entry) => entry.id === input.account_id)
-    const saved = input.saved ?? account?.my_balance ?? null
+    const saved =
+      input.saved ?? account?.balances.find((entry) => entry.currency === input.currency)?.my_balance ?? null
     const before = state.goals[index]
     const changed: Schemas['Goal'] = {
       ...input,

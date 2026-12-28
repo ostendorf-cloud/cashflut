@@ -53,10 +53,12 @@ async function assign(householdId: string | null) {
           </template>
           <dt class="text-muted-foreground">{{ t('account.household.unassigned') }}</dt>
           <dd class="text-right">{{ percent(account.unassigned_percent) }}</dd>
-          <template v-if="account.my_balance !== null">
-            <dt class="font-medium">{{ t('account.household.ownPart') }}</dt>
-            <dd class="text-right font-medium">{{ money(account.my_balance, account.currency) }}</dd>
-          </template>
+          <template v-for="entry in account.balances" :key="entry.currency">
+            <template v-if="entry.my_balance !== null">
+              <dt class="font-medium">{{ t('account.household.ownPart') }}</dt>
+              <dd class="text-right font-medium">{{ money(entry.my_balance, entry.currency) }}</dd>
+            </template></template
+          >
         </dl>
         <div class="flex flex-wrap gap-2">
           <UiButton

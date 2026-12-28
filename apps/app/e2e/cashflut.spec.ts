@@ -206,6 +206,24 @@ test.describe('signed in', () => {
     })
   }
 
+  for (const locale of ['en-US', 'de-DE']) {
+    test('shows both currencies on one account in ' + locale, async ({ page, request }) => {
+      await mock(request, 'mixed')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/' + locale)
+      const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
+      await expect(row).toContainText(/40[.,]00/)
+      await expect(row).toContainText(/20[.,]00/)
+      await expect(row).not.toContainText('XXX')
+      await expectNoSidewaysScroll(page)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await row.getByRole('link').press('Enter')
+      await expect(page.getByRole('heading', { name: 'Joint account' })).toBeVisible()
+      await expect(page.getByText(/40[.,]00/).first()).toBeVisible()
+      await expectAccessible(page)
+      await expectNoSidewaysScroll(page)
+    })
+  }
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])

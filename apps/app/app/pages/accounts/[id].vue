@@ -191,15 +191,19 @@ async function remove() {
             <h2 class="leading-none font-semibold">{{ t('account.balance.title') }}</h2>
           </UiCardHeader>
           <UiCardContent class="flex flex-col gap-4">
-            <div v-if="account.balance">
-              <p class="text-2xl font-semibold tabular-nums">
-                {{ money(account.balance.amount, account.currency) }}
+            <template v-for="unit in account.balances" :key="unit.currency">
+              <div v-if="unit.balance">
+                <p class="text-2xl font-semibold tabular-nums">
+                  {{ money(unit.balance.amount, unit.currency) }}
+                </p>
+                <p class="text-sm text-muted-foreground">
+                  {{ t('accounts.asOf', { date: day(unit.balance.as_of) }) }}
+                </p>
+              </div>
+              <p v-else class="text-muted-foreground">
+                {{ t('accounts.noBalance', { currency: unit.currency }) }}
               </p>
-              <p class="text-sm text-muted-foreground">
-                {{ t('accounts.asOf', { date: day(account.balance.as_of) }) }}
-              </p>
-            </div>
-            <p v-else class="text-muted-foreground">{{ t('accounts.noBalance') }}</p>
+            </template>
             <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
               <dt class="text-muted-foreground">{{ t('account.details.kind') }}</dt>
               <dd>{{ t(`accountKind.${account.kind}`) }}</dd>

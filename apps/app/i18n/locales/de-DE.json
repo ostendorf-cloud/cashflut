@@ -113,7 +113,7 @@
     "managedBy": "verwaltet von {name}",
     "consentEnded": "Die Zustimmung bei der Bank ist beendet. Erneuere sie auf der Seite Bankzugang.",
     "asOf": "Stand {date}",
-    "noBalance": "Noch kein Kontostand",
+    "noBalance": "Noch kein Kontostand ({currency})",
     "ownShare": "Dein Anteil {percent}",
     "ownPart": "dein Betrag {amount}",
     "unassigned": "Nicht zugeordnet {percent}",
