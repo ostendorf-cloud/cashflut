@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "Cashflut"
-  },
   "a11y": {
     "skip": "Skip to the content"
   },
@@ -41,8 +38,8 @@
     "system": "System"
   },
   "legal": {
-    "build": "Cashflut build {value}",
-    "release": "Release notes for Cashflut {value}",
+    "build": "{product} build {value}",
+    "release": "Release notes for {product} {value}",
     "label": "Legal",
     "imprint": "Imprint",
     "privacy": "Privacy",
@@ -136,7 +133,7 @@
       "currencyHint": "Three letters, for example EUR.",
       "currencyInvalid": "Enter a currency such as EUR. XXX means no currency.",
       "iban": "IBAN",
-      "ibanHint": "Optional. With an IBAN, Cashflut refuses files of another account.",
+      "ibanHint": "Optional. With an IBAN, {product} refuses files of another account.",
       "ibanInvalid": "This is no valid IBAN. Check it or leave the field empty.",
       "balance": "Balance today",
       "balanceHint": "What the account holds now. Put a minus in front of a debt.",
@@ -162,7 +159,7 @@
       "synced": "Last sync"
     },
     "filter": "Search and filter",
-    "unreadableEntries": "Cashflut skipped {count} unreadable entry. The next sync will check the same period again. | Cashflut skipped {count} unreadable entries. The next sync will check the same period again.",
+    "unreadableEntries": "{product} skipped {count} unreadable entry. The next sync will check the same period again. | {product} skipped {count} unreadable entries. The next sync will check the same period again.",
     "noTransactions": "This account has no transactions yet. They show after the next sync, an import or an entry by hand.",
     "edit": {
       "action": "Edit account",
@@ -177,7 +174,7 @@
     },
     "delete": {
       "title": "Delete the account",
-      "text": "Removes this account with its balances and transactions from Cashflut. An account at a bank is not touched.",
+      "text": "Removes this account with its balances and transactions from {product}. An account at a bank is not touched.",
       "connected": "A bank connection still reads this account. Remove the connection first, then you can delete the account.",
       "toBankAccess": "Go to Bank access",
       "action": "Delete account",
@@ -318,7 +315,7 @@
     },
     "invite": {
       "title": "Invite a person",
-      "text": "Enter the address the person signs in with. Cashflut sends no email, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
+      "text": "Enter the address the person signs in with. {product} sends no email, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
       "field": "Email address",
       "invalid": "Enter an email address such as alex{'@'}example.com.",
       "action": "Invite",
@@ -355,7 +352,7 @@
   },
   "banks": {
     "title": "Bank access",
-    "description": "Cashflut reads your accounts through your own application at Enable Banking. It can only read, never pay.",
+    "description": "{product} reads your accounts through your own application at Enable Banking. It can only read, never pay.",
     "steps": {
       "register": "Register a production application at Enable Banking with this redirect address.",
       "site": "Open Enable Banking",
@@ -369,7 +366,7 @@
       "id": "Application ID",
       "added": "Added",
       "key": "Private key file",
-      "keyHint": "The .pem file you got when you registered the application. Cashflut stores the key encrypted and never shows it.",
+      "keyHint": "The .pem file you got when you registered the application. {product} stores the key encrypted and never shows it.",
       "keyMissing": "Choose the file with the private key.",
       "keyInvalid": "This file holds no private key. Choose the .pem file of the application.",
       "save": "Save application",
@@ -377,7 +374,7 @@
       "delete": "Delete application",
       "deleted": "The application is deleted.",
       "confirmTitle": "Delete the application?",
-      "confirmText": "Cashflut deletes the stored key. To connect a bank again, you enter the application once more."
+      "confirmText": "{product} deletes the stored key. To connect a bank again, you enter the application once more."
     },
     "add": {
       "title": "Add a connection",
@@ -419,22 +416,22 @@
       "confirmText": "The consent ends and nothing new is read. Accounts and transactions stay.",
       "nextRun": "Next run",
       "nextRunSoon": "Within a minute",
-      "ending": "The consent ends on {time}. Renew it now, so that Cashflut keeps reading this bank."
+      "ending": "The consent ends on {time}. Renew it now, so that {product} keeps reading this bank."
     },
     "syncError": {
       "consentExpired": "The consent has expired. Renew it.",
       "consentRevoked": "The bank closed the consent. Renew it.",
-      "consentRenewed": "The consent was renewed during this run. Cashflut reads again with the next run.",
+      "consentRenewed": "The consent was renewed during this run. {product} reads again with the next run.",
       "bankRateLimited": "The bank declined this sync because it received too many requests.",
       "bankRequestDataMissing": "The bank needs more browser or network information. Try Sync now in a browser that sends its details or contact your administrator.",
-      "bankResponseUnreadable": "Cashflut could not read the bank’s reply. If this happens again, contact your bank.",
+      "bankResponseUnreadable": "{product} could not read the bank’s reply. If this happens again, contact your bank.",
       "bankUnavailable": "The bank did not answer. Wait for the next sync or try again later.",
-      "internal": "Something went wrong in Cashflut. It tries again with the next run."
+      "internal": "Something went wrong in {product}. It tries again with the next run."
     },
     "consent": {
       "label": "Consent of your banks",
       "ending": "{bank}: the consent ends on {time}. Renew it now.",
-      "ended": "{bank}: the consent has ended. Cashflut reads nothing new until you renew it.",
+      "ended": "{bank}: the consent has ended. {product} reads nothing new until you renew it.",
       "action": "Open Bank access"
     }
   },
@@ -469,7 +466,7 @@
     },
     "delete": {
       "title": "Delete your account",
-      "text": "Deletes everything Cashflut holds about you.",
+      "text": "Deletes everything {product} holds about you.",
       "action": "Delete account",
       "confirmTitle": "Delete your account?",
       "confirmText": "The account {email} is deleted with its bank connections, accounts and transactions. Bank consents end and you leave your household. This cannot be undone. Your conversations are deleted too."
@@ -485,10 +482,10 @@
       "title": "Notifications",
       "label": "Notify me on this device",
       "text": "Shows the messages chosen below on this device. They name no bank, account or amount.",
-      "install": "On an iPhone or iPad, add Cashflut to the Home Screen and open it from there. Then you can switch this on.",
+      "install": "On an iPhone or iPad, add {product} to the Home Screen and open it from there. Then you can switch this on.",
       "unconfigured": "This installation sends no notifications. Its operator has to set them up.",
-      "unsupported": "This browser cannot show notifications from Cashflut. Use another browser or device.",
-      "denied": "Your browser blocks notifications from Cashflut. Allow them in the settings of the browser, then switch this on.",
+      "unsupported": "This browser cannot show notifications from {product}. Use another browser or device.",
+      "denied": "Your browser blocks notifications from {product}. Allow them in the settings of the browser, then switch this on.",
       "failed": "The notifications of this device could not be read or changed. Check your connection and reload the page.",
       "kinds": {
         "title": "What you hear about",
@@ -523,7 +520,7 @@
     "network": "The server cannot be reached. Check your connection and try again.",
     "toStart": "Go to the start page",
     "settings": {
-      "title": "Cashflut cannot start",
+      "title": "{product} cannot start",
       "text": "The settings of this installation did not load. Try again, and tell the operator if it stays."
     },
     "unreachable": {
@@ -541,7 +538,7 @@
       "notFound": "This is no longer there. Reload the page.",
       "tooLarge": "The input or the file is too large. A file can have 10 MiB at most.",
       "rateLimited": "Too many requests. Wait a moment and try again.",
-      "unavailable": "Cashflut is not available right now. Try again in a few minutes.",
+      "unavailable": "{product} is not available right now. Try again in a few minutes.",
       "server": "Something went wrong on the server. Try again later.",
       "householdExists": "You are already in a household. Leave it first.",
       "accountAlreadyInHousehold": "This account already belongs to a household.",
@@ -775,14 +772,14 @@
     },
     "file": {
       "label": "File from your bank",
-      "hint": "CAMT.053 (.xml) or CSV, at most 10 MiB. Cashflut does not keep the file.",
+      "hint": "CAMT.053 (.xml) or CSV, at most 10 MiB. {product} does not keep the file.",
       "tooLarge": "The file is larger than 10 MiB. Export a shorter period from your bank."
     },
     "reading": "The file is being read.",
     "changed": "The account changed since the preview. Check the preview again, then import.",
     "mapping": {
       "title": "Columns of the file",
-      "text": "Check which column holds what. Cashflut fills in the columns it recognizes.",
+      "text": "Check which column holds what. {product} fills in the columns it recognizes.",
       "headerLine": "Line with the column names",
       "delimiter": "Separator between columns",
       "semicolon": "Semicolon",
@@ -843,12 +840,12 @@
   },
   "push": {
     "message": {
-      "consent_ending": "A bank consent ends soon. Renew it in Cashflut.",
-      "sync_failing": "A bank sync keeps failing. See what is wrong in Cashflut.",
-      "unusual_charge": "A charge is much higher than usual. Check it in Cashflut.",
-      "double_charge": "A charge may have been booked twice. Check it in Cashflut.",
-      "low_leftover": "Little money is left for this month. See what is still due in Cashflut.",
-      "notice_date": "You can cancel a contract only for a short time. See which one in Cashflut."
+      "consent_ending": "A bank consent ends soon. Renew it in {product}.",
+      "sync_failing": "A bank sync keeps failing. See what is wrong in {product}.",
+      "unusual_charge": "A charge is much higher than usual. Check it in {product}.",
+      "double_charge": "A charge may have been booked twice. Check it in {product}.",
+      "low_leftover": "Little money is left for this month. See what is still due in {product}.",
+      "notice_date": "You can cancel a contract only for a short time. See which one in {product}."
     }
   },
   "netWorth": {
@@ -965,7 +962,7 @@
     },
     "empty": {
       "title": "No contracts yet",
-      "text": "Cashflut suggests a contract after three payments to the same recipient at a regular interval, or two a year apart. You can also add one by hand."
+      "text": "{product} suggests a contract after three payments to the same recipient at a regular interval, or two a year apart. You can also add one by hand."
     },
     "sums": {
       "title": "Costs",
@@ -985,7 +982,7 @@
       "reject": "Reject",
       "unconfirmed": "Rests on 2 payments only",
       "rejectTitle": "Reject the suggestion {name}?",
-      "rejectText": "Cashflut does not suggest it again unless you bring it back from the list of rejected suggestions. You can still add the contract by hand.",
+      "rejectText": "{product} does not suggest it again unless you bring it back from the list of rejected suggestions. You can still add the contract by hand.",
       "rejected": "The suggestion is rejected."
     },
     "list": {
@@ -1002,7 +999,7 @@
     "delete": {
       "action": "Delete",
       "title": "Delete the contract {name}?",
-      "text": "Its notes, notice period and end date are lost. Cashflut can suggest the payments again. For a contract that is over, set an end date instead.",
+      "text": "Its notes, notice period and end date are lost. {product} can suggest the payments again. For a contract that is over, set an end date instead.",
       "done": "The contract is deleted."
     },
     "interval": {
@@ -1016,7 +1013,7 @@
       "month": "Months"
     },
     "dialog": {
-      "description": "Cashflut follows the payments from the next due date and takes over a changed amount.",
+      "description": "{product} follows the payments from the next due date and takes over a changed amount.",
       "chooseAccount": "Choose an account",
       "editTitle": "Change {name}",
       "confirmTitle": "Confirm {name}",
@@ -1071,8 +1068,8 @@
       "confirm": "Delete document",
       "deleted": "The document is deleted.",
       "warning": {
-        "loading": "Cashflut counts the contract documents that would be deleted.",
-        "failed": "Cashflut could not count the contract documents that this would delete. Close the dialog and try again.",
+        "loading": "{product} counts the contract documents that would be deleted.",
+        "failed": "{product} could not count the contract documents that this would delete. Close the dialog and try again.",
         "deleted": "Also deleted: {count} contract document. | Also deleted: {count} contract documents."
       }
     }
@@ -1439,7 +1436,7 @@
   },
   "tax": {
     "title": "Taxes",
-    "description": "Cashflut collects what you mark for your tax return. It does not check what counts for it.",
+    "description": "{product} collects what you mark for your tax return. It does not check what counts for it.",
     "year": "Year",
     "download": "Download {year} (ZIP)",
     "list": "Tax marks of {year}",
@@ -1510,8 +1507,8 @@
       "receipts": "{count} receipt | {count} receipts"
     },
     "warning": {
-      "loading": "Cashflut counts the tax marks that would be deleted.",
-      "failed": "Cashflut could not count the tax marks that this would delete. Close the dialog and try again.",
+      "loading": "{product} counts the tax marks that would be deleted.",
+      "failed": "{product} could not count the tax marks that this would delete. Close the dialog and try again.",
       "marks": "Also deleted: {marks}.",
       "both": "Also deleted: {marks} and {receipts}.",
       "members": "The count may include marks of other members, also of former ones."

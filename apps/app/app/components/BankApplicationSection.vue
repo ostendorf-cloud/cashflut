@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { BankApplication } from '@cashflut/api-client'
 
 // The application at Enable Banking: the steps that lead to one, or the one that is stored. The
@@ -119,7 +121,7 @@ async function remove() {
               />
               <FileField
                 :label="t('banks.application.key')"
-                :hint="t('banks.application.keyHint')"
+                :hint="t('banks.application.keyHint', { product })"
                 :error="keyError"
                 accept=".pem,.key"
                 @select="select"
@@ -135,7 +137,7 @@ async function remove() {
       <ConfirmDialog
         v-model:open="deleteOpen"
         :title="t('banks.application.confirmTitle')"
-        :description="t('banks.application.confirmText')"
+        :description="t('banks.application.confirmText', { product })"
         :confirm-label="t('banks.application.delete')"
         @confirm="remove"
       />

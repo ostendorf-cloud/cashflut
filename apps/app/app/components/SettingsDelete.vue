@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 const { t } = useI18n()
 const localePath = useLocalePath()
 const session = useSessionStore()
@@ -25,7 +27,7 @@ async function remove() {
   <UiCard>
     <UiCardHeader>
       <h2 class="leading-none font-semibold">{{ t('settings.delete.title') }}</h2>
-      <UiCardDescription>{{ t('settings.delete.text') }}</UiCardDescription>
+      <UiCardDescription>{{ t('settings.delete.text', { product }) }}</UiCardDescription>
     </UiCardHeader>
     <UiCardContent>
       <UiButton

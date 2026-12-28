@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../shared/product'
+
 import type { NuxtError } from '#app'
 
 // Shown when the app cannot start: no valid /config.json. Any other error is a page that does not exist.
@@ -28,7 +30,7 @@ const texts: Record<Kind, string> = {
 }
 
 useAppHead()
-useHead({ title: () => t(titles[kind.value]) })
+useHead({ title: () => t(titles[kind.value], { product }) })
 </script>
 
 <template>
@@ -36,8 +38,8 @@ useHead({ title: () => t(titles[kind.value]) })
     <HeaderControls />
   </div>
   <main id="main" class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-4">
-    <h1 class="text-xl font-semibold">{{ t(titles[kind]) }}</h1>
-    <p class="text-muted-foreground">{{ t(texts[kind]) }}</p>
+    <h1 class="text-xl font-semibold">{{ t(titles[kind], { product }) }}</h1>
+    <p class="text-muted-foreground">{{ t(texts[kind], { product }) }}</p>
     <div class="flex flex-wrap gap-3">
       <UiButton @click="reloadNuxtApp()">{{ t('states.error.retry') }}</UiButton>
       <UiButton v-if="kind === 'page'" as-child variant="outline">

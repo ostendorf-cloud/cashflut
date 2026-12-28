@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { Download } from '@lucide/vue'
 import type { TaxMark } from '@cashflut/api-client'
 
@@ -63,7 +65,7 @@ async function download() {
 <template>
   <ViewFrame
     :title="t('tax.title')"
-    :description="t('tax.description')"
+    :description="t('tax.description', { product })"
     :status="status"
     :error="query.error.value"
     :empty-title="t('tax.empty.title', { year })"

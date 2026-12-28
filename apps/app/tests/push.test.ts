@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
+import { product } from '../shared/product'
+import manifest from '../public/manifest.json'
 import texts from '../public/push-texts.json'
 import {
   keyToBytes,
@@ -131,7 +133,7 @@ describe('the service worker', () => {
     ],
   ])('shows %s in %s and opens %s', (kind, locale, page, body) => {
     const note = buildNotification({ kind, locale }, texts, '/money/')
-    expect(note.title).toBe('Cashflut')
+    expect(note.title).toBe(product)
     expect(note.options).toMatchObject({ body, tag: kind, data: { url: `/money/${locale}/${page}` } })
   })
 
@@ -141,9 +143,14 @@ describe('the service worker', () => {
     )
   })
 
+  it('uses the display name for both installed labels', () => {
+    expect(product).toBe('Cashflut')
+    expect(manifest).toMatchObject({ name: product, short_name: product })
+  })
+
   it('says only the name of the app without the texts', () => {
     const note = buildNotification({ kind: 'sync_failing', locale: 'de-DE' }, null)
-    expect(note.title).toBe('Cashflut')
+    expect(note.title).toBe(product)
     expect(note.options.body).toBeUndefined()
   })
 

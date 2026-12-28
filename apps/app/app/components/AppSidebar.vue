@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import {
   ArrowLeftRight,
   ChartColumn,
@@ -67,7 +69,7 @@ function active(path: string): boolean {
     <UiSidebarHeader>
       <div class="flex items-center gap-2 px-2 py-1.5">
         <BrandMark />
-        <span class="text-base font-semibold">{{ t('app.name') }}</span>
+        <span class="text-base font-semibold">{{ product }}</span>
       </div>
     </UiSidebarHeader>
     <UiSidebarContent>

@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { CircleAlert, CircleCheck } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -44,7 +46,7 @@ function dismiss() {
   <ViewFrame
     class="max-w-3xl"
     :title="t('banks.title')"
-    :description="t('banks.description')"
+    :description="t('banks.description', { product })"
     :status="status"
     :error="error"
     empty-title=""

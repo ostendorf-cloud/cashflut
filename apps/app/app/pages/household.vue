@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { Invitation } from '@cashflut/api-client'
 
 const { t } = useI18n()
@@ -155,7 +157,7 @@ async function leave() {
       <UiCard>
         <UiCardHeader>
           <h2 class="leading-none font-semibold">{{ t('household.invite.title') }}</h2>
-          <UiCardDescription>{{ t('household.invite.text') }}</UiCardDescription>
+          <UiCardDescription>{{ t('household.invite.text', { product }) }}</UiCardDescription>
         </UiCardHeader>
         <UiCardContent class="flex flex-col gap-3">
           <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">

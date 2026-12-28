@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../../shared/product'
+
 import { ArrowLeft } from '@lucide/vue'
 import { accountKinds, type AccountKind, type AccountInput, type Transaction } from '@cashflut/api-client'
 
@@ -236,7 +238,7 @@ async function remove() {
 
       <UiAlert v-if="account.unreadable_entries" role="status">
         <UiAlertDescription>{{
-          t('account.unreadableEntries', account.unreadable_entries)
+          t('account.unreadableEntries', { product }, account.unreadable_entries)
         }}</UiAlertDescription>
       </UiAlert>
 
@@ -300,7 +302,7 @@ async function remove() {
           </p>
         </template>
         <template v-else>
-          <p class="text-sm text-muted-foreground">{{ t('account.delete.text') }}</p>
+          <p class="text-sm text-muted-foreground">{{ t('account.delete.text', { product }) }}</p>
           <div>
             <UiButton variant="destructive" class="max-md:h-11" @click="deleteOpen = true">
               {{ t('account.delete.action') }}
