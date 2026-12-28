@@ -36,8 +36,6 @@ type titlePass struct {
 	active bool
 	// after is the last entry that was looked at, also when it could not be read.
 	after uuid.UUID
-	// changed counts the entries of the person that got a title.
-	changed int64
 }
 
 // titleKind is the kind that is stored: what the bank says, else the direction of the amount. It is
@@ -133,15 +131,14 @@ func (w *Worker) enrich(ctx context.Context, q *sqlcgen.Queries, p titlePass) (t
 		if err != nil {
 			return p, fmt.Errorf("store the titles: %w", err)
 		}
-		p.changed += n
-	}
-	p.active = len(rows) == titleBatch
-	if !p.active && p.changed > 0 {
-		// A rule may match a title that the entries did not have.
-		if err := category.SortPerson(ctx, q, p.user); err != nil {
-			return p, err
+		// Commit rule matches with their titles, even if the worker stops after a full batch.
+		if n > 0 {
+			if err := category.SortPerson(ctx, q, p.user); err != nil {
+				return p, err
+			}
 		}
 	}
+	p.active = len(rows) == titleBatch
 	if renamed || len(batch.Ids) > 0 {
 		return p, events.Announce(ctx, q, p.user)
 	}

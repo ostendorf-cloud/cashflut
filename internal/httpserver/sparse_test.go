@@ -515,14 +515,28 @@ func TestManySparseEntries(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.bank.SetSparse(true)
-	const many = 230
+	const many = 200
 	for i := range many {
 		f.add(t, bankstub.SavingsAccount, bankstub.Entry{DaysAgo: 1 + i%5, Amount: "1", Reference: "I", Code: "LDAS", SubCode: "INTR"})
 	}
 	p := f.signIn(t, ada)
 	p.connect()
+	rows := p.transactions("&q=zinsen")
+	automatic, manual := p.category(p.me.PersonalSpaceId, "living").Id, p.category(p.me.PersonalSpaceId, "health").Id
+	p.setCategory(rows[0], &manual)
+	// Leave exactly one full batch for the worker.
+	f.exec(t, "UPDATE transactions SET title_kind=NULL WHERE title_kind='interest'")
+	p.addRule(automatic, 1, map[string]any{"counterparty": "Interest"})
+	if err := f.worker.EnrichOnce(context.WithoutCancel(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	f.restartWorker()
+	f.enrich(t)
+	p.sorted(rows[0].Id, &manual, "manual")
+	p.sorted(rows[1].Id, &automatic, "rule")
+	// A longer pass still advances past the first batch.
 	f.exec(t, "UPDATE transactions SET title_kind=NULL, title_fallback=NULL")
-	// More than one batch, and a restart in between.
+	f.restartWorker()
 	if err := f.worker.EnrichOnce(context.WithoutCancel(t.Context())); err != nil {
 		t.Fatal(err)
 	}
