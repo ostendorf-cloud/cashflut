@@ -282,7 +282,7 @@ landing:
   modelProvider:
     # -- Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case.
     name: ""
-    # -- Country of the provider. Shown only with a name. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case.
+    # -- (string or list) Shown only with a provider name. Empty omits the country. Text such as `DE` appears unchanged in both languages. A nonempty list of assigned uppercase ISO 3166-1 alpha-2 codes such as `[DE, FI]` gives German and English names in order. Each phrase allows up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case.
     country: ""
   # The operator for the imprint and the privacy page of the landing page. Both pages show their text
   # only when name, street, postalCode, city and email are set. The values are ASCII only, for

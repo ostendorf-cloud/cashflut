@@ -1,4 +1,5 @@
 {{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- $countries := include "cashflut.providerCountries" . }}
 {{- if .Values.landing.enabled }}
 {{- $values := .Values.landing }}
 {{- $ctx := dict "root" . "component" "landing" }}
@@ -49,7 +50,7 @@ spec:
               containerPort: 8080
               protocol: TCP
           env:
-            {{- include "cashflut.landingEnv" . | nindent 12 }}
+            {{- include "cashflut.landingEnv" (dict "Values" .Values "providerCountries" $countries) | nindent 12 }}
             {{- with $values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
