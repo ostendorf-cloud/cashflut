@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/ostendorf-cloud/cashflut/internal/secret"
 )
@@ -70,7 +71,10 @@ func (c *Cipher) Seal(plain secret.String, context string) (sealed []byte, keyID
 // a string.
 func (c *Cipher) SealBytes(plain []byte, context string) (sealed []byte, keyID string, err error) {
 	n := c.aead.NonceSize()
-	nonce := make([]byte, n, n+len(plain)+c.aead.Overhead())
+	if len(plain) > math.MaxInt-n-c.aead.Overhead() {
+		return nil, "", errors.New("value too large to seal")
+	}
+	nonce := make([]byte, n)
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, "", fmt.Errorf("make a nonce: %w", err)
 	}
