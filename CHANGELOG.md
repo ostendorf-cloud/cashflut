@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+### Features
+
+- **theme:** give Cashflut its own green primary ([#41](https://github.com/ostendorf-cloud/cashflut/pull/41))
+- **ai:** require result references and support reasoning effort ([#39](https://github.com/ostendorf-cloud/cashflut/pull/39))
+- **app:** explain missing accounts and offer manual entry ([#35](https://github.com/ostendorf-cloud/cashflut/pull/35))
+
+### Bug Fixes
+
+- **bank:** sync readable entries and retry unreadable entries ([#38](https://github.com/ostendorf-cloud/cashflut/pull/38))
+- **bankstub:** complete the consent of every listed bank ([#37](https://github.com/ostendorf-cloud/cashflut/pull/37))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 ### Features
