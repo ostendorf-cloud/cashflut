@@ -413,11 +413,15 @@ func separatorOf(body string) (named string, ambiguous bool) {
 
 // detectSeparator returns the decimal separator of the amount columns, or nothing when the values
 // name two or only ambiguous ones.
-func detectSeparator(rows []record, header []string, currency string, columns ...string) string {
+func detectSeparator(rows []record, header []string, account Account, m Mapping) string {
 	named := map[string]bool{}
 	ambiguous := false
 	for _, r := range rows {
-		for _, column := range columns {
+		currency := account.unit(cell(r, header, m.Currency))
+		if currency == "" || r.stray {
+			continue
+		}
+		for _, column := range []string{m.Amount, m.Debit, m.Credit} {
 			body, _ := bare(cell(r, header, column), currency)
 			sep, unclear := separatorOf(body)
 			if sep != "" {
@@ -593,7 +597,7 @@ func parseCSV(data []byte, account Account, requested, kept *Mapping) (File, err
 		m.DateFormat = detectDateFormat(rows, header, m.BookingDate, m.ValueDate)
 	}
 	if m.DecimalSeparator != "," && m.DecimalSeparator != "." {
-		m.DecimalSeparator = detectSeparator(rows, header, account.Currency, m.Amount, m.Debit, m.Credit)
+		m.DecimalSeparator = detectSeparator(rows, header, account, m)
 	}
 
 	file := File{Format: CSV, Columns: header, Mapping: &m, Rows: []Row{}, Unreadable: []Unreadable{}}
