@@ -186,6 +186,17 @@ def metadata_writer(recorder: Recorder, unsigned: bool = False):
 
 
 class Build(unittest.TestCase):
+    def test_both_image_builds_receive_the_version_from_the_tag(self) -> None:
+        version = release.version_from_tag("v1.2.3-rc.1")
+        for command in (
+            release.build_command("app", version, REVISION, "Owner", "now"),
+            release.platform_command(
+                "app", "linux/arm64", version, REVISION, "Owner", "now", "m.json"
+            ),
+        ):
+            arguments = [command[i + 1] for i, part in enumerate(command) if part == "--build-arg"]
+            self.assertIn("VERSION=1.2.3-rc.1", arguments)
+
     def test_each_image_has_its_name_its_containerfile_and_one_tag(self) -> None:
         for name in ("api", "app", "docs", "landing"):
             with self.subTest(name):

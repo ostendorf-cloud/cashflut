@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { buildVersion } from '../../packages/version'
+
 import { legalUrls, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
@@ -47,7 +49,7 @@ export default defineNuxtConfig({
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
-  runtimeConfig: { public: { legal: legalUrls } },
+  runtimeConfig: { public: { version: buildVersion(process.env.VERSION), legal: legalUrls } },
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   // Both languages have a prefix, /de-DE/ and /en-US/. The site sets no cookie, so the layer's

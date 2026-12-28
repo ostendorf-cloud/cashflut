@@ -67,7 +67,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "docs-i18n": [
     "apps/docs/**",
@@ -82,7 +83,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "docs-lint": [
     "apps/docs/**",
@@ -90,9 +92,11 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "docs-test": [
+    "packages/version.ts",
     "apps/docs/**",
     "package.json",
     "pnpm-lock.yaml",
@@ -105,7 +109,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "landing-build": [
     "apps/landing/**",
@@ -115,7 +120,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "landing-e2e": [
     "apps/landing/**",
@@ -125,7 +131,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "landing-i18n": [
     "apps/landing/**",
@@ -144,7 +151,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "landing-test": [
     "apps/landing/**",
@@ -163,7 +171,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "commit-signatures": [
     "**"
@@ -277,7 +286,8 @@
     "pnpm-workspace.yaml",
     ".npmrc",
     "build/app/build.env",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "web-e2e": [
     "apps/app/**",
@@ -287,7 +297,8 @@
     "pnpm-workspace.yaml",
     ".npmrc",
     "build/app/**",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "web-format": [
     "apps/**",
@@ -323,7 +334,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "web-test": [
     "apps/app/**",
@@ -332,7 +344,8 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ],
   "web-typecheck": [
     "apps/app/**",
@@ -341,6 +354,7 @@
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "packages/theme/**"
+    "packages/theme/**",
+    "packages/version.ts"
   ]
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { buildVersion } from '../../packages/version'
+
 import { defaultLocale, readSettings } from './shared/settings'
 
 // The addresses are build-time settings, read in one place: shared/settings.ts.
@@ -22,7 +24,7 @@ export default defineNuxtConfig({
 
   devServer: { host: '127.0.0.1', port: 3200 },
 
-  runtimeConfig: { public: { ...settings } },
+  runtimeConfig: { public: { version: buildVersion(process.env.VERSION), ...settings } },
 
   nitro: {
     // static-server compresses nothing when a request arrives, so the build writes .gz and .br files.
