@@ -109,3 +109,6 @@ INSERT INTO ai_spaces(id, space_id, enabled, disclosure_revision, disclosure_ide
 VALUES (@id, @space_id, false, @revision, @identity)
 ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excluded.disclosure_revision,
     disclosure_identity = excluded.disclosure_identity, leased_until = NULL, updated_at = now();
+
+-- name: ModelUsage :one
+SELECT cashflut_model_usage(sqlc.narg('space_id')::uuid, @source::text)::bigint AS tokens;

@@ -759,9 +759,73 @@ export interface paths {
         get?: never;
         /**
          * Switch AI for a space on or off
-         * @description The switch allows suggestions and questions. Any member may change the switch of a household. Switching on answers ai_unavailable while no model is set up. Switching off removes the suggestions of the space. Questions need the switch of the personal area, and read the accounts of the household only while the switch of the household is on.
+         * @description The switch allows suggestions and questions. Any member may change the switch of a household. Switching on answers ai_unavailable while no model is set up. Switching off removes the suggestions of the space. Switching on without every current confirmation returns ai_unconfirmed. Each question uses exactly one space.
          */
         put: operations["setAiEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/ai/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save a model for one space
+         * @description Replace a key or retain it for the same provider and endpoint. Saving turns sending off. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit.
+         */
+        put: operations["saveAiModel"];
+        post?: never;
+        /**
+         * Remove a saved model and key
+         * @description Remove the saved credentials. A fallback needs fresh confirmation. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit.
+         */
+        delete: operations["removeAiModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/ai/model/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test an unsaved model
+         * @description Send only synthetic data. Only the supplier may reuse the saved key. No settings change. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit.
+         */
+        post: operations["testAiModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/spaces/{id}/ai/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm the current disclosure
+         * @description Confirm for the signed-in member only. Sending waits for every current member. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit.
+         */
+        put: operations["confirmAiModel"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1933,7 +1997,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -2758,6 +2822,126 @@ export interface components {
              * @example true
              */
             enabled: boolean;
+            /**
+             * Format: uuid
+             * @description The revision of the disclosure.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            revision?: string;
+            /**
+             * @description Effective source, or none.
+             * @example own
+             */
+            source?: string;
+            /**
+             * @description The wire protocol.
+             * @example openai
+             */
+            provider?: string;
+            /**
+             * @description The recipient address without credentials.
+             * @example https://ai.example.com/v1
+             */
+            destination?: string;
+            /**
+             * @description The selected model.
+             * @example example
+             */
+            model?: string;
+            /**
+             * @description Whether a space key is stored.
+             * @example true
+             */
+            has_key?: boolean;
+            /**
+             * Format: uuid
+             * @description The member who supplied the key.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            supplier_id?: string;
+            /**
+             * @description Whether own models are permitted.
+             * @example true
+             */
+            allow_own?: boolean;
+            /**
+             * @description Whether the operator admits this space.
+             * @example true
+             */
+            allow_operator?: boolean;
+            /**
+             * @description Whether you confirmed this revision.
+             * @example true
+             */
+            confirmed?: boolean;
+            /**
+             * @description Whether any current member still needs to confirm.
+             * @example false
+             */
+            pending?: boolean;
+            /**
+             * @description Tokens charged to this source today in UTC.
+             * @example 123
+             */
+            tokens_used?: number;
+            /**
+             * @description Optional shared allowance for the space.
+             * @example 25000
+             */
+            daily_tokens?: number;
+        };
+        /** @description The disclosure you saw. */
+        AiConfirmation: {
+            /**
+             * Format: uuid
+             * @description The revision of the disclosure.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            revision: string;
+        };
+        /** @description Keep omits the key. Replace requires a key. Delete the model to remove its key. */
+        AiDraft: {
+            /**
+             * Format: uuid
+             * @description The revision of the disclosure.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            revision: string;
+            /**
+             * @description The provider protocol.
+             * @example openai
+             * @enum {string}
+             */
+            provider: "openai" | "claude";
+            /**
+             * @description Public HTTPS base address without credentials.
+             * @example https://ai.example.com/v1
+             */
+            endpoint: string;
+            /**
+             * @description The model name.
+             * @example example
+             */
+            model: string;
+            /**
+             * @description How to handle the key.
+             * @example keep
+             * @enum {string}
+             */
+            action: "keep" | "replace";
+            /**
+             * @description Only for replacement.
+             * @example example
+             */
+            key?: string;
+        };
+        /** @description A synthetic test without provider response text. */
+        AiDiagnostic: {
+            /**
+             * @description Success or a safe diagnostic such as refused, tools, schema or unreachable.
+             * @example success
+             */
+            result: string;
         };
         /** @description The switch to set. */
         AiSpaceInput: {
@@ -5810,6 +5994,12 @@ export interface components {
         /** @description A question in own words. */
         QuestionInput: {
             /**
+             * Format: uuid
+             * @description One space for the question and its context. Older conversations may have no space.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id?: string;
+            /**
              * @description 1 to 1000 characters.
              * @example What did groceries cost in the summer?
              */
@@ -5817,6 +6007,12 @@ export interface components {
         };
         /** @description A conversation in the list. */
         Conversation: {
+            /**
+             * Format: uuid
+             * @description One space for the question and its context. Older conversations may have no space.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -5858,6 +6054,12 @@ export interface components {
         };
         /** @description A conversation with its questions. */
         ConversationDetail: {
+            /**
+             * Format: uuid
+             * @description One space for the question and its context. Older conversations may have no space.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -5903,6 +6105,12 @@ export interface components {
         QuestionError: "budget_spent" | "model_failed" | "no_answer" | "switched_off" | "interrupted";
         /** @description A question with its answer. */
         ConversationQuestion: {
+            /**
+             * Format: uuid
+             * @description One space for the question and its context. Older conversations may have no space.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -7932,6 +8140,152 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    saveAiModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDraft"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSpace"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    removeAiModel: {
+        parameters: {
+            query: {
+                /**
+                 * @description The disclosure revision seen before removing the model.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                revision: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSpace"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    testAiModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiDraft"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiDiagnostic"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    confirmAiModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiConfirmation"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiSpace"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     dismissCategorySuggestion: {

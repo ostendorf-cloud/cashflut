@@ -297,6 +297,9 @@ func TestPolicies(t *testing.T) {
 	store := ai.Postgres{Pool: app}
 	for _, person := range []uuid.UUID{anna.personal, ben.personal} {
 		exec(t, owner, `INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key,supplier_id) VALUES ($1,'openai','https://example.com','test','x',$2)`, person.String(), anna.id.String())
+		if n, err := as(t, app, anna.id, "SELECT 1 FROM ai_spaces WHERE space_id=$1 AND enabled", anna.personal); err != nil || n != 0 {
+			t.Fatal("model change kept sending enabled", err)
+		}
 		if _, err := store.Reserve(t.Context(), person.String(), ai.Own, 12, ai.Limits{}); err != nil {
 			t.Fatal(err)
 		}
@@ -615,6 +618,7 @@ func TestPolicies(t *testing.T) {
 	})
 
 	t.Run("the functions of the suggestions", func(t *testing.T) {
+		exec(t, owner, `UPDATE ai_spaces SET enabled=true`)
 		reserve := `SELECT 1 WHERE cashflut_reserve_ai_tokens($1, current_date, $2, 100)`
 		for _, c := range []struct {
 			name          string
@@ -740,8 +744,8 @@ func TestHouseholdDisclosure(t *testing.T) {
 	}
 	join(first.id)
 	join(second.id)
-	exec(t, owner, `INSERT INTO ai_spaces(id,space_id,enabled,disclosure_revision,disclosure_identity) VALUES(uuidv7(),$1,true,$2,'test')`, space, revision)
 	exec(t, owner, `INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key,supplier_id) VALUES($1,'openai','https://example.com','test','x',$2)`, space.String(), first.id.String())
+	exec(t, owner, `INSERT INTO ai_spaces(id,space_id,enabled,disclosure_revision,disclosure_identity) VALUES(uuidv7(),$1,true,$2,'test')`, space, revision)
 	if _, err := as(t, app, first.id, `UPDATE space_members SET confirmed_revision=$1`, revision); !denied(err) {
 		t.Fatal("direct confirmation", err)
 	}

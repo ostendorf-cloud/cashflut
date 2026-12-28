@@ -215,6 +215,22 @@ func (q *Queries) ListPeopleNames(ctx context.Context) ([]ListPeopleNamesRow, er
 	return items, nil
 }
 
+const modelUsage = `-- name: ModelUsage :one
+SELECT cashflut_model_usage($1::uuid, $2::text)::bigint AS tokens
+`
+
+type ModelUsageParams struct {
+	SpaceID *uuid.UUID
+	Source  string
+}
+
+func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, error) {
+	row := q.db.QueryRow(ctx, modelUsage, arg.SpaceID, arg.Source)
+	var tokens int64
+	err := row.Scan(&tokens)
+	return tokens, err
+}
+
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
 SELECT id, counterparty_name, purpose, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions

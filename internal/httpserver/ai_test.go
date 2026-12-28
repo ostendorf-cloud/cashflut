@@ -14,6 +14,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	upstream "github.com/ostendorf-cloud/ai-go"
+
+	"github.com/ostendorf-cloud/cashflut/internal/config"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
 
 	"github.com/ostendorf-cloud/cashflut/internal/ai"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -605,4 +609,73 @@ func TestSuggestionsDoNotBlockOtherChanges(t *testing.T) {
 	f.sweep(t)
 	anna.open(x.Id, &health)
 	ben.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+}
+
+func TestOwnHouseholdModel(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b, c := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	h := makeHousehold(t, a, b)
+	fake := &upstream.Script{Steps: []upstream.Step{
+		{Result: upstream.Result{Finish: upstream.Finished, Answer: `{"value":7}`}},
+		{Result: upstream.Result{Finish: upstream.ToolRequested, ToolCalls: []upstream.ToolCall{{Name: "record_value", ID: "one", Arguments: json.RawMessage(`{"value":7}`)}}}},
+	}}
+	var err error
+	f.models, err = model.New(f.pool, f.pool, config.AI{AllowOwn: true}, make([]byte, 32), fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.handler = f.build(f.connections, ada, grace, eve)
+	path := "/v1/spaces/" + h.Id.String() + "/ai"
+	var rev *uuid.UUID
+	for _, s := range a.aiStatus().Spaces {
+		if s.SpaceId == h.Id {
+			rev = s.Revision
+		}
+	}
+	if rev == nil {
+		t.Fatal("missing disclosure")
+	}
+	draft := map[string]any{"revision": rev, "provider": "openai", "model": "small", "endpoint": "https://ai.example.com/v1", "action": "replace", "key": modelToken}
+	c.refused(http.MethodPut, path+"/model", draft, 404, "not_found")
+	var saved gen.AiSpace
+	a.do(http.MethodPut, path+"/model", draft, 200, &saved)
+	if saved.Enabled || saved.SupplierId == nil || *saved.SupplierId != a.me.Id || *saved.Revision == *rev {
+		t.Fatal("wrong settings after save")
+	}
+	if strings.Contains(a.send(http.MethodGet, "/v1/ai", nil).Body.String(), modelToken) {
+		t.Fatal("key in status")
+	}
+	a.refused(http.MethodPut, path+"/confirmation", map[string]any{"revision": rev}, 409, "ai_changed")
+	draft["revision"] = saved.Revision
+	draft["action"] = "keep"
+	delete(draft, "key")
+	b.refused(http.MethodPost, path+"/model/test", draft, 403, "ai_forbidden")
+	draft["endpoint"] = "https://other.example.com"
+	a.refused(http.MethodPut, path+"/model", draft, 400, "invalid_request")
+	draft["endpoint"] = "https://ai.example.com/v1"
+	if len(fake.Calls) != 0 {
+		t.Fatal("unexpected provider call")
+	}
+	var result gen.AiDiagnostic
+	a.do(http.MethodPost, path+"/model/test", draft, 200, &result)
+	if result.Result != "success" || len(fake.Calls) != 2 {
+		t.Fatal("synthetic checks failed")
+	}
+	confirm := map[string]any{"revision": *saved.Revision}
+	a.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
+	if saved.Enabled || !*saved.Pending || !*saved.Confirmed {
+		t.Fatal("missing second confirmation")
+	}
+	b.refused(http.MethodPut, path, map[string]bool{"enabled": true}, 409, "ai_unconfirmed")
+	b.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
+	if !saved.Enabled || *saved.Pending {
+		t.Fatal("household still off")
+	}
+	b.do(http.MethodPut, path, map[string]bool{"enabled": false}, 200, &saved)
+	a.refused(http.MethodPut, path+"/confirmation", confirm, 409, "ai_changed")
+	a.do(http.MethodDelete, path+"/model?revision="+saved.Revision.String(), nil, 200, &saved)
+	if *saved.HasKey || saved.Enabled || len(fake.Calls) != 2 {
+		t.Fatal("model removal")
+	}
 }

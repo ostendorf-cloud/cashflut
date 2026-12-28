@@ -46,6 +46,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/oidcstub"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
 	"github.com/ostendorf-cloud/cashflut/internal/push"
@@ -105,6 +106,7 @@ func (c *clock) Advance(d time.Duration) {
 // fixture is the whole server on a database of its own, as the role of the server, with a fake
 // sign-in provider, a fake bank and a log that the test can read.
 type fixture struct {
+	models  *model.Service
 	handler http.Handler
 	// owner bypasses row-level security, for what a test looks at or changes behind the server.
 	owner, pool *pgxpool.Pool
@@ -233,7 +235,7 @@ func (f *fixture) build(connections *connection.Service, allowed ...string) http
 			PublicURL: apiURL, SessionTTL: 24 * time.Hour, Now: f.clock.Now,
 		}),
 		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
-		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Suggestions: f.suggestions, Questions: f.questions,
+		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Models: f.models, Suggestions: f.suggestions, Questions: f.questions,
 		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Files: f.files,
 		Events: f.bus, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
 	})
