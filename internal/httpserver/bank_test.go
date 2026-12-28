@@ -863,3 +863,41 @@ func TestSyncRetriesUnreadableEntries(t *testing.T) {
 	retry()
 	check(0, 0, 3, today())
 }
+
+func TestSyncRejectsRepeatedPageBeforeBooking(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	rows := `{"transactions":[{"status":"BOOK","booking_date":"` + today() + `","credit_debit_indicator":"CRDT","transaction_amount":{"amount":"7.00","currency":"EUR"}}]`
+	var first sync.Once
+	var path string
+	serve := func(page string) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			first.Do(func() { path = r.URL.Path })
+			if r.URL.Path != path {
+				_, _ = io.WriteString(w, `{"transactions":[]}`)
+				return
+			}
+			_, _ = io.WriteString(w, page)
+		})
+		f.transactionPage.Store(&handler)
+	}
+
+	serve(rows + `,"continuation_key":"next"}`)
+	c := p.connect()
+	if run := c.LastRun; run.State != "failed" || run.ErrorCode == nil || *run.ErrorCode != "bank_response_unreadable" {
+		t.Fatal("expected an unreadable page failure")
+	}
+	if n := len(booked(t, p)); n != 1 {
+		t.Errorf("after repeated page got %d bookings, want 1", n)
+	}
+
+	serve(rows + "}")
+	syncNow(p, c.Id.String())
+	if run := p.connection().LastRun; run.State != "succeeded" || run.Inserted != 0 {
+		t.Error("clean retry should succeed without inserting another booking")
+	}
+	if n := len(booked(t, p)); n != 1 {
+		t.Errorf("after clean retry got %d bookings, want 1", n)
+	}
+}

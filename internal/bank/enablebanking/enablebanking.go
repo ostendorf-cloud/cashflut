@@ -305,6 +305,10 @@ func (c *client) Transactions(ctx context.Context, uid, from, currency string, y
 		if len(page.Raw) == 0 || page.Raw[0] != '{' {
 			return bank.ErrUnreadable
 		}
+		// The worker commits bookings as soon as we yield a page.
+		if seen[page.ContinuationKey] {
+			return bank.ErrUnreadable
+		}
 		rows, refused := mapPage(page.Transactions, from, currency)
 		if err := yield(rows, refused); err != nil {
 			return err
@@ -312,9 +316,6 @@ func (c *client) Transactions(ctx context.Context, uid, from, currency string, y
 
 		if page.ContinuationKey == "" {
 			return nil
-		}
-		if seen[page.ContinuationKey] {
-			break
 		}
 		seen[page.ContinuationKey] = true
 		req.ContinuationKey = page.ContinuationKey
