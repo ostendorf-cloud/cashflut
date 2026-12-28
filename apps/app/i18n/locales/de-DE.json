@@ -41,6 +41,8 @@
     "system": "System"
   },
   "legal": {
+    "build": "Cashflut-Entwicklungsstand {value}",
+    "release": "Änderungen in Cashflut {value}",
     "label": "Rechtliches",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
