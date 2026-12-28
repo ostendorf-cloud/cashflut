@@ -211,7 +211,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
 | landing.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The page is served at the root of its host, so keep `/`. |
 | landing.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
-| landing.modelProvider.country | string | `""` | Country of the provider. Shown only with a name. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
+| landing.modelProvider.country | string or list | `""` | Shown only with a provider name. Empty omits the country. Text such as `DE` appears unchanged in both languages. A nonempty list of assigned uppercase ISO 3166-1 alpha-2 codes such as `[DE, FI]` gives German and English names in order. Each phrase allows up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
 | landing.modelProvider.name | string | `""` | Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
 | landing.nodeSelector | object | `{}` | Node selector of the pod. |
 | landing.operator.city | string | `""` | City. |

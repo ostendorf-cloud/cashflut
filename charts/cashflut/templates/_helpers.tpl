@@ -178,6 +178,31 @@ or of the web app: each is a site of its own at the root of its host. */}}
 {{- default (printf "https://%s" $values.ingressHost) $values.publicUrl -}}
 {{- end }}
 
+{{/* Format and validate both phrases even when the landing page is disabled. */}}
+{{- define "cashflut.providerCountries" -}}
+{{- $codes := .Values.landing.modelProvider.country -}}
+{{- if kindIs "slice" $codes -}}
+{{- $countries := .Files.Get "countries.json" | mustFromJson -}}
+{{- range $locale := list "de-DE" "en-US" -}}
+{{- $names := list -}}
+{{- range $code := $codes -}}
+{{- $name := dig $code $locale "" $countries | required "landing.modelProvider.country needs assigned ISO 3166-1 alpha-2 codes" -}}
+{{- $names = append $names $name -}}
+{{- end -}}
+{{- $phrase := last $names -}}
+{{- if gt (len $names) 1 -}}
+{{- $english := ternary ", or " " or " (gt (len $names) 2) -}}
+{{- $phrase = print (join ", " (initial $names)) (ternary " oder " $english (eq $locale "de-DE")) $phrase -}}
+{{- end -}}
+{{- if or (gt (len $phrase) 200) (not (regexMatch "^[A-Za-z0-9 _.,:@/+()!?#~*-]+$" $phrase)) (regexMatch "(?i)__ss_" $phrase) -}}
+{{- fail (printf "landing.modelProvider.country exceeds staticServerText restrictions for %s" $locale) -}}
+{{- end }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_{{ $locale | upper | replace "-" "_" }}
+  value: {{ $phrase | quote }}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
 {{/* The environment of the landing page, as the items of an env list. An empty docsUrl links the local
 documentation when enabled. An empty legal address means no link. The server reads any value
 of a switch as on, also "false", so a switch that is off sets no variable. A number of days that is
@@ -216,10 +241,16 @@ of a switch as on, also "false", so a switch that is off sets no variable. A num
   value: {{ . | int | quote }}
 {{- end }}
 {{- end }}
-{{- range $field := list "name" "country" }}
-{{- with index $values.modelProvider $field }}
-- name: STATIC_SERVER_VAR_MODEL_PROVIDER_{{ $field | upper }}
+{{- with $values.modelProvider.name }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME
   value: {{ . | quote }}
+{{- end }}
+{{- with $values.modelProvider.country }}
+{{- if kindIs "string" . }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY
+  value: {{ . | quote }}
+{{- else }}
+{{- $.providerCountries }}
 {{- end }}
 {{- end }}
 {{- range $field := list "name" "street" "postalCode" "city" "email" "country" "phone" "representative" "register" "vatId" "contentResponsible" "dataProtection" }}

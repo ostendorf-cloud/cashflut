@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { modelProviderWords, privacySections, type LegalLocale, type PrivacySection } from '../legal/text'
+import { privacySections, type LegalLocale, type PrivacySection } from '../legal/text'
 
 // The own sections of the privacy page. The placeholders come in as props: a build could fold a
 // condition on a constant, and an empty setting would then no longer remove its section in the browser.
@@ -14,10 +14,8 @@ const props = defineProps<{
   model: string
   /** The setting model_provider_country of the deployment. */
   modelCountry: string
+  localizedCountry: string
 }>()
-
-const words = computed(() => modelProviderWords[props.locale])
-const countries = computed(() => (props.modelCountry ? [props.modelCountry] : []))
 
 const sections = computed(() =>
   privacySections[props.locale].map((section) => ({ section, on: setting(section) })),
@@ -45,12 +43,13 @@ function setting(section: PrivacySection): (string | undefined)[] {
       >
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
-        <p v-if="section.feature === 'model'" data-model-provider>
-          {{ words.provider }} {{ value }}.
-          <span v-for="item in countries" :key="item" :data-ss-any="item"
-            >{{ words.country }} {{ item }}.</span
-          >
-        </p>
+        <LegalModelProvider
+          v-if="section.feature === 'model'"
+          :locale="locale"
+          :name="model"
+          :country="modelCountry"
+          :localized-country="localizedCountry"
+        />
       </section>
     </template>
   </div>

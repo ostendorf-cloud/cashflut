@@ -7,13 +7,22 @@ import { browserStorage, privacySections, type LegalLocale } from '../app/legal/
 const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
 const plain = `http://127.0.0.1:${process.env.E2E_LANDING_PLAIN_PORT}`
 
+const deployments = {
+  localized: process.env.E2E_LANDING_ORIGIN!,
+  legacy: `http://127.0.0.1:${process.env.E2E_LANDING_LEGACY_PORT}`,
+  name: `http://127.0.0.1:${process.env.E2E_LANDING_NAME_PORT}`,
+  country: `http://127.0.0.1:${process.env.E2E_LANDING_COUNTRY_PORT}`,
+  bare,
+  plain,
+}
+
 // Every test fails on a console error, a page error, a policy violation or a request to another
 // origin. A violation of the policy is a console error in Chromium.
 const test = base.extend({
   page: async ({ page, baseURL }, use) => {
     const problems: string[] = []
     page.on('console', (message) => {
-      if (message.type() !== 'error') return
+      if (message.type() !== 'error' && !/hydration/i.test(message.text())) return
       // An unknown address is meant to answer 404. Chromium reports that, and Nuxt reports that the
       // prerendered page holds the error it shows (NUXT_E1005).
       const expected = page.url().includes('/nowhere') && /404|NUXT_E1005/.test(message.text())
@@ -23,7 +32,7 @@ const test = base.extend({
     page.on('request', (request) => {
       const url = new URL(request.url())
       // The servers without an operator and without the features are the same build on other ports.
-      const own = [new URL(baseURL!).origin, bare, plain]
+      const own = [new URL(baseURL!).origin, ...Object.values(deployments)]
       if (url.protocol !== 'data:' && !own.includes(url.origin)) {
         problems.push(`request to another origin: ${url.href}`)
       }
@@ -235,7 +244,6 @@ for (const language of languages) {
         await expect(element.locator('p:not([data-model-provider])')).toHaveText([...section.paragraphs])
       }
       await expect(provider).toContainText('Example Model Provider.')
-      await expect(provider).toContainText('Exampleland.')
       await expect(storage).toContainText(browserStorage[code].app)
       await expect(storage).toContainText(browserStorage[code].docs)
       await expect(storage).toContainText(browserStorage[code].push)
@@ -317,5 +325,53 @@ for (const path of ['/', '/imprint', '/privacy']) {
     await page.goto(path)
     await expect(page).toHaveURL(new RegExp(`/de-DE${target}$`))
     expect(await context.cookies()).toEqual([])
+  })
+}
+
+async function expectProvider(page: Page, mode: string, locale: string) {
+  const main = page.locator('main')
+  await expect(main).not.toContainText('__ss_')
+  if (['plain', 'bare', 'country'].includes(mode)) {
+    await expect(page.locator('#model')).toHaveCount(0)
+    await expect(main).not.toContainText(
+      /Example Model Provider|Germany or Finland|Deutschland oder Finnland/,
+    )
+    return
+  }
+  const german = locale === 'de-DE'
+  const label = german ? 'Land' : 'Country'
+  const country = german && mode === 'localized' ? 'Deutschland oder Finnland' : 'Germany or Finland'
+  const prefix = german
+    ? 'Anbieter des Modells und damit Empfänger dieser Daten:'
+    : 'The provider of the model, and with that the recipient of this data:'
+  const suffix = mode === 'name' ? '' : ` ${label}: ${country}.`
+  await expect(page.locator('#model [data-model-provider]')).toHaveText(
+    `${prefix} Example Model Provider.${suffix}`,
+  )
+}
+
+for (const [mode, origin] of Object.entries(deployments)) {
+  test.describe(`provider HTML with ${mode}`, () => {
+    test.use({ javaScriptEnabled: false })
+    test('serves both languages', async ({ page }) => {
+      for (const { locale } of languages) {
+        const response = await page.goto(`${origin}/${locale}/privacy/`)
+        expect(response?.ok()).toBe(true)
+        expect(await response!.text()).not.toContain('__ss_')
+        await expectProvider(page, mode, locale)
+      }
+    })
+  })
+
+  test(`provider with ${mode} follows the keyboard language switch`, async ({ page }) => {
+    await page.goto(`${origin}/en-US/privacy/`)
+    await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+    await page.getByRole('button', { name: 'Language: English' }).press('Enter')
+    const german = page.getByRole('menuitemradio', { name: 'Deutsch' })
+    await expect(german).toBeVisible()
+    await expectProvider(page, mode, 'en-US')
+    await german.press('Enter')
+    await expect(page).toHaveURL(/\/de-DE\/privacy\/?$/)
+    await expectProvider(page, mode, 'de-DE')
   })
 }

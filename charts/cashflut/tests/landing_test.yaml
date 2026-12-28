@@ -97,7 +97,7 @@ tests:
       landing.privacyFileStore: true
       landing.privacyPush: true
       landing.modelProvider.name: Example Model Provider
-      landing.modelProvider.country: Exampleland
+      landing.modelProvider.country: Germany or Finland
       landing.operator.name: Erika Beispiel
       landing.operator.street: Beispielweg 1
       landing.operator.postalCode: "12345"
@@ -131,7 +131,7 @@ tests:
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_BACKUP_DAYS, value: "40" }
             - { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_LOCK_DAYS, value: "50" }
             - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" }
-            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Exampleland" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Germany or Finland" }
             - { name: STATIC_SERVER_VAR_OPERATOR_NAME, value: "Erika Beispiel" }
             - { name: STATIC_SERVER_VAR_OPERATOR_STREET, value: "Beispielweg 1" }
             - { name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE, value: "12345" }
@@ -179,3 +179,117 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://other.example.com" }
+
+  - it: shows a name alone
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.name: Example
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }
+
+  - it: keeps a literal code without a name
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.country: "DE"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "DE" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }
+
+  - it: localizes a single code
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.name: Example
+      landing.modelProvider.country: [AT]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Oesterreich" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Austria" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }
+
+  - it: joins a pair
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.name: Example
+      landing.modelProvider.country: [DE, FI]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Deutschland oder Finnland" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Germany or Finland" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }
+
+  - it: respects reversed order
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.name: Example
+      landing.modelProvider.country: [FI, DE]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Finnland oder Deutschland" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Finland or Germany" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }
+
+  - it: joins three countries
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      landing.enabled: true
+      landing.ingressHost: www.example.com
+      landing.modelProvider.name: Example
+      landing.modelProvider.country: [DE, FI, AT]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - { name: STATIC_SERVER_LISTEN_ADDR, value: ":8080" }
+            - { name: STATIC_SERVER_PUBLIC_URL, value: "https://www.example.com" }
+            - { name: STATIC_SERVER_VAR_APP_URL, value: "https://app.example.com" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Deutschland, Finnland oder Oesterreich" }
+            - { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Germany, Finland, or Austria" }
+            - { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" }

@@ -261,7 +261,7 @@ landing:
   privacyPush: true
   modelProvider:
     name: "Example Model Provider"
-    country: "Exampleland"
+    country: ["DE", "FI", "AT"]
   operator:
     name: "Erika Beispiel"
     street: "Beispielweg 1"

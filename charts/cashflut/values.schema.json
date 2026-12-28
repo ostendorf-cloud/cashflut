@@ -573,7 +573,14 @@
               "$ref": "#/definitions/staticServerText"
             },
             "country": {
-              "$ref": "#/definitions/staticServerText"
+              "oneOf": [
+                { "$ref": "#/definitions/staticServerText" },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+                }
+              ]
             }
           }
         },
