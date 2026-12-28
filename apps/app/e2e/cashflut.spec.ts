@@ -104,13 +104,39 @@ test.describe('language and color mode', () => {
     })
   })
 
+  test('keeps the full ring color on keyboard focus in both modes', async ({ page, context }) => {
+    await signIn(context)
+    await page.goto('/en-US')
+    const add = page.getByRole('button', { name: 'Add account' })
+    for (const mode of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
+      await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
+      await add.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      await expect(add).toBeFocused()
+      // The solid primary fill and the ring share a color. A translucent ring fails this comparison.
+      await expect
+        .poll(() =>
+          add.evaluate((el) => {
+            const style = getComputedStyle(el)
+            return style.boxShadow.includes(style.backgroundColor)
+          }),
+        )
+        .toBe(true)
+    }
+  })
+
   test('shows the chosen color mode on the sign-in page after signing out', async ({ page, context }) => {
     await signIn(context)
     await page.goto('/en-US')
+    const color = page.locator('meta[name="theme-color"]')
+    await expect(color).toHaveAttribute('content', '#296944')
     await page.getByRole('button', { name: /Open your menu/ }).click()
     await page.getByRole('menuitem', { name: 'Color mode' }).click()
     await page.getByRole('menuitemradio', { name: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(color).toHaveAttribute('content', '#88d1a2')
     // The choice may leave the menu open.
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
@@ -120,6 +146,8 @@ test.describe('language and color mode', () => {
     const button = page.getByRole('button', { name: 'Color mode' })
     await expect(button.locator('.theme-icon-dark')).toBeVisible()
     await expect(button.locator('.theme-icon-system')).toBeHidden()
+    await page.reload()
+    await expect(color).toHaveAttribute('content', '#88d1a2')
   })
 })
 
@@ -1655,6 +1683,37 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('draws both forecast bounds and the range key in full chart color', async ({ page }) => {
+    await page.goto('/en-US/forecast')
+    const chart = page.getByRole('img', { name: 'Line of the expected balance with its range' })
+    await expect(chart).toBeVisible()
+    const course = page.getByRole('region', { name: 'Balance over the next 12 months' })
+    const legend = course.getByRole('list')
+    for (const mode of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
+      await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
+      const solid = await legend.locator('line').evaluate((line) => getComputedStyle(line).stroke)
+      for (const [container, count] of [
+        [chart, 2],
+        [legend, 1],
+      ] as const) {
+        const bounds = container.locator('path').filter({ visible: true })
+        await expect
+          .poll(() =>
+            bounds.evaluateAll((paths) =>
+              paths
+                .filter((path) => getComputedStyle(path).strokeDasharray !== 'none')
+                .map((path) => {
+                  const style = getComputedStyle(path)
+                  return [style.stroke, style.strokeOpacity, style.opacity, style.strokeWidth]
+                }),
+            ),
+          )
+          .toEqual(Array(count).fill([solid, '1', '1', '2px']))
+      }
+    }
+  })
+
   test('shows the forecast with its range and what it is based on', async ({ page }) => {
     await page.goto('/en-US/forecast')
     const main = page.getByRole('main')
@@ -1984,7 +2043,14 @@ test.describe('installable app', () => {
     const href = await page.locator('link[rel="manifest"]').getAttribute('href')
     const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')
     const manifest = await (await page.request.get(href!)).json()
-    expect(manifest).toMatchObject({ name: 'Cashflut', display: 'standalone', start_url: './' })
+    expect(manifest).toMatchObject({
+      name: 'Cashflut',
+      display: 'standalone',
+      start_url: './',
+      scope: './',
+      theme_color: '#296944',
+      background_color: '#ffffff',
+    })
     const base = new URL(href!, page.url())
     for (const src of [...manifest.icons.map((icon: { src: string }) => icon.src), touch!]) {
       const response = await page.request.get(new URL(src, base).href)

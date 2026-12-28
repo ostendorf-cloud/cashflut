@@ -162,6 +162,10 @@ for (const language of languages) {
       await page.goto(`/${locale}/`)
       for (const mode of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: mode })
+        await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+          'content',
+          mode === 'dark' ? '#88d1a2' : '#296944',
+        )
         const shot = page.locator(`img[src$="app-${locale}-${mode}.png"]`)
         await shot.scrollIntoViewIfNeeded()
         await expect(shot).toBeVisible()

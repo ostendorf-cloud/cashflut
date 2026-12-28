@@ -73,6 +73,7 @@ const points = computed<Point[]>(() => {
 const x = (point: Point) => point.index
 const amount = (point: Point) => point.amount
 const low = (point: Point) => point.low
+const high = (point: Point) => point.high
 const height = (point: Point) => point.high - point.low
 const labelTick = (index: number | Date) => points.value[Number(index)]?.label ?? ''
 const valueTick = (value: number | Date) => tick(Number(value))
@@ -97,6 +98,7 @@ const tooltip = (point: Point, at: number | Date) =>
       <li class="flex items-center gap-1.5">
         <svg class="h-3 w-6" aria-hidden="true">
           <rect width="100%" height="100%" fill="var(--chart-1)" fill-opacity="0.2" />
+          <path d="M0 1H24 M0 11H24" stroke="var(--chart-1)" stroke-width="2" stroke-dasharray="4 3" />
         </svg>
         {{ t('forecast.course.range') }}
       </li>
@@ -114,6 +116,14 @@ const tooltip = (point: Point, at: number | Date) =>
           :baseline="low"
           color="var(--chart-1)"
           :opacity="0.2"
+          curve-type="linear"
+        />
+        <VisLine
+          :x="x"
+          :y="[low, high]"
+          color="var(--chart-1)"
+          :line-width="2"
+          :line-dash-array="[4, 3]"
           curve-type="linear"
         />
         <VisLine :x="x" :y="amount" color="var(--chart-1)" :line-width="2" curve-type="linear" />
