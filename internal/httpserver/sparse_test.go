@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,6 +76,11 @@ func (f *fixture) syncReports(t *testing.T) []map[string]any {
 			t.Fatal(err)
 		}
 		if line["msg"] == "read a bank account" {
+			for key := range line {
+				if !slices.Contains([]string{"time", "level", "msg", "bank", "bank_country", "complete", "balances", "balance_types", "pages", "entries", "booked", "pending", "unreadable", "fields"}, key) {
+					t.Errorf("unexpected summary field %q", key)
+				}
+			}
 			out = append(out, line)
 		}
 	}
@@ -451,6 +457,30 @@ func TestAMissingCurrencyBesideOneOfTheBank(t *testing.T) {
 	p.do(http.MethodPut, path, enter("USD"), http.StatusOK, nil)
 	if diff := cmp.Diff([]string{"EUR supplied 101 bank", "USD missing 7 manual"}, states()); diff != "" {
 		t.Error(diff)
+	}
+}
+
+func TestFailedPageKeepsEnteredBalance(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.balances(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id
+	p.do(http.MethodPut, "/v1/accounts/"+id.String()+"/balance", map[string]any{"amount": "77", "date": today()}, http.StatusOK, nil)
+	f.balances(t, bankstub.Balance{Type: "CLBD", Currency: "EUR", Amount: "90", DaysAgo: 1})
+	f.exec(t, "UPDATE account_links SET synced_until = NULL")
+	f.bank.FailPage(2)
+	syncNow(p, c.Id.String())
+	got := p.get1(id).Balances[0]
+	if *got.State != "failed" || got.Balance == nil || *got.Balance.Source != "manual" || !strings.HasPrefix(got.Balance.Amount, "77") || f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", id) != 1 {
+		t.Errorf("after failure: %+v", got.Balance)
+	}
+	f.bank.FailPage(0)
+	syncNow(p, c.Id.String())
+	got = p.get1(id).Balances[0]
+	if *got.State != "supplied" || got.Balance == nil || *got.Balance.Source != "bank" || !strings.HasPrefix(got.Balance.Amount, "90") {
+		t.Errorf("after retry: %+v", got.Balance)
 	}
 }
 

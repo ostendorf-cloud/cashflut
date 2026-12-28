@@ -311,7 +311,7 @@ func (w *Worker) report(ctx context.Context, r run, f *fetch) {
 		}
 		return slog.GroupValue(attrs...)
 	}
-	w.o.Logger.InfoContext(ctx, "read a bank account", "sync_run_id", r.id, "bank", r.bankName, "bank_country", r.bankCountry,
+	w.o.Logger.InfoContext(ctx, "read a bank account", "bank", r.bankName, "bank_country", r.bankCountry,
 		"complete", f.complete, "balances", f.balances.Count, "balance_types", counts(f.balances.Types),
 		"pages", f.pages, "entries", f.entries.Count, "booked", f.entries.Booked, "pending", f.entries.Pending,
 		"unreadable", f.unreadable, "fields", counts(f.entries.Fields))
@@ -351,20 +351,6 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if err != nil {
 		return fromBank(err)
 	}
-	supplied := map[string]bool{}
-	if len(balances) > 0 {
-		if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
-			for _, balance := range balances {
-				if err := storeBalance(ctx, q, spaceID, link.AccountID, balance, "bank"); err != nil {
-					return 0, err
-				}
-				supplied[balance.Currency] = true
-			}
-			return 0, nil
-		}); err != nil {
-			return err
-		}
-	}
 	// How often each tuple came in this run, so that equal entries stay apart.
 	seen := map[string]int{}
 	var stored error
@@ -401,12 +387,13 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 		if err := replacePending(ctx, q, spaceID, link.AccountID, pending); err != nil {
 			return 0, err
 		}
-		// Until this write the account says that the bank gave no balance, so the manager could enter one
-		// during the read. The one of the bank wins.
+		// A failed page must leave the previous balances intact.
+		supplied := map[string]bool{}
 		for _, balance := range balances {
 			if err := storeBalance(ctx, q, spaceID, link.AccountID, balance, "bank"); err != nil {
 				return 0, err
 			}
+			supplied[balance.Currency] = true
 		}
 		// An entry that could not be read may be the latest one.
 		if f.unreadable == 0 {
