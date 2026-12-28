@@ -1153,3 +1153,26 @@ func TestMixedContractForecast(t *testing.T) {
 		t.Fatal("contract projected in the wrong currency or more than once")
 	}
 }
+
+func TestSyncSkipsUntypedBalance(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"only untyped": "", "alongside euros": "100.0000"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.bank.UntypedBalance(want != "")
+			p := f.signIn(t, ada)
+			run := p.connect().LastRun
+			if run == nil || run.State != "succeeded" || run.Inserted != 10 || len(booked(t, p)) != 10 {
+				t.Fatal("expected a successful sync with all bookings")
+			}
+			a := p.account(bankstub.CurrentIBAN)
+			if f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1", a.Id) != 7 {
+				t.Fatal("missing bookings on the current account")
+			}
+			if a.Currency != "EUR" || len(a.Balances) != 1 || p.balance(a.Id) != want {
+				t.Fatal("unexpected balance after skipping an untyped amount")
+			}
+		})
+	}
+}

@@ -667,8 +667,12 @@ func TestBalanceCurrencies(t *testing.T) {
 	}
 	for _, invalid := range []string{"XXX", "", "eu"} {
 		c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, "USD", invalid, 1)+`]}`)), nil)
-		if _, err := c.Balances(t.Context(), "uid", "XXX"); err == nil {
-			t.Fatal("untyped amount accepted")
+		if got, err := c.Balances(t.Context(), "uid", "XXX"); err != nil || len(got) != 0 {
+			t.Fatal("expected an untyped balance to be skipped")
 		}
+	}
+	c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, `"0"`, `"invalid"`, 1)+`]}`)), nil)
+	if _, err := c.Balances(t.Context(), "uid", "XXX"); err == nil || !strings.Contains(err.Error(), "invalid amount") {
+		t.Fatal("expected an invalid amount error")
 	}
 }

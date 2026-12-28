@@ -303,7 +303,7 @@ func (c *client) Balances(ctx context.Context, uid, currency string) ([]bank.Bal
 			continue
 		}
 		if unit == "XXX" || !currencyPattern.MatchString(unit) {
-			return nil, errors.New("enablebanking: invalid balance currency")
+			continue
 		}
 		groups[unit] = append(groups[unit], b)
 	}
