@@ -25,6 +25,7 @@ describe('the own text of the privacy page', () => {
       'scope',
       'account',
       'bank-access',
+      'depots',
       'finances',
       'household',
       'files: files',

@@ -20,7 +20,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
-- A person keeps a depot by hand and enters its total value.
+- A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
@@ -48,7 +48,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - No open registration: the operator decides who gets in, and Cashflut is not a public service.
 - No payments: Cashflut only reads.
 - No tax advice: Cashflut collects what a person marks and does not check what counts for a tax return.
-- No prices of securities: the person enters the value of a depot.
+- No prices of its own and no direct access to a broker: the values of a depot come from Parqet or from the person.
+- No refresh of a broker: the person starts it in Parqet.
 - No currency conversion: it needs historical exchange rates.
 - No combined answers across areas. Each area controls who receives its data.
 - A model never writes a figure or changes data.
@@ -60,9 +61,10 @@ The people the operator admits by email address: the operator, their partner, a 
 - A space holds accounts. Every person has one personal space. A household is a space with several members. Every account is in exactly one space.
 - Every space has its own categories and rules.
 - PostgreSQL row-level security enforces who sees which row, behind the filters of the queries.
-- A bank is reached through a provider interface. Enable Banking is the first provider.
+- Banks and depots are reached through two separate provider interfaces. Enable Banking is the first for banks, Parqet the first for depots.
+- An account has one source of its value at a time. A linked depot value counts once, and the months before the link stay.
 - Amounts are exact decimals.
 - A bank entry stands for an imported row with the same day, amount and currency, so the booking is stored once. A row of a file that only resembles a stored one is imported when the person selects it.
 - An imported file is read and not kept.
 - A push names no amount, bank or counterparty, and the app keeps no bank data on the device.
-- Bank keys, session ids, raw bank answers, receipts and contract documents are sealed with the key of the installation.
+- Bank keys, session ids, tokens of Parqet, raw bank answers, receipts and contract documents are sealed with the key of the installation.
