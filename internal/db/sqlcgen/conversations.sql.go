@@ -134,7 +134,7 @@ func (q *Queries) FinishQuestion(ctx context.Context, arg FinishQuestionParams) 
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT id, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
+SELECT id, space_id, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
 `
 
 type GetConversationParams struct {
@@ -144,6 +144,7 @@ type GetConversationParams struct {
 
 type GetConversationRow struct {
 	ID          uuid.UUID
+	SpaceID     *uuid.UUID
 	HouseholdID *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -154,6 +155,7 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 	var i GetConversationRow
 	err := row.Scan(
 		&i.ID,
+		&i.SpaceID,
 		&i.HouseholdID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -228,7 +230,7 @@ func (q *Queries) InsertScopedConversation(ctx context.Context, arg InsertScoped
 }
 
 const listConversations = `-- name: ListConversations :many
-SELECT c.id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
+SELECT c.id, c.space_id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
        COALESCE((SELECT q.question FROM conversation_questions q
                  WHERE q.user_id = c.user_id AND q.conversation_id = c.id ORDER BY q.id LIMIT 1), '')::text AS title
 FROM conversations c
@@ -245,6 +247,7 @@ type ListConversationsParams struct {
 
 type ListConversationsRow struct {
 	ID               uuid.UUID
+	SpaceID          *uuid.UUID
 	HasHouseholdData bool
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
@@ -263,6 +266,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 		var i ListConversationsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SpaceID,
 			&i.HasHouseholdData,
 			&i.CreatedAt,
 			&i.UpdatedAt,

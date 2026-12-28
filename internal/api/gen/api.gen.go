@@ -57,8 +57,9 @@ func (e AccountKind) Valid() bool {
 
 // Defines values for AiDraftAction.
 const (
-	Keep    AiDraftAction = "keep"
-	Replace AiDraftAction = "replace"
+	Keep     AiDraftAction = "keep"
+	Replace  AiDraftAction = "replace"
+	Selected AiDraftAction = "selected"
 )
 
 // Valid indicates whether the value is a known member of the AiDraftAction enum.
@@ -67,6 +68,8 @@ func (e AiDraftAction) Valid() bool {
 	case Keep:
 		return true
 	case Replace:
+		return true
+	case Selected:
 		return true
 	default:
 		return false
@@ -1118,7 +1121,7 @@ type AiDiagnostic struct {
 	Result string `json:"result"`
 }
 
-// AiDraft Keep omits the key. Replace requires a key. Delete the model to remove its key.
+// AiDraft Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key.
 type AiDraft struct {
 	// Action How to handle the key.
 	//

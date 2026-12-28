@@ -4985,7 +4985,7 @@ components:
           examples: ["01970000-0000-7000-8000-000000000001"]
     AiDraft:
       type: "object"
-      description: "Keep omits the key. Replace requires a key. Delete the model to remove its key."
+      description: "Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key."
       required: ["revision", "provider", "endpoint", "model", "action"]
       properties:
         revision:
@@ -5012,7 +5012,7 @@ components:
         action:
           type: "string"
           description: "How to handle the key."
-          enum: ["keep", "replace"]
+          enum: ["keep", "replace", "selected"]
           examples: ["keep"]
         key:
           type: "string"

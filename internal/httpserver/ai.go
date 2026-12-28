@@ -29,21 +29,7 @@ func (a *api) GetAiStatus(ctx context.Context, _ gen.GetAiStatusRequestObject) (
 		}
 		return out, nil
 	}
-	status, err := a.Suggestions.Status(ctx, userFrom(ctx).ID)
-	if err != nil {
-		return nil, err
-	}
-	out := gen.GetAiStatus200JSONResponse{
-		Available: status.Available, Model: optional(status.Model), TokensUsed: int(status.TokensUsed), Spaces: []gen.AiSpace{},
-	}
-	if status.Available {
-		budget := int(status.DailyTokens)
-		out.DailyTokens = &budget
-	}
-	for _, s := range status.Spaces {
-		out.Spaces = append(out.Spaces, gen.AiSpace{SpaceId: s.ID, Enabled: s.Enabled})
-	}
-	return out, nil
+	return nil, fault.AIUnavailable
 }
 
 func (a *api) SetAiEnabled(ctx context.Context, r gen.SetAiEnabledRequestObject) (gen.SetAiEnabledResponseObject, error) {
@@ -57,11 +43,7 @@ func (a *api) SetAiEnabled(ctx context.Context, r gen.SetAiEnabledRequestObject)
 		}
 		return gen.SetAiEnabled200JSONResponse(modelSpace(space)), nil
 	}
-	s, err := a.Suggestions.SetEnabled(ctx, userFrom(ctx).ID, r.Id, r.Body.Enabled)
-	if err != nil {
-		return nil, err
-	}
-	return gen.SetAiEnabled200JSONResponse{SpaceId: s.ID, Enabled: s.Enabled}, nil
+	return nil, fault.AIUnavailable
 }
 
 func (a *api) DismissCategorySuggestion(ctx context.Context, r gen.DismissCategorySuggestionRequestObject) (gen.DismissCategorySuggestionResponseObject, error) {
@@ -93,7 +75,7 @@ func modelDraft(body *gen.AiDraft) (model.Draft, error) {
 		}
 		c.Key = ai.NewSecret(*body.Key)
 	}
-	return model.Draft{Revision: body.Revision, Credentials: c}, nil
+	return model.Draft{Selected: body.Action == "selected", Revision: body.Revision, Credentials: c}, nil
 }
 
 func (a *api) SaveAiModel(ctx context.Context, r gen.SaveAiModelRequestObject) (gen.SaveAiModelResponseObject, error) {

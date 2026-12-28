@@ -112,3 +112,10 @@ ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excl
 
 -- name: ModelUsage :one
 SELECT cashflut_model_usage(sqlc.narg('space_id')::uuid, @source::text)::bigint AS tokens;
+
+-- name: CurrentSuggestionInput :one
+SELECT EXISTS (SELECT FROM transactions WHERE id = @id AND space_id = @space_id
+    AND updated_at = sqlc.arg(read_at)::timestamptz AND category_source IS NULL AND suggestion_source IS NULL);
+
+-- name: EndModelLease :exec
+UPDATE ai_spaces SET leased_until = NULL WHERE space_id = @space_id AND disclosure_revision = @revision::uuid;

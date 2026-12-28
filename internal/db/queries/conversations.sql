@@ -7,7 +7,7 @@ INSERT INTO conversations (id, user_id) VALUES (@id, @user_id);
 
 -- name: ListConversations :many
 -- Newest first. The title is the first question.
-SELECT c.id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
+SELECT c.id, c.space_id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
        COALESCE((SELECT q.question FROM conversation_questions q
                  WHERE q.user_id = c.user_id AND q.conversation_id = c.id ORDER BY q.id LIMIT 1), '')::text AS title
 FROM conversations c
@@ -16,7 +16,7 @@ ORDER BY c.id DESC
 LIMIT @max_rows;
 
 -- name: GetConversation :one
-SELECT id, household_id, created_at, updated_at FROM conversations WHERE id = @id AND user_id = @user_id;
+SELECT id, space_id, household_id, created_at, updated_at FROM conversations WHERE id = @id AND user_id = @user_id;
 
 -- name: DeleteConversation :execrows
 DELETE FROM conversations WHERE id = @id AND user_id = @user_id;

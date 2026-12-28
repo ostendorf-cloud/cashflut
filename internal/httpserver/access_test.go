@@ -11,6 +11,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
@@ -174,6 +176,10 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"POST /v1/contracts/{id}/documents":          upload{file: "%PDF-1.7"},
 	}
 	called := 0
+	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {
+		bodies[op] = map[string]any{"revision": uuid.New(), "provider": "openai", "model": "small", "action": "keep", "endpoint": "https://ai.example.com"}
+	}
+	bodies["PUT /v1/spaces/{id}/ai/confirmation"] = map[string]any{"revision": uuid.New()}
 	for _, r := range routes(t) {
 		if !strings.Contains(r.path, "{id}") {
 			continue
@@ -184,6 +190,9 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 			t.Fatalf("no object for %s", r.path)
 		}
 		path := strings.NewReplacer("{id}", id, "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction).Replace(r.path)
+		if r.method == "DELETE" && strings.HasSuffix(path, "/ai/model") {
+			path += "?revision=" + uuid.NewString()
+		}
 		callers := []*person{stranger}
 		// The household is shared with the member.
 		if prefix != "/v1/households/" {

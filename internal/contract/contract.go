@@ -345,6 +345,15 @@ func (s *Service) Summary(ctx context.Context, userID uuid.UUID, scope Scope) (o
 // Overview reads once and returns the contracts that have not ended, and the sums of the same
 // states. Without the household its contracts are left out.
 func (s *Service) Overview(ctx context.Context, userID uuid.UUID, scope Scope, withHousehold bool) ([]State, Summary, error) {
+	return s.overview(ctx, userID, scope, withHousehold, nil)
+}
+
+// SpaceOverview excludes other spaces before calculating totals.
+func (s *Service) SpaceOverview(ctx context.Context, userID uuid.UUID, scope Scope, space uuid.UUID) ([]State, Summary, error) {
+	return s.overview(ctx, userID, scope, scope == Household, &space)
+}
+
+func (s *Service) overview(ctx context.Context, userID uuid.UUID, scope Scope, withHousehold bool, space *uuid.UUID) ([]State, Summary, error) {
 	if scope != Person && scope != Household {
 		return nil, Summary{}, fault.Invalid
 	}
@@ -353,7 +362,7 @@ func (s *Service) Overview(ctx context.Context, userID uuid.UUID, scope Scope, w
 		return nil, Summary{}, fmt.Errorf("list the contracts: %w", err)
 	}
 	states := slices.DeleteFunc(v.states, func(x State) bool {
-		return x.Ended || (x.Household && !withHousehold) || (scope == Household && !x.Household) ||
+		return space != nil && x.SpaceID != *space || x.Ended || (x.Household && !withHousehold) || (scope == Household && !x.Household) ||
 			(scope == Person && x.Share.Sign() == 0)
 	})
 	return states, Summarize(states, scope, s.today()), nil

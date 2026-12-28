@@ -75,6 +75,24 @@ func (q *Queries) ConfirmModel(ctx context.Context, arg ConfirmModelParams) (boo
 	return confirmed, err
 }
 
+const currentSuggestionInput = `-- name: CurrentSuggestionInput :one
+SELECT EXISTS (SELECT FROM transactions WHERE id = $1 AND space_id = $2
+    AND updated_at = $3::timestamptz AND category_source IS NULL AND suggestion_source IS NULL)
+`
+
+type CurrentSuggestionInputParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+	ReadAt  time.Time
+}
+
+func (q *Queries) CurrentSuggestionInput(ctx context.Context, arg CurrentSuggestionInputParams) (bool, error) {
+	row := q.db.QueryRow(ctx, currentSuggestionInput, arg.ID, arg.SpaceID, arg.ReadAt)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const dismissSuggestion = `-- name: DismissSuggestion :execrows
 UPDATE transactions SET suggested_category_id = NULL, updated_at = now()
 WHERE id = $1 AND space_id = $2 AND category_source IS NULL AND suggested_category_id IS NOT NULL
@@ -92,6 +110,20 @@ func (q *Queries) DismissSuggestion(ctx context.Context, arg DismissSuggestionPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endModelLease = `-- name: EndModelLease :exec
+UPDATE ai_spaces SET leased_until = NULL WHERE space_id = $1 AND disclosure_revision = $2::uuid
+`
+
+type EndModelLeaseParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) EndModelLease(ctx context.Context, arg EndModelLeaseParams) error {
+	_, err := q.db.Exec(ctx, endModelLease, arg.SpaceID, arg.Revision)
+	return err
 }
 
 const leaseAISpace = `-- name: LeaseAISpace :execrows

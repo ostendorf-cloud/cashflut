@@ -20,17 +20,19 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ostendorf-cloud/cashflut/internal/account"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/metrics"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
@@ -66,15 +68,10 @@ const (
 
 // Options are the inputs of a Service.
 type Options struct {
-	Pool *pgxpool.Pool
-	// Provider asks the model. Nil means that no model is set up.
-	Provider        ai.Provider
-	Model           string
-	ReasoningEffort string
-	// DailyTokens is the budget of a day for the whole installation.
-	DailyTokens int64
-	Statistics  *statistics.Service
-	Contracts   *contract.Service
+	Pool       *pgxpool.Pool
+	Models     *model.Service
+	Statistics *statistics.Service
+	Contracts  *contract.Service
 	// Metrics counts the requests. Nil counts nothing.
 	Metrics *metrics.Metrics
 	// Logger is slog.Default() when nil.
@@ -121,7 +118,8 @@ func (s *Service) Run(ctx context.Context) {
 
 // Conversation is a conversation without its questions.
 type Conversation struct {
-	ID uuid.UUID `json:"id"`
+	SpaceID *uuid.UUID `json:"space_id,omitempty"`
+	ID      uuid.UUID  `json:"id"`
 	// Title is the first question.
 	Title            string     `json:"title"`
 	HasHouseholdData bool       `json:"has_household_data"`
@@ -132,6 +130,8 @@ type Conversation struct {
 
 // Question is a question with its answer.
 type Question struct {
+	SpaceID  *uuid.UUID `json:"space_id,omitempty"`
+	revision uuid.UUID
 	ID       uuid.UUID `json:"id"`
 	Question string    `json:"question"`
 	State    string    `json:"state"`
@@ -172,19 +172,6 @@ func personalSpace(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (u
 	return row.ID, nil
 }
 
-// lockPersonal locks the personal space, which orders asking, storing an answer and leaving a
-// household.
-func lockPersonal(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) error {
-	id, err := personalSpace(ctx, q, userID)
-	if err != nil {
-		return err
-	}
-	if _, err := q.LockSpace(ctx, id); err != nil {
-		return fmt.Errorf("lock the personal space: %w", err)
-	}
-	return nil
-}
-
 // switches are what the model may read for a person.
 type switches struct {
 	personal, household bool
@@ -221,24 +208,24 @@ func checkQuestion(text string) (string, error) {
 }
 
 // Create asks a question in a new conversation.
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string) (Conversation, error) {
-	id, asked, err := s.ask(ctx, userID, nil, text)
+func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string, space *uuid.UUID) (Conversation, error) {
+	id, asked, err := s.ask(ctx, userID, nil, text, space)
 	if err != nil {
 		return Conversation{}, err
 	}
 	return Conversation{
-		ID: id, Title: asked.Question, CreatedAt: asked.CreatedAt, UpdatedAt: asked.CreatedAt, Questions: []Question{asked},
+		ID: id, SpaceID: asked.SpaceID, Title: asked.Question, CreatedAt: asked.CreatedAt, UpdatedAt: asked.CreatedAt, Questions: []Question{asked},
 	}, nil
 }
 
 // Ask asks a further question in a conversation.
-func (s *Service) Ask(ctx context.Context, userID, conversationID uuid.UUID, text string) (Question, error) {
-	_, asked, err := s.ask(ctx, userID, &conversationID, text)
+func (s *Service) Ask(ctx context.Context, userID, conversationID uuid.UUID, text string, space *uuid.UUID) (Question, error) {
+	_, asked, err := s.ask(ctx, userID, &conversationID, text, space)
 	return asked, err
 }
 
 // ask stores a question and starts to answer it. The request does not wait for the model.
-func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.UUID, text string) (uuid.UUID, Question, error) {
+func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.UUID, text string, space *uuid.UUID) (uuid.UUID, Question, error) {
 	text, err := checkQuestion(text)
 	if err != nil {
 		return uuid.Nil, Question{}, err
@@ -267,26 +254,53 @@ func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.
 		id = uuid.Must(uuid.NewV7())
 	}
 	err = db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
-		if err := lockPersonal(ctx, q, userID); err != nil {
+		if err := account.LockSpaces(ctx, q, userID); err != nil {
 			return err
 		}
+		var bound *uuid.UUID
 		if conversation != nil {
-			if _, err := q.GetConversation(ctx, sqlcgen.GetConversationParams{ID: id, UserID: userID}); db.IsNoRows(err) {
+			scope, err := q.ConversationScope(ctx, sqlcgen.ConversationScopeParams{ID: id, UserID: userID})
+			if db.IsNoRows(err) {
 				return fault.NotFound
-			} else if err != nil {
-				return fmt.Errorf("find the conversation: %w", err)
 			}
+			if err != nil {
+				return fmt.Errorf("read conversation scope: %w", err)
+			}
+			if scope.SpaceID == nil || scope.DisclosureRevision == nil || space != nil && *space != *scope.SpaceID {
+				return model.ErrChanged
+			}
+			space, bound = scope.SpaceID, scope.DisclosureRevision
 		}
-		if s.o.Provider == nil {
+		if s.o.Models == nil {
 			return fault.AIUnavailable
 		}
 		on, err := readSwitches(ctx, q, userID)
 		if err != nil {
 			return err
 		}
-		if !on.personal {
+		if space == nil {
+			space = &on.spaceID
+			if !on.personal && on.household {
+				space = on.householdID
+			}
+		}
+		if *space != on.spaceID && (on.householdID == nil || *space != *on.householdID) {
+			return fault.NotFound
+		}
+		d, err := q.ReadDisclosure(ctx, *space)
+		if db.IsNoRows(err) {
 			return fault.AISwitchedOff
 		}
+		if err != nil {
+			return fmt.Errorf("read consent: %w", err)
+		}
+		if !d.Enabled || d.Pending || d.DisclosureRevision == nil {
+			return fault.AISwitchedOff
+		}
+		if bound != nil && *bound != *d.DisclosureRevision {
+			return model.ErrChanged
+		}
+		asked.SpaceID, asked.revision = space, *d.DisclosureRevision
 		if err := q.ExpireQuestions(ctx, sqlcgen.ExpireQuestionsParams{UserID: userID, Now: now}); err != nil {
 			return fmt.Errorf("give up old questions: %w", err)
 		}
@@ -294,7 +308,7 @@ func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.
 			return err
 		}
 		if conversation == nil {
-			if err := q.InsertConversation(ctx, sqlcgen.InsertConversationParams{ID: id, UserID: userID}); err != nil {
+			if err := q.InsertScopedConversation(ctx, sqlcgen.InsertScopedConversationParams{ID: id, UserID: userID, SpaceID: *space, Revision: asked.revision}); err != nil {
 				return fmt.Errorf("store the conversation: %w", err)
 			}
 		} else if err := q.TouchConversation(ctx, sqlcgen.TouchConversationParams{ID: id, UserID: userID}); err != nil {
@@ -376,7 +390,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, limit *int, cursor
 	}
 	out = make([]Conversation, len(rows))
 	for i, row := range rows {
-		out[i] = Conversation{ID: row.ID, Title: row.Title, HasHouseholdData: row.HasHouseholdData, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+		out[i] = Conversation{ID: row.ID, SpaceID: row.SpaceID, Title: row.Title, HasHouseholdData: row.HasHouseholdData, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 	}
 	return out, next, nil
 }
@@ -396,10 +410,11 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (out Conversati
 			return fmt.Errorf("list the questions: %w", err)
 		}
 		out = Conversation{
-			ID: c.ID, HasHouseholdData: c.HouseholdID != nil, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Questions: []Question{},
+			ID: c.ID, SpaceID: c.SpaceID, HasHouseholdData: c.HouseholdID != nil, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Questions: []Question{},
 		}
 		for _, row := range rows {
 			question, err := toQuestion(row, s.o.Now())
+			question.SpaceID = c.SpaceID
 			if err != nil {
 				return err
 			}
@@ -450,7 +465,7 @@ func All(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now time.Tim
 	for i := len(rows) - 1; i >= 0; i-- {
 		row := rows[i]
 		out = append(out, Conversation{
-			ID: row.ID, Title: row.Title, HasHouseholdData: row.HasHouseholdData, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			ID: row.ID, SpaceID: row.SpaceID, Title: row.Title, HasHouseholdData: row.HasHouseholdData, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 			Questions: append([]Question{}, byID[row.ID]...),
 		})
 	}

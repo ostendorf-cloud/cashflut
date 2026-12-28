@@ -18,7 +18,6 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/ostendorf-cloud/cashflut/internal/account"
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
 	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/bank/enablebanking"
@@ -39,6 +38,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
 	"github.com/ostendorf-cloud/cashflut/internal/metrics"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
 	"github.com/ostendorf-cloud/cashflut/internal/push"
 	"github.com/ostendorf-cloud/cashflut/internal/question"
@@ -206,17 +206,22 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Allowed: signIn.Allowed, Alerts: alert.New(pool, contracts, nil), Logger: logger,
 	})
 
-	var model ai.Provider
-	if service.AI.Enabled() {
-		model = ai.NewOpenAI(service.AI.URL, service.AI.Token)
+	storage, err := db.Connect(ctx, service.Database.URL.Reveal(), db.WithWait(wait))
+	if err != nil {
+		return fmt.Errorf("open model storage: %w", err)
+	}
+	defer storage.Close()
+	models, err := model.New(pool, storage, service.AI, service.EncryptionKey, nil)
+	if err != nil {
+		return fmt.Errorf("configure models: %w", err)
 	}
 	suggestions := suggestion.New(suggestion.Options{
-		Pool: pool, Provider: model, Model: service.AI.Model, ReasoningEffort: service.AI.ReasoningEffort, DailyTokens: service.AI.DailyTokens,
+		Pool: pool, Models: models,
 		Allowed: signIn.Allowed, Metrics: counters, Logger: logger,
 	})
 
 	questions := question.New(question.Options{
-		Pool: pool, Provider: model, Model: service.AI.Model, ReasoningEffort: service.AI.ReasoningEffort, DailyTokens: service.AI.DailyTokens,
+		Pool: pool, Models: models,
 		Statistics: figures, Contracts: contracts, Metrics: counters, Logger: logger,
 	})
 
@@ -229,7 +234,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle, Pool: pool, Auth: signIn,
 		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
-		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Suggestions: suggestions, Questions: questions,
+		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Models: models, Suggestions: suggestions, Questions: questions,
 		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Files: files,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})

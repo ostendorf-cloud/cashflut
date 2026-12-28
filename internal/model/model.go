@@ -24,7 +24,8 @@ import (
 )
 
 var (
-	changed     = &fault.Error{Status: 409, Code: "ai_changed"}
+	// ErrChanged requires a fresh disclosure before resuming.
+	ErrChanged  = &fault.Error{Status: 409, Code: "ai_changed"}
 	forbidden   = &fault.Error{Status: 403, Code: "ai_forbidden"}
 	unconfirmed = &fault.Error{Status: 409, Code: "ai_unconfirmed"}
 	limited     = &fault.Error{Status: 429, Code: "ai_limit"}
@@ -33,9 +34,9 @@ var (
 // Service keeps the library transactions on their own pool so that concurrent
 // space locks cannot exhaust the connections needed by the library.
 type Service struct {
-	pool            *pgxpool.Pool
-	policy          config.AI
-	client, sorting *ai.Service
+	pool                         *pgxpool.Pool
+	policy                       config.AI
+	client, sorting, diagnostics *ai.Service
 }
 
 // New configures both daily thresholds against the same usage ledger.
@@ -46,12 +47,17 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 	store := ai.Postgres{Pool: storage}
 	s := &Service{pool: pool, policy: policy}
 	for sorting, target := range map[bool]**ai.Service{false: &s.client, true: &s.sorting} {
-		client, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(store, sorting))
+		client, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(guardedStore{store, s}, sorting))
 		if err != nil {
 			return nil, fmt.Errorf("configure model: %w", err)
 		}
 		*target = client
 	}
+	diagnostics, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(store, false))
+	if err != nil {
+		return nil, fmt.Errorf("configure tests: %w", err)
+	}
+	s.diagnostics = diagnostics
 	return s, nil
 }
 
@@ -201,7 +207,7 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID) (Space, error) {
 	return s.change(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
 		if revision != o.Revision {
-			return changed
+			return ErrChanged
 		}
 		if o.Source == "none" {
 			return fault.AIUnavailable
@@ -211,7 +217,7 @@ func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID) (Sp
 			return fmt.Errorf("confirm model: %w", err)
 		}
 		if !ok {
-			return changed
+			return ErrChanged
 		}
 		return switchModel(ctx, q, id, true)
 	})
@@ -254,6 +260,7 @@ func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool) (Spac
 
 // Draft carries write-only settings tied to the revision the person saw.
 type Draft struct {
+	Selected    bool
 	Revision    uuid.UUID
 	Credentials ai.Credentials
 }
@@ -285,10 +292,13 @@ func safe(err error) error {
 func (s *Service) Save(ctx context.Context, user, id uuid.UUID, d Draft) (Space, error) {
 	return s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
 		if d.Revision != o.Revision {
-			return changed
+			return ErrChanged
 		}
 		if err := validate(d); err != nil {
 			return err
+		}
+		if d.Selected {
+			return fault.Invalid
 		}
 		return safe(s.client.SaveWithSupplier(ctx, id.String(), user.String(), d.Credentials))
 	})
@@ -298,7 +308,7 @@ func (s *Service) Save(ctx context.Context, user, id uuid.UUID, d Draft) (Space,
 func (s *Service) Remove(ctx context.Context, user, id, revision uuid.UUID) (Space, error) {
 	return s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
 		if revision != o.Revision {
-			return changed
+			return ErrChanged
 		}
 		return safe(s.client.Remove(ctx, id.String()))
 	})
@@ -309,13 +319,24 @@ func (s *Service) Test(ctx context.Context, user, id uuid.UUID, d Draft) (string
 	result := "success"
 	_, err := s.change(ctx, user, id, func(_ *sqlcgen.Queries, o Space) error {
 		if d.Revision != o.Revision {
-			return changed
+			return ErrChanged
 		}
-		if err := validate(d); err != nil {
+		if d.Selected {
+			m := d.Credentials.Model
+			if o.Source == "none" || m.Endpoint != o.Destination || string(m.Provider) != o.Provider || m.Name != o.Model {
+				return ErrChanged
+			}
+		} else if err := validate(d); err != nil {
 			return err
 		}
 		for _, feature := range []ai.Capability{ai.CapabilityJSONSchema, ai.CapabilityTools} {
-			diag, err := s.client.CheckOwnCapabilityForSupplier(ctx, id.String(), user.String(), d.Credentials, feature, 1024)
+			var diag ai.Diagnostic
+			var err error
+			if d.Selected {
+				diag, err = s.diagnostics.CheckCapabilityForSupplier(ctx, id.String(), user.String(), feature, 1024)
+			} else {
+				diag, err = s.diagnostics.CheckOwnCapabilityForSupplier(ctx, id.String(), user.String(), d.Credentials, feature, 1024)
+			}
 			if diag.Status == ai.Unsupported {
 				result = "schema"
 				if feature == ai.CapabilityTools {

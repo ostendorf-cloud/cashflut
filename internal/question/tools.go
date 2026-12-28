@@ -17,14 +17,16 @@ import (
 
 	"github.com/google/uuid"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/cashflut/internal/account"
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/redact"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
@@ -188,52 +190,35 @@ func readCategories(ctx context.Context, q *sqlcgen.Queries, spaces []uuid.UUID,
 	return out, nil
 }
 
-func schema(required []string, properties map[string]any) json.RawMessage {
-	out, err := json.Marshal(map[string]any{
-		"type": "object", "properties": properties, "required": required, "additionalProperties": false,
-	})
-	if err != nil {
-		panic(err) // Only maps, slices and strings.
+// ai-go accepts required primitive fields. Empty strings omit filters.
+func toolList(household bool) []ai.Tool {
+	view := "person"
+	if household {
+		view = "household"
 	}
-	return out
+	months := " Use view " + view + " and YYYY-MM months. Set categories to a JSON array encoded as a string, or an empty string for all."
+	return []ai.Tool{
+		{Name: categorySums, Description: "Income, spending and savings by category." + months, Fields: map[string]string{"view": "string", "from": "string", "to": "string", "categories": "string"}},
+		{Name: comparePeriods, Description: "Compare two periods." + months, Fields: map[string]string{"view": "string", "from": "string", "to": "string", "compare_from": "string", "compare_to": "string", "categories": "string"}},
+		{Name: contractsTool, Description: "Running contracts for view " + view + ".", Fields: map[string]string{"view": "string"}},
+		{Name: searchTransactions, Description: "Search by text. Use YYYY-MM-DD or empty strings for dates.", Fields: map[string]string{"text": "string", "from": "string", "to": "string"}},
+	}
 }
 
-// toolList is what the model may call.
-func toolList(household bool) []ai.Tool {
-	views := []string{statistics.Person}
-	if household {
-		views = append(views, statistics.Household)
+type categoryLabels []string
+
+func (l *categoryLabels) UnmarshalJSON(raw []byte) error {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		if text == "" {
+			return nil
+		}
+		raw = []byte(text)
 	}
-	view := map[string]any{"type": "string", "enum": views}
-	month := map[string]any{"type": "string", "description": "A month as YYYY-MM."}
-	day := map[string]any{"type": "string", "description": "A day as YYYY-MM-DD."}
-	labels := map[string]any{
-		"type": "array", "items": map[string]any{"type": "string"}, "maxItems": maxLabels,
-		"description": "Only these categories of the list, copied exactly.",
+	if err := json.Unmarshal(raw, (*[]string)(l)); err != nil {
+		return errCall
 	}
-	return []ai.Tool{
-		{
-			Name: categorySums, Description: "Income, spending and savings of whole months, in total and per category.",
-			Parameters: schema([]string{"view", "from", "to"}, map[string]any{"view": view, "from": month, "to": month, "categories": labels}),
-		},
-		{
-			Name: comparePeriods, Description: "The same sums for a period and for one to compare with, with the difference and the change.",
-			Parameters: schema([]string{"view", "from", "to", "compare_from", "compare_to"}, map[string]any{
-				"view": view, "from": month, "to": month, "compare_from": month, "compare_to": month, "categories": labels,
-			}),
-		},
-		{
-			Name: contractsTool, Description: "The running contracts and recurring payments with what they cost per month and year.",
-			Parameters: schema([]string{"view"}, map[string]any{"view": view}),
-		},
-		{
-			Name: searchTransactions, Description: "Booked transactions whose counterparty or purpose holds a text, newest first, " +
-				"with the number and sum of all matching payments, for example of one shop.",
-			Parameters: schema([]string{"text"}, map[string]any{
-				"text": map[string]any{"type": "string", "description": "1 to 200 characters."}, "from": day, "to": day,
-			}),
-		},
-	}
+	return nil
 }
 
 // errCall is a call that runs nothing.
@@ -272,7 +257,8 @@ func (r *run) call(ctx context.Context, c ai.ToolCall) (string, error) {
 		r.household, r.queries = nil, []Query{}
 		return "", refusal(Interrupted)
 	}
-	if !on.personal {
+	on.household = on.householdID != nil && *on.householdID == r.spaceID
+	if !on.household && (!on.personal || on.spaceID != r.spaceID) {
 		return "", refusal(SwitchedOff)
 	}
 	var (
@@ -300,7 +286,7 @@ func (r *run) call(ctx context.Context, c ai.ToolCall) (string, error) {
 		r.household = on.householdID
 	}
 	r.queries = append(r.queries, query)
-	encoded, err := ai.Encode(result)
+	encoded, err := model.Encode(result)
 	if err != nil {
 		return "", err
 	}
@@ -312,27 +298,27 @@ func others(on switches, spaces []uuid.UUID) bool {
 	return slices.ContainsFunc(spaces, func(id uuid.UUID) bool { return id != on.spaceID })
 }
 
-// limitTo keeps a query to the personal space while the household is off.
+// limitTo selects the one authorized space.
 func limitTo(on switches) *uuid.UUID {
 	if on.household {
-		return nil
+		return on.householdID
 	}
 	id := on.spaceID
 	return &id
 }
 
 func checkView(on switches, view string) error {
-	if view == statistics.Person || view == statistics.Household && on.household {
+	if view == statistics.Person && !on.household || view == statistics.Household && on.household {
 		return nil
 	}
 	return errCall
 }
 
 type sumArguments struct {
-	View       string   `json:"view"`
-	From       string   `json:"from"`
-	To         string   `json:"to"`
-	Categories []string `json:"categories"`
+	View       string         `json:"view"`
+	From       string         `json:"from"`
+	To         string         `json:"to"`
+	Categories categoryLabels `json:"categories"`
 }
 
 type compareArguments struct {
@@ -418,12 +404,12 @@ func (r *run) sums(ctx context.Context, on switches, c ai.ToolCall) (query Query
 	var in compareArguments
 	compared := c.Name == comparePeriods
 	if compared {
-		err = decode(c.Arguments, &in)
+		err = decode(string(c.Arguments), &in)
 		if err == nil && (in.CompareFrom == "" || in.CompareTo == "") {
 			err = errCall
 		}
 	} else {
-		err = decode(c.Arguments, &in.sumArguments)
+		err = decode(string(c.Arguments), &in.sumArguments)
 	}
 	if err != nil {
 		return query, nil, false, err
@@ -452,9 +438,7 @@ func (r *run) sums(ctx context.Context, on switches, c ai.ToolCall) (query Query
 	filter := statistics.SumsFilter{
 		View: in.View, From: in.From, To: in.To, CompareFrom: in.CompareFrom, CompareTo: in.CompareTo, CategoryIDs: ids,
 	}
-	if in.View == statistics.Person {
-		filter.SpaceID = limitTo(on)
-	}
+	filter.SpaceID = limitTo(on)
 	sums, err := r.s.o.Statistics.Sums(ctx, r.userID, filter)
 	if err != nil {
 		return query, nil, false, err
@@ -562,21 +546,19 @@ type contractsResult struct {
 
 func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query Query, result any, household bool, err error) {
 	var in contractArguments
-	if err := decode(c.Arguments, &in); err != nil {
+	if err := decode(string(c.Arguments), &in); err != nil {
 		return query, nil, false, err
 	}
 	if err := checkView(on, in.View); err != nil {
 		return query, nil, false, err
 	}
-	states, summary, err := r.s.o.Contracts.Overview(ctx, r.userID, contract.Scope(in.View), on.household)
+	states, summary, err := r.s.o.Contracts.SpaceOverview(ctx, r.userID, contract.Scope(in.View), r.spaceID)
 	if err != nil {
 		return query, nil, false, err
 	}
 	query = emptyQuery(c.Name)
 	query.View = in.View
-	if in.View == statistics.Person {
-		query.SpaceID = limitTo(on)
-	}
+	query.SpaceID = limitTo(on)
 	household = in.View == statistics.Household
 
 	out := contractsResult{Totals: []contractTotalResult{}, Contracts: []contractResult{}}
@@ -664,7 +646,7 @@ func checkDay(day string) (*string, error) {
 
 func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Query, result any, household bool, err error) {
 	var in searchArguments
-	if err := decode(c.Arguments, &in); err != nil {
+	if err := decode(string(c.Arguments), &in); err != nil {
 		return query, nil, false, err
 	}
 	if in.Text == "" || utf8.RuneCountInString(in.Text) > maxSearch {

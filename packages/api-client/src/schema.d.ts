@@ -2899,7 +2899,7 @@ export interface components {
              */
             revision: string;
         };
-        /** @description Keep omits the key. Replace requires a key. Delete the model to remove its key. */
+        /** @description Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key. */
         AiDraft: {
             /**
              * Format: uuid
@@ -2928,7 +2928,7 @@ export interface components {
              * @example keep
              * @enum {string}
              */
-            action: "keep" | "replace";
+            action: "keep" | "replace" | "selected";
             /**
              * @description Only for replacement.
              * @example example
