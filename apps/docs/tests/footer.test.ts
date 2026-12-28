@@ -26,11 +26,15 @@ for (const locale of siteLocales) {
     )
     const row = html.match(/data-cashflut-legal[^>]*>(.*?)<\/div>/s)?.[1]
     assert.ok(row)
-    assert.equal(row.match(/data-ss-any=/g)?.length, 2)
     assert.equal(html.match(/data-cashflut-legal/g)?.length, 1)
     const value = process.env.VERSION?.trim() || 'dev'
     const release = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value)
     assert.ok(row.includes(`aria-hidden="true">${release ? 'v' : ''}${value}</span>`))
+    // A release build adds the link to its notes to the two legal links.
+    assert.equal(row.match(/data-ss-any=/g)?.length, release ? 3 : 2)
+    for (const page of ['imprint', 'privacy']) {
+      assert.equal(row.split(`href="https://__ss_${page}_url__.invalid"`).length, 2)
+    }
     const link = row.match(/<a [^>]*href="([^"]+)"[^>]*><span class="sr-only">([^<]+)<\/span>/)
     if (release) {
       assert.equal(link?.[1], `https://github.com/ostendorf-cloud/cashflut/releases/tag/v${value}`)
