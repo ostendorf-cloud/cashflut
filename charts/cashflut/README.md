@@ -54,7 +54,7 @@ Kubernetes: `>=1.30.0-0`
 | api.aiSubjectDailyTokens | string | `""` | Daily operator tokens per space in UTC. Empty sets no space limit and zero denies use (`CASHFLUT_AI_SUBJECT_DAILY_TOKENS`). |
 | api.aiTokenSecretKey | string | `"token"` | Key in that Secret. |
 | api.aiTokenSecretName | string | `""` | Name of an existing Secret that holds the token of the server (`CASHFLUT_AI_TOKEN`). Empty sends none. |
-| api.aiUrl | string | `""` | Address of an OpenAI-compatible server, before `/chat/completions` (`CASHFLUT_AI_URL`). It switches the category suggestions and the questions on. Empty asks no model. |
+| api.aiUrl | string | `""` | Address of an OpenAI-compatible server, before `/chat/completions` (`CASHFLUT_AI_URL`). Public addresses require HTTPS. Empty leaves only permitted own models. |
 | api.allowedEmails | list | `[]` | E-mail addresses that may sign in (`CASHFLUT_ALLOWED_EMAILS`). Required. |
 | api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`CASHFLUT_ALLOWED_HOSTS`). |
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
@@ -215,7 +215,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. The page is served at the root of its host, so keep `/`. |
 | landing.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | landing.modelProvider.country | string or list | `""` | Shown only with a provider name. Empty omits the country. Text such as `DE` appears unchanged in both languages. A nonempty list of assigned uppercase ISO 3166-1 alpha-2 codes such as `[DE, FI]` gives German and English names in order. Each phrase allows up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
-| landing.modelProvider.name | string | `""` | Name of the provider, or your own when you run the model. Set it when `api` has a model: the privacy page then describes the model. Empty means no such text. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
+| landing.modelProvider.name | string | `""` | Name of the provider, or your own when you run the model. Set it for an operator model. Empty hides the operator name but keeps the disclosure for own models. Up to 200 ASCII letters, digits, spaces or `- _ . , : @ / + ( ) ! ? # ~ *`. The sequence `__ss_` is reserved in any case. |
 | landing.nodeSelector | object | `{}` | Node selector of the pod. |
 | landing.operator.city | string | `""` | City. |
 | landing.operator.contentResponsible | string | `""` | Person responsible for the content. |

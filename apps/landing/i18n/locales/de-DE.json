@@ -74,7 +74,7 @@
     },
     "model": {
       "title": "Optionales Modell",
-      "text": "Es ist aus, bis der Betreiber ein Modell einträgt und du es für einen Bereich einschaltest. Es schlägt Kategorien vor, die du bestätigst, und beantwortet Fragen: Die Abfragen führt der Server aus, und er setzt die Zahlen ein. Dabei bekommt das Modell, das der Betreiber wählt, Daten zu deinen Zahlungen."
+      "text": "Du wählst für deinen Bereich ein eigenes Modell oder das Modell des Betreibers. Im Haushalt müssen alle den Empfänger bestätigen. Das Modell schlägt Kategorien vor und beantwortet Fragen zu einem Bereich. Du entscheidest über jeden Vorschlag."
     },
     "install": {
       "title": "Als App installierbar",

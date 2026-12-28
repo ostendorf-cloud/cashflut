@@ -33,8 +33,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - Every booked transaction has one category or is unsorted. Rules and the detection of transfers set it, and a value a person sets is never overwritten.
 - An account belongs to a person or to the household. A household account has a share in percent per member.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
-- When the operator sets a model and a person switches it on for an area, the model suggests categories for unsorted transactions, and a person confirms them.
-- With the same switch, a person asks about their data in their own words. The server runs the queries, and the answer links to the transactions behind it.
+- A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
+- The model suggests categories for a person to accept. Each conversation uses one area. The server runs the queries and links the answers to transactions.
 - Statistics show a person, with their share of the household accounts, and the household: income, spending, categories, balances and counterparties per month.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.
 - A person and a household see their net worth per currency over 13 months.
@@ -50,7 +50,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - No tax advice: Cashflut collects what a person marks and does not check what counts for a tax return.
 - No prices of securities: the person enters the value of a depot.
 - No currency conversion: it needs historical exchange rates.
-- No model other than the one the operator sets: transactions are private.
+- No combined answers across areas. Each area controls who receives its data.
 - A model never writes a figure or changes data.
 - No visitor statistics: nobody needs them for a private tool.
 - No email: an invitation shows up after sign-in.
