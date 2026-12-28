@@ -54,6 +54,8 @@ describe('errorMessage', () => {
   })
 
   it('has a text for every reason of a failed sync', () => {
+    expect(syncErrorKey('bank_response_unreadable')).toBe('banks.syncError.bankResponseUnreadable')
+    expect(syncErrorKey('bank_unavailable')).toBe('banks.syncError.bankUnavailable')
     expect(syncErrorKey('consent_expired')).toBe('banks.syncError.consentExpired')
     expect(syncErrorKey('something new')).toBe('banks.syncError.internal')
   })
