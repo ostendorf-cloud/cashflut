@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+// Write push-texts.json, manifest.json and sw.js, or check for stale files with --check.
 // The installed app and its worker cannot import the app bundle. Keep the title in the worker
 // itself so it is available even when the push texts fail to load.
 import { product } from '../shared/product.ts'

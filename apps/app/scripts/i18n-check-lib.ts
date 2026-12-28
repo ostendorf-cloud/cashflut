@@ -270,11 +270,11 @@ function prose(text: string): string {
 const landingInstructions = [
   /\b(?:mise|task)\b/i,
   /\bgit\s+(?:clone|checkout)\b|\bcd\s+cashflut\b|--build\b/i,
-  /\b(?:docker|podman)(?:\s+compose)?\s+build\b/i,
-  /\b(?:build\w*|built|compil\w*)\b[^.!?]*\bfrom\s+(?:(?:the|a)\s+)?(?:source|checkout)\b/i,
+  /\b(?:docker|podman)\s+(?:(?:compose|buildx)\s+(?:[^\s;&|]+\s+)*)?build\b/i,
+  /\b(?:build\w*|built|compil\w*)\b[^.!?]*\b(?:source|checkout)\b/i,
   /\bsource[- ]builds?\b/i,
-  /\b(?:aus|vom)\s+(?:dem\s+)?quell(?:code|text)\b[^.!?]*(?:bau|kompilier|erstell)/i,
-  /\b(?:bau|kompilier|erstell)\w*[^.!?]*\baus\s+(?:dem\s+)?quell(?:code|text)\b/i,
+  /\bquell(?:code|text)\b[^.!?]*\b(?:bau|gebaut|kompilier|erstell)\w*/i,
+  /\b(?:bau|gebaut|kompilier|erstell)\w*[^.!?]*\bquell(?:code|text)\b/i,
 ]
 
 export function checkCopy(locale: Locale, site: 'app' | 'landing'): Finding[] {
