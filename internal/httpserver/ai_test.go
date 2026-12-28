@@ -854,3 +854,65 @@ func TestWithdrawalBetweenCapabilityChecks(t *testing.T) {
 		t.Fatal("expected only the first capability check")
 	}
 }
+
+type sortingModels struct {
+	failed, healthy int
+}
+
+func (m *sortingModels) Execute(_ context.Context, choice upstream.Choice, _ upstream.Request) (upstream.Result, error) {
+	switch choice.Model.Endpoint {
+	case "https://failed.example.com":
+		m.failed++
+		return upstream.Result{}, upstream.ErrKey
+	case "https://healthy.example.com":
+		m.healthy++
+		return upstream.Result{Finish: upstream.Finished, Answer: `{"category":"living / groceries"}`}, nil
+	default:
+		return upstream.Result{}, upstream.ErrUnscripted
+	}
+}
+
+func (f *fixture) ownModels(t *testing.T, key []byte, fake upstream.Executor) {
+	t.Helper()
+	var err error
+	f.models, err = model.New(f.pool, f.pool, config.AI{AllowOwn: true}, key, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Models: f.models, Logger: f.logger, Now: f.clock.Now})
+	f.questions = f.newQuestions(f.models)
+	f.handler = f.build(f.connections, ada, grace, eve)
+}
+
+func (p *person) savePersonalModel(endpoint string) {
+	p.t.Helper()
+	p.do(http.MethodPut, "/v1/spaces/"+p.me.PersonalSpaceId.String()+"/ai/model", map[string]any{
+		"revision": p.aiStatus().Spaces[0].Revision, "provider": "openai", "model": "small", "endpoint": endpoint, "key": modelToken, "action": "replace",
+	}, 200, nil)
+}
+
+func TestSortingFailurePausesOnlyOneSpace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	fake := &sortingModels{}
+	f.ownModels(t, make([]byte, 32), fake)
+	a.savePersonalModel("https://failed.example.com")
+	b.savePersonalModel("https://healthy.example.com")
+	for _, p := range []*person{a, b} {
+		account := p.manualAccount("Cash", "cash", "100")
+		p.enter(account.Id, "-31.41", "Shop", "older")
+		p.enter(account.Id, "-27.18", "Shop", "newer")
+		p.switchAI(p.me.PersonalSpaceId, true)
+	}
+	f.sweep(t)
+	f.sweep(t)
+	if fake.failed != 1 || fake.healthy != 2 {
+		t.Fatalf("requests during pause: failed %d, healthy %d", fake.failed, fake.healthy)
+	}
+	f.clock.Advance(6 * time.Minute)
+	f.sweep(t)
+	if fake.failed != 2 || fake.healthy != 2 {
+		t.Fatalf("requests after pause: failed %d, healthy %d", fake.failed, fake.healthy)
+	}
+}

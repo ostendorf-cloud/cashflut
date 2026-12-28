@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package suggestion lets the model of the operator suggest a category for the transactions that no
+// Package suggestion lets the model of each space suggest a category for the transactions that no
 // rule and no transfer sorted. A suggestion counts nowhere until a person sets it.
 //
 // No log line and no error of this package holds a text, a name, an amount or an answer: a line
@@ -38,7 +38,7 @@ const (
 	announceEvery = 30 * time.Second
 	// lease is longer than a request may take, so two processes never ask for one space at once.
 	lease = 4 * time.Minute
-	// pause is how long nothing is asked after a failed request.
+	// pause is how long a space waits after a failed request.
 	pause = 5 * time.Minute
 	// skipFor is how long a transaction of a failed request is left out, so that it does not block
 	// the others.
@@ -67,7 +67,7 @@ type Service struct {
 	o Options
 
 	mu          sync.Mutex
-	pausedUntil time.Time
+	pausedUntil map[uuid.UUID]time.Time
 	// skipped holds until when a transaction is left out.
 	skipped map[uuid.UUID]time.Time
 }
@@ -80,7 +80,7 @@ func New(o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{o: o, skipped: map[uuid.UUID]time.Time{}}
+	return &Service{o: o, pausedUntil: map[uuid.UUID]time.Time{}, skipped: map[uuid.UUID]time.Time{}}
 }
 
 func (s *Service) available() bool { return s.o.Models != nil }
@@ -173,10 +173,9 @@ func (s *Service) switchedOn(ctx context.Context) (out []member, err error) {
 	return out, err
 }
 
-// Sweep takes the switched-on spaces in turn, one transaction each, until no space has a candidate,
-// the budget is used up or a request fails.
+// Sweep takes the switched-on spaces in turn, one transaction each, while any space can continue.
 func (s *Service) Sweep(ctx context.Context) error {
-	if !s.available() || s.paused() {
+	if !s.available() {
 		return nil
 	}
 	spaces, err := s.switchedOn(ctx)
@@ -211,10 +210,8 @@ func (s *Service) Sweep(ctx context.Context) error {
 			case Asked:
 				changed[m.space] = m.user
 				left = append(left, m)
-			case Idle:
-			case Spent:
-			case Failed:
-				return nil
+			case Idle, Spent, Failed:
+				// Leave this space out of the next round.
 			}
 			if s.o.Now().Sub(announced) >= announceEvery {
 				announce()
@@ -240,10 +237,7 @@ const (
 	Failed
 )
 
-var (
-	errIdle  = errors.New("nothing to ask")
-	errSpent = errors.New("the budget is used up")
-)
+var errIdle = errors.New("nothing to ask")
 
 // question is one prepared request.
 type question struct {
@@ -261,15 +255,13 @@ func (s *Service) Once(ctx context.Context, userID, spaceID uuid.UUID) (Step, er
 	if !s.available() {
 		return Idle, nil
 	}
-	if s.paused() {
+	if s.paused(spaceID) {
 		return Failed, nil
 	}
 	q, err := s.prepare(ctx, userID, spaceID)
 	switch {
 	case errors.Is(err, errIdle):
 		return Idle, nil
-	case errors.Is(err, errSpent):
-		return Spent, nil
 	case err != nil:
 		return Idle, fmt.Errorf("prepare a request for the space %s: %w", spaceID, err)
 	}
@@ -359,7 +351,7 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 	var suggested *uuid.UUID
 	if failure != nil {
 		if !model.Limited(failure) && !errors.Is(failure, errIdle) && !errors.Is(failure, fault.AISwitchedOff) {
-			s.fail(asked.transaction)
+			s.fail(spaceID, asked.transaction)
 			s.o.Logger.WarnContext(ctx, "ai: the request to the model failed", "kind", "failed")
 		}
 	} else {
@@ -415,16 +407,16 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 	})
 }
 
-func (s *Service) paused() bool {
+func (s *Service) paused(space uuid.UUID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.o.Now().Before(s.pausedUntil)
+	return s.o.Now().Before(s.pausedUntil[space])
 }
 
-func (s *Service) fail(transaction uuid.UUID) {
+func (s *Service) fail(space, transaction uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pausedUntil = s.o.Now().Add(pause)
+	s.pausedUntil[space] = s.o.Now().Add(pause)
 	s.skipped[transaction] = s.o.Now().Add(skipFor)
 }
 
@@ -433,6 +425,11 @@ func (s *Service) skippedNow() []uuid.UUID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.o.Now()
+	for id, until := range s.pausedUntil {
+		if !now.Before(until) {
+			delete(s.pausedUntil, id)
+		}
+	}
 	out := []uuid.UUID{}
 	for id, until := range s.skipped {
 		if now.Before(until) {
