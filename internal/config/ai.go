@@ -58,7 +58,7 @@ func (r *reader) ai() AI {
 		r.fail("AI_URL", "AI needs an address, a model and a budget: set %s", strings.Join(missing, " and "))
 		return policy
 	}
-	// Plain HTTP is allowed, because only the operator sets the address.
+	// ai-go restricts HTTP to private and loopback addresses.
 	u, err := url.Parse(address)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(address, "#") {
 		r.fail("AI_URL", "want an address such as https://ai.example.com/v1")
@@ -68,7 +68,13 @@ func (r *reader) ai() AI {
 		r.fail("AI_DAILY_TOKENS", "want a whole number from %d to %d", minDailyTokens, maxDailyTokens)
 	}
 	policy.URL, policy.Model = strings.TrimRight(address, "/"), model
-	policy.ReasoningEffort, policy.DailyTokens, policy.Token = r.value("AI_REASONING_EFFORT"), tokens, token
+	policy.ReasoningEffort = r.value("AI_REASONING_EFFORT")
+	switch policy.ReasoningEffort {
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
+	default:
+		r.fail("AI_REASONING_EFFORT", "leave empty or use none, minimal, low, medium, high, xhigh or max")
+	}
+	policy.DailyTokens, policy.Token = tokens, token
 	return policy
 }
 

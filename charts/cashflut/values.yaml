@@ -81,7 +81,7 @@ api:
   aiSubjectDailyTokens: ""
   # -- Name of the model (`CASHFLUT_AI_MODEL`). Required with `api.aiUrl`.
   aiModel: ""
-  # -- Reasoning effort for questions and category suggestions (`CASHFLUT_AI_REASONING_EFFORT`). Leave empty to omit `reasoning_effort`. Use a value the model supports, for example `none`.
+  # -- Reasoning effort for questions and category suggestions (`CASHFLUT_AI_REASONING_EFFORT`). Leave empty to omit `reasoning_effort`. Choose a level your model supports from `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`.
   aiReasoningEffort: ""
   # -- Tokens a day for the whole installation, 10000 to 1000000000 (`CASHFLUT_AI_DAILY_TOKENS`). Required with `api.aiUrl`.
   aiDailyTokens: ""

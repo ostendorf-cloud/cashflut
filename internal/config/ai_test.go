@@ -39,7 +39,7 @@ func TestAISettings(t *testing.T) {
 	if s, err := config.LoadService(environment(on(map[string]string{"CASHFLUT_AI_TOKEN": ""}))); err != nil || !s.AI.Enabled() {
 		t.Errorf("without a token: %v", err)
 	}
-	for _, effort := range []string{"", "none", "high"} {
+	for _, effort := range []string{"", "none", "minimal", "low", "medium", "high", "xhigh", "max"} {
 		t.Run("effort "+effort, func(t *testing.T) {
 			s, err := config.LoadService(environment(on(map[string]string{"CASHFLUT_AI_REASONING_EFFORT": effort})))
 			if err != nil || !s.AI.Enabled() || s.AI.ReasoningEffort != effort {
@@ -56,6 +56,7 @@ func TestAISettings(t *testing.T) {
 		t.Errorf("a token from a file: %v", err)
 	}
 	for want, change := range map[string]map[string]string{
+		"CASHFLUT_AI_REASONING_EFFORT": {"CASHFLUT_AI_REASONING_EFFORT": token},
 		"set CASHFLUT_AI_URL":          {"CASHFLUT_AI_URL": ""},
 		"set CASHFLUT_AI_MODEL":        {"CASHFLUT_AI_MODEL": ""},
 		"set CASHFLUT_AI_DAILY_TOKENS": {"CASHFLUT_AI_DAILY_TOKENS": ""},
