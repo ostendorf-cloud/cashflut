@@ -56,9 +56,9 @@ func accountKind(code, details, product string) (string, bool) {
 	fallback := bank.KindOther
 	switch code {
 	case "CARD":
-		return bank.KindCard, false
+		fallback = bank.KindCard
 	case "LOAN":
-		return bank.KindLoan, false
+		fallback = bank.KindLoan
 	case "CACC":
 		fallback = bank.KindCurrent
 	case "SVGS":
@@ -83,6 +83,9 @@ func accountKind(code, details, product string) (string, bool) {
 			return fallback, true
 		}
 		hint = kind
+	}
+	if code == "CARD" || code == "LOAN" {
+		return fallback, hint != "" && hint != fallback
 	}
 	if hint == "" {
 		return fallback, code != "SVGS"
@@ -160,9 +163,9 @@ func entryShape(in []eb.Transaction) bank.EntryShape {
 // The codes of ISO 20022, as the API gives them: the family in code and the sub-family in sub_code,
 // or all of it in one of them. A bank may send a numbering of its own, which says nothing here.
 var (
-	interestCode = regexp.MustCompile(`^([A-Z]{4}-){1,2}INTR$`)
+	interestCode = regexp.MustCompile(`^LDAS-INTR$`)
 	cardCode     = regexp.MustCompile(`^(PMNT-)?CCRD-POS[CDP]$`)
-	transferCode = regexp.MustCompile(`^(PMNT-)?(ICDT|RCDT|IRCT|RRCT)(-[A-Z]{4})?$`)
+	transferCode = regexp.MustCompile(`^(PMNT-)?(ICDT|RCDT|IRCT|RRCT)(-ESCT)?$`)
 	tradeCode    = regexp.MustCompile(`^(SECU-)?SETT-TRAD$`)
 )
 
