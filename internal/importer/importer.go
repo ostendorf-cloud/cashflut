@@ -92,7 +92,7 @@ type File struct {
 	Complete   bool
 	Rows       []Row
 	Unreadable []Unreadable
-	Closing    *Balance
+	Closings   map[string]Balance
 }
 
 // Parse reads a file. A file that starts with < is CAMT.053, anything else CSV. For CSV, requested

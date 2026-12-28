@@ -25,6 +25,7 @@ describe('errorMessage', () => {
     ['bank_rate_limited', 'errors.code.bankRateLimited'],
     ['account_exists', 'errors.code.accountExists'],
     ['transaction_not_manual', 'errors.code.transactionNotManual'],
+    ['import_balance_conflict', 'errors.code.importBalanceConflict'],
     ['preview_changed', 'errors.code.previewChanged'],
     ['import_unreadable', 'errors.code.importUnreadable'],
     ['import_wrong_account', 'errors.code.importWrongAccount'],

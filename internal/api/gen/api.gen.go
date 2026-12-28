@@ -479,6 +479,7 @@ const (
 	Forbidden                 ProblemCode = "forbidden"
 	GoalAccountUsed           ProblemCode = "goal_account_used"
 	HouseholdExists           ProblemCode = "household_exists"
+	ImportBalanceConflict     ProblemCode = "import_balance_conflict"
 	ImportTooManyRows         ProblemCode = "import_too_many_rows"
 	ImportUnreadable          ProblemCode = "import_unreadable"
 	ImportWrongAccount        ProblemCode = "import_wrong_account"
@@ -545,6 +546,8 @@ func (e ProblemCode) Valid() bool {
 	case GoalAccountUsed:
 		return true
 	case HouseholdExists:
+		return true
+	case ImportBalanceConflict:
 		return true
 	case ImportTooManyRows:
 		return true

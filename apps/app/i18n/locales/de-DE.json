@@ -554,6 +554,7 @@
       "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Versuche es später.",
       "accountExists": "Du hast schon ein Konto mit dieser IBAN und Währung.",
       "transactionNotManual": "Ändern und löschen lassen sich nur Umsätze, die von Hand eingetragen wurden.",
+      "importBalanceConflict": "Für denselben Tag liegen Kontostände in verschiedenen Währungen vor. Importiere die Umsätze als CSV-Datei.",
       "previewChanged": "Das Konto hat sich seit der Vorschau geändert. Prüfe die Vorschau noch einmal.",
       "importUnreadable": "Diese Datei lässt sich nicht lesen. Wähle eine CAMT.053- oder CSV-Datei.",
       "importWrongAccount": "Diese Datei gehört zu einem anderen Konto oder einer anderen Währung. Wähle die Datei dieses Kontos.",

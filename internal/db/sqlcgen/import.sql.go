@@ -122,37 +122,6 @@ func (q *Queries) InsertImport(ctx context.Context, arg InsertImportParams) erro
 	return err
 }
 
-const insertImportBalance = `-- name: InsertImportBalance :exec
-INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
-VALUES ($1, $2, $3, $4,
-    CAST(CAST($5 AS text) AS date), CAST(CAST($6 AS text) AS numeric), $7)
-ON CONFLICT (account_id, as_of) DO NOTHING
-`
-
-type InsertImportBalanceParams struct {
-	ID        uuid.UUID
-	SpaceID   uuid.UUID
-	AccountID uuid.UUID
-	ImportID  *uuid.UUID
-	AsOf      string
-	Amount    string
-	Currency  string
-}
-
-// A balance of the same day stays as it is.
-func (q *Queries) InsertImportBalance(ctx context.Context, arg InsertImportBalanceParams) error {
-	_, err := q.db.Exec(ctx, insertImportBalance,
-		arg.ID,
-		arg.SpaceID,
-		arg.AccountID,
-		arg.ImportID,
-		arg.AsOf,
-		arg.Amount,
-		arg.Currency,
-	)
-	return err
-}
-
 const isKeyStored = `-- name: IsKeyStored :one
 SELECT EXISTS (
     SELECT 1 FROM transactions

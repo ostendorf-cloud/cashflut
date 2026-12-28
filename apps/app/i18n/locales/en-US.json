@@ -554,6 +554,7 @@
       "bankRateLimited": "The bank refuses more requests for now. Try again later.",
       "accountExists": "You already have an account with this IBAN and currency.",
       "transactionNotManual": "Only a transaction entered by hand can be changed or deleted.",
+      "importBalanceConflict": "Two currencies need a closing balance on the same day. Import the transactions as CSV instead.",
       "previewChanged": "The account changed since the preview. Check the preview again.",
       "importUnreadable": "This file cannot be read. Choose a CAMT.053 or CSV file.",
       "importWrongAccount": "This file belongs to another account or currency. Choose the file of this account.",

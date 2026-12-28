@@ -111,7 +111,7 @@ func parseCAMT(data []byte, account Account) (File, error) {
 		return File{}, fault.ImportUnreadable
 	}
 
-	file := File{Format: CAMT053, Complete: true, Columns: []string{}, Rows: []Row{}, Unreadable: []Unreadable{}}
+	file := File{Format: CAMT053, Closings: make(map[string]Balance), Complete: true, Columns: []string{}, Rows: []Row{}, Unreadable: []Unreadable{}}
 	first, entries := "", 0
 	for i, statement := range doc.Statements {
 		number := iban(statement.IBAN)
@@ -152,8 +152,8 @@ func parseCAMT(data []byte, account Account) (File, error) {
 			if !ok {
 				return File{}, fault.ImportUnreadable
 			}
-			if file.Closing == nil || date > file.Closing.Date {
-				file.Closing = &Balance{Amount: amount, Date: date, Currency: unit}
+			if date > file.Closings[unit].Date {
+				file.Closings[unit] = Balance{Amount: amount, Date: date, Currency: unit}
 			}
 		}
 		for _, entry := range statement.Entries {

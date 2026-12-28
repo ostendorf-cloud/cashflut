@@ -362,7 +362,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if failed != nil {
 		return fmt.Errorf("store %d rows: %w", len(rows), failed)
 	}
-	if file.Closing == nil {
+	if len(file.Closings) == 0 {
 		return nil
 	}
 	// The balance of a connected account comes from its bank.
@@ -373,13 +373,24 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if connected {
 		return nil
 	}
-	if err := q.InsertImportBalance(ctx, sqlcgen.InsertImportBalanceParams{
-		ID: uuid.Must(uuid.NewV7()), SpaceID: account.SpaceID, AccountID: account.ID, ImportID: &id,
-		AsOf: file.Closing.Date, Amount: file.Closing.Amount, Currency: file.Closing.Currency,
-	}); err != nil {
-		return fmt.Errorf("store the closing balance: %w", err)
+	balances := make([]sqlcgen.InsertImportBalanceParams, 0, len(file.Closings))
+	for _, closing := range file.Closings {
+		balances = append(balances, sqlcgen.InsertImportBalanceParams{
+			ID: uuid.Must(uuid.NewV7()), SpaceID: account.SpaceID, AccountID: account.ID, ImportID: &id,
+			AsOf: closing.Date, Amount: closing.Amount, Currency: closing.Currency,
+		})
 	}
-	return nil
+	q.InsertImportBalance(ctx, balances).QueryRow(func(_ int, accepted *bool, err error) {
+		if failed != nil {
+			return
+		}
+		if err != nil {
+			failed = fmt.Errorf("store the closing balance: %w", err)
+		} else if accepted == nil || !*accepted {
+			failed = fault.ImportBalanceConflict
+		}
+	})
+	return failed
 }
 
 // List returns the imports of an account that are not undone, newest first.

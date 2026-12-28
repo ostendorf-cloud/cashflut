@@ -654,3 +654,46 @@ func TestExport(t *testing.T) {
 		}
 	}
 }
+
+func TestDisconnectedClosings(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id.String()
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	eur := camtFile("12", [2]string{monthStart(-5), "17"})
+	usd := camtFile("21", [2]string{monthStart(-5), "19"})
+	usd.file = strings.ReplaceAll(usd.file, "EUR", "USD")
+	combine := func() upload {
+		t.Helper()
+		const end = "</BkToCstmrStmt></Document>"
+		_, statement, _ := strings.Cut(usd.file, "<BkToCstmrStmt>")
+		return upload{file: strings.TrimSuffix(eur.file, end) + statement}
+	}
+	reject := func(file upload) {
+		t.Helper()
+		file.fields = map[string]string{"digest": p.preview(id, file).Digest}
+		p.refused(http.MethodPost, "/v1/accounts/"+id+"/imports", file, http.StatusConflict, "import_balance_conflict")
+	}
+	reject(combine())
+	if len(p.imports(id)) != 0 || f.count(t, "SELECT count(*) FROM transactions WHERE source='import'") != 0 {
+		t.Fatal("partial import")
+	}
+	first := p.importFile(id, eur)
+	reject(usd)
+	if len(p.imports(id)) != 1 {
+		t.Fatal("conflicting import stored")
+	}
+	p.undo(id, first)
+	usd.file = strings.ReplaceAll(usd.file, ago(5), ago(4))
+	both := p.importFile(id, combine())
+	if f.count(t, "SELECT count(DISTINCT currency) FROM balances WHERE import_id IS NOT NULL") != 2 {
+		t.Fatal("missing closing")
+	}
+	p.undo(id, both)
+	if f.count(t, "SELECT count(*) FROM balances WHERE import_id IS NOT NULL") != 0 {
+		t.Fatal("closing survived undo")
+	}
+}
