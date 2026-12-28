@@ -178,7 +178,8 @@ func TestConsentForEveryStubBank(t *testing.T) {
 func TestConnectAndRead(t *testing.T) {
 	t.Parallel()
 
-	_, c := setup(t)
+	base := serve(t, bankstub.New(bankstub.Options{Now: func() time.Time { return today }}))
+	c := newClient(t, base, nil)
 
 	banks, err := c.Banks(t.Context(), "DE")
 	if err != nil {
@@ -186,7 +187,12 @@ func TestConnectAndRead(t *testing.T) {
 	}
 	wantBank := request.Bank
 	wantBank.BIC = "STUBDEFF"
-	if diff := cmp.Diff([]bank.Bank{wantBank}, banks); diff != "" {
+	wantBank.LogoURL = base + "/brands/DE/Stub%20Bank/"
+	if diff := cmp.Diff([]bank.Bank{
+		wantBank,
+		{Name: bankstub.PlainBankName, Country: "DE"},
+		{Name: bankstub.BrokenBankName, Country: "DE", LogoURL: base + "/brands/DE/Stub%20Bank%20with%20a%20broken%20logo/"},
+	}, banks); diff != "" {
 		t.Error(diff)
 	}
 

@@ -43,8 +43,10 @@ var (
 // Provider makes Enable Banking clients.
 type Provider struct {
 	baseURL string
-	http    *http.Client
-	now     func() time.Time
+	// logos is the only origin that a logo is read from.
+	logos string
+	http  *http.Client
+	now   func() time.Time
 }
 
 // New returns a Provider for the API at baseURL. An empty baseURL means the production API and a
@@ -54,6 +56,9 @@ func New(baseURL string, httpClient *http.Client) *Provider {
 	if baseURL == "" {
 		baseURL = eb.ProductionURL
 	}
+
+	// Before a service name is swapped below, because the addresses of the logos hold that name.
+	logos := logoOrigin(baseURL)
 
 	h := &http.Client{Timeout: 30 * time.Second}
 	if httpClient != nil {
@@ -73,7 +78,7 @@ func New(baseURL string, httpClient *http.Client) *Provider {
 		baseURL = u.String()
 	}
 
-	return &Provider{baseURL: baseURL, http: h, now: time.Now}
+	return &Provider{baseURL: baseURL, logos: logos, http: h, now: time.Now}
 }
 
 func isServiceName(host string) bool {
@@ -104,7 +109,7 @@ func (p *Provider) Client(c bank.Credentials) (bank.Client, error) {
 		return nil, errors.New("enablebanking: invalid base URL")
 	}
 
-	return &client{api: api, now: p.now}, nil
+	return &client{api: api, logos: p.logos, now: p.now}, nil
 }
 
 // StoredTitle implements bank.Provider.
@@ -118,9 +123,10 @@ func (p *Provider) StoredTitle(raw json.RawMessage) (string, string, error) {
 }
 
 type client struct {
-	api *eb.Client
-	psu eb.PSUHeaders
-	now func() time.Time
+	api   *eb.Client
+	logos string
+	psu   eb.PSUHeaders
+	now   func() time.Time
 }
 
 var countryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -200,7 +206,11 @@ func (c *client) Banks(ctx context.Context, country string) ([]bank.Bank, error)
 
 	out := make([]bank.Bank, 0, len(list))
 	for _, a := range list {
-		out = append(out, bank.Bank{Name: a.Name, Country: a.Country, BIC: a.BIC})
+		b := bank.Bank{Name: a.Name, Country: a.Country, BIC: a.BIC}
+		if _, ok := logoAddress(c.logos, a.Logo); ok {
+			b.LogoURL = a.Logo
+		}
+		out = append(out, b)
 	}
 
 	return out, nil
