@@ -51,7 +51,7 @@ const byCode: Record<ErrorCode, string> = {
 
 export interface ErrorMessage {
   key: string
-  /** When the limit of syncs ends. Only set for `sync_limit_reached`. */
+  /** When the bank allows another manual read. Only set for `sync_limit_reached`. */
   retryAt: string | null
 }
 
@@ -74,6 +74,7 @@ const bySyncError: Record<string, string> = {
   consent_revoked: messageKey('banks.syncError.consentRevoked'),
   consent_renewed: messageKey('banks.syncError.consentRenewed'),
   bank_rate_limited: messageKey('banks.syncError.bankRateLimited'),
+  bank_request_data_missing: messageKey('banks.syncError.bankRequestDataMissing'),
   bank_response_unreadable: messageKey('banks.syncError.bankResponseUnreadable'),
   bank_unavailable: messageKey('banks.syncError.bankUnavailable'),
   internal: messageKey('banks.syncError.internal'),

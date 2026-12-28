@@ -264,6 +264,8 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 		body = bytes.NewReader(raw)
 	}
 	req := httptest.NewRequestWithContext(t.Context(), c.method, apiURL+c.path, body)
+	req.Header.Set("User-Agent", "CashflutTestBrowser")
+	req.Header.Set("X-Forwarded-For", "192.0.2.55")
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)
 	}

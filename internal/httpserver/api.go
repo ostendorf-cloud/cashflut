@@ -333,7 +333,8 @@ func (a *api) AuthorizeBankConnection(ctx context.Context, r gen.AuthorizeBankCo
 }
 
 func (a *api) SyncBankConnection(ctx context.Context, r gen.SyncBankConnectionRequestObject) (gen.SyncBankConnectionResponseObject, error) {
-	if err := a.Connections.Sync(ctx, userFrom(ctx).ID, r.Id); err != nil {
+	data, _ := ctx.Value(syncKey{}).(bank.RequestData)
+	if err := a.Connections.Sync(ctx, userFrom(ctx).ID, r.Id, data); err != nil {
 		return nil, err
 	}
 	return gen.SyncBankConnection202Response{}, nil

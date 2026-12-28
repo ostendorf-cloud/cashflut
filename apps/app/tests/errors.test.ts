@@ -56,6 +56,7 @@ describe('errorMessage', () => {
   })
 
   it('has a text for every reason of a failed sync', () => {
+    expect(syncErrorKey('bank_request_data_missing')).toBe('banks.syncError.bankRequestDataMissing')
     expect(syncErrorKey('bank_response_unreadable')).toBe('banks.syncError.bankResponseUnreadable')
     expect(syncErrorKey('bank_unavailable')).toBe('banks.syncError.bankUnavailable')
     expect(syncErrorKey('consent_expired')).toBe('banks.syncError.consentExpired')
@@ -67,6 +68,8 @@ describe('bank sync messages', () => {
   for (const [locale, messages] of Object.entries({ de, en })) {
     it(`distinguishes failures and counts skipped entries in ${locale}`, () => {
       const reasons = messages.banks.syncError
+      expect(reasons.bankRequestDataMissing).not.toEqual(reasons.bankRateLimited)
+      expect(messages.banks.connections.limit).toContain('{time}')
       expect(reasons.bankResponseUnreadable).not.toEqual(reasons.bankUnavailable)
       const forms = messages.account.unreadableEntries.split('|')
       expect(forms).toHaveLength(2)

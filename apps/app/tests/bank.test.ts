@@ -17,7 +17,19 @@ describe('bank access', () => {
   it('blocks a sync only until the time of the limit', () => {
     const connection = { next_sync_possible_at: '2026-01-15T08:00:00Z' } as BankConnection
     expect(syncBlockedUntil(connection, Date.parse('2026-01-15T07:00:00Z'))).toBe('2026-01-15T08:00:00Z')
-    expect(syncBlockedUntil(connection, Date.parse('2026-01-15T09:00:00Z'))).toBeNull()
+    const expiry = Date.parse('2026-01-15T08:00:00Z')
+    expect(syncBlockedUntil(connection, expiry)).toBeNull()
+    const newRetry = '2026-01-15T10:00:00Z'
+    expect(syncBlockedUntil(connection, expiry, newRetry)).toBe(newRetry)
+    const scheduled = {
+      next_sync_possible_at: null,
+      next_scheduled_sync_at: '2026-01-16T08:00:00Z',
+    } as BankConnection
+    expect(syncBlockedUntil(scheduled, expiry - 1)).toBeNull()
+    expect(syncBlockedUntil(scheduled, expiry - 1, connection.next_sync_possible_at)).toBe(
+      connection.next_sync_possible_at,
+    )
+    expect(syncBlockedUntil(scheduled, expiry, connection.next_sync_possible_at)).toBeNull()
   })
 
   it('warns from 14 days before the end of a consent', () => {

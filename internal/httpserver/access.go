@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
 )
 
@@ -39,7 +41,35 @@ func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *htt
 
 func (g *guardedMux) ServeHTTP(w http.ResponseWriter, r *http.Request) { g.mux.ServeHTTP(w, r) }
 
-type userKey struct{}
+type (
+	userKey struct{}
+	syncKey struct{}
+)
+
+func requestData(r *http.Request, proxy, appURL string) bank.RequestData {
+	field := func(name string) string {
+		values := r.Header.Values(name)
+		if len(values) != 1 || len(values[0]) > 2048 {
+			return ""
+		}
+		for _, c := range values[0] {
+			if c < 32 || c > 126 {
+				return ""
+			}
+		}
+		return strings.TrimSpace(values[0])
+	}
+	d := bank.RequestData{UserAgent: field("User-Agent"), Accept: field("Accept"), Charset: field("Accept-Charset"), Encoding: field("Accept-Encoding"), Language: field("Accept-Language")}
+	if addr := auth.ClientAddress(r, proxy); addr.IsValid() {
+		d.IP = addr.String()
+	}
+	if ref := field("Referer"); ref != "" {
+		if u, err := url.Parse(ref); err == nil && u.Scheme+"://"+u.Host == appURL && u.User == nil && u.RawQuery == "" && u.Fragment == "" {
+			d.Referer = ref
+		}
+	}
+	return d
+}
 
 type extendKey struct{}
 
@@ -101,6 +131,9 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			_ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout))
 		}
 		ctx := context.WithValue(r.Context(), userKey{}, user)
+		if pattern == "POST /v1/bank-connections/{id}/sync" {
+			ctx = context.WithValue(ctx, syncKey{}, requestData(r, s.TrustedProxyHeader, s.AppURL))
+		}
 		if slices.Contains(downloadRoutes, pattern) {
 			rc := http.NewResponseController(w)
 			extend := func() { _ = rc.SetWriteDeadline(time.Now().Add(uploadWriteTimeout)) }

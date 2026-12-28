@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -139,17 +140,22 @@ func TestSyncLimit(t *testing.T) {
 	p := f.signIn(t, ada)
 	id := p.connect().Id.String()
 	for range 3 {
+		if p.callback(p.authorize(id)) != "connected" {
+			t.Fatal("renewal")
+		}
+		f.run(t)
+	}
+	for range 6 {
 		syncNow(p, id)
 	}
-	problem := p.refused(http.MethodPost, "/v1/bank-connections/"+id+"/sync", nil, http.StatusTooManyRequests, "sync_limit_reached")
-	if problem.RetryAt == nil || problem.RetryAt.Before(time.Now().Add(23*time.Hour)) {
-		t.Errorf("retry at %v", problem.RetryAt)
+	c := p.connection()
+	if c.NextSyncPossibleAt != nil || !near(c.NextScheduledSyncAt, 24*time.Hour) || c.LastRun.State != "succeeded" {
+		t.Fatal("manual reads changed the unattended limit", c.LastRun)
 	}
-	if c := p.connection(); c.NextSyncPossibleAt == nil {
-		t.Error("the connection does not say when")
+	f.hoursPass(t, 24)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Error("rolling limit did not expire")
 	}
-	f.exec(t, "UPDATE sync_runs SET created_at = created_at - interval '25 hours'")
-	syncNow(p, id)
 }
 
 func TestSyncErrorsOfTheBank(t *testing.T) {
@@ -214,6 +220,9 @@ func TestRenewalDuringASync(t *testing.T) {
 					t.Fatal(got)
 				}
 			})
+			if f.count(t, "SELECT count(*) FROM sync_runs WHERE state='failed' AND (request_data IS NOT NULL OR request_key_id IS NOT NULL)") != 0 {
+				t.Error("canceled request retained")
+			}
 			if c := p.connection(); c.State != "active" || c.LastRun.State != "queued" {
 				t.Fatalf("after the old sync: %s %+v, log: %s", c.State, c.LastRun, f.log)
 			}
@@ -318,9 +327,14 @@ func TestRenewalAtTheSyncLimit(t *testing.T) {
 	p := f.signIn(t, ada)
 	id := p.connect().Id.String()
 	for range 2 {
-		syncNow(p, id)
+		if p.callback(p.authorize(id)) != "connected" {
+			t.Fatal("renewal")
+		}
+		f.run(t)
 	}
-	p.do(http.MethodPost, "/v1/bank-connections/"+id+"/sync", nil, http.StatusAccepted, nil)
+	if p.callback(p.authorize(id)) != "connected" {
+		t.Fatal("renewal")
+	}
 	f.duringSync(t, func() {
 		if got := p.callback(p.authorize(id)); got != "connected" {
 			t.Fatal(got)
@@ -328,7 +342,7 @@ func TestRenewalAtTheSyncLimit(t *testing.T) {
 	})
 	f.run(t)
 	c := p.connection()
-	if c.State != "active" || c.LastRun.State != "failed" || *c.LastRun.ErrorCode != "consent_renewed" || c.NextSyncPossibleAt == nil {
+	if c.State != "active" || c.LastRun.State != "failed" || *c.LastRun.ErrorCode != "consent_renewed" || c.NextSyncPossibleAt != nil {
 		t.Errorf("connection %s %+v", c.State, c.LastRun)
 	}
 	if n := f.count(t, "SELECT count(*) FROM sync_runs"); n != 4 {
@@ -899,5 +913,69 @@ func TestSyncRejectsRepeatedPageBeforeBooking(t *testing.T) {
 	}
 	if n := len(booked(t, p)); n != 1 {
 		t.Errorf("after clean retry got %d bookings, want 1", n)
+	}
+}
+
+func TestManualRequestLifetime(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	id := p.connect().Id.String()
+	path := "/v1/bank-connections/" + id + "/sync"
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			if p.send(http.MethodPost, path, nil).Code != http.StatusAccepted {
+				t.Error("click refused")
+			}
+		})
+	}
+	wg.Wait()
+	if f.count(t, "SELECT count(*) FROM sync_runs WHERE attended AND request_key_id IS NOT NULL AND position('CashflutTestBrowser'::bytea in request_data)=0") != 1 {
+		t.Fatal("expected one sealed request")
+	}
+	f.exec(t, "UPDATE sync_runs SET state='running',lease_expires_at=now()-interval '1 second' WHERE attended")
+	var pages, balances atomic.Int32
+	inspect := func(r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/accounts/") {
+			return
+		}
+		if r.Header.Get("Psu-Ip-Address") != "192.0.2.1" || r.Header.Get("Psu-User-Agent") != "CashflutTestBrowser" {
+			t.Error("wrong browser or address")
+		}
+		if r.URL.Query().Get("continuation_key") != "" {
+			pages.Add(1)
+		}
+		if strings.HasSuffix(r.URL.Path, "/balances") {
+			balances.Add(1)
+		}
+	}
+	f.hold.Store(&inspect)
+	f.run(t)
+	if pages.Load() == 0 || balances.Load() == 0 || p.connection().LastRun.State != "succeeded" {
+		t.Fatal("reclaimed request did not read every page")
+	}
+	background := func(r *http.Request) {
+		for k := range r.Header {
+			if strings.HasPrefix(k, "Psu-") {
+				t.Error("background received a browser header")
+			}
+		}
+	}
+	f.hold.Store(&background)
+	f.hoursPass(t, 9)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("not scheduled")
+	}
+	p.do(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	f.run(t)
+	p.do(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	f.exec(t, "UPDATE sync_runs SET request_data='broken' WHERE state='queued'")
+	f.run(t)
+	if code := p.connection().LastRun.ErrorCode; code == nil || *code != "bank_request_data_missing" {
+		t.Error("wrong failure for unreadable data")
+	}
+	if f.count(t, "SELECT count(*) FROM sync_runs WHERE request_data IS NOT NULL OR request_key_id IS NOT NULL") != 0 {
+		t.Error("terminal data retained")
 	}
 }

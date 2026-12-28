@@ -105,6 +105,7 @@ func (p *Provider) Client(c bank.Credentials) (bank.Client, error) {
 
 type client struct {
 	api *eb.Client
+	psu eb.PSUHeaders
 	now func() time.Time
 }
 
@@ -133,6 +134,43 @@ func (c *client) Countries(ctx context.Context) ([]string, error) {
 	}
 	slices.Sort(codes)
 	return slices.Compact(codes), nil
+}
+
+// Attended returns a separate client so a later background read cannot reuse these headers.
+func (c *client) Attended(ctx context.Context, country, name string, d bank.RequestData) (bank.Client, error) {
+	if d.IP == "" || d.UserAgent == "" {
+		return nil, bank.ErrRequestData
+	}
+	list, err := c.aspsps(ctx, country)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range list {
+		if a.Country != country || a.Name != name {
+			continue
+		}
+		copyClient := *c
+		p := eb.PSUHeaders{IPAddress: d.IP, UserAgent: d.UserAgent}
+		fields := map[string]struct {
+			dest  *string
+			value string
+		}{
+			"Psu-Ip-Address": {&p.IPAddress, d.IP}, "Psu-User-Agent": {&p.UserAgent, d.UserAgent},
+			"Psu-Referer": {&p.Referer, d.Referer}, "Psu-Accept": {&p.Accept, d.Accept},
+			"Psu-Accept-Charset": {&p.AcceptCharset, d.Charset}, "Psu-Accept-Encoding": {&p.AcceptEncoding, d.Encoding},
+			"Psu-Accept-Language": {&p.AcceptLanguage, d.Language},
+		}
+		for _, h := range a.RequiredPSUHeaders {
+			field := fields[http.CanonicalHeaderKey(h)]
+			if field.value == "" {
+				return nil, bank.ErrRequestData
+			}
+			*field.dest = field.value
+		}
+		copyClient.psu = p
+		return &copyClient, nil
+	}
+	return nil, bank.ErrRequestData
 }
 
 // Banks implements bank.Client.
@@ -221,7 +259,7 @@ func (c *client) CreateSession(ctx context.Context, code string) (bank.Session, 
 
 // AccountKind implements bank.Client.
 func (c *client) AccountKind(ctx context.Context, uid string) (string, error) {
-	a, err := c.api.GetAccountDetails(ctx, uid)
+	a, err := c.api.GetAccountDetailsWithPSU(ctx, uid, c.psu)
 	if err != nil {
 		return "", mapError(err)
 	}
@@ -252,7 +290,7 @@ var balanceOrder = []eb.BalanceType{
 
 // Balance implements bank.Client. A balance without a date counts for today.
 func (c *client) Balance(ctx context.Context, uid string) (bank.Balance, bool, error) {
-	all, err := c.api.GetBalances(ctx, uid)
+	all, err := c.api.GetBalancesWithPSU(ctx, uid, c.psu)
 	if err != nil {
 		return bank.Balance{}, false, mapError(err)
 	}
@@ -284,7 +322,7 @@ func (c *client) Balance(ctx context.Context, uid string) (bank.Balance, bool, e
 
 // Transactions implements bank.Client.
 func (c *client) Transactions(ctx context.Context, uid, from, currency string, yield func([]bank.Transaction, []bank.Refusal) error) error {
-	req := eb.TransactionsRequest{AccountUID: uid}
+	req := eb.TransactionsRequest{AccountUID: uid, PSU: &c.psu}
 	if from == "" {
 		req.Strategy = eb.StrategyLongest
 	} else {

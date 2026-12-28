@@ -142,6 +142,7 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 		}
 	}
 	code, state := "", ""
+	var retryAt *time.Time
 	switch {
 	case err == nil:
 	case errors.Is(err, errGone):
@@ -152,6 +153,10 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 		code, state = codeRevoked, "revoked"
 	case errors.Is(err, bank.ErrRateLimited):
 		code = connection.CodeRateLimited
+		at := retryDeadline(w.o.Now(), err)
+		retryAt = &at
+	case errors.Is(err, bank.ErrRequestData):
+		code = "bank_request_data_missing"
 	case errors.Is(err, bank.ErrUnreadable):
 		code = "bank_response_unreadable"
 	case errors.Is(err, errBank):
@@ -162,10 +167,10 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 	if code != "" {
 		w.o.Logger.WarnContext(ctx, "a sync ended with an error", "error", err)
 	}
-	return true, w.finish(ctx, r, code, state)
+	return true, w.finish(ctx, r, code, state, retryAt)
 }
 
-func (w *Worker) finish(ctx context.Context, r run, code, connectionState string) error {
+func (w *Worker) finish(ctx context.Context, r run, code, connectionState string, retryAt *time.Time) error {
 	result, state := "succeeded", "succeeded"
 	var errorCode *string
 	if code != "" {
@@ -177,7 +182,7 @@ func (w *Worker) finish(ctx context.Context, r run, code, connectionState string
 		if _, err := q.LockConnection(ctx, sqlcgen.LockConnectionParams{UserID: r.userID, ID: r.connectionID}); err != nil && !db.IsNoRows(err) {
 			return fmt.Errorf("lock the connection: %w", err)
 		}
-		n, err := q.FinishSyncRun(ctx, sqlcgen.FinishSyncRunParams{UserID: r.userID, ID: r.id, State: state, ErrorCode: errorCode})
+		n, err := q.FinishSyncRun(ctx, sqlcgen.FinishSyncRunParams{UserID: r.userID, ID: r.id, State: state, ErrorCode: errorCode, RetryAt: retryAt})
 		if err != nil {
 			return fmt.Errorf("finish the sync: %w", err)
 		}
@@ -212,14 +217,16 @@ func fromBank(err error) error { return fmt.Errorf("%w: %w", errBank, err) }
 
 func (w *Worker) sync(ctx context.Context, r *run) error {
 	var conn sqlcgen.LockConnectionRow
+	var job sqlcgen.GetSyncRunRow
 	var links []sqlcgen.ListLinksRow
 	err := db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
 		var err error
-		if r.connectionID, err = q.GetSyncRun(ctx, sqlcgen.GetSyncRunParams{UserID: r.userID, ID: r.id}); db.IsNoRows(err) {
+		if job, err = q.GetSyncRun(ctx, sqlcgen.GetSyncRunParams{UserID: r.userID, ID: r.id}); db.IsNoRows(err) {
 			return errGone
 		} else if err != nil {
 			return fmt.Errorf("find the sync: %w", err)
 		}
+		r.connectionID = job.BankConnectionID
 		// The lock waits for a renewal that stores a new session, so the links below are the new ones.
 		conn, err = q.LockConnection(ctx, sqlcgen.LockConnectionParams{UserID: r.userID, ID: r.connectionID})
 		if db.IsNoRows(err) {
@@ -244,6 +251,20 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 	if err != nil {
 		return fmt.Errorf("load the bank application: %w", err)
 	}
+	if job.Attended {
+		if job.RequestKeyID == nil {
+			return bank.ErrRequestData
+		}
+		raw, err := w.o.Cipher.OpenBytes(job.RequestData, *job.RequestKeyID, connection.RequestContext(r.id))
+		var data bank.RequestData
+		if err != nil || json.Unmarshal(raw, &data) != nil {
+			return bank.ErrRequestData
+		}
+		client, err = client.Attended(ctx, conn.BankCountry, conn.BankName, data)
+		if err != nil {
+			return fromBank(err)
+		}
+	}
 	for _, link := range links {
 		if err := w.account(ctx, client, *r, link); err != nil {
 			return err
@@ -267,7 +288,11 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if link.NeedsKind {
 		// Only accounts created by the bank before defaults were stored need this read.
 		// An unavailable description must not prevent a balance or booking update.
-		if kind, err := client.AccountKind(ctx, link.ProviderUid); err == nil {
+		kind, err := client.AccountKind(ctx, link.ProviderUid)
+		if errors.Is(err, bank.ErrRequestData) || errors.Is(err, bank.ErrRateLimited) {
+			return fromBank(err)
+		}
+		if err == nil {
 			if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, _ uuid.UUID) (int, error) {
 				return 0, q.SetMissingBankKind(ctx, sqlcgen.SetMissingBankKindParams{ID: link.AccountID, ManagedBy: r.userID, Kind: &kind})
 			}); err != nil {
@@ -499,4 +524,13 @@ func Tuple(t bank.Transaction) string {
 func SourceKey(tuple string, n int) string {
 	sum := sha256.Sum256([]byte(tuple + "#" + strconv.Itoa(n)))
 	return hex.EncodeToString(sum[:])
+}
+
+func retryDeadline(now time.Time, err error) time.Time {
+	wait := connection.RateLimitWait
+	var limit *bank.RateLimit
+	if errors.As(err, &limit) && limit.RetryAfter > 0 && limit.RetryAfter <= 24*time.Hour {
+		wait = limit.RetryAfter
+	}
+	return now.UTC().Add(wait)
 }

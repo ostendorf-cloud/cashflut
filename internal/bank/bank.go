@@ -123,6 +123,7 @@ type Transaction struct {
 
 // Client calls the provider with one application.
 type Client interface {
+	Attended(ctx context.Context, country, name string, data RequestData) (Client, error)
 	Countries(ctx context.Context) ([]string, error)
 	Banks(ctx context.Context, country string) ([]Bank, error)
 	// Authorize starts a consent that lasts as long as the bank allows and returns the address the
@@ -147,3 +148,17 @@ type Refusal struct {
 	WholeDigits, FractionDigits int
 	CurrencyEmpty               bool
 }
+
+// RequestData contains only browser fields supported for manual reads.
+type RequestData struct {
+	IP, UserAgent, Referer, Accept, Charset, Encoding, Language string
+}
+
+// ErrRequestData means the required browser details are missing or unreadable.
+var ErrRequestData = errors.New("required request data unavailable")
+
+// RateLimit carries the provider's wait without retaining the provider error.
+type RateLimit struct{ RetryAfter time.Duration }
+
+func (e *RateLimit) Error() string { return ErrRateLimited.Error() }
+func (e *RateLimit) Unwrap() error { return ErrRateLimited }

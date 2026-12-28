@@ -47,18 +47,19 @@ type Server struct {
 	now        func() time.Time
 	mux        *http.ServeMux
 
-	mu              sync.Mutex
-	accounts        [2][]entry
-	savingsProduct  string
-	omitSavingsIBAN bool
-	codes           map[string]consent
-	sessions        map[string]*session
-	uids            map[string]uid
-	rateLimited     bool
-	rejected        bool
-	failPage        int
-	ended           int
-	withheld        [2]bool
+	mu                         sync.Mutex
+	accounts                   [2][]entry
+	savingsProduct             string
+	omitSavingsIBAN            bool
+	codes                      map[string]consent
+	sessions                   map[string]*session
+	uids                       map[string]uid
+	rateLimited                bool
+	manualWait, backgroundWait time.Duration
+	rejected                   bool
+	failPage                   int
+	ended                      int
+	withheld                   [2]bool
 }
 
 type entry struct {
@@ -133,6 +134,13 @@ func (s *Server) failSessions(code string) {
 			v.failure = code
 		}
 	}
+}
+
+// SetWaits refuses each kind of read independently for the indicated duration.
+func (s *Server) SetWaits(manual, background time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.manualWait, s.backgroundWait = manual, background
 }
 
 // SetRateLimited lets every call for account data answer that the bank limits the requests.
@@ -528,7 +536,14 @@ func (s *Server) account(next func(http.ResponseWriter, *http.Request, int)) htt
 			return
 		}
 
-		if s.rateLimited {
+		wait := s.backgroundWait
+		if r.Header.Get("Psu-Ip-Address") != "" {
+			wait = s.manualWait
+		}
+		if wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)))
+		}
+		if s.rateLimited || wait > 0 {
 			fail(w, http.StatusTooManyRequests, codeRateLimit)
 
 			return

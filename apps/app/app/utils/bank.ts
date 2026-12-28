@@ -2,10 +2,15 @@
 
 import type { Bank, BankConnection } from '@cashflut/api-client'
 
-/** When the next sync of a connection is possible, or null when it is possible now. */
-export function syncBlockedUntil(connection: BankConnection, now: number): string | null {
+/** Only a manual refusal blocks the button, even if a scheduled run finished later. */
+export function syncBlockedUntil(
+  connection: BankConnection,
+  now: number,
+  retryAt: string | null = null,
+): string | null {
   const at = connection.next_sync_possible_at
-  return at && Date.parse(at) > now ? at : null
+  if (at && Date.parse(at) > now) return at
+  return retryAt && Date.parse(retryAt) > now ? retryAt : null
 }
 
 /**

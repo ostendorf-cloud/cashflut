@@ -41,7 +41,7 @@ func (q *Queries) ActivateConnection(ctx context.Context, arg ActivateConnection
 }
 
 const claimSyncRun = `-- name: ClaimSyncRun :one
-SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run($1::integer)
+SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run($1::integer, true)
 `
 
 type ClaimSyncRunRow struct {
@@ -190,7 +190,7 @@ func (q *Queries) DeleteSyncRunsOfUser(ctx context.Context, userID uuid.UUID) er
 
 const endRunningSyncRun = `-- name: EndRunningSyncRun :exec
 UPDATE sync_runs
-SET state = 'failed', error_code = $1, lease_expires_at = NULL, finished_at = now(), updated_at = now()
+SET state = 'failed', error_code = $1, request_data = NULL, request_key_id = NULL, lease_expires_at = NULL, finished_at = now(), updated_at = now()
 WHERE user_id = $2 AND bank_connection_id = $3 AND state = 'running'
 `
 
@@ -288,12 +288,13 @@ func (q *Queries) FindOwnAccountByIBAN(ctx context.Context, arg FindOwnAccountBy
 
 const finishSyncRun = `-- name: FinishSyncRun :execrows
 UPDATE sync_runs
-SET state = $1, error_code = $2, lease_expires_at = NULL, finished_at = now(), updated_at = now()
-WHERE user_id = $3 AND id = $4 AND state = 'running'
+SET state = $1, retry_at = $2, error_code = $3, request_data = NULL, request_key_id = NULL, lease_expires_at = NULL, finished_at = now(), updated_at = now()
+WHERE user_id = $4 AND id = $5 AND state = 'running'
 `
 
 type FinishSyncRunParams struct {
 	State     string
+	RetryAt   *time.Time
 	ErrorCode *string
 	UserID    uuid.UUID
 	ID        uuid.UUID
@@ -303,6 +304,7 @@ type FinishSyncRunParams struct {
 func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishSyncRun,
 		arg.State,
+		arg.RetryAt,
 		arg.ErrorCode,
 		arg.UserID,
 		arg.ID,
@@ -343,7 +345,7 @@ func (q *Queries) GetBankApplication(ctx context.Context, arg GetBankApplication
 }
 
 const getSyncRun = `-- name: GetSyncRun :one
-SELECT bank_connection_id FROM sync_runs WHERE user_id = $1 AND id = $2 AND state = 'running'
+SELECT bank_connection_id, attended, request_data, request_key_id FROM sync_runs WHERE user_id = $1 AND id = $2 AND state = 'running'
 `
 
 type GetSyncRunParams struct {
@@ -351,11 +353,23 @@ type GetSyncRunParams struct {
 	ID     uuid.UUID
 }
 
-func (q *Queries) GetSyncRun(ctx context.Context, arg GetSyncRunParams) (uuid.UUID, error) {
+type GetSyncRunRow struct {
+	BankConnectionID uuid.UUID
+	Attended         bool
+	RequestData      []byte
+	RequestKeyID     *string
+}
+
+func (q *Queries) GetSyncRun(ctx context.Context, arg GetSyncRunParams) (GetSyncRunRow, error) {
 	row := q.db.QueryRow(ctx, getSyncRun, arg.UserID, arg.ID)
-	var bank_connection_id uuid.UUID
-	err := row.Scan(&bank_connection_id)
-	return bank_connection_id, err
+	var i GetSyncRunRow
+	err := row.Scan(
+		&i.BankConnectionID,
+		&i.Attended,
+		&i.RequestData,
+		&i.RequestKeyID,
+	)
+	return i, err
 }
 
 const insertAccount = `-- name: InsertAccount :exec
@@ -521,8 +535,8 @@ func (q *Queries) InsertPendingTransaction(ctx context.Context, arg InsertPendin
 }
 
 const insertSyncRun = `-- name: InsertSyncRun :execrows
-INSERT INTO sync_runs (id, user_id, bank_connection_id, scheduled)
-VALUES ($1, $2, $3, $4)
+INSERT INTO sync_runs (id, user_id, bank_connection_id, scheduled, attended, request_data, request_key_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (bank_connection_id) WHERE state IN ('queued', 'running') DO NOTHING
 `
 
@@ -531,6 +545,9 @@ type InsertSyncRunParams struct {
 	UserID           uuid.UUID
 	BankConnectionID uuid.UUID
 	Scheduled        bool
+	Attended         bool
+	RequestData      []byte
+	RequestKeyID     *string
 }
 
 func (q *Queries) InsertSyncRun(ctx context.Context, arg InsertSyncRunParams) (int64, error) {
@@ -539,6 +556,9 @@ func (q *Queries) InsertSyncRun(ctx context.Context, arg InsertSyncRunParams) (i
 		arg.UserID,
 		arg.BankConnectionID,
 		arg.Scheduled,
+		arg.Attended,
+		arg.RequestData,
+		arg.RequestKeyID,
 	)
 	if err != nil {
 		return 0, err
@@ -823,10 +843,17 @@ func (q *Queries) ListLinks(ctx context.Context, arg ListLinksParams) ([]ListLin
 }
 
 const listRecentRuns = `-- name: ListRecentRuns :many
-SELECT created_at, scheduled, state, error_code, finished_at FROM sync_runs
-WHERE user_id = $1 AND bank_connection_id = $2
+SELECT created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM (
+(SELECT id, created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM sync_runs r
+WHERE r.user_id = $1 AND r.bank_connection_id = $2 AND r.attended = true
 ORDER BY created_at DESC, id DESC
-LIMIT $3
+LIMIT 1)
+UNION ALL
+(SELECT id, created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM sync_runs r
+WHERE r.user_id = $1 AND r.bank_connection_id = $2 AND r.attended = false
+ORDER BY created_at DESC, id DESC
+LIMIT $3)
+) recent ORDER BY created_at DESC, id DESC LIMIT 5
 `
 
 type ListRecentRunsParams struct {
@@ -838,9 +865,11 @@ type ListRecentRunsParams struct {
 type ListRecentRunsRow struct {
 	CreatedAt  time.Time
 	Scheduled  bool
+	Attended   bool
 	State      string
 	ErrorCode  *string
 	FinishedAt *time.Time
+	RetryAt    *time.Time
 }
 
 func (q *Queries) ListRecentRuns(ctx context.Context, arg ListRecentRunsParams) ([]ListRecentRunsRow, error) {
@@ -855,9 +884,11 @@ func (q *Queries) ListRecentRuns(ctx context.Context, arg ListRecentRunsParams) 
 		if err := rows.Scan(
 			&i.CreatedAt,
 			&i.Scheduled,
+			&i.Attended,
 			&i.State,
 			&i.ErrorCode,
 			&i.FinishedAt,
+			&i.RetryAt,
 		); err != nil {
 			return nil, err
 		}

@@ -38,7 +38,7 @@ var (
 	ApplicationMissing        = &Error{Status: 409, Code: "application_missing", Detail: "Add your bank application first."}
 	ApplicationRejected       = &Error{Status: 422, Code: "application_rejected", Detail: "The provider does not accept this application id and key."}
 	ConnectionNotActive       = &Error{Status: 409, Code: "connection_not_active", Detail: "Give the consent again."}
-	SyncLimitReached          = &Error{Status: 429, Code: "sync_limit_reached", Detail: "Banks allow few reads a day."}
+	SyncLimitReached          = &Error{Status: 429, Code: "sync_limit_reached", Detail: "The bank declined the manual read. Try again at the indicated time."}
 	BankUnavailable           = &Error{Status: 502, Code: "bank_unavailable", Detail: "The bank provider does not answer."}
 	BankRateLimited           = &Error{Status: 429, Code: "bank_rate_limited", Detail: "The bank allows no further request for now."}
 	CategoryInUse             = &Error{Status: 409, Code: "category_in_use", Detail: "Name a category that takes over its transactions and rules."}

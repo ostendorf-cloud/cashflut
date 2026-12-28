@@ -405,7 +405,7 @@
       "inserted": "{count} new transaction. | {count} new transactions.",
       "sync": "Sync now",
       "syncStarted": "The sync with {bank} is started.",
-      "limit": "The syncs are used up, or the bank refuses more for now. The next sync is possible on {time}.",
+      "limit": "The bank declined the manual sync. Try again on {time}.",
       "give": "Give consent",
       "renew": "Renew consent",
       "noAddress": "The bank sent no usable address. Try again.",
@@ -421,7 +421,8 @@
       "consentExpired": "The consent has expired. Renew it.",
       "consentRevoked": "The bank closed the consent. Renew it.",
       "consentRenewed": "The consent was renewed during this run. Cashflut reads again with the next run.",
-      "bankRateLimited": "The bank refuses more requests for now. Cashflut tries again 6 hours later.",
+      "bankRateLimited": "The bank declined this sync because it received too many requests.",
+      "bankRequestDataMissing": "The bank needs more browser or network information. Try Sync now in a browser that sends its details or contact your administrator.",
       "bankResponseUnreadable": "Cashflut could not read the bank’s reply. If this happens again, contact your bank.",
       "bankUnavailable": "The bank did not answer. Wait for the next sync or try again later.",
       "internal": "Something went wrong in Cashflut. It tries again with the next run."
@@ -436,7 +437,7 @@
   "consentResult": {
     "connected": {
       "title": "Bank connected",
-      "text": "Your accounts show up after the next sync. If the limit of 4 syncs in 24 hours is reached, the connection says when you can sync again."
+      "text": "Your accounts appear after the next sync. You can choose Sync now even if the automatic syncs have reached their daily limit."
     },
     "refused": {
       "title": "No consent given",
@@ -548,7 +549,7 @@
       "applicationMissing": "There is no application yet. Add it on the page Bank access.",
       "applicationRejected": "Enable Banking refused the application. Check the ID, the key file and that the application is active.",
       "connectionNotActive": "The connection has no valid consent. Renew it.",
-      "syncLimitReached": "The syncs are used up, or the bank refuses more for now. The next sync is possible on {time}.",
+      "syncLimitReached": "The bank declined the manual sync. Try again on {time}.",
       "bankUnavailable": "The bank does not answer. Try again later.",
       "bankRateLimited": "The bank refuses more requests for now. Try again later.",
       "accountExists": "You already have an account with this IBAN and currency.",

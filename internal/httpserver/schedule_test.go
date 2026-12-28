@@ -17,7 +17,7 @@ import (
 // hoursPass moves every run back, as if this many hours had passed since.
 func (f *fixture) hoursPass(t *testing.T, hours int) {
 	t.Helper()
-	f.exec(t, "UPDATE sync_runs SET created_at = created_at - make_interval(hours => $1), finished_at = finished_at - make_interval(hours => $1)", hours)
+	f.exec(t, "UPDATE sync_runs SET created_at = created_at - make_interval(hours => $1), finished_at = finished_at - make_interval(hours => $1), retry_at=retry_at-make_interval(hours => $1)", hours)
 }
 
 // queueDue runs the schedule and returns how many scheduled runs wait.
@@ -113,13 +113,17 @@ func TestSyncsWaitAfterARateLimit(t *testing.T) {
 	if !near(problem.RetryAt, 6*time.Hour) {
 		t.Errorf("retry at %v", problem.RetryAt)
 	}
-	if c := p.connection(); !near(c.NextSyncPossibleAt, 6*time.Hour) || !near(c.NextScheduledSyncAt, 6*time.Hour) {
+	if c := p.connection(); !near(c.NextSyncPossibleAt, 6*time.Hour) || c.NextScheduledSyncAt == nil || c.NextScheduledSyncAt.After(time.Now()) {
 		t.Errorf("possible %v, scheduled %v", c.NextSyncPossibleAt, c.NextScheduledSyncAt)
 	}
-	f.hoursPass(t, 5)
-	if n := queueDue(t, f, f.connections); n != 0 {
-		t.Fatalf("%d runs during the wait", n)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("manual refusal blocked schedule")
 	}
+	f.run(t)
+	if c := p.connection(); c.NextSyncPossibleAt == nil || !c.NextSyncPossibleAt.Equal(*problem.RetryAt) {
+		t.Fatal("manual refusal was lost")
+	}
+	f.hoursPass(t, 5)
 	// The sync after a consent does not wait.
 	if got := p.callback(p.authorize(id)); got != "connected" {
 		t.Fatal(got)
@@ -128,7 +132,7 @@ func TestSyncsWaitAfterARateLimit(t *testing.T) {
 		t.Fatalf("%d runs after a consent", n)
 	}
 	f.exec(t, "DELETE FROM sync_runs WHERE state = 'queued'")
-	f.hoursPass(t, 2)
+	f.hoursPass(t, 4)
 	if n := queueDue(t, f, f.connections); n != 1 {
 		t.Errorf("%d runs after the wait, log: %s", n, f.log)
 	}
@@ -294,4 +298,69 @@ func TestTheWorkerRunsTheSchedule(t *testing.T) {
 	until(t, func() bool {
 		return f.count(t, "SELECT count(*) FROM sync_runs WHERE scheduled AND state = 'succeeded'") == 1
 	})
+}
+
+func TestIndependentBankWaits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	id := p.connect().Id.String()
+	f.hoursPass(t, 9)
+	f.bank.SetWaits(0, time.Hour)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("not scheduled")
+	}
+	f.run(t)
+	if c := p.connection(); !near(c.NextScheduledSyncAt, time.Hour) || c.NextSyncPossibleAt != nil {
+		t.Fatal("wrong scheduled wait")
+	}
+	f.hoursPass(t, 2)
+	f.bank.SetWaits(0, 20*time.Hour)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("short retry ignored")
+	}
+	f.run(t)
+	for range 6 {
+		syncNow(p, id)
+	}
+	if c := p.connection(); !near(c.NextScheduledSyncAt, 20*time.Hour) || c.LastRun.State != "succeeded" {
+		t.Fatal("manual reads lost the scheduled wait", c.LastRun)
+	}
+	f.bank.SetWaits(2*time.Hour, 0)
+	syncNow(p, id)
+	if c := p.connection(); !near(c.NextScheduledSyncAt, 20*time.Hour) || !near(c.NextSyncPossibleAt, 2*time.Hour) {
+		t.Fatal("waits were combined")
+	}
+	f.hoursPass(t, 3)
+	f.bank.SetWaits(0, 0)
+	syncNow(p, id)
+}
+
+func TestWaitingConnectionsDoNotFillTheScheduleBatch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	id := p.connect().Id
+	f.hoursPass(t, 9)
+	f.bank.SetWaits(0, time.Hour)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("first scheduled read missing")
+	}
+	f.run(t)
+	f.hoursPass(t, 2)
+
+	// A full batch of older refusals still has ten hours to wait.
+	f.exec(t, `WITH waiting AS (
+		INSERT INTO bank_connections (id,user_id,bank_name,bank_country,state)
+		SELECT uuidv7(),user_id,bank_name,bank_country,'active'
+		FROM bank_connections CROSS JOIN generate_series(1,100) WHERE id=$1
+		RETURNING id,user_id
+	)
+	INSERT INTO sync_runs (id,user_id,bank_connection_id,state,scheduled,error_code,created_at,finished_at,retry_at)
+	SELECT uuidv7(),user_id,id,'failed',true,'bank_rate_limited',
+		now()-interval '9 hours',now()-interval '9 hours',now()+interval '10 hours'
+	FROM waiting`, id)
+	if queueDue(t, f, f.connections) != 1 || f.count(t, "SELECT count(*) FROM sync_runs WHERE state='queued' AND bank_connection_id=$1", id) != 1 {
+		t.Fatal("the schedule missed the one connection whose retry time passed")
+	}
 }
