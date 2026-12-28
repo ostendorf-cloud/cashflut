@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -273,6 +274,19 @@ func LockManaged(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) 
 	return row, err
 }
 
+// CheckNotConnected is fault.AccountConnected for an account of the person that a bank connection
+// reads.
+func CheckNotConnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error {
+	connected, err := q.IsAccountConnected(ctx, sqlcgen.IsAccountConnectedParams{AccountID: id, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("look for a connection: %w", err)
+	}
+	if connected {
+		return fault.AccountConnected
+	}
+	return nil
+}
+
 func validKind(kind string) bool {
 	switch kind {
 	case "current", "savings", "fixed_term", "card", "loan", "cash", "depot", "other":
@@ -288,6 +302,19 @@ func allowsIBAN(kind string) bool { return kind != "cash" && kind != "depot" }
 type Edit struct {
 	Name, Kind           *string
 	ResetName, ResetKind bool
+	// Institution is the bank or broker of an account without a bank connection.
+	Institution      *Institution
+	ClearInstitution bool
+}
+
+// Institution names a bank or broker as the list of the banks does.
+type Institution struct{ Name, Country string }
+
+var countryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
+
+func (i Institution) valid() bool {
+	return strings.TrimSpace(i.Name) != "" && utf8.RuneCountInString(i.Name) <= 200 && !strings.ContainsRune(i.Name, 0) &&
+		countryPattern.MatchString(i.Country)
 }
 
 // Update applies both choices under the same lock as consent renewal.
@@ -303,7 +330,9 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 		if err != nil {
 			return err
 		}
-		if in.Name == nil && in.Kind == nil && !in.ResetName && !in.ResetKind ||
+		institution := in.Institution != nil || in.ClearInstitution
+		if in.Name == nil && in.Kind == nil && !in.ResetName && !in.ResetKind && !institution ||
+			in.Institution != nil && (in.ClearInstitution || !in.Institution.valid()) ||
 			in.ResetName && (in.Name != nil || row.BankName == nil) ||
 			in.ResetKind && (in.Kind != nil || row.BankKind == nil) {
 			return fault.Invalid
@@ -335,10 +364,21 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 		if err == nil && !FitsPart(row.Kind, link.Kind) {
 			return fault.DepotKindMismatch
 		}
+		if institution {
+			// A connected account has the bank of its connection.
+			if err := CheckNotConnected(ctx, q, userID, id); err != nil {
+				return err
+			}
+			row.InstitutionName, row.InstitutionCountry = nil, nil
+			if i := in.Institution; i != nil {
+				row.InstitutionName, row.InstitutionCountry = &i.Name, &i.Country
+			}
+		}
 		if err := q.EditAccount(ctx, sqlcgen.EditAccountParams{
 			ID: id, ManagedBy: userID, Name: row.Name, Kind: row.Kind,
 			NameOverridden: row.NameOverridden, KindOverridden: row.KindOverridden,
 			KindConfirmationNeeded: row.KindConfirmationNeeded,
+			InstitutionName:        row.InstitutionName, InstitutionCountry: row.InstitutionCountry,
 		}); err != nil {
 			return fmt.Errorf("edit the account: %w", err)
 		}
@@ -368,12 +408,8 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		if row.ManagedBy != userID {
 			return fault.NotManager
 		}
-		connected, err := q.IsAccountConnected(ctx, sqlcgen.IsAccountConnectedParams{AccountID: id, UserID: userID})
-		if err != nil {
-			return fmt.Errorf("look for a connection: %w", err)
-		}
-		if connected {
-			return fault.AccountConnected
+		if err := CheckNotConnected(ctx, q, userID, id); err != nil {
+			return err
 		}
 		if err := refuseLinked(ctx, q, id); err != nil {
 			return err

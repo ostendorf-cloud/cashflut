@@ -39,6 +39,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
+	"github.com/ostendorf-cloud/cashflut/internal/logo"
 	"github.com/ostendorf-cloud/cashflut/internal/metrics"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
@@ -196,8 +197,14 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		SessionTTL: service.SessionTTL,
 	})
 	bus := events.NewBus(pool, logger)
+	files, err := fileService(pool, cipher, service.Files, logger)
+	if err != nil {
+		return err
+	}
+	provider := enablebanking.New(service.EnableBankingURL, nil)
+	logos := logo.New(logo.Options{Pool: pool, Provider: provider, Files: files, Logger: logger})
 	connections := connection.New(connection.Options{
-		Pool: pool, Cipher: cipher, Provider: enablebanking.New(service.EnableBankingURL, nil),
+		Pool: pool, Cipher: cipher, Provider: provider, Logos: logos,
 		PublicURL: service.PublicURL, Logger: logger, Allowed: signIn.Allowed,
 	})
 	syncs := worker.New(worker.Options{Pool: pool, Cipher: cipher, Connections: connections, Metrics: counters, Logger: logger})
@@ -232,17 +239,12 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Statistics: figures, Contracts: contracts, Metrics: counters, Logger: logger,
 	})
 
-	files, err := fileService(pool, cipher, service.Files, logger)
-	if err != nil {
-		return err
-	}
-
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle, Pool: pool, Auth: signIn,
 		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Depots: depots, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
 		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Models: models, Suggestions: suggestions, Questions: questions,
-		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Files: files,
+		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Logos: logos, Files: files,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 

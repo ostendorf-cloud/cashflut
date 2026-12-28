@@ -48,6 +48,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
+	"github.com/ostendorf-cloud/cashflut/internal/logo"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/oidcstub"
 	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
@@ -116,6 +117,7 @@ type fixture struct {
 	stub        *oidcstub.Stub
 	stubURL     string
 	bank        *bankstub.Server
+	provider    *enablebanking.Provider
 	worker      *worker.Worker
 	connections *connection.Service
 	parqet      *parqetstub.Stub
@@ -192,8 +194,11 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.key = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 
+	f.folder = t.TempDir()
+	f.useStore(filestore.NewFolder(f.folder))
+	f.provider = enablebanking.New(bankServer.URL, nil)
 	connections := connection.New(connection.Options{
-		Pool: f.pool, Cipher: f.cipher, Provider: enablebanking.New(bankServer.URL, nil),
+		Pool: f.pool, Cipher: f.cipher, Provider: f.provider, Logos: f.logos(),
 		PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now,
 	})
 	f.connections = connections
@@ -221,8 +226,6 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.questions = f.newQuestions(nil)
-	f.folder = t.TempDir()
-	f.useStore(filestore.NewFolder(f.folder))
 	f.handler = f.build(connections, ada, grace, eve)
 	return f
 }
@@ -230,6 +233,11 @@ func newFixture(t *testing.T) *fixture {
 // useStore makes the server keep files in this store, or in none. The caller builds the handler anew.
 func (f *fixture) useStore(store filestore.Store) {
 	f.files = file.New(f.pool, f.cipher, filestore.NewMonitor(store, f.logger, f.clock.Now), f.logger)
+}
+
+// logos builds the service of the logos with the store of the moment.
+func (f *fixture) logos() *logo.Service {
+	return logo.New(logo.Options{Pool: f.pool, Provider: f.provider, Files: f.files, Logger: f.logger, Now: f.clock.Now})
 }
 
 // newQuestions builds the service of the questions, without a model when provider is nil.
@@ -252,7 +260,7 @@ func (f *fixture) build(connections *connection.Service, allowed ...string) http
 		}),
 		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
 		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Models: f.models, Suggestions: f.suggestions, Questions: f.questions,
-		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Files: f.files,
+		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Logos: f.logos(), Files: f.files,
 		Events: f.bus, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
 	})
 }

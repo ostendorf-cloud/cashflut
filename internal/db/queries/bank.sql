@@ -20,11 +20,13 @@ SELECT count(*) FROM bank_connections
 WHERE user_id = @user_id AND bank_application_id = @bank_application_id AND deleted_at IS NULL;
 
 -- name: ListConnections :many
-SELECT id, bank_application_id, bank_name, bank_country, state, session_id, key_id, consent_expires_at, last_synced_at
-FROM bank_connections
-WHERE user_id = sqlc.arg(user_id) AND deleted_at IS NULL
-  AND (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id'))
-ORDER BY bank_name, id
+SELECT c.id, c.bank_application_id, c.bank_name, c.bank_country, c.state, c.session_id, c.key_id, c.consent_expires_at,
+       c.last_synced_at, logo.id AS logo_id
+FROM bank_connections c
+LEFT JOIN bank_logos logo ON logo.bank_country = c.bank_country AND logo.bank_name = c.bank_name AND logo.source_url IS NOT NULL
+WHERE c.user_id = sqlc.arg(user_id) AND c.deleted_at IS NULL
+  AND (sqlc.narg('id')::uuid IS NULL OR c.id = sqlc.narg('id'))
+ORDER BY c.bank_name, c.id
 LIMIT 100;
 
 -- name: LockConnection :one
@@ -124,9 +126,9 @@ VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_i
 
 -- name: InsertBankAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
-    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed)
+    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed, institution_name, institution_country)
 VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_id,
-    @name, @kind, false, false, @kind_uncertain);
+    @name, @kind, false, false, @kind_uncertain, @institution_name, @institution_country);
 
 -- name: SetMissingBankKind :exec
 UPDATE accounts SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
@@ -137,6 +139,7 @@ WHERE id = @id AND managed_by = @managed_by AND bank_kind IS NULL;
 UPDATE accounts
 SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
     kind_confirmation_needed = @kind_uncertain::boolean AND NOT kind_overridden,
+    institution_name = @institution_name, institution_country = @institution_country,
     iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
                 ELSE COALESCE(sqlc.narg('iban'), iban) END,
     external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()

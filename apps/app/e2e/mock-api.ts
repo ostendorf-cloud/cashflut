@@ -1472,6 +1472,7 @@ createServer(async (request, response) => {
         id: id(counter++),
         bank_name: String(body.bank_name),
         bank_country: String(body.bank_country),
+        logo_id: null,
         state: 'pending' as const,
         consent_expires_at: null,
         last_synced_at: null,

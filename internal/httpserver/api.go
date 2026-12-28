@@ -260,14 +260,16 @@ func (a *api) ListBanks(ctx context.Context, r gen.ListBanksRequestObject) (gen.
 		return nil, err
 	}
 	// A bank has no id, so the cursor is one made of its name.
-	id := func(b bank.Bank) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceOID, []byte(b.Country+" "+b.Name)) }
+	id := func(b connection.Bank) uuid.UUID {
+		return uuid.NewSHA1(uuid.NameSpaceOID, []byte(b.Country+" "+b.Name))
+	}
 	banks, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, banks, id)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListBanks200JSONResponse{Items: []gen.Bank{}, NextCursor: next}
 	for _, b := range banks {
-		item := gen.Bank{Name: b.Name, Country: b.Country}
+		item := gen.Bank{Name: b.Name, Country: b.Country, LogoId: b.LogoID}
 		if b.BIC != "" {
 			item.Bic = &b.BIC
 		}
@@ -280,7 +282,7 @@ func toConnection(c connection.Connection) gen.BankConnection {
 	out := gen.BankConnection{
 		Id: c.ID, BankName: c.BankName, BankCountry: c.BankCountry, State: gen.ConnectionState(c.State),
 		ConsentExpiresAt: c.ConsentExpiresAt, LastSyncedAt: c.LastSyncedAt, NextSyncPossibleAt: c.NextSync,
-		NextScheduledSyncAt: c.NextScheduled,
+		NextScheduledSyncAt: c.NextScheduled, LogoId: c.LogoID,
 	}
 	if r := c.LastRun; r != nil {
 		out.LastRun = &gen.SyncRun{State: gen.SyncState(r.State), ErrorCode: r.ErrorCode, Inserted: int(r.Inserted), FinishedAt: r.FinishedAt}
@@ -341,12 +343,21 @@ func (a *api) SyncBankConnection(ctx context.Context, r gen.SyncBankConnectionRe
 	return gen.SyncBankConnection202Response{}, nil
 }
 
+// toInstitution is nil for an account without a bank or broker.
+func toInstitution(name, country *string) *gen.Institution {
+	if name == nil || country == nil {
+		return nil
+	}
+	return &gen.Institution{Name: *name, Country: *country}
+}
+
 func toAccount(x account.Account) gen.Account {
 	out := gen.Account{
 		Id: x.ID, Name: x.Name, Kind: gen.AccountKind(x.Kind), Currency: x.Currency, Iban: x.Iban,
 		Space:     gen.SpaceRef{Id: x.SpaceID, Kind: gen.SpaceKind(x.SpaceKind), Name: x.SpaceName},
 		ManagedBy: gen.Person{UserId: x.ManagedBy, Name: x.ManagerName, Email: x.ManagerEmail},
 		Shares:    []gen.Share{}, MySharePercent: x.MySharePercent, UnassignedPercent: x.Unassigned, MyBalance: optional(x.MyBalance),
+		Institution: toInstitution(x.InstitutionName, x.InstitutionCountry), LogoId: x.LogoID, PictureId: x.PictureID,
 	}
 	if x.KindConfirmationNeeded {
 		out.KindConfirmationNeeded = &x.KindConfirmationNeeded
@@ -419,7 +430,12 @@ func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObjec
 	if r.Body == nil {
 		return nil, fault.Invalid
 	}
+	var institution *account.Institution
+	if i := r.Body.Institution; i != nil {
+		institution = &account.Institution{Name: i.Name, Country: i.Country}
+	}
 	x, err := a.Accounts.Update(ctx, userFrom(ctx).ID, r.Id, account.Edit{
+		Institution: institution, ClearInstitution: r.Body.ClearInstitution != nil && *r.Body.ClearInstitution,
 		Name: r.Body.Name, Kind: (*string)(r.Body.Kind),
 		ResetName: r.Body.ResetName != nil && *r.Body.ResetName,
 		ResetKind: r.Body.ResetKind != nil && *r.Body.ResetKind,

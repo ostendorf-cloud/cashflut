@@ -1247,6 +1247,9 @@ type Account struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
+	// Institution The bank or broker of the account, or null. Everybody who sees the account sees it. It is not bank_name, the label that the bank gives the account.
+	Institution *Institution `json:"institution"`
+
 	// Kind The kind of an account.
 	Kind AccountKind `json:"kind"`
 
@@ -1259,6 +1262,11 @@ type Account struct {
 	//
 	// Examples: false
 	KindOverridden *bool `json:"kind_overridden,omitempty"`
+
+	// LogoId The logo of the institution, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	LogoId *openapi_types.UUID `json:"logo_id"`
 
 	// ManagedBy A member of a household.
 	ManagedBy Person `json:"managed_by"`
@@ -1282,6 +1290,11 @@ type Account struct {
 	//
 	// Examples: true
 	NameOverridden *bool `json:"name_overridden,omitempty"`
+
+	// PictureId The uploaded picture, or null. It goes before the logo. A new upload has a new id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PictureId *openapi_types.UUID `json:"picture_id"`
 
 	// Shares The shares of a household account. Empty for a personal account.
 	Shares []Share `json:"shares"`
@@ -1363,10 +1376,18 @@ type AccountCreateInput struct {
 	Name string `json:"name"`
 }
 
-// AccountInput Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid.
+// AccountInput Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid, and so is setting and clearing the institution.
 //
-// Examples: {"name":"Home"}, {"kind":"fixed_term"}, {"name":"Reserve","reset_kind":true}, {"reset_name":true}
+// Examples: {"name":"Home"}, {"kind":"fixed_term"}, {"name":"Reserve","reset_kind":true}, {"reset_name":true}, {"institution":{"country":"DE","name":"Stub Bank"}}, {"clear_institution":true}
 type AccountInput struct {
+	// ClearInstitution Forget the bank or broker.
+	//
+	// Examples: true
+	ClearInstitution *bool `json:"clear_institution,omitempty"`
+
+	// Institution The bank or broker of an account without a bank connection.
+	Institution *Institution `json:"institution,omitempty"`
+
 	// Kind The kind of an account.
 	Kind *AccountKind `json:"kind,omitempty"`
 
@@ -1398,6 +1419,12 @@ type AccountList struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	NextCursor *string `json:"next_cursor"`
+}
+
+// AccountPictureInput A picture for an account.
+type AccountPictureInput struct {
+	// File A PNG or JPEG file of at most 1 MiB and 2000 pixels per side.
+	File openapi_types.File `json:"file"`
 }
 
 // AiConfirmation The disclosure you saw.
@@ -1676,6 +1703,11 @@ type Bank struct {
 	// Examples: DE
 	Country string `json:"country"`
 
+	// LogoId The logo of the bank. Missing when the provider names none.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	LogoId *openapi_types.UUID `json:"logo_id,omitempty"`
+
 	// Name The name of the bank.
 	//
 	// Examples: Stub Bank
@@ -1763,6 +1795,11 @@ type BankConnection struct {
 	//
 	// Examples: 2026-01-15T08:00:00Z
 	LastSyncedAt *time.Time `json:"last_synced_at"`
+
+	// LogoId The logo of the bank, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	LogoId *openapi_types.UUID `json:"logo_id"`
 
 	// NextScheduledSyncAt When the next unattended sync is due given the rolling limits, spacing and unattended bank refusals. Null while no sync is planned: without an active consent, or while a sync waits or runs.
 	//
@@ -3351,6 +3388,9 @@ type ExportAccount struct {
 	// Imports Every import.
 	Imports []ExportImport `json:"imports"`
 
+	// Institution The bank or broker, or null.
+	Institution *Institution `json:"institution"`
+
 	// Kind The kind of an account.
 	Kind AccountKind `json:"kind"`
 
@@ -4539,6 +4579,19 @@ type ImportUnreadableRow struct {
 	//
 	// Examples: 12
 	Line int `json:"line"`
+}
+
+// Institution The bank or broker that an account belongs to.
+type Institution struct {
+	// Country The country as two letters.
+	//
+	// Examples: DE
+	Country string `json:"country"`
+
+	// Name The name in the list of banks.
+	//
+	// Examples: Stub Bank
+	Name string `json:"name"`
 }
 
 // Invitation An invitation of a household.
@@ -6673,6 +6726,9 @@ type PreviewImportMultipartRequestBody = ImportPreviewInput
 // CreateImportMultipartRequestBody defines body for CreateImport for multipart/form-data ContentType.
 type CreateImportMultipartRequestBody = ImportInput
 
+// UploadAccountPictureMultipartRequestBody defines body for UploadAccountPicture for multipart/form-data ContentType.
+type UploadAccountPictureMultipartRequestBody = AccountPictureInput
+
 // CreateBankApplicationJSONRequestBody defines body for CreateBankApplication for application/json ContentType.
 type CreateBankApplicationJSONRequestBody = BankApplicationInput
 
@@ -6798,6 +6854,9 @@ type SetTransactionCategoryJSONRequestBody = TransactionCategoryInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAccountPictureContent The picture of an account
+	// (GET /v1/account-pictures/{id}/content)
+	GetAccountPictureContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListAccounts The accounts
 	// (GET /v1/accounts)
 	ListAccounts(w http.ResponseWriter, r *http.Request, params ListAccountsParams)
@@ -6831,6 +6890,12 @@ type ServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, importId openapi_types.UUID)
+	// DeleteAccountPicture Remove the picture of an account
+	// (DELETE /v1/accounts/{id}/picture)
+	DeleteAccountPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UploadAccountPicture Upload a picture for an account
+	// (PUT /v1/accounts/{id}/picture)
+	UploadAccountPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListAccountPositions The positions of a depot
 	// (GET /v1/accounts/{id}/positions)
 	ListAccountPositions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListAccountPositionsParams)
@@ -6864,6 +6929,9 @@ type ServerInterface interface {
 	// ListBankCountries List available bank countries
 	// (GET /v1/bank-countries)
 	ListBankCountries(w http.ResponseWriter, r *http.Request, params ListBankCountriesParams)
+	// GetBankLogoContent The logo of a bank
+	// (GET /v1/bank-logos/{id}/content)
+	GetBankLogoContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListBanks The banks of a country
 	// (GET /v1/banks)
 	ListBanks(w http.ResponseWriter, r *http.Request, params ListBanksParams)
@@ -7211,6 +7279,32 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// GetAccountPictureContent operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountPictureContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccountPictureContent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ListAccounts(w http.ResponseWriter, r *http.Request) {
 
@@ -7534,6 +7628,58 @@ func (siw *ServerInterfaceWrapper) UndoImport(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UndoImport(w, r, id, importId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAccountPicture operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAccountPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAccountPicture(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadAccountPicture operation middleware
+func (siw *ServerInterfaceWrapper) UploadAccountPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadAccountPicture(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7873,6 +8019,32 @@ func (siw *ServerInterfaceWrapper) ListBankCountries(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBankCountries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBankLogoContent operation middleware
+func (siw *ServerInterfaceWrapper) GetBankLogoContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBankLogoContent(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11718,6 +11890,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.DeleteBankApplication)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-countries", wrapper.ListBankCountries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/banks", wrapper.ListBanks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-logos/{id}/content", wrapper.GetBankLogoContent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-connections", wrapper.ListBankConnections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-connections", wrapper.CreateBankConnection)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-connections/{id}", wrapper.DeleteBankConnection)
@@ -11740,6 +11913,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/positions", wrapper.ListAccountPositions)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/assignment", wrapper.AssignAccount)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/balance", wrapper.SetAccountBalance)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.DeleteAccountPicture)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.UploadAccountPicture)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-pictures/{id}/content", wrapper.GetAccountPictureContent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/import-preview", wrapper.PreviewImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.ListImports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.CreateImport)
@@ -11840,6 +12016,122 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetAccountPictureContentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetAccountPictureContentResponseObject interface {
+	VisitGetAccountPictureContentResponse(w http.ResponseWriter) error
+}
+
+type GetAccountPictureContent200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetAccountPictureContent200ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       GetAccountPictureContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAccountPictureContent200ImagejpegResponse) VisitGetAccountPictureContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccountPictureContent200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetAccountPictureContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetAccountPictureContent200ImagepngResponse) VisitGetAccountPictureContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetAccountPictureContent401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAccountPictureContent401ApplicationProblemPlusJSONResponse) VisitGetAccountPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountPictureContent404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountPictureContent404ApplicationProblemPlusJSONResponse) VisitGetAccountPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountPictureContent503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountPictureContent503ApplicationProblemPlusJSONResponse) VisitGetAccountPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type ListAccountsRequestObject struct {
 	Params ListAccountsParams
@@ -12176,6 +12468,20 @@ func (response UpdateAccount404ApplicationProblemPlusJSONResponse) VisitUpdateAc
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAccount409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateAccount409ApplicationProblemPlusJSONResponse) VisitUpdateAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -12782,6 +13088,217 @@ func (response UndoImport404ApplicationProblemPlusJSONResponse) VisitUndoImportR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAccountPictureRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteAccountPictureResponseObject interface {
+	VisitDeleteAccountPictureResponse(w http.ResponseWriter) error
+}
+
+type DeleteAccountPicture204Response struct {
+}
+
+func (response DeleteAccountPicture204Response) VisitDeleteAccountPictureResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAccountPicture401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteAccountPicture401ApplicationProblemPlusJSONResponse) VisitDeleteAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAccountPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteAccountPicture403ApplicationProblemPlusJSONResponse) VisitDeleteAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAccountPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteAccountPicture404ApplicationProblemPlusJSONResponse) VisitDeleteAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPictureRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *multipart.Reader
+}
+
+type UploadAccountPictureResponseObject interface {
+	VisitUploadAccountPictureResponse(w http.ResponseWriter) error
+}
+
+type UploadAccountPicture200JSONResponse Account
+
+func (response UploadAccountPicture200JSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UploadAccountPicture400ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture401ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture401ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture403ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture404ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture409ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture409ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture413ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture413ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture422ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture422ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture429ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture429ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadAccountPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadAccountPicture503ApplicationProblemPlusJSONResponse) VisitUploadAccountPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -13631,6 +14148,78 @@ func (response ListBankCountries502ApplicationProblemPlusJSONResponse) VisitList
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBankLogoContentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetBankLogoContentResponseObject interface {
+	VisitGetBankLogoContentResponse(w http.ResponseWriter) error
+}
+
+type GetBankLogoContent200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetBankLogoContent200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetBankLogoContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBankLogoContent200ImagepngResponse) VisitGetBankLogoContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBankLogoContent401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetBankLogoContent401ApplicationProblemPlusJSONResponse) VisitGetBankLogoContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBankLogoContent404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBankLogoContent404ApplicationProblemPlusJSONResponse) VisitGetBankLogoContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -22365,6 +22954,9 @@ func (response DismissCategorySuggestion404ApplicationProblemPlusJSONResponse) V
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAccountPictureContent The picture of an account
+	// (GET /v1/account-pictures/{id}/content)
+	GetAccountPictureContent(ctx context.Context, request GetAccountPictureContentRequestObject) (GetAccountPictureContentResponseObject, error)
 	// ListAccounts The accounts
 	// (GET /v1/accounts)
 	ListAccounts(ctx context.Context, request ListAccountsRequestObject) (ListAccountsResponseObject, error)
@@ -22398,6 +22990,12 @@ type StrictServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(ctx context.Context, request UndoImportRequestObject) (UndoImportResponseObject, error)
+	// DeleteAccountPicture Remove the picture of an account
+	// (DELETE /v1/accounts/{id}/picture)
+	DeleteAccountPicture(ctx context.Context, request DeleteAccountPictureRequestObject) (DeleteAccountPictureResponseObject, error)
+	// UploadAccountPicture Upload a picture for an account
+	// (PUT /v1/accounts/{id}/picture)
+	UploadAccountPicture(ctx context.Context, request UploadAccountPictureRequestObject) (UploadAccountPictureResponseObject, error)
 	// ListAccountPositions The positions of a depot
 	// (GET /v1/accounts/{id}/positions)
 	ListAccountPositions(ctx context.Context, request ListAccountPositionsRequestObject) (ListAccountPositionsResponseObject, error)
@@ -22431,6 +23029,9 @@ type StrictServerInterface interface {
 	// ListBankCountries List available bank countries
 	// (GET /v1/bank-countries)
 	ListBankCountries(ctx context.Context, request ListBankCountriesRequestObject) (ListBankCountriesResponseObject, error)
+	// GetBankLogoContent The logo of a bank
+	// (GET /v1/bank-logos/{id}/content)
+	GetBankLogoContent(ctx context.Context, request GetBankLogoContentRequestObject) (GetBankLogoContentResponseObject, error)
 	// ListBanks The banks of a country
 	// (GET /v1/banks)
 	ListBanks(ctx context.Context, request ListBanksRequestObject) (ListBanksResponseObject, error)
@@ -22811,6 +23412,32 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// GetAccountPictureContent operation middleware
+func (sh *strictHandler) GetAccountPictureContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetAccountPictureContentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAccountPictureContent(ctx, request.(GetAccountPictureContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccountPictureContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccountPictureContentResponseObject); ok {
+		if err := validResponse.VisitGetAccountPictureContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAccounts operation middleware
 func (sh *strictHandler) ListAccounts(w http.ResponseWriter, r *http.Request, params ListAccountsParams) {
 	var request ListAccountsRequestObject
@@ -23139,6 +23766,65 @@ func (sh *strictHandler) UndoImport(w http.ResponseWriter, r *http.Request, id o
 	}
 }
 
+// DeleteAccountPicture operation middleware
+func (sh *strictHandler) DeleteAccountPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteAccountPictureRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteAccountPicture(ctx, request.(DeleteAccountPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAccountPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAccountPictureResponseObject); ok {
+		if err := validResponse.VisitDeleteAccountPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadAccountPicture operation middleware
+func (sh *strictHandler) UploadAccountPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UploadAccountPictureRequestObject
+
+	request.Id = id
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadAccountPicture(ctx, request.(UploadAccountPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadAccountPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadAccountPictureResponseObject); ok {
+		if err := validResponse.VisitUploadAccountPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAccountPositions operation middleware
 func (sh *strictHandler) ListAccountPositions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListAccountPositionsParams) {
 	var request ListAccountPositionsRequestObject
@@ -23434,6 +24120,32 @@ func (sh *strictHandler) ListBankCountries(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListBankCountriesResponseObject); ok {
 		if err := validResponse.VisitListBankCountriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBankLogoContent operation middleware
+func (sh *strictHandler) GetBankLogoContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetBankLogoContentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBankLogoContent(ctx, request.(GetBankLogoContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBankLogoContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBankLogoContentResponseObject); ok {
+		if err := validResponse.VisitGetBankLogoContentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

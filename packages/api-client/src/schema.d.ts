@@ -277,6 +277,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/bank-logos/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The logo of a bank
+         * @description For every signed-in person. The server fetches the logo from the bank provider when it has none or an old one, and answers 404 when no usable logo exists.
+         */
+        get: operations["getBankLogoContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bank-connections": {
         parameters: {
             query?: never;
@@ -540,7 +560,7 @@ export interface paths {
         head?: never;
         /**
          * Edit an account name or kind
-         * @description Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN.
+         * @description Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN. The institution cannot change while a bank connection reads the account.
          */
         patch: operations["updateAccount"];
         trace?: never;
@@ -598,6 +618,50 @@ export interface paths {
          * @description The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. An account with a depot link takes none, else account_depot_linked. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any.
          */
         put: operations["setAccountBalance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a picture for an account
+         * @description A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Only the manager may, and only while no bank connection reads the account.
+         */
+        put: operations["uploadAccountPicture"];
+        post?: never;
+        /**
+         * Remove the picture of an account
+         * @description Only the manager may, also while a bank connection reads the account. An account without a picture answers 404.
+         */
+        delete: operations["deleteAccountPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account-pictures/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of an account
+         * @description For every person who sees the account.
+         */
+        get: operations["getAccountPictureContent"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2464,6 +2528,25 @@ export interface components {
              * @example STUBDEFF
              */
             bic?: string;
+            /**
+             * Format: uuid
+             * @description The logo of the bank. Missing when the provider names none.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            logo_id?: string;
+        };
+        /** @description The bank or broker that an account belongs to. */
+        Institution: {
+            /**
+             * @description The name in the list of banks.
+             * @example Stub Bank
+             */
+            name: string;
+            /**
+             * @description The country as two letters.
+             * @example DE
+             */
+            country: string;
         };
         /** @description A page of country codes. */
         BankCountryList: {
@@ -2560,6 +2643,12 @@ export interface components {
              * @example 2026-01-15T08:00:00Z
              */
             next_scheduled_sync_at: string | null;
+            /**
+             * Format: uuid
+             * @description The logo of the bank, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            logo_id: string | null;
         };
         /** @description A page of BankConnection entries. */
         BankConnectionList: {
@@ -3151,6 +3240,20 @@ export interface components {
              */
             synced_at: string | null;
             valuation?: components["schemas"]["Valuation"];
+            /** @description The bank or broker of the account, or null. Everybody who sees the account sees it. It is not bank_name, the label that the bank gives the account. */
+            institution: components["schemas"]["Institution"] | null;
+            /**
+             * Format: uuid
+             * @description The logo of the institution, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            logo_id: string | null;
+            /**
+             * Format: uuid
+             * @description The uploaded picture, or null. It goes before the logo. A new upload has a new id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            picture_id: string | null;
         };
         /** @description A page of Account entries. */
         AccountList: {
@@ -3163,7 +3266,7 @@ export interface components {
             next_cursor: string | null;
         };
         /**
-         * @description Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid.
+         * @description Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid, and so is setting and clearing the institution.
          * @example {
          *       "name": "Home"
          *     }
@@ -3176,6 +3279,15 @@ export interface components {
          *     }
          * @example {
          *       "reset_name": true
+         *     }
+         * @example {
+         *       "institution": {
+         *         "name": "Stub Bank",
+         *         "country": "DE"
+         *       }
+         *     }
+         * @example {
+         *       "clear_institution": true
          *     }
          */
         AccountInput: {
@@ -3195,6 +3307,21 @@ export interface components {
              * @example true
              */
             reset_kind?: boolean;
+            /** @description The bank or broker of an account without a bank connection. */
+            institution?: components["schemas"]["Institution"];
+            /**
+             * @description Forget the bank or broker.
+             * @example true
+             */
+            clear_institution?: boolean;
+        };
+        /** @description A picture for an account. */
+        AccountPictureInput: {
+            /**
+             * Format: binary
+             * @description A PNG or JPEG file of at most 1 MiB and 2000 pixels per side.
+             */
+            file: string;
         };
         /** @description A share to set. */
         ShareInput: {
@@ -4825,6 +4952,8 @@ export interface components {
             contract_rejections: components["schemas"]["ExportContractRejection"][];
             /** @description Every complete value read from a depot. */
             depot_valuations?: components["schemas"]["ExportDepotValuation"][];
+            /** @description The bank or broker, or null. */
+            institution: components["schemas"]["Institution"] | null;
         };
         /** @description The own share of a household account. */
         ExportShare: {
@@ -7674,6 +7803,39 @@ export interface operations {
             502: components["responses"]["Problem"];
         };
     };
+    getBankLogoContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the logo.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer has a file name.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     listBankConnections: {
         parameters: {
             query?: {
@@ -8273,6 +8435,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     listAccountPositions: {
@@ -8384,6 +8547,107 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    uploadAccountPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AccountPictureInput"];
+            };
+        };
+        responses: {
+            /** @description The account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteAccountPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getAccountPictureContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the picture.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer has a file name.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     previewImport: {

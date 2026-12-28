@@ -516,6 +516,40 @@ paths:
           $ref: "#/components/responses/Problem"
         "502":
           $ref: "#/components/responses/Problem"
+  "/v1/bank-logos/{id}/content":
+    get:
+      operationId: "getBankLogoContent"
+      tags: ["banks"]
+      summary: "The logo of a bank"
+      description: "For every signed-in person. The server fetches the logo from the bank provider when it has none or an old one, and answers 404 when no usable logo exists."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the logo."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The picture."
+          headers:
+            Content-Disposition:
+              description: "The answer has a file name."
+              schema:
+                type: "string"
+              example: "attachment"
+          content:
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/bank-connections":
     get:
       operationId: "listBankConnections"
@@ -1017,7 +1051,7 @@ paths:
       operationId: "updateAccount"
       tags: ["accounts"]
       summary: "Edit an account name or kind"
-      description: "Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN."
+      description: "Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN. The institution cannot change while a bank connection reads the account."
       parameters:
         - name: "id"
           in: "path"
@@ -1047,6 +1081,8 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteAccount"
@@ -1180,6 +1216,116 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/accounts/{id}/picture":
+    put:
+      operationId: "uploadAccountPicture"
+      tags: ["accounts"]
+      summary: "Upload a picture for an account"
+      description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Only the manager may, and only while no bank connection reads the account."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the account."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "multipart/form-data":
+            schema:
+              $ref: "#/components/schemas/AccountPictureInput"
+      responses:
+        "200":
+          description: "The account."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Account"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "deleteAccountPicture"
+      tags: ["accounts"]
+      summary: "Remove the picture of an account"
+      description: "Only the manager may, also while a bank connection reads the account. An account without a picture answers 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the account."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Removed."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/account-pictures/{id}/content":
+    get:
+      operationId: "getAccountPictureContent"
+      tags: ["accounts"]
+      summary: "The picture of an account"
+      description: "For every person who sees the account."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the picture."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The picture."
+          headers:
+            Content-Disposition:
+              description: "The answer has a file name."
+              schema:
+                type: "string"
+              example: "attachment"
+          content:
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+            "image/jpeg":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
           $ref: "#/components/responses/Problem"
   "/v1/accounts/{id}/import-preview":
     post:
@@ -4724,6 +4870,27 @@ components:
           type: "string"
           description: "The bank identifier code when the provider supplies one."
           examples: ["STUBDEFF"]
+        logo_id:
+          type: "string"
+          description: "The logo of the bank. Missing when the provider names none."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    Institution:
+      type: "object"
+      description: "The bank or broker that an account belongs to."
+      required: ["name", "country"]
+      properties:
+        name:
+          type: "string"
+          description: "The name in the list of banks."
+          minLength: 1
+          maxLength: 200
+          examples: ["Stub Bank"]
+        country:
+          type: "string"
+          description: "The country as two letters."
+          pattern: "^[A-Z]{2}$"
+          examples: ["DE"]
     BankCountryList:
       type: "object"
       description: "A page of country codes."
@@ -4785,7 +4952,7 @@ components:
     BankConnection:
       type: "object"
       description: "The connection of a person to a bank."
-      required: ["id", "bank_name", "bank_country", "state", "consent_expires_at", "last_synced_at", "last_run", "next_sync_possible_at", "next_scheduled_sync_at"]
+      required: ["id", "bank_name", "bank_country", "state", "consent_expires_at", "last_synced_at", "last_run", "next_sync_possible_at", "next_scheduled_sync_at", "logo_id"]
       properties:
         id:
           type: "string"
@@ -4828,6 +4995,11 @@ components:
           description: "When the next unattended sync is due given the rolling limits, spacing and unattended bank refusals. Null while no sync is planned: without an active consent, or while a sync waits or runs."
           format: "date-time"
           examples: ["2026-01-15T08:00:00Z"]
+        logo_id:
+          type: ["string", "null"]
+          description: "The logo of the bank, or null."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
     BankConnectionList:
       type: "object"
       description: "A page of BankConnection entries."
@@ -5348,7 +5520,7 @@ components:
     Account:
       type: "object"
       description: "A bank account."
-      required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balances", "balance", "my_balance", "connected", "connection_state", "synced_at"]
+      required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balances", "balance", "my_balance", "connected", "connection_state", "synced_at", "institution", "logo_id", "picture_id"]
       properties:
         id:
           type: "string"
@@ -5448,6 +5620,21 @@ components:
           examples: ["2026-01-15T08:00:00Z"]
         valuation:
           $ref: "#/components/schemas/Valuation"
+        institution:
+          oneOf:
+            - $ref: "#/components/schemas/Institution"
+            - type: "null"
+          description: "The bank or broker of the account, or null. Everybody who sees the account sees it. It is not bank_name, the label that the bank gives the account."
+        logo_id:
+          type: ["string", "null"]
+          description: "The logo of the institution, or null."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        picture_id:
+          type: ["string", "null"]
+          description: "The uploaded picture, or null. It goes before the logo. A new upload has a new id."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
     AccountList:
       type: "object"
       description: "A page of Account entries."
@@ -5464,9 +5651,9 @@ components:
           examples: ["01970000-0000-7000-8000-000000000001"]
     AccountInput:
       type: "object"
-      description: "Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid."
+      description: "Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid, and so is setting and clearing the institution."
       minProperties: 1
-      examples: [{name: "Home"}, {kind: "fixed_term"}, {name: "Reserve", reset_kind: true}, {reset_name: true}]
+      examples: [{name: "Home"}, {kind: "fixed_term"}, {name: "Reserve", reset_kind: true}, {reset_name: true}, {institution: {name: "Stub Bank", country: "DE"}}, {clear_institution: true}]
       properties:
         name:
           type: "string"
@@ -5484,6 +5671,22 @@ components:
           type: "boolean"
           description: "Follow the bank’s account kind again."
           examples: [true]
+        institution:
+          $ref: "#/components/schemas/Institution"
+          description: "The bank or broker of an account without a bank connection."
+        clear_institution:
+          type: "boolean"
+          description: "Forget the bank or broker."
+          examples: [true]
+    AccountPictureInput:
+      type: "object"
+      description: "A picture for an account."
+      required: ["file"]
+      properties:
+        file:
+          type: "string"
+          format: "binary"
+          description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side."
     ShareInput:
       type: "object"
       description: "A share to set."
@@ -7133,7 +7336,7 @@ components:
     ExportAccount:
       type: "object"
       description: "A managed account with its rows."
-      required: ["id", "name", "kind", "currency", "iban", "space", "balances", "transactions", "imports", "csv_mapping", "contracts", "contract_rejections"]
+      required: ["id", "name", "kind", "currency", "iban", "space", "balances", "transactions", "imports", "csv_mapping", "contracts", "contract_rejections", "institution"]
       properties:
         id:
           type: "string"
@@ -7191,6 +7394,11 @@ components:
           description: "Every complete value read from a depot."
           items:
             $ref: "#/components/schemas/ExportDepotValuation"
+        institution:
+          oneOf:
+            - $ref: "#/components/schemas/Institution"
+            - type: "null"
+          description: "The bank or broker, or null."
     ExportShare:
       type: "object"
       description: "The own share of a household account."

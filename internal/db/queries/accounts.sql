@@ -21,6 +21,7 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        COALESCE(own.kind_confirmation_needed, false)::boolean AS kind_confirmation_needed,
        COALESCE(b.source, '')::text AS balance_source,
+       a.institution_name, a.institution_country, logo.id AS logo_id, picture.id AS picture_id,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
@@ -37,6 +38,8 @@ LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(us
 LEFT JOIN LATERAL cashflut_account_value(a.id, units.currency, 'infinity') AS b
     (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source) ON true
 LEFT JOIN depot_valuations val ON val.id = b.valuation_id
+LEFT JOIN bank_logos logo ON logo.bank_country = a.institution_country AND logo.bank_name = a.institution_name AND logo.source_url IS NOT NULL
+LEFT JOIN account_pictures picture ON picture.space_id = a.space_id AND picture.account_id = a.id
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
     WHERE t.account_id = a.id AND NOT b.covered AND t.booking_date > b.booked_until AND t.currency = units.currency
@@ -53,7 +56,8 @@ ORDER BY sh.account_id, u.name, sh.user_id
 LIMIT 5000;
 
 -- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency,
+       a.institution_name, a.institution_country, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = @id AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
@@ -61,7 +65,9 @@ FOR UPDATE OF a;
 
 -- name: EditAccount :exec
 UPDATE accounts SET name = @name, kind = @kind, name_overridden = @name_overridden,
-    kind_overridden = @kind_overridden, kind_confirmation_needed = @kind_confirmation_needed, updated_at = now()
+    kind_overridden = @kind_overridden, kind_confirmation_needed = @kind_confirmation_needed,
+    institution_name = @institution_name,
+    institution_country = @institution_country, updated_at = now()
 WHERE id = @id AND managed_by = @managed_by;
 
 -- name: MoveAccount :exec

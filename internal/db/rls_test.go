@@ -26,7 +26,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 // globalTables have no policy: they hold what is read before the person is known.
-var globalTables = []string{"ai_go_version", "ai_operator_totals", "goose_db_version", "login_attempts", "users", "web_sessions"}
+var globalTables = []string{"ai_go_version", "ai_operator_totals", "bank_logos", "goose_db_version", "login_attempts", "users", "web_sessions"}
 
 func connect(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
@@ -128,6 +128,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 	}
 	for account, space := range spaces {
 		exec(t, owner, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'a', 'current', 'EUR')`, account, space, p.id)
+		exec(t, owner, `INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
+			VALUES (gen_random_uuid(), $1, $2, 'files/' || gen_random_uuid(), 'k', 'image/png', 1)`, space, account)
 		exec(t, owner, `INSERT INTO account_shares (id, space_id, account_id, user_id, percent) VALUES (gen_random_uuid(), $1, $2, $3, 50)`, space, account, p.id)
 		exec(t, owner, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'EUR')`, space, account)
 		exec(t, owner, `INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'USD')`, space, account)
@@ -266,6 +268,10 @@ func TestADeletionListsTheFilesOfEverybody(t *testing.T) {
 	exec(t, owner, `INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, booking_date, amount, currency, counterparty_name)
 		VALUES ($1, $2, $3, 'work', current_date, 1, 'EUR', 'x')`, mark, ben.id, anna.sharedTransaction)
 	key := receipt(t, owner, ben.id, mark)
+	var picture string
+	if err := owner.QueryRow(t.Context(), `SELECT object_key FROM account_pictures WHERE account_id = $1`, anna.shared).Scan(&picture); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := db.InUserTx(t.Context(), app, anna.id, func(q *sqlcgen.Queries) error {
 		return q.DeleteAccount(t.Context(), sqlcgen.DeleteAccountParams{ID: anna.shared, ManagedBy: anna.id})
@@ -274,10 +280,10 @@ func TestADeletionListsTheFilesOfEverybody(t *testing.T) {
 	}
 	var marks, due int
 	if err := owner.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM tax_marks WHERE id = $1),
-		(SELECT count(*) FROM file_deletions WHERE object_key = $2 AND state = 'due')`, mark, key).Scan(&marks, &due); err != nil {
+		(SELECT count(*) FROM file_deletions WHERE object_key IN ($2, $3) AND state = 'due')`, mark, key, picture).Scan(&marks, &due); err != nil {
 		t.Fatal(err)
 	}
-	if marks != 0 || due != 1 {
+	if marks != 0 || due != 2 {
 		t.Errorf("%d marks left, %d objects due", marks, due)
 	}
 }
@@ -302,7 +308,7 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
 
-	for _, statement := range []string{"SELECT 1 FROM ai_go_version", "DELETE FROM ai_operator_totals", "DELETE FROM ai_subject_totals", "DELETE FROM ai_reservations"} {
+	for _, statement := range []string{"SELECT 1 FROM ai_go_version", "DELETE FROM ai_operator_totals", "DELETE FROM bank_logos", "DELETE FROM ai_subject_totals", "DELETE FROM ai_reservations"} {
 		if _, err := as(t, app, anna.id, statement); !denied(err) {
 			t.Errorf("unexpected grant for %s: %v", statement, err)
 		}
@@ -341,6 +347,7 @@ func TestPolicies(t *testing.T) {
 		// The own private account and the two of the household.
 		"accounts":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"account_shares":           {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"account_pictures":         {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"balances":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"additional_bank_balances": {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"transactions":             {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -441,6 +448,8 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
+		statements[`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
+			VALUES (gen_random_uuid(), $1, $2, 'files/p', 'k', 'image/png', 1)`] = []any{anna.personal, anna.account}
 		statements[`INSERT INTO conversations (id, user_id) VALUES (gen_random_uuid(), $1)`] = []any{anna.id}
 		statements[`INSERT INTO conversation_questions (id, user_id, conversation_id, question, state) VALUES (gen_random_uuid(), $1, $2, 'x', 'answered')`] = []any{anna.id, anna.conversation}
 		statements[`INSERT INTO budgets (id, space_id, category_id, period, currency) VALUES (gen_random_uuid(), $1, $2, 'yearly', 'EUR')`] = []any{anna.personal, anna.category}
@@ -478,6 +487,7 @@ func TestPolicies(t *testing.T) {
 			`SELECT 1 FROM accounts WHERE id = $1`, `SELECT 1 FROM transactions WHERE account_id = $1`,
 			`UPDATE transactions SET purpose = 'x' WHERE account_id = $1`, `DELETE FROM balances WHERE account_id = $1`,
 			`DELETE FROM additional_bank_balances WHERE account_id = $1`,
+			`SELECT 1 FROM account_pictures WHERE account_id = $1`, `DELETE FROM account_pictures WHERE account_id = $1`,
 		} {
 			if n, err := as(t, app, ben.id, sql, anna.account); err != nil || n != 0 {
 				t.Errorf("%s: %d rows, %v", sql, n, err)

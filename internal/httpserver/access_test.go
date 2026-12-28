@@ -112,6 +112,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	var owned gen.Contract
 	anna.do(http.MethodPost, "/v1/contracts", terms, http.StatusCreated, &owned)
 	contractDocument := anna.addDocument(owned.Id)
+	picture := anna.addPicture(cash.Id)
 	// A suggestion and a rejection of the private account.
 	for _, days := range []int{62, 31, 0} {
 		anna.pay(cash.Id, "-7", "Club", ago(days))
@@ -152,7 +153,9 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/categories/":         category.String(), "/v1/category-rules/": rule.String(),
 		"/v1/spaces/":    anna.me.PersonalSpaceId.String(),
 		"/v1/tax-kinds/": taxKind.Id.String(), "/v1/tax-marks/": taxMark.Id.String(), "/v1/tax-receipts/": taxReceipt.Id.String(),
-		"/v1/contract-documents/": contractDocument.Id.String(),
+		"/v1/contract-documents/": contractDocument.Id.String(), "/v1/account-pictures/": picture.String(),
+		// The logos of the banks are for everybody who is signed in, so only a missing one is not found.
+		"/v1/bank-logos/": uuid.NewString(),
 	}
 	bodies := map[string]any{
 		"POST /v1/depot-connections/{id}/authorize":         map[string]any{"locale": "en-US"},
@@ -180,6 +183,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PATCH /v1/tax-marks/{id}":                   map[string]any{"kind_key": "work", "note": "", "tax_year": nil},
 		"POST /v1/tax-marks/{id}/receipts":           upload{file: "%PDF-1.7"},
 		"POST /v1/contracts/{id}/documents":          upload{file: "%PDF-1.7"},
+		"PUT /v1/accounts/{id}/picture":              upload{file: pictureOf(t, "png", 1, 1)},
 	}
 	called := 0
 	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {

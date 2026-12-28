@@ -27,6 +27,8 @@ type Account struct {
 	NameOverridden         bool
 	KindOverridden         bool
 	KindConfirmationNeeded bool
+	InstitutionName        *string
+	InstitutionCountry     *string
 }
 
 type AccountCurrency struct {
@@ -46,6 +48,18 @@ type AccountLink struct {
 	UnreadableEntries int32
 	FetchState        string
 	BalanceCurrencies []string
+}
+
+type AccountPicture struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	AccountID   uuid.UUID
+	ObjectKey   string
+	KeyID       string
+	ContentType string
+	SizeBytes   int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type AccountShare struct {
@@ -135,6 +149,20 @@ type BankConnection struct {
 	ConsentNotifiedFor *time.Time
 	FailureNotifiedAt  *time.Time
 	Locale             *string
+}
+
+type BankLogo struct {
+	ID          uuid.UUID
+	BankCountry string
+	BankName    string
+	SourceUrl   *string
+	Content     []byte
+	ContentType *string
+	ListedAt    time.Time
+	CheckedAt   *time.Time
+	FetchedAt   *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type Budget struct {
