@@ -3,10 +3,13 @@
 package config_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	ai "github.com/ostendorf-cloud/ai-go"
 
 	"github.com/ostendorf-cloud/cashflut/internal/config"
 )
@@ -69,5 +72,36 @@ func TestAISettings(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), token) {
 			t.Errorf("%s: %v", want, err)
 		}
+	}
+}
+
+func TestOperatorConfig(t *testing.T) {
+	t.Parallel()
+	for name, settings := range map[string]config.AI{
+		"off":    {},
+		"local":  {URL: "http://127.0.0.1:11434/v1", Model: "local", ReasoningEffort: "none"},
+		"hosted": {URL: "https://ai.example.com/v1", Model: "hosted", Token: "example", ReasoningEffort: "high"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := settings.OperatorConfig()
+			if cfg.AllowLocalOwn || cfg.OperatorReasoningEffort != settings.ReasoningEffort {
+				t.Fatal("unexpected local access or reasoning setting")
+			}
+			service, err := ai.New(cfg, nil, ai.Secret{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			choice, err := service.Resolve(t.Context(), "space")
+			if !settings.Enabled() {
+				if !errors.Is(err, ai.ErrNoModel) {
+					t.Fatalf("disabled operator: %v", err)
+				}
+				return
+			}
+			want := ai.Model{Provider: ai.OpenAI, Endpoint: settings.URL, Name: settings.Model}
+			if err != nil || choice.Source != ai.Operator || choice.Model != want {
+				t.Fatalf("operator selection failed: %v", err)
+			}
+		})
 	}
 }

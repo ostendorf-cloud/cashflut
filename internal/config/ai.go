@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/cashflut/internal/secret"
 )
 
@@ -63,4 +65,19 @@ func (r *reader) ai() AI {
 		URL: strings.TrimRight(address, "/"), Model: model,
 		ReasoningEffort: r.value("AI_REASONING_EFFORT"), DailyTokens: tokens, Token: token,
 	}
+}
+
+// OperatorConfig translates installation settings for ai-go. An omitted key
+// lets local servers accept a request without an Authorization header.
+func (a AI) OperatorConfig() ai.Config {
+	if !a.Enabled() {
+		return ai.Config{}
+	}
+	operator := &ai.Credentials{
+		Model: ai.Model{Provider: ai.OpenAI, Endpoint: a.URL, Name: a.Model},
+	}
+	if a.Token != "" {
+		operator.Key = ai.NewSecret(a.Token.Reveal())
+	}
+	return ai.Config{Operator: operator, OperatorReasoningEffort: a.ReasoningEffort, AllowLocalOperator: true}
 }
