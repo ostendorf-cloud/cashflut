@@ -219,6 +219,14 @@ test.describe('signed in', () => {
       await page.setViewportSize({ width: 1280, height: 800 })
       await row.getByRole('link').press('Enter')
       await expect(page.getByRole('heading', { name: 'Joint account' })).toBeVisible()
+      await expect(
+        page.getByText(locale === 'en-US' ? /accounts with one currency/ : /Konten mit einer Währung/),
+      ).toBeVisible()
+      await expect(
+        page.getByRole('button', {
+          name: /^(Add transaction|Umsatz eintragen|Set balance|Kontostand setzen)$/,
+        }),
+      ).toHaveCount(0)
       await expect(page.getByText(/40[.,]00/).first()).toBeVisible()
       await expectAccessible(page)
       await expectNoSidewaysScroll(page)
@@ -1004,7 +1012,11 @@ test.describe('signed in', () => {
     await dialog.getByRole('button', { name: 'Add account' }).click()
     await expect(dialog.getByText('Fill in this field.')).toBeVisible()
     await dialog.getByLabel('Name').fill('Cash box')
+    await dialog.getByLabel('Currency').fill('xxx')
     await dialog.getByLabel('Balance today').fill('50.25')
+    await dialog.getByRole('button', { name: 'Add account' }).click()
+    await expect(dialog.getByText(/XXX means no currency/)).toBeVisible()
+    await dialog.getByLabel('Currency').fill('EUR')
     await expectAccessible(page)
     await dialog.getByRole('button', { name: 'Add account' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Cash box' })).toBeVisible()
@@ -1445,6 +1457,21 @@ test.describe('signed in', () => {
     await expect(page.getByRole('region', { name: 'Rejected suggestions' })).toContainText('Bike Insurance')
     await page.getByRole('button', { name: 'Bring back Bike Insurance' }).click()
     await expect(suggestions).toContainText('Bike Insurance')
+  })
+
+  test('submits the selected currency of a mixed contract account', async ({ page, request }) => {
+    await mock(request, 'mixed')
+    await page.goto('/de-DE/contracts')
+    await page.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Zeitung')
+    await dialog.getByLabel('Bezahlt von').selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Währung').selectOption('USD')
+    await dialog.getByLabel('Betrag einer Zahlung').fill('24,50')
+    await dialog.getByLabel('Nächste Fälligkeit').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({ amount: '24.50', currency: 'USD' })
   })
 
   test('adds, changes and deletes a contract by hand', async ({ page, request }) => {

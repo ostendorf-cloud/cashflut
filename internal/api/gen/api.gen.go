@@ -985,7 +985,7 @@ type AccountCreateInput struct {
 	// Examples: 50.00
 	Balance string `json:"balance"`
 
-	// Currency ISO 4217.
+	// Currency ISO 4217 currency of the opening balance. Manual accounts cannot use XXX.
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`

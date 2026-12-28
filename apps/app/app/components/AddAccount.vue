@@ -34,7 +34,10 @@ async function add() {
   const balance = parseEnteredAmount(locale.value, input.value.balance, { negative: true })
   errors.value = {
     name: name ? undefined : messageKey('form.required'),
-    currency: /^[A-Z]{3}$/.test(currency) ? undefined : messageKey('accounts.add.currencyInvalid'),
+    currency:
+      /^[A-Z]{3}$/.test(currency) && currency !== 'XXX'
+        ? undefined
+        : messageKey('accounts.add.currencyInvalid'),
     iban: !iban || isIban(iban) ? undefined : messageKey('accounts.add.ibanInvalid'),
     balance: balance === null ? messageKey('accounts.add.balanceInvalid') : undefined,
   }

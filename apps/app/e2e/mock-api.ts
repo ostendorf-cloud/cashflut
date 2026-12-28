@@ -328,6 +328,7 @@ function act(action: string) {
   if (action === 'tax-marks') seedTaxMarks()
   if (action === 'mixed') {
     const account = state.accounts[2]!
+    account.connected = false
     account.currency = 'XXX'
     account.balance = null
     account.my_balance = null

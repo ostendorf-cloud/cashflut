@@ -4796,7 +4796,7 @@ components:
           $ref: "#/components/schemas/AccountKind"
         currency:
           type: "string"
-          description: "ISO 4217."
+          description: "ISO 4217 currency of the opening balance. Manual accounts cannot use XXX."
           pattern: "^[A-Z]{3}$"
           examples: ["EUR"]
         iban:

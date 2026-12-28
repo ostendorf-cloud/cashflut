@@ -2786,7 +2786,7 @@ export interface components {
             name: string;
             kind: components["schemas"]["AccountKind"];
             /**
-             * @description ISO 4217.
+             * @description ISO 4217 currency of the opening balance. Manual accounts cannot use XXX.
              * @example EUR
              */
             currency: string;

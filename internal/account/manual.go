@@ -120,7 +120,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 	if !validKind(in.Kind) {
 		return a, fault.Invalid
 	}
-	if strings.ContainsRune(name, 0) || !currencyPattern.MatchString(in.Currency) || !amountPattern.MatchString(in.Balance) {
+	if strings.ContainsRune(name, 0) || in.Currency == "XXX" || !currencyPattern.MatchString(in.Currency) || !amountPattern.MatchString(in.Balance) {
 		return a, fault.Invalid
 	}
 	var iban *string

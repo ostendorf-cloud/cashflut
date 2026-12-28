@@ -169,10 +169,19 @@ async function remove() {
     </template>
     <template #actions>
       <template v-if="account && manager">
-        <UiButton v-if="!account.connected" class="max-md:h-11" @click="startEntry(null)">
+        <UiButton
+          v-if="!account.connected && account.balances.length === 1"
+          class="max-md:h-11"
+          @click="startEntry(null)"
+        >
           {{ t('transactions.add') }}
         </UiButton>
-        <UiButton v-if="!account.connected" variant="outline" class="max-md:h-11" @click="balanceOpen = true">
+        <UiButton
+          v-if="!account.connected && account.balances.length === 1"
+          variant="outline"
+          class="max-md:h-11"
+          @click="balanceOpen = true"
+        >
           {{ t('account.setBalance.action') }}
         </UiButton>
         <UiButton as-child variant="outline" class="max-md:h-11">
@@ -185,6 +194,12 @@ async function remove() {
     </template>
 
     <div v-if="account" class="flex flex-col gap-6">
+      <p
+        v-if="manager && !account.connected && account.balances.length > 1"
+        class="text-sm text-muted-foreground"
+      >
+        {{ t('account.multipleCurrencies') }}
+      </p>
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <UiCard>
           <UiCardHeader>

@@ -404,6 +404,7 @@ func TestBalanceOfAManualAccount(t *testing.T) {
 	}
 	for _, bad := range []map[string]any{
 		{"kind": "x"},
+		{"currency": "XXX"},
 		{"currency": "eur"},
 		{"balance": "1,0"},
 		{"date": ago(3)},

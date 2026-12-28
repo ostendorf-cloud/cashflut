@@ -132,7 +132,7 @@
       "name": "Name",
       "currency": "Currency",
       "currencyHint": "Three letters, for example EUR.",
-      "currencyInvalid": "Enter three letters, for example EUR.",
+      "currencyInvalid": "Enter a currency such as EUR. XXX means no currency.",
       "iban": "IBAN",
       "ibanHint": "Optional. With an IBAN, Cashflut refuses files of another account.",
       "ibanInvalid": "This is no valid IBAN. Check it or leave the field empty.",
@@ -213,6 +213,7 @@
       "saved": "The shares are saved."
     },
     "import": "Import file",
+    "multipleCurrencies": "You can only add transactions and set balances by hand on accounts with one currency. You can import transactions with a currency for each row.",
     "setBalance": {
       "action": "Set balance",
       "description": "Enter what the account holds now. Entries you add afterwards with today's date or a later one change it. Earlier ones count as included. If a bank or a file already gave a balance for today, only entries from tomorrow on change it.",
