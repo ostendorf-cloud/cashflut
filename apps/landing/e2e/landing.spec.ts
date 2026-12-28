@@ -370,7 +370,7 @@ async function expectProvider(page: Page, mode: string, locale: string) {
   const main = page.locator('main')
   await expect(main).not.toContainText('__ss_')
   if (['plain', 'bare', 'country'].includes(mode)) {
-    await expect(page.locator('#model')).toBeVisible()
+    await expect(page.locator('#model')).toHaveCount(mode === 'bare' ? 0 : 1)
     await expect(page.locator('#model [data-model-provider]')).toHaveCount(0)
     await expect(main).not.toContainText(
       /Example Model Provider|Germany or Finland|Deutschland oder Finnland/,
