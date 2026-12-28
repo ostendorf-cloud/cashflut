@@ -69,6 +69,9 @@ describe('a rule', () => {
     expect(draftRule(transaction, 'Shop')).toEqual({ counterparty_iban: 'DE1' })
     expect(draftRule({ ...transaction, counterparty_iban: '' }, 'Shop')).toEqual({ counterparty: 'Shop' })
     const unnamed = { ...transaction, counterparty_iban: '', counterparty_name: '' }
+    const blank = { ...unnamed, counterparty_name: '  ', purpose: ' Card ' }
+    expect(draftRule(blank, 'Card')).toEqual({ purpose: 'Card' })
+    expect(draftRule({ ...blank, purpose: ' ' }, ' Bank note ')).toEqual({ counterparty: 'Bank note' })
     expect(draftRule(unnamed, 'Card')).toEqual({ purpose: 'Card' })
     expect(draftRule({ ...unnamed, purpose: ' ' }, 'Zinsen')).toEqual({ counterparty: 'Zinsen' })
   })

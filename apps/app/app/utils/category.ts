@@ -65,7 +65,9 @@ export interface RuleDraft {
  */
 export function draftRule(transaction: Transaction, title: string): RuleDraft {
   if (transaction.counterparty_iban) return { counterparty_iban: transaction.counterparty_iban }
-  if (transaction.counterparty_name) return { counterparty: transaction.counterparty_name.slice(0, 200) }
-  if (transaction.purpose.trim()) return { purpose: transaction.purpose.slice(0, 200) }
-  return { counterparty: title.slice(0, 200) }
+  const name = transaction.counterparty_name.trim()
+  if (name) return { counterparty: name.slice(0, 200) }
+  const purpose = transaction.purpose.trim()
+  if (purpose) return { purpose: purpose.slice(0, 200) }
+  return { counterparty: title.trim().slice(0, 200) }
 }
