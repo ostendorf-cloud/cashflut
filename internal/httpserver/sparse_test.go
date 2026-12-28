@@ -511,6 +511,29 @@ func TestEnterBothMissingCurrencies(t *testing.T) {
 	}
 }
 
+func TestABalanceOfABookingLeavesTheOtherCurrencies(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.UntypedBalance(false)
+	f.balances(t)
+	f.add(t, bankstub.CurrentAccount, bankstub.Entry{Amount: "3", Currency: "USD", DaysAgo: 1})
+	p := f.signIn(t, ada)
+	c := p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id
+	f.add(t, bankstub.CurrentAccount, bankstub.Entry{Amount: "-4", Reference: "A-1", BalanceAfter: "116.5", Clock: "09:00:00"})
+	syncNow(p, c.Id.String())
+	units := p.get1(id).Balances
+	if len(units) != 2 || units[0].Currency != "EUR" || *units[0].State != "supplied" || *units[0].EntryAllowed || *units[0].Balance.Source != "transaction" ||
+		units[1].Currency != "USD" || *units[1].State != "missing" || !*units[1].EntryAllowed || units[1].Balance != nil {
+		t.Fatalf("after the booking: %+v", units)
+	}
+	p.do(http.MethodPut, "/v1/accounts/"+id.String()+"/balance", map[string]any{"currency": "USD", "amount": "7", "date": today()}, http.StatusOK, nil)
+	units = p.get1(id).Balances
+	if len(units) != 2 || *units[0].Balance.Source != "transaction" || units[1].Balance == nil || *units[1].Balance.Source != "manual" {
+		t.Errorf("after the entry: %+v", units)
+	}
+}
+
 func TestManySparseEntries(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

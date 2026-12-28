@@ -71,11 +71,12 @@ FROM (
 ) snapshots
 ORDER BY account_id, as_of, currency, updated_at DESC, original DESC;
 
--- A first manual balance must leave the other booking currencies available for entry.
+-- A balance entered by hand or taken from a booking tells about its own currency only, so the other
+-- booking currencies stay available for entry.
 -- Bank, import and legacy snapshots still determine the group as before.
 CREATE OR REPLACE VIEW account_currencies WITH (security_invoker = true) AS
 WITH stored AS (
-    SELECT account_id, currency, bool_or(source IS DISTINCT FROM 'manual') AS authoritative
+    SELECT account_id, currency, bool_or(source IS NULL OR source NOT IN ('manual', 'transaction')) AS authoritative
     FROM balance_history WHERE currency <> 'XXX'
     GROUP BY account_id, currency
 ), units AS (
