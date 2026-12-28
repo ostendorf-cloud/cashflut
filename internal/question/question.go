@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package question answers the questions of a person to their own data. A model of the operator
+// Package question answers questions about one space. The model chosen for that space
 // calls fixed queries that only read, the server runs them as that person and writes every figure
 // into the answer itself.
 //

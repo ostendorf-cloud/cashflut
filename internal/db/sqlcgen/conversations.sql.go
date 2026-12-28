@@ -165,24 +165,6 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 	return i, err
 }
 
-const insertConversation = `-- name: InsertConversation :exec
-
-
-INSERT INTO conversations (id, user_id) VALUES ($1, $2)
-`
-
-type InsertConversationParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
-}
-
-// SPDX-License-Identifier: Elastic-2.0
-// The questions of a person to their own data.
-func (q *Queries) InsertConversation(ctx context.Context, arg InsertConversationParams) error {
-	_, err := q.db.Exec(ctx, insertConversation, arg.ID, arg.UserID)
-	return err
-}
-
 const insertQuestion = `-- name: InsertQuestion :exec
 INSERT INTO conversation_questions (id, user_id, conversation_id, question, state, running_until, created_at)
 VALUES ($1, $2, $3, $4, 'running', $5::timestamptz, $6::timestamptz)
@@ -232,6 +214,8 @@ func (q *Queries) InsertScopedConversation(ctx context.Context, arg InsertScoped
 }
 
 const listConversations = `-- name: ListConversations :many
+
+
 SELECT c.id, c.space_id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
        COALESCE((SELECT q.question FROM conversation_questions q
                  WHERE q.user_id = c.user_id AND q.conversation_id = c.id ORDER BY q.id LIMIT 1), '')::text AS title
@@ -256,6 +240,8 @@ type ListConversationsRow struct {
 	Title            string
 }
 
+// SPDX-License-Identifier: Elastic-2.0
+// The questions of a person to their own data.
 // Newest first. The title is the first question.
 func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error) {
 	rows, err := q.db.Query(ctx, listConversations, arg.UserID, arg.Before, arg.MaxRows)

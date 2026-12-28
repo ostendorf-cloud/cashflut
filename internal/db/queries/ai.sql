@@ -7,14 +7,6 @@
 SELECT m.space_id::uuid AS space_id, m.user_id::uuid AS user_id FROM cashflut_ai_members() AS m
 LIMIT 10000;
 
--- name: AITokensUsed :one
--- The tokens of the whole installation on a day.
-SELECT cashflut_ai_tokens_used(CAST(CAST(sqlc.arg(day) AS text) AS date))::bigint AS used;
-
--- name: ReserveAITokens :one
-SELECT cashflut_reserve_ai_tokens(sqlc.arg(space_id), CAST(CAST(sqlc.arg(day) AS text) AS date),
-    sqlc.arg(tokens)::bigint, sqlc.arg(budget)::bigint)::boolean AS reserved;
-
 -- name: ListAISpaces :many
 -- The spaces of a person with their switch.
 SELECT m.space_id, COALESCE(a.enabled AND a.disclosure_revision IS NOT NULL AND NOT EXISTS (
@@ -35,15 +27,6 @@ ON CONFLICT (space_id) DO UPDATE SET enabled = excluded.enabled, updated_at = no
 -- No row means that the space is off or that another process works on it.
 UPDATE ai_spaces SET leased_until = sqlc.arg(leased_until)::timestamptz, updated_at = now()
 WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until <= sqlc.arg(now)::timestamptz);
-
--- name: SettleAITokens :exec
--- Puts what a request used in place of its reservation, unless the day has changed, and ends the
--- lease.
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST(sqlc.arg(day) AS text) AS date)
-        THEN GREATEST(used_tokens + sqlc.arg(difference)::bigint, 0) ELSE used_tokens END,
-    leased_until = NULL, updated_at = now()
-WHERE space_id = @space_id;
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
@@ -87,14 +70,6 @@ WHERE space_id = @space_id AND suggested_category_id = ANY(@ids::uuid[]);
 -- Every person of the installation, for what the model must not get. Without a LIMIT: a name that
 -- is missing here would reach the model.
 SELECT name, email FROM users ORDER BY id;
-
--- name: SettleQuestionTokens :exec
--- What SettleAITokens does, without the lease: that one belongs to the sorting of the space.
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST(sqlc.arg(day) AS text) AS date)
-        THEN GREATEST(used_tokens + sqlc.arg(difference)::bigint, 0) ELSE used_tokens END,
-    updated_at = now()
-WHERE space_id = @space_id;
 
 -- name: ConfirmModel :one
 SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS confirmed;

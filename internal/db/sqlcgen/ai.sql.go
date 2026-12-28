@@ -12,18 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const aITokensUsed = `-- name: AITokensUsed :one
-SELECT cashflut_ai_tokens_used(CAST(CAST($1 AS text) AS date))::bigint AS used
-`
-
-// The tokens of the whole installation on a day.
-func (q *Queries) AITokensUsed(ctx context.Context, day string) (int64, error) {
-	row := q.db.QueryRow(ctx, aITokensUsed, day)
-	var used int64
-	err := row.Scan(&used)
-	return used, err
-}
-
 const clearSuggestionsOfAccount = `-- name: ClearSuggestionsOfAccount :exec
 UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = $1 AND suggestion_source IS NOT NULL
@@ -361,30 +349,6 @@ func (q *Queries) ReplaceDisclosure(ctx context.Context, arg ReplaceDisclosurePa
 	return err
 }
 
-const reserveAITokens = `-- name: ReserveAITokens :one
-SELECT cashflut_reserve_ai_tokens($1, CAST(CAST($2 AS text) AS date),
-    $3::bigint, $4::bigint)::boolean AS reserved
-`
-
-type ReserveAITokensParams struct {
-	SpaceID uuid.UUID
-	Day     string
-	Tokens  int64
-	Budget  int64
-}
-
-func (q *Queries) ReserveAITokens(ctx context.Context, arg ReserveAITokensParams) (bool, error) {
-	row := q.db.QueryRow(ctx, reserveAITokens,
-		arg.SpaceID,
-		arg.Day,
-		arg.Tokens,
-		arg.Budget,
-	)
-	var reserved bool
-	err := row.Scan(&reserved)
-	return reserved, err
-}
-
 const setAISpace = `-- name: SetAISpace :exec
 INSERT INTO ai_spaces (id, space_id, enabled) VALUES ($1, $2, $3)
 ON CONFLICT (space_id) DO UPDATE SET enabled = excluded.enabled, updated_at = now()
@@ -431,45 +395,4 @@ func (q *Queries) SetSuggestion(ctx context.Context, arg SetSuggestionParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const settleAITokens = `-- name: SettleAITokens :exec
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST($1 AS text) AS date)
-        THEN GREATEST(used_tokens + $2::bigint, 0) ELSE used_tokens END,
-    leased_until = NULL, updated_at = now()
-WHERE space_id = $3
-`
-
-type SettleAITokensParams struct {
-	Day        string
-	Difference int64
-	SpaceID    uuid.UUID
-}
-
-// Puts what a request used in place of its reservation, unless the day has changed, and ends the
-// lease.
-func (q *Queries) SettleAITokens(ctx context.Context, arg SettleAITokensParams) error {
-	_, err := q.db.Exec(ctx, settleAITokens, arg.Day, arg.Difference, arg.SpaceID)
-	return err
-}
-
-const settleQuestionTokens = `-- name: SettleQuestionTokens :exec
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST($1 AS text) AS date)
-        THEN GREATEST(used_tokens + $2::bigint, 0) ELSE used_tokens END,
-    updated_at = now()
-WHERE space_id = $3
-`
-
-type SettleQuestionTokensParams struct {
-	Day        string
-	Difference int64
-	SpaceID    uuid.UUID
-}
-
-// What SettleAITokens does, without the lease: that one belongs to the sorting of the space.
-func (q *Queries) SettleQuestionTokens(ctx context.Context, arg SettleQuestionTokensParams) error {
-	_, err := q.db.Exec(ctx, settleQuestionTokens, arg.Day, arg.Difference, arg.SpaceID)
-	return err
 }

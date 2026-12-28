@@ -288,7 +288,6 @@ func (r *run) arguments(q Query) arguments {
 	return out
 }
 
-// response is what a request gave, or why it failed.
 // store writes the answer. A question of a deleted conversation stores nothing.
 func (r *run) store(ctx context.Context, parts []Part, code string) error {
 	return db.InUserTx(ctx, r.s.o.Pool, r.userID, func(q *sqlcgen.Queries) error {

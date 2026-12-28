@@ -2,9 +2,6 @@
 
 -- The questions of a person to their own data.
 
--- name: InsertConversation :exec
-INSERT INTO conversations (id, user_id) VALUES (@id, @user_id);
-
 -- name: ListConversations :many
 -- Newest first. The title is the first question.
 SELECT c.id, c.space_id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
