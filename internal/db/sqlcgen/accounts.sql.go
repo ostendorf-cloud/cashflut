@@ -268,6 +268,9 @@ WITH page AS (
     LIMIT 500
 )
 SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
+           SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
+       ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
@@ -296,25 +299,26 @@ type ListAccountsParams struct {
 }
 
 type ListAccountsRow struct {
-	ID             uuid.UUID
-	Name           string
-	Kind           string
-	Currency       string
-	Iban           *string
-	ManagedBy      uuid.UUID
-	ManagerName    string
-	ManagerEmail   string
-	BankName       *string
-	BankKind       *string
-	NameOverridden *bool
-	KindOverridden *bool
-	SpaceID        uuid.UUID
-	SpaceKind      string
-	SpaceName      string
-	Balance        string
-	BalanceAsOf    string
-	MySharePercent string
-	MyBalance      string
+	ID                uuid.UUID
+	Name              string
+	Kind              string
+	Currency          string
+	Iban              *string
+	ManagedBy         uuid.UUID
+	ManagerName       string
+	ManagerEmail      string
+	CurrencyDefaulted bool
+	BankName          *string
+	BankKind          *string
+	NameOverridden    *bool
+	KindOverridden    *bool
+	SpaceID           uuid.UUID
+	SpaceKind         string
+	SpaceName         string
+	Balance           string
+	BalanceAsOf       string
+	MySharePercent    string
+	MyBalance         string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -341,6 +345,7 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.ManagedBy,
 			&i.ManagerName,
 			&i.ManagerEmail,
+			&i.CurrencyDefaulted,
 			&i.BankName,
 			&i.BankKind,
 			&i.NameOverridden,
@@ -742,7 +747,7 @@ func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error 
 	return err
 }
 
-const setManualBalance = `-- name: SetManualBalance :exec
+const setManualBalance = `-- name: SetManualBalance :execrows
 WITH day AS (
     SELECT GREATEST(CAST(CAST($6 AS text) AS date) - 1,
         (SELECT max(b.as_of) FROM balances b WHERE b.account_id = $3 AND b.currency = $5::text)) AS as_of
@@ -770,8 +775,8 @@ type SetManualBalanceParams struct {
 
 // The balance a person counted is stored for the day before theirs, or for the day of the latest
 // stored balance when that is later, without the rows after that day, so they still change it.
-func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalanceParams) error {
-	_, err := q.db.Exec(ctx, setManualBalance,
+func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalanceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setManualBalance,
 		arg.ID,
 		arg.SpaceID,
 		arg.AccountID,
@@ -779,7 +784,10 @@ func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalancePara
 		arg.Currency,
 		arg.Date,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateManualTransaction = `-- name: UpdateManualTransaction :exec

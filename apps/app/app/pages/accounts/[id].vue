@@ -15,6 +15,10 @@ const id = computed(() => String(route.params.id))
 const query = useAccountQuery(id)
 const account = computed(() => query.data.value)
 const manager = computed(() => account.value?.managed_by.user_id === session.me?.id)
+const canEnter = computed(() => {
+  const a = account.value
+  return a && !a.connected && a.balances.length === 1 && !a.currency_defaulted
+})
 const notFound = computed(() => !account.value && isNotFound(query.error.value))
 const status = computed<ViewStatus>(() => {
   if (notFound.value) return 'empty'
@@ -169,19 +173,10 @@ async function remove() {
     </template>
     <template #actions>
       <template v-if="account && manager">
-        <UiButton
-          v-if="!account.connected && account.balances.length === 1"
-          class="max-md:h-11"
-          @click="startEntry(null)"
-        >
+        <UiButton v-if="canEnter" class="max-md:h-11" @click="startEntry(null)">
           {{ t('transactions.add') }}
         </UiButton>
-        <UiButton
-          v-if="!account.connected && account.balances.length === 1"
-          variant="outline"
-          class="max-md:h-11"
-          @click="balanceOpen = true"
-        >
+        <UiButton v-if="canEnter" variant="outline" class="max-md:h-11" @click="balanceOpen = true">
           {{ t('account.setBalance.action') }}
         </UiButton>
         <UiButton as-child variant="outline" class="max-md:h-11">
@@ -194,11 +189,8 @@ async function remove() {
     </template>
 
     <div v-if="account" class="flex flex-col gap-6">
-      <p
-        v-if="manager && !account.connected && account.balances.length > 1"
-        class="text-sm text-muted-foreground"
-      >
-        {{ t('account.multipleCurrencies') }}
+      <p v-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
+        {{ account.currency_defaulted ? t('account.defaultCurrency') : t('account.multipleCurrencies') }}
       </p>
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <UiCard>

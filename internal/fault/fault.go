@@ -29,6 +29,7 @@ var (
 	Invalid                   = &Error{Status: 400, Code: "invalid_request"}
 	HouseholdExists           = &Error{Status: 409, Code: "household_exists", Detail: "A person is in at most one household."}
 	AccountAlreadyInHousehold = &Error{Status: 409, Code: "account_already_in_household", Detail: "This bank account is already in the household."}
+	BalanceConflict           = &Error{Status: 409, Code: "balance_conflict", Detail: "Another currency already has a balance for that day. Try again tomorrow."}
 	AccountConnected          = &Error{Status: 409, Code: "account_connected", Detail: "Remove the bank connection first."}
 	NotManager                = &Error{Status: 403, Code: "not_manager", Detail: "Only the person who manages the account may do this."}
 	SharesExceed              = &Error{Status: 422, Code: "shares_exceed", Detail: "The shares add up to more than 100 percent."}

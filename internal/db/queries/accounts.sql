@@ -14,6 +14,9 @@ WITH page AS (
     LIMIT 500
 )
 SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
+           SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
+       ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
@@ -148,7 +151,7 @@ WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500;
 
--- name: SetManualBalance :exec
+-- name: SetManualBalance :execrows
 -- The balance a person counted is stored for the day before theirs, or for the day of the latest
 -- stored balance when that is later, without the rows after that day, so they still change it.
 WITH day AS (

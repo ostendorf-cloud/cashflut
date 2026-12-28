@@ -326,6 +326,16 @@ function seedTaxMarks() {
 
 function act(action: string) {
   if (action === 'tax-marks') seedTaxMarks()
+  if (action === 'empty-unit' || action === 'booking-unit') {
+    const account = state.accounts[2]!
+    account.connected = false
+    account.currency_defaulted = action === 'empty-unit'
+    account.balance = null
+    account.my_balance = null
+    account.balances = [{ currency: 'EUR', balance: null, my_balance: null }]
+    if (account.currency_defaulted)
+      state.transactions = state.transactions.filter((t) => t.account_id !== account.id)
+  }
   if (action === 'mixed') {
     const account = state.accounts[2]!
     account.connected = false

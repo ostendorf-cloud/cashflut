@@ -177,9 +177,13 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 }
 
 func setBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, currency, amount, date string) error {
-	if err := q.SetManualBalance(ctx, sqlcgen.SetManualBalanceParams{
+	rows, err := q.SetManualBalance(ctx, sqlcgen.SetManualBalanceParams{
 		ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: accountID, Amount: amount, Currency: currency, Date: date,
-	}); err != nil {
+	})
+	if rows == 0 && err == nil {
+		return fault.BalanceConflict
+	}
+	if err != nil {
 		// The given amount minus the later entries can be too large for the column.
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == numericOutOfRange {

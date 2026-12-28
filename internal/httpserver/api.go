@@ -347,6 +347,9 @@ func toAccount(x account.Account) gen.Account {
 		ManagedBy: gen.Person{UserId: x.ManagedBy, Name: x.ManagerName, Email: x.ManagerEmail},
 		Shares:    []gen.Share{}, MySharePercent: x.MySharePercent, UnassignedPercent: x.Unassigned, MyBalance: optional(x.MyBalance),
 	}
+	if x.CurrencyDefaulted {
+		out.CurrencyDefaulted = &x.CurrencyDefaulted
+	}
 	if x.BankName != nil {
 		out.BankName, out.NameOverridden = x.BankName, x.NameOverridden
 	}

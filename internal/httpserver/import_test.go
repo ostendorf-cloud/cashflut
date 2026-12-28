@@ -698,3 +698,16 @@ func TestDisconnectedClosings(t *testing.T) {
 		t.Fatal("closing survived undo")
 	}
 }
+
+func TestManualBalanceConflict(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Savings", "savings", "10")
+	// A previous bank sync could store a different currency on a declared EUR account.
+	f.exec(t, "UPDATE balances SET currency='USD' WHERE account_id=$1", a.Id)
+	p.refused(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"amount": "20", "date": today()}, 409, "balance_conflict")
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1 AND currency='USD' AND amount=10 AND as_of=$2::date-1", a.Id, today()) != 1 || f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 1 {
+		t.Fatal("conflicting write changed balance history")
+	}
+}

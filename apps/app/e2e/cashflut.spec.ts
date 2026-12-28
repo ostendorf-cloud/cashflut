@@ -207,6 +207,22 @@ test.describe('signed in', () => {
   }
 
   for (const locale of ['en-US', 'de-DE']) {
+    test('requires an established currency for manual actions in ' + locale, async ({ page, request }) => {
+      await mock(request, 'empty-unit')
+      await page.goto('/' + locale)
+      await page.getByRole('link', { name: 'Joint account' }).click()
+      await expect(
+        page.getByText(locale === 'en-US' ? /EUR is for display only/ : /EUR dient hier nur zur Anzeige/),
+      ).toBeVisible()
+      const actions = page.getByRole('button', {
+        name: /^(Add transaction|Umsatz eintragen|Set balance|Kontostand setzen)$/,
+      })
+      await expect(actions).toHaveCount(0)
+      await mock(request, 'booking-unit')
+      await page.reload()
+      await expect(actions).toHaveCount(2)
+    })
+
     test('shows both currencies on one account in ' + locale, async ({ page, request }) => {
       await mock(request, 'mixed')
       await page.setViewportSize({ width: 390, height: 844 })

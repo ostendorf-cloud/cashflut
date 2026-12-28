@@ -1064,7 +1064,7 @@ func TestCurrencyFallback(t *testing.T) {
 	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)
 	f.exec(t, "UPDATE transactions SET currency='CAD' WHERE account_id=$1", a.Id)
 	got = p.get1(a.Id)
-	if got.Currency != "CAD" || got.Balance != nil || got.MyBalance != nil {
+	if got.CurrencyDefaulted != nil || got.Currency != "CAD" || got.Balance != nil || got.MyBalance != nil {
 		t.Fatal("bookings cannot set a balance")
 	}
 	f.exec(t, "UPDATE transactions SET currency='USD' WHERE id=(SELECT id FROM transactions WHERE account_id=$1 LIMIT 1)", a.Id)
@@ -1074,7 +1074,7 @@ func TestCurrencyFallback(t *testing.T) {
 	}
 	f.exec(t, "DELETE FROM transactions WHERE account_id=$1", a.Id)
 	got = p.get1(a.Id)
-	if got.Currency != "EUR" || got.Balance != nil || len(got.Balances) != 1 {
+	if got.CurrencyDefaulted == nil || !*got.CurrencyDefaulted || got.Currency != "EUR" || got.Balance != nil || len(got.Balances) != 1 {
 		t.Fatal("wrong empty account fallback")
 	}
 }

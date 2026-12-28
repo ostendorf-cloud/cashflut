@@ -213,6 +213,7 @@
       "saved": "Die Anteile sind gespeichert."
     },
     "import": "Datei importieren",
+    "defaultCurrency": "EUR dient hier nur zur Anzeige. Importiere einen gebuchten Umsatz mit Währung, bevor du Umsätze oder Kontostände von Hand einträgst.",
     "multipleCurrencies": "Du kannst Umsätze und Kontostände nur bei Konten mit einer Währung von Hand eintragen. Beim Import kannst du für jede Zeile eine Währung angeben.",
     "setBalance": {
       "action": "Kontostand setzen",
@@ -555,6 +556,7 @@
       "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Versuche es später.",
       "accountExists": "Du hast schon ein Konto mit dieser IBAN und Währung.",
       "transactionNotManual": "Ändern und löschen lassen sich nur Umsätze, die von Hand eingetragen wurden.",
+      "balanceConflict": "Für diesen Tag gibt es bereits einen Kontostand in einer anderen Währung. Versuche es morgen erneut.",
       "importBalanceConflict": "Für denselben Tag liegen Kontostände in verschiedenen Währungen vor. Importiere die Umsätze als CSV-Datei.",
       "previewChanged": "Das Konto hat sich seit der Vorschau geändert. Prüfe die Vorschau noch einmal.",
       "importUnreadable": "Diese Datei lässt sich nicht lesen. Wähle eine CAMT.053- oder CSV-Datei.",

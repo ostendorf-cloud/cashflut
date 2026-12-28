@@ -468,6 +468,7 @@ const (
 	ApplicationInUse          ProblemCode = "application_in_use"
 	ApplicationMissing        ProblemCode = "application_missing"
 	ApplicationRejected       ProblemCode = "application_rejected"
+	BalanceConflict           ProblemCode = "balance_conflict"
 	BankRateLimited           ProblemCode = "bank_rate_limited"
 	BankUnavailable           ProblemCode = "bank_unavailable"
 	BudgetExists              ProblemCode = "budget_exists"
@@ -524,6 +525,8 @@ func (e ProblemCode) Valid() bool {
 	case ApplicationMissing:
 		return true
 	case ApplicationRejected:
+		return true
+	case BalanceConflict:
 		return true
 	case BankRateLimited:
 		return true
@@ -898,6 +901,11 @@ type Account struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// CurrencyDefaulted True when EUR is for display only. Manual transactions and balances need an established currency.
+	//
+	// Examples: true
+	CurrencyDefaulted *bool `json:"currency_defaulted,omitempty"`
 
 	// Iban The IBAN, or null.
 	//
