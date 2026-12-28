@@ -117,6 +117,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkLink(t, conn, 2)
+			// An older server inserts links without naming the new column.
+			var initial int
+			err := conn.QueryRowContext(t.Context(), `
+                WITH added AS (
+                    INSERT INTO accounts (id,space_id,managed_by,name,kind,currency)
+                    SELECT '01999999-0000-7000-8000-000000000008',space_id,managed_by,'second',kind,currency FROM accounts
+                    RETURNING id,managed_by
+                )
+                INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid)
+                SELECT a.id,a.managed_by,c.id,a.id,'second' FROM added a JOIN bank_connections c ON c.user_id=a.managed_by
+                RETURNING unreadable_entries`).Scan(&initial)
+			if err != nil || initial != 0 {
+				t.Fatalf("old link insert: count %d, error %v", initial, err)
+			}
 		}
 		if _, err := conn.ExecContext(t.Context(), rows); err != nil {
 			t.Fatalf("insert rows after %d: %v", source.Version, err)
