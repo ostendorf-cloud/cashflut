@@ -17,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 )
 
 const (
@@ -56,7 +57,7 @@ type run struct {
 	s                    *Service
 	userID, conversation uuid.UUID
 	question             Question
-	redactor             *ai.Redactor
+	redactor             *redact.Redactor
 	categories           categories
 	// spaceID is the personal space, on which the tokens are reserved.
 	spaceID uuid.UUID
@@ -161,11 +162,11 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 		if err != nil {
 			return fmt.Errorf("list the names: %w", err)
 		}
-		known := make([]ai.Person, len(people))
+		known := make([]redact.Person, len(people))
 		for i, p := range people {
-			known[i] = ai.Person{Name: p.Name, Email: p.Email}
+			known[i] = redact.Person{Name: p.Name, Email: p.Email}
 		}
-		r.redactor = ai.NewRedactor(known)
+		r.redactor = redact.New(known)
 		if on, err = readSwitches(ctx, q, r.userID); err != nil {
 			return err
 		}

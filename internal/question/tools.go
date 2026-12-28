@@ -25,6 +25,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
@@ -152,7 +153,7 @@ type categories struct {
 
 // readCategories returns the categories of the spaces by their labels. A label can stand for one
 // category in each space. Transfers and contributions add up to nothing.
-func readCategories(ctx context.Context, q *sqlcgen.Queries, spaces []uuid.UUID, redactor *ai.Redactor) (categories, error) {
+func readCategories(ctx context.Context, q *sqlcgen.Queries, spaces []uuid.UUID, redactor *redact.Redactor) (categories, error) {
 	out := categories{labels: []string{}, byLabel: map[string][]uuid.UUID{}, labelOf: map[uuid.UUID]string{}}
 	for _, space := range spaces {
 		rows, err := q.ListCategoriesOfSpace(ctx, space)

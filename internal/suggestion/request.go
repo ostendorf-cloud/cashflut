@@ -15,6 +15,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 )
 
 const (
@@ -60,11 +61,11 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 	if err != nil {
 		return out, fmt.Errorf("list the names: %w", err)
 	}
-	known := make([]ai.Person, len(people))
+	known := make([]redact.Person, len(people))
 	for i, p := range people {
-		known[i] = ai.Person{Name: p.Name, Email: p.Email}
+		known[i] = redact.Person{Name: p.Name, Email: p.Email}
 	}
-	redactor := ai.NewRedactor(known)
+	redactor := redact.New(known)
 	// A text is cut only after Clean, so that no cut number slips through.
 	clean := func(text string) string {
 		runes := []rune(redactor.Clean(text))
@@ -111,7 +112,7 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 
 // offered returns the labels the model may answer, in the order of the categories, and what each
 // stands for. Transfers and contributions are recognized without a model.
-func offered(categories []sqlcgen.ListCategoriesOfSpaceRow, redactor *ai.Redactor) ([]string, map[string]uuid.UUID) {
+func offered(categories []sqlcgen.ListCategoriesOfSpaceRow, redactor *redact.Redactor) ([]string, map[string]uuid.UUID) {
 	slices.SortFunc(categories, func(a, b sqlcgen.ListCategoriesOfSpaceRow) int {
 		return cmp.Or(cmp.Compare(a.Position, b.Position), bytes.Compare(a.ID[:], b.ID[:]))
 	})

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Package ai talks to the model that the operator set and removes from a text what the model must
-// not get.
+// Package ai talks to the model that the operator set.
 //
 // No error of this package holds the address of the model, its answer or a text of a request: a
 // server can echo the prompt in its error message.
