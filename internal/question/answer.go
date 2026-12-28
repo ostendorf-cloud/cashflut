@@ -149,6 +149,9 @@ func render(text string, known values) ([]Part, bool) {
 		parts = append(parts, value)
 		done = at[1]
 	}
+	if len(known) > 0 && done == 0 {
+		return nil, false
+	}
 	plain(text[done:])
 	if rest := own.String(); strings.Contains(rest, "{{") || strings.Contains(rest, "}}") || ownFigure(rest) {
 		return nil, false

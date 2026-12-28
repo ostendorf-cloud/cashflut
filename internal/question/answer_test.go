@@ -15,6 +15,7 @@ func TestRender(t *testing.T) {
 	known.add(Part{Kind: amountPart, Value: "123.45", Currency: "EUR"})
 	known.add(Part{Kind: monthPart, Value: "2026-06"})
 
+	known.add(Part{Kind: monthPart, Value: "2026-11"})
 	got, ok := render(" In {{v2}} it was {{ v1 }}. ", known)
 	want := []Part{
 		{Kind: textPart, Value: "In "},
@@ -26,11 +27,12 @@ func TestRender(t *testing.T) {
 	if diff := cmp.Diff(want, got); !ok || diff != "" {
 		t.Fatalf("accepted %t: %s", ok, diff)
 	}
-	if _, ok := render("Nothing was found.", known); !ok {
+	if _, ok := render("Nothing was found.", nil); !ok {
 		t.Error("a text without a value was refused")
 	}
 
 	for _, text := range []string{
+		"{{v2}}", "From {{v2}} to {{v3}}",
 		"{{v1}}, {{v2}}", "{{v1}} – {{v2}}", "{{v1}} - {{v2}}", "{{v1}} {{v2}}", "{{v1}}\n{{v2}}", "{{v2}}. {{v1}}",
 		"{{v1}} and {{v2}}", "{{v1}}/{{v2}}", "the {{v2}}-figure – {{v1}}", "Total: - {{v1}}", "—{{v1}}—",
 	} {
@@ -40,6 +42,8 @@ func TestRender(t *testing.T) {
 	}
 
 	for name, text := range map[string]string{
+		"no reference":               "Yes, more than in October.",
+		"literal year":               "In November 2026 it was {{v1}}.",
 		"two values side by side":    "It was {{v1}}{{v2}}.",
 		"values joined by a point":   "It was {{v1}}.{{v2}}.",
 		"values joined by a comma":   "It was {{v1}},{{v2}}.",
