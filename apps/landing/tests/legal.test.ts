@@ -29,7 +29,7 @@ describe('the own text of the privacy page', () => {
       'household',
       'files: files',
       'push: push',
-      'model: model',
+      'model',
       'third-parties',
       'deletion',
       'api-log',

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/google/go-cmp/cmp"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -85,6 +87,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if _, err := conn.ExecContext(t.Context(), roles(t)); err != nil {
 		t.Fatal(err)
 	}
+	if err := ai.Migrate(t.Context(), connect(t, url)); err != nil {
+		t.Fatal(err)
+	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
 	if err != nil {
 		t.Fatal(err)
@@ -103,11 +108,32 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		storage := strings.HasSuffix(source.Path, "_model_storage.sql")
+		if storage {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO ai_spaces(id,space_id,enabled,used_on,used_tokens) SELECT uuidv7(),id,true,(now() AT TIME ZONE 'UTC')::date,123 FROM spaces`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		disclosure := strings.HasSuffix(source.Path, "_disclosures.sql")
+		if disclosure {
+			if _, err := conn.ExecContext(t.Context(), `UPDATE ai_spaces SET disclosure_revision=uuidv7(),disclosure_identity='example';
+ UPDATE space_members m SET confirmed_revision=a.disclosure_revision FROM ai_spaces a WHERE m.space_id=a.space_id;
+ INSERT INTO conversations(id,user_id) SELECT uuidv7(),id FROM users;
+ UPDATE conversations c SET space_id=m.space_id,disclosure_revision=m.confirmed_revision FROM space_members m WHERE m.user_id=c.user_id`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if storage {
+			checkModelUsage(t, conn, 123)
+			if _, err := conn.ExecContext(t.Context(), `UPDATE ai_operator_totals SET tokens=456; UPDATE ai_subject_totals SET tokens=456`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_attended_sync.sql") {
 			var ok bool
 			if err := conn.QueryRowContext(t.Context(), "INSERT INTO sync_runs(id,user_id,bank_connection_id,state) SELECT '01999999-0000-7000-8000-000000000009',user_id,bank_connection_id,'failed' FROM sync_runs RETURNING NOT attended AND request_data IS NULL AND request_key_id IS NULL AND retry_at IS NULL").Scan(&ok); err != nil || !ok {
@@ -217,6 +243,16 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up again %d: %v", source.Version, err)
 		}
+		if storage {
+			checkModelUsage(t, conn, 456)
+		}
+		if disclosure {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT FROM conversations c JOIN space_members m USING(space_id,user_id) JOIN ai_spaces a USING(space_id)
+ WHERE c.disclosure_revision=m.confirmed_revision AND m.confirmed_revision=a.disclosure_revision AND a.disclosure_identity='example' AND NOT a.enabled)`).Scan(&kept); err != nil || !kept {
+				t.Fatal("lost disclosure state", err)
+			}
+		}
 		if defaults {
 			var kept bool
 			if err := conn.QueryRowContext(t.Context(), `SELECT name='Edited' AND kind='other' AND bank_name IS NULL AND bank_kind IS NULL FROM accounts`).Scan(&kept); err != nil || !kept {
@@ -325,5 +361,15 @@ WHERE user_id = $2 AND bank_connection_id = $3 AND state = 'running'`
 	}
 	if err := tx.QueryRowContext(ctx, claim, 60).Scan(&id, &user); err != nil {
 		t.Fatalf("legacy worker cannot claim unattended work: %v", err)
+	}
+}
+
+func checkModelUsage(t *testing.T, conn *sql.DB, want int) {
+	t.Helper()
+	var ok bool
+	err := conn.QueryRowContext(t.Context(), `SELECT count(*)=1 AND bool_and(s.tokens=$1 AND o.tokens=$1 AND s.source='operator')
+ FROM ai_operator_totals o JOIN ai_subject_totals s USING(day) JOIN ai_spaces a ON a.space_id::text=s.subject_id AND a.used_on=o.day`, want).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("wrong model usage after migration", err)
 	}
 }

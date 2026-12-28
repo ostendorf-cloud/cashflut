@@ -55,6 +55,45 @@ func (e AccountKind) Valid() bool {
 	}
 }
 
+// Defines values for AiDraftAction.
+const (
+	Keep     AiDraftAction = "keep"
+	Replace  AiDraftAction = "replace"
+	Selected AiDraftAction = "selected"
+)
+
+// Valid indicates whether the value is a known member of the AiDraftAction enum.
+func (e AiDraftAction) Valid() bool {
+	switch e {
+	case Keep:
+		return true
+	case Replace:
+		return true
+	case Selected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AiDraftProvider.
+const (
+	Claude AiDraftProvider = "claude"
+	Openai AiDraftProvider = "openai"
+)
+
+// Valid indicates whether the value is a known member of the AiDraftProvider enum.
+func (e AiDraftProvider) Valid() bool {
+	switch e {
+	case Claude:
+		return true
+	case Openai:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AnswerPartKind.
 const (
 	AnswerPartKindAmount   AnswerPartKind = "amount"
@@ -462,8 +501,12 @@ const (
 	AccountAlreadyInHousehold ProblemCode = "account_already_in_household"
 	AccountConnected          ProblemCode = "account_connected"
 	AccountExists             ProblemCode = "account_exists"
+	AiChanged                 ProblemCode = "ai_changed"
+	AiForbidden               ProblemCode = "ai_forbidden"
+	AiLimit                   ProblemCode = "ai_limit"
 	AiSwitchedOff             ProblemCode = "ai_switched_off"
 	AiUnavailable             ProblemCode = "ai_unavailable"
+	AiUnconfirmed             ProblemCode = "ai_unconfirmed"
 	ApplicationExists         ProblemCode = "application_exists"
 	ApplicationInUse          ProblemCode = "application_in_use"
 	ApplicationMissing        ProblemCode = "application_missing"
@@ -514,9 +557,17 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case AccountExists:
 		return true
+	case AiChanged:
+		return true
+	case AiForbidden:
+		return true
+	case AiLimit:
+		return true
 	case AiSwitchedOff:
 		return true
 	case AiUnavailable:
+		return true
+	case AiUnconfirmed:
 		return true
 	case ApplicationExists:
 		return true
@@ -1054,17 +1105,141 @@ type AccountList struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// AiConfirmation The disclosure you saw.
+type AiConfirmation struct {
+	// Revision The revision of the disclosure.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Revision openapi_types.UUID `json:"revision"`
+}
+
+// AiDiagnostic A synthetic test without provider response text.
+type AiDiagnostic struct {
+	// Result Success or a safe diagnostic such as refused, tools, schema or unreachable.
+	//
+	// Examples: success
+	Result string `json:"result"`
+}
+
+// AiDraft Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key.
+type AiDraft struct {
+	// Action How to handle the key.
+	//
+	// Examples: keep
+	Action AiDraftAction `json:"action"`
+
+	// Endpoint Public HTTPS base address without credentials.
+	//
+	// Examples: https://ai.example.com/v1
+	Endpoint string `json:"endpoint"`
+
+	// Key Only for replacement.
+	//
+	// Examples: example
+	Key *string `json:"key,omitempty"`
+
+	// Model The model name.
+	//
+	// Examples: example
+	Model string `json:"model"`
+
+	// Provider The provider protocol.
+	//
+	// Examples: openai
+	Provider AiDraftProvider `json:"provider"`
+
+	// Revision The revision of the disclosure.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Revision openapi_types.UUID `json:"revision"`
+}
+
+// AiDraftAction How to handle the key.
+//
+// Examples: keep
+type AiDraftAction string
+
+// AiDraftProvider The provider protocol.
+//
+// Examples: openai
+type AiDraftProvider string
+
 // AiSpace The switch of a space.
 type AiSpace struct {
+	// AllowOperator Whether the operator admits this space.
+	//
+	// Examples: true
+	AllowOperator *bool `json:"allow_operator,omitempty"`
+
+	// AllowOwn Whether own models are permitted.
+	//
+	// Examples: true
+	AllowOwn *bool `json:"allow_own,omitempty"`
+
+	// Confirmed Whether you confirmed this revision.
+	//
+	// Examples: true
+	Confirmed *bool `json:"confirmed,omitempty"`
+
+	// DailyTokens Optional shared allowance for the space.
+	//
+	// Examples: 25000
+	DailyTokens *int `json:"daily_tokens,omitempty"`
+
+	// Destination The recipient address without credentials.
+	//
+	// Examples: https://ai.example.com/v1
+	Destination *string `json:"destination,omitempty"`
+
 	// Enabled Whether the model suggests categories for it.
 	//
 	// Examples: true
 	Enabled bool `json:"enabled"`
 
+	// HasKey Whether a space key is stored.
+	//
+	// Examples: true
+	HasKey *bool `json:"has_key,omitempty"`
+
+	// Model The selected model.
+	//
+	// Examples: example
+	Model *string `json:"model,omitempty"`
+
+	// Pending Whether any current member still needs to confirm.
+	//
+	// Examples: false
+	Pending *bool `json:"pending,omitempty"`
+
+	// Provider The wire protocol.
+	//
+	// Examples: openai
+	Provider *string `json:"provider,omitempty"`
+
+	// Revision The revision of the disclosure.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Revision *openapi_types.UUID `json:"revision,omitempty"`
+
+	// Source Effective source, or none.
+	//
+	// Examples: own
+	Source *string `json:"source,omitempty"`
+
 	// SpaceId The space.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SpaceId openapi_types.UUID `json:"space_id"`
+
+	// SupplierId The member who supplied the key.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SupplierId *openapi_types.UUID `json:"supplier_id,omitempty"`
+
+	// TokensUsed Tokens charged to this source today in UTC.
+	//
+	// Examples: 123
+	TokensUsed *int `json:"tokens_used,omitempty"`
 }
 
 // AiSpaceInput The switch to set.
@@ -2232,6 +2407,11 @@ type Conversation struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
+	// SpaceId One space for the question and its context. Older conversations may have no space.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId *openapi_types.UUID `json:"space_id,omitempty"`
+
 	// Title The first question.
 	//
 	// Examples: What did groceries cost in the summer?
@@ -2250,6 +2430,11 @@ type ConversationDetail struct {
 	// Examples: 2026-01-15T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
 
+	// DisclosureRevision The disclosure this conversation can continue under. An absent revision requires a new conversation.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	DisclosureRevision *openapi_types.UUID `json:"disclosure_revision,omitempty"`
+
 	// HasHouseholdData A query of the conversation returned data of the household. Such a conversation is deleted when the person leaves the household.
 	//
 	// Examples: false
@@ -2262,6 +2447,11 @@ type ConversationDetail struct {
 
 	// Questions Oldest first.
 	Questions []ConversationQuestion `json:"questions"`
+
+	// SpaceId One space for the question and its context. Older conversations may have no space.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId *openapi_types.UUID `json:"space_id,omitempty"`
 
 	// Title The first question.
 	//
@@ -2386,6 +2576,11 @@ type ConversationQuestion struct {
 	//
 	// Examples: What did groceries cost in the summer?
 	Question string `json:"question"`
+
+	// SpaceId One space for the question and its context. Older conversations may have no space.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId *openapi_types.UUID `json:"space_id,omitempty"`
 
 	// State How far a question is.
 	//
@@ -4478,6 +4673,11 @@ type QuestionInput struct {
 	//
 	// Examples: What did groceries cost in the summer?
 	Question string `json:"question"`
+
+	// SpaceId One space for the question and its context. Older conversations may have no space.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId *openapi_types.UUID `json:"space_id,omitempty"`
 }
 
 // QuestionState How far a question is.
@@ -5487,6 +5687,12 @@ type ListProjectTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// RemoveAiModelParams defines parameters for RemoveAiModel.
+type RemoveAiModelParams struct {
+	// Revision The disclosure revision seen before removing the model.
+	Revision openapi_types.UUID `form:"revision" json:"revision"`
+}
+
 // GetStatisticsParams defines parameters for GetStatistics.
 type GetStatisticsParams struct {
 	// View Whose figures.
@@ -5702,6 +5908,15 @@ type CreatePushSubscriptionJSONRequestBody = PushSubscriptionInput
 
 // SetAiEnabledJSONRequestBody defines body for SetAiEnabled for application/json ContentType.
 type SetAiEnabledJSONRequestBody = AiSpaceInput
+
+// ConfirmAiModelJSONRequestBody defines body for ConfirmAiModel for application/json ContentType.
+type ConfirmAiModelJSONRequestBody = AiConfirmation
+
+// SaveAiModelJSONRequestBody defines body for SaveAiModel for application/json ContentType.
+type SaveAiModelJSONRequestBody = AiDraft
+
+// TestAiModelJSONRequestBody defines body for TestAiModel for application/json ContentType.
+type TestAiModelJSONRequestBody = AiDraft
 
 // CreateTaxKindJSONRequestBody defines body for CreateTaxKind for application/json ContentType.
 type CreateTaxKindJSONRequestBody = TaxKindInput
@@ -6017,6 +6232,18 @@ type ServerInterface interface {
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ConfirmAiModel Confirm the current disclosure
+	// (PUT /v1/spaces/{id}/ai/confirmation)
+	ConfirmAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// RemoveAiModel Remove a saved model and key
+	// (DELETE /v1/spaces/{id}/ai/model)
+	RemoveAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RemoveAiModelParams)
+	// SaveAiModel Save a model for one space
+	// (PUT /v1/spaces/{id}/ai/model)
+	SaveAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// TestAiModel Test an unsaved model
+	// (POST /v1/spaces/{id}/ai/model/test)
+	TestAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(w http.ResponseWriter, r *http.Request, params GetStatisticsParams)
@@ -9044,6 +9271,126 @@ func (siw *ServerInterfaceWrapper) SetAiEnabled(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ConfirmAiModel operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmAiModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmAiModel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveAiModel operation middleware
+func (siw *ServerInterfaceWrapper) RemoveAiModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveAiModelParams
+
+	// ------------- Required query parameter "revision" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "revision", r.URL.Query(), &params.Revision, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "revision"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "revision", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveAiModel(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveAiModel operation middleware
+func (siw *ServerInterfaceWrapper) SaveAiModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveAiModel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestAiModel operation middleware
+func (siw *ServerInterfaceWrapper) TestAiModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestAiModel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatistics operation middleware
 func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.Request) {
 
@@ -10178,6 +10525,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}/category", wrapper.SetTransactionCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/ai", wrapper.GetAiStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai", wrapper.SetAiEnabled)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/spaces/{id}/ai/model", wrapper.RemoveAiModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/model", wrapper.SaveAiModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/ai/model/test", wrapper.TestAiModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/confirmation", wrapper.ConfirmAiModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contracts", wrapper.ListContracts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contracts", wrapper.CreateContract)
@@ -17701,6 +18052,442 @@ func (response SetAiEnabled409ApplicationProblemPlusJSONResponse) VisitSetAiEnab
 	return err
 }
 
+type ConfirmAiModelRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *ConfirmAiModelJSONRequestBody
+}
+
+type ConfirmAiModelResponseObject interface {
+	VisitConfirmAiModelResponse(w http.ResponseWriter) error
+}
+
+type ConfirmAiModel200JSONResponse AiSpace
+
+func (response ConfirmAiModel200JSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmAiModel400ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmAiModel401ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmAiModel403ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmAiModel404ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmAiModel409ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmAiModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmAiModel429ApplicationProblemPlusJSONResponse) VisitConfirmAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModelRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params RemoveAiModelParams
+}
+
+type RemoveAiModelResponseObject interface {
+	VisitRemoveAiModelResponse(w http.ResponseWriter) error
+}
+
+type RemoveAiModel200JSONResponse AiSpace
+
+func (response RemoveAiModel200JSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveAiModel400ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAiModel401ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAiModel403ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAiModel404ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAiModel409ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveAiModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveAiModel429ApplicationProblemPlusJSONResponse) VisitRemoveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModelRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SaveAiModelJSONRequestBody
+}
+
+type SaveAiModelResponseObject interface {
+	VisitSaveAiModelResponse(w http.ResponseWriter) error
+}
+
+type SaveAiModel200JSONResponse AiSpace
+
+func (response SaveAiModel200JSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SaveAiModel400ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveAiModel401ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveAiModel403ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveAiModel404ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveAiModel409ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveAiModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveAiModel429ApplicationProblemPlusJSONResponse) VisitSaveAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModelRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *TestAiModelJSONRequestBody
+}
+
+type TestAiModelResponseObject interface {
+	VisitTestAiModelResponse(w http.ResponseWriter) error
+}
+
+type TestAiModel200JSONResponse AiDiagnostic
+
+func (response TestAiModel200JSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response TestAiModel400ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAiModel401ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAiModel403ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel404ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAiModel404ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAiModel409ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestAiModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response TestAiModel429ApplicationProblemPlusJSONResponse) VisitTestAiModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatisticsRequestObject struct {
 	Params GetStatisticsParams
 }
@@ -19854,6 +20641,18 @@ type StrictServerInterface interface {
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(ctx context.Context, request SetAiEnabledRequestObject) (SetAiEnabledResponseObject, error)
+	// ConfirmAiModel Confirm the current disclosure
+	// (PUT /v1/spaces/{id}/ai/confirmation)
+	ConfirmAiModel(ctx context.Context, request ConfirmAiModelRequestObject) (ConfirmAiModelResponseObject, error)
+	// RemoveAiModel Remove a saved model and key
+	// (DELETE /v1/spaces/{id}/ai/model)
+	RemoveAiModel(ctx context.Context, request RemoveAiModelRequestObject) (RemoveAiModelResponseObject, error)
+	// SaveAiModel Save a model for one space
+	// (PUT /v1/spaces/{id}/ai/model)
+	SaveAiModel(ctx context.Context, request SaveAiModelRequestObject) (SaveAiModelResponseObject, error)
+	// TestAiModel Test an unsaved model
+	// (POST /v1/spaces/{id}/ai/model/test)
+	TestAiModel(ctx context.Context, request TestAiModelRequestObject) (TestAiModelResponseObject, error)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(ctx context.Context, request GetStatisticsRequestObject) (GetStatisticsResponseObject, error)
@@ -22653,6 +23452,132 @@ func (sh *strictHandler) SetAiEnabled(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAiEnabledResponseObject); ok {
 		if err := validResponse.VisitSetAiEnabledResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmAiModel operation middleware
+func (sh *strictHandler) ConfirmAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ConfirmAiModelRequestObject
+
+	request.Id = id
+
+	var body ConfirmAiModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmAiModel(ctx, request.(ConfirmAiModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmAiModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmAiModelResponseObject); ok {
+		if err := validResponse.VisitConfirmAiModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveAiModel operation middleware
+func (sh *strictHandler) RemoveAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params RemoveAiModelParams) {
+	var request RemoveAiModelRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveAiModel(ctx, request.(RemoveAiModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveAiModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveAiModelResponseObject); ok {
+		if err := validResponse.VisitRemoveAiModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveAiModel operation middleware
+func (sh *strictHandler) SaveAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SaveAiModelRequestObject
+
+	request.Id = id
+
+	var body SaveAiModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveAiModel(ctx, request.(SaveAiModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveAiModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveAiModelResponseObject); ok {
+		if err := validResponse.VisitSaveAiModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestAiModel operation middleware
+func (sh *strictHandler) TestAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request TestAiModelRequestObject
+
+	request.Id = id
+
+	var body TestAiModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestAiModel(ctx, request.(TestAiModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestAiModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestAiModelResponseObject); ok {
+		if err := validResponse.VisitTestAiModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

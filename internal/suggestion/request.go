@@ -11,10 +11,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 )
 
 const (
@@ -22,8 +25,7 @@ const (
 	maxText = 500
 	// maxAnswerTokens leaves room for a model that reasons before it answers.
 	maxAnswerTokens = 2048
-	// overhead covers what a server adds to the messages, such as its template.
-	overhead = 256
+
 	// none is what the model answers when no category fits.
 	none = "-"
 )
@@ -41,30 +43,18 @@ type facts struct {
 	MerchantCategoryCode string `json:"merchant_category_code,omitempty"`
 }
 
-type schema struct {
-	Type       string `json:"type"`
-	Properties struct {
-		Category struct {
-			Type string   `json:"type"`
-			Enum []string `json:"enum"`
-		} `json:"category"`
-	} `json:"properties"`
-	Required             []string `json:"required"`
-	AdditionalProperties bool     `json:"additionalProperties"`
-}
-
 // question builds the request about one transaction.
 func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid.UUID, row sqlcgen.NextUnaskedTransactionRow) (question, error) {
-	out := question{transaction: row.ID, readAt: row.UpdatedAt, day: s.today()}
+	out := question{transaction: row.ID, readAt: row.UpdatedAt}
 	people, err := q.ListPeopleNames(ctx)
 	if err != nil {
 		return out, fmt.Errorf("list the names: %w", err)
 	}
-	known := make([]ai.Person, len(people))
+	known := make([]redact.Person, len(people))
 	for i, p := range people {
-		known[i] = ai.Person{Name: p.Name, Email: p.Email}
+		known[i] = redact.Person{Name: p.Name, Email: p.Email}
 	}
-	redactor := ai.NewRedactor(known)
+	redactor := redact.New(known)
 	// A text is cut only after Clean, so that no cut number slips through.
 	clean := func(text string) string {
 		runes := []rune(redactor.Clean(text))
@@ -77,41 +67,24 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 	var labels []string
 	labels, out.labels = offered(categories, redactor)
 
-	user, err := ai.Encode(facts{
+	user, err := model.Encode(facts{
 		Counterparty: clean(row.CounterpartyName), Purpose: clean(row.Purpose),
 		Amount: importer.Normalize(row.Amount) + " " + row.Currency, MerchantCategoryCode: clean(row.MerchantCategoryCode),
 	})
 	if err != nil {
 		return out, err
 	}
-	list, err := ai.Encode(labels)
+	list, err := model.Encode(labels)
 	if err != nil {
 		return out, err
 	}
-	var answer schema
-	answer.Type, answer.Required = "object", []string{"category"}
-	answer.Properties.Category.Type = "string"
-	answer.Properties.Category.Enum = append(slices.Clone(labels), none)
-	encoded, err := ai.Encode(answer)
-	if err != nil {
-		return out, err
-	}
-	out.request = ai.Request{
-		Model: s.o.Model, ReasoningEffort: s.o.ReasoningEffort, System: instruction + string(list), User: string(user),
-		MaxTokens: maxAnswerTokens, SchemaName: "category", Schema: encoded,
-	}
-	body, err := ai.Body(out.request)
-	if err != nil {
-		return out, err
-	}
-	// A token has at least one byte, so the reservation is never too low.
-	out.reserved = int64(len(body)) + maxAnswerTokens + overhead
+	out.request = ai.Request{Messages: []ai.Message{{Role: "system", Content: instruction + string(list)}, {Role: "user", Content: string(user)}}, MaxTokens: maxAnswerTokens, Schema: &ai.Schema{Name: "category", Fields: map[string]string{"category": "string"}}}
 	return out, nil
 }
 
 // offered returns the labels the model may answer, in the order of the categories, and what each
 // stands for. Transfers and contributions are recognized without a model.
-func offered(categories []sqlcgen.ListCategoriesOfSpaceRow, redactor *ai.Redactor) ([]string, map[string]uuid.UUID) {
+func offered(categories []sqlcgen.ListCategoriesOfSpaceRow, redactor *redact.Redactor) ([]string, map[string]uuid.UUID) {
 	slices.SortFunc(categories, func(a, b sqlcgen.ListCategoriesOfSpaceRow) int {
 		return cmp.Or(cmp.Compare(a.Position, b.Position), bytes.Compare(a.ID[:], b.ID[:]))
 	})

@@ -7,17 +7,12 @@
 SELECT m.space_id::uuid AS space_id, m.user_id::uuid AS user_id FROM cashflut_ai_members() AS m
 LIMIT 10000;
 
--- name: AITokensUsed :one
--- The tokens of the whole installation on a day.
-SELECT cashflut_ai_tokens_used(CAST(CAST(sqlc.arg(day) AS text) AS date))::bigint AS used;
-
--- name: ReserveAITokens :one
-SELECT cashflut_reserve_ai_tokens(sqlc.arg(space_id), CAST(CAST(sqlc.arg(day) AS text) AS date),
-    sqlc.arg(tokens)::bigint, sqlc.arg(budget)::bigint)::boolean AS reserved;
-
 -- name: ListAISpaces :many
 -- The spaces of a person with their switch.
-SELECT m.space_id, COALESCE(a.enabled, false)::boolean AS enabled
+SELECT m.space_id, COALESCE(a.enabled AND a.disclosure_revision IS NOT NULL AND NOT EXISTS (
+    SELECT FROM space_members other WHERE other.space_id = a.space_id
+    AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision
+), false)::boolean AS enabled
 FROM space_members m
 LEFT JOIN ai_spaces a ON a.space_id = m.space_id
 WHERE m.user_id = @user_id
@@ -32,15 +27,6 @@ ON CONFLICT (space_id) DO UPDATE SET enabled = excluded.enabled, updated_at = no
 -- No row means that the space is off or that another process works on it.
 UPDATE ai_spaces SET leased_until = sqlc.arg(leased_until)::timestamptz, updated_at = now()
 WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until <= sqlc.arg(now)::timestamptz);
-
--- name: SettleAITokens :exec
--- Puts what a request used in place of its reservation, unless the day has changed, and ends the
--- lease.
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST(sqlc.arg(day) AS text) AS date)
-        THEN GREATEST(used_tokens + sqlc.arg(difference)::bigint, 0) ELSE used_tokens END,
-    leased_until = NULL, updated_at = now()
-WHERE space_id = @space_id;
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
@@ -85,10 +71,29 @@ WHERE space_id = @space_id AND suggested_category_id = ANY(@ids::uuid[]);
 -- is missing here would reach the model.
 SELECT name, email FROM users ORDER BY id;
 
--- name: SettleQuestionTokens :exec
--- What SettleAITokens does, without the lease: that one belongs to the sorting of the space.
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST(sqlc.arg(day) AS text) AS date)
-        THEN GREATEST(used_tokens + sqlc.arg(difference)::bigint, 0) ELSE used_tokens END,
-    updated_at = now()
-WHERE space_id = @space_id;
+-- name: ConfirmModel :one
+SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS confirmed;
+
+-- name: ReadDisclosure :one
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+       (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
+FROM ai_spaces a JOIN space_members m ON a.space_id = m.space_id
+WHERE a.space_id = @space_id AND m.user_id = cashflut_current_user();
+
+-- name: ReplaceDisclosure :exec
+INSERT INTO ai_spaces(id, space_id, enabled, disclosure_revision, disclosure_identity)
+VALUES (@id, @space_id, false, @revision, @identity)
+ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excluded.disclosure_revision,
+    disclosure_identity = excluded.disclosure_identity, leased_until = NULL, updated_at = now();
+
+-- name: ModelUsage :one
+SELECT cashflut_model_usage(sqlc.narg('space_id')::uuid, @source::text)::bigint AS tokens;
+
+-- name: CurrentSuggestionInput :one
+SELECT EXISTS (SELECT FROM transactions WHERE id = @id AND space_id = @space_id
+    AND updated_at = sqlc.arg(read_at)::timestamptz AND category_source IS NULL AND suggestion_source IS NULL);
+
+-- name: EndModelLease :exec
+UPDATE ai_spaces SET leased_until = NULL WHERE space_id = @space_id AND disclosure_revision = @revision::uuid;

@@ -12,18 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const aITokensUsed = `-- name: AITokensUsed :one
-SELECT cashflut_ai_tokens_used(CAST(CAST($1 AS text) AS date))::bigint AS used
-`
-
-// The tokens of the whole installation on a day.
-func (q *Queries) AITokensUsed(ctx context.Context, day string) (int64, error) {
-	row := q.db.QueryRow(ctx, aITokensUsed, day)
-	var used int64
-	err := row.Scan(&used)
-	return used, err
-}
-
 const clearSuggestionsOfAccount = `-- name: ClearSuggestionsOfAccount :exec
 UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = $1 AND suggestion_source IS NOT NULL
@@ -59,6 +47,40 @@ func (q *Queries) ClearSuggestionsOfSpace(ctx context.Context, spaceID uuid.UUID
 	return err
 }
 
+const confirmModel = `-- name: ConfirmModel :one
+SELECT cashflut_confirm_model($1::uuid, $2::uuid)::boolean AS confirmed
+`
+
+type ConfirmModelParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) ConfirmModel(ctx context.Context, arg ConfirmModelParams) (bool, error) {
+	row := q.db.QueryRow(ctx, confirmModel, arg.SpaceID, arg.Revision)
+	var confirmed bool
+	err := row.Scan(&confirmed)
+	return confirmed, err
+}
+
+const currentSuggestionInput = `-- name: CurrentSuggestionInput :one
+SELECT EXISTS (SELECT FROM transactions WHERE id = $1 AND space_id = $2
+    AND updated_at = $3::timestamptz AND category_source IS NULL AND suggestion_source IS NULL)
+`
+
+type CurrentSuggestionInputParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+	ReadAt  time.Time
+}
+
+func (q *Queries) CurrentSuggestionInput(ctx context.Context, arg CurrentSuggestionInputParams) (bool, error) {
+	row := q.db.QueryRow(ctx, currentSuggestionInput, arg.ID, arg.SpaceID, arg.ReadAt)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const dismissSuggestion = `-- name: DismissSuggestion :execrows
 UPDATE transactions SET suggested_category_id = NULL, updated_at = now()
 WHERE id = $1 AND space_id = $2 AND category_source IS NULL AND suggested_category_id IS NOT NULL
@@ -76,6 +98,20 @@ func (q *Queries) DismissSuggestion(ctx context.Context, arg DismissSuggestionPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endModelLease = `-- name: EndModelLease :exec
+UPDATE ai_spaces SET leased_until = NULL WHERE space_id = $1 AND disclosure_revision = $2::uuid
+`
+
+type EndModelLeaseParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) EndModelLease(ctx context.Context, arg EndModelLeaseParams) error {
+	_, err := q.db.Exec(ctx, endModelLease, arg.SpaceID, arg.Revision)
+	return err
 }
 
 const leaseAISpace = `-- name: LeaseAISpace :execrows
@@ -134,7 +170,10 @@ func (q *Queries) ListAIMembers(ctx context.Context) ([]ListAIMembersRow, error)
 }
 
 const listAISpaces = `-- name: ListAISpaces :many
-SELECT m.space_id, COALESCE(a.enabled, false)::boolean AS enabled
+SELECT m.space_id, COALESCE(a.enabled AND a.disclosure_revision IS NOT NULL AND NOT EXISTS (
+    SELECT FROM space_members other WHERE other.space_id = a.space_id
+    AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision
+), false)::boolean AS enabled
 FROM space_members m
 LEFT JOIN ai_spaces a ON a.space_id = m.space_id
 WHERE m.user_id = $1
@@ -199,6 +238,22 @@ func (q *Queries) ListPeopleNames(ctx context.Context) ([]ListPeopleNamesRow, er
 	return items, nil
 }
 
+const modelUsage = `-- name: ModelUsage :one
+SELECT cashflut_model_usage($1::uuid, $2::text)::bigint AS tokens
+`
+
+type ModelUsageParams struct {
+	SpaceID *uuid.UUID
+	Source  string
+}
+
+func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, error) {
+	row := q.db.QueryRow(ctx, modelUsage, arg.SpaceID, arg.Source)
+	var tokens int64
+	err := row.Scan(&tokens)
+	return tokens, err
+}
+
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
 SELECT id, counterparty_name, purpose, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
@@ -240,28 +295,58 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 	return i, err
 }
 
-const reserveAITokens = `-- name: ReserveAITokens :one
-SELECT cashflut_reserve_ai_tokens($1, CAST(CAST($2 AS text) AS date),
-    $3::bigint, $4::bigint)::boolean AS reserved
+const readDisclosure = `-- name: ReadDisclosure :one
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+       (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
+FROM ai_spaces a JOIN space_members m ON a.space_id = m.space_id
+WHERE a.space_id = $1 AND m.user_id = cashflut_current_user()
 `
 
-type ReserveAITokensParams struct {
-	SpaceID uuid.UUID
-	Day     string
-	Tokens  int64
-	Budget  int64
+type ReadDisclosureRow struct {
+	DisclosureRevision *uuid.UUID
+	DisclosureIdentity *string
+	Enabled            bool
+	Confirmed          bool
+	Pending            bool
 }
 
-func (q *Queries) ReserveAITokens(ctx context.Context, arg ReserveAITokensParams) (bool, error) {
-	row := q.db.QueryRow(ctx, reserveAITokens,
-		arg.SpaceID,
-		arg.Day,
-		arg.Tokens,
-		arg.Budget,
+func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDisclosureRow, error) {
+	row := q.db.QueryRow(ctx, readDisclosure, spaceID)
+	var i ReadDisclosureRow
+	err := row.Scan(
+		&i.DisclosureRevision,
+		&i.DisclosureIdentity,
+		&i.Enabled,
+		&i.Confirmed,
+		&i.Pending,
 	)
-	var reserved bool
-	err := row.Scan(&reserved)
-	return reserved, err
+	return i, err
+}
+
+const replaceDisclosure = `-- name: ReplaceDisclosure :exec
+INSERT INTO ai_spaces(id, space_id, enabled, disclosure_revision, disclosure_identity)
+VALUES ($1, $2, false, $3, $4)
+ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excluded.disclosure_revision,
+    disclosure_identity = excluded.disclosure_identity, leased_until = NULL, updated_at = now()
+`
+
+type ReplaceDisclosureParams struct {
+	ID       uuid.UUID
+	SpaceID  uuid.UUID
+	Revision *uuid.UUID
+	Identity *string
+}
+
+func (q *Queries) ReplaceDisclosure(ctx context.Context, arg ReplaceDisclosureParams) error {
+	_, err := q.db.Exec(ctx, replaceDisclosure,
+		arg.ID,
+		arg.SpaceID,
+		arg.Revision,
+		arg.Identity,
+	)
+	return err
 }
 
 const setAISpace = `-- name: SetAISpace :exec
@@ -310,45 +395,4 @@ func (q *Queries) SetSuggestion(ctx context.Context, arg SetSuggestionParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const settleAITokens = `-- name: SettleAITokens :exec
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST($1 AS text) AS date)
-        THEN GREATEST(used_tokens + $2::bigint, 0) ELSE used_tokens END,
-    leased_until = NULL, updated_at = now()
-WHERE space_id = $3
-`
-
-type SettleAITokensParams struct {
-	Day        string
-	Difference int64
-	SpaceID    uuid.UUID
-}
-
-// Puts what a request used in place of its reservation, unless the day has changed, and ends the
-// lease.
-func (q *Queries) SettleAITokens(ctx context.Context, arg SettleAITokensParams) error {
-	_, err := q.db.Exec(ctx, settleAITokens, arg.Day, arg.Difference, arg.SpaceID)
-	return err
-}
-
-const settleQuestionTokens = `-- name: SettleQuestionTokens :exec
-UPDATE ai_spaces
-SET used_tokens = CASE WHEN used_on = CAST(CAST($1 AS text) AS date)
-        THEN GREATEST(used_tokens + $2::bigint, 0) ELSE used_tokens END,
-    updated_at = now()
-WHERE space_id = $3
-`
-
-type SettleQuestionTokensParams struct {
-	Day        string
-	Difference int64
-	SpaceID    uuid.UUID
-}
-
-// What SettleAITokens does, without the lease: that one belongs to the sorting of the space.
-func (q *Queries) SettleQuestionTokens(ctx context.Context, arg SettleQuestionTokensParams) error {
-	_, err := q.db.Exec(ctx, settleQuestionTokens, arg.Day, arg.Difference, arg.SpaceID)
-	return err
 }

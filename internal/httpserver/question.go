@@ -48,7 +48,7 @@ func (a *api) CreateConversation(ctx context.Context, r gen.CreateConversationRe
 	if err := a.limited(a.limits.question, id); err != nil {
 		return nil, err
 	}
-	c, err := a.Questions.Create(ctx, id, r.Body.Question)
+	c, err := a.Questions.Create(ctx, id, r.Body.Question, r.Body.SpaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ func (a *api) AskQuestion(ctx context.Context, r gen.AskQuestionRequestObject) (
 	if err := a.limited(a.limits.question, id); err != nil {
 		return nil, err
 	}
-	asked, err := a.Questions.Ask(ctx, id, r.Id, r.Body.Question)
+	asked, err := a.Questions.Ask(ctx, id, r.Id, r.Body.Question, r.Body.SpaceId)
 	if err != nil {
 		return nil, err
 	}

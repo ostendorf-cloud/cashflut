@@ -401,6 +401,30 @@ function act(action: string) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
   }
+  if (action === 'own-models' || action === 'both-models') {
+    Object.assign(state.ai, { available: false, model: null, daily_tokens: null, tokens_used: 0 })
+    state.ai.spaces.forEach((s, index) =>
+      Object.assign(s, {
+        source: 'own',
+        revision: id(800 + index),
+        provider: 'openai',
+        destination: 'https://ai.example.com/v1',
+        model: 'small',
+        supplier_id: alex.user_id,
+        has_key: true,
+        allow_own: true,
+        allow_operator: false,
+        confirmed: true,
+        pending: index === 1 && action === 'own-models',
+        enabled: index === 0 || action === 'both-models',
+        tokens_used: 100,
+      }),
+    )
+  }
+  if (action === 'unreadable-key') {
+    act('own-models')
+    Object.assign(state.ai.spaces[0]!, { source: 'none', enabled: false, confirmed: false, pending: true })
+  }
   if (action === 'no-model') {
     Object.assign(state.ai, { available: false, model: null, daily_tokens: null, tokens_used: 0 })
     // A switch that stayed on can still be switched off.
@@ -1056,6 +1080,12 @@ createServer(async (request, response) => {
   if (resource === 'spaces' && action === 'ai') {
     const space = state.ai.spaces.find((entry) => entry.space_id === item)
     if (!space) return problem(response, 404, 'not_found')
+    if (sub === 'model' && path.endsWith('/test')) return send(response, 200, { result: 'success' })
+    if (sub === 'model' && method === 'DELETE') {
+      return send(response, 200, Object.assign(space, { revision: id(900), has_key: false, source: 'none' }))
+    }
+    if (sub === 'confirmation')
+      return send(response, 200, Object.assign(space, { confirmed: true, enabled: !space.pending }))
     if (body.enabled && !state.ai.available) return problem(response, 409, 'ai_unavailable')
     space.enabled = Boolean(body.enabled)
     return send(response, 200, space)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
+import { modelInput } from '../app/utils/model'
 import { loadSettings, parseSettings } from '../app/utils/runtime-settings'
 
 describe('parseSettings', () => {
@@ -49,5 +50,16 @@ describe('loadSettings', () => {
   it('fails when the file is not there', async () => {
     const fetchMock = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
     await expect(loadSettings(fetchMock)).rejects.toThrow('status 404')
+  })
+})
+
+it('includes a model key only for replacement', () => {
+  const draft = { protocol: 'openai' as const, endpoint: 'https://ai.example.com/v1', name: 'small' }
+  const retained = modelInput('revision', { ...draft, retain: true })
+  expect(retained.action).toBe('keep')
+  expect(retained).not.toHaveProperty('key')
+  expect(modelInput('revision', { ...draft, retain: false, key: 'example' })).toMatchObject({
+    action: 'replace',
+    key: 'example',
   })
 })

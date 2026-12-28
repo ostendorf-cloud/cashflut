@@ -19,5 +19,4 @@ allowBuilds:
   vue-demi: true
 # The footer version component ships in this release.
 minimumReleaseAgeExclude:
-  - '@ostendorf-cloud/ui@0.10.0'
   - '@ostendorf-cloud/ui@0.12.0'

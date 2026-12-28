@@ -75,3 +75,17 @@ const byFailure: Record<string, string> = {
 export function failureKey(code: string | null): string {
   return (code && byFailure[code]) || messageKey('questions.failed.interrupted')
 }
+
+/** A conversation can continue only under the disclosure it started with. */
+export function conversationSpace(
+  spaces: Schemas['AiSpace'][],
+  conversation?: Schemas['ConversationDetail'],
+) {
+  return spaces.find(
+    (space) =>
+      space.enabled &&
+      space.space_id === conversation?.space_id &&
+      !!space.revision &&
+      space.revision === conversation.disclosure_revision,
+  )
+}

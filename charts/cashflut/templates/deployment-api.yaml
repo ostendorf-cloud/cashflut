@@ -109,6 +109,16 @@ spec:
             - name: CASHFLUT_VAPID_SUBJECT
               value: {{ required "set api.vapidSubject" $values.vapidSubject | quote }}
             {{- end }}
+            - name: CASHFLUT_AI_ALLOW_OWN
+              value: {{ $values.aiAllowOwn | quote }}
+            {{- with $values.aiOperatorSubjects }}
+            - name: CASHFLUT_AI_OPERATOR_SUBJECTS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if ne (toString $values.aiSubjectDailyTokens) "" }}
+            - name: CASHFLUT_AI_SUBJECT_DAILY_TOKENS
+              value: {{ $values.aiSubjectDailyTokens | int64 | quote }}
+            {{- end }}
             {{- with $values.aiUrl }}
             - name: CASHFLUT_AI_URL
               value: {{ . | quote }}

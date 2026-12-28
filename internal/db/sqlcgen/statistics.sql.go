@@ -638,14 +638,14 @@ SELECT v.currency, count(*)::bigint AS payments,
        COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
 FROM counted_transactions v
-WHERE v.user_id = $1 AND v.view = 'person'
-  AND ($2::uuid IS NULL OR v.space_id = $2)
-  AND ($3::text IS NULL OR v.booking_date >= CAST(CAST($3 AS text) AS date))
-  AND ($4::text IS NULL OR v.booking_date <= CAST(CAST($4 AS text) AS date))
+WHERE v.user_id = $1 AND v.view = $2::text
+  AND ($3::uuid IS NULL OR v.space_id = $3)
+  AND ($4::text IS NULL OR v.booking_date >= CAST(CAST($4 AS text) AS date))
+  AND ($5::text IS NULL OR v.booking_date <= CAST(CAST($5 AS text) AS date))
   AND v.transaction_id = ANY(ARRAY(
       SELECT t.id FROM transactions t
-      WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-        AND (t.counterparty_name ILIKE $5::text OR t.purpose ILIKE $5::text)))
+      WHERE t.space_id = $3::uuid
+        AND (t.counterparty_name ILIKE $6::text OR t.purpose ILIKE $6::text)))
 GROUP BY v.currency
 ORDER BY v.currency
 LIMIT 200
@@ -653,6 +653,7 @@ LIMIT 200
 
 type SumFoundTransactionsParams struct {
 	UserID   uuid.UUID
+	View     string
 	SpaceID  *uuid.UUID
 	FromDate *string
 	ToDate   *string
@@ -668,12 +669,13 @@ type SumFoundTransactionsRow struct {
 	SpaceIds []uuid.UUID
 }
 
-// What all payments that a search matches add up to in the view of the person, with their shares
+// What all payments that a search matches add up to in the selected view
 // and without transfers. The matching IDs are read once: a join back to transactions would make the
 // planner read them for each row.
 func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransactionsParams) ([]SumFoundTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, sumFoundTransactions,
 		arg.UserID,
+		arg.View,
 		arg.SpaceID,
 		arg.FromDate,
 		arg.ToDate,

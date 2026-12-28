@@ -12,6 +12,8 @@ import (
 	"io/fs"
 	"log/slog"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -72,6 +74,9 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 		return fmt.Errorf("ping database: %w", err)
 	}
 
+	if err := migrateModels(ctx, conn, cfg); err != nil {
+		return fmt.Errorf("migrate model storage: %w", err)
+	}
 	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
@@ -105,5 +110,32 @@ func applyMigrations(ctx context.Context, conn *sql.DB, files fs.FS, logger *slo
 			"duration_ms", r.Duration.Milliseconds())
 	}
 	logger.InfoContext(ctx, "migrations done", "applied", len(results))
+	return nil
+}
+
+// migrateModels serializes ai-go's separate ledger with other migration
+// processes. Release the session lock before Goose acquires it for the app.
+func migrateModels(ctx context.Context, conn *sql.DB, cfg *pgxpool.Config) error {
+	locker, err := lock.NewPostgresSessionLocker()
+	if err != nil {
+		return fmt.Errorf("create model lock: %w", err)
+	}
+	session, err := conn.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("open migration session: %w", err)
+	}
+	defer func() { _ = session.Close() }()
+	if err := locker.SessionLock(ctx, session); err != nil {
+		return fmt.Errorf("lock migrations: %w", err)
+	}
+	defer func() { _ = locker.SessionUnlock(context.WithoutCancel(ctx), session) }()
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("open model pool: %w", err)
+	}
+	defer pool.Close()
+	if err := ai.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("apply ai-go migrations: %w", err)
+	}
 	return nil
 }

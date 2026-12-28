@@ -10,13 +10,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
+
 	"github.com/google/uuid"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/cashflut/internal/account"
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
+	"github.com/ostendorf-cloud/cashflut/internal/model"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 )
 
 const (
@@ -24,8 +29,7 @@ const (
 	maxCalls    = 8
 	// maxAnswerTokens leaves room for a model that reasons before it answers.
 	maxAnswerTokens = 2048
-	// overhead covers what a server adds to the messages, such as its template.
-	overhead = 256
+
 	// earlier is how many questions of the conversation the model gets.
 	earlier = 5
 )
@@ -48,6 +52,26 @@ func (r *run) stillRuns(ctx context.Context, q *sqlcgen.Queries) error {
 	if !ok {
 		return errGone
 	}
+	scope, err := q.ConversationScope(ctx, sqlcgen.ConversationScopeParams{ID: r.conversation, UserID: r.userID})
+	if db.IsNoRows(err) {
+		return errGone
+	}
+	if err != nil {
+		return fmt.Errorf("read context: %w", err)
+	}
+	if scope.SpaceID == nil || *scope.SpaceID != *r.question.SpaceID || scope.DisclosureRevision == nil || *scope.DisclosureRevision != r.question.revision {
+		return refusal(Interrupted)
+	}
+	d, err := q.ReadDisclosure(ctx, *r.question.SpaceID)
+	if db.IsNoRows(err) {
+		return refusal(Interrupted)
+	}
+	if err != nil {
+		return fmt.Errorf("read consent: %w", err)
+	}
+	if !d.Enabled || d.Pending || d.DisclosureRevision == nil || *d.DisclosureRevision != r.question.revision {
+		return refusal(SwitchedOff)
+	}
 	return nil
 }
 
@@ -56,9 +80,9 @@ type run struct {
 	s                    *Service
 	userID, conversation uuid.UUID
 	question             Question
-	redactor             *ai.Redactor
+	redactor             *redact.Redactor
 	categories           categories
-	// spaceID is the personal space, on which the tokens are reserved.
+	// spaceID is the only space used by this run.
 	spaceID uuid.UUID
 	values  values
 	queries []Query
@@ -106,20 +130,26 @@ func (r *run) loop(ctx context.Context) ([]Part, error) {
 	}
 	calls, corrected := 0, false
 	for n := range maxRequests {
-		request := ai.ChatRequest{
-			Model: r.s.o.Model, ReasoningEffort: r.s.o.ReasoningEffort, Messages: messages, Tools: tools, ToolChoice: ai.ToolsAuto, MaxTokens: maxAnswerTokens,
-		}
+		request := ai.Request{Messages: messages, Tools: tools, MaxTokens: maxAnswerTokens}
 		if n == maxRequests-1 || calls >= maxCalls {
-			request.ToolChoice = ai.ToolsNone
+			request.Tools = nil
 		}
-		resp, reserved, day, err := r.request(ctx, request)
-		if err != nil {
-			return nil, err
+		resp, failure := r.s.o.Models.Complete(ctx, model.Dispatch{User: r.userID, Space: r.spaceID, Revision: r.question.revision, Check: r.stillRuns}, request, false)
+		r.s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
+		if model.Limited(failure) {
+			return nil, refusal(BudgetSpent)
 		}
-		if len(resp.response.ToolCalls) > 0 && resp.failure == nil && request.ToolChoice != ai.ToolsNone {
-			r.count(ctx, resp, reserved, day, "queried")
-			messages = append(messages, ai.Message{Role: ai.RoleAssistant, Content: resp.response.Text, ToolCalls: resp.response.ToolCalls})
-			for _, call := range resp.response.ToolCalls {
+		if errors.Is(failure, fault.AISwitchedOff) {
+			return nil, refusal(SwitchedOff)
+		}
+		var denied refusal
+		if errors.As(failure, &denied) || errors.Is(failure, errGone) {
+			return nil, failure
+		}
+		if len(resp.ToolCalls) > 0 && failure == nil && len(request.Tools) > 0 {
+			r.s.o.Metrics.AIRequest(ctx, "queried")
+			messages = append(messages, ai.Message{Role: "assistant", Content: resp.Answer, ToolCalls: resp.ToolCalls})
+			for _, call := range resp.ToolCalls {
 				result := noMoreCalls
 				if calls < maxCalls {
 					calls++
@@ -127,27 +157,27 @@ func (r *run) loop(ctx context.Context) ([]Part, error) {
 						return nil, err
 					}
 				}
-				messages = append(messages, ai.Message{Role: ai.RoleTool, Content: result, ToolCallID: call.ID})
+				messages = append(messages, ai.Message{Role: "tool", Content: result, ToolCallID: call.ID})
 			}
 			continue
 		}
-		if resp.failure != nil {
-			r.count(ctx, resp, reserved, day, "failed")
+		if failure != nil {
+			r.s.o.Metrics.AIRequest(ctx, "failed")
 			return nil, refusal(ModelFailed)
 		}
-		parts, ok := render(resp.response.Text, r.values)
+		parts, ok := render(resp.Answer, r.values)
 		if ok {
-			r.count(ctx, resp, reserved, day, "answered")
+			r.s.o.Metrics.AIRequest(ctx, "answered")
 			return parts, nil
 		}
-		r.count(ctx, resp, reserved, day, "rejected")
+		r.s.o.Metrics.AIRequest(ctx, "rejected")
 		if corrected {
 			break
 		}
 		corrected = true
 		messages = append(messages,
-			ai.Message{Role: ai.RoleAssistant, Content: r.redactor.Clean(resp.response.Text)},
-			ai.Message{Role: ai.RoleUser, Content: correction})
+			ai.Message{Role: "assistant", Content: r.redactor.Clean(resp.Answer)},
+			ai.Message{Role: "user", Content: correction})
 	}
 	return nil, nil
 }
@@ -161,19 +191,23 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 		if err != nil {
 			return fmt.Errorf("list the names: %w", err)
 		}
-		known := make([]ai.Person, len(people))
+		known := make([]redact.Person, len(people))
 		for i, p := range people {
-			known[i] = ai.Person{Name: p.Name, Email: p.Email}
+			known[i] = redact.Person{Name: p.Name, Email: p.Email}
 		}
-		r.redactor = ai.NewRedactor(known)
+		r.redactor = redact.New(known)
 		if on, err = readSwitches(ctx, q, r.userID); err != nil {
 			return err
 		}
-		r.spaceID = on.spaceID
-		spaces := []uuid.UUID{on.spaceID}
-		if on.household {
-			spaces = append(spaces, *on.householdID)
+		if err := r.stillRuns(ctx, q); err != nil {
+			return err
 		}
+		r.spaceID = *r.question.SpaceID
+		on.household = on.householdID != nil && r.spaceID == *on.householdID
+		if on.household {
+			r.household = on.householdID
+		}
+		spaces := []uuid.UUID{r.spaceID}
 		if r.categories, err = readCategories(ctx, q, spaces, r.redactor); err != nil {
 			return err
 		}
@@ -187,16 +221,16 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 		return nil, nil, err
 	}
 
-	labels, err := ai.Encode(r.categories.labels)
+	labels, err := model.Encode(r.categories.labels)
 	if err != nil {
 		return nil, nil, err
 	}
 	views := "The only view is person."
 	if on.household {
-		views = "The view person counts the own part, the view household the accounts of the household."
+		views = "The only view is household."
 	}
 	system := instruction + "\n\nToday is " + r.s.o.Now().UTC().Format(time.DateOnly) + ". " + views + "\n\nCategories:\n" + string(labels)
-	messages = []ai.Message{{Role: ai.RoleSystem, Content: system}}
+	messages = []ai.Message{{Role: "system", Content: system}}
 
 	// The earlier questions with what they queried, never their answers or results.
 	var history []sqlcgen.ListQuestionsRow
@@ -214,15 +248,15 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 		for i, q := range queries {
 			ran[i] = r.arguments(q)
 		}
-		encoded, err := ai.Encode(ran)
+		encoded, err := model.Encode(ran)
 		if err != nil {
 			return nil, nil, err
 		}
 		messages = append(messages,
-			ai.Message{Role: ai.RoleUser, Content: r.redactor.Clean(row.Question)},
-			ai.Message{Role: ai.RoleAssistant, Content: "Queries run for this question: " + string(encoded)})
+			ai.Message{Role: "user", Content: r.redactor.Clean(row.Question)},
+			ai.Message{Role: "assistant", Content: "Queries run for this question: " + string(encoded)})
 	}
-	messages = append(messages, ai.Message{Role: ai.RoleUser, Content: r.redactor.Clean(r.question.Question)})
+	messages = append(messages, ai.Message{Role: "user", Content: r.redactor.Clean(r.question.Question)})
 	return messages, toolList(on.household), nil
 }
 
@@ -252,86 +286,6 @@ func (r *run) arguments(q Query) arguments {
 		}
 	}
 	return out
-}
-
-// response is what a request gave, or why it failed.
-type response struct {
-	response ai.ChatResponse
-	failure  error
-}
-
-// request reserves the tokens of a request and sends it. The caller counts what it used.
-func (r *run) request(ctx context.Context, req ai.ChatRequest) (out response, reserved int64, day string, err error) {
-	body, err := ai.ChatBody(req)
-	if err != nil {
-		return out, 0, "", err
-	}
-	// A token has at least one byte, so the reservation is never too low.
-	reserved = int64(len(body)) + maxAnswerTokens + overhead
-	day = r.s.o.Now().UTC().Format(time.DateOnly)
-	err = db.InUserTx(ctx, r.s.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
-		if err := r.stillRuns(ctx, q); err != nil {
-			return err
-		}
-		ok, err := q.ReserveAITokens(ctx, sqlcgen.ReserveAITokensParams{SpaceID: r.spaceID, Day: day, Tokens: reserved, Budget: r.s.o.DailyTokens})
-		if err != nil {
-			return fmt.Errorf("reserve the tokens: %w", err)
-		}
-		if ok {
-			return nil
-		}
-		// The database refuses also when the switch went off.
-		on, err := readSwitches(ctx, q, r.userID)
-		if err != nil {
-			return err
-		}
-		if !on.personal {
-			return refusal(SwitchedOff)
-		}
-		return refusal(BudgetSpent)
-	})
-	if err != nil {
-		return out, 0, "", err
-	}
-	out.response, out.failure = r.s.o.Provider.Chat(ctx, req)
-	return out, reserved, day, nil
-}
-
-// count puts what a request used in place of its reservation and counts its result. It also runs
-// while the server stops: the request is paid for.
-func (r *run) count(ctx context.Context, resp response, reserved int64, day, result string) {
-	used, status, kind := reserved, 0, ai.Kind("")
-	var failed *ai.Error
-	if errors.As(resp.failure, &failed) {
-		status, kind = failed.Status, failed.Kind
-	}
-	switch {
-	case resp.response.Reported:
-		used = resp.response.Tokens
-	case kind == ai.Refused || kind == ai.Unreachable:
-		used = 0
-	}
-	if resp.failure != nil {
-		r.s.o.Logger.WarnContext(ctx, "ai: the request to the model failed",
-			"question_id", r.question.ID, "status", status, "kind", string(kind))
-	}
-	r.s.o.Metrics.AIRequest(ctx, result)
-	r.s.o.Metrics.AITokens(ctx, used)
-
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), writeTimeout)
-	defer cancel()
-	err := db.InUserTx(ctx, r.s.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
-		if _, err := q.LockSpace(ctx, r.spaceID); db.IsNoRows(err) {
-			// The person was deleted while the model answered.
-			return nil
-		} else if err != nil {
-			return fmt.Errorf("lock the personal space: %w", err)
-		}
-		return q.SettleQuestionTokens(ctx, sqlcgen.SettleQuestionTokensParams{SpaceID: r.spaceID, Day: day, Difference: used - reserved})
-	})
-	if err != nil {
-		r.s.o.Logger.ErrorContext(ctx, "ai: counting the tokens failed", "question_id", r.question.ID, "error", err)
-	}
 }
 
 // store writes the answer. A question of a deleted conversation stores nothing.
@@ -366,11 +320,11 @@ func (r *run) store(ctx context.Context, parts []Part, code string) error {
 			params.State, params.ErrorCode, parts = Failed, &code, nil
 		}
 		if parts != nil {
-			if params.Answer, err = ai.Encode(parts); err != nil {
+			if params.Answer, err = model.Encode(parts); err != nil {
 				return err
 			}
 		}
-		if params.Queries, err = ai.Encode(queries); err != nil {
+		if params.Queries, err = model.Encode(queries); err != nil {
 			return err
 		}
 		n, err := q.FinishQuestion(ctx, params)

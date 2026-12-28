@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-package ai
+// Package redact removes identifying information from text before it goes to a model.
+package redact
 
 import (
 	"regexp"
@@ -60,8 +61,8 @@ func unmarked(s string) string {
 	}, norm.NFD.String(s))
 }
 
-// NewRedactor builds a Redactor that knows these people.
-func NewRedactor(people []Person) *Redactor {
+// New builds a Redactor that knows these people.
+func New(people []Person) *Redactor {
 	r := &Redactor{known: map[string]bool{}}
 	add := func(w string, letters int) {
 		if utf8.RuneCountInString(w) < letters {

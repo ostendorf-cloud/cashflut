@@ -252,7 +252,7 @@ ORDER BY currency, place
 LIMIT 500;
 
 -- name: SumFoundTransactions :many
--- What all payments that a search matches add up to in the view of the person, with their shares
+-- What all payments that a search matches add up to in the selected view
 -- and without transfers. The matching IDs are read once: a join back to transactions would make the
 -- planner read them for each row.
 SELECT v.currency, count(*)::bigint AS payments,
@@ -261,13 +261,13 @@ SELECT v.currency, count(*)::bigint AS payments,
        COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
 FROM counted_transactions v
-WHERE v.user_id = @user_id AND v.view = 'person'
+WHERE v.user_id = @user_id AND v.view = @view::text
   AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('from_date')::text IS NULL OR v.booking_date >= CAST(CAST(sqlc.narg('from_date') AS text) AS date))
   AND (sqlc.narg('to_date')::text IS NULL OR v.booking_date <= CAST(CAST(sqlc.narg('to_date') AS text) AS date))
   AND v.transaction_id = ANY(ARRAY(
       SELECT t.id FROM transactions t
-      WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
+      WHERE t.space_id = sqlc.narg('space_id')::uuid
         AND (t.counterparty_name ILIKE @search::text OR t.purpose ILIKE @search::text)))
 GROUP BY v.currency
 ORDER BY v.currency

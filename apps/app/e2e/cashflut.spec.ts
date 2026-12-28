@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { householdSpace } from './data'
 import type { APIRequestContext, Page, Route } from '@playwright/test'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures'
 
@@ -541,6 +542,52 @@ test.describe('signed in', () => {
     await expect(list).toBeFocused()
   })
 
+  for (const [language, label, waiting, success] of [
+    ['en-US', 'Test selected model', 'You confirmed. Waiting for the other members.', 'Both tests passed.'],
+    [
+      'de-DE',
+      'Ausgewähltes Modell testen',
+      'Du hast zugestimmt. Die Zustimmung der anderen Mitglieder fehlt noch.',
+      'Beide Tests waren erfolgreich.',
+    ],
+  ] as const) {
+    test(
+      'discloses a private provider without an operator model in ' + language,
+      async ({ page, request }) => {
+        await mock(request, 'own-models')
+        await page.goto('/' + language + '/settings')
+        await expect(page.getByText(waiting).first()).toBeVisible()
+        await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
+        await page.getByRole('button', { name: label }).first().click()
+        await expect(page.getByText(success)).toBeVisible()
+        expect(await sent(request)).toMatchObject({ action: 'selected', model: 'small' })
+      },
+    )
+  }
+  test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
+    await mock(request, 'unreadable-key')
+    await page.goto('/en-US/settings')
+    const warning = page.getByText('Cashflut cannot read the saved key.', { exact: false })
+    await expect(warning).toBeVisible()
+    await warning.locator('..').getByRole('button', { name: 'Remove model' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove model' }).click()
+    await expect(page.getByText('Settings updated.').first()).toBeVisible()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByText('You confirmed. Waiting for the other members.')).toBeVisible()
+  })
+  test('requires a choice when both areas can answer', async ({ page, request }) => {
+    await mock(request, 'both-models')
+    await page.goto('/en-US/questions')
+    const area = page.getByLabel('Area for this question')
+    await expect(area).toHaveValue('')
+    await expect(page.getByLabel('Your question')).toBeDisabled()
+    await area.selectOption({ index: 2 })
+    await page.getByLabel('Your question').fill('What did groceries cost?')
+    await page.getByRole('button', { name: 'Ask', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'What did groceries cost?' })).toBeVisible()
+    expect(await sent(request)).toMatchObject({ space_id: householdSpace.id })
+  })
+
   test('switches the suggestions on for both areas and shows the use', async ({ page, request }) => {
     await page.goto('/en-US/settings')
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
@@ -624,7 +671,7 @@ test.describe('signed in', () => {
 
   test('says that questions are switched off and leads to the settings', async ({ page }) => {
     await page.goto('/en-US/questions')
-    await expect(page.getByText('AI is off for your personal area')).toBeVisible()
+    await expect(page.getByText('Enable a model for an area in settings')).toBeVisible()
     await expect(page.getByLabel('Your question')).toBeDisabled()
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Open the settings' }).click()

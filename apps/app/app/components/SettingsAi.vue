@@ -26,6 +26,7 @@ const switches = computed(() => {
       : []),
   ].map((entry) => ({
     ...entry,
+    space: ai.value?.spaces.find((space) => space.space_id === entry.id),
     enabled: ai.value?.spaces.some((space) => space.space_id === entry.id && space.enabled) ?? false,
   }))
 })
@@ -72,7 +73,13 @@ async function set(spaceId: string, enabled: boolean) {
           {{ ai.model ? t('settings.ai.model', { model: ai.model }) : t('settings.ai.unconfigured') }}
         </p>
         <div v-for="entry in switches" :key="entry.id" class="flex flex-col gap-1">
-          <div class="flex min-h-11 items-center gap-3">
+          <SpaceModel
+            v-if="entry.space?.revision"
+            :key="entry.space.revision"
+            :space="entry.space"
+            :label="entry.label"
+          />
+          <div v-else class="flex min-h-11 items-center gap-3">
             <UiSwitch
               :id="`ai-${entry.id}`"
               :model-value="entry.enabled"

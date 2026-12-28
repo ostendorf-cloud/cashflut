@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { conversationSpace } from '../../utils/question'
 // A conversation: its questions with their answers and the queries behind them.
 import { ArrowLeft } from '@lucide/vue'
 
@@ -8,11 +9,12 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 const notify = useNotify()
-const { blocked } = useQuestionAccess()
+const { blocked, spaces } = useQuestionAccess()
 const { askQuestion, deleteConversation } = useMutations()
 
 const id = computed(() => String(route.params.id))
 const query = useConversationQuery(id)
+const bound = computed(() => conversationSpace(spaces.value, query.data.value))
 const questions = computed(() => query.data.value?.questions ?? [])
 const status = computed(() => {
   if (isNotFound(query.error.value)) return 'empty'
@@ -34,6 +36,9 @@ const viewOf = (question: ConversationQuestion): StatisticsView =>
   question.queries.some((item) => item.view === 'household') ? 'household' : 'person'
 
 const text = ref('')
+watch([id, () => bound.value?.revision], () => {
+  text.value = ''
+})
 async function ask(question: string) {
   try {
     await askQuestion.mutateAsync({ id: id.value, question })
@@ -98,11 +103,15 @@ async function remove() {
       <QueryResult v-for="(item, index) in question.queries" :key="index" :query="item" />
     </article>
 
+    <p v-if="bound" class="break-all text-sm text-muted-foreground">
+      {{ bound.destination }} · {{ bound.model }}
+    </p>
+    <p v-else-if="spaces.some((s) => s.revision)" class="text-sm">{{ t('questions.fresh') }}</p>
     <QuestionForm
       v-model="text"
       :label="t('questions.next')"
       :busy="askQuestion.isLoading.value || running"
-      :disabled="blocked"
+      :disabled="blocked || (!bound && spaces.some((s) => s.revision))"
       @ask="ask"
     />
 

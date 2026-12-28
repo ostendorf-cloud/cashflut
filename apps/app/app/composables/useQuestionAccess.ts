@@ -7,10 +7,13 @@ export function useQuestionAccess() {
   const on = (space: string | undefined) =>
     query.data.value?.spaces.some((item) => item.space_id === space && item.enabled) ?? false
 
+  const spaces = computed(() => query.data.value?.spaces.filter((s) => s.enabled) ?? [])
   const state = computed<'unknown' | 'unconfigured' | 'off' | 'ready'>(() => {
     if (!query.data.value) return 'unknown'
-    if (!query.data.value.available) return 'unconfigured'
-    return on(session.me?.personal_space_id) ? 'ready' : 'off'
+    if (spaces.value.length) return 'ready'
+    if (!query.data.value.available && !query.data.value.spaces.some((s) => s.allow_own))
+      return 'unconfigured'
+    return 'off'
   })
   const householdOff = computed(
     () => state.value === 'ready' && !!session.household && !on(session.household.id),
@@ -18,5 +21,5 @@ export function useQuestionAccess() {
   // An unknown state does not block: the server refuses with its reason.
   const blocked = computed(() => state.value === 'unconfigured' || state.value === 'off')
 
-  return { state, householdOff, blocked }
+  return { state, householdOff, blocked, spaces }
 }

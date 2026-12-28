@@ -1616,7 +1616,7 @@ paths:
       operationId: "setAiEnabled"
       tags: ["ai"]
       summary: "Switch AI for a space on or off"
-      description: "The switch allows suggestions and questions. Any member may change the switch of a household. Switching on answers ai_unavailable while no model is set up. Switching off removes the suggestions of the space. Questions need the switch of the personal area, and read the accounts of the household only while the switch of the household is on."
+      description: "The switch allows suggestions and questions. Any member may change the switch of a household. Switching on answers ai_unavailable while no model is set up. Switching off removes the suggestions of the space. Switching on without every current confirmation returns ai_unconfirmed. Each question uses exactly one space."
       parameters:
         - name: "id"
           in: "path"
@@ -1648,6 +1648,167 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/ai/model":
+    put:
+      operationId: "saveAiModel"
+      tags: ["ai"]
+      summary: "Save a model for one space"
+      description: "Replace a key or retain it for the same provider and endpoint. Saving turns sending off. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AiDraft"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiSpace"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "removeAiModel"
+      tags: ["ai"]
+      summary: "Remove a saved model and key"
+      description: "Remove the saved credentials. A fallback needs fresh confirmation. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "revision"
+          in: "query"
+          required: true
+          description: "The disclosure revision seen before removing the model."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiSpace"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/ai/model/test":
+    post:
+      operationId: "testAiModel"
+      tags: ["ai"]
+      summary: "Test an unsaved model"
+      description: "Send only synthetic data. Only the supplier may reuse the saved key. No settings change. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AiDraft"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiDiagnostic"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/ai/confirmation":
+    put:
+      operationId: "confirmAiModel"
+      tags: ["ai"]
+      summary: "Confirm the current disclosure"
+      description: "Confirm for the signed-in member only. Sending waits for every current member. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AiConfirmation"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AiSpace"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
           $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}/category-suggestion":
     delete:
@@ -3898,7 +4059,7 @@ components:
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
-      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable"]
+      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable"]
     Problem:
       type: "object"
       description: "An error, as application/problem+json."
@@ -4758,6 +4919,117 @@ components:
           type: "boolean"
           description: "Whether the model suggests categories for it."
           examples: [true]
+        revision:
+          type: "string"
+          description: "The revision of the disclosure."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        source:
+          type: "string"
+          description: "Effective source, or none."
+          examples: ["own"]
+        provider:
+          type: "string"
+          description: "The wire protocol."
+          examples: ["openai"]
+        destination:
+          type: "string"
+          description: "The recipient address without credentials."
+          examples: ["https://ai.example.com/v1"]
+        model:
+          type: "string"
+          description: "The selected model."
+          examples: ["example"]
+        has_key:
+          type: "boolean"
+          description: "Whether a space key is stored."
+          examples: [true]
+        supplier_id:
+          type: "string"
+          description: "The member who supplied the key."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        allow_own:
+          type: "boolean"
+          description: "Whether own models are permitted."
+          examples: [true]
+        allow_operator:
+          type: "boolean"
+          description: "Whether the operator admits this space."
+          examples: [true]
+        confirmed:
+          type: "boolean"
+          description: "Whether you confirmed this revision."
+          examples: [true]
+        pending:
+          type: "boolean"
+          description: "Whether any current member still needs to confirm."
+          examples: [false]
+        tokens_used:
+          type: "integer"
+          description: "Tokens charged to this source today in UTC."
+          examples: [123]
+        daily_tokens:
+          type: "integer"
+          description: "Optional shared allowance for the space."
+          examples: [25000]
+    AiConfirmation:
+      type: "object"
+      description: "The disclosure you saw."
+      required: ["revision"]
+      properties:
+        revision:
+          type: "string"
+          description: "The revision of the disclosure."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    AiDraft:
+      type: "object"
+      description: "Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key."
+      required: ["revision", "provider", "endpoint", "model", "action"]
+      properties:
+        revision:
+          type: "string"
+          description: "The revision of the disclosure."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        provider:
+          type: "string"
+          description: "The provider protocol."
+          enum: ["openai", "claude"]
+          examples: ["openai"]
+        endpoint:
+          type: "string"
+          description: "Public HTTPS base address without credentials."
+          maxLength: 2048
+          examples: ["https://ai.example.com/v1"]
+        model:
+          type: "string"
+          description: "The model name."
+          minLength: 1
+          maxLength: 256
+          examples: ["example"]
+        action:
+          type: "string"
+          description: "How to handle the key."
+          enum: ["keep", "replace", "selected"]
+          examples: ["keep"]
+        key:
+          type: "string"
+          description: "Only for replacement."
+          writeOnly: true
+          minLength: 1
+          maxLength: 4096
+          examples: ["example"]
+    AiDiagnostic:
+      type: "object"
+      description: "A synthetic test without provider response text."
+      required: ["result"]
+      properties:
+        result:
+          type: "string"
+          description: "Success or a safe diagnostic such as refused, tools, schema or unreachable."
+          examples: ["success"]
     AiSpaceInput:
       type: "object"
       description: "The switch to set."
@@ -8141,6 +8413,11 @@ components:
       description: "A question in own words."
       required: ["question"]
       properties:
+        space_id:
+          type: "string"
+          description: "One space for the question and its context. Older conversations may have no space."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
         question:
           type: "string"
           description: "1 to 1000 characters."
@@ -8152,6 +8429,11 @@ components:
       description: "A conversation in the list."
       required: ["id", "title", "has_household_data", "created_at", "updated_at"]
       properties:
+        space_id:
+          type: "string"
+          description: "One space for the question and its context. Older conversations may have no space."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
         id:
           type: "string"
           description: "The id."
@@ -8194,6 +8476,16 @@ components:
       description: "A conversation with its questions."
       required: ["id", "title", "has_household_data", "created_at", "updated_at", "questions"]
       properties:
+        disclosure_revision:
+          type: "string"
+          format: "uuid"
+          description: "The disclosure this conversation can continue under. An absent revision requires a new conversation."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        space_id:
+          type: "string"
+          description: "One space for the question and its context. Older conversations may have no space."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
         id:
           type: "string"
           description: "The id."
@@ -8237,6 +8529,11 @@ components:
       description: "A question with its answer."
       required: ["id", "question", "state", "error_code", "answer", "queries", "created_at"]
       properties:
+        space_id:
+          type: "string"
+          description: "One space for the question and its context. Older conversations may have no space."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
         id:
           type: "string"
           description: "The id."

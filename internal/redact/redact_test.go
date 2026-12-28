@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-package ai_test
+package redact_test
 
 import (
 	"testing"
 
-	"github.com/ostendorf-cloud/cashflut/internal/ai"
+	"github.com/ostendorf-cloud/cashflut/internal/redact"
 )
 
 func TestClean(t *testing.T) {
 	t.Parallel()
-	r := ai.NewRedactor([]ai.Person{
+	r := redact.New([]redact.Person{
 		{Name: "Anna-Lena Müller", Email: "anna.m@example.com"},
 		{Name: "José Groß", Email: "jose@example.com"},
 		{Email: "ben.becker@example.com"},

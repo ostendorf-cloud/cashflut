@@ -74,7 +74,7 @@
     },
     "model": {
       "title": "Optional model",
-      "text": "It is off until the operator sets a model and you switch it on for an area. It suggests categories, which you confirm, and answers questions: the server runs the queries and writes the figures. For this, a model that the operator chooses gets data about your payments."
+      "text": "Choose your own model or the operator’s model for each area. Every household member must confirm the recipient. The model suggests categories and answers questions about one area at a time. You decide which suggestions to accept."
     },
     "install": {
       "title": "Installs like an app",

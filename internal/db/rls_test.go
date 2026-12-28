@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -24,7 +26,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 // globalTables have no policy: they hold what is read before the person is known.
-var globalTables = []string{"goose_db_version", "login_attempts", "users", "web_sessions"}
+var globalTables = []string{"ai_go_version", "ai_operator_totals", "goose_db_version", "login_attempts", "users", "web_sessions"}
 
 func connect(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
@@ -287,6 +289,28 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
 
+	for _, statement := range []string{"SELECT 1 FROM ai_go_version", "DELETE FROM ai_operator_totals", "DELETE FROM ai_subject_totals", "DELETE FROM ai_reservations"} {
+		if _, err := as(t, app, anna.id, statement); !denied(err) {
+			t.Errorf("unexpected grant for %s: %v", statement, err)
+		}
+	}
+	store := ai.Postgres{Pool: app}
+	for _, person := range []uuid.UUID{anna.personal, ben.personal} {
+		exec(t, owner, `INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key,supplier_id) VALUES ($1,'openai','https://example.com','test','x',$2)`, person.String(), anna.id.String())
+		if n, err := as(t, app, anna.id, "SELECT 1 FROM ai_spaces WHERE space_id=$1 AND enabled", anna.personal); err != nil || n != 0 {
+			t.Fatal("model change kept sending enabled", err)
+		}
+		if _, err := store.Reserve(t.Context(), person.String(), ai.Own, 12, ai.Limits{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if row, err := store.Read(t.Context(), anna.personal.String()); err != nil || row == nil {
+		t.Fatal("missing subject model", err)
+	}
+	if row, err := store.Read(t.Context(), stranger.personal.String()); err != nil || row != nil {
+		t.Fatal("wrong subject model", err)
+	}
+
 	// The rows each person may see, per table.
 	want := map[string]map[uuid.UUID]int64{
 		"spaces":                 {anna.id: 2, ben.id: 2, stranger.id: 1},
@@ -328,6 +352,7 @@ func TestPolicies(t *testing.T) {
 		// Nobody reads it: the server reaches it through four functions.
 		"file_deletions": {},
 		// One per space.
+		"ai_models": {}, "ai_subject_totals": {}, "ai_reservations": {},
 		"ai_spaces": {anna.id: 2, ben.id: 2, stranger.id: 1},
 	}
 	for _, table := range policyTables(t, owner) {
@@ -392,6 +417,9 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO contract_rejections (id, space_id, account_id, counterparty_name, amount, currency, billing_interval, last_charge_on) VALUES (gen_random_uuid(), $1, $2, 'x', 1, 'EUR', 'monthly', current_date)`: {anna.personal, anna.account},
 			`INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true)`:                                                                                                                           {anna.personal},
 		}
+		statements[`INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key) VALUES ('foreign','openai','https://example.com','test','x')`] = nil
+		statements[`INSERT INTO ai_subject_totals(subject_id,source,day) VALUES ('foreign','own',current_date)`] = nil
+		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
 		statements[`INSERT INTO conversations (id, user_id) VALUES (gen_random_uuid(), $1)`] = []any{anna.id}
@@ -590,6 +618,7 @@ func TestPolicies(t *testing.T) {
 	})
 
 	t.Run("the functions of the suggestions", func(t *testing.T) {
+		exec(t, owner, `UPDATE ai_spaces SET enabled=true`)
 		reserve := `SELECT 1 WHERE cashflut_reserve_ai_tokens($1, current_date, $2, 100)`
 		for _, c := range []struct {
 			name          string
@@ -697,4 +726,69 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 			t.Errorf("view %s reads transactions %d times, want 1:\n%s", view, n, plan)
 		}
 	}
+}
+
+func TestHouseholdDisclosure(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	first, second, other := newPerson(), newPerson(), newPerson()
+	space, revision := uuid.New(), uuid.New()
+	exec(t, owner, `INSERT INTO spaces(id,kind,name) VALUES ($1,'household','h')`, space)
+	join := func(user uuid.UUID) {
+		t.Helper()
+		exec(t, owner, `INSERT INTO space_members(id,space_id,user_id,kind) VALUES(uuidv7(),$1,$2,'household')`, space, user)
+	}
+	for _, p := range []person{first, second, other} {
+		seed(t, owner, p, uuid.Nil)
+	}
+	join(first.id)
+	join(second.id)
+	exec(t, owner, `INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key,supplier_id) VALUES($1,'openai','https://example.com','test','x',$2)`, space.String(), first.id.String())
+	exec(t, owner, `INSERT INTO ai_spaces(id,space_id,enabled,disclosure_revision,disclosure_identity) VALUES(uuidv7(),$1,true,$2,'test')`, space, revision)
+	if _, err := as(t, app, first.id, `UPDATE space_members SET confirmed_revision=$1`, revision); !denied(err) {
+		t.Fatal("direct confirmation", err)
+	}
+	confirm := func(user, id uuid.UUID, want bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, user, func(q *sqlcgen.Queries) error {
+			ok, err := q.ConfirmModel(t.Context(), sqlcgen.ConfirmModelParams{SpaceID: space, Revision: id})
+			if ok != want {
+				t.Error("wrong confirmation result")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(pending, enabled, stored bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, second.id, func(q *sqlcgen.Queries) error {
+			d, err := q.ReadDisclosure(t.Context(), space)
+			if d.Pending != pending || d.Enabled != enabled {
+				t.Error("wrong disclosure state")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, err := (ai.Postgres{Pool: app}).Read(t.Context(), space.String())
+		if err != nil || (row != nil) != stored {
+			t.Fatal("wrong model after membership change", err)
+		}
+	}
+	confirm(other.id, revision, false)
+	confirm(second.id, uuid.New(), false)
+	confirm(first.id, revision, true)
+	check(true, true, true)
+	confirm(second.id, revision, true)
+	check(false, true, true)
+	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, second.id, space)
+	join(second.id)
+	check(true, true, true)
+	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, first.id, space)
+	check(true, false, false)
+	confirm(second.id, revision, false)
 }

@@ -12,6 +12,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const conversationScope = `-- name: ConversationScope :one
+SELECT space_id, disclosure_revision FROM conversations WHERE id = $1 AND user_id = $2
+`
+
+type ConversationScopeParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type ConversationScopeRow struct {
+	SpaceID            *uuid.UUID
+	DisclosureRevision *uuid.UUID
+}
+
+func (q *Queries) ConversationScope(ctx context.Context, arg ConversationScopeParams) (ConversationScopeRow, error) {
+	row := q.db.QueryRow(ctx, conversationScope, arg.ID, arg.UserID)
+	var i ConversationScopeRow
+	err := row.Scan(&i.SpaceID, &i.DisclosureRevision)
+	return i, err
+}
+
 const countConversations = `-- name: CountConversations :one
 SELECT count(*) FROM conversations WHERE user_id = $1
 `
@@ -113,7 +134,7 @@ func (q *Queries) FinishQuestion(ctx context.Context, arg FinishQuestionParams) 
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT id, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
+SELECT id, space_id, disclosure_revision, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
 `
 
 type GetConversationParams struct {
@@ -122,10 +143,12 @@ type GetConversationParams struct {
 }
 
 type GetConversationRow struct {
-	ID          uuid.UUID
-	HouseholdID *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                 uuid.UUID
+	SpaceID            *uuid.UUID
+	DisclosureRevision *uuid.UUID
+	HouseholdID        *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams) (GetConversationRow, error) {
@@ -133,29 +156,13 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 	var i GetConversationRow
 	err := row.Scan(
 		&i.ID,
+		&i.SpaceID,
+		&i.DisclosureRevision,
 		&i.HouseholdID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const insertConversation = `-- name: InsertConversation :exec
-
-
-INSERT INTO conversations (id, user_id) VALUES ($1, $2)
-`
-
-type InsertConversationParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
-}
-
-// SPDX-License-Identifier: Elastic-2.0
-// The questions of a person to their own data.
-func (q *Queries) InsertConversation(ctx context.Context, arg InsertConversationParams) error {
-	_, err := q.db.Exec(ctx, insertConversation, arg.ID, arg.UserID)
-	return err
 }
 
 const insertQuestion = `-- name: InsertQuestion :exec
@@ -184,8 +191,32 @@ func (q *Queries) InsertQuestion(ctx context.Context, arg InsertQuestionParams) 
 	return err
 }
 
+const insertScopedConversation = `-- name: InsertScopedConversation :exec
+INSERT INTO conversations (id, user_id, space_id, disclosure_revision)
+VALUES ($1, $2, $3::uuid, $4::uuid)
+`
+
+type InsertScopedConversationParams struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) InsertScopedConversation(ctx context.Context, arg InsertScopedConversationParams) error {
+	_, err := q.db.Exec(ctx, insertScopedConversation,
+		arg.ID,
+		arg.UserID,
+		arg.SpaceID,
+		arg.Revision,
+	)
+	return err
+}
+
 const listConversations = `-- name: ListConversations :many
-SELECT c.id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
+
+
+SELECT c.id, c.space_id, (c.household_id IS NOT NULL)::boolean AS has_household_data, c.created_at, c.updated_at,
        COALESCE((SELECT q.question FROM conversation_questions q
                  WHERE q.user_id = c.user_id AND q.conversation_id = c.id ORDER BY q.id LIMIT 1), '')::text AS title
 FROM conversations c
@@ -202,12 +233,15 @@ type ListConversationsParams struct {
 
 type ListConversationsRow struct {
 	ID               uuid.UUID
+	SpaceID          *uuid.UUID
 	HasHouseholdData bool
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Title            string
 }
 
+// SPDX-License-Identifier: Elastic-2.0
+// The questions of a person to their own data.
 // Newest first. The title is the first question.
 func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error) {
 	rows, err := q.db.Query(ctx, listConversations, arg.UserID, arg.Before, arg.MaxRows)
@@ -220,6 +254,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 		var i ListConversationsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.SpaceID,
 			&i.HasHouseholdData,
 			&i.CreatedAt,
 			&i.UpdatedAt,
