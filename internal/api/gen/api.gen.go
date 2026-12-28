@@ -468,6 +468,7 @@ const (
 	ApplicationInUse          ProblemCode = "application_in_use"
 	ApplicationMissing        ProblemCode = "application_missing"
 	ApplicationRejected       ProblemCode = "application_rejected"
+	BalanceConflict           ProblemCode = "balance_conflict"
 	BankRateLimited           ProblemCode = "bank_rate_limited"
 	BankUnavailable           ProblemCode = "bank_unavailable"
 	BudgetExists              ProblemCode = "budget_exists"
@@ -479,6 +480,7 @@ const (
 	Forbidden                 ProblemCode = "forbidden"
 	GoalAccountUsed           ProblemCode = "goal_account_used"
 	HouseholdExists           ProblemCode = "household_exists"
+	ImportBalanceConflict     ProblemCode = "import_balance_conflict"
 	ImportTooManyRows         ProblemCode = "import_too_many_rows"
 	ImportUnreadable          ProblemCode = "import_unreadable"
 	ImportWrongAccount        ProblemCode = "import_wrong_account"
@@ -524,6 +526,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ApplicationRejected:
 		return true
+	case BalanceConflict:
+		return true
 	case BankRateLimited:
 		return true
 	case BankUnavailable:
@@ -545,6 +549,8 @@ func (e ProblemCode) Valid() bool {
 	case GoalAccountUsed:
 		return true
 	case HouseholdExists:
+		return true
+	case ImportBalanceConflict:
 		return true
 	case ImportTooManyRows:
 		return true
@@ -870,6 +876,11 @@ type Account struct {
 	// Balance Null before a balance is known.
 	Balance *Balance `json:"balance"`
 
+	// Balances One entry per currency in code order. For several currencies the account currency is XXX and both scalar balances are null.
+	//
+	// Examples: [{"balance":{"amount":"100","as_of":"2026-01-15"},"currency":"EUR","my_balance":"25.00"},{"balance":null,"currency":"USD","my_balance":null}]
+	Balances []AccountBalance `json:"balances"`
+
 	// BankKind The bank default, shown only to the manager when available.
 	BankKind *AccountKind `json:"bank_kind,omitempty"`
 
@@ -890,6 +901,11 @@ type Account struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// CurrencyDefaulted True when EUR is for display only. Manual transactions and balances need an established currency.
+	//
+	// Examples: true
+	CurrencyDefaulted *bool `json:"currency_defaulted,omitempty"`
 
 	// Iban The IBAN, or null.
 	//
@@ -954,6 +970,22 @@ type Account struct {
 	UnreadableEntries *int `json:"unreadable_entries,omitempty"`
 }
 
+// AccountBalance The balance and own share in one currency.
+type AccountBalance struct {
+	// Balance Null before a balance is known.
+	Balance *Balance `json:"balance"`
+
+	// Currency The currency of this balance.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// MyBalance The own part of the balance, rounded to two digits.
+	//
+	// Examples: 617.28
+	MyBalance *string `json:"my_balance"`
+}
+
 // AccountCreateInput A manual account to add.
 type AccountCreateInput struct {
 	// Balance The balance now.
@@ -961,7 +993,7 @@ type AccountCreateInput struct {
 	// Examples: 50.00
 	Balance string `json:"balance"`
 
-	// Currency ISO 4217.
+	// Currency ISO 4217 currency of the opening balance. Manual accounts cannot use XXX.
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
@@ -2479,7 +2511,7 @@ type DataExport struct {
 // ExportAccount A managed account with its rows.
 type ExportAccount struct {
 	// Balances Every stored balance.
-	Balances []Balance `json:"balances"`
+	Balances []ExportBalance `json:"balances"`
 
 	// ContractRejections The rejected suggestions.
 	ContractRejections []ExportContractRejection `json:"contract_rejections"`
@@ -2521,6 +2553,24 @@ type ExportAccount struct {
 
 	// Transactions Every transaction.
 	Transactions []ExportTransaction `json:"transactions"`
+}
+
+// ExportBalance A dated balance in its stored currency.
+type ExportBalance struct {
+	// Amount The balance.
+	//
+	// Examples: 1234.56
+	Amount string `json:"amount"`
+
+	// AsOf The day of the balance.
+	//
+	// Examples: 2026-01-15
+	AsOf string `json:"as_of"`
+
+	// Currency The currency of this balance.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
 }
 
 // ExportBudget A budget with its limits.

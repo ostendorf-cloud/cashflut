@@ -65,6 +65,17 @@ describe('goalAccounts', () => {
   ]
   const ids = (list: { id: string }[]) => list.map((item) => item.id)
 
+  it('matches either currency of one account', () => {
+    const mixed = {
+      id: 'mixed',
+      kind: 'current',
+      currency: 'XXX',
+      balances: [{ currency: 'USD' }, { currency: 'EUR' }],
+    } as never
+    expect(ids(goalAccounts([mixed], 'me', false, 'USD'))).toEqual(['mixed'])
+    expect(goalAccounts([mixed], 'me', false, 'CHF')).toEqual([])
+  })
+
   it('offers a person their own and the shared accounts', () => {
     expect(ids(goalAccounts(accounts, 'me', false, 'eur'))).toEqual(['own', 'joint'])
   })

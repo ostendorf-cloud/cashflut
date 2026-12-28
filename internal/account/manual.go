@@ -120,7 +120,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 	if !validKind(in.Kind) {
 		return a, fault.Invalid
 	}
-	if strings.ContainsRune(name, 0) || !currencyPattern.MatchString(in.Currency) || !amountPattern.MatchString(in.Balance) {
+	if strings.ContainsRune(name, 0) || in.Currency == "XXX" || !currencyPattern.MatchString(in.Currency) || !amountPattern.MatchString(in.Balance) {
 		return a, fault.Invalid
 	}
 	var iban *string
@@ -177,9 +177,13 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 }
 
 func setBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, currency, amount, date string) error {
-	if err := q.SetManualBalance(ctx, sqlcgen.SetManualBalanceParams{
+	rows, err := q.SetManualBalance(ctx, sqlcgen.SetManualBalanceParams{
 		ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: accountID, Amount: amount, Currency: currency, Date: date,
-	}); err != nil {
+	})
+	if rows == 0 && err == nil {
+		return fault.BalanceConflict
+	}
+	if err != nil {
 		// The given amount minus the later entries can be too large for the column.
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == numericOutOfRange {
@@ -202,6 +206,16 @@ func disconnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID)
 	}
 	if connected {
 		return row, fault.AccountConnected
+	}
+	if row.Currency == "XXX" || row.Currency == "" {
+		units, err := q.ListMonetaryCurrencies(ctx, id)
+		if err != nil {
+			return row, fmt.Errorf("read account currencies: %w", err)
+		}
+		if len(units) != 1 {
+			return row, fault.Invalid
+		}
+		row.Currency = units[0]
 	}
 	return row, nil
 }

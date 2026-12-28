@@ -126,7 +126,17 @@ func compare(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.LockAccountRow
 	if row.Iban != nil {
 		iban = *row.Iban
 	}
-	if r.file, err = importer.Parse(up.Data, importer.Account{IBAN: iban, Currency: row.Currency}, up.Mapping, kept); err != nil {
+	target := importer.Account{IBAN: iban, Currency: row.Currency}
+	if target.Currency == "XXX" || target.Currency == "" {
+		target.Units, err = q.ListMonetaryCurrencies(ctx, row.ID)
+		if err != nil {
+			return r, fmt.Errorf("read account currencies: %w", err)
+		}
+		if len(target.Units) == 1 {
+			target.Currency = target.Units[0]
+		}
+	}
+	if r.file, err = importer.Parse(up.Data, target, up.Mapping, kept); err != nil {
 		return r, err
 	}
 	if err := r.classify(ctx, q, row.ID); err != nil {
@@ -352,7 +362,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if failed != nil {
 		return fmt.Errorf("store %d rows: %w", len(rows), failed)
 	}
-	if file.Closing == nil {
+	if len(file.Closings) == 0 {
 		return nil
 	}
 	// The balance of a connected account comes from its bank.
@@ -363,13 +373,24 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if connected {
 		return nil
 	}
-	if err := q.InsertImportBalance(ctx, sqlcgen.InsertImportBalanceParams{
-		ID: uuid.Must(uuid.NewV7()), SpaceID: account.SpaceID, AccountID: account.ID, ImportID: &id,
-		AsOf: file.Closing.Date, Amount: file.Closing.Amount, Currency: account.Currency,
-	}); err != nil {
-		return fmt.Errorf("store the closing balance: %w", err)
+	balances := make([]sqlcgen.InsertImportBalanceParams, 0, len(file.Closings))
+	for _, closing := range file.Closings {
+		balances = append(balances, sqlcgen.InsertImportBalanceParams{
+			ID: uuid.Must(uuid.NewV7()), SpaceID: account.SpaceID, AccountID: account.ID, ImportID: &id,
+			AsOf: closing.Date, Amount: closing.Amount, Currency: closing.Currency,
+		})
 	}
-	return nil
+	q.InsertImportBalance(ctx, balances).QueryRow(func(_ int, accepted *bool, err error) {
+		if failed != nil {
+			return
+		}
+		if err != nil {
+			failed = fmt.Errorf("store the closing balance: %w", err)
+		} else if accepted == nil || !*accepted {
+			failed = fault.ImportBalanceConflict
+		}
+	})
+	return failed
 }
 
 // List returns the imports of an account that are not undone, newest first.

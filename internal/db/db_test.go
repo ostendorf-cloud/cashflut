@@ -177,6 +177,37 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_additional_bank_balances.sql") {
+			const add = "INSERT INTO additional_bank_balances (id,space_id,account_id,as_of,amount,currency) SELECT gen_random_uuid(),space_id,id,current_date,40,'USD' FROM accounts"
+			if _, err := conn.ExecContext(t.Context(), add); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(t.Context(), add); err == nil {
+				t.Fatal("duplicate balance accepted")
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil {
+				t.Fatal("lossy downgrade")
+			}
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), "SELECT EXISTS (SELECT 1 FROM balance_history WHERE currency='USD' AND amount=40)").Scan(&kept); err != nil || !kept {
+				t.Fatal("lost history", err)
+			}
+			// An older server can replace the original row with an already stored currency.
+			const legacy = `INSERT INTO balances(id,space_id,account_id,as_of,currency,amount)
+ SELECT gen_random_uuid(),space_id,id,current_date,$1,$2 FROM accounts
+ ON CONFLICT(account_id,as_of) DO UPDATE SET currency=excluded.currency,amount=excluded.amount,updated_at=now()`
+			for _, unit := range []string{"EUR", "USD"} {
+				if _, err := conn.ExecContext(t.Context(), legacy, unit, "42"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := conn.QueryRowContext(t.Context(), `SELECT count(*)=1 AND min(amount)=42 FROM balance_history WHERE currency='USD' AND account_id='01999999-0000-7000-8000-000000000004'`).Scan(&kept); err != nil || !kept {
+				t.Fatal("legacy update was not resolved", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM additional_bank_balances"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}

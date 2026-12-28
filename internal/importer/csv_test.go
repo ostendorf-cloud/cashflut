@@ -314,3 +314,66 @@ func FuzzCSV(f *testing.F) {
 		}
 	})
 }
+
+func TestCSVRowCurrencySeparator(t *testing.T) {
+	t.Parallel()
+	for name, units := range map[string][]string{"empty": nil, "mixed": {"EUR", "USD"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			account := importer.Account{Currency: "XXX", Units: units}
+			read := func(value string, mapping *importer.Mapping) importer.File {
+				t.Helper()
+				file, err := importer.Parse([]byte("Date;Amount;Currency\n2026-01-15;"+value+" EUR;EUR\n"), account, mapping, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return file
+			}
+			if file := read("1,23", nil); !file.Complete || file.Mapping.DecimalSeparator != "," || !cmp.Equal(amounts(file), []string{"1.23"}) {
+				t.Error("expected a decimal comma")
+			}
+			file := read("1,234", nil)
+			if file.Complete || file.Mapping.DecimalSeparator != "" || len(file.Rows) != 0 {
+				t.Fatal("ambiguous separator accepted")
+			}
+			for separator, want := range map[string]string{",": "1.234", ".": "1234"} {
+				file.Mapping.DecimalSeparator = separator
+				if got := read("1,234", file.Mapping); !got.Complete || !cmp.Equal(amounts(got), []string{want}) {
+					t.Errorf("wrong result for separator %q", separator)
+				}
+			}
+		})
+	}
+}
+
+func TestCSVChooseCurrencyColumn(t *testing.T) {
+	t.Parallel()
+	for name, units := range map[string][]string{"empty": nil, "mixed": {"EUR", "USD"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			account := importer.Account{Currency: "XXX", Units: units}
+			for _, value := range []string{"1,234", "1,23"} {
+				data := []byte("Date;Amount;Unit\n2026-01-15;" + value + ";EUR\n")
+				first, err := importer.Parse(data, account, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if first.Complete || first.Mapping.DecimalSeparator != "" {
+					t.Error("suggested a separator before the currency column was known")
+				}
+				first.Mapping.Currency = "Unit"
+				next, err := importer.Parse(data, account, first.Mapping, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if value == "1,234" {
+					if next.Complete || next.Mapping.DecimalSeparator != "" || len(next.Rows) != 0 {
+						t.Error("accepted an ambiguous amount")
+					}
+				} else if !next.Complete || next.Mapping.DecimalSeparator != "," || !cmp.Equal(amounts(next), []string{"1.23"}) {
+					t.Error("expected a decimal comma")
+				}
+			}
+		})
+	}
+}

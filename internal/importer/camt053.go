@@ -111,7 +111,7 @@ func parseCAMT(data []byte, account Account) (File, error) {
 		return File{}, fault.ImportUnreadable
 	}
 
-	file := File{Format: CAMT053, Complete: true, Columns: []string{}, Rows: []Row{}, Unreadable: []Unreadable{}}
+	file := File{Format: CAMT053, Closings: make(map[string]Balance), Complete: true, Columns: []string{}, Rows: []Row{}, Unreadable: []Unreadable{}}
 	first, entries := "", 0
 	for i, statement := range doc.Statements {
 		number := iban(statement.IBAN)
@@ -129,14 +129,22 @@ func parseCAMT(data []byte, account Account) (File, error) {
 		if number != "" && account.IBAN != "" && number != iban(account.IBAN) {
 			return File{}, fault.ImportWrongAccount
 		}
-		if c := strings.TrimSpace(statement.Currency); c != "" && !strings.EqualFold(c, account.Currency) {
+		code := statement.Currency
+		if code == "" && len(statement.Balances) > 0 {
+			code = statement.Balances[0].Amount.Currency
+		}
+		if code == "" && len(statement.Entries) > 0 {
+			code = statement.Entries[0].Amount.Currency
+		}
+		unit := account.unit(code)
+		if c := strings.TrimSpace(statement.Currency); unit == "" || (c != "" && !strings.EqualFold(c, unit)) {
 			return File{}, fault.ImportWrongAccount
 		}
 		for _, balance := range statement.Balances {
 			if strings.TrimSpace(balance.Code) != "CLBD" {
 				continue
 			}
-			amount, err := camtSigned(balance.Amount, balance.Indicator, account.Currency)
+			amount, err := camtSigned(balance.Amount, balance.Indicator, unit)
 			if err != nil {
 				return File{}, err
 			}
@@ -144,8 +152,8 @@ func parseCAMT(data []byte, account Account) (File, error) {
 			if !ok {
 				return File{}, fault.ImportUnreadable
 			}
-			if file.Closing == nil || date > file.Closing.Date {
-				file.Closing = &Balance{Amount: amount, Date: date}
+			if date > file.Closings[unit].Date {
+				file.Closings[unit] = Balance{Amount: amount, Date: date, Currency: unit}
 			}
 		}
 		for _, entry := range statement.Entries {
@@ -158,7 +166,7 @@ func parseCAMT(data []byte, account Account) (File, error) {
 			if status != "" && status != "BOOK" {
 				continue
 			}
-			row, err := camtRow(entry, account.Currency)
+			row, err := camtRow(entry, unit)
 			if err != nil {
 				return File{}, err
 			}

@@ -29,6 +29,8 @@ const byCode: Record<ErrorCode, string> = {
   bank_rate_limited: messageKey('errors.code.bankRateLimited'),
   account_exists: messageKey('errors.code.accountExists'),
   transaction_not_manual: messageKey('errors.code.transactionNotManual'),
+  balance_conflict: messageKey('errors.code.balanceConflict'),
+  import_balance_conflict: messageKey('errors.code.importBalanceConflict'),
   preview_changed: messageKey('errors.code.previewChanged'),
   import_unreadable: messageKey('errors.code.importUnreadable'),
   import_wrong_account: messageKey('errors.code.importWrongAccount'),

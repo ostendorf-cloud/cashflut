@@ -46,7 +46,7 @@ func counts(spaceKind string, spaceID uuid.UUID, currency string, a sqlcgen.List
 }
 
 // Figures computes a goal from its row and the accounts that the person sees.
-func Figures(row sqlcgen.ListGoalsRow, accounts map[uuid.UUID]sqlcgen.ListAccountsRow, today time.Time) Goal {
+func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccountsRow, today time.Time) Goal {
 	g := Goal{
 		ID: row.ID, SpaceID: row.SpaceID, SpaceKind: row.SpaceKind, Name: row.Name, Amount: row.Amount,
 		Currency: row.Currency, DueOn: row.DueOn,
@@ -57,7 +57,7 @@ func Figures(row sqlcgen.ListGoalsRow, accounts map[uuid.UUID]sqlcgen.ListAccoun
 		var a sqlcgen.ListAccountsRow
 		ok := false
 		if row.AccountID != nil {
-			a, ok = accounts[*row.AccountID]
+			a, ok = accounts[AccountKey{ID: *row.AccountID, Currency: row.Currency}]
 		}
 		if !ok || !Counts(row, a) {
 			g.State = Unlinked

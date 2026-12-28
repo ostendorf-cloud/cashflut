@@ -11,9 +11,9 @@ WITH chosen AS (
            extract(day FROM d.today) = extract(day FROM date_trunc('month', d.today) + interval '1 month - 1 day') AS last_day
     FROM (SELECT CAST(CAST(@today AS text) AS date) AS today) d
 ), own AS (
-    SELECT a.id, a.currency,
+    SELECT a.id, units.currency,
            CASE WHEN @view::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent
-    FROM accounts a
+    FROM accounts a JOIN account_currencies units ON units.account_id = a.id
     JOIN spaces s ON s.id = a.space_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = @user_id
     WHERE a.id = ANY(@account_ids::uuid[])

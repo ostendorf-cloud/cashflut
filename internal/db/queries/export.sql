@@ -23,11 +23,11 @@ ORDER BY t.booking_date, t.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ExportBalances :many
-SELECT b.account_id, b.as_of::text AS as_of, b.amount::text AS amount
-FROM balances b
+SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
+FROM balance_history b
 JOIN accounts a ON a.id = b.account_id
 WHERE a.managed_by = @managed_by
-ORDER BY b.account_id, b.as_of;
+ORDER BY b.account_id, b.as_of, b.currency;
 
 -- name: ExportImports :many
 SELECT i.id, i.account_id, i.format, i.inserted, COALESCE(i.first_date::text, '')::text AS first_date,

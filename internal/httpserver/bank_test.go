@@ -979,3 +979,200 @@ func TestManualRequestLifetime(t *testing.T) {
 		t.Error("terminal data retained")
 	}
 }
+
+func TestMixedAccount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	h := makeHousehold(t, p, other)
+	p.share(a.Id, h.Id, map[uuid.UUID]string{p.me.Id: "25", other.me.Id: "75"})
+	check := func() {
+		t.Helper()
+		got := p.account(bankstub.CurrentIBAN)
+		if got.Id != a.Id || got.Currency != "XXX" || got.Balance != nil || got.MyBalance != nil || len(got.Balances) != 2 || len(other.accounts()) != 1 {
+			t.Fatal("mixed account identity or scalar fields")
+		}
+		for i, b := range got.Balances {
+			if b.Currency != []string{"EUR", "USD"}[i] || b.Balance == nil || b.Balance.Amount != []string{"100.0000", "40.0000"}[i] || b.MyBalance == nil || *b.MyBalance != []string{"25.00", "10.00"}[i] {
+				t.Fatal("wrong balance or share")
+			}
+		}
+		if f.count(t, "SELECT count(*) FROM additional_bank_balances") != 1 {
+			t.Fatal("unexpected history size")
+		}
+		if len(p.forecast("household")) != 2 {
+			t.Fatal("forecast missing currency")
+		}
+	}
+	worth := p.netWorth("household", thisMonth())
+	forecast := p.forecast("household")
+	if len(worth) != 2 || len(forecast) != 2 {
+		t.Fatal("missing currency")
+	}
+	for i, want := range []string{"100.00", "40.00"} {
+		if len(worth[i].Months) == 0 || fixed(t, worth[i].Months[len(worth[i].Months)-1].Amount) != want || text(forecast[i].Balance) != want {
+			t.Fatal("incorrect household totals")
+		}
+	}
+	body := goalBody(p.me.PersonalSpaceId, "Travel", "500", &a.Id, "")
+	body["currency"] = "USD"
+	if saved := p.addGoal(body).Saved; text(saved) != "10.0000" {
+		t.Fatal("wrong goal currency")
+	}
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	if len(data.Accounts) != 2 {
+		t.Fatal("duplicate account export")
+	}
+	for _, item := range data.Accounts {
+		if item.Id == a.Id && (len(item.Balances) != 2 || item.Balances[0].Currency != "EUR" || item.Balances[1].Currency != "USD") {
+			t.Fatal("missing history currency")
+		}
+	}
+	csv := p.send(http.MethodGet, "/v1/exports/accounts", nil).Body.String()
+	if strings.Count(csv, a.Name) != 2 || strings.Contains(csv, "XXX") {
+		t.Fatal("expected one CSV row per currency")
+	}
+	file := camtFile("20", [2]string{ago(4), "2"})
+	file.file = strings.ReplaceAll(file.file, "EUR", "USD")
+	imported := p.importFile(a.Id.String(), file)
+	p.undo(a.Id.String(), imported)
+	check()
+	syncNow(p, c.Id.String())
+	check()
+	if p.callback(p.authorize(c.Id.String())) != "connected" {
+		t.Fatal("renewal failed")
+	}
+	f.run(t)
+	check()
+}
+
+func TestCurrencyFallback(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	f.exec(t, "UPDATE accounts SET currency='XXX' WHERE id=$1", a.Id)
+	got := p.get1(a.Id)
+	if got.Currency != "EUR" || len(got.Balances) != 1 || got.Balance == nil || got.Balances[0].Balance == nil || *got.Balance != *got.Balances[0].Balance {
+		t.Fatal("single balance did not mirror")
+	}
+	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)
+	f.exec(t, "UPDATE transactions SET currency='CAD' WHERE account_id=$1", a.Id)
+	got = p.get1(a.Id)
+	if got.CurrencyDefaulted != nil || got.Currency != "CAD" || got.Balance != nil || got.MyBalance != nil {
+		t.Fatal("bookings cannot set a balance")
+	}
+	f.exec(t, "UPDATE transactions SET currency='USD' WHERE id=(SELECT id FROM transactions WHERE account_id=$1 LIMIT 1)", a.Id)
+	got = p.get1(a.Id)
+	if len(got.Balances) != 2 || got.Balances[0].Currency != "CAD" || got.Balances[1].Currency != "USD" || got.Balances[1].Balance != nil {
+		t.Fatal("expected separate booking currencies")
+	}
+	f.exec(t, "DELETE FROM transactions WHERE account_id=$1", a.Id)
+	got = p.get1(a.Id)
+	if got.CurrencyDefaulted == nil || !*got.CurrencyDefaulted || got.Currency != "EUR" || got.Balance != nil || len(got.Balances) != 1 {
+		t.Fatal("wrong empty account fallback")
+	}
+}
+
+func TestMixedAccountAtListLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	f.exec(t, "UPDATE accounts SET name = CASE WHEN id=$1 THEN 'B' ELSE 'C' END", a.Id)
+	f.exec(t, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency)
+ SELECT uuidv7(), $1, $2, 'A', 'current', 'EUR' FROM generate_series(1,499)`, p.me.PersonalSpaceId, p.me.Id)
+	const path = "/v1/accounts?limit=200"
+	next := path
+	var got []gen.Account
+	for len(got) < 500 {
+		var page gen.AccountList
+		p.get(next, &page)
+		got = append(got, page.Items...)
+		if page.NextCursor == nil {
+			break
+		}
+		if len(page.Items) != 200 || len(got) >= 500 {
+			t.Fatal("unexpected account cursor")
+		}
+		next = path + "&cursor=" + *page.NextCursor
+	}
+	if len(got) != 500 || got[499].Id != a.Id || len(got[499].Balances) != 2 {
+		t.Fatal("last account was split or omitted")
+	}
+}
+
+func TestMixedBalanceRollback(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	f.exec(t, "ALTER TABLE additional_bank_balances ADD CONSTRAINT refuse_second CHECK (currency <> 'USD')")
+	c := p.connect()
+	if run := c.LastRun; run.State != "failed" || run.ErrorCode == nil || *run.ErrorCode != "internal" {
+		t.Fatal("expected second write to fail")
+	}
+	a := p.account(bankstub.CurrentIBAN)
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 0 {
+		t.Fatal("first balance survived a failed group")
+	}
+	f.exec(t, "ALTER TABLE additional_bank_balances DROP CONSTRAINT refuse_second")
+	syncNow(p, c.Id.String())
+	if p.connection().LastRun.State != "succeeded" || len(p.get1(a.Id).Balances) != 2 {
+		t.Fatal("retry did not restore both balances")
+	}
+}
+
+func TestMixedContractForecast(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	for _, unit := range []string{"EUR", "USD"} {
+		file := camtFile("10", [2]string{monthStart(-5), "17"})
+		file.file = strings.ReplaceAll(file.file, "EUR", unit)
+		p.importFile(a.Id.String(), file)
+	}
+	body := contractBody(a.Id, "Paper", "7", "monthly", monthStart(1))
+	body["currency"] = "USD"
+	p.do(http.MethodPost, "/v1/contracts", body, http.StatusCreated, nil)
+	got := p.forecast("person")
+	if len(got) != 2 || got[0].Currency != "EUR" || got[1].Currency != "USD" || len(got[0].Months) < 2 || len(got[1].Months) < 2 {
+		t.Fatal("missing projections")
+	}
+	if got[0].Months[1].Contracts != "0.00" || got[1].Months[1].Contracts != "7.00" {
+		t.Fatal("contract projected in the wrong currency or more than once")
+	}
+}
+
+func TestSyncSkipsUntypedBalance(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"only untyped": "", "alongside euros": "100.0000"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.bank.UntypedBalance(want != "")
+			p := f.signIn(t, ada)
+			run := p.connect().LastRun
+			if run == nil || run.State != "succeeded" || run.Inserted != 10 || len(booked(t, p)) != 10 {
+				t.Fatal("expected a successful sync with all bookings")
+			}
+			a := p.account(bankstub.CurrentIBAN)
+			if f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1", a.Id) != 7 {
+				t.Fatal("missing bookings on the current account")
+			}
+			if a.Currency != "EUR" || len(a.Balances) != 1 || p.balance(a.Id) != want {
+				t.Fatal("unexpected balance after skipping an untyped amount")
+			}
+		})
+	}
+}

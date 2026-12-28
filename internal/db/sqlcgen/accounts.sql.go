@@ -260,29 +260,37 @@ func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]Li
 
 const listAccounts = `-- name: ListAccounts :many
 
-SELECT a.id, a.name, a.kind, a.currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+WITH page AS (
+    SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
+    WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+      AND ($2::uuid IS NULL OR a.id = $2)
+    ORDER BY s.kind DESC, a.name, a.id
+    LIMIT 500
+)
+SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
+           SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
+       ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
        COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance
-FROM accounts a
+FROM page JOIN accounts a ON a.id = page.id
+JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = $1
 JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $1
 LEFT JOIN LATERAL (
-    SELECT amount, as_of FROM balances WHERE balances.account_id = a.id ORDER BY as_of DESC LIMIT 1
+    SELECT amount, as_of FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
 ) b ON true
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
-    WHERE t.account_id = a.id AND t.booking_date > b.as_of AND t.currency = a.currency
+    WHERE t.account_id = a.id AND t.booking_date > b.as_of AND t.currency = units.currency
       AND t.source <> 'bank' AND t.matched_key IS NULL
 ) m ON true
-WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR a.id = $2)
-ORDER BY s.kind DESC, a.name, a.id
-LIMIT 500
+ORDER BY s.kind DESC, a.name, a.id, units.currency
 `
 
 type ListAccountsParams struct {
@@ -291,25 +299,26 @@ type ListAccountsParams struct {
 }
 
 type ListAccountsRow struct {
-	ID             uuid.UUID
-	Name           string
-	Kind           string
-	Currency       string
-	Iban           *string
-	ManagedBy      uuid.UUID
-	ManagerName    string
-	ManagerEmail   string
-	BankName       *string
-	BankKind       *string
-	NameOverridden *bool
-	KindOverridden *bool
-	SpaceID        uuid.UUID
-	SpaceKind      string
-	SpaceName      string
-	Balance        string
-	BalanceAsOf    string
-	MySharePercent string
-	MyBalance      string
+	ID                uuid.UUID
+	Name              string
+	Kind              string
+	Currency          string
+	Iban              *string
+	ManagedBy         uuid.UUID
+	ManagerName       string
+	ManagerEmail      string
+	CurrencyDefaulted bool
+	BankName          *string
+	BankKind          *string
+	NameOverridden    *bool
+	KindOverridden    *bool
+	SpaceID           uuid.UUID
+	SpaceKind         string
+	SpaceName         string
+	Balance           string
+	BalanceAsOf       string
+	MySharePercent    string
+	MyBalance         string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -336,6 +345,7 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.ManagedBy,
 			&i.ManagerName,
 			&i.ManagerEmail,
+			&i.CurrencyDefaulted,
 			&i.BankName,
 			&i.BankKind,
 			&i.NameOverridden,
@@ -385,6 +395,36 @@ func (q *Queries) ListManagedAccounts(ctx context.Context, arg ListManagedAccoun
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMonetaryCurrencies = `-- name: ListMonetaryCurrencies :many
+SELECT u.currency::text AS currency FROM account_currencies u
+WHERE u.account_id = $1 AND (
+    EXISTS (SELECT 1 FROM balance_history h WHERE h.account_id = u.account_id AND h.currency = u.currency)
+    OR EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = u.account_id AND t.currency = u.currency)
+)
+ORDER BY u.currency
+`
+
+// A display default alone cannot establish the unit of an amount.
+func (q *Queries) ListMonetaryCurrencies(ctx context.Context, accountID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listMonetaryCurrencies, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var currency string
+		if err := rows.Scan(&currency); err != nil {
+			return nil, err
+		}
+		items = append(items, currency)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -707,10 +747,10 @@ func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error 
 	return err
 }
 
-const setManualBalance = `-- name: SetManualBalance :exec
+const setManualBalance = `-- name: SetManualBalance :execrows
 WITH day AS (
     SELECT GREATEST(CAST(CAST($6 AS text) AS date) - 1,
-        (SELECT max(b.as_of) FROM balances b WHERE b.account_id = $3)) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = $3 AND b.currency = $5::text)) AS as_of
 )
 INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
 SELECT $1::uuid, $2::uuid, $3::uuid, day.as_of,
@@ -721,7 +761,7 @@ SELECT $1::uuid, $2::uuid, $3::uuid, day.as_of,
     $5::text
 FROM day
 ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency
 `
 
 type SetManualBalanceParams struct {
@@ -735,8 +775,8 @@ type SetManualBalanceParams struct {
 
 // The balance a person counted is stored for the day before theirs, or for the day of the latest
 // stored balance when that is later, without the rows after that day, so they still change it.
-func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalanceParams) error {
-	_, err := q.db.Exec(ctx, setManualBalance,
+func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalanceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setManualBalance,
 		arg.ID,
 		arg.SpaceID,
 		arg.AccountID,
@@ -744,7 +784,10 @@ func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalancePara
 		arg.Currency,
 		arg.Date,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateManualTransaction = `-- name: UpdateManualTransaction :exec

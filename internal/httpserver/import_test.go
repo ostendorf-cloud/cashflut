@@ -404,6 +404,7 @@ func TestBalanceOfAManualAccount(t *testing.T) {
 	}
 	for _, bad := range []map[string]any{
 		{"kind": "x"},
+		{"currency": "XXX"},
 		{"currency": "eur"},
 		{"balance": "1,0"},
 		{"date": ago(3)},
@@ -652,5 +653,130 @@ func TestExport(t *testing.T) {
 		if i == 9 {
 			t.Error("no limit after " + strconv.Itoa(i+4) + " exports")
 		}
+	}
+}
+
+func TestDisconnectedClosings(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id.String()
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	eur := camtFile("12", [2]string{monthStart(-5), "17"})
+	usd := camtFile("21", [2]string{monthStart(-5), "19"})
+	usd.file = strings.ReplaceAll(usd.file, "EUR", "USD")
+	combine := func() upload {
+		t.Helper()
+		const end = "</BkToCstmrStmt></Document>"
+		_, statement, _ := strings.Cut(usd.file, "<BkToCstmrStmt>")
+		return upload{file: strings.TrimSuffix(eur.file, end) + statement}
+	}
+	reject := func(file upload) {
+		t.Helper()
+		file.fields = map[string]string{"digest": p.preview(id, file).Digest}
+		p.refused(http.MethodPost, "/v1/accounts/"+id+"/imports", file, http.StatusConflict, "import_balance_conflict")
+	}
+	reject(combine())
+	if len(p.imports(id)) != 0 || f.count(t, "SELECT count(*) FROM transactions WHERE source='import'") != 0 {
+		t.Fatal("partial import")
+	}
+	first := p.importFile(id, eur)
+	reject(usd)
+	if len(p.imports(id)) != 1 {
+		t.Fatal("conflicting import stored")
+	}
+	p.undo(id, first)
+	usd.file = strings.ReplaceAll(usd.file, ago(5), ago(4))
+	both := p.importFile(id, combine())
+	if f.count(t, "SELECT count(DISTINCT currency) FROM balances WHERE import_id IS NOT NULL") != 2 {
+		t.Fatal("missing closing")
+	}
+	p.undo(id, both)
+	if f.count(t, "SELECT count(*) FROM balances WHERE import_id IS NOT NULL") != 0 {
+		t.Fatal("closing survived undo")
+	}
+}
+
+func TestManualBalanceConflict(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Savings", "savings", "10")
+	// A previous bank sync could store a different currency on a declared EUR account.
+	f.exec(t, "UPDATE balances SET currency='USD' WHERE account_id=$1", a.Id)
+	p.refused(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"amount": "20", "date": today()}, 409, "balance_conflict")
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1 AND currency='USD' AND amount=10 AND as_of=$2::date-1", a.Id, today()) != 1 || f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 1 {
+		t.Fatal("conflicting write changed balance history")
+	}
+}
+
+func TestFirstImportOnDisconnectedAccount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	id := a.Id.String()
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	// Model a bank that supplied neither balances nor bookings.
+	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)
+	f.exec(t, "DELETE FROM additional_bank_balances WHERE account_id=$1", a.Id)
+	f.exec(t, "DELETE FROM transactions WHERE account_id=$1", a.Id)
+
+	csv := func(code string) upload {
+		t.Helper()
+		return upload{file: "Date,Amount,Currency\n" + ago(7) + ",12," + code + "\n"}
+	}
+	for _, code := range []string{"", "XXX", "U1D", "US", "EURO"} {
+		if got := p.preview(id, csv(code)).Counts; got != (gen.ImportCounts{Unreadable: 1}) {
+			t.Fatal("expected an unreadable currency")
+		}
+	}
+	counts(t, p.preview(id, csv("USD")), 1, 0, 0)
+	camt := camtFile("12", [2]string{ago(7), "12"})
+	first := p.importFile(id, camt)
+	if got := p.get1(a.Id); got.CurrencyDefaulted != nil || got.Currency != "EUR" || got.Balance == nil {
+		t.Fatal("missing imported closing")
+	}
+	p.undo(id, first)
+	if got := p.get1(a.Id); got.CurrencyDefaulted == nil || !*got.CurrencyDefaulted || got.Balance != nil {
+		t.Fatal("undo did not restore the empty account")
+	}
+
+	second := p.importFile(id, csv("USD"))
+	if got := p.get1(a.Id); got.Currency != "USD" || got.Balance != nil {
+		t.Fatal("expected a booking currency without a balance")
+	}
+	if got := p.preview(id, csv("EUR")).Counts; got != (gen.ImportCounts{Unreadable: 1}) {
+		t.Fatal("accepted a different currency after import")
+	}
+	var typed gen.Transaction
+	p.do(http.MethodPost, "/v1/transactions", entry(a.Id, "-3", "typed"), http.StatusCreated, &typed)
+	p.do(http.MethodPut, "/v1/accounts/"+id+"/balance", map[string]any{"amount": "20", "date": today()}, http.StatusOK, nil)
+	p.undo(id, second)
+	if got := p.get1(a.Id); typed.Currency != "USD" || got.Currency != "USD" || got.Balance == nil || got.Balance.Amount != "20.0000" {
+		t.Fatal("manual entries did not retain the imported currency")
+	}
+}
+
+func TestManualBalanceConflictWithAdditionalSnapshot(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	// A legacy write left only the additional snapshot with a usable currency.
+	f.exec(t, "UPDATE balances SET currency='XXX', as_of=$2 WHERE account_id=$1", a.Id, today())
+	f.exec(t, "UPDATE additional_bank_balances SET as_of=$2 WHERE account_id=$1", a.Id, today())
+	p.refused(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"amount": "20", "date": today()}, http.StatusConflict, "balance_conflict")
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 2 ||
+		f.count(t, "SELECT count(*) FROM balances WHERE account_id=$1 AND currency='XXX' AND amount=100 AND as_of=$2", a.Id, today()) != 1 ||
+		f.count(t, "SELECT count(*) FROM additional_bank_balances WHERE account_id=$1 AND currency='USD' AND amount=40 AND as_of=$2", a.Id, today()) != 1 {
+		t.Fatal("conflicting write changed balance history")
 	}
 }

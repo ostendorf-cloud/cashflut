@@ -894,3 +894,25 @@ func TestLeavingAndDeletionRemoveConversations(t *testing.T) {
 		}
 	}
 }
+
+func TestMixedBookingFigures(t *testing.T) {
+	t.Parallel()
+	f, model, p, _, _, a, _ := shared(t)
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	p.book(a.Id, "2026-07-02", "-12", "Market", category)
+	usd := p.book(a.Id, "2026-07-03", "-7", "Market", category)
+	f.exec(t, "UPDATE transactions SET currency='USD' WHERE id=$1", usd.Id)
+	f.exec(t, "UPDATE accounts SET currency='XXX' WHERE id=$1", a.Id)
+	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)
+	model.script(tool("category_sums", `{"view":"person","from":"2026-07","to":"2026-07","categories":["living / groceries"]}`), says("You spent {{v4}} and {{v8}}."))
+	_, answer := p.ask("How much did groceries cost in July?")
+	if answer.State != gen.QuestionStateAnswered || len(answer.Queries) != 1 || len(answer.Queries[0].Totals) != 2 {
+		t.Fatal("missing currency totals")
+	}
+	for i, total := range answer.Queries[0].Totals {
+		want := []string{"12.00", "7.00"}[i]
+		equalAmounts(t, total.Spending.Amount, want)
+		b := p.budgetOn("2026-07-10", category, "monthly", total.Currency, "100", false)
+		equalAmounts(t, b.Spent, want)
+	}
+}

@@ -297,7 +297,7 @@ func goals(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Goal, e
 		if row.AccountID == nil {
 			continue
 		}
-		if a, ok := accounts[*row.AccountID]; ok && goal.Counts(row, a) {
+		if a, ok := accounts[goal.AccountKey{ID: *row.AccountID, Currency: row.Currency}]; ok && goal.Counts(row, a) {
 			out[i].AccountName = a.Name
 		}
 	}
@@ -326,11 +326,15 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Account, len(rows))
+	out := make([]Account, 0, len(rows))
 	byID := map[uuid.UUID]*Account{}
-	for i, row := range rows {
-		out[i].ListAccountsRow = row
-		byID[row.ID] = &out[i]
+	for _, row := range rows {
+		if a := byID[row.ID]; a != nil {
+			a.Currency = "XXX"
+			continue
+		}
+		out = append(out, Account{ListAccountsRow: row})
+		byID[row.ID] = &out[len(out)-1]
 	}
 	balances, err := q.ExportBalances(ctx, userID)
 	if err != nil {

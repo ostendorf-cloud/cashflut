@@ -39,12 +39,22 @@ INSERT INTO csv_mappings (id, space_id, account_id, mapping)
 VALUES (@id, @space_id, @account_id, @mapping)
 ON CONFLICT (account_id) DO UPDATE SET mapping = excluded.mapping, updated_at = now();
 
--- name: InsertImportBalance :exec
--- A balance of the same day stays as it is.
-INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
-VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(import_id),
-    CAST(CAST(sqlc.arg(as_of) AS text) AS date), CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency))
-ON CONFLICT (account_id, as_of) DO NOTHING;
+-- name: InsertImportBalance :batchone
+-- Keep an existing balance in this currency. A different currency alone cannot
+-- stand in for the closing, and only the original table supports undo.
+WITH stored AS (
+    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
+    SELECT sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(import_id),
+        CAST(CAST(sqlc.arg(as_of) AS text) AS date), CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency)
+    WHERE NOT EXISTS (SELECT 1 FROM additional_bank_balances b WHERE b.account_id = sqlc.arg(account_id)
+        AND b.as_of = CAST(CAST(sqlc.arg(as_of) AS text) AS date) AND b.currency = sqlc.arg(currency))
+    ON CONFLICT (account_id, as_of) DO NOTHING
+    RETURNING id
+)
+SELECT EXISTS (SELECT 1 FROM stored) OR EXISTS (
+    SELECT 1 FROM balance_history h WHERE h.account_id = sqlc.arg(account_id)
+    AND h.as_of = CAST(CAST(sqlc.arg(as_of) AS text) AS date) AND h.currency = sqlc.arg(currency)
+) AS accepted;
 
 -- name: HasUnmatchedImports :one
 SELECT EXISTS (SELECT 1 FROM transactions WHERE account_id = @account_id AND source = 'import' AND matched_key IS NULL);

@@ -37,6 +37,18 @@ const accountOptions = computed(() => [
   { value: '', label: t('contracts.dialog.chooseAccount') },
   ...props.accounts.map((account) => ({ value: account.id, label: account.name })),
 ])
+const balanceUnits = computed(
+  () => props.accounts.find((a) => a.id === form.value.account_id)?.balances ?? [],
+)
+watch(
+  () => form.value.account_id,
+  (id) => {
+    if (id && id !== form.value.currency_account && balanceUnits.value.length > 1) {
+      form.value.currency_account = id
+      form.value.currency = balanceUnits.value[0]!.currency
+    }
+  },
+)
 const intervals = computed(() => [
   { value: 'monthly', label: t('contracts.interval.monthly') },
   { value: 'quarterly', label: t('contracts.interval.quarterly') },
@@ -96,6 +108,12 @@ async function save() {
       :label="t('contracts.field.account')"
       :options="accountOptions"
       :error="errors.account_id"
+    />
+    <SelectField
+      v-if="balanceUnits.length > 1"
+      v-model="form.currency"
+      :label="t('accounts.add.currency')"
+      :options="balanceUnits.map(({ currency }) => ({ value: currency, label: currency }))"
     />
     <div class="grid gap-4 sm:grid-cols-2">
       <TextField

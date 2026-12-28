@@ -29,6 +29,7 @@ var (
 	Invalid                   = &Error{Status: 400, Code: "invalid_request"}
 	HouseholdExists           = &Error{Status: 409, Code: "household_exists", Detail: "A person is in at most one household."}
 	AccountAlreadyInHousehold = &Error{Status: 409, Code: "account_already_in_household", Detail: "This bank account is already in the household."}
+	BalanceConflict           = &Error{Status: 409, Code: "balance_conflict", Detail: "Another currency already has a balance for that day. Try again tomorrow."}
 	AccountConnected          = &Error{Status: 409, Code: "account_connected", Detail: "Remove the bank connection first."}
 	NotManager                = &Error{Status: 403, Code: "not_manager", Detail: "Only the person who manages the account may do this."}
 	SharesExceed              = &Error{Status: 422, Code: "shares_exceed", Detail: "The shares add up to more than 100 percent."}
@@ -55,6 +56,7 @@ var (
 	TooLarge                  = &Error{Status: 413, Code: "too_large", Detail: "The file is larger than 10 MiB."}
 	AccountExists             = &Error{Status: 409, Code: "account_exists", Detail: "You have an account with this IBAN and currency."}
 	TransactionNotManual      = &Error{Status: 409, Code: "transaction_not_manual", Detail: "Only a transaction entered by hand can be changed or deleted."}
+	ImportBalanceConflict     = &Error{Status: 409, Code: "import_balance_conflict", Detail: "Two currencies need a closing balance on the same day. Import the transactions as CSV instead."}
 	PreviewChanged            = &Error{Status: 409, Code: "preview_changed", Detail: "The account changed since the preview. Look at the preview again."}
 	ImportUnreadable          = &Error{Status: 422, Code: "import_unreadable", Detail: "The file cannot be read as CAMT.053 or CSV."}
 	ImportWrongAccount        = &Error{Status: 422, Code: "import_wrong_account", Detail: "The file belongs to another account or currency."}

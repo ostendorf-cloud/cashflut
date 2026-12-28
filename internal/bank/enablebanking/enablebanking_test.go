@@ -210,10 +210,11 @@ func TestConnectAndRead(t *testing.T) {
 		t.Error("a new session needs a new uid and the same hash")
 	}
 
-	balance, ok, err := c.Balance(t.Context(), current.UID)
-	if err != nil || !ok {
-		t.Fatal(ok, err)
+	balances, err := c.Balances(t.Context(), current.UID, "EUR")
+	if err != nil || len(balances) != 1 {
+		t.Fatal("missing balance", err)
 	}
+	balance := balances[0]
 	if balance.Currency != "EUR" || balance.Date != "2026-12-25" || balance.Amount == "" {
 		t.Errorf("balance: %+v", balance)
 	}
@@ -271,7 +272,7 @@ func TestConnectAndRead(t *testing.T) {
 	if err := c.EndSession(t.Context(), session.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = c.Balance(t.Context(), current.UID)
+	_, err = c.Balances(t.Context(), current.UID, "EUR")
 	if !errors.Is(err, bank.ErrConsentRevoked) {
 		t.Errorf("after the end: %v", err)
 	}
@@ -394,14 +395,14 @@ func TestBalanceOrder(t *testing.T) {
 	}
 	c := newClient(t, serve(t, answer(`{"balances":[`+balance("ITAV", "1")+`,`+balance("CLBD", "2")+`,`+balance("ITBD", "3")+`]}`)), nil)
 
-	got, ok, err := c.Balance(t.Context(), "uid")
-	if err != nil || !ok || got.Amount != "3" {
-		t.Errorf("got %+v %v %v", got, ok, err)
+	got, err := c.Balances(t.Context(), "uid", "XXX")
+	if err != nil || len(got) != 1 || got[0].Amount != "3" {
+		t.Error("wrong balance priority")
 	}
 
 	c = newClient(t, serve(t, answer(`{"balances":[]}`)), nil)
-	if _, ok, err := c.Balance(t.Context(), "uid"); ok || err != nil {
-		t.Errorf("empty: %v %v", ok, err)
+	if empty, err := c.Balances(t.Context(), "uid", "XXX"); len(empty) > 0 || err != nil {
+		t.Error("unexpected balance result")
 	}
 }
 
@@ -446,7 +447,7 @@ func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, balance := c.Balance(t.Context(), "account-uid-1")
+	_, balance := c.Balances(t.Context(), "account-uid-1", "EUR")
 	for name, err := range map[string]error{
 		"end session": c.EndSession(t.Context(), "session-id-1"),
 		"balance":     balance,
@@ -519,6 +520,7 @@ func TestExactAmounts(t *testing.T) {
 		{`1e+14`, "", "EUR", "100000000000000 EUR"},
 		{`"00000000000000001.234500"`, "", "EUR", "1.2345 EUR"},
 		{`1e-5`, "", "EUR", ""},
+		{`1`, `,"currency":"XXX"`, "EUR", ""},
 		{`1e15`, "", "EUR", ""},
 		{`1e9999999999999999`, "", "EUR", ""},
 		{`-1e-2147483648`, "", "EUR", ""},
@@ -631,7 +633,46 @@ func TestAttendedRequirements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := manual.Balance(t.Context(), "uid"); !errors.Is(err, bank.ErrRequestData) {
+	if _, err := manual.Balances(t.Context(), "uid", ""); !errors.Is(err, bank.ErrRequestData) {
 		t.Errorf("missing header response: %v", err)
+	}
+}
+
+func TestBalanceCurrencies(t *testing.T) {
+	t.Parallel()
+	const usd = `{"balance_type":"CLBD","reference_date":"2026-02-01","balance_amount":{"currency":"USD","amount":"0"}}`
+	const eur = `{"balance_type":"ITBD","reference_date":"2026-02-02","balance_amount":{"currency":"EUR","amount":"1"}}`
+	for _, list := range []string{usd + "," + eur, eur + "," + usd} {
+		c := newClient(t, serve(t, answer(`{"balances":[`+list+`]}`)), nil)
+		for _, unit := range []string{"", "XXX", "USD", "CAD"} {
+			got, err := c.Balances(t.Context(), "uid", unit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch unit {
+			case "CAD":
+				if len(got) != 0 {
+					t.Fatal("unrelated currency selected")
+				}
+			case "USD":
+				if len(got) != 1 || got[0].Amount != "0" {
+					t.Fatal("zero balance lost")
+				}
+			default:
+				if len(got) != 2 || got[0].Currency != "EUR" || got[1].Currency != "USD" || got[0].Date == got[1].Date {
+					t.Fatal("expected separate dated balances")
+				}
+			}
+		}
+	}
+	for _, invalid := range []string{"XXX", "", "eu"} {
+		c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, "USD", invalid, 1)+`]}`)), nil)
+		if got, err := c.Balances(t.Context(), "uid", "XXX"); err != nil || len(got) != 0 {
+			t.Fatal("expected an untyped balance to be skipped")
+		}
+	}
+	c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, `"0"`, `"invalid"`, 1)+`]}`)), nil)
+	if _, err := c.Balances(t.Context(), "uid", "XXX"); err == nil || !strings.Contains(err.Error(), "invalid amount") {
+		t.Fatal("expected an invalid amount error")
 	}
 }

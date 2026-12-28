@@ -15,6 +15,10 @@ const id = computed(() => String(route.params.id))
 const query = useAccountQuery(id)
 const account = computed(() => query.data.value)
 const manager = computed(() => account.value?.managed_by.user_id === session.me?.id)
+const canEnter = computed(() => {
+  const a = account.value
+  return a && !a.connected && a.balances.length === 1 && !a.currency_defaulted
+})
 const notFound = computed(() => !account.value && isNotFound(query.error.value))
 const status = computed<ViewStatus>(() => {
   if (notFound.value) return 'empty'
@@ -169,10 +173,10 @@ async function remove() {
     </template>
     <template #actions>
       <template v-if="account && manager">
-        <UiButton v-if="!account.connected" class="max-md:h-11" @click="startEntry(null)">
+        <UiButton v-if="canEnter" class="max-md:h-11" @click="startEntry(null)">
           {{ t('transactions.add') }}
         </UiButton>
-        <UiButton v-if="!account.connected" variant="outline" class="max-md:h-11" @click="balanceOpen = true">
+        <UiButton v-if="canEnter" variant="outline" class="max-md:h-11" @click="balanceOpen = true">
           {{ t('account.setBalance.action') }}
         </UiButton>
         <UiButton as-child variant="outline" class="max-md:h-11">
@@ -185,21 +189,28 @@ async function remove() {
     </template>
 
     <div v-if="account" class="flex flex-col gap-6">
+      <p v-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
+        {{ account.currency_defaulted ? t('account.defaultCurrency') : t('account.multipleCurrencies') }}
+      </p>
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <UiCard>
           <UiCardHeader>
             <h2 class="leading-none font-semibold">{{ t('account.balance.title') }}</h2>
           </UiCardHeader>
           <UiCardContent class="flex flex-col gap-4">
-            <div v-if="account.balance">
-              <p class="text-2xl font-semibold tabular-nums">
-                {{ money(account.balance.amount, account.currency) }}
+            <template v-for="unit in account.balances" :key="unit.currency">
+              <div v-if="unit.balance">
+                <p class="text-2xl font-semibold tabular-nums">
+                  {{ money(unit.balance.amount, unit.currency) }}
+                </p>
+                <p class="text-sm text-muted-foreground">
+                  {{ t('accounts.asOf', { date: day(unit.balance.as_of) }) }}
+                </p>
+              </div>
+              <p v-else class="text-muted-foreground">
+                {{ t('accounts.noBalance', { currency: unit.currency }) }}
               </p>
-              <p class="text-sm text-muted-foreground">
-                {{ t('accounts.asOf', { date: day(account.balance.as_of) }) }}
-              </p>
-            </div>
-            <p v-else class="text-muted-foreground">{{ t('accounts.noBalance') }}</p>
+            </template>
             <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
               <dt class="text-muted-foreground">{{ t('account.details.kind') }}</dt>
               <dd>{{ t(`accountKind.${account.kind}`) }}</dd>

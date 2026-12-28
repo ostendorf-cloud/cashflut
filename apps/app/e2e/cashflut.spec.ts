@@ -206,6 +206,48 @@ test.describe('signed in', () => {
     })
   }
 
+  for (const locale of ['en-US', 'de-DE']) {
+    test('requires an established currency for manual actions in ' + locale, async ({ page, request }) => {
+      await mock(request, 'empty-unit')
+      await page.goto('/' + locale)
+      await page.getByRole('link', { name: 'Joint account' }).click()
+      await expect(
+        page.getByText(locale === 'en-US' ? /EUR is for display only/ : /EUR dient hier nur zur Anzeige/),
+      ).toBeVisible()
+      const actions = page.getByRole('button', {
+        name: /^(Add transaction|Umsatz eintragen|Set balance|Kontostand setzen)$/,
+      })
+      await expect(actions).toHaveCount(0)
+      await mock(request, 'booking-unit')
+      await page.reload()
+      await expect(actions).toHaveCount(2)
+    })
+
+    test('shows both currencies on one account in ' + locale, async ({ page, request }) => {
+      await mock(request, 'mixed')
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/' + locale)
+      const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
+      await expect(row).toContainText(/40[.,]00/)
+      await expect(row).toContainText(/20[.,]00/)
+      await expect(row).not.toContainText('XXX')
+      await expectNoSidewaysScroll(page)
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await row.getByRole('link').press('Enter')
+      await expect(page.getByRole('heading', { name: 'Joint account' })).toBeVisible()
+      await expect(
+        page.getByText(locale === 'en-US' ? /accounts with one currency/ : /Konten mit einer Währung/),
+      ).toBeVisible()
+      await expect(
+        page.getByRole('button', {
+          name: /^(Add transaction|Umsatz eintragen|Set balance|Kontostand setzen)$/,
+        }),
+      ).toHaveCount(0)
+      await expect(page.getByText(/40[.,]00/).first()).toBeVisible()
+      await expectAccessible(page)
+      await expectNoSidewaysScroll(page)
+    })
+  }
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])
@@ -986,7 +1028,11 @@ test.describe('signed in', () => {
     await dialog.getByRole('button', { name: 'Add account' }).click()
     await expect(dialog.getByText('Fill in this field.')).toBeVisible()
     await dialog.getByLabel('Name').fill('Cash box')
+    await dialog.getByLabel('Currency').fill('xxx')
     await dialog.getByLabel('Balance today').fill('50.25')
+    await dialog.getByRole('button', { name: 'Add account' }).click()
+    await expect(dialog.getByText(/XXX means no currency/)).toBeVisible()
+    await dialog.getByLabel('Currency').fill('EUR')
     await expectAccessible(page)
     await dialog.getByRole('button', { name: 'Add account' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Cash box' })).toBeVisible()
@@ -1029,6 +1075,8 @@ test.describe('signed in', () => {
       buffer: Buffer.from('Day;Payee;Amount\n'),
     })
     await expect(page.getByText('Choose the booking date, the date format')).toBeVisible()
+    await expect(page.getByText('choose the currency column and update the preview')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toBeEnabled()
     await page.getByRole('combobox', { name: 'Date format' }).selectOption('DD.MM.YYYY')
     await page.getByRole('button', { name: 'Update preview' }).click()
     await expect(page.getByRole('button', { name: 'Import 2 transactions' })).toBeVisible()
@@ -1427,6 +1475,21 @@ test.describe('signed in', () => {
     await expect(page.getByRole('region', { name: 'Rejected suggestions' })).toContainText('Bike Insurance')
     await page.getByRole('button', { name: 'Bring back Bike Insurance' }).click()
     await expect(suggestions).toContainText('Bike Insurance')
+  })
+
+  test('submits the selected currency of a mixed contract account', async ({ page, request }) => {
+    await mock(request, 'mixed')
+    await page.goto('/de-DE/contracts')
+    await page.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Zeitung')
+    await dialog.getByLabel('Bezahlt von').selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Währung').selectOption('USD')
+    await dialog.getByLabel('Betrag einer Zahlung').fill('24,50')
+    await dialog.getByLabel('Nächste Fälligkeit').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({ amount: '24.50', currency: 'USD' })
   })
 
   test('adds, changes and deletes a contract by hand', async ({ page, request }) => {

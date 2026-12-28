@@ -39,7 +39,7 @@ func transactionAmount(raw []byte, fallback string) (string, string, bank.Refusa
 			currency = fallback
 		}
 	}
-	if !currencyPattern.MatchString(currency) {
+	if currency == "XXX" || !currencyPattern.MatchString(currency) {
 		currency = ""
 	}
 	value := entry.Money.Amount

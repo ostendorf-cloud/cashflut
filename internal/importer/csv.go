@@ -412,12 +412,18 @@ func separatorOf(body string) (named string, ambiguous bool) {
 }
 
 // detectSeparator returns the decimal separator of the amount columns, or nothing when the values
-// name two or only ambiguous ones.
-func detectSeparator(rows []record, header []string, currency string, columns ...string) string {
+// name two, name only ambiguous ones or have no usable currency.
+func detectSeparator(rows []record, header []string, account Account, m Mapping) string {
 	named := map[string]bool{}
 	ambiguous := false
+	examined := false
 	for _, r := range rows {
-		for _, column := range columns {
+		currency := account.unit(cell(r, header, m.Currency))
+		if currency == "" || r.stray {
+			continue
+		}
+		examined = true
+		for _, column := range []string{m.Amount, m.Debit, m.Credit} {
 			body, _ := bare(cell(r, header, column), currency)
 			sep, unclear := separatorOf(body)
 			if sep != "" {
@@ -427,7 +433,7 @@ func detectSeparator(rows []record, header []string, currency string, columns ..
 		}
 	}
 	switch {
-	case len(named) == 2 || (len(named) == 0 && ambiguous):
+	case !examined || len(named) == 2 || (len(named) == 0 && ambiguous):
 		return ""
 	case named[","]:
 		return ","
@@ -593,22 +599,30 @@ func parseCSV(data []byte, account Account, requested, kept *Mapping) (File, err
 		m.DateFormat = detectDateFormat(rows, header, m.BookingDate, m.ValueDate)
 	}
 	if m.DecimalSeparator != "," && m.DecimalSeparator != "." {
-		m.DecimalSeparator = detectSeparator(rows, header, account.Currency, m.Amount, m.Debit, m.Credit)
+		m.DecimalSeparator = detectSeparator(rows, header, account, m)
 	}
 
 	file := File{Format: CSV, Columns: header, Mapping: &m, Rows: []Row{}, Unreadable: []Unreadable{}}
-	file.Complete = m.BookingDate != "" && m.DateFormat != "" && m.DecimalSeparator != "" &&
-		(m.Amount != "" || (m.Debit != "" && m.Credit != ""))
-	if !file.Complete {
+	if m.BookingDate == "" || m.DateFormat == "" || (m.Amount == "" && (m.Debit == "" || m.Credit == "")) {
 		return file, nil
 	}
+	// Report unreadable currencies even when they prevented separator detection.
+	file.Complete = m.DecimalSeparator != ""
 	size := 0
 	for _, r := range rows {
 		if r.stray {
 			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: "quote"})
 			continue
 		}
-		row, field := csvRow(r, header, m, account.Currency)
+		unit := account.unit(cell(r, header, m.Currency))
+		if unit == "" {
+			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: "currency"})
+			continue
+		}
+		if !file.Complete {
+			continue
+		}
+		row, field := csvRow(r, header, m, unit)
 		if field != "" {
 			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: field})
 			continue

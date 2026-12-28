@@ -901,7 +901,7 @@ func (q *Queries) ListRecentRuns(ctx context.Context, arg ListRecentRunsParams) 
 }
 
 const lockAccountSpace = `-- name: LockAccountSpace :one
-SELECT space_id FROM accounts WHERE id = $1 FOR SHARE
+SELECT space_id FROM accounts WHERE id = $1 FOR UPDATE
 `
 
 // Held while a batch of rows is written, so the account does not move to another space in between.
@@ -1180,10 +1180,19 @@ func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountPa
 }
 
 const upsertBalance = `-- name: UpsertBalance :exec
-INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
-VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS date), CAST(CAST($5 AS text) AS numeric), $6)
-ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+WITH daily AS (
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
+    VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS date), CAST(CAST($5 AS text) AS numeric), $6)
+    ON CONFLICT (account_id, as_of) DO UPDATE
+    SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+    WHERE balances.currency = excluded.currency
+    RETURNING id
+)
+INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency)
+SELECT $1::uuid, $2::uuid, $3::uuid, CAST(CAST($4 AS text) AS date),
+       CAST(CAST($5 AS text) AS numeric), $6::text
+WHERE NOT EXISTS (SELECT 1 FROM daily)
+ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, updated_at = now()
 `
 
 type UpsertBalanceParams struct {

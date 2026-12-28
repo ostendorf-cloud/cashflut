@@ -151,7 +151,7 @@ func toDataExport(data export.Data) gen.DataExport {
 		acc := gen.ExportAccount{
 			Id: x.ID, Name: x.Name, Kind: gen.AccountKind(x.Kind), Currency: x.Currency, Iban: x.Iban,
 			Space:    gen.SpaceRef{Id: x.SpaceID, Kind: gen.SpaceKind(x.SpaceKind), Name: x.SpaceName},
-			Balances: []gen.Balance{}, Transactions: []gen.ExportTransaction{}, Imports: []gen.ExportImport{},
+			Balances: []gen.ExportBalance{}, Transactions: []gen.ExportTransaction{}, Imports: []gen.ExportImport{},
 			CsvMapping: toMapping(x.Mapping),
 			Contracts:  []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
 		}
@@ -177,7 +177,7 @@ func toDataExport(data export.Data) gen.DataExport {
 			})
 		}
 		for _, b := range x.Balances {
-			acc.Balances = append(acc.Balances, gen.Balance{Amount: b.Amount, AsOf: b.AsOf})
+			acc.Balances = append(acc.Balances, gen.ExportBalance{Currency: b.Currency, Amount: b.Amount, AsOf: b.AsOf})
 		}
 		for _, t := range x.Transactions {
 			acc.Transactions = append(acc.Transactions, gen.ExportTransaction{

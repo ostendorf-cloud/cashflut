@@ -17,6 +17,81 @@ var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
 
+const insertImportBalance = `-- name: InsertImportBalance :batchone
+WITH stored AS (
+    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
+    SELECT $4, $5, $1, $6,
+        CAST(CAST($2 AS text) AS date), CAST(CAST($7 AS text) AS numeric), $3
+    WHERE NOT EXISTS (SELECT 1 FROM additional_bank_balances b WHERE b.account_id = $1
+        AND b.as_of = CAST(CAST($2 AS text) AS date) AND b.currency = $3)
+    ON CONFLICT (account_id, as_of) DO NOTHING
+    RETURNING id
+)
+SELECT EXISTS (SELECT 1 FROM stored) OR EXISTS (
+    SELECT 1 FROM balance_history h WHERE h.account_id = $1
+    AND h.as_of = CAST(CAST($2 AS text) AS date) AND h.currency = $3
+) AS accepted
+`
+
+type InsertImportBalanceBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertImportBalanceParams struct {
+	AccountID uuid.UUID
+	AsOf      string
+	Currency  string
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	ImportID  *uuid.UUID
+	Amount    string
+}
+
+// Keep an existing balance in this currency. A different currency alone cannot
+// stand in for the closing, and only the original table supports undo.
+func (q *Queries) InsertImportBalance(ctx context.Context, arg []InsertImportBalanceParams) *InsertImportBalanceBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.AccountID,
+			a.AsOf,
+			a.Currency,
+			a.ID,
+			a.SpaceID,
+			a.ImportID,
+			a.Amount,
+		}
+		batch.Queue(insertImportBalance, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertImportBalanceBatchResults{br, len(arg), false}
+}
+
+func (b *InsertImportBalanceBatchResults) QueryRow(f func(int, *bool, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		var accepted *bool
+		if b.closed {
+			if f != nil {
+				f(t, accepted, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		row := b.br.QueryRow()
+		err := row.Scan(&accepted)
+		if f != nil {
+			f(t, accepted, err)
+		}
+	}
+}
+
+func (b *InsertImportBalanceBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const insertImportedTransactions = `-- name: InsertImportedTransactions :batchexec
 INSERT INTO transactions (id, space_id, account_id, source, import_id, source_key, booking_date, value_date, amount, currency,
     counterparty_name, counterparty_iban, purpose, bank_code, merchant_category_code, raw_payload, key_id)

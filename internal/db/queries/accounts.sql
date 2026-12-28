@@ -6,29 +6,37 @@
 -- its day that no bank entry stands for: a bank balance already holds the rows of the bank.
 -- A personal account counts in full. numeric rounds half away from zero.
 -- ListBalanceCourse follows the same rule for the newest balance: keep both the same.
-SELECT a.id, a.name, a.kind, a.currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+WITH page AS (
+    SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
+    WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
+      AND (sqlc.narg('id')::uuid IS NULL OR a.id = sqlc.narg('id'))
+    ORDER BY s.kind DESC, a.name, a.id
+    LIMIT 500
+)
+SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+       (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
+           SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
+       ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
        COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance
-FROM accounts a
+FROM page JOIN accounts a ON a.id = page.id
+JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = sqlc.arg(user_id)
 JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(user_id)
 LEFT JOIN LATERAL (
-    SELECT amount, as_of FROM balances WHERE balances.account_id = a.id ORDER BY as_of DESC LIMIT 1
+    SELECT amount, as_of FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
 ) b ON true
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
-    WHERE t.account_id = a.id AND t.booking_date > b.as_of AND t.currency = a.currency
+    WHERE t.account_id = a.id AND t.booking_date > b.as_of AND t.currency = units.currency
       AND t.source <> 'bank' AND t.matched_key IS NULL
 ) m ON true
-WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
-  AND (sqlc.narg('id')::uuid IS NULL OR a.id = sqlc.narg('id'))
-ORDER BY s.kind DESC, a.name, a.id
-LIMIT 500;
+ORDER BY s.kind DESC, a.name, a.id, units.currency;
 
 -- name: ListSharesOfSpaces :many
 SELECT sh.account_id, sh.user_id, u.name, u.email, sh.percent::text AS percent
@@ -143,12 +151,12 @@ WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500;
 
--- name: SetManualBalance :exec
+-- name: SetManualBalance :execrows
 -- The balance a person counted is stored for the day before theirs, or for the day of the latest
 -- stored balance when that is later, without the rows after that day, so they still change it.
 WITH day AS (
     SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date) - 1,
-        (SELECT max(b.as_of) FROM balances b WHERE b.account_id = sqlc.arg(account_id))) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text)) AS as_of
 )
 INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, day.as_of,
@@ -159,7 +167,7 @@ SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid,
     sqlc.arg(currency)::text
 FROM day
 ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now();
+SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency;
 
 -- name: InsertManualTransaction :exec
 INSERT INTO transactions (id, space_id, account_id, source, source_key, booking_date, amount, currency,
@@ -181,3 +189,12 @@ WHERE account_id = sqlc.arg(account_id) AND id = sqlc.arg(id) AND source = 'manu
 
 -- name: DeleteManualTransaction :exec
 DELETE FROM transactions WHERE account_id = @account_id AND id = @id AND source = 'manual';
+
+-- name: ListMonetaryCurrencies :many
+-- A display default alone cannot establish the unit of an amount.
+SELECT u.currency::text AS currency FROM account_currencies u
+WHERE u.account_id = @account_id AND (
+    EXISTS (SELECT 1 FROM balance_history h WHERE h.account_id = u.account_id AND h.currency = u.currency)
+    OR EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = u.account_id AND t.currency = u.currency)
+)
+ORDER BY u.currency;
