@@ -903,10 +903,20 @@ test.describe('signed in', () => {
   test.describe('the limit of syncs', () => {
     test.use({ allowStatuses: [401, 429] })
     test('names when the next one is possible', async ({ page, request }) => {
+      await page.clock.install()
       await mock(request, 'limit')
       await page.goto('/en-US/bank-access')
       await page.getByRole('button', { name: 'Sync now' }).click()
-      await expect(page.getByText(/The next sync is possible on/)).toBeVisible()
+      const message = page.getByText(/The bank declined the manual sync/)
+      await expect(message).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Sync now' })).toBeDisabled()
+      const text = await message.innerText()
+      await page.reload()
+      await expect(message).toHaveText(text)
+      await page.goto('/de-DE/bank-access')
+      await expect(page.getByText(/Die Bank hat den manuellen Abruf abgelehnt/)).toBeVisible()
+      await page.clock.fastForward('04:00:00')
+      await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toBeEnabled()
     })
   })
 

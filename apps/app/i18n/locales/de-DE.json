@@ -405,7 +405,7 @@
       "inserted": "{count} neuer Umsatz. | {count} neue Umsätze.",
       "sync": "Jetzt abrufen",
       "syncStarted": "Der Abruf bei {bank} ist gestartet.",
-      "limit": "Die Abrufe sind aufgebraucht, oder die Bank lehnt vorerst weitere ab. Der nächste Abruf geht am {time}.",
+      "limit": "Die Bank hat den manuellen Abruf abgelehnt. Versuche es ab {time} erneut.",
       "give": "Zustimmung geben",
       "renew": "Zustimmung erneuern",
       "noAddress": "Die Bank hat keine nutzbare Adresse geschickt. Versuche es erneut.",
@@ -421,7 +421,8 @@
       "consentExpired": "Die Zustimmung ist abgelaufen. Erneuere sie.",
       "consentRevoked": "Die Bank hat die Zustimmung beendet. Erneuere sie.",
       "consentRenewed": "Während dieses Laufs wurde die Zustimmung erneuert. Cashflut ruft mit dem nächsten Lauf erneut ab.",
-      "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Cashflut versucht es 6 Stunden später erneut.",
+      "bankRateLimited": "Die Bank hat diesen Abruf wegen zu vieler Anfragen abgelehnt.",
+      "bankRequestDataMissing": "Der Bank fehlen Browserdaten oder die IP-Adresse. Wähle „Jetzt abrufen“ in einem Browser, der seine Daten sendet, oder frage deine Administration.",
       "bankResponseUnreadable": "Cashflut konnte die Antwort der Bank nicht lesen. Wenn das wieder passiert, wende dich an deine Bank.",
       "bankUnavailable": "Die Bank hat nicht geantwortet. Warte auf den nächsten Abruf oder versuche es später erneut.",
       "internal": "In Cashflut ist etwas schiefgegangen. Cashflut versucht es mit dem nächsten Lauf erneut."
@@ -436,7 +437,7 @@
   "consentResult": {
     "connected": {
       "title": "Bank verbunden",
-      "text": "Deine Konten erscheinen nach dem nächsten Abruf. Ist das Limit von 4 Abrufen in 24 Stunden erreicht, steht bei der Verbindung, wann du wieder abrufen kannst."
+      "text": "Deine Konten erscheinen nach dem nächsten Abruf. Auch wenn das Tageslimit für automatische Abrufe erreicht ist, kannst du „Jetzt abrufen“ wählen."
     },
     "refused": {
       "title": "Keine Zustimmung erteilt",
@@ -548,7 +549,7 @@
       "applicationMissing": "Es gibt noch keine Anwendung. Trage sie auf der Seite Bankzugang ein.",
       "applicationRejected": "Enable Banking hat die Anwendung abgelehnt. Prüfe die ID, die Schlüsseldatei und ob die Anwendung aktiv ist.",
       "connectionNotActive": "Die Verbindung hat keine gültige Zustimmung. Erneuere sie.",
-      "syncLimitReached": "Die Abrufe sind aufgebraucht, oder die Bank lehnt vorerst weitere ab. Der nächste Abruf geht am {time}.",
+      "syncLimitReached": "Die Bank hat den manuellen Abruf abgelehnt. Versuche es ab {time} erneut.",
       "bankUnavailable": "Die Bank antwortet nicht. Versuche es später.",
       "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Versuche es später.",
       "accountExists": "Du hast schon ein Konto mit dieser IBAN und Währung.",

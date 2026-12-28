@@ -13,16 +13,19 @@ const consent = useConsent()
 const id = useId()
 
 const icons = { pending: CircleDashed, active: CircleCheck, expired: Clock, revoked: CircleX }
-const blockedUntil = computed(() => syncBlockedUntil(props.connection, props.now))
+const retryAt = ref<string | null>(null)
+const blockedUntil = computed(() => syncBlockedUntil(props.connection, props.now, retryAt.value))
 const syncing = computed(() => isSyncing(props.connection))
 const ending = computed(() => consentNotice(props.connection, props.now) === 'ending')
 
 async function sync() {
   try {
+    retryAt.value = null
     await syncConnection.mutateAsync(props.connection.id)
     notify.success(t('banks.connections.syncStarted', { bank: props.connection.bank_name }))
   } catch (error) {
-    notify.failure(error)
+    retryAt.value = errorMessage(error).retryAt
+    if (!blockedUntil.value) notify.failure(error)
   }
 }
 
@@ -124,7 +127,7 @@ async function remove() {
         <span class="sr-only">{{ connection.bank_name }}</span>
       </UiButton>
     </div>
-    <p v-if="blockedUntil" :id="`${id}-limit`" class="text-sm text-muted-foreground">
+    <p v-if="blockedUntil" role="status" :id="`${id}-limit`" class="text-sm text-muted-foreground">
       {{ t('banks.connections.limit', { time: dateTime(blockedUntil) }) }}
     </p>
     <ConfirmDialog

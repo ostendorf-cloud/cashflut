@@ -1283,7 +1283,10 @@ createServer(async (request, response) => {
       })
     }
     if (action === 'sync') {
-      if (limited) return problem(response, 429, 'sync_limit_reached', { retry_at: limited })
+      if (limited) {
+        connection.next_sync_possible_at = limited
+        return problem(response, 429, 'sync_limit_reached', { retry_at: limited })
+      }
       return send(response, 202)
     }
     state.connections = state.connections.filter((entry) => entry !== connection)
