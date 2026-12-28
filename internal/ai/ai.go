@@ -22,9 +22,10 @@ type Provider interface {
 
 // Request is one question with an answer in a fixed form.
 type Request struct {
-	Model  string
-	System string
-	User   string
+	Model           string
+	ReasoningEffort string
+	System          string
+	User            string
 	// MaxTokens limits the answer.
 	MaxTokens int
 	// SchemaName and Schema are the JSON schema of the answer.
@@ -81,10 +82,11 @@ const (
 
 // ChatRequest is a conversation with the tools the model may call.
 type ChatRequest struct {
-	Model      string
-	Messages   []Message
-	Tools      []Tool
-	ToolChoice string
+	Model           string
+	ReasoningEffort string
+	Messages        []Message
+	Tools           []Tool
+	ToolChoice      string
 	// MaxTokens limits the answer.
 	MaxTokens int
 }

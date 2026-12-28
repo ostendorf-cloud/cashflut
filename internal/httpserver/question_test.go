@@ -223,7 +223,8 @@ func TestMonthWithoutPayments(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	anna := f.signIn(t, ada)
-	model := f.withModel(t)
+	model, url := newModel(t)
+	f.useModel(url, largeBudget, nil, "none")
 	anna.switchAI(anna.me.PersonalSpaceId, true)
 	call := tool("category_sums", `{"view":"person","from":"2026-11","to":"2026-11"}`)
 	model.script(call, says("Nothing in {{v1}}."))
@@ -235,6 +236,16 @@ func TestMonthWithoutPayments(t *testing.T) {
 	model.script(call, says("Nothing in November 2026."), says("Nothing in {{v2}}."))
 	_, got = anna.ask("November?")
 	checkMonth(t, model, got, 0, "to", "v2", "2026-11")
+	reserved := 0
+	for _, body := range model.requests() {
+		if !strings.Contains(body, `"reasoning_effort":"none"`) {
+			t.Fatal("missing question effort")
+		}
+		reserved += len(body) + 2048 + 256
+	}
+	if used := f.used(t, anna.me.PersonalSpaceId); used != reserved {
+		t.Errorf("used %d, reserved %d", used, reserved)
+	}
 	if len(model.requests()) != 5 {
 		t.Fatal("expected one correction")
 	}
@@ -501,8 +512,8 @@ func TestSwitchesOfQuestions(t *testing.T) {
 	_, got = anna.ask("q")
 	failed(t, got, gen.ModelFailed)
 
-	f.useModel("http://127.0.0.1:1", largeBudget, nil)
-	f.questions = f.newQuestions(nil, 0)
+	f.useModel("http://127.0.0.1:1", largeBudget, nil, "")
+	f.questions = f.newQuestions(nil, 0, "")
 	f.handler = f.build(f.connections, ada, grace, eve)
 	anna.refused(http.MethodPost, "/v1/conversations", map[string]any{"question": "q"}, http.StatusConflict, "ai_unavailable")
 }
@@ -513,7 +524,7 @@ func TestTheBudgetOfQuestions(t *testing.T) {
 	anna := f.signIn(t, ada)
 	space := anna.me.PersonalSpaceId
 	model, address := newModel(t)
-	f.useModel(address, 1000, nil)
+	f.useModel(address, 1000, nil, "")
 	anna.switchAI(space, true)
 	_, got := anna.ask("q")
 	failed(t, got, gen.BudgetSpent)
@@ -522,7 +533,7 @@ func TestTheBudgetOfQuestions(t *testing.T) {
 	}
 
 	// Between two requests: the queries that ran are shown.
-	f.useModel(address, largeBudget, nil)
+	f.useModel(address, largeBudget, nil, "")
 	call := tool("contracts", `{"view":"person"}`)
 	call.tokens = largeBudget
 	model.script(call)

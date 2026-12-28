@@ -62,10 +62,11 @@ type responseFormat struct {
 }
 
 type chatRequest struct {
-	Model          string         `json:"model"`
-	MaxTokens      int            `json:"max_tokens"`
-	Messages       []message      `json:"messages"`
-	ResponseFormat responseFormat `json:"response_format"`
+	Model           string         `json:"model"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
+	MaxTokens       int            `json:"max_tokens"`
+	Messages        []message      `json:"messages"`
+	ResponseFormat  responseFormat `json:"response_format"`
 }
 
 type chatResponse struct {
@@ -96,9 +97,10 @@ func Encode(value any) ([]byte, error) {
 // Body is the body of the request, as it is sent.
 func Body(req Request) ([]byte, error) {
 	return Encode(chatRequest{
-		Model:     req.Model,
-		MaxTokens: req.MaxTokens,
-		Messages:  []message{{Role: "system", Content: req.System}, {Role: "user", Content: req.User}},
+		Model:           req.Model,
+		ReasoningEffort: req.ReasoningEffort,
+		MaxTokens:       req.MaxTokens,
+		Messages:        []message{{Role: "system", Content: req.System}, {Role: "user", Content: req.User}},
 		ResponseFormat: responseFormat{
 			Type:       "json_schema",
 			JSONSchema: jsonSchema{Name: req.SchemaName, Strict: true, Schema: req.Schema},
@@ -186,16 +188,17 @@ type chatMessage struct {
 }
 
 type toolRequest struct {
-	Model      string        `json:"model"`
-	MaxTokens  int           `json:"max_tokens"`
-	Messages   []chatMessage `json:"messages"`
-	Tools      []tool        `json:"tools,omitempty"`
-	ToolChoice string        `json:"tool_choice,omitempty"`
+	Model           string        `json:"model"`
+	ReasoningEffort string        `json:"reasoning_effort,omitempty"`
+	MaxTokens       int           `json:"max_tokens"`
+	Messages        []chatMessage `json:"messages"`
+	Tools           []tool        `json:"tools,omitempty"`
+	ToolChoice      string        `json:"tool_choice,omitempty"`
 }
 
 // ChatBody is the body of the request of a chat, as it is sent.
 func ChatBody(req ChatRequest) ([]byte, error) {
-	out := toolRequest{Model: req.Model, MaxTokens: req.MaxTokens, ToolChoice: req.ToolChoice}
+	out := toolRequest{Model: req.Model, ReasoningEffort: req.ReasoningEffort, MaxTokens: req.MaxTokens, ToolChoice: req.ToolChoice}
 	for _, m := range req.Messages {
 		message := chatMessage{Role: m.Role, ToolCallID: m.ToolCallID}
 		if m.Content != "" || len(m.ToolCalls) == 0 {

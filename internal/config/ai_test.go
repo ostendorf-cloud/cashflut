@@ -24,17 +24,25 @@ func TestAISettings(t *testing.T) {
 		}
 		return values
 	}
-	for name, change := range map[string]map[string]string{"off": nil, "a token alone": {"CASHFLUT_AI_TOKEN": token}} {
+	for name, change := range map[string]map[string]string{"off": nil, "effort alone": {"CASHFLUT_AI_REASONING_EFFORT": "none"}, "a token alone": {"CASHFLUT_AI_TOKEN": token}} {
 		if s, err := config.LoadService(environment(change)); err != nil || s.AI.Enabled() || s.AI.Token != "" {
 			t.Errorf("%s: %+v, %v", name, s.AI, err)
 		}
 	}
 	s, err := config.LoadService(environment(on(nil)))
-	if err != nil || !s.AI.Enabled() || s.AI.URL != "http://ai.example.com:11434/v1" || s.AI.Model != "example-model" || s.AI.DailyTokens != 200000 || s.AI.Token.Reveal() != token {
+	if err != nil || !s.AI.Enabled() || s.AI.URL != "http://ai.example.com:11434/v1" || s.AI.Model != "example-model" || s.AI.ReasoningEffort != "" || s.AI.DailyTokens != 200000 || s.AI.Token.Reveal() != token {
 		t.Errorf("on: %+v, %v", s.AI, err)
 	}
 	if s, err := config.LoadService(environment(on(map[string]string{"CASHFLUT_AI_TOKEN": ""}))); err != nil || !s.AI.Enabled() {
 		t.Errorf("without a token: %v", err)
+	}
+	for _, effort := range []string{"", "none", "high"} {
+		t.Run("effort "+effort, func(t *testing.T) {
+			s, err := config.LoadService(environment(on(map[string]string{"CASHFLUT_AI_REASONING_EFFORT": effort})))
+			if err != nil || !s.AI.Enabled() || s.AI.ReasoningEffort != effort {
+				t.Errorf("effort %q: %v", s.AI.ReasoningEffort, err)
+			}
+		})
 	}
 	file := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(file, []byte(token+"\n"), 0o600); err != nil {

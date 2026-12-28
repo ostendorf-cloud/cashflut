@@ -211,12 +211,12 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		model = ai.NewOpenAI(service.AI.URL, service.AI.Token)
 	}
 	suggestions := suggestion.New(suggestion.Options{
-		Pool: pool, Provider: model, Model: service.AI.Model, DailyTokens: service.AI.DailyTokens,
+		Pool: pool, Provider: model, Model: service.AI.Model, ReasoningEffort: service.AI.ReasoningEffort, DailyTokens: service.AI.DailyTokens,
 		Allowed: signIn.Allowed, Metrics: counters, Logger: logger,
 	})
 
 	questions := question.New(question.Options{
-		Pool: pool, Provider: model, Model: service.AI.Model, DailyTokens: service.AI.DailyTokens,
+		Pool: pool, Provider: model, Model: service.AI.Model, ReasoningEffort: service.AI.ReasoningEffort, DailyTokens: service.AI.DailyTokens,
 		Statistics: figures, Contracts: contracts, Metrics: counters, Logger: logger,
 	})
 
