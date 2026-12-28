@@ -127,7 +127,7 @@ async function remove() {
         <span class="sr-only">{{ connection.bank_name }}</span>
       </UiButton>
     </div>
-    <p v-if="blockedUntil" role="status" :id="`${id}-limit`" class="text-sm text-muted-foreground">
+    <p v-if="blockedUntil" :id="`${id}-limit`" role="status" class="text-sm text-muted-foreground">
       {{ t('banks.connections.limit', { time: dateTime(blockedUntil) }) }}
     </p>
     <ConfirmDialog

@@ -8,8 +8,9 @@ export function syncBlockedUntil(
   now: number,
   retryAt: string | null = null,
 ): string | null {
-  const at = connection.next_sync_possible_at ?? retryAt
-  return at && Date.parse(at) > now ? at : null
+  const at = connection.next_sync_possible_at
+  if (at && Date.parse(at) > now) return at
+  return retryAt && Date.parse(retryAt) > now ? retryAt : null
 }
 
 /**

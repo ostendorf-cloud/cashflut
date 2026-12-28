@@ -19,6 +19,8 @@ describe('bank access', () => {
     expect(syncBlockedUntil(connection, Date.parse('2026-01-15T07:00:00Z'))).toBe('2026-01-15T08:00:00Z')
     const expiry = Date.parse('2026-01-15T08:00:00Z')
     expect(syncBlockedUntil(connection, expiry)).toBeNull()
+    const newRetry = '2026-01-15T10:00:00Z'
+    expect(syncBlockedUntil(connection, expiry, newRetry)).toBe(newRetry)
     const scheduled = {
       next_sync_possible_at: null,
       next_scheduled_sync_at: '2026-01-16T08:00:00Z',
