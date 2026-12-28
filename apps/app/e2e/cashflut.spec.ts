@@ -9,6 +9,29 @@ const savings = '01970000-0000-7000-8000-000000000102'
 const mock = (request: APIRequestContext, action: string) => request.post(`${apiOrigin}/__mock/${action}`)
 const sent = async (request: APIRequestContext) => (await request.get(`${apiOrigin}/__mock/sent`)).json()
 
+async function expectVersion(page: Page, locale: string) {
+  const name = locale === 'de-DE' ? 'Rechtliches' : 'Legal'
+  const row = page.getByRole('navigation', { name, exact: true })
+  const value = process.env.VERSION?.trim() || 'dev'
+  const release = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value)
+  const visible = row.getByText(release ? `v${value}` : value, { exact: true }).filter({ visible: true })
+  await expect(visible).toBeVisible()
+  const link = row.getByRole('link').filter({ hasText: value })
+  if (release) {
+    await expect(link).toHaveAttribute(
+      'href',
+      `https://github.com/ostendorf-cloud/cashflut/releases/tag/v${value}`,
+    )
+    // Keep a full touch target when the version wraps below the other links.
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24)
+    await expect(link).toHaveAccessibleName(
+      `${locale === 'de-DE' ? 'Änderungen in' : 'Release notes for'} Cashflut ${value}`,
+    )
+  } else {
+    await expect(link).toHaveCount(0)
+  }
+}
+
 test.describe('sign-in', () => {
   for (const [locale, button, refused] of [
     ['en-US', 'Sign in', 'The sign-in did not finish. Start it again.'],
@@ -18,6 +41,7 @@ test.describe('sign-in', () => {
       await page.goto(`/${locale}/accounts/${joint}`)
       await expect(page).toHaveURL(`/${locale}/sign-in`)
       await page.goto(`/${locale}/sign-in?error=failed`)
+      await expectVersion(page, locale)
       await expect(page.getByRole('alert')).toHaveText(refused)
       const link = page.getByRole('link', { name: button })
       await expect(link).toHaveAttribute('href', `${apiOrigin}/v1/auth/login?locale=${locale}`)
@@ -25,6 +49,17 @@ test.describe('sign-in', () => {
       await link.click()
       await expect(page).toHaveURL(`/${locale}`)
       await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+      await expectVersion(page, locale)
+    })
+
+    test(`keeps the version without legal URLs in ${locale}`, async ({ page, context }) => {
+      await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+      await page.goto(`/${locale}/sign-in`)
+      await expectVersion(page, locale)
+      await signIn(context)
+      await page.goto(`/${locale}`)
+      await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+      await expectVersion(page, locale)
     })
   }
 })
@@ -2046,6 +2081,8 @@ test.describe('signed in', () => {
     })
     for (const locale of ['en-US', 'de-DE']) {
       test(`no page scrolls sideways in ${locale}`, async ({ page }) => {
+        // This visits 32 pages and runs axe in both color modes on ten of them.
+        test.setTimeout(180_000)
         for (const path of [
           '',
           `/accounts/${joint}`,
@@ -2104,6 +2141,7 @@ test.describe('signed in', () => {
       await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
       const menu = page.getByRole('dialog')
       await expect(menu.getByRole('link', { name: /Imprint/ })).toBeVisible()
+      await expectVersion(page, 'en-US')
       await menu.getByRole('link', { name: 'Household' }).click()
       await expect(menu).toBeHidden()
       await expect(page).toHaveURL('/en-US/household')

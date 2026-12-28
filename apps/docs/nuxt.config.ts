@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFileSync } from 'node:fs'
+import { dirname, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { buildVersion } from '../../packages/version'
 import { legalUrls, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
@@ -9,7 +13,25 @@ const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 
 // The documentation site of Cashflut. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
+const ui = fileURLToPath(new URL('./node_modules/@ostendorf-cloud/ui/app', import.meta.url))
+
 export default defineNuxtConfig({
+  imports: { transform: { include: [/\/CustomAppVersion\.vue/] } },
+  alias: { '#ui/app-version': `${ui}/app-version.ts` },
+  // Let Duxt's Tailwind build scan just the version component, without loading a second theme.
+  vite: {
+    plugins: [
+      {
+        name: 'cashflut-footer',
+        enforce: 'pre',
+        load(id) {
+          if (!id.endsWith('/app/assets/css/duxt.css')) return
+          const component = relative(dirname(id), `${ui}/components/custom/CustomAppVersion.vue`)
+          return `${readFileSync(id, 'utf8')}\n@source "${component}";`
+        },
+      },
+    ],
+  },
   appConfig: {
     duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
   },
@@ -47,7 +69,7 @@ export default defineNuxtConfig({
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
-  runtimeConfig: { public: { legal: legalUrls } },
+  runtimeConfig: { public: { version: buildVersion(process.env.VERSION), legal: legalUrls } },
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   // Both languages have a prefix, /de-DE/ and /en-US/. The site sets no cookie, so the layer's

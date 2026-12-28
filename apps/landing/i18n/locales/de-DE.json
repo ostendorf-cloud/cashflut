@@ -139,6 +139,9 @@
     "missing": "Für diese Website sind keine Angaben zum Betreiber hinterlegt."
   },
   "footer": {
+    "build": "Cashflut-Entwicklungsstand {value}",
+    "version": "Cashflut-Version {value}",
+    "release": "Änderungen in Cashflut {value}",
     "copyright": "© {year} Cashflut",
     "license": "Quellcode verfügbar unter der Elastic License 2.0.",
     "licenseLink": "Lizenz",

@@ -139,6 +139,9 @@
     "missing": "No details about the operator are set for this website."
   },
   "footer": {
+    "build": "Cashflut build {value}",
+    "version": "Cashflut version {value}",
+    "release": "Release notes for Cashflut {value}",
     "copyright": "© {year} Cashflut",
     "license": "Source available under the Elastic License 2.0.",
     "licenseLink": "License",

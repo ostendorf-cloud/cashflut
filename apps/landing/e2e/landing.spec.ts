@@ -98,6 +98,27 @@ const languages = [
   },
 ]
 
+async function expectVersion(page: Page, locale: string, repository = true) {
+  const name = locale === 'de-DE' ? 'Rechtliches' : 'Legal'
+  const row = page.getByRole('navigation', { name, exact: true })
+  const value = process.env.VERSION?.trim() || 'dev'
+  const release = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value)
+  const visible = row.getByText(release ? `v${value}` : value, { exact: true }).filter({ visible: true })
+  await expect(visible).toBeVisible()
+  const link = row.getByRole('link').filter({ hasText: value })
+  if (release && repository) {
+    await expect(link).toHaveAttribute(
+      'href',
+      `https://github.com/ostendorf-cloud/cashflut/releases/tag/v${value}`,
+    )
+    await expect(link).toHaveAccessibleName(
+      `${locale === 'de-DE' ? 'Änderungen in' : 'Release notes for'} Cashflut ${value}`,
+    )
+  } else {
+    await expect(link).toHaveCount(0)
+  }
+}
+
 async function expectCompose(page: Page, prefix: string, note: string) {
   const panel = page.getByRole('tabpanel')
   for (const engine of ['Docker', 'Podman']) {
@@ -147,6 +168,7 @@ for (const language of languages) {
         'https://git.example.com/cashflut/blob/main/LICENSE',
       )
       await expect(page.locator('a[href="https://app.example.com"]')).toBeVisible()
+      await expectVersion(page, locale)
       const footer = page.getByRole('contentinfo')
       await expect(footer.getByRole('link', { name: language.imprint })).toHaveAttribute(
         'href',
@@ -247,6 +269,7 @@ for (const language of languages) {
 
     test('has no link and no clone command without the addresses, and hydrates', async ({ page }) => {
       await page.goto(`${bare}/${locale}/`)
+      await expectVersion(page, locale, false)
       const footer = page.getByRole('contentinfo')
       await expect(footer.getByRole('link', { name: language.imprint })).toHaveCount(0)
       await expect(footer.getByRole('link', { name: language.privacy })).toHaveCount(0)

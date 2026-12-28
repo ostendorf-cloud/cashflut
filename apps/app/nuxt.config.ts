@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { buildVersion } from '../../packages/version'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
+  runtimeConfig: { public: { version: buildVersion(process.env.VERSION) } },
   ssr: false,
   devtools: { enabled: false },
   telemetry: false,
