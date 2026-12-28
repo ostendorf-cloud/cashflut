@@ -1,0 +1,182 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { modelInput } from '../utils/model'
+import type { Schemas } from '@cashflut/api-client'
+import {
+  diagnostics,
+  type AiLabels,
+  type AiModel,
+  type AiRequest,
+  type AiSave,
+  type AiSettings,
+  type AiStatus,
+  type AiTest,
+} from '#ui/ai-settings'
+
+const props = defineProps<{ space: Schemas['AiSpace']; label: string }>()
+const { t, locale } = useI18n()
+const session = useSessionStore()
+const household = useHouseholdQuery()
+const notify = useNotify()
+const { writeModel, setAiEnabled } = useMutations()
+const status = ref<AiStatus>()
+const removeOpen = ref(false)
+const draft = ref<AiModel>()
+const supplier = computed(() =>
+  props.space.supplier_id === session.me?.id
+    ? session.me?.name
+    : (household.data.value?.members.find((m) => m.user_id === props.space.supplier_id)?.name ??
+      props.space.supplier_id),
+)
+const settings = computed<AiSettings>(() => {
+  const s = props.space
+  const item = {
+    id: s.revision!,
+    protocol: s.provider === 'claude' ? ('claude' as const) : ('openai' as const),
+    name: s.model ?? '',
+    endpoint: s.destination ?? '',
+    provider: s.destination ?? '',
+    country: s.source === 'own' ? t('settings.ai.world') : t('settings.ai.local'),
+    eligible: true,
+  }
+  return {
+    subject: s.space_id,
+    kind: s.space_id === session.me?.personal_space_id ? 'person' : 'organization',
+    displayName: props.label,
+    ...(s.source === 'operator' ? { operator: item } : {}),
+    ...(s.source === 'own' ? { own: { ...item, hasKey: !!s.has_key } } : {}),
+    ...(s.confirmed ? { consent: item.id } : {}),
+  }
+})
+const labels = computed<AiLabels>(() => ({
+  title: t('settings.model.title'),
+  person: t('settings.model.person'),
+  organization: t('settings.model.organization'),
+  viewer: t('settings.model.viewer'),
+  editor: t('settings.model.editor'),
+  operator: t('settings.model.operator'),
+  missing: t('settings.model.missing'),
+  unavailable: t('settings.model.unavailable'),
+  own: t('settings.model.own'),
+  empty: t('settings.model.empty'),
+  forbidden: t('settings.model.forbidden'),
+  invalid: t('settings.model.invalid'),
+  current: t('settings.model.current'),
+  none: t('settings.model.none'),
+  enable: t('settings.model.enable'),
+  disable: t('settings.model.disable'),
+  off: t('settings.model.off'),
+  on: props.space.pending ? t('settings.ai.pending') : t('settings.model.on'),
+  waiting: t('settings.model.waiting'),
+  used: t('settings.model.used'),
+  limit: t('settings.model.limit'),
+  unlimited: t('settings.model.unlimited'),
+  exhausted: t('settings.model.exhausted'),
+  stored: t('settings.model.stored'),
+  absent: t('settings.model.absent'),
+  retain: t('settings.model.retain'),
+  required: t('settings.model.required'),
+  protocol: t('settings.model.protocol'),
+  openai: t('settings.model.openai'),
+  claude: t('settings.model.claude'),
+  endpoint: t('settings.model.endpoint'),
+  address: t('settings.model.address'),
+  name: t('settings.model.name'),
+  key: t('settings.model.key'),
+  preset: t('settings.model.preset'),
+  draft: t('settings.model.draft'),
+  test: t('settings.model.test'),
+  selected: t('settings.model.selected'),
+  cost: t('settings.model.cost'),
+  save: t('settings.model.save'),
+  cancel: t('settings.model.cancel'),
+  close: t('settings.model.close'),
+  remove: t('settings.model.remove'),
+  confirm: t('settings.model.confirm'),
+  fallback: t('settings.model.fallback'),
+  pending: t('settings.model.pending'),
+  success: t('settings.model.success'),
+  refused: t('settings.model.refused'),
+  unknown: t('settings.model.unknown'),
+  invalidAddress: t('settings.model.invalidAddress'),
+  unreachable: t('settings.model.unreachable'),
+  schema: t('settings.model.schema'),
+  tools: t('settings.model.tools'),
+  limited: t('settings.model.limited'),
+  truncated: t('settings.model.truncated'),
+  budget: t('settings.model.budget'),
+  inconclusive: t('settings.model.inconclusive'),
+  failed: t('settings.model.failed'),
+  updated: t('settings.model.updated'),
+}))
+async function send(
+  action: 'enable' | 'disable' | 'test' | 'save' | 'remove',
+  request: AiRequest | AiSave | AiTest,
+) {
+  const s = props.space
+  if (request.subject !== s.space_id || !s.revision) return
+  const operation = { id: request.id, subject: request.subject }
+  status.value = { ...operation, result: 'pending' }
+  try {
+    if (action === 'disable') {
+      await setAiEnabled.mutateAsync({ spaceId: s.space_id, enabled: false })
+      status.value = { ...operation, result: 'updated' }
+      return
+    }
+    const entry = 'entry' in request ? request.entry : undefined
+    const input: Schemas['AiDraft'] | undefined = entry
+      ? modelInput(s.revision, entry)
+      : action === 'test'
+        ? {
+            revision: s.revision,
+            provider: s.provider === 'claude' ? 'claude' : 'openai',
+            endpoint: s.destination!,
+            model: s.model!,
+            action: 'selected',
+          }
+        : undefined
+    const response = await writeModel(s.space_id, s.revision, action, input)
+    const result =
+      'result' in response
+        ? (diagnostics.find((value) => value === response.result) ?? 'inconclusive')
+        : 'updated'
+    status.value = { ...operation, result }
+  } catch (error) {
+    status.value = { ...operation, result: 'failed' }
+    notify.failure(error)
+  }
+}
+</script>
+<template>
+  <div class="space-y-3 border-t py-4">
+    <p class="text-sm text-muted-foreground">{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
+    <p v-if="space.has_key">{{ t('settings.ai.supplier', { name: supplier }) }}</p>
+    <template v-if="space.has_key && !space.allow_own">
+      <UiButton variant="outline" @click="removeOpen = true">{{ labels.remove }}</UiButton>
+      <ConfirmDialog
+        v-model:open="removeOpen"
+        :title="labels.confirm"
+        :description="labels.fallback"
+        :confirm-label="labels.remove"
+        @confirm="send('remove', { subject: space.space_id, id: space.space_id })"
+      />
+    </template>
+    <CustomAiSettings
+      :settings="settings"
+      :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"
+      :labels="labels"
+      :locale="locale"
+      :presets="[]"
+      :usage="{ today: space.tokens_used ?? 0, limit: space.daily_tokens ?? null }"
+      :status="status"
+      :disclosure="{ selection: space.revision!, data: t('settings.ai.text') }"
+      :draft-disclosure="draft ? { ...draft, provider: draft.endpoint, data: labels.cost } : undefined"
+      @draft="draft = $event"
+      @enable="send('enable', $event)"
+      @disable="send('disable', $event)"
+      @test="send('test', $event)"
+      @remove="send('remove', $event)"
+      @save="send('save', $event)"
+    />
+  </div>
+</template>

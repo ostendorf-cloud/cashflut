@@ -331,6 +331,30 @@ export function useMutations() {
     },
     onSettled: () => reread('transactions', 'statistics'),
   })
+  // Keep draft keys out of the mutation cache, including on failure.
+  async function writeModel(
+    id: string,
+    revision: string,
+    action: 'save' | 'test' | 'enable' | 'remove',
+    draft?: Schemas['AiDraft'],
+  ) {
+    const path = { id }
+    try {
+      if (action === 'enable')
+        return body(
+          await $api.PUT('/v1/spaces/{id}/ai/confirmation', { params: { path }, body: { revision } }),
+        )
+      if (action === 'remove')
+        return body(await $api.DELETE('/v1/spaces/{id}/ai/model', { params: { path, query: { revision } } }))
+      if (!draft) throw new Error('Missing model draft')
+      if (action === 'test')
+        return body(await $api.POST('/v1/spaces/{id}/ai/model/test', { params: { path }, body: draft }))
+      return body(await $api.PUT('/v1/spaces/{id}/ai/model', { params: { path }, body: draft }))
+    } finally {
+      refresh('ai', 'transactions', 'statistics')
+    }
+  }
+
   // Switching off removes the suggestions.
   const setAiEnabled = useMutation({
     mutation: async (input: { spaceId: string; enabled: boolean }) =>
@@ -483,7 +507,8 @@ export function useMutations() {
   })
 
   const createConversation = useMutation({
-    mutation: async (question: string) => body(await $api.POST('/v1/conversations', { body: { question } })),
+    mutation: async (input: Schemas['QuestionInput']) =>
+      body(await $api.POST('/v1/conversations', { body: input })),
     onSettled: () => refresh('conversations', 'ai'),
   })
   const askQuestion = useMutation({
@@ -622,6 +647,7 @@ export function useMutations() {
     resetCategory,
     acceptSuggestion,
     dismissSuggestion,
+    writeModel,
     setAiEnabled,
     setPushSettings,
     createContract,

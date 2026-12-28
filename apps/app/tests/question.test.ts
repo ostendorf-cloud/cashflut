@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { failureKey, isRunning, searchLink, sumLink, type ConversationQuery } from '../app/utils/question'
+import {
+  conversationSpace,
+  failureKey,
+  isRunning,
+  searchLink,
+  sumLink,
+  type ConversationQuery,
+} from '../app/utils/question'
 import { figureQuery, parseFigure } from '../app/utils/statistics'
 
 const space = '01970000-0000-7000-8000-000000000001'
@@ -83,4 +90,23 @@ describe('questions', () => {
     expect(isRunning([{ state: 'answered' }, { state: 'running' }])).toBe(true)
     expect(isRunning([{ state: 'failed' }])).toBe(false)
   })
+})
+
+it('requires a current disclosure to continue a conversation', () => {
+  const old = {
+    id: space,
+    space_id: space,
+    title: 'Test',
+    has_household_data: false,
+    created_at: '',
+    updated_at: '',
+    questions: [],
+    disclosure_revision: 'first',
+  }
+  const active = { space_id: space, enabled: true, revision: 'next' }
+  expect(conversationSpace([active], old)).toBeUndefined()
+  expect(conversationSpace([active], { ...old, disclosure_revision: 'next' })).toEqual(active)
+  expect(
+    conversationSpace([{ ...active, enabled: false }], { ...old, disclosure_revision: 'next' }),
+  ).toBeUndefined()
 })

@@ -6,7 +6,7 @@ const localePath = useLocalePath()
 const router = useRouter()
 const notify = useNotify()
 const { dateTime } = useFormat()
-const { blocked } = useQuestionAccess()
+const { blocked, spaces } = useQuestionAccess()
 const { createConversation } = useMutations()
 const query = useConversationsQuery()
 useHead({ title: () => t('questions.title') })
@@ -14,10 +14,30 @@ useHead({ title: () => t('questions.title') })
 const items = computed(() => query.data.value?.items ?? [])
 const status = computed(() => pickViewStatus(query.status.value, items.value.length))
 const text = ref('')
+const selected = ref('')
+const session = useSessionStore()
+const target = computed(() =>
+  spaces.value.length === 1
+    ? spaces.value[0]
+    : spaces.value.find((space) => space.space_id === selected.value),
+)
+watch(
+  () => spaces.value.map((s) => s.space_id + s.revision).join(','),
+  () => {
+    selected.value = ''
+  },
+)
+watch(
+  () => target.value?.revision,
+  () => {
+    text.value = ''
+  },
+)
 
 async function ask(question: string) {
   try {
-    const conversation = await createConversation.mutateAsync(question)
+    if (!target.value) return
+    const conversation = await createConversation.mutateAsync({ question, space_id: target.value.space_id })
     text.value = ''
     await router.push(localePath(`/questions/${conversation.id}`))
   } catch (error) {
@@ -41,12 +61,29 @@ async function ask(question: string) {
       <QuestionNotices />
     </template>
     <template #filters>
+      <label v-if="spaces.length > 1" class="flex flex-col gap-2 text-sm font-medium">
+        {{ t('questions.area') }}
+        <select v-model="selected" class="min-h-11 rounded-md border bg-background px-3">
+          <option disabled value="">{{ t('questions.choose') }}</option>
+          <option v-for="space in spaces" :key="space.space_id" :value="space.space_id">
+            {{
+              space.space_id === session.me?.personal_space_id
+                ? t('settings.ai.personal')
+                : session.household?.name
+            }}
+            · {{ space.destination }}
+          </option>
+        </select>
+      </label>
+      <p v-if="target?.destination" class="break-all text-sm text-muted-foreground">
+        {{ target.destination }} · {{ target.model }}
+      </p>
       <QuestionForm
         v-model="text"
         :label="t('questions.field')"
         :hint="t('questions.example')"
         :busy="createConversation.isLoading.value"
-        :disabled="blocked"
+        :disabled="blocked || !target"
         @ask="ask"
       />
     </template>
