@@ -11,7 +11,7 @@ require (
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/ostendorf-cloud/ai-go v0.2.0
+	github.com/ostendorf-cloud/ai-go v0.3.0
 	github.com/ostendorf-cloud/enablebanking-go v0.2.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
