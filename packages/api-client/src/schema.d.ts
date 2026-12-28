@@ -2263,7 +2263,7 @@ export interface components {
         SyncRun: {
             state: components["schemas"]["SyncState"];
             /**
-             * @description Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_unavailable or internal.
+             * @description Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_response_unreadable, bank_unavailable or internal.
              * @example bank_rate_limited
              */
             error_code: string | null;
@@ -2422,6 +2422,11 @@ export interface components {
              */
             name: string;
             kind: components["schemas"]["AccountKind"];
+            /**
+             * @description Entries skipped in the last fully fetched period. Only shown to the connection owner when positive.
+             * @example 2
+             */
+            unreadable_entries?: number;
             /**
              * @description The bank’s account label, shown only to the manager when available.
              * @example Tagesgeld

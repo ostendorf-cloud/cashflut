@@ -359,6 +359,10 @@ func toAccount(x account.Account) gen.Account {
 		out.Balance = &gen.Balance{Amount: x.Balance, AsOf: x.BalanceAsOf}
 	}
 	if c := x.Connection; c != nil {
+		if c.UnreadableEntries > 0 {
+			count := int(c.UnreadableEntries)
+			out.UnreadableEntries = &count
+		}
 		state := gen.ConnectionState(c.State)
 		out.Connected, out.ConnectionState, out.SyncedAt = true, &state, c.LastSyncedAt
 	}

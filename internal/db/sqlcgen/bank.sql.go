@@ -1063,18 +1063,26 @@ func (q *Queries) SetMissingBankKind(ctx context.Context, arg SetMissingBankKind
 }
 
 const setSyncedUntil = `-- name: SetSyncedUntil :exec
-UPDATE account_links SET synced_until = CAST(CAST($1 AS text) AS date), updated_at = now()
-WHERE user_id = $2 AND id = $3
+UPDATE account_links SET unreadable_entries = $1,
+    synced_until = CASE WHEN $1::integer = 0 THEN CAST(CAST($2 AS text) AS date) ELSE synced_until END,
+    updated_at = now()
+WHERE user_id = $3 AND id = $4
 `
 
 type SetSyncedUntilParams struct {
-	SyncedUntil string
-	UserID      uuid.UUID
-	ID          uuid.UUID
+	UnreadableEntries int32
+	SyncedUntil       string
+	UserID            uuid.UUID
+	ID                uuid.UUID
 }
 
 func (q *Queries) SetSyncedUntil(ctx context.Context, arg SetSyncedUntilParams) error {
-	_, err := q.db.Exec(ctx, setSyncedUntil, arg.SyncedUntil, arg.UserID, arg.ID)
+	_, err := q.db.Exec(ctx, setSyncedUntil,
+		arg.UnreadableEntries,
+		arg.SyncedUntil,
+		arg.UserID,
+		arg.ID,
+	)
 	return err
 }
 

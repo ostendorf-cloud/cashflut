@@ -216,7 +216,7 @@ func (q *Queries) IsAccountConnected(ctx context.Context, arg IsAccountConnected
 }
 
 const listAccountStates = `-- name: ListAccountStates :many
-SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at
+SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = $1
@@ -224,10 +224,11 @@ LIMIT 500
 `
 
 type ListAccountStatesRow struct {
-	AccountID    uuid.UUID
-	ConnectionID uuid.UUID
-	State        string
-	LastSyncedAt *time.Time
+	AccountID         uuid.UUID
+	ConnectionID      uuid.UUID
+	State             string
+	LastSyncedAt      *time.Time
+	UnreadableEntries int32
 }
 
 // Whether the own accounts are connected, and how the connection does.
@@ -245,6 +246,7 @@ func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]Li
 			&i.ConnectionID,
 			&i.State,
 			&i.LastSyncedAt,
+			&i.UnreadableEntries,
 		); err != nil {
 			return nil, err
 		}

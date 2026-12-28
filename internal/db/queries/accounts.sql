@@ -86,7 +86,7 @@ DELETE FROM accounts WHERE managed_by = @managed_by;
 
 -- name: ListAccountStates :many
 -- Whether the own accounts are connected, and how the connection does.
-SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at
+SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = @user_id

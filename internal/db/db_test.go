@@ -97,11 +97,27 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		unreadable := strings.HasSuffix(source.Path, "_unreadable_entries.sql")
+		if unreadable {
+			if _, err := conn.ExecContext(t.Context(), "UPDATE account_links SET synced_until='2026-12-01'"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if unreadable {
+			checkLink(t, conn, 0)
+			if _, err := conn.ExecContext(t.Context(), "UPDATE account_links SET unreadable_entries=-1"); err == nil {
+				t.Fatal("negative count accepted")
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE account_links SET unreadable_entries=2"); err != nil {
+				t.Fatal(err)
+			}
+			checkLink(t, conn, 2)
+		}
 		if _, err := conn.ExecContext(t.Context(), rows); err != nil {
 			t.Fatalf("insert rows after %d: %v", source.Version, err)
 		}
@@ -143,6 +159,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			if err := conn.QueryRowContext(t.Context(), `SELECT name='Edited' AND kind='other' AND bank_name IS NULL AND bank_kind IS NULL FROM accounts`).Scan(&kept); err != nil || !kept {
 				t.Fatalf("downgrade: %v", err)
 			}
+		}
+		if unreadable {
+			checkLink(t, conn, 0)
 		}
 		if diff := cmp.Diff(up, schema(t, conn)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)
@@ -187,5 +206,14 @@ func TestMigrateAppliesALowerVersionLate(t *testing.T) {
 	}
 	if !exists {
 		t.Error("the lower version is not applied")
+	}
+}
+
+func checkLink(t *testing.T, conn *sql.DB, want int) {
+	t.Helper()
+	var count int
+	err := conn.QueryRowContext(t.Context(), "SELECT unreadable_entries FROM account_links WHERE provider_uid='stub' AND synced_until='2026-12-01'").Scan(&count)
+	if err != nil || count != want {
+		t.Fatalf("link after migration: count %d, want %d, error %v", count, want, err)
 	}
 }

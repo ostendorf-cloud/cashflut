@@ -947,6 +947,11 @@ type Account struct {
 	//
 	// Examples: 0.00
 	UnassignedPercent string `json:"unassigned_percent"`
+
+	// UnreadableEntries Entries skipped in the last fully fetched period. Only shown to the connection owner when positive.
+	//
+	// Examples: 2
+	UnreadableEntries *int `json:"unreadable_entries,omitempty"`
 }
 
 // AccountCreateInput A manual account to add.
@@ -4725,7 +4730,7 @@ type SuggestionSource string
 
 // SyncRun The latest sync of a connection.
 type SyncRun struct {
-	// ErrorCode Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_unavailable or internal.
+	// ErrorCode Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_response_unreadable, bank_unavailable or internal.
 	//
 	// Examples: bank_rate_limited
 	ErrorCode *string `json:"error_code"`

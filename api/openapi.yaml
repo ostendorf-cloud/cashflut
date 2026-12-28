@@ -4257,7 +4257,7 @@ components:
           $ref: "#/components/schemas/SyncState"
         error_code:
           type: ["string", "null"]
-          description: "Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_unavailable or internal."
+          description: "Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_response_unreadable, bank_unavailable or internal."
           examples: ["bank_rate_limited"]
         inserted:
           type: "integer"
@@ -4423,6 +4423,11 @@ components:
           examples: ["Current account"]
         kind:
           $ref: "#/components/schemas/AccountKind"
+        unreadable_entries:
+          type: "integer"
+          minimum: 1
+          description: "Entries skipped in the last fully fetched period. Only shown to the connection owner when positive."
+          examples: [2]
         bank_name:
           type: "string"
           description: "The bank’s account label, shown only to the manager when available."
