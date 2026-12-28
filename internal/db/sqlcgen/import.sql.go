@@ -142,7 +142,7 @@ func (q *Queries) IsKeyStored(ctx context.Context, arg IsKeyStoredParams) (bool,
 }
 
 const listComparableTransactions = `-- name: ListComparableTransactions :many
-SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, source
+SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, title_fallback, title_kind, source
 FROM transactions
 WHERE account_id = $1
   AND booking_date BETWEEN CAST(CAST($2 AS text) AS date) AND CAST(CAST($3 AS text) AS date)
@@ -162,6 +162,8 @@ type ListComparableTransactionsRow struct {
 	Currency         string
 	CounterpartyName string
 	Purpose          string
+	TitleFallback    *string
+	TitleKind        *string
 	Source           string
 }
 
@@ -182,6 +184,8 @@ func (q *Queries) ListComparableTransactions(ctx context.Context, arg ListCompar
 			&i.Currency,
 			&i.CounterpartyName,
 			&i.Purpose,
+			&i.TitleFallback,
+			&i.TitleKind,
 			&i.Source,
 		); err != nil {
 			return nil, err
@@ -295,8 +299,9 @@ SET matched_key = $1::text, value_date = CAST(CAST($2 AS text) AS date),
     counterparty_name = $3, counterparty_iban = $4, purpose = $5,
     bank_code = $6, merchant_category_code = $7,
     raw_payload = $8, key_id = $9,
+    title_fallback = $10, title_kind = $11::text,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE account_id = $10 AND id = $11
+WHERE account_id = $12 AND id = $13
 `
 
 type MatchImportParams struct {
@@ -309,6 +314,8 @@ type MatchImportParams struct {
 	MerchantCategoryCode string
 	RawPayload           []byte
 	KeyID                string
+	TitleFallback        *string
+	TitleKind            string
 	AccountID            uuid.UUID
 	ID                   uuid.UUID
 }
@@ -325,6 +332,8 @@ func (q *Queries) MatchImport(ctx context.Context, arg MatchImportParams) error 
 		arg.MerchantCategoryCode,
 		arg.RawPayload,
 		arg.KeyID,
+		arg.TitleFallback,
+		arg.TitleKind,
 		arg.AccountID,
 		arg.ID,
 	)

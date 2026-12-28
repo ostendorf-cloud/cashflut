@@ -20,6 +20,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/secret"
+	"github.com/ostendorf-cloud/cashflut/internal/title"
 )
 
 // api implements the operations of the contract. A refusal is an error, which responseError turns
@@ -347,6 +348,9 @@ func toAccount(x account.Account) gen.Account {
 		ManagedBy: gen.Person{UserId: x.ManagedBy, Name: x.ManagerName, Email: x.ManagerEmail},
 		Shares:    []gen.Share{}, MySharePercent: x.MySharePercent, UnassignedPercent: x.Unassigned, MyBalance: optional(x.MyBalance),
 	}
+	if x.KindConfirmationNeeded {
+		out.KindConfirmationNeeded = &x.KindConfirmationNeeded
+	}
 	if x.CurrencyDefaulted {
 		out.CurrencyDefaulted = &x.CurrencyDefaulted
 	}
@@ -362,12 +366,17 @@ func toAccount(x account.Account) gen.Account {
 	for _, b := range x.Balances {
 		entry := gen.AccountBalance{Currency: b.Currency, MyBalance: optional(b.MyBalance)}
 		if b.Balance != "" {
-			entry.Balance = &gen.Balance{Amount: b.Balance, AsOf: b.BalanceAsOf}
+			entry.Balance = &gen.Balance{Amount: b.Balance, AsOf: b.BalanceAsOf, Source: (*gen.BalanceSource)(optional(b.BalanceSource))}
+		}
+		if state := x.BalanceState(b.Currency); state != "" {
+			entry.State = (*gen.BalanceState)(&state)
+			allowed := state == account.BalanceMissing
+			entry.EntryAllowed = &allowed
 		}
 		out.Balances = append(out.Balances, entry)
 	}
 	if x.Balance != "" {
-		out.Balance = &gen.Balance{Amount: x.Balance, AsOf: x.BalanceAsOf}
+		out.Balance = &gen.Balance{Amount: x.Balance, AsOf: x.BalanceAsOf, Source: (*gen.BalanceSource)(optional(x.BalanceSource))}
 	}
 	if c := x.Connection; c != nil {
 		if c.UnreadableEntries > 0 {
@@ -453,8 +462,16 @@ func toSuggestion(t sqlcgen.ListTransactionsRow) *gen.CategorySuggestion {
 	return &gen.CategorySuggestion{CategoryId: *t.SuggestedCategoryID, Source: gen.SuggestionSource(t.SuggestionSource)}
 }
 
+// titleOf returns the title of a booking as its two fields, of which one is nil.
+func titleOf(e title.Entry) (text *string, key *gen.TitleKey) {
+	t := title.Of(e)
+	return optional(t.Text), (*gen.TitleKey)(optional(t.Key))
+}
+
 func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
+	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	return gen.Transaction{
+		Title: text, TitleKey: key,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,
@@ -496,7 +513,9 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 }
 
 func toPending(t sqlcgen.ListPendingTransactionsRow) gen.PendingTransaction {
+	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	return gen.PendingTransaction{
+		Title: text, TitleKey: key,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		Date: t.EntryDate, Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,

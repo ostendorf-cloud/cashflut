@@ -21,6 +21,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/statement"
+	"github.com/ostendorf-cloud/cashflut/internal/title"
 )
 
 // maxFieldBytes is the largest field of an upload besides the file.
@@ -44,7 +45,7 @@ func (a *api) SetAccountBalance(ctx context.Context, r gen.SetAccountBalanceRequ
 	if r.Body == nil {
 		return nil, fault.Invalid
 	}
-	x, err := a.Accounts.SetBalance(ctx, userFrom(ctx).ID, r.Id, r.Body.Amount, r.Body.Date)
+	x, err := a.Accounts.SetBalance(ctx, userFrom(ctx).ID, r.Id, r.Body.Amount, r.Body.Date, r.Body.Currency)
 	if err != nil {
 		return nil, err
 	}
@@ -181,14 +182,18 @@ func toMapping(m *importer.Mapping) *gen.CsvMapping {
 }
 
 func toImportRow(r importer.Row) gen.ImportRow {
+	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Amount: r.Amount})
 	return gen.ImportRow{
+		Title: text, TitleKey: key,
 		Row: r.Number, BookingDate: r.BookingDate, ValueDate: optional(r.ValueDate), Amount: r.Amount, Currency: r.Currency,
 		CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIBAN, Purpose: r.Purpose,
 	}
 }
 
 func toStored(r sqlcgen.ListComparableTransactionsRow) gen.ImportStoredRow {
+	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Fallback: r.TitleFallback, Kind: r.TitleKind, Amount: r.Amount})
 	return gen.ImportStoredRow{
+		Title: text, TitleKey: key,
 		Id: r.ID, BookingDate: r.BookingDate, Amount: r.Amount, Currency: r.Currency,
 		CounterpartyName: r.CounterpartyName, Purpose: r.Purpose, Source: gen.TransactionSource(r.Source),
 	}

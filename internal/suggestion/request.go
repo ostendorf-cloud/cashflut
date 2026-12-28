@@ -18,6 +18,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/redact"
+	"github.com/ostendorf-cloud/cashflut/internal/title"
 )
 
 const (
@@ -38,6 +39,7 @@ Categories:
 // facts are all the model gets about a transaction.
 type facts struct {
 	Counterparty         string `json:"counterparty,omitempty"`
+	Title                string `json:"title,omitempty"`
 	Purpose              string `json:"purpose,omitempty"`
 	Amount               string `json:"amount"`
 	MerchantCategoryCode string `json:"merchant_category_code,omitempty"`
@@ -69,6 +71,9 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 
 	user, err := model.Encode(facts{
 		Counterparty: clean(row.CounterpartyName), Purpose: clean(row.Purpose),
+		Title: clean(title.Extra(title.Entry{
+			Counterparty: row.CounterpartyName, Purpose: row.Purpose, Fallback: row.TitleFallback, Kind: row.TitleKind, Amount: row.Amount,
+		})),
 		Amount: importer.Normalize(row.Amount) + " " + row.Currency, MerchantCategoryCode: clean(row.MerchantCategoryCode),
 	})
 	if err != nil {

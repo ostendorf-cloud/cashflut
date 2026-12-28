@@ -74,17 +74,18 @@ func (q *Queries) DeleteSharesOfUser(ctx context.Context, arg DeleteSharesOfUser
 
 const editAccount = `-- name: EditAccount :exec
 UPDATE accounts SET name = $1, kind = $2, name_overridden = $3,
-    kind_overridden = $4, updated_at = now()
-WHERE id = $5 AND managed_by = $6
+    kind_overridden = $4, kind_confirmation_needed = $5, updated_at = now()
+WHERE id = $6 AND managed_by = $7
 `
 
 type EditAccountParams struct {
-	Name           string
-	Kind           string
-	NameOverridden bool
-	KindOverridden bool
-	ID             uuid.UUID
-	ManagedBy      uuid.UUID
+	Name                   string
+	Kind                   string
+	NameOverridden         bool
+	KindOverridden         bool
+	KindConfirmationNeeded bool
+	ID                     uuid.UUID
+	ManagedBy              uuid.UUID
 }
 
 func (q *Queries) EditAccount(ctx context.Context, arg EditAccountParams) error {
@@ -93,6 +94,7 @@ func (q *Queries) EditAccount(ctx context.Context, arg EditAccountParams) error 
 		arg.Kind,
 		arg.NameOverridden,
 		arg.KindOverridden,
+		arg.KindConfirmationNeeded,
 		arg.ID,
 		arg.ManagedBy,
 	)
@@ -216,7 +218,8 @@ func (q *Queries) IsAccountConnected(ctx context.Context, arg IsAccountConnected
 }
 
 const listAccountStates = `-- name: ListAccountStates :many
-SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries
+SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries,
+       l.fetch_state, l.balance_currencies
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = $1
@@ -229,6 +232,8 @@ type ListAccountStatesRow struct {
 	State             string
 	LastSyncedAt      *time.Time
 	UnreadableEntries int32
+	FetchState        string
+	BalanceCurrencies []string
 }
 
 // Whether the own accounts are connected, and how the connection does.
@@ -247,6 +252,8 @@ func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]Li
 			&i.State,
 			&i.LastSyncedAt,
 			&i.UnreadableEntries,
+			&i.FetchState,
+			&i.BalanceCurrencies,
 		); err != nil {
 			return nil, err
 		}
@@ -272,6 +279,8 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
            SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
        ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
+       COALESCE(own.kind_confirmation_needed, false)::boolean AS kind_confirmation_needed,
+       COALESCE(b.source, '')::text AS balance_source,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
@@ -283,7 +292,7 @@ JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $1
 LEFT JOIN LATERAL (
-    SELECT amount, as_of FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
+    SELECT amount, as_of, source FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
 ) b ON true
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
@@ -299,26 +308,28 @@ type ListAccountsParams struct {
 }
 
 type ListAccountsRow struct {
-	ID                uuid.UUID
-	Name              string
-	Kind              string
-	Currency          string
-	Iban              *string
-	ManagedBy         uuid.UUID
-	ManagerName       string
-	ManagerEmail      string
-	CurrencyDefaulted bool
-	BankName          *string
-	BankKind          *string
-	NameOverridden    *bool
-	KindOverridden    *bool
-	SpaceID           uuid.UUID
-	SpaceKind         string
-	SpaceName         string
-	Balance           string
-	BalanceAsOf       string
-	MySharePercent    string
-	MyBalance         string
+	ID                     uuid.UUID
+	Name                   string
+	Kind                   string
+	Currency               string
+	Iban                   *string
+	ManagedBy              uuid.UUID
+	ManagerName            string
+	ManagerEmail           string
+	CurrencyDefaulted      bool
+	BankName               *string
+	BankKind               *string
+	NameOverridden         *bool
+	KindOverridden         *bool
+	KindConfirmationNeeded bool
+	BalanceSource          string
+	SpaceID                uuid.UUID
+	SpaceKind              string
+	SpaceName              string
+	Balance                string
+	BalanceAsOf            string
+	MySharePercent         string
+	MyBalance              string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -350,6 +361,8 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.BankKind,
 			&i.NameOverridden,
 			&i.KindOverridden,
+			&i.KindConfirmationNeeded,
+			&i.BalanceSource,
 			&i.SpaceID,
 			&i.SpaceKind,
 			&i.SpaceName,
@@ -434,7 +447,8 @@ func (q *Queries) ListMonetaryCurrencies(ctx context.Context, accountID uuid.UUI
 
 const listPendingTransactions = `-- name: ListPendingTransactions :many
 SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
-       p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose
+       p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
+       p.title_fallback, p.title_kind
 FROM pending_transactions p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
@@ -443,7 +457,8 @@ WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1
   AND ($4::text IS NULL OR p.entry_date >= CAST(CAST($4 AS text) AS date))
   AND ($5::text IS NULL OR p.entry_date <= CAST(CAST($5 AS text) AS date))
   AND ($6::text IS NULL
-       OR p.counterparty_name ILIKE $6 OR p.purpose ILIKE $6)
+       OR p.counterparty_name ILIKE $6 OR p.purpose ILIKE $6
+       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE $6)
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500
 `
@@ -468,6 +483,8 @@ type ListPendingTransactionsRow struct {
 	CounterpartyName string
 	CounterpartyIban string
 	Purpose          string
+	TitleFallback    *string
+	TitleKind        *string
 }
 
 func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTransactionsParams) ([]ListPendingTransactionsRow, error) {
@@ -497,6 +514,8 @@ func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTr
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.Purpose,
+			&i.TitleFallback,
+			&i.TitleKind,
 		); err != nil {
 			return nil, err
 		}
@@ -554,7 +573,7 @@ func (q *Queries) ListSharesOfSpaces(ctx context.Context, userID uuid.UUID) ([]L
 const listTransactions = `-- name: ListTransactions :many
 SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
-       t.counterparty_name, t.counterparty_iban, t.purpose, t.bank_code, t.merchant_category_code, t.source,
+       t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
        t.suggested_category_id, COALESCE(t.suggestion_source, '')::text AS suggestion_source,
        -- The projects of the own spaces that hold it, the personal one first. One of the household
@@ -577,7 +596,8 @@ WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1
   AND ($5::text IS NULL OR t.booking_date >= CAST(CAST($5 AS text) AS date))
   AND ($6::text IS NULL OR t.booking_date <= CAST(CAST($6 AS text) AS date))
   AND ($7::text IS NULL
-       OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7)
+       OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7
+       OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7)
   AND ($8::uuid[] IS NULL OR t.id = ANY($8::uuid[]))
   AND ($9::uuid IS NULL OR t.category_id IN (
        SELECT c.id FROM categories c WHERE c.id = $9 OR c.parent_id = $9))
@@ -616,6 +636,8 @@ type ListTransactionsRow struct {
 	CounterpartyName     string
 	CounterpartyIban     string
 	Purpose              string
+	TitleFallback        *string
+	TitleKind            *string
 	BankCode             string
 	MerchantCategoryCode string
 	Source               string
@@ -662,6 +684,8 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.Purpose,
+			&i.TitleFallback,
+			&i.TitleKind,
 			&i.BankCode,
 			&i.MerchantCategoryCode,
 			&i.Source,
@@ -683,7 +707,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 }
 
 const lockAccount = `-- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = $1 AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
@@ -696,19 +720,20 @@ type LockAccountParams struct {
 }
 
 type LockAccountRow struct {
-	ID             uuid.UUID
-	SpaceID        uuid.UUID
-	ManagedBy      uuid.UUID
-	ExternalID     *string
-	Name           string
-	Kind           string
-	BankName       *string
-	BankKind       *string
-	NameOverridden bool
-	KindOverridden bool
-	Iban           *string
-	Currency       string
-	SpaceKind      string
+	ID                     uuid.UUID
+	SpaceID                uuid.UUID
+	ManagedBy              uuid.UUID
+	ExternalID             *string
+	Name                   string
+	Kind                   string
+	BankName               *string
+	BankKind               *string
+	NameOverridden         bool
+	KindOverridden         bool
+	KindConfirmationNeeded bool
+	Iban                   *string
+	Currency               string
+	SpaceKind              string
 }
 
 func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) (LockAccountRow, error) {
@@ -725,6 +750,7 @@ func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) (LockA
 		&i.BankKind,
 		&i.NameOverridden,
 		&i.KindOverridden,
+		&i.KindConfirmationNeeded,
 		&i.Iban,
 		&i.Currency,
 		&i.SpaceKind,
@@ -752,16 +778,16 @@ WITH day AS (
     SELECT GREATEST(CAST(CAST($6 AS text) AS date) - 1,
         (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = $3 AND b.currency = $5::text)) AS as_of
 )
-INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
+INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
 SELECT $1::uuid, $2::uuid, $3::uuid, day.as_of,
     CAST(CAST($4 AS text) AS numeric) - COALESCE((
         SELECT sum(t.amount) FROM transactions t
         WHERE t.account_id = $3 AND t.booking_date > day.as_of
           AND t.currency = $5::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0),
-    $5::text
+    $5::text, 'manual'
 FROM day
 ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency
+SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency
 `
 
 type SetManualBalanceParams struct {
@@ -783,6 +809,67 @@ func (q *Queries) SetManualBalance(ctx context.Context, arg SetManualBalancePara
 		arg.Amount,
 		arg.Currency,
 		arg.Date,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setMissingBalance = `-- name: SetMissingBalance :execrows
+WITH eligible AS (
+    SELECT GREATEST(CAST(CAST($1 AS text) AS date),
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = l.account_id AND b.currency = $2::text)) AS as_of
+    FROM account_links l
+    WHERE l.account_id = $3 AND l.user_id = $4
+      AND l.fetch_state = 'complete' AND NOT ($2::text = ANY(l.balance_currencies))
+), snapshot AS (
+    SELECT eligible.as_of, CAST(CAST($5 AS text) AS numeric) - COALESCE((
+        SELECT sum(t.amount) FROM transactions t
+        WHERE t.account_id = $3 AND t.booking_date > eligible.as_of
+          AND t.currency = $2::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0) AS amount
+    FROM eligible
+), daily AS (
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
+    SELECT $6::uuid, $7::uuid, $3::uuid, as_of, amount, $2::text, 'manual'
+    FROM snapshot
+    ON CONFLICT (account_id, as_of) DO UPDATE
+    SET amount = excluded.amount, source = excluded.source, import_id = NULL, updated_at = now()
+    WHERE balances.currency = excluded.currency
+    RETURNING id
+), additional AS (
+    INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source)
+    SELECT $6::uuid, $7::uuid, $3::uuid, as_of, amount, $2::text, 'manual'
+    FROM snapshot WHERE NOT EXISTS (SELECT 1 FROM daily)
+    ON CONFLICT (account_id, as_of, currency) DO UPDATE
+    SET amount = excluded.amount, source = excluded.source, updated_at = now()
+    RETURNING id
+)
+SELECT id FROM daily UNION ALL SELECT id FROM additional
+`
+
+type SetMissingBalanceParams struct {
+	Date      string
+	Currency  string
+	AccountID uuid.UUID
+	UserID    uuid.UUID
+	Amount    string
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+}
+
+// The balance a person enters for a connected account whose bank gives none. It is stored for their
+// day, because no booking of a bank changes it. Another currency of the day keeps its row. No row
+// means that the last read did not end or did bring a balance in this currency.
+func (q *Queries) SetMissingBalance(ctx context.Context, arg SetMissingBalanceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMissingBalance,
+		arg.Date,
+		arg.Currency,
+		arg.AccountID,
+		arg.UserID,
+		arg.Amount,
+		arg.ID,
+		arg.SpaceID,
 	)
 	if err != nil {
 		return 0, err

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -184,14 +185,53 @@ func setBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid
 		return fault.BalanceConflict
 	}
 	if err != nil {
-		// The given amount minus the later entries can be too large for the column.
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == numericOutOfRange {
-			return fault.Invalid
-		}
-		return fmt.Errorf("store the balance: %w", err)
+		return balanceError(err)
 	}
 	return nil
+}
+
+func balanceError(err error) error {
+	// The given amount minus the later entries can be too large for the column.
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == numericOutOfRange {
+		return fault.Invalid
+	}
+	return fmt.Errorf("store the balance: %w", err)
+}
+
+// connected reports whether a bank connection of the manager reads the account.
+func connected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (bool, error) {
+	found, err := q.IsAccountConnected(ctx, sqlcgen.IsAccountConnectedParams{AccountID: id, UserID: userID})
+	if err != nil {
+		return false, fmt.Errorf("look for a connection: %w", err)
+	}
+	return found, nil
+}
+
+// chooseCurrency returns the currency of an amount that a person enters. An account with a currency of
+// its own takes no other. One without takes a currency it holds money in, and needs a choice between
+// several. One that holds nothing yet takes any the person names.
+func chooseCurrency(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.LockAccountRow, chosen *string) (string, error) {
+	if chosen != nil && (*chosen == "XXX" || !currencyPattern.MatchString(*chosen)) {
+		return "", fault.Invalid
+	}
+	units := []string{row.Currency}
+	if row.Currency == "XXX" || row.Currency == "" {
+		var err error
+		if units, err = q.ListMonetaryCurrencies(ctx, row.ID); err != nil {
+			return "", fmt.Errorf("read account currencies: %w", err)
+		}
+		if len(units) == 0 && chosen != nil {
+			return *chosen, nil
+		}
+	}
+	switch {
+	case chosen != nil && slices.Contains(units, *chosen):
+		return *chosen, nil
+	case chosen == nil && len(units) == 1:
+		return units[0], nil
+	}
+	return "", fault.Invalid
 }
 
 // disconnected locks an account of the manager that no bank connection reads.
@@ -200,28 +240,35 @@ func disconnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID)
 	if err != nil {
 		return row, err
 	}
-	connected, err := q.IsAccountConnected(ctx, sqlcgen.IsAccountConnectedParams{AccountID: id, UserID: userID})
+	linked, err := connected(ctx, q, userID, id)
 	if err != nil {
-		return row, fmt.Errorf("look for a connection: %w", err)
+		return row, err
 	}
-	if connected {
+	if linked {
 		return row, fault.AccountConnected
 	}
-	if row.Currency == "XXX" || row.Currency == "" {
-		units, err := q.ListMonetaryCurrencies(ctx, id)
-		if err != nil {
-			return row, fmt.Errorf("read account currencies: %w", err)
-		}
-		if len(units) != 1 {
-			return row, fault.Invalid
-		}
-		row.Currency = units[0]
-	}
-	return row, nil
+	row.Currency, err = chooseCurrency(ctx, q, row, nil)
+	return row, err
 }
 
-// SetBalance stores the balance of an account without a connection, as it is now.
-func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, date string) (a Account, err error) {
+// setMissing stores the balance of a connected account in a currency that the bank gives none for. The
+// account is locked, so a sync that ended meanwhile counts.
+func setMissing(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockAccountRow, currency, amount, date string) error {
+	rows, err := q.SetMissingBalance(ctx, sqlcgen.SetMissingBalanceParams{
+		ID: uuid.Must(uuid.NewV7()), SpaceID: row.SpaceID, AccountID: row.ID, UserID: userID, Amount: amount, Currency: currency, Date: date,
+	})
+	if err != nil {
+		return balanceError(err)
+	}
+	if rows == 0 {
+		return fault.BalanceFromBank
+	}
+	return nil
+}
+
+// SetBalance stores the balance of an account as it is now. A connected account takes one only while
+// its bank gives none in that currency.
+func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, date string, currency *string) (a Account, err error) {
 	if !amountPattern.MatchString(amount) {
 		return a, fault.Invalid
 	}
@@ -229,11 +276,24 @@ func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, 
 		return a, err
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		row, err := disconnected(ctx, q, userID, id)
+		row, err := LockManaged(ctx, q, userID, id)
 		if err != nil {
 			return err
 		}
-		if err := setBalance(ctx, q, row.SpaceID, id, row.Currency, amount, date); err != nil {
+		linked, err := connected(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		unit, err := chooseCurrency(ctx, q, row, currency)
+		if err != nil {
+			return err
+		}
+		if linked {
+			err = setMissing(ctx, q, userID, row, unit, amount, date)
+		} else {
+			err = setBalance(ctx, q, row.SpaceID, id, unit, amount, date)
+		}
+		if err != nil {
 			return err
 		}
 		if a, err = one(ctx, q, userID, id); err != nil {

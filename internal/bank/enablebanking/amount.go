@@ -14,20 +14,45 @@ import (
 
 var decimalString = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
 
+type wireMoney struct {
+	Amount   jsontext.Value `json:"amount"`
+	Currency jsontext.Value `json:"currency"`
+}
+
 // Decode strictly so duplicate fields cannot silently change the amount.
 func transactionAmount(raw []byte, fallback string) (string, string, bank.Refusal) {
 	var entry struct {
-		Money struct {
-			Amount   jsontext.Value `json:"amount"`
-			Currency jsontext.Value `json:"currency"`
-		} `json:"transaction_amount"`
+		Money wireMoney `json:"transaction_amount"`
 	}
-	shape := bank.Refusal{JSONType: "unavailable", Sign: "unavailable", WholeDigits: -1, FractionDigits: -1}
 	if json.Unmarshal(raw, &entry) != nil {
-		return "", "", shape
+		return "", "", unavailable
 	}
+	return money(entry.Money, fallback)
+}
+
+// balanceAfter reads what the account held after an entry. It keeps the sign of the bank and takes no
+// currency from elsewhere.
+func balanceAfter(raw []byte) *bank.Money {
+	var entry struct {
+		Money *wireMoney `json:"balance_after_transaction"`
+	}
+	if json.Unmarshal(raw, &entry) != nil || entry.Money == nil {
+		return nil
+	}
+	amount, currency, shape := money(*entry.Money, "XXX")
+	if amount == "" || currency == "" {
+		return nil
+	}
+	return &bank.Money{Amount: signed(amount, shape.Sign == "negative"), Currency: currency}
+}
+
+var unavailable = bank.Refusal{JSONType: "unavailable", Sign: "unavailable", WholeDigits: -1, FractionDigits: -1}
+
+// money returns an amount without its sign, which the shape holds.
+func money(in wireMoney, fallback string) (string, string, bank.Refusal) {
+	shape := unavailable
 	var currency string
-	unit := entry.Money.Currency
+	unit := in.Currency
 	if unit.Kind() == '"' {
 		if err := json.Unmarshal(unit, &currency); err != nil {
 			return "", "", shape
@@ -42,7 +67,7 @@ func transactionAmount(raw []byte, fallback string) (string, string, bank.Refusa
 	if currency == "XXX" || !currencyPattern.MatchString(currency) {
 		currency = ""
 	}
-	value := entry.Money.Amount
+	value := in.Amount
 	var number string
 	switch value.Kind() {
 	case jsontext.KindInvalid, jsontext.KindEndArray, jsontext.KindEndObject:

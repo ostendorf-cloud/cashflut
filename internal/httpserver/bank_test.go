@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -545,14 +546,14 @@ func TestRenewalWithDuplicateBankLabels(t *testing.T) {
 	current := p.account(bankstub.CurrentIBAN)
 	p.do(http.MethodPatch, "/v1/accounts/"+current.Id.String(), map[string]any{"name": "Everyday"}, 200, nil)
 
-	f.bank.SetSavingsProduct(bankstub.CurrentName)
+	f.bank.SetSavingsProduct("Girokonto")
 	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
 		t.Fatal(got)
 	}
 	current = p.account(bankstub.CurrentIBAN)
 	savings := p.account(bankstub.SavingsIBAN)
 	for _, a := range []gen.Account{current, savings} {
-		if a.BankName == nil || !strings.HasPrefix(*a.BankName, bankstub.CurrentName+" "+a.Id.String()[30:]) {
+		if a.BankName == nil || *a.BankName != "Stub Bank, Girokonto "+(*a.Iban)[len(*a.Iban)-4:] {
 			t.Fatal("renewal did not save the bank label for its account")
 		}
 	}
@@ -575,7 +576,7 @@ func TestBankDefaults(t *testing.T) {
 		t.Fatal("manual choices lost on attachment")
 	}
 	a := p.account(bankstub.SavingsIBAN)
-	if a.Kind != "savings" || a.Name != bankstub.SavingsName || a.KindOverridden == nil || *a.KindOverridden || *a.NameOverridden {
+	if a.Kind != "savings" || a.Name != "Stub Bank, Tagesgeld" || a.KindOverridden == nil || *a.KindOverridden || *a.NameOverridden {
 		t.Fatal("missing initial defaults")
 	}
 	path = "/v1/accounts/" + a.Id.String()
@@ -619,17 +620,17 @@ func TestBankDefaults(t *testing.T) {
 	}
 	f.run(t)
 	got := p.account(bankstub.SavingsIBAN)
-	if got.Id != a.Id || got.Kind != "savings" || got.Name != "Travel" || *got.BankKind != "fixed_term" || *got.BankName != "Festgeld" {
+	if got.Id != a.Id || got.Kind != "savings" || got.Name != "Travel" || *got.BankKind != "fixed_term" || *got.BankName != "Stub Bank, Tagesgeld" {
 		t.Fatal("renewal lost overrides or failed to update defaults")
 	}
 	if got := edit(map[string]any{"reset_kind": true}); got.Name != "Travel" || got.Kind != "fixed_term" || *got.KindOverridden {
 		t.Fatal("kind reset")
 	}
-	if got := edit(map[string]any{"reset_name": true, "kind": "current"}); got.Name != "Festgeld" || got.Kind != "current" || *got.NameOverridden {
+	if got := edit(map[string]any{"reset_name": true, "kind": "loan"}); got.Name != "Stub Bank, Kredit" || got.Kind != "loan" || *got.NameOverridden {
 		t.Fatal("name reset")
 	}
 	csv := p.send(http.MethodGet, "/v1/exports/accounts", nil)
-	if !strings.Contains(csv.Body.String(), "Festgeld,current") {
+	if !strings.Contains(csv.Body.String(), `"Stub Bank, Kredit",loan`) {
 		t.Error("export missed effective values")
 	}
 
@@ -647,7 +648,7 @@ func TestBankDefaults(t *testing.T) {
 	}
 	wg.Wait()
 	got = p.account(bankstub.SavingsIBAN)
-	if got.Name != "Private reserve" || got.Kind != "card" || *got.BankName != "Sparkonto" || *got.BankKind != "savings" {
+	if got.Name != "Private reserve" || got.Kind != "card" || *got.BankName != "Stub Bank, Karte" || *got.BankKind != "savings" {
 		t.Error("concurrent renewal lost a choice or default")
 	}
 	edit(map[string]any{"reset_name": true, "reset_kind": true})
@@ -656,8 +657,9 @@ func TestBankDefaults(t *testing.T) {
 		t.Fatal(result)
 	}
 	got = p.account(bankstub.SavingsIBAN)
-	if got.Name != "Festgeld" || got.Kind != "fixed_term" {
-		t.Error("defaults stopped following the bank")
+	// The current account is a fixed term deposit by choice, so the digits tell the two apart.
+	if got.Name != "Stub Bank, Festgeld "+bankstub.SavingsIBAN[len(bankstub.SavingsIBAN)-4:] || got.Kind != "fixed_term" {
+		t.Errorf("defaults stopped following the bank: %s, %s", got.Name, got.Kind)
 	}
 }
 
@@ -1058,7 +1060,7 @@ func TestCurrencyFallback(t *testing.T) {
 	a := p.account(bankstub.CurrentIBAN)
 	f.exec(t, "UPDATE accounts SET currency='XXX' WHERE id=$1", a.Id)
 	got := p.get1(a.Id)
-	if got.Currency != "EUR" || len(got.Balances) != 1 || got.Balance == nil || got.Balances[0].Balance == nil || *got.Balance != *got.Balances[0].Balance {
+	if got.Currency != "EUR" || len(got.Balances) != 1 || got.Balance == nil || got.Balances[0].Balance == nil || !cmp.Equal(got.Balance, got.Balances[0].Balance) {
 		t.Fatal("single balance did not mirror")
 	}
 	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)

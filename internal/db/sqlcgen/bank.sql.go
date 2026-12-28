@@ -14,14 +14,16 @@ import (
 
 const activateConnection = `-- name: ActivateConnection :execrows
 UPDATE bank_connections
-SET state = 'active', session_id = $1, key_id = $2, consent_expires_at = $3, updated_at = now()
-WHERE user_id = $4 AND id = $5 AND deleted_at IS NULL
+SET state = 'active', session_id = $1, key_id = $2, consent_expires_at = $3,
+    locale = COALESCE($4, locale), updated_at = now()
+WHERE user_id = $5 AND id = $6 AND deleted_at IS NULL
 `
 
 type ActivateConnectionParams struct {
 	SessionID        []byte
 	KeyID            *string
 	ConsentExpiresAt *time.Time
+	Locale           *string
 	UserID           uuid.UUID
 	ID               uuid.UUID
 }
@@ -31,6 +33,7 @@ func (q *Queries) ActivateConnection(ctx context.Context, arg ActivateConnection
 		arg.SessionID,
 		arg.KeyID,
 		arg.ConsentExpiresAt,
+		arg.Locale,
 		arg.UserID,
 		arg.ID,
 	)
@@ -185,6 +188,27 @@ DELETE FROM sync_runs WHERE user_id = $1
 
 func (q *Queries) DeleteSyncRunsOfUser(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteSyncRunsOfUser, userID)
+	return err
+}
+
+const dropEnteredBalances = `-- name: DropEnteredBalances :exec
+WITH later AS (
+    DELETE FROM balances b
+    WHERE b.account_id = $1 AND b.currency = $2 AND b.source = 'manual' AND b.as_of > CAST(CAST($3 AS text) AS date)
+)
+DELETE FROM additional_bank_balances b
+WHERE b.account_id = $1 AND b.currency = $2 AND b.source = 'manual' AND b.as_of > CAST(CAST($3 AS text) AS date)
+`
+
+type DropEnteredBalancesParams struct {
+	AccountID uuid.UUID
+	Currency  string
+	AsOf      string
+}
+
+// A balance of the bank takes the place of what a person entered for a later day while it gave none.
+func (q *Queries) DropEnteredBalances(ctx context.Context, arg DropEnteredBalancesParams) error {
+	_, err := q.db.Exec(ctx, dropEnteredBalances, arg.AccountID, arg.Currency, arg.AsOf)
 	return err
 }
 
@@ -372,6 +396,29 @@ func (q *Queries) GetSyncRun(ctx context.Context, arg GetSyncRunParams) (GetSync
 	return i, err
 }
 
+const hasBetterBalance = `-- name: HasBetterBalance :one
+SELECT EXISTS (
+    SELECT 1 FROM balance_history h
+    WHERE h.account_id = $1 AND h.currency = $2
+      AND (h.as_of > CAST(CAST($3 AS text) AS date)
+           OR (h.as_of = CAST(CAST($3 AS text) AS date) AND COALESCE(h.source, 'bank') IN ('bank', 'import')))
+)
+`
+
+type HasBetterBalanceParams struct {
+	AccountID uuid.UUID
+	Currency  string
+	AsOf      string
+}
+
+// Whether a balance is stored that one taken from a booking of this day must not replace.
+func (q *Queries) HasBetterBalance(ctx context.Context, arg HasBetterBalanceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasBetterBalance, arg.AccountID, arg.Currency, arg.AsOf)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertAccount = `-- name: InsertAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -404,20 +451,21 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 
 const insertBankAccount = `-- name: InsertBankAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
-    bank_name, bank_kind, name_overridden, kind_overridden)
+    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $4, $5, false, false)
+    $4, $5, false, false, $9)
 `
 
 type InsertBankAccountParams struct {
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ManagedBy  uuid.UUID
-	Name       string
-	Kind       string
-	Currency   string
-	Iban       *string
-	ExternalID *string
+	ID            uuid.UUID
+	SpaceID       uuid.UUID
+	ManagedBy     uuid.UUID
+	Name          string
+	Kind          string
+	Currency      string
+	Iban          *string
+	ExternalID    *string
+	KindUncertain bool
 }
 
 func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountParams) error {
@@ -430,6 +478,7 @@ func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountPa
 		arg.Currency,
 		arg.Iban,
 		arg.ExternalID,
+		arg.KindUncertain,
 	)
 	return err
 }
@@ -501,10 +550,10 @@ func (q *Queries) InsertConnection(ctx context.Context, arg InsertConnectionPara
 
 const insertPendingTransaction = `-- name: InsertPendingTransaction :exec
 INSERT INTO pending_transactions (id, space_id, account_id, entry_date, amount, currency,
-    counterparty_name, counterparty_iban, purpose)
+    counterparty_name, counterparty_iban, purpose, title_fallback, title_kind)
 VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS date),
     CAST(CAST($5 AS text) AS numeric), $6, $7,
-    $8, $9)
+    $8, $9, $10, $11::text)
 `
 
 type InsertPendingTransactionParams struct {
@@ -517,6 +566,8 @@ type InsertPendingTransactionParams struct {
 	CounterpartyName string
 	CounterpartyIban string
 	Purpose          string
+	TitleFallback    *string
+	TitleKind        string
 }
 
 func (q *Queries) InsertPendingTransaction(ctx context.Context, arg InsertPendingTransactionParams) error {
@@ -530,6 +581,8 @@ func (q *Queries) InsertPendingTransaction(ctx context.Context, arg InsertPendin
 		arg.CounterpartyName,
 		arg.CounterpartyIban,
 		arg.Purpose,
+		arg.TitleFallback,
+		arg.TitleKind,
 	)
 	return err
 }
@@ -568,12 +621,14 @@ func (q *Queries) InsertSyncRun(ctx context.Context, arg InsertSyncRunParams) (i
 
 const insertTransaction = `-- name: InsertTransaction :execrows
 INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, value_date, amount, currency,
-    counterparty_name, counterparty_iban, purpose, bank_code, merchant_category_code, raw_payload, key_id)
+    counterparty_name, counterparty_iban, purpose, bank_code, merchant_category_code, raw_payload, key_id,
+    title_fallback, title_kind)
 SELECT $1::uuid, $2::uuid, $3::uuid, $4::text,
     CAST(CAST($5 AS text) AS date), CAST(CAST($6 AS text) AS date),
     CAST(CAST($7 AS text) AS numeric), $8::text, $9::text,
     $10::text, $11::text, $12::text,
-    $13::text, $14::bytea, $15::text
+    $13::text, $14::bytea, $15::text,
+    $16::text, $17::text
 WHERE NOT EXISTS (
     SELECT 1 FROM transactions t WHERE t.account_id = $3 AND t.matched_key = $4::text
 )
@@ -596,6 +651,8 @@ type InsertTransactionParams struct {
 	MerchantCategoryCode string
 	RawPayload           []byte
 	KeyID                string
+	TitleFallback        *string
+	TitleKind            string
 }
 
 // A key that exists stays as it is, also as the key that an imported row stands for.
@@ -616,6 +673,8 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 		arg.MerchantCategoryCode,
 		arg.RawPayload,
 		arg.KeyID,
+		arg.TitleFallback,
+		arg.TitleKind,
 	)
 	if err != nil {
 		return 0, err
@@ -789,6 +848,56 @@ func (q *Queries) ListLatestRuns(ctx context.Context, userID uuid.UUID) ([]ListL
 	return items, nil
 }
 
+const listLinkedAccounts = `-- name: ListLinkedAccounts :many
+SELECT a.id, a.kind, COALESCE(a.iban, '')::text AS iban, COALESCE(a.bank_name, '')::text AS label,
+       c.bank_name, c.bank_country, COALESCE(c.locale, '')::text AS locale
+FROM account_links l
+JOIN accounts a ON a.id = l.account_id
+JOIN bank_connections c ON c.id = l.bank_connection_id
+WHERE l.user_id = $1 AND a.managed_by = $1
+ORDER BY a.id
+LIMIT 4000
+`
+
+type ListLinkedAccountsRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Iban        string
+	Label       string
+	BankName    string
+	BankCountry string
+	Locale      string
+}
+
+// What the suggested names of all connected accounts of a person are made of.
+func (q *Queries) ListLinkedAccounts(ctx context.Context, userID uuid.UUID) ([]ListLinkedAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listLinkedAccounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLinkedAccountsRow{}
+	for rows.Next() {
+		var i ListLinkedAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Iban,
+			&i.Label,
+			&i.BankName,
+			&i.BankCountry,
+			&i.Locale,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLinks = `-- name: ListLinks :many
 SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::text AS synced_until,
        a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
@@ -900,6 +1009,55 @@ func (q *Queries) ListRecentRuns(ctx context.Context, arg ListRecentRunsParams) 
 	return items, nil
 }
 
+const listUntitledTransactions = `-- name: ListUntitledTransactions :many
+SELECT t.id, t.raw_payload, t.key_id, t.amount::text AS amount
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = $1 AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+  AND t.id > $2
+ORDER BY t.id
+LIMIT $3
+`
+
+type ListUntitledTransactionsParams struct {
+	ManagedBy uuid.UUID
+	After     uuid.UUID
+	MaxRows   int32
+}
+
+type ListUntitledTransactionsRow struct {
+	ID         uuid.UUID
+	RawPayload []byte
+	KeyID      string
+	Amount     string
+}
+
+// The bookings of a bank that were stored before their title was, on the accounts a person manages.
+func (q *Queries) ListUntitledTransactions(ctx context.Context, arg ListUntitledTransactionsParams) ([]ListUntitledTransactionsRow, error) {
+	rows, err := q.db.Query(ctx, listUntitledTransactions, arg.ManagedBy, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUntitledTransactionsRow{}
+	for rows.Next() {
+		var i ListUntitledTransactionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RawPayload,
+			&i.KeyID,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccountSpace = `-- name: LockAccountSpace :one
 SELECT space_id FROM accounts WHERE id = $1 FOR UPDATE
 `
@@ -910,42 +1068,6 @@ func (q *Queries) LockAccountSpace(ctx context.Context, id uuid.UUID) (uuid.UUID
 	var space_id uuid.UUID
 	err := row.Scan(&space_id)
 	return space_id, err
-}
-
-const lockAccountsOfConnection = `-- name: LockAccountsOfConnection :many
-SELECT a.id FROM accounts a
-JOIN account_links l ON l.account_id = a.id
-WHERE l.user_id = $1 AND l.bank_connection_id = $2
-ORDER BY a.id
-LIMIT 200
-FOR UPDATE OF a
-`
-
-type LockAccountsOfConnectionParams struct {
-	UserID           uuid.UUID
-	BankConnectionID uuid.UUID
-}
-
-// Held while a connection loses accounts or its session. A batch of a running sync locks its account
-// first, so an open one has committed once this returns. By id, so that two holders cannot deadlock.
-func (q *Queries) LockAccountsOfConnection(ctx context.Context, arg LockAccountsOfConnectionParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, lockAccountsOfConnection, arg.UserID, arg.BankConnectionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const lockConnection = `-- name: LockConnection :one
@@ -987,6 +1109,50 @@ func (q *Queries) LockConnection(ctx context.Context, arg LockConnectionParams) 
 		&i.LastSyncedAt,
 	)
 	return i, err
+}
+
+const lockLinkedAccounts = `-- name: LockLinkedAccounts :many
+SELECT a.id FROM accounts a
+JOIN account_links l ON l.account_id = a.id
+WHERE l.user_id = $1
+ORDER BY a.id
+LIMIT 4000
+FOR UPDATE OF a
+`
+
+// Held while a connection loses accounts or its session, and while the suggested names change, which
+// depend on each other. A batch of a running sync locks its account first, so an open one has
+// committed once this returns. By id, so that two holders cannot deadlock.
+func (q *Queries) LockLinkedAccounts(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockLinkedAccounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nextUser = `-- name: NextUser :one
+SELECT id FROM users WHERE id > $1 ORDER BY id LIMIT 1
+`
+
+// The people in a stable order, for work on the rows of each.
+func (q *Queries) NextUser(ctx context.Context, after uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, nextUser, after)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const removeConnection = `-- name: RemoveConnection :exec
@@ -1031,7 +1197,7 @@ func (q *Queries) SetAuthState(ctx context.Context, arg SetAuthStateParams) erro
 
 const setBankLabels = `-- name: SetBankLabels :exec
 UPDATE accounts AS a
-SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END
+SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END, updated_at = now()
 FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::text[]) AS label) AS l
 WHERE a.id = l.id AND a.managed_by = $1
 `
@@ -1077,31 +1243,57 @@ func (q *Queries) SetConnectionSynced(ctx context.Context, arg SetConnectionSync
 	return err
 }
 
+const setLinksFailed = `-- name: SetLinksFailed :exec
+UPDATE account_links SET fetch_state = 'failed', updated_at = now()
+WHERE user_id = $1 AND bank_connection_id = $2 AND NOT (account_id = ANY($3::uuid[]))
+`
+
+type SetLinksFailedParams struct {
+	UserID           uuid.UUID
+	BankConnectionID uuid.UUID
+	ReadAccountIds   []uuid.UUID
+}
+
+// The accounts that a failed run did not read to the end.
+func (q *Queries) SetLinksFailed(ctx context.Context, arg SetLinksFailedParams) error {
+	_, err := q.db.Exec(ctx, setLinksFailed, arg.UserID, arg.BankConnectionID, arg.ReadAccountIds)
+	return err
+}
+
 const setMissingBankKind = `-- name: SetMissingBankKind :exec
-UPDATE accounts SET bank_kind = $1, kind = CASE WHEN kind_overridden THEN kind ELSE $1 END, updated_at = now()
-WHERE id = $2 AND managed_by = $3 AND bank_kind IS NULL
+UPDATE accounts SET bank_kind = $1, kind = CASE WHEN kind_overridden THEN kind ELSE $1 END,
+    kind_confirmation_needed = $2::boolean AND NOT kind_overridden, updated_at = now()
+WHERE id = $3 AND managed_by = $4 AND bank_kind IS NULL
 `
 
 type SetMissingBankKindParams struct {
-	Kind      *string
-	ID        uuid.UUID
-	ManagedBy uuid.UUID
+	Kind          *string
+	KindUncertain bool
+	ID            uuid.UUID
+	ManagedBy     uuid.UUID
 }
 
 func (q *Queries) SetMissingBankKind(ctx context.Context, arg SetMissingBankKindParams) error {
-	_, err := q.db.Exec(ctx, setMissingBankKind, arg.Kind, arg.ID, arg.ManagedBy)
+	_, err := q.db.Exec(ctx, setMissingBankKind,
+		arg.Kind,
+		arg.KindUncertain,
+		arg.ID,
+		arg.ManagedBy,
+	)
 	return err
 }
 
 const setSyncedUntil = `-- name: SetSyncedUntil :exec
-UPDATE account_links SET unreadable_entries = $1,
-    synced_until = CASE WHEN $1::integer = 0 THEN CAST(CAST($2 AS text) AS date) ELSE synced_until END,
+UPDATE account_links SET unreadable_entries = $1, fetch_state = 'complete',
+    balance_currencies = $2::text[],
+    synced_until = CASE WHEN $1::integer = 0 THEN CAST(CAST($3 AS text) AS date) ELSE synced_until END,
     updated_at = now()
-WHERE user_id = $3 AND id = $4
+WHERE user_id = $4 AND id = $5
 `
 
 type SetSyncedUntilParams struct {
 	UnreadableEntries int32
+	BalanceCurrencies []string
 	SyncedUntil       string
 	UserID            uuid.UUID
 	ID                uuid.UUID
@@ -1110,11 +1302,34 @@ type SetSyncedUntilParams struct {
 func (q *Queries) SetSyncedUntil(ctx context.Context, arg SetSyncedUntilParams) error {
 	_, err := q.db.Exec(ctx, setSyncedUntil,
 		arg.UnreadableEntries,
+		arg.BalanceCurrencies,
 		arg.SyncedUntil,
 		arg.UserID,
 		arg.ID,
 	)
 	return err
+}
+
+const setTitles = `-- name: SetTitles :execrows
+UPDATE transactions t
+SET title_fallback = NULLIF(n.fallback, ''), title_kind = n.kind, updated_at = now()
+FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::text[]) AS fallback, unnest($3::text[]) AS kind) AS n
+WHERE t.id = n.id AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+`
+
+type SetTitlesParams struct {
+	Ids       []uuid.UUID
+	Fallbacks []string
+	Kinds     []string
+}
+
+// An empty fallback means none. A row that got a title or another payload meanwhile keeps it.
+func (q *Queries) SetTitles(ctx context.Context, arg SetTitlesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setTitles, arg.Ids, arg.Fallbacks, arg.Kinds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeAuthState = `-- name: TakeAuthState :one
@@ -1149,9 +1364,8 @@ func (q *Queries) TakeAuthState(ctx context.Context, arg TakeAuthStateParams) (T
 
 const updateBankAccount = `-- name: UpdateBankAccount :exec
 UPDATE accounts
-SET bank_name = $1, bank_kind = $2,
-    name = CASE WHEN name_overridden THEN name ELSE $1 END,
-    kind = CASE WHEN kind_overridden THEN kind ELSE $2 END,
+SET bank_kind = $1, kind = CASE WHEN kind_overridden THEN kind ELSE $1 END,
+    kind_confirmation_needed = $2::boolean AND NOT kind_overridden,
     iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
                 ELSE COALESCE($3, iban) END,
     external_id = COALESCE($4, external_id), updated_at = now()
@@ -1159,18 +1373,18 @@ WHERE id = $5 AND managed_by = $6
 `
 
 type UpdateBankAccountParams struct {
-	Name       *string
-	Kind       *string
-	Iban       *string
-	ExternalID *string
-	ID         uuid.UUID
-	ManagedBy  uuid.UUID
+	Kind          *string
+	KindUncertain bool
+	Iban          *string
+	ExternalID    *string
+	ID            uuid.UUID
+	ManagedBy     uuid.UUID
 }
 
 func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountParams) error {
 	_, err := q.db.Exec(ctx, updateBankAccount,
-		arg.Name,
 		arg.Kind,
+		arg.KindUncertain,
 		arg.Iban,
 		arg.ExternalID,
 		arg.ID,
@@ -1181,18 +1395,18 @@ func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountPa
 
 const upsertBalance = `-- name: UpsertBalance :exec
 WITH daily AS (
-    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
-    VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS date), CAST(CAST($5 AS text) AS numeric), $6)
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
+    VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS date), CAST(CAST($5 AS text) AS numeric), $6, $7::text)
     ON CONFLICT (account_id, as_of) DO UPDATE
-    SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+    SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = now()
     WHERE balances.currency = excluded.currency
     RETURNING id
 )
-INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency)
+INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source)
 SELECT $1::uuid, $2::uuid, $3::uuid, CAST(CAST($4 AS text) AS date),
-       CAST(CAST($5 AS text) AS numeric), $6::text
+       CAST(CAST($5 AS text) AS numeric), $6::text, $7::text
 WHERE NOT EXISTS (SELECT 1 FROM daily)
-ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, updated_at = now()
+ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, source = excluded.source, updated_at = now()
 `
 
 type UpsertBalanceParams struct {
@@ -1202,6 +1416,7 @@ type UpsertBalanceParams struct {
 	AsOf      string
 	Amount    string
 	Currency  string
+	Source    string
 }
 
 func (q *Queries) UpsertBalance(ctx context.Context, arg UpsertBalanceParams) error {
@@ -1212,6 +1427,7 @@ func (q *Queries) UpsertBalance(ctx context.Context, arg UpsertBalanceParams) er
 		arg.AsOf,
 		arg.Amount,
 		arg.Currency,
+		arg.Source,
 	)
 	return err
 }
@@ -1220,7 +1436,8 @@ const upsertLink = `-- name: UpsertLink :exec
 INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (account_id) DO UPDATE
-SET bank_connection_id = excluded.bank_connection_id, provider_uid = excluded.provider_uid, updated_at = now()
+SET bank_connection_id = excluded.bank_connection_id, provider_uid = excluded.provider_uid,
+    fetch_state = 'waiting', balance_currencies = '{}', updated_at = now()
 WHERE account_links.user_id = excluded.user_id
 `
 
