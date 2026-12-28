@@ -48,6 +48,7 @@ Kubernetes: `>=1.30.0-0`
 | api.affinity | object | `{}` | Affinity of the pod. |
 | api.aiDailyTokens | string | `""` | Tokens a day for the whole installation, 10000 to 1000000000 (`CASHFLUT_AI_DAILY_TOKENS`). Required with `api.aiUrl`. |
 | api.aiModel | string | `""` | Name of the model (`CASHFLUT_AI_MODEL`). Required with `api.aiUrl`. |
+| api.aiReasoningEffort | string | `""` | Reasoning effort for questions and category suggestions (`CASHFLUT_AI_REASONING_EFFORT`). Leave empty to omit `reasoning_effort`. Use a value the model supports, for example `none`. |
 | api.aiTokenSecretKey | string | `"token"` | Key in that Secret. |
 | api.aiTokenSecretName | string | `""` | Name of an existing Secret that holds the token of the server (`CASHFLUT_AI_TOKEN`). Empty sends none. |
 | api.aiUrl | string | `""` | Address of an OpenAI-compatible server, before `/chat/completions` (`CASHFLUT_AI_URL`). It switches the category suggestions and the questions on. Empty asks no model. |

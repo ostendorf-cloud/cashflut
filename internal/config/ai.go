@@ -19,8 +19,9 @@ const (
 // AI is the model of the operator.
 type AI struct {
 	// URL is the address before /chat/completions.
-	URL   string
-	Model string
+	URL             string
+	Model           string
+	ReasoningEffort string
 	// DailyTokens is the budget of a day for the whole installation.
 	DailyTokens int64
 	// Token may be empty: many servers have none.
@@ -58,5 +59,8 @@ func (r *reader) ai() AI {
 	if err != nil || tokens < minDailyTokens || tokens > maxDailyTokens {
 		r.fail("AI_DAILY_TOKENS", "want a whole number from %d to %d", minDailyTokens, maxDailyTokens)
 	}
-	return AI{URL: strings.TrimRight(address, "/"), Model: model, DailyTokens: tokens, Token: token}
+	return AI{
+		URL: strings.TrimRight(address, "/"), Model: model,
+		ReasoningEffort: r.value("AI_REASONING_EFFORT"), DailyTokens: tokens, Token: token,
+	}
 }

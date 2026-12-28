@@ -68,8 +68,9 @@ const (
 type Options struct {
 	Pool *pgxpool.Pool
 	// Provider asks the model. Nil means that no model is set up.
-	Provider ai.Provider
-	Model    string
+	Provider        ai.Provider
+	Model           string
+	ReasoningEffort string
 	// DailyTokens is the budget of a day for the whole installation.
 	DailyTokens int64
 	Statistics  *statistics.Service

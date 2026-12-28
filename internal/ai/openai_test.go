@@ -36,12 +36,19 @@ func server(t *testing.T, h http.HandlerFunc) *httptest.Server {
 
 func TestCompleteSendsTheRequest(t *testing.T) {
 	t.Parallel()
-	for name, token := range map[string]string{"with a token": "example-token", "without one": ""} {
+	for name, tc := range map[string]struct{ token, effort, want string }{
+		"with a token":          {"example-token", "", body},
+		"without one":           {"", "", body},
+		"with reasoning effort": {"", "none", strings.Replace(body, `"max_tokens"`, `"reasoning_effort":"none","max_tokens"`, 1)},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			token := tc.token
+			req := request
+			req.ReasoningEffort = tc.effort
 			s := server(t, func(w http.ResponseWriter, r *http.Request) {
 				got, _ := io.ReadAll(r.Body)
-				if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || string(got) != body {
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || string(got) != tc.want {
 					t.Errorf("%s %s %s", r.Method, r.URL.Path, got)
 				}
 				want := ""
@@ -53,7 +60,7 @@ func TestCompleteSendsTheRequest(t *testing.T) {
 				}
 				_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"answer"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}`)
 			})
-			got, err := ai.NewOpenAI(s.URL+"/v1/", secret.String(token)).Complete(t.Context(), request)
+			got, err := ai.NewOpenAI(s.URL+"/v1/", secret.String(token)).Complete(t.Context(), req)
 			if err != nil || got != (ai.Response{Text: "answer", Tokens: 15, Reported: true}) {
 				t.Errorf("%+v, %v", got, err)
 			}

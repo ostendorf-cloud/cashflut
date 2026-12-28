@@ -202,7 +202,7 @@ func newFixture(t *testing.T) *fixture {
 			s.Run(stopped)
 		}
 	})
-	f.questions = f.newQuestions(nil, 0)
+	f.questions = f.newQuestions(nil, 0, "")
 	f.folder = t.TempDir()
 	f.useStore(filestore.NewFolder(f.folder))
 	f.handler = f.build(connections, ada, grace, eve)
@@ -215,9 +215,9 @@ func (f *fixture) useStore(store filestore.Store) {
 }
 
 // newQuestions builds the service of the questions, without a model when provider is nil.
-func (f *fixture) newQuestions(provider ai.Provider, budget int64) *question.Service {
+func (f *fixture) newQuestions(provider ai.Provider, budget int64, effort string) *question.Service {
 	s := question.New(question.Options{
-		Pool: f.pool, Provider: provider, Model: "example-model", DailyTokens: budget,
+		Pool: f.pool, Provider: provider, Model: "example-model", ReasoningEffort: effort, DailyTokens: budget,
 		Statistics: statistics.New(f.pool, f.clock.Now), Contracts: contract.New(f.pool, f.clock.Now),
 		Logger: f.logger, Now: f.clock.Now,
 	})

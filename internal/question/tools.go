@@ -553,9 +553,10 @@ type contractTotalResult struct {
 }
 
 type contractsResult struct {
-	Totals    []contractTotalResult `json:"totals"`
-	Contracts []contractResult      `json:"contracts"`
-	More      bool                  `json:"more_contracts"`
+	ExpectedMonth *named                `json:"expected_month"`
+	Totals        []contractTotalResult `json:"totals"`
+	Contracts     []contractResult      `json:"contracts"`
+	More          bool                  `json:"more_contracts"`
 }
 
 func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query Query, result any, household bool, err error) {
@@ -616,6 +617,7 @@ func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query 
 			Interval: item.Interval, NextDue: r.values.date(item.NextDue),
 		})
 	}
+	out.ExpectedMonth = r.values.month(summary.Until.Format("2006-01"))
 	return query, out, household, nil
 }
 

@@ -207,6 +207,55 @@ func TestASumEqualsTheListBehindItsLink(t *testing.T) {
 	}
 }
 
+func checkMonth(t *testing.T, model *fakeModel, got gen.ConversationQuestion, index int, field, id, month string) {
+	t.Helper()
+	result := model.results(t)[0]
+	if !strings.Contains(result, `"`+field+`":{"id":"`+id+`","value":"`+month+`"}`) {
+		t.Errorf("missing month %s for %s", month, id)
+	}
+	parts := valuesOf(got)
+	if len(parts) <= index || parts[index].Kind != gen.AnswerPartKindMonth || parts[index].Value != month {
+		t.Fatalf("month at %d: %+v", index, parts)
+	}
+}
+
+func TestMonthWithoutPayments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	anna := f.signIn(t, ada)
+	model, url := newModel(t)
+	f.useModel(url, largeBudget, nil, "none")
+	anna.switchAI(anna.me.PersonalSpaceId, true)
+	call := tool("category_sums", `{"view":"person","from":"2026-11","to":"2026-11"}`)
+	model.script(call, says("Nothing in {{v1}}."))
+	_, got := anna.ask("November?")
+	checkMonth(t, model, got, 0, "from", "v1", "2026-11")
+	if len(got.Queries) != 1 || len(got.Queries[0].Totals) != 0 || len(model.requests()) != 2 {
+		t.Fatal("expected an empty table and no correction")
+	}
+	model.script(call, says("Nothing in November 2026."), says("Nothing in {{v2}}."))
+	_, got = anna.ask("November?")
+	checkMonth(t, model, got, 0, "to", "v2", "2026-11")
+	reserved := 0
+	for _, body := range model.requests() {
+		if !strings.Contains(body, `"reasoning_effort":"none"`) {
+			t.Fatal("missing question effort")
+		}
+		reserved += len(body) + 2048 + 256
+	}
+	if used := f.used(t, anna.me.PersonalSpaceId); used != reserved {
+		t.Errorf("used %d, reserved %d", used, reserved)
+	}
+	if len(model.requests()) != 5 {
+		t.Fatal("expected one correction")
+	}
+	model.script(call, says("Yes, more than in October."), says("See below."))
+	_, got = anna.ask("November?")
+	if got.State != gen.QuestionStateAnswered || got.Answer != nil || len(got.Queries) != 1 || len(model.requests()) != 8 {
+		t.Fatalf("expected only the table: %+v", got)
+	}
+}
+
 func TestTheDatabaseComparesTwoPeriods(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -217,8 +266,10 @@ func TestTheDatabaseComparesTwoPeriods(t *testing.T) {
 	anna.book(account.Id, "2025-07-10", "-80", "Shop")
 	anna.book(account.Id, "2026-07-10", "-100", "Shop")
 	model.script(tool("compare_periods", `{"view":"person","from":"2026-07","to":"2026-07","compare_from":"2025-07","compare_to":"2025-07"}`),
-		says("See below."))
+		says("In {{v1}} you spent more than in {{v3}}."))
 	_, got := anna.ask("More than a year ago?")
+	checkMonth(t, model, got, 0, "from", "v1", "2026-07")
+	checkMonth(t, model, got, 1, "from", "v3", "2025-07")
 	spending := got.Queries[0].Totals[0].Spending
 	equalAmounts(t, spending.Amount, "100")
 	equalAmounts(t, *spending.Compared, "80")
@@ -239,7 +290,7 @@ func TestASearchCountsAndAddsUpAllMatchingPayments(t *testing.T) {
 	anna.book(common.Id, "2026-06-11", "-100", "Corner Bakery")
 	anna.book(private.Id, "2026-06-12", "2", "Corner Bakery")
 	search := tool("search_transactions", `{"text":"bakery","from":"2026-06-01","to":"2026-06-30"}`)
-	model.script(search, says("See below."))
+	model.script(search, says("{{v1}}"))
 	_, got := anna.ask("How much did I spend at the bakery?")
 	q := got.Queries[0]
 	if len(q.Transactions) != 20 || !q.Truncated || len(q.SearchTotals) != 1 || q.SearchTotals[0].Count != 24 {
@@ -258,7 +309,7 @@ func TestASearchCountsAndAddsUpAllMatchingPayments(t *testing.T) {
 	}
 
 	anna.switchAI(household.Id, false)
-	model.script(search, says("See below."))
+	model.script(search, says("{{v1}}"))
 	_, got = anna.ask("And without the household?")
 	q = got.Queries[0]
 	if q.SpaceId == nil || q.SearchTotals[0].Count != 23 {
@@ -273,16 +324,18 @@ func TestContractsOfAQuestion(t *testing.T) {
 	due := time.Now().UTC().AddDate(0, 0, 10).Format(time.DateOnly)
 	anna.do(http.MethodPost, "/v1/contracts", contractBody(private.Id, "Power", "30", "monthly", due), http.StatusCreated, nil)
 	anna.do(http.MethodPost, "/v1/contracts", contractBody(common.Id, "Rent", "900", "monthly", due), http.StatusCreated, nil)
-	model.script(tool("contracts", `{"view":"person"}`), says("Fixed costs are {{v1}} a month."))
+	model.script(tool("contracts", `{"view":"person"}`), says("Fixed costs are {{v1}} in {{v10}}."))
 	_, got := anna.ask("What are my fixed costs?")
 	q := got.Queries[0]
-	if len(q.Contracts) != 2 || len(q.ContractTotals) != 1 || len(valuesOf(got)) != 1 {
+	if len(q.Contracts) != 2 || len(q.ContractTotals) != 1 || len(valuesOf(got)) != 2 {
 		t.Fatalf("%+v", q)
 	}
-	equalAmounts(t, q.ContractTotals[0].FixedPerMonth, anna.summary("person").Totals[0].FixedPerMonth)
+	summary := anna.summary("person")
+	checkMonth(t, model, got, 1, "expected_month", "v10", summary.Until[:7])
+	equalAmounts(t, q.ContractTotals[0].FixedPerMonth, summary.Totals[0].FixedPerMonth)
 
 	anna.switchAI(household.Id, false)
-	model.script(tool("contracts", `{"view":"person"}`), says("See below."))
+	model.script(tool("contracts", `{"view":"person"}`), says("{{v1}}"))
 	_, got = anna.ask("And now?")
 	if q = got.Queries[0]; len(q.Contracts) != 1 || q.Contracts[0].Name != "Power" {
 		t.Fatalf("%+v", q.Contracts)
@@ -306,7 +359,7 @@ func TestTheModelGetsNothingItNeedsNotForAQuestion(t *testing.T) {
 	anna.switchAI(anna.me.PersonalSpaceId, true)
 
 	search, contracts := tool("search_transactions", `{"text":"find"}`), tool("contracts", `{"view":"person"}`)
-	model.script(search, contracts, says("See below."))
+	model.script(search, contracts, says("{{v1}}"))
 	id, got := anna.ask("What about " + secret + "?")
 	if got.State != gen.QuestionStateAnswered || len(got.Queries) != 2 {
 		t.Fatalf("%+v", got)
@@ -410,7 +463,7 @@ func TestNoMoreThanEightQueries(t *testing.T) {
 	for range 4 {
 		call.calls = append(call.calls, call.calls[0])
 	}
-	model.script(call, call, says("See below."))
+	model.script(call, call, says("{{v1}}"))
 	_, got := anna.ask("All of it")
 	if len(got.Queries) != 8 || len(model.requests()) != 3 || !strings.Contains(model.requests()[2], `"tool_choice":"none"`) {
 		t.Errorf("%d queries in %d requests", len(got.Queries), len(model.requests()))
@@ -459,8 +512,8 @@ func TestSwitchesOfQuestions(t *testing.T) {
 	_, got = anna.ask("q")
 	failed(t, got, gen.ModelFailed)
 
-	f.useModel("http://127.0.0.1:1", largeBudget, nil)
-	f.questions = f.newQuestions(nil, 0)
+	f.useModel("http://127.0.0.1:1", largeBudget, nil, "")
+	f.questions = f.newQuestions(nil, 0, "")
 	f.handler = f.build(f.connections, ada, grace, eve)
 	anna.refused(http.MethodPost, "/v1/conversations", map[string]any{"question": "q"}, http.StatusConflict, "ai_unavailable")
 }
@@ -471,7 +524,7 @@ func TestTheBudgetOfQuestions(t *testing.T) {
 	anna := f.signIn(t, ada)
 	space := anna.me.PersonalSpaceId
 	model, address := newModel(t)
-	f.useModel(address, 1000, nil)
+	f.useModel(address, 1000, nil, "")
 	anna.switchAI(space, true)
 	_, got := anna.ask("q")
 	failed(t, got, gen.BudgetSpent)
@@ -480,7 +533,7 @@ func TestTheBudgetOfQuestions(t *testing.T) {
 	}
 
 	// Between two requests: the queries that ran are shown.
-	f.useModel(address, largeBudget, nil)
+	f.useModel(address, largeBudget, nil, "")
 	call := tool("contracts", `{"view":"person"}`)
 	call.tokens = largeBudget
 	model.script(call)
@@ -612,7 +665,7 @@ func TestARemovedConversationAsksTheModelNoMore(t *testing.T) {
 			f, model, anna, _, household, _, common := shared(t)
 			anna.book(common.Id, "2026-06-10", "-3", "Shop")
 			// A query with household data, so that leaving removes the conversation.
-			model.script(search, says("See below."))
+			model.script(search, says("{{v1}}"))
 			id, _ := anna.ask("q")
 
 			c.answer.tokens = 10
@@ -656,7 +709,7 @@ func TestAQuestionKeepsNothingOfAHouseholdLeftForAnother(t *testing.T) {
 			<-open
 			return tool("contracts", `{"view":"household"}`)
 		default:
-			return says("See below.")
+			return says("{{v1}}")
 		}
 	})
 	running := anna.create("q")
@@ -719,7 +772,7 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 			}
 			close(waiting)
 			<-open
-			return says("See below.")
+			return says("{{v1}}")
 		})
 		id = anna.create("q").Id
 		<-waiting
@@ -786,9 +839,9 @@ func TestLeavingAndDeletionRemoveConversations(t *testing.T) {
 	// The own part of the personal space only: personal data.
 	model.script(tool("search_transactions", `{"text":"nothing at all"}`), says("Nothing."))
 	personal, _ := anna.ask("q")
-	model.script(tool("search_transactions", `{"text":"Shop"}`), says("See below."))
+	model.script(tool("search_transactions", `{"text":"Shop"}`), says("{{v1}}"))
 	joint, _ := anna.ask("q")
-	model.script(tool("search_transactions", `{"text":"Shop"}`), says("See below."))
+	model.script(tool("search_transactions", `{"text":"Shop"}`), says("{{v1}}"))
 	bens, _ := ben.ask("q")
 
 	// Another person reaches nothing.
@@ -813,7 +866,7 @@ func TestLeavingAndDeletionRemoveConversations(t *testing.T) {
 		}
 		close(waiting)
 		<-open
-		return says("See below.")
+		return says("{{v1}}")
 	})
 	running := anna.create("running")
 	<-waiting

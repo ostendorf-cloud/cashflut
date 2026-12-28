@@ -61,6 +61,15 @@ func TestChat(t *testing.T) {
 		t.Errorf("ChatBody is not what was sent: %s %v", encoded, err)
 	}
 
+	req := chat()
+	req.ReasoningEffort = "none"
+	if _, err := model.Chat(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(strings.Replace(body, `"max_tokens"`, `"reasoning_effort":"none","max_tokens"`, 1), sent); diff != "" {
+		t.Error(diff)
+	}
+
 	answer = `{"choices":[{"message":{"content":"half a","tool_calls":[{"id":"c","function":{"name":"sum","arguments":"{"}}]},"finish_reason":"length"}]}`
 	got, err = model.Chat(t.Context(), chat())
 	if err != nil || got.Text != "" || got.ToolCalls != nil || got.Reported {

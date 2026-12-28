@@ -114,6 +114,10 @@ spec:
               value: {{ . | quote }}
             - name: CASHFLUT_AI_MODEL
               value: {{ required "set api.aiModel" $values.aiModel | quote }}
+            {{- with $values.aiReasoningEffort }}
+            - name: CASHFLUT_AI_REASONING_EFFORT
+              value: {{ . | quote }}
+            {{- end }}
             - name: CASHFLUT_AI_DAILY_TOKENS
               value: {{ required "set api.aiDailyTokens" $values.aiDailyTokens | int64 | quote }}
             {{- with $values.aiTokenSecretName }}

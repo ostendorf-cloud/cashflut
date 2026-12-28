@@ -300,6 +300,10 @@
         "aiModel": {
           "type": "string"
         },
+        "aiReasoningEffort": {
+          "type": "string",
+          "default": ""
+        },
         "aiDailyTokens": {
           "anyOf": [
             {

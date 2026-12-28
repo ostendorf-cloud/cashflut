@@ -107,7 +107,7 @@ func (r *run) loop(ctx context.Context) ([]Part, error) {
 	calls, corrected := 0, false
 	for n := range maxRequests {
 		request := ai.ChatRequest{
-			Model: r.s.o.Model, Messages: messages, Tools: tools, ToolChoice: ai.ToolsAuto, MaxTokens: maxAnswerTokens,
+			Model: r.s.o.Model, ReasoningEffort: r.s.o.ReasoningEffort, Messages: messages, Tools: tools, ToolChoice: ai.ToolsAuto, MaxTokens: maxAnswerTokens,
 		}
 		if n == maxRequests-1 || calls >= maxCalls {
 			request.ToolChoice = ai.ToolsNone

@@ -111,19 +111,19 @@ func newModel(t *testing.T) (*fakeModel, string) {
 }
 
 // useModel gives the server a model with this budget.
-func (f *fixture) useModel(url string, budget int64, allowed func(string) bool) {
+func (f *fixture) useModel(url string, budget int64, allowed func(string) bool, effort string) {
 	f.suggestions = suggestion.New(suggestion.Options{
-		Pool: f.pool, Provider: ai.NewOpenAI(url, modelToken), Model: "example-model", DailyTokens: budget,
+		Pool: f.pool, Provider: ai.NewOpenAI(url, modelToken), Model: "example-model", ReasoningEffort: effort, DailyTokens: budget,
 		Allowed: allowed, Logger: f.logger, Now: f.clock.Now,
 	})
-	f.questions = f.newQuestions(ai.NewOpenAI(url, modelToken), budget)
+	f.questions = f.newQuestions(ai.NewOpenAI(url, modelToken), budget, effort)
 	f.handler = f.build(f.connections, ada, grace, eve)
 }
 
 func (f *fixture) withModel(t *testing.T) *fakeModel {
 	t.Helper()
 	m, url := newModel(t)
-	f.useModel(url, largeBudget, nil)
+	f.useModel(url, largeBudget, nil, "")
 	return m
 }
 
@@ -259,7 +259,7 @@ func TestNothingIsSentWithoutNeed(t *testing.T) {
 		t.Fatalf("while off: %s", model.requests())
 	}
 
-	f.useModel(url, largeBudget, func(string) bool { return false })
+	f.useModel(url, largeBudget, func(string) bool { return false }, "")
 	anna.switchAI(space, true)
 	f.sweep(t)
 	if n := f.used(t, space); n != 0 {
@@ -465,7 +465,7 @@ func TestTheBudgetOfADayIsAHardLimit(t *testing.T) {
 	f := newFixture(t)
 	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
 	m, url := newModel(t)
-	f.useModel(url, largeBudget, nil)
+	f.useModel(url, largeBudget, nil, "none")
 	accounts := []uuid.UUID{anna.manualAccount("Cash", "cash", "100").Id, ben.manualAccount("Cash", "cash", "100").Id}
 	for _, a := range []struct {
 		p       *person
@@ -485,6 +485,9 @@ func TestTheBudgetOfADayIsAHardLimit(t *testing.T) {
 	}
 	// Without a reported usage the reservation stays.
 	once(anna)
+	if !strings.Contains(m.requests()[0], `"reasoning_effort":"none"`) {
+		t.Fatal("missing suggestion effort")
+	}
 	reserved := f.used(t, anna.me.PersonalSpaceId)
 	if want := len(m.requests()[0]) + 2048 + 256; reserved != want {
 		t.Fatalf("%d reserved, want %d", reserved, want)
@@ -494,7 +497,7 @@ func TestTheBudgetOfADayIsAHardLimit(t *testing.T) {
 	// out.
 	half := 2*reserved + 10
 	budget := int64(2 * half)
-	f.useModel(url, budget, nil)
+	f.useModel(url, budget, nil, "none")
 	spent := make(chan suggestion.Step, 1)
 	m.answer(func(int) reply {
 		spent <- once(ben)

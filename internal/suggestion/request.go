@@ -97,7 +97,7 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 		return out, err
 	}
 	out.request = ai.Request{
-		Model: s.o.Model, System: instruction + string(list), User: string(user),
+		Model: s.o.Model, ReasoningEffort: s.o.ReasoningEffort, System: instruction + string(list), User: string(user),
 		MaxTokens: maxAnswerTokens, SchemaName: "category", Schema: encoded,
 	}
 	body, err := ai.Body(out.request)
