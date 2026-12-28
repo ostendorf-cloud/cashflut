@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -294,7 +295,7 @@ func TestAReplacedSyncWritesNothing(t *testing.T) {
 	id := p.connect().Id.String()
 	p.do(http.MethodPost, "/v1/bank-connections/"+id+"/sync", nil, http.StatusAccepted, nil)
 	f.exec(t, "DELETE FROM transactions")
-	f.exec(t, "UPDATE account_links SET synced_until = NULL")
+	f.exec(t, "UPDATE account_links SET synced_until = NULL, unreadable_entries = 3")
 	var stored int
 	f.duringSync(t, func() {
 		stored = len(p.transactions(""))
@@ -303,7 +304,7 @@ func TestAReplacedSyncWritesNothing(t *testing.T) {
 	if got := len(p.transactions("")); got != stored {
 		t.Errorf("%d entries, %d before the sync was replaced", got, stored)
 	}
-	if n := f.count(t, "SELECT count(*) FROM account_links WHERE synced_until IS NOT NULL"); n != 0 {
+	if n := f.count(t, "SELECT count(*) FROM account_links WHERE synced_until IS NOT NULL OR unreadable_entries <> 3"); n != 0 {
 		t.Error("a replaced sync moved the window")
 	}
 	if n := f.count(t, "SELECT count(*) FROM sync_runs WHERE state = 'succeeded'"); n != 2 {
@@ -751,4 +752,114 @@ func TestBankCountries(t *testing.T) {
 	if _, err := f.connections.Countries(t.Context(), other.me.Id); err == nil {
 		t.Fatal("expired coverage still in use")
 	}
+}
+
+func TestSyncRetriesUnreadableEntries(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.currentAccount()
+	id := a.Id.String()
+	p.importFile(id, csvFile([3]string{today(), "7.00", "from file"}))
+	// The preexisting current account comes first in link order.
+	var current string
+	var mu sync.Mutex
+	row := func(status, amount string) string {
+		return `{"status":"` + status + `","booking_date":"` + today() + `","credit_debit_indicator":"CRDT","transaction_amount":{"amount":` + amount + `}}`
+	}
+	legacy := row("BOOK", `"0007.00"`)
+	bad := `{"status":"BOOK","booking_date":"` + today() + `","entry_reference":"private-ref","remittance_information":["private-text"],"transaction_amount":{"amount":-876543.12345}}`
+	serve := func(from, first, last string) {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if current == "" {
+				current = r.URL.Path
+			}
+			if current != r.URL.Path {
+				f.bank.ServeHTTP(w, r)
+				return
+			}
+			q := r.URL.Query()
+			if q.Get("date_from") != from || (from == "" && q.Get("strategy") != "longest") {
+				t.Error("wrong retry window")
+			}
+			if q.Get("continuation_key") == "" {
+				_, _ = io.WriteString(w, `{"transactions":[`+first+`],"continuation_key":"next"}`)
+			} else {
+				_, _ = io.WriteString(w, last)
+			}
+		})
+		f.transactionPage.Store(&handler)
+	}
+	page := func(rows ...string) string { return `{"transactions":[` + strings.Join(rows, ",") + `]}` }
+	first := legacy + "," + bad + "," + legacy + "," + row("HOLD", "8")
+	serve("", first, page(row("PDNG", "false")))
+	c := p.connect()
+	if c.LastRun.State != "succeeded" || c.LastRun.Inserted != len(booked(t, p))-1 || c.LastRun.Inserted < 2 {
+		t.Fatal("missing bookings on either account")
+	}
+	check := func(count, pending, bookings int, cursor string) {
+		t.Helper()
+		if f.count(t, "SELECT count(*) FROM account_links WHERE account_id=$1 AND unreadable_entries=$2 AND coalesce(synced_until::text,'')=$3", a.Id, count, cursor) != 1 ||
+			f.count(t, "SELECT count(*) FROM pending_transactions WHERE account_id=$1", a.Id) != pending ||
+			f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1", a.Id) != bookings ||
+			f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1 AND matched_key IS NOT NULL", a.Id) != 1 {
+			t.Fatal("unexpected link, pending or booked state")
+		}
+	}
+	check(2, 1, 2, "")
+	hMember := f.signIn(t, grace)
+	h := makeHousehold(t, p, hMember)
+	p.share(a.Id, h.Id, nil)
+	for _, viewer := range []*person{p, hMember} {
+		var detail gen.Account
+		viewer.get("/v1/accounts/"+id, &detail)
+		for _, account := range []gen.Account{viewer.account(bankstub.CurrentIBAN), detail} {
+			n := account.UnreadableEntries
+			if viewer == p && (n == nil || *n != 2) || viewer != p && n != nil {
+				t.Fatal("incorrect owner visibility")
+			}
+		}
+	}
+	logs := f.log.String()
+	for _, field := range []string{`"json_type":"number"`, `"sign":"negative"`, `"whole_digits":6`, `"fraction_digits":5`, `"currency_empty":true`} {
+		if !strings.Contains(logs, field) {
+			t.Error("missing shape field", field)
+		}
+	}
+	for _, secret := range []string{"private-ref", "private-text", "876543.12345"} {
+		if strings.Contains(logs+p.send(http.MethodGet, "/v1/accounts/"+id, nil).Body.String()+p.send(http.MethodGet, "/v1/transactions", nil).Body.String(), secret) {
+			t.Error("refused row disclosed")
+		}
+	}
+	retry := func() {
+		f.exec(t, "UPDATE sync_runs SET created_at=created_at-interval '2 days'")
+		syncNow(p, c.Id.String())
+	}
+	serve("", row("PDNG", "9"), "null")
+	retry()
+	if run := p.connection().LastRun; run.ErrorCode == nil || *run.ErrorCode != "bank_response_unreadable" {
+		t.Fatal("wrong failure reason")
+	}
+	check(2, 1, 2, "")
+	if f.count(t, "SELECT count(*) FROM pending_transactions WHERE account_id=$1 AND amount=8", a.Id) != 1 {
+		t.Error("interrupted snapshot replaced pending")
+	}
+	serve("", bad, page(legacy, legacy))
+	retry()
+	check(1, 0, 2, "")
+	serve("", legacy, page(legacy, row("BOOK", "12")))
+	retry()
+	check(0, 0, 3, today())
+	if p.connection().LastRun.Inserted != 1 || p.account(bankstub.CurrentIBAN).UnreadableEntries != nil {
+		t.Fatal("recovery did not clear the warning or replay exactly once")
+	}
+	f.exec(t, "UPDATE account_links SET synced_until=$1 WHERE account_id=$2", ago(2), a.Id)
+	serve(ago(9), bad, page())
+	retry()
+	check(1, 0, 3, ago(2))
+	serve(ago(9), legacy, page(legacy, row("BOOK", "12")))
+	retry()
+	check(0, 0, 3, today())
 }

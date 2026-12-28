@@ -152,13 +152,15 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 		code, state = codeRevoked, "revoked"
 	case errors.Is(err, bank.ErrRateLimited):
 		code = connection.CodeRateLimited
+	case errors.Is(err, bank.ErrUnreadable):
+		code = "bank_response_unreadable"
 	case errors.Is(err, errBank):
 		code = codeUnavailable
 	default:
 		code = codeInternal
 	}
 	if code != "" {
-		w.o.Logger.WarnContext(ctx, "a sync ended with an error", "sync_run_id", r.id, "code", code, "error", err)
+		w.o.Logger.WarnContext(ctx, "a sync ended with an error", "error", err)
 	}
 	return true, w.finish(ctx, r, code, state)
 }
@@ -292,7 +294,13 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	var stored error
 	// The pending entries of all pages. They replace the stored ones only after the last page.
 	var pending []bank.Transaction
-	err = client.Transactions(ctx, link.ProviderUid, from, func(batch []bank.Transaction) error {
+	var unreadable int32
+	err = client.Transactions(ctx, link.ProviderUid, from, link.Currency, func(batch []bank.Transaction, refused []bank.Refusal) error {
+		for _, shape := range refused {
+			unreadable++
+			w.o.Logger.WarnContext(ctx, "skipped an unreadable bank entry", "json_type", shape.JSONType, "sign", shape.Sign,
+				"whole_digits", shape.WholeDigits, "fraction_digits", shape.FractionDigits, "currency_empty", shape.CurrencyEmpty)
+		}
 		for _, t := range batch {
 			if !t.Booked {
 				pending = append(pending, t)
@@ -313,7 +321,7 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 		if err := replacePending(ctx, q, spaceID, link.AccountID, pending); err != nil {
 			return 0, err
 		}
-		return 0, q.SetSyncedUntil(ctx, sqlcgen.SetSyncedUntilParams{UserID: r.userID, ID: link.ID, SyncedUntil: today})
+		return 0, q.SetSyncedUntil(ctx, sqlcgen.SetSyncedUntilParams{UserID: r.userID, ID: link.ID, SyncedUntil: today, UnreadableEntries: unreadable})
 	})
 }
 

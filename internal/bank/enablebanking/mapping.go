@@ -3,7 +3,6 @@
 package enablebanking
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -87,35 +86,33 @@ func accountKind(code, details, product string) string {
 	return hint
 }
 
-// mapPage maps one page. Canceled, rejected, scheduled and unknown entries moved no money and are
-// left out, as are booked entries before from. A pending entry that cannot be mapped is left out
-// too, since it counts for nothing yet.
-func mapPage(in []eb.Transaction, from string) ([]bank.Transaction, error) {
-	out := make([]bank.Transaction, 0, len(in))
+func mapPage(in []eb.Transaction, from, currency string) ([]bank.Transaction, []bank.Refusal) {
+	rows := make([]bank.Transaction, 0, len(in))
+	var refused []bank.Refusal
 	for _, t := range in {
 		booked := t.IsBooked()
 		if !booked && !t.IsPending() && t.Status != eb.TransactionStatusHold {
 			continue
 		}
-
-		row, err := mapTransaction(t)
-		if err != nil {
-			if booked {
-				return nil, err
-			}
-
+		date := formatDate(t.BookingDate)
+		if date == "" {
+			date = formatDate(t.ValueDate)
+		}
+		if date == "" {
+			date = formatDate(t.TransactionDate)
+		}
+		if booked && date != "" && date < from {
 			continue
 		}
 
-		if booked && from != "" && row.BookingDate < from {
+		amount, unit, shape := transactionAmount(t.Raw, currency)
+		if date == "" || amount == "" || unit == "" || (t.CreditDebitIndicator != eb.CreditDebitDebit && t.CreditDebitIndicator != eb.CreditDebitCredit) {
+			refused = append(refused, shape)
 			continue
 		}
-
-		row.Booked = booked
-		out = append(out, row)
+		rows = append(rows, mapTransaction(t, date, amount, unit))
 	}
-
-	return out, nil
+	return rows, refused
 }
 
 func formatDate(d time.Time) string {
@@ -126,28 +123,13 @@ func formatDate(d time.Time) string {
 	return d.Format(time.DateOnly)
 }
 
-// mapTransaction maps one entry. Its errors hold nothing of the entry.
-func mapTransaction(t eb.Transaction) (bank.Transaction, error) {
-	booking := formatDate(t.BookingDate)
-	if booking == "" {
-		booking = formatDate(t.ValueDate)
-	}
-	if booking == "" {
-		booking = formatDate(t.TransactionDate)
-	}
-	if booking == "" {
-		return bank.Transaction{}, errors.New("enablebanking: get transactions: an entry has no date")
-	}
-
-	if !amountPattern.MatchString(t.Amount.Value) || !currencyPattern.MatchString(t.Amount.Currency) {
-		return bank.Transaction{}, errors.New("enablebanking: get transactions: an entry has an invalid amount")
-	}
-
+func mapTransaction(t eb.Transaction, booking, amount, unit string) bank.Transaction {
 	row := bank.Transaction{
+		Booked:               t.IsBooked(),
 		Reference:            t.EntryReference,
 		BookingDate:          booking,
 		ValueDate:            formatDate(t.ValueDate),
-		Currency:             t.Amount.Currency,
+		Currency:             unit,
 		Purpose:              strings.Join(t.RemittanceInformation, " "),
 		BankCode:             t.BankTransactionCode.Code,
 		MerchantCategoryCode: t.MerchantCategoryCode,
@@ -155,16 +137,12 @@ func mapTransaction(t eb.Transaction) (bank.Transaction, error) {
 	}
 
 	// The indicator alone gives the direction.
-	switch t.CreditDebitIndicator {
-	case eb.CreditDebitDebit:
-		row.Amount = signed(t.Amount.Value, true)
+	if t.CreditDebitIndicator == eb.CreditDebitDebit {
+		row.Amount = signed(amount, true)
 		row.CounterpartyName, row.CounterpartyIBAN = t.Creditor.Name, t.CreditorAccount.IBAN
-	case eb.CreditDebitCredit:
-		row.Amount = signed(t.Amount.Value, false)
+	} else {
+		row.Amount = signed(amount, false)
 		row.CounterpartyName, row.CounterpartyIBAN = t.Debtor.Name, t.DebtorAccount.IBAN
-	default:
-		return bank.Transaction{}, errors.New("enablebanking: get transactions: an entry has no direction")
 	}
-
-	return row, nil
+	return row
 }

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	eb "github.com/ostendorf-cloud/enablebanking-go"
 
@@ -33,15 +32,9 @@ func mapError(err error) error {
 		return fmt.Errorf("enablebanking: request: %w", context.Canceled)
 	case errors.Is(err, context.DeadlineExceeded):
 		return fmt.Errorf("enablebanking: request: %w", context.DeadlineExceeded)
-	case isAPI:
-		text := fmt.Sprintf("enablebanking: %s: status %d", api.Op, api.Status)
-		// A code with digits is none of the API and could be an identifier.
-		if api.Code != "" && strings.Trim(api.Code, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") == "" {
-			text += " " + api.Code
-		}
-
-		return errors.New(text)
+	case errors.Is(err, eb.ErrInvalidResponse):
+		return bank.ErrUnreadable
 	default:
-		return errors.New(err.Error())
+		return errors.New("enablebanking: request failed")
 	}
 }

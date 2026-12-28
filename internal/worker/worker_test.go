@@ -35,6 +35,7 @@ func TestSourceKey(t *testing.T) {
 		"a duplicate reference": key(same, 2),
 		"another date":          key(func(x *bank.Transaction) { x.BookingDate = "2026-01-16" }, 1),
 		"another amount":        key(func(x *bank.Transaction) { x.Amount = "-125" }, 1),
+		"legacy leading zeros":  key(func(x *bank.Transaction) { x.Amount = "-0012.50" }, 1),
 		"another currency":      key(func(x *bank.Transaction) { x.Currency = "CHF" }, 1),
 		"no reference":          key(func(x *bank.Transaction) { x.Reference = "" }, 1),
 	} {

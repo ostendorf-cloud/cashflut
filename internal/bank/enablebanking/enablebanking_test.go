@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,7 +108,7 @@ func connect(t *testing.T, c bank.Client, consent bank.ConsentRequest) bank.Sess
 }
 
 func read(ctx context.Context, c bank.Client, uid, from string) (pages [][]bank.Transaction, err error) {
-	err = c.Transactions(ctx, uid, from, func(p []bank.Transaction) error {
+	err = c.Transactions(ctx, uid, from, "EUR", func(p []bank.Transaction, _ []bank.Refusal) error {
 		pages = append(pages, p)
 
 		return nil
@@ -328,7 +330,7 @@ func TestYieldErrorEndsRead(t *testing.T) {
 	uid := connect(t, c, request).Accounts[0].UID
 	stop := errors.New("stop")
 	calls := 0
-	err := c.Transactions(t.Context(), uid, "", func([]bank.Transaction) error {
+	err := c.Transactions(t.Context(), uid, "", "EUR", func([]bank.Transaction, []bank.Refusal) error {
 		calls++
 
 		return stop
@@ -357,30 +359,25 @@ func TestMapping(t *testing.T) {
 		"no date":              {`{"status":"BOOK",` + rest + `}`, nil, true},
 		"bad amount":           {`{"status":"BOOK","booking_date":"2026-12-01","transaction_amount":{"currency":"EUR","amount":"7,77"},"credit_debit_indicator":"DBIT"}`, nil, true},
 		"no direction":         {`{"status":"BOOK","booking_date":"2026-12-01","transaction_amount":{"currency":"EUR","amount":"7.77"}}`, nil, true},
-		"pending without date": {`{"status":"PDNG",` + rest + `}`, nil, false},
+		"pending without date": {`{"status":"PDNG",` + rest + `}`, nil, true},
 		"canceled":             {`{"status":"CNCL","booking_date":"2026-12-01",` + rest + `}`, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			c := newClient(t, serve(t, answer(`{"transactions":[`+tc.entry+`]}`)), nil)
-			pages, err := read(t.Context(), c, "uid", "")
-			if tc.invalid {
-				if err == nil {
-					t.Fatal("no error")
-				}
-				checkClean(t, err, "7.77", "7,77")
-
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
 			var got []string
-			for _, p := range pages {
-				for _, tx := range p {
+			err := c.Transactions(t.Context(), "uid", "", "EUR", func(rows []bank.Transaction, refused []bank.Refusal) error {
+				if (len(refused) == 1) != tc.invalid {
+					t.Errorf("refusals: %v", refused)
+				}
+				for _, tx := range rows {
 					got = append(got, tx.BookingDate+" "+tx.Amount)
 				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Error(diff)
@@ -453,7 +450,7 @@ func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 	for name, err := range map[string]error{
 		"end session": c.EndSession(t.Context(), "session-id-1"),
 		"balance":     balance,
-		"transactions": c.Transactions(t.Context(), "account-uid-1", "", func([]bank.Transaction) error {
+		"transactions": c.Transactions(t.Context(), "account-uid-1", "", "EUR", func([]bank.Transaction, []bank.Refusal) error {
 			return nil
 		}),
 	} {
@@ -509,5 +506,102 @@ func TestCountries(t *testing.T) {
 	}
 	if _, err := c.Banks(t.Context(), ""); err == nil {
 		t.Error("missing country accepted")
+	}
+}
+
+func TestExactAmounts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ amount, unit, fallback, want string }{
+		{`"-0007.7700"`, "", "EUR", "0007.7700 EUR"},
+		{`"+1.00000"`, `,"currency":null`, "USD", "1 USD"},
+		{`999999999999999.99990`, `,"currency":""`, "EUR", "999999999999999.9999 EUR"},
+		{`-10E-5`, `,"currency":"CHF"`, "XXX", "0.0001 CHF"},
+		{`1e+14`, "", "EUR", "100000000000000 EUR"},
+		{`"00000000000000001.234500"`, "", "EUR", "1.2345 EUR"},
+		{`1e-5`, "", "EUR", ""},
+		{`1e15`, "", "EUR", ""},
+		{`1e9999999999999999`, "", "EUR", ""},
+		{`-1e-2147483648`, "", "EUR", ""},
+		{`"1e2"`, "", "EUR", ""},
+		{`"1.00001"`, "", "EUR", ""},
+		{`false`, "", "EUR", ""},
+		{`null`, "", "EUR", ""},
+		{`{}`, "", "EUR", ""},
+		{`1`, `,"amount":2`, "EUR", ""},
+		{`1`, `,"currency":"eur"`, "EUR", ""},
+		{`1`, `,"currency":123`, "EUR", ""},
+		{`1`, "", "XXX", ""},
+		{`1`, "", "eu", ""},
+	} {
+		body := `{"transactions":[{"status":"BOOK","booking_date":"2026-01-01","credit_debit_indicator":"CRDT","transaction_amount":{"amount":` + tc.amount + tc.unit + `}}]}`
+		c := newClient(t, serve(t, answer(body)), nil)
+		calls := 0
+		err := c.Transactions(t.Context(), "uid", "", tc.fallback, func(rows []bank.Transaction, refused []bank.Refusal) error {
+			calls++
+			if tc.want == "" {
+				if len(rows) != 0 || len(refused) != 1 {
+					t.Errorf("expected refusal for %s", body)
+				}
+			} else if len(refused) != 0 || len(rows) != 1 || rows[0].Amount+" "+rows[0].Currency != tc.want {
+				t.Errorf("wrong mapping for %s", body)
+			}
+			return nil
+		})
+		if err != nil || calls != 1 {
+			t.Fatalf("calls %d, error %v", calls, err)
+		}
+	}
+}
+
+func TestRowsAroundRefusal(t *testing.T) {
+	t.Parallel()
+	const good = `{"status":"BOOK","booking_date":"2026-01-03","value_date":"2026-01-02","transaction_date":"2026-01-01","credit_debit_indicator":"DBIT","transaction_amount":{"amount":1.25}}`
+	body := `{"transactions":[` + good + `,{"status":"BOOK","value_date":"2026-01-01"},{"status":"HOLD","transaction_amount":{"amount":-1234567890123456.123456}},{"status":"RJCT"},` + good + `]}`
+	c := newClient(t, serve(t, answer(body)), nil)
+	err := c.Transactions(t.Context(), "uid", "2026-01-03", "EUR", func(rows []bank.Transaction, refused []bank.Refusal) error {
+		if len(rows) != 2 || rows[0].Amount != "-1.25" || rows[1].BookingDate != "2026-01-03" {
+			t.Error("missing neighbors")
+		}
+		want := []bank.Refusal{{JSONType: "number", Sign: "negative", WholeDigits: 16, FractionDigits: 5, CurrencyEmpty: true}}
+		if diff := cmp.Diff(want, refused); diff != "" {
+			t.Error(diff)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPageResponses(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{"", "null", "[]", "false", `{"transactions":"secret"}`, `{"transactions":`, `{"continuation_key":"secret"}`, "{}", `{"transactions":null}`} {
+		c := newClient(t, serve(t, answer(body)), nil)
+		pages, err := read(t.Context(), c, "uid", "")
+		if body == "{}" || body == `{"transactions":null}` {
+			if err != nil || len(pages) != 1 || len(pages[0]) != 0 {
+				t.Errorf("empty page: %v", err)
+			}
+		} else if !errors.Is(err, bank.ErrUnreadable) || strings.Contains(err.Error(), "secret") {
+			t.Errorf("unexpected error for %q: %v", body, err)
+		}
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := read(ctx, newClient(t, serve(t, answer("{}")), nil), "uid", "")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("deadline: %v", err)
+	}
+}
+
+func TestEndlessPages(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	c := newClient(t, serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `{"continuation_key":"%d"}`, calls.Add(1))
+	})), nil)
+	_, err := read(t.Context(), c, "uid", "")
+	if !errors.Is(err, bank.ErrUnreadable) || calls.Load() != 1000 {
+		t.Errorf("pages %d, error %v", calls.Load(), err)
 	}
 }
