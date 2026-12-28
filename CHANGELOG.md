@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Features
+
+- **web:** show the Cashflut version beside the legal links ([#45](https://github.com/ostendorf-cloud/cashflut/pull/45))
+
+### Bug Fixes
+
+- **accounts:** resolve bank balances by currency ([#44](https://github.com/ostendorf-cloud/cashflut/pull/44))
+- **bank:** separate manual reads from unattended limits ([#42](https://github.com/ostendorf-cloud/cashflut/pull/42))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 ### Features
