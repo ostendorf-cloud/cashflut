@@ -19,8 +19,7 @@ for (const base of ['', '/help/docs']) {
     )
     assert.equal(page.match(/http-equiv="refresh"/g)?.length, 1)
     assert.ok(page.includes('content="noindex, follow"'))
-    assert.deepEqual(page.match(/<script.*?<\/script>/gs), [
-      `<script src="${base}/choose-language.js"></script>`,
-    ])
+    assert.ok(page.includes(`<script src="${base}/choose-language.js"></script>`))
+    assert.equal(page.toLowerCase().split('<script').length, 2)
   })
 }
