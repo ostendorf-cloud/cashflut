@@ -345,3 +345,35 @@ func TestCSVRowCurrencySeparator(t *testing.T) {
 		})
 	}
 }
+
+func TestCSVChooseCurrencyColumn(t *testing.T) {
+	t.Parallel()
+	for name, units := range map[string][]string{"empty": nil, "mixed": {"EUR", "USD"}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			account := importer.Account{Currency: "XXX", Units: units}
+			for _, value := range []string{"1,234", "1,23"} {
+				data := []byte("Date;Amount;Unit\n2026-01-15;" + value + ";EUR\n")
+				first, err := importer.Parse(data, account, nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if first.Complete || first.Mapping.DecimalSeparator != "" {
+					t.Error("suggested a separator before the currency column was known")
+				}
+				first.Mapping.Currency = "Unit"
+				next, err := importer.Parse(data, account, first.Mapping, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if value == "1,234" {
+					if next.Complete || next.Mapping.DecimalSeparator != "" || len(next.Rows) != 0 {
+						t.Error("accepted an ambiguous amount")
+					}
+				} else if !next.Complete || next.Mapping.DecimalSeparator != "," || !cmp.Equal(amounts(next), []string{"1.23"}) {
+					t.Error("expected a decimal comma")
+				}
+			}
+		})
+	}
+}

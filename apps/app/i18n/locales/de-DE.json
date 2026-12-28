@@ -792,7 +792,7 @@
       "decimalDot": "Punkt (12.50)",
       "choose": "Bitte wählen",
       "none": "Nicht in der Datei",
-      "incomplete": "Wähle Buchungsdatum, Datumsformat, Dezimaltrennzeichen und die Betragsspalte oder beide Spalten für Ausgaben und Einnahmen.",
+      "incomplete": "Wähle Buchungsdatum, Datumsformat, Dezimaltrennzeichen und die Betragsspalte oder beide Spalten für Ausgaben und Einnahmen. Hat das Konto keine eigene Währung, wähle die Spalte mit der Währung und aktualisiere die Vorschau.",
       "edited": "Du hast die Spalten geändert. Aktualisiere vor dem Import die Vorschau.",
       "update": "Vorschau aktualisieren",
       "keep": "Diese Spalten für die nächste Datei dieses Kontos verwenden"

@@ -792,7 +792,7 @@
       "decimalDot": "Dot (12.50)",
       "choose": "Choose",
       "none": "Not in the file",
-      "incomplete": "Choose the booking date, the date format, the decimal separator and the amount column, or both columns for money out and money in.",
+      "incomplete": "Choose the booking date, the date format, the decimal separator and the amount column, or both columns for money out and money in. If the account has no currency of its own, choose the currency column and update the preview.",
       "edited": "You changed the columns. Update the preview before you import.",
       "update": "Update preview",
       "keep": "Use these columns for the next file of this account"

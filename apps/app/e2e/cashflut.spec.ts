@@ -1075,6 +1075,8 @@ test.describe('signed in', () => {
       buffer: Buffer.from('Day;Payee;Amount\n'),
     })
     await expect(page.getByText('Choose the booking date, the date format')).toBeVisible()
+    await expect(page.getByText('choose the currency column and update the preview')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Currency' })).toBeEnabled()
     await page.getByRole('combobox', { name: 'Date format' }).selectOption('DD.MM.YYYY')
     await page.getByRole('button', { name: 'Update preview' }).click()
     await expect(page.getByRole('button', { name: 'Import 2 transactions' })).toBeVisible()
