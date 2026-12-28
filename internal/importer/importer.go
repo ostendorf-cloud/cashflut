@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,7 +40,9 @@ type Account struct {
 	Units          []string
 }
 
-// unit requires an explicit matching code when the account has several currencies.
+var currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// An empty account takes its first currency from the file, never from the display default.
 func (a Account) unit(code string) string {
 	if a.Currency != "XXX" && a.Currency != "" {
 		return a.Currency
@@ -48,7 +51,10 @@ func (a Account) unit(code string) string {
 	if code == "€" {
 		code = "EUR"
 	}
-	if slices.Contains(a.Units, code) {
+	if code == "XXX" || !currencyPattern.MatchString(code) {
+		return ""
+	}
+	if len(a.Units) == 0 || slices.Contains(a.Units, code) {
 		return code
 	}
 	return ""

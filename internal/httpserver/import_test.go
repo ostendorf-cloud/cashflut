@@ -711,3 +711,53 @@ func TestManualBalanceConflict(t *testing.T) {
 		t.Fatal("conflicting write changed balance history")
 	}
 }
+
+func TestFirstImportOnDisconnectedAccount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	id := a.Id.String()
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	// Model a bank that supplied neither balances nor bookings.
+	f.exec(t, "DELETE FROM balances WHERE account_id=$1", a.Id)
+	f.exec(t, "DELETE FROM additional_bank_balances WHERE account_id=$1", a.Id)
+	f.exec(t, "DELETE FROM transactions WHERE account_id=$1", a.Id)
+
+	csv := func(code string) upload {
+		t.Helper()
+		return upload{file: "Date,Amount,Currency\n" + ago(7) + ",12," + code + "\n"}
+	}
+	for _, code := range []string{"", "XXX", "U1D", "US", "EURO"} {
+		if got := p.preview(id, csv(code)).Counts; got != (gen.ImportCounts{Unreadable: 1}) {
+			t.Fatal("expected an unreadable currency")
+		}
+	}
+	counts(t, p.preview(id, csv("USD")), 1, 0, 0)
+	camt := camtFile("12", [2]string{ago(7), "12"})
+	first := p.importFile(id, camt)
+	if got := p.get1(a.Id); got.CurrencyDefaulted != nil || got.Currency != "EUR" || got.Balance == nil {
+		t.Fatal("missing imported closing")
+	}
+	p.undo(id, first)
+	if got := p.get1(a.Id); got.CurrencyDefaulted == nil || !*got.CurrencyDefaulted || got.Balance != nil {
+		t.Fatal("undo did not restore the empty account")
+	}
+
+	second := p.importFile(id, csv("USD"))
+	if got := p.get1(a.Id); got.Currency != "USD" || got.Balance != nil {
+		t.Fatal("expected a booking currency without a balance")
+	}
+	if got := p.preview(id, csv("EUR")).Counts; got != (gen.ImportCounts{Unreadable: 1}) {
+		t.Fatal("accepted a different currency after import")
+	}
+	var typed gen.Transaction
+	p.do(http.MethodPost, "/v1/transactions", entry(a.Id, "-3", "typed"), http.StatusCreated, &typed)
+	p.do(http.MethodPut, "/v1/accounts/"+id+"/balance", map[string]any{"amount": "20", "date": today()}, http.StatusOK, nil)
+	p.undo(id, second)
+	if got := p.get1(a.Id); typed.Currency != "USD" || got.Currency != "USD" || got.Balance == nil || got.Balance.Amount != "20.0000" {
+		t.Fatal("manual entries did not retain the imported currency")
+	}
+}
