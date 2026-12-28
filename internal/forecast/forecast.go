@@ -91,9 +91,9 @@ type counted struct {
 // data is what one read of the database returns.
 type data struct {
 	currencies map[string]*counted
-	// ids are the counted accounts.
-	ids   []uuid.UUID
-	flows map[string]sqlcgen.ListUsualFlowsRow
+	// eligible holds the accounts with known balances for each currency.
+	eligible map[goal.AccountKey]bool
+	flows    map[string]sqlcgen.ListUsualFlowsRow
 	// needs are the amounts per month of the goals, by currency.
 	needs map[string]*big.Rat
 }
@@ -120,11 +120,11 @@ func numbers(texts ...string) ([]*big.Rat, error) {
 
 // accounts picks the ones of liquid money in a view and adds up their balances. It returns the IDs of
 // those with a known balance.
-func accounts(view string, all map[uuid.UUID]sqlcgen.ListAccountsRow) (map[string]*counted, []uuid.UUID, error) {
+func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, eligible map[goal.AccountKey]bool) (map[string]*counted, []uuid.UUID, error) {
 	// Never nil: the database reads a missing list as one that matches nothing.
 	ids := []uuid.UUID{}
 	out := map[string]*counted{}
-	for _, id := range slices.SortedFunc(maps.Keys(all), func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) }) {
+	for _, id := range slices.SortedFunc(maps.Keys(all), func(a, b goal.AccountKey) int { return slices.Compare(a.ID[:], b.ID[:]) }) {
 		a := all[id]
 		if !slices.Contains(kinds, a.Kind) || view == Household && a.SpaceKind != Household {
 			continue
@@ -157,9 +157,10 @@ func accounts(view string, all map[uuid.UUID]sqlcgen.ListAccountsRow) (map[strin
 			c.balance = new(big.Rat)
 		}
 		c.balance.Add(c.balance, amount)
-		ids = append(ids, id)
+		eligible[id] = true
+		ids = append(ids, id.ID)
 	}
-	return out, ids, nil
+	return out, slices.Compact(ids), nil
 }
 
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
@@ -168,11 +169,12 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		if err != nil {
 			return err
 		}
-		currencies, ids, err := accounts(view, all)
+		eligible := map[goal.AccountKey]bool{}
+		currencies, ids, err := accounts(view, all, eligible)
 		if err != nil {
 			return err
 		}
-		out = data{currencies: currencies, ids: ids, flows: map[string]sqlcgen.ListUsualFlowsRow{}, needs: map[string]*big.Rat{}}
+		out = data{currencies: currencies, eligible: eligible, flows: map[string]sqlcgen.ListUsualFlowsRow{}, needs: map[string]*big.Rat{}}
 		flows, err := q.ListUsualFlows(ctx, sqlcgen.ListUsualFlowsParams{
 			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountIds: ids, PaidIds: paidIDs,
 		})
@@ -269,7 +271,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 	// Only the contracts of the counted accounts.
 	payments := map[string][]contract.Payment{}
 	for _, p := range outlook.Payments {
-		if slices.Contains(got.ids, p.AccountID) {
+		if got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
 			payments[p.Currency] = append(payments[p.Currency], p)
 		}
 	}

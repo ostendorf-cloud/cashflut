@@ -135,8 +135,8 @@ type Client interface {
 	AccountKind(ctx context.Context, uid string) (string, error)
 	// EndSession ends a consent.
 	EndSession(ctx context.Context, sessionID secret.String) error
-	// Balance returns the most current balance of an account, or false when the bank sends none.
-	Balance(ctx context.Context, uid string) (Balance, bool, error)
+	// Balances returns the preferred snapshot for each applicable currency.
+	Balances(ctx context.Context, uid, currency string) ([]Balance, error)
 	// Transactions calls yield once per page. from is YYYY-MM-DD, or empty for the longest history
 	// the bank gives. An error of yield ends the read and is returned.
 	Transactions(ctx context.Context, uid, from, currency string, yield func([]Transaction, []Refusal) error) error

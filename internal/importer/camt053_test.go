@@ -64,7 +64,7 @@ func TestCAMT(t *testing.T) {
 		if diff := cmp.Diff(want, got.Rows, ignore); diff != "" {
 			t.Errorf("version %s:\n%s", version, diff)
 		}
-		if got.Closing == nil || *got.Closing != (importer.Balance{Amount: "100.5", Date: "2026-01-31"}) || got.Mapping != nil || !got.Complete {
+		if got.Closing == nil || *got.Closing != (importer.Balance{Amount: "100.5", Date: "2026-01-31", Currency: "EUR"}) || got.Mapping != nil || !got.Complete {
 			t.Errorf("version %s: closing %+v, mapping %+v", version, got.Closing, got.Mapping)
 		}
 		if len(got.Rows) == 2 && !strings.Contains(string(got.Rows[0].Raw), "Invoice") {

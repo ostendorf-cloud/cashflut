@@ -50,6 +50,7 @@ type Server struct {
 	mu                         sync.Mutex
 	accounts                   [2][]entry
 	savingsProduct             string
+	mixed                      bool
 	omitSavingsIBAN            bool
 	codes                      map[string]consent
 	sessions                   map[string]*session
@@ -423,9 +424,20 @@ func (s *Server) OmitSavingsIBAN(omit bool) {
 	s.omitSavingsIBAN = omit
 }
 
+// MixCurrencies makes the current account report two balances without an account currency.
+func (s *Server) MixCurrencies() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mixed = true
+}
+
 func (s *Server) accountJSON(id string, i int) map[string]any {
 	a := accountInfo[i]
 	product := "Girokonto"
+	unit := "EUR"
+	if s.mixed && i == CurrentAccount {
+		unit = ""
+	}
 	if i == SavingsAccount {
 		product = "Tagesgeld"
 		if s.omitSavingsIBAN {
@@ -438,7 +450,7 @@ func (s *Server) accountJSON(id string, i int) map[string]any {
 
 	return map[string]any{
 		"uid": id, "identification_hash": a.hash, "account_id": map[string]any{"iban": a.iban},
-		"name": "Stub Holder", "details": a.name, "product": product, "currency": "EUR", "cash_account_type": a.kind,
+		"name": "Stub Holder", "details": a.name, "product": product, "currency": unit, "cash_account_type": a.kind,
 	}
 }
 
@@ -575,6 +587,11 @@ func (s *Server) balances(w http.ResponseWriter, _ *http.Request, i int) {
 		})
 	}
 
+	if s.mixed && i == CurrentAccount {
+		for _, entry := range []struct{ unit, value string }{{"USD", "40"}, {"EUR", "100"}} {
+			list = append(list, map[string]any{"balance_type": "ITBD", "reference_date": s.day(0), "balance_amount": map[string]any{"currency": entry.unit, "amount": entry.value}})
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"balances": list})
 }
 

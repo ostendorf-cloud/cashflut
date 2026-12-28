@@ -126,7 +126,17 @@ func compare(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.LockAccountRow
 	if row.Iban != nil {
 		iban = *row.Iban
 	}
-	if r.file, err = importer.Parse(up.Data, importer.Account{IBAN: iban, Currency: row.Currency}, up.Mapping, kept); err != nil {
+	target := importer.Account{IBAN: iban, Currency: row.Currency}
+	if target.Currency == "XXX" || target.Currency == "" {
+		target.Units, err = q.ListMonetaryCurrencies(ctx, row.ID)
+		if err != nil {
+			return r, fmt.Errorf("read account currencies: %w", err)
+		}
+		if len(target.Units) == 1 {
+			target.Currency = target.Units[0]
+		}
+	}
+	if r.file, err = importer.Parse(up.Data, target, up.Mapping, kept); err != nil {
 		return r, err
 	}
 	if err := r.classify(ctx, q, row.ID); err != nil {
@@ -365,7 +375,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	}
 	if err := q.InsertImportBalance(ctx, sqlcgen.InsertImportBalanceParams{
 		ID: uuid.Must(uuid.NewV7()), SpaceID: account.SpaceID, AccountID: account.ID, ImportID: &id,
-		AsOf: file.Closing.Date, Amount: file.Closing.Amount, Currency: account.Currency,
+		AsOf: file.Closing.Date, Amount: file.Closing.Amount, Currency: file.Closing.Currency,
 	}); err != nil {
 		return fmt.Errorf("store the closing balance: %w", err)
 	}

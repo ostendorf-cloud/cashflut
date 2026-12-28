@@ -28,6 +28,11 @@ type Account struct {
 	KindOverridden bool
 }
 
+type AccountCurrency struct {
+	AccountID uuid.UUID
+	Currency  string
+}
+
 type AccountLink struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -46,6 +51,17 @@ type AccountShare struct {
 	AccountID uuid.UUID
 	UserID    uuid.UUID
 	Percent   pgtype.Numeric
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AdditionalBankBalance struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	AsOf      string
+	Amount    pgtype.Numeric
+	Currency  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -71,6 +87,13 @@ type Balance struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	ImportID  *uuid.UUID
+}
+
+type BalanceHistory struct {
+	AccountID uuid.UUID
+	AsOf      string
+	Currency  string
+	Amount    pgtype.Numeric
 }
 
 type BankApplication struct {

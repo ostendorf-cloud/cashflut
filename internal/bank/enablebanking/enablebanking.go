@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -288,20 +289,42 @@ var balanceOrder = []eb.BalanceType{
 	eb.BalanceExpected,
 }
 
-// Balance implements bank.Client. A balance without a date counts for today.
-func (c *client) Balance(ctx context.Context, uid string) (bank.Balance, bool, error) {
+// Balances implements bank.Client. A balance without a date counts for today.
+func (c *client) Balances(ctx context.Context, uid, currency string) ([]bank.Balance, error) {
 	all, err := c.api.GetBalancesWithPSU(ctx, uid, c.psu)
 	if err != nil {
-		return bank.Balance{}, false, mapError(err)
+		return nil, mapError(err)
 	}
 
-	b, ok := eb.PickBalance(all, balanceOrder...)
-	if !ok {
-		return bank.Balance{}, false, nil
+	groups := map[string][]eb.Balance{}
+	for _, b := range all {
+		unit := b.Amount.Currency
+		if currency != "" && currency != "XXX" && currency != unit {
+			continue
+		}
+		if unit == "XXX" || !currencyPattern.MatchString(unit) {
+			return nil, errors.New("enablebanking: invalid balance currency")
+		}
+		groups[unit] = append(groups[unit], b)
 	}
+	var out []bank.Balance
+	for _, unit := range slices.Sorted(maps.Keys(groups)) {
+		b, ok := eb.PickBalance(groups[unit], balanceOrder...)
+		if !ok {
+			continue
+		}
+		balance, err := c.snapshot(b)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, balance)
+	}
+	return out, nil
+}
 
-	if !amountPattern.MatchString(b.Amount.Value) || !currencyPattern.MatchString(b.Amount.Currency) {
-		return bank.Balance{}, false, errors.New("enablebanking: get balances: invalid amount")
+func (c *client) snapshot(b eb.Balance) (bank.Balance, error) {
+	if !amountPattern.MatchString(b.Amount.Value) {
+		return bank.Balance{}, errors.New("enablebanking: get balances: invalid amount")
 	}
 
 	amount := b.Amount.Value
@@ -317,7 +340,7 @@ func (c *client) Balance(ctx context.Context, uid string) (bank.Balance, bool, e
 		day = c.now().UTC()
 	}
 
-	return bank.Balance{Amount: amount, Currency: b.Amount.Currency, Date: day.Format(time.DateOnly)}, true, nil
+	return bank.Balance{Amount: amount, Currency: b.Amount.Currency, Date: day.Format(time.DateOnly)}, nil
 }
 
 // Transactions implements bank.Client.

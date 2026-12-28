@@ -40,6 +40,7 @@ type Share struct {
 // Account is an account as one person sees it.
 type Account struct {
 	sqlcgen.ListAccountsRow
+	Balances []sqlcgen.ListAccountsRow
 	// Shares has every member of the household, and is empty for a personal account.
 	Shares     []Share
 	Unassigned string
@@ -96,7 +97,13 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 	members := map[uuid.UUID][]sqlcgen.ListMembersRow{}
 	out := make([]Account, 0, len(rows))
 	for _, row := range rows {
-		a := Account{ListAccountsRow: row, Shares: []Share{}, Unassigned: format(0)}
+		if len(out) > 0 && out[len(out)-1].ID == row.ID {
+			a := &out[len(out)-1]
+			a.Balances = append(a.Balances, row)
+			a.Currency, a.Balance, a.MyBalance, a.BalanceAsOf = "XXX", "", "", ""
+			continue
+		}
+		a := Account{ListAccountsRow: row, Balances: []sqlcgen.ListAccountsRow{row}, Shares: []Share{}, Unassigned: format(0)}
 		if row.SpaceKind == "household" {
 			if members[row.SpaceID] == nil {
 				if members[row.SpaceID], err = q.ListMembers(ctx, row.SpaceID); err != nil {

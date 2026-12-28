@@ -8,7 +8,7 @@ import (
 	"math/big"
 	"slices"
 
-	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/cashflut/internal/goal"
 )
 
 var errNumber = errors.New("a stored number does not read")
@@ -27,7 +27,7 @@ func number(text string) (*big.Rat, error) {
 func leftover(in Input, below *big.Rat) ([]string, error) {
 	sums := map[string]*big.Rat{}
 	unknown := map[string]bool{}
-	counted := map[uuid.UUID]bool{}
+	counted := map[goal.AccountKey]bool{}
 	for id, a := range in.Accounts {
 		if !slices.Contains(leftoverKinds, a.Kind) {
 			continue
@@ -54,12 +54,12 @@ func leftover(in Input, below *big.Rat) ([]string, error) {
 		counted[id] = true
 	}
 	for _, p := range in.Signals.Income {
-		if sum := sums[p.Currency]; sum != nil && counted[p.AccountID] {
+		if sum := sums[p.Currency]; sum != nil && counted[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
 			sum.Add(sum, p.Amount)
 		}
 	}
 	for _, p := range in.Signals.Payments {
-		if sum := sums[p.Currency]; sum != nil && counted[p.AccountID] {
+		if sum := sums[p.Currency]; sum != nil && counted[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
 			sum.Sub(sum, p.Amount)
 		}
 	}

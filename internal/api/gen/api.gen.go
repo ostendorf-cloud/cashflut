@@ -870,6 +870,11 @@ type Account struct {
 	// Balance Null before a balance is known.
 	Balance *Balance `json:"balance"`
 
+	// Balances One entry per currency in code order. For several currencies the account currency is XXX and both scalar balances are null.
+	//
+	// Examples: [{"balance":{"amount":"100","as_of":"2026-01-15"},"currency":"EUR","my_balance":"25.00"},{"balance":null,"currency":"USD","my_balance":null}]
+	Balances []AccountBalance `json:"balances"`
+
 	// BankKind The bank default, shown only to the manager when available.
 	BankKind *AccountKind `json:"bank_kind,omitempty"`
 
@@ -952,6 +957,22 @@ type Account struct {
 	//
 	// Examples: 2
 	UnreadableEntries *int `json:"unreadable_entries,omitempty"`
+}
+
+// AccountBalance The balance and own share in one currency.
+type AccountBalance struct {
+	// Balance Null before a balance is known.
+	Balance *Balance `json:"balance"`
+
+	// Currency The currency of this balance.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// MyBalance The own part of the balance, rounded to two digits.
+	//
+	// Examples: 617.28
+	MyBalance *string `json:"my_balance"`
 }
 
 // AccountCreateInput A manual account to add.
@@ -2479,7 +2500,7 @@ type DataExport struct {
 // ExportAccount A managed account with its rows.
 type ExportAccount struct {
 	// Balances Every stored balance.
-	Balances []Balance `json:"balances"`
+	Balances []ExportBalance `json:"balances"`
 
 	// ContractRejections The rejected suggestions.
 	ContractRejections []ExportContractRejection `json:"contract_rejections"`
@@ -2521,6 +2542,24 @@ type ExportAccount struct {
 
 	// Transactions Every transaction.
 	Transactions []ExportTransaction `json:"transactions"`
+}
+
+// ExportBalance A dated balance in its stored currency.
+type ExportBalance struct {
+	// Amount The balance.
+	//
+	// Examples: 1234.56
+	Amount string `json:"amount"`
+
+	// AsOf The day of the balance.
+	//
+	// Examples: 2026-01-15
+	AsOf string `json:"as_of"`
+
+	// Currency The currency of this balance.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
 }
 
 // ExportBudget A budget with its limits.

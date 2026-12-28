@@ -608,7 +608,12 @@ func parseCSV(data []byte, account Account, requested, kept *Mapping) (File, err
 			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: "quote"})
 			continue
 		}
-		row, field := csvRow(r, header, m, account.Currency)
+		unit := account.unit(cell(r, header, m.Currency))
+		if unit == "" {
+			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: "currency"})
+			continue
+		}
+		row, field := csvRow(r, header, m, unit)
 		if field != "" {
 			file.Unreadable = append(file.Unreadable, Unreadable{Line: r.line, Field: field})
 			continue

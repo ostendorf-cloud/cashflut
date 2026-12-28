@@ -203,6 +203,16 @@ func disconnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID)
 	if connected {
 		return row, fault.AccountConnected
 	}
+	if row.Currency == "XXX" || row.Currency == "" {
+		units, err := q.ListMonetaryCurrencies(ctx, id)
+		if err != nil {
+			return row, fmt.Errorf("read account currencies: %w", err)
+		}
+		if len(units) != 1 {
+			return row, fault.Invalid
+		}
+		row.Currency = units[0]
+	}
 	return row, nil
 }
 

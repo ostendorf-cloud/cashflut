@@ -106,11 +106,11 @@ WITH chosen AS (
     FROM chosen CROSS JOIN generate_series(chosen.month - interval '12 months', chosen.month, interval '1 month') AS m (month)
     WHERE m.month <= chosen.today
 ), own AS (
-    SELECT a.id, a.currency, a.name, a.kind,
+    SELECT a.id, units.currency, a.name, a.kind,
            CASE WHEN @view::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent,
-           (SELECT min(b.as_of) FROM balances b WHERE b.account_id = a.id) AS first_stored,
-           (SELECT min(t.booking_date) FROM transactions t WHERE t.account_id = a.id) AS first_booked
-    FROM accounts a
+           (SELECT min(b.as_of) FROM balance_history b WHERE b.account_id = a.id AND b.currency = units.currency) AS first_stored,
+           (SELECT min(t.booking_date) FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency) AS first_booked
+    FROM accounts a JOIN account_currencies units ON units.account_id = a.id
     JOIN spaces s ON s.id = a.space_id
     JOIN space_members m ON m.space_id = a.space_id AND m.user_id = @user_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
@@ -128,11 +128,11 @@ WITH chosen AS (
            END AS balance
     FROM own o CROSS JOIN days d
     LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount FROM balances b WHERE b.account_id = o.id AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
+        SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
         ORDER BY b.as_of LIMIT 1
     ) n ON true
     LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount FROM balances b WHERE b.account_id = o.id AND b.as_of < d.day ORDER BY b.as_of DESC LIMIT 1
+        SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of < d.day ORDER BY b.as_of DESC LIMIT 1
     ) l ON true
     WHERE o.percent > 0
 ), parts AS (

@@ -55,7 +55,7 @@ func TestFigures(t *testing.T) {
 					account.MyBalance = map[string]string{"200.00": "100.00", "-50.00": "-25.00", "1": "1"}[tc.balance]
 				}
 			}
-			got := goal.Figures(row, map[uuid.UUID]sqlcgen.ListAccountsRow{id: account}, today)
+			got := goal.Figures(row, map[goal.AccountKey]sqlcgen.ListAccountsRow{{ID: id, Currency: account.Currency}: account}, today)
 			if got.State != tc.want.State || got.Saved != tc.want.Saved || got.Missing != tc.want.Missing || got.PerMonth != tc.want.PerMonth {
 				t.Errorf("%s saved %q missing %q per month %q", got.State, got.Saved, got.Missing, got.PerMonth)
 			}

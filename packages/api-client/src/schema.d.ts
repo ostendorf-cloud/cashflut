@@ -2408,6 +2408,39 @@ export interface components {
              */
             as_of: string;
         };
+        /** @description A dated balance in its stored currency. */
+        ExportBalance: {
+            /**
+             * @description The currency of this balance.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The balance.
+             * @example 1234.56
+             */
+            amount: string;
+            /**
+             * @description The day of the balance.
+             * @example 2026-01-15
+             */
+            as_of: string;
+        };
+        /** @description The balance and own share in one currency. */
+        AccountBalance: {
+            /**
+             * @description The currency of this balance.
+             * @example EUR
+             */
+            currency: string;
+            /** @description Null before a balance is known. */
+            balance: components["schemas"]["Balance"] | null;
+            /**
+             * @description The own part of the balance, rounded to two digits.
+             * @example 617.28
+             */
+            my_balance: string | null;
+        };
         /** @description A bank account. */
         Account: {
             /**
@@ -2468,6 +2501,25 @@ export interface components {
              * @example 0.00
              */
             unassigned_percent: string;
+            /**
+             * @description One entry per currency in code order. For several currencies the account currency is XXX and both scalar balances are null.
+             * @example [
+             *       {
+             *         "currency": "EUR",
+             *         "balance": {
+             *           "amount": "100",
+             *           "as_of": "2026-01-15"
+             *         },
+             *         "my_balance": "25.00"
+             *       },
+             *       {
+             *         "currency": "USD",
+             *         "balance": null,
+             *         "my_balance": null
+             *       }
+             *     ]
+             */
+            balances: components["schemas"]["AccountBalance"][];
             /** @description Null before a balance is known. */
             balance: components["schemas"]["Balance"] | null;
             /**
@@ -3926,7 +3978,7 @@ export interface components {
             iban: string | null;
             space: components["schemas"]["SpaceRef"];
             /** @description Every stored balance. */
-            balances: components["schemas"]["Balance"][];
+            balances: components["schemas"]["ExportBalance"][];
             /** @description Every transaction. */
             transactions: components["schemas"]["ExportTransaction"][];
             /** @description Every import. */

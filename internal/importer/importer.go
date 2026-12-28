@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,22 @@ const (
 // Account is the account a file is read for.
 type Account struct {
 	IBAN, Currency string
+	Units          []string
+}
+
+// unit requires an explicit matching code when the account has several currencies.
+func (a Account) unit(code string) string {
+	if a.Currency != "XXX" && a.Currency != "" {
+		return a.Currency
+	}
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "€" {
+		code = "EUR"
+	}
+	if slices.Contains(a.Units, code) {
+		return code
+	}
+	return ""
 }
 
 // Row is one booking of a file.
@@ -61,7 +78,7 @@ type Unreadable struct {
 
 // Balance is the closing balance of a CAMT file.
 type Balance struct {
-	Amount, Date string
+	Amount, Date, Currency string
 }
 
 // File is what a file holds.

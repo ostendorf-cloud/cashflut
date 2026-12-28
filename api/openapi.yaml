@@ -4407,10 +4407,50 @@ components:
           description: "The day of the balance."
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           examples: ["2026-01-15"]
+    ExportBalance:
+      type: "object"
+      description: "A dated balance in its stored currency."
+      required: ["amount", "as_of", "currency"]
+      properties:
+        currency:
+          type: "string"
+          description: "The currency of this balance."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        amount:
+          type: "string"
+          description: "The balance."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["1234.56"]
+        as_of:
+          type: "string"
+          description: "The day of the balance."
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          examples: ["2026-01-15"]
+    AccountBalance:
+      type: "object"
+      description: "The balance and own share in one currency."
+      required: ["currency", "balance", "my_balance"]
+      properties:
+        currency:
+          type: "string"
+          description: "The currency of this balance."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        balance:
+          oneOf:
+            - $ref: "#/components/schemas/Balance"
+            - type: "null"
+          description: "Null before a balance is known."
+        my_balance:
+          type: ["string", "null"]
+          description: "The own part of the balance, rounded to two digits."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["617.28"]
     Account:
       type: "object"
       description: "A bank account."
-      required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balance", "my_balance", "connected", "connection_state", "synced_at"]
+      required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balances", "balance", "my_balance", "connected", "connection_state", "synced_at"]
       properties:
         id:
           type: "string"
@@ -4470,6 +4510,12 @@ components:
           description: "What no member holds."
           pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
           examples: ["0.00"]
+        balances:
+          type: "array"
+          description: "One entry per currency in code order. For several currencies the account currency is XXX and both scalar balances are null."
+          items:
+            $ref: "#/components/schemas/AccountBalance"
+          examples: [[{"currency": "EUR", "balance": {"amount": "100", "as_of": "2026-01-15"}, "my_balance": "25.00"}, {"currency": "USD", "balance": null, "my_balance": null}]]
         balance:
           oneOf:
             - $ref: "#/components/schemas/Balance"
@@ -5989,7 +6035,7 @@ components:
           type: "array"
           description: "Every stored balance."
           items:
-            $ref: "#/components/schemas/Balance"
+            $ref: "#/components/schemas/ExportBalance"
         transactions:
           type: "array"
           description: "Every transaction."

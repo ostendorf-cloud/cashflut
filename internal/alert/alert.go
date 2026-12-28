@@ -70,7 +70,7 @@ type Alert struct {
 type Input struct {
 	Signals contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
-	Accounts map[uuid.UUID]sqlcgen.ListAccountsRow
+	Accounts map[goal.AccountKey]sqlcgen.ListAccountsRow
 	// Today is the UTC day.
 	Today time.Time
 }

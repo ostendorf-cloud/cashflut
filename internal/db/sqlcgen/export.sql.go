@@ -13,15 +13,16 @@ import (
 )
 
 const exportBalances = `-- name: ExportBalances :many
-SELECT b.account_id, b.as_of::text AS as_of, b.amount::text AS amount
-FROM balances b
+SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
+FROM balance_history b
 JOIN accounts a ON a.id = b.account_id
 WHERE a.managed_by = $1
-ORDER BY b.account_id, b.as_of
+ORDER BY b.account_id, b.as_of, b.currency
 `
 
 type ExportBalancesRow struct {
 	AccountID uuid.UUID
+	Currency  string
 	AsOf      string
 	Amount    string
 }
@@ -35,7 +36,12 @@ func (q *Queries) ExportBalances(ctx context.Context, managedBy uuid.UUID) ([]Ex
 	items := []ExportBalancesRow{}
 	for rows.Next() {
 		var i ExportBalancesRow
-		if err := rows.Scan(&i.AccountID, &i.AsOf, &i.Amount); err != nil {
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Currency,
+			&i.AsOf,
+			&i.Amount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

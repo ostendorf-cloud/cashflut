@@ -125,6 +125,7 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		exec(t, owner, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'a', 'current', 'EUR')`, account, space, p.id)
 		exec(t, owner, `INSERT INTO account_shares (id, space_id, account_id, user_id, percent) VALUES (gen_random_uuid(), $1, $2, $3, 50)`, space, account, p.id)
 		exec(t, owner, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'EUR')`, space, account)
+		exec(t, owner, `INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'USD')`, space, account)
 		transaction := p.sharedTransaction
 		if space == p.personal {
 			transaction = p.transaction
@@ -301,13 +302,14 @@ func TestPolicies(t *testing.T) {
 		"conversations":          {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"conversation_questions": {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// The own private account and the two of the household.
-		"accounts":             {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"account_shares":       {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"balances":             {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"transactions":         {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"pending_transactions": {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"imports":              {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"csv_mappings":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"accounts":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"account_shares":           {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"balances":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"additional_bank_balances": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"transactions":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"pending_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"imports":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"csv_mappings":             {anna.id: 3, ben.id: 3, stranger.id: 1},
 		// One per account of the seed.
 		"categories":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"category_rules": {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -378,6 +380,7 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES (gen_random_uuid(), $1, $2, 'x', 'current', 'EUR')`:                                                                              {anna.personal, anna.id},
 			`INSERT INTO account_shares (id, space_id, account_id, user_id, percent) VALUES (gen_random_uuid(), $1, $2, $3, 1)`:                                                                                            {anna.personal, anna.account, stranger.id},
 			`INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1, 'EUR')`:                                                                          {anna.personal, anna.account},
+			`INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1, 'USD')`:                                                          {anna.personal, anna.account},
 			`INSERT INTO pending_transactions (id, space_id, account_id, entry_date, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'EUR')`:                                                         {anna.personal, anna.account},
 			`INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id) VALUES (gen_random_uuid(), $1, $2, 'x', current_date, 1, 'EUR', 'r', 'k')`:               {anna.personal, anna.account},
 			`INSERT INTO imports (id, space_id, account_id, format, inserted) VALUES (gen_random_uuid(), $1, $2, 'csv', 0)`:                                                                                                {anna.personal, anna.account},
@@ -420,6 +423,7 @@ func TestPolicies(t *testing.T) {
 		for _, sql := range []string{
 			`SELECT 1 FROM accounts WHERE id = $1`, `SELECT 1 FROM transactions WHERE account_id = $1`,
 			`UPDATE transactions SET purpose = 'x' WHERE account_id = $1`, `DELETE FROM balances WHERE account_id = $1`,
+			`DELETE FROM additional_bank_balances WHERE account_id = $1`,
 		} {
 			if n, err := as(t, app, ben.id, sql, anna.account); err != nil || n != 0 {
 				t.Errorf("%s: %d rows, %v", sql, n, err)

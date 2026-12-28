@@ -88,15 +88,21 @@ func (in Input) check() (Input, error) {
 	return in, nil
 }
 
-// Accounts are the accounts that a person sees, by ID.
-func Accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (map[uuid.UUID]sqlcgen.ListAccountsRow, error) {
+// AccountKey identifies one currency of an account.
+type AccountKey struct {
+	ID       uuid.UUID
+	Currency string
+}
+
+// Accounts are the accounts that a person sees, by ID and currency.
+func Accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (map[AccountKey]sqlcgen.ListAccountsRow, error) {
 	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
-	out := make(map[uuid.UUID]sqlcgen.ListAccountsRow, len(rows))
+	out := make(map[AccountKey]sqlcgen.ListAccountsRow, len(rows))
 	for _, row := range rows {
-		out[row.ID] = row
+		out[AccountKey{ID: row.ID, Currency: row.Currency}] = row
 	}
 	return out, nil
 }
@@ -154,8 +160,13 @@ func checkAccount(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id 
 	if err != nil {
 		return err
 	}
-	a, ok := accounts[*id]
+	a, ok := accounts[AccountKey{ID: *id, Currency: currency}]
 	if !ok {
+		for k := range accounts {
+			if k.ID == *id {
+				return fault.Invalid
+			}
+		}
 		return fault.NotFound
 	}
 	if !counts(kind, spaceID, currency, a) {

@@ -160,10 +160,19 @@ UPDATE account_links SET unreadable_entries = @unreadable_entries,
 WHERE user_id = @user_id AND id = @id;
 
 -- name: UpsertBalance :exec
-INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
-VALUES (@id, @space_id, @account_id, CAST(CAST(@as_of AS text) AS date), CAST(CAST(@amount AS text) AS numeric), @currency)
-ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now();
+WITH daily AS (
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
+    VALUES (@id, @space_id, @account_id, CAST(CAST(@as_of AS text) AS date), CAST(CAST(@amount AS text) AS numeric), @currency)
+    ON CONFLICT (account_id, as_of) DO UPDATE
+    SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+    WHERE balances.currency = excluded.currency
+    RETURNING id
+)
+INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency)
+SELECT @id::uuid, @space_id::uuid, @account_id::uuid, CAST(CAST(@as_of AS text) AS date),
+       CAST(CAST(@amount AS text) AS numeric), @currency::text
+WHERE NOT EXISTS (SELECT 1 FROM daily)
+ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, updated_at = now();
 
 -- name: InsertTransaction :execrows
 -- A key that exists stays as it is, also as the key that an imported row stands for.
@@ -181,7 +190,7 @@ ON CONFLICT (account_id, source_key) DO NOTHING;
 
 -- name: LockAccountSpace :one
 -- Held while a batch of rows is written, so the account does not move to another space in between.
-SELECT space_id FROM accounts WHERE id = @id FOR SHARE;
+SELECT space_id FROM accounts WHERE id = @id FOR UPDATE;
 
 -- name: InsertSyncRun :execrows
 INSERT INTO sync_runs (id, user_id, bank_connection_id, scheduled, attended, request_data, request_key_id)

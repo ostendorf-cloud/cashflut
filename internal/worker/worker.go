@@ -300,16 +300,21 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 			}
 		}
 	}
-	balance, ok, err := client.Balance(ctx, link.ProviderUid)
+	balances, err := client.Balances(ctx, link.ProviderUid, link.Currency)
 	if err != nil {
 		return fromBank(err)
 	}
-	if ok {
+	if len(balances) > 0 {
 		if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
-			return 0, q.UpsertBalance(ctx, sqlcgen.UpsertBalanceParams{
-				ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: link.AccountID,
-				AsOf: balance.Date, Amount: balance.Amount, Currency: balance.Currency,
-			})
+			for _, balance := range balances {
+				if err := q.UpsertBalance(ctx, sqlcgen.UpsertBalanceParams{
+					ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: link.AccountID,
+					AsOf: balance.Date, Amount: balance.Amount, Currency: balance.Currency,
+				}); err != nil {
+					return 0, err
+				}
+			}
+			return 0, nil
 		}); err != nil {
 			return err
 		}

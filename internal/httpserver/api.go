@@ -356,6 +356,13 @@ func toAccount(x account.Account) gen.Account {
 	for _, s := range x.Shares {
 		out.Shares = append(out.Shares, gen.Share{UserId: s.UserID, Name: s.Name, Email: s.Email, Percent: s.Percent})
 	}
+	for _, b := range x.Balances {
+		entry := gen.AccountBalance{Currency: b.Currency, MyBalance: optional(b.MyBalance)}
+		if b.Balance != "" {
+			entry.Balance = &gen.Balance{Amount: b.Balance, AsOf: b.BalanceAsOf}
+		}
+		out.Balances = append(out.Balances, entry)
+	}
 	if x.Balance != "" {
 		out.Balance = &gen.Balance{Amount: x.Balance, AsOf: x.BalanceAsOf}
 	}
