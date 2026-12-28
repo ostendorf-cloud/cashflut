@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { readFileSync } from 'node:fs'
+import { browserColor } from '@cashflut/theme/browser'
 import { describe, expect, it } from 'vitest'
 
 // The colors of the app, the documentation and the landing page are oklch values in one file. This
@@ -68,9 +69,12 @@ const controlPairs: [string, string][] = [
   ['input', 'card'],
   ['ring', 'background'],
   ['ring', 'card'],
+  ['sidebar-ring', 'sidebar'],
+  ['sidebar-ring', 'sidebar-accent'],
+  ...surfaces.map((surface): [string, string] => ['chart-1', surface]),
 ]
 
-it('converts oklch to the sRGB values of the light surfaces', () => {
+it('matches the sRGB values of the surfaces and browser colors', () => {
   const hex = (color: Rgb) =>
     `#${color
       .map((c) =>
@@ -79,8 +83,10 @@ it('converts oklch to the sRGB values of the light surfaces', () => {
           .padStart(2, '0'),
       )
       .join('')}`
-  expect(hex(tokens(':root').muted!)).toBe('#eefaf8')
-  expect(hex(tokens(':root').accent!)).toBe('#ddf4f2')
+  expect(hex(tokens(':root').muted!)).toBe('#f1f9f3')
+  expect(hex(tokens(':root').accent!)).toBe('#e3f4e8')
+  expect(hex(tokens(':root').primary!)).toBe(browserColor('light'))
+  expect(hex(tokens('.dark').primary!)).toBe(browserColor('dark'))
 })
 
 describe.each([
@@ -91,6 +97,11 @@ describe.each([
 
   it('defines every token it checks', () => {
     for (const name of [...textPairs, ...controlPairs].flat()) expect(theme[name], name).toBeDefined()
+  })
+  it.each(surfaces)('keeps primary button text legible on hover over %s', (surface) => {
+    // Shared buttons use hover:bg-primary/90, composited over the surrounding surface.
+    const hover = theme.primary!.map((channel, i) => 0.9 * channel + 0.1 * theme[surface]![i]!) as Rgb
+    expect(contrast(theme['primary-foreground']!, hover)).toBeGreaterThanOrEqual(4.5)
   })
   it.each(textPairs)('%s on %s has 4.5:1 for text', (foreground, background) => {
     expect(contrast(theme[foreground]!, theme[background]!)).toBeGreaterThanOrEqual(4.5)

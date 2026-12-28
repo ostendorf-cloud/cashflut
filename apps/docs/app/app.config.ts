@@ -4,10 +4,12 @@
 // repository, German pages from docs/de,
 // the API reference from api/openapi.yaml. The files of the logo are set in nuxt.config.ts, because
 // their address carries the base path of the site.
+import { browserColor } from '@cashflut/theme/browser'
 import { productName } from '../site'
 
 export default defineAppConfig({
   duxt: {
+    ogImage: { accent: browserColor('dark') },
     title: productName,
     organization: { name: productName },
     logo: { alt: productName },
