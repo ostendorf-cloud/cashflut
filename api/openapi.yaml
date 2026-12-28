@@ -8476,6 +8476,11 @@ components:
       description: "A conversation with its questions."
       required: ["id", "title", "has_household_data", "created_at", "updated_at", "questions"]
       properties:
+        disclosure_revision:
+          type: "string"
+          format: "uuid"
+          description: "The disclosure this conversation can continue under. An absent revision requires a new conversation."
+          examples: ["01970000-0000-7000-8000-000000000001"]
         space_id:
           type: "string"
           description: "One space for the question and its context. Older conversations may have no space."

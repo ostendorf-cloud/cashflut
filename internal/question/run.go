@@ -52,6 +52,16 @@ func (r *run) stillRuns(ctx context.Context, q *sqlcgen.Queries) error {
 	if !ok {
 		return errGone
 	}
+	scope, err := q.ConversationScope(ctx, sqlcgen.ConversationScopeParams{ID: r.conversation, UserID: r.userID})
+	if db.IsNoRows(err) {
+		return errGone
+	}
+	if err != nil {
+		return fmt.Errorf("read context: %w", err)
+	}
+	if scope.SpaceID == nil || *scope.SpaceID != *r.question.SpaceID || scope.DisclosureRevision == nil || *scope.DisclosureRevision != r.question.revision {
+		return refusal(Interrupted)
+	}
 	d, err := q.ReadDisclosure(ctx, *r.question.SpaceID)
 	if db.IsNoRows(err) {
 		return refusal(Interrupted)

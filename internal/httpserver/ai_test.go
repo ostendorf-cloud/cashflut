@@ -721,3 +721,59 @@ func TestOwnHouseholdModel(t *testing.T) {
 		t.Fatal("model removal")
 	}
 }
+
+func TestDistinctSpaceRecipients(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	fake := &upstream.Script{Steps: []upstream.Step{
+		{Result: upstream.Result{Finish: upstream.Finished, Answer: "Personal."}},
+		{Result: upstream.Result{Finish: upstream.Finished, Answer: "Shared."}},
+	}}
+	var err error
+	f.models, err = model.New(f.pool, f.pool, config.AI{AllowOwn: true}, make([]byte, 32), fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.questions = f.newQuestions(f.models)
+	f.handler = f.build(f.connections, ada, grace, eve)
+	save := func(id uuid.UUID, endpoint string) {
+		t.Helper()
+		for _, s := range a.aiStatus().Spaces {
+			if s.SpaceId == id {
+				a.do(http.MethodPut, "/v1/spaces/"+id.String()+"/ai/model", map[string]any{"revision": s.Revision, "provider": "openai", "model": "small", "endpoint": endpoint, "key": modelToken, "action": "replace"}, 200, nil)
+				return
+			}
+		}
+		t.Fatal("missing space")
+	}
+	const personal = "https://personal.example.com"
+	const shared = "https://shared.example.com"
+	save(a.me.PersonalSpaceId, personal)
+	save(h.Id, shared)
+	a.switchAI(a.me.PersonalSpaceId, true)
+	a.switchAI(h.Id, true)
+	a.refused(http.MethodPost, "/v1/conversations", map[string]any{"question": "first", "space_id": h.Id}, 409, "ai_switched_off")
+	b.switchAI(h.Id, true)
+	_, own := a.ask("own", a.me.PersonalSpaceId)
+	id, joint := a.ask("shared", h.Id)
+	if own.SpaceId == nil || *own.SpaceId != a.me.PersonalSpaceId || joint.SpaceId == nil || *joint.SpaceId != h.Id {
+		t.Fatal("wrong question scope")
+	}
+	if len(fake.Calls) != 2 || fake.Calls[0].Model.Endpoint != personal || fake.Calls[1].Model.Endpoint != shared {
+		t.Fatal("wrong model recipient")
+	}
+	save(h.Id, "https://next.example.com")
+	a.switchAI(h.Id, true)
+	path := "/v1/conversations/" + id.String() + "/questions"
+	a.refused(http.MethodPost, path, map[string]string{"question": "next"}, 409, "ai_switched_off")
+	b.switchAI(h.Id, true)
+	a.refused(http.MethodPost, path, map[string]string{"question": "next"}, 409, "ai_changed")
+	if len(fake.Calls) != 2 {
+		t.Fatal("old context reached another model")
+	}
+	if strings.Contains(a.send(http.MethodGet, "/v1/exports/data", nil).Body.String(), modelToken) {
+		t.Fatal("export included a credential")
+	}
+}

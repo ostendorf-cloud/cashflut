@@ -34,6 +34,7 @@ var (
 // Service keeps the library transactions on their own pool so that concurrent
 // space locks cannot exhaust the connections needed by the library.
 type Service struct {
+	store                        ai.Postgres
 	pool                         *pgxpool.Pool
 	policy                       config.AI
 	client, sorting, diagnostics *ai.Service
@@ -45,7 +46,7 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 	cfg.AllowOwn = policy.AllowOwn
 	cfg.Executor = executor
 	store := ai.Postgres{Pool: storage}
-	s := &Service{pool: pool, policy: policy}
+	s := &Service{store: store, pool: pool, policy: policy}
 	for sorting, target := range map[bool]**ai.Service{false: &s.client, true: &s.sorting} {
 		client, err := ai.NewWithAdmission(cfg, store, ai.NewSecret(string(key)), policy.Admission(guardedStore{store, s}, sorting))
 		if err != nil {
@@ -151,6 +152,19 @@ func (s *Service) change(ctx context.Context, user, id uuid.UUID, fn operation) 
 func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (Space, error) {
 	subject := id.String()
 	o := Space{ID: id, Source: "none", AllowOwn: s.policy.AllowOwn, AllowOperator: s.policy.Enabled() && (s.policy.OperatorSubjects == nil || slices.Contains(s.policy.OperatorSubjects, subject)) && (s.policy.SubjectDailyTokens == nil || *s.policy.SubjectDailyTokens > 0)}
+	if !o.AllowOwn {
+		record, err := s.store.Read(ctx, subject)
+		if err != nil {
+			return Space{}, fault.Unavailable
+		}
+		if record != nil {
+			uid, err := uuid.Parse(record.SupplierID())
+			if err != nil {
+				return Space{}, fault.Unavailable
+			}
+			o.Supplier = &uid
+		}
+	}
 	choice, err := s.client.Resolve(ctx, subject)
 	if err != nil && !errors.Is(err, ai.ErrNoModel) {
 		return Space{}, fault.Unavailable

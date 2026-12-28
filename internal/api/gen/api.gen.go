@@ -2430,6 +2430,11 @@ type ConversationDetail struct {
 	// Examples: 2026-01-15T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
 
+	// DisclosureRevision The disclosure this conversation can continue under. An absent revision requires a new conversation.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	DisclosureRevision *openapi_types.UUID `json:"disclosure_revision,omitempty"`
+
 	// HasHouseholdData A query of the conversation returned data of the household. Such a conversation is deleted when the person leaves the household.
 	//
 	// Examples: false

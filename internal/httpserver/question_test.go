@@ -921,3 +921,19 @@ func TestMixedBookingFigures(t *testing.T) {
 		equalAmounts(t, b.Spent, want)
 	}
 }
+
+func TestMoveEndsQuestionContext(t *testing.T) {
+	t.Parallel()
+	_, provider, a, _, h, account, _ := shared(t)
+	a.book(account.Id, "2026-06-10", "-1", "Grocery")
+	ready, release := hold(provider, tool("search_transactions", `{"text":"Grocery"}`))
+	c := a.create("groceries", a.me.PersonalSpaceId)
+	<-ready
+	a.do(http.MethodPut, "/v1/accounts/"+account.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	release()
+	failed(t, a.finished(c.Id), gen.Interrupted)
+	a.refused(http.MethodPost, "/v1/conversations/"+c.Id.String()+"/questions", map[string]string{"question": "again"}, 409, "ai_changed")
+	if len(provider.requests()) != 1 {
+		t.Fatal("moved account context sent again")
+	}
+}

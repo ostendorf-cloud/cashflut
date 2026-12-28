@@ -134,7 +134,7 @@ func (q *Queries) FinishQuestion(ctx context.Context, arg FinishQuestionParams) 
 }
 
 const getConversation = `-- name: GetConversation :one
-SELECT id, space_id, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
+SELECT id, space_id, disclosure_revision, household_id, created_at, updated_at FROM conversations WHERE id = $1 AND user_id = $2
 `
 
 type GetConversationParams struct {
@@ -143,11 +143,12 @@ type GetConversationParams struct {
 }
 
 type GetConversationRow struct {
-	ID          uuid.UUID
-	SpaceID     *uuid.UUID
-	HouseholdID *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                 uuid.UUID
+	SpaceID            *uuid.UUID
+	DisclosureRevision *uuid.UUID
+	HouseholdID        *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams) (GetConversationRow, error) {
@@ -156,6 +157,7 @@ func (q *Queries) GetConversation(ctx context.Context, arg GetConversationParams
 	err := row.Scan(
 		&i.ID,
 		&i.SpaceID,
+		&i.DisclosureRevision,
 		&i.HouseholdID,
 		&i.CreatedAt,
 		&i.UpdatedAt,

@@ -182,7 +182,10 @@ func (q *Queries) ListAIMembers(ctx context.Context) ([]ListAIMembersRow, error)
 }
 
 const listAISpaces = `-- name: ListAISpaces :many
-SELECT m.space_id, COALESCE(a.enabled, false)::boolean AS enabled
+SELECT m.space_id, COALESCE(a.enabled AND a.disclosure_revision IS NOT NULL AND NOT EXISTS (
+    SELECT FROM space_members other WHERE other.space_id = a.space_id
+    AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision
+), false)::boolean AS enabled
 FROM space_members m
 LEFT JOIN ai_spaces a ON a.space_id = m.space_id
 WHERE m.user_id = $1

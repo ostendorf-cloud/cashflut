@@ -6056,6 +6056,12 @@ export interface components {
         ConversationDetail: {
             /**
              * Format: uuid
+             * @description The disclosure this conversation can continue under. An absent revision requires a new conversation.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            disclosure_revision?: string;
+            /**
+             * Format: uuid
              * @description One space for the question and its context. Older conversations may have no space.
              * @example 01970000-0000-7000-8000-000000000001
              */

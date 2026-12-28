@@ -118,8 +118,9 @@ func (s *Service) Run(ctx context.Context) {
 
 // Conversation is a conversation without its questions.
 type Conversation struct {
-	SpaceID *uuid.UUID `json:"space_id,omitempty"`
-	ID      uuid.UUID  `json:"id"`
+	DisclosureRevision *uuid.UUID `json:"disclosure_revision,omitempty"`
+	SpaceID            *uuid.UUID `json:"space_id,omitempty"`
+	ID                 uuid.UUID  `json:"id"`
 	// Title is the first question.
 	Title            string     `json:"title"`
 	HasHouseholdData bool       `json:"has_household_data"`
@@ -214,7 +215,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string, spa
 		return Conversation{}, err
 	}
 	return Conversation{
-		ID: id, SpaceID: asked.SpaceID, Title: asked.Question, CreatedAt: asked.CreatedAt, UpdatedAt: asked.CreatedAt, Questions: []Question{asked},
+		ID: id, DisclosureRevision: &asked.revision, SpaceID: asked.SpaceID, Title: asked.Question, CreatedAt: asked.CreatedAt, UpdatedAt: asked.CreatedAt, Questions: []Question{asked},
 	}, nil
 }
 
@@ -410,7 +411,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (out Conversati
 			return fmt.Errorf("list the questions: %w", err)
 		}
 		out = Conversation{
-			ID: c.ID, SpaceID: c.SpaceID, HasHouseholdData: c.HouseholdID != nil, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Questions: []Question{},
+			ID: c.ID, DisclosureRevision: c.DisclosureRevision, SpaceID: c.SpaceID, HasHouseholdData: c.HouseholdID != nil, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Questions: []Question{},
 		}
 		for _, row := range rows {
 			question, err := toQuestion(row, s.o.Now())

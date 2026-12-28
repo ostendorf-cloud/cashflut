@@ -16,7 +16,7 @@ ORDER BY c.id DESC
 LIMIT @max_rows;
 
 -- name: GetConversation :one
-SELECT id, space_id, household_id, created_at, updated_at FROM conversations WHERE id = @id AND user_id = @user_id;
+SELECT id, space_id, disclosure_revision, household_id, created_at, updated_at FROM conversations WHERE id = @id AND user_id = @user_id;
 
 -- name: DeleteConversation :execrows
 DELETE FROM conversations WHERE id = @id AND user_id = @user_id;

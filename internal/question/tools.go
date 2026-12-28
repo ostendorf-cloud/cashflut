@@ -668,6 +668,10 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 		return query, nil, false, err
 	}
 	spaceID := limitTo(on)
+	view := statistics.Person
+	if on.household {
+		view = statistics.Household
+	}
 	var rows []sqlcgen.ListTransactionsRow
 	var totals []sqlcgen.SumFoundTransactionsRow
 	err = db.InUserTx(ctx, r.s.o.Pool, r.userID, func(q *sqlcgen.Queries) (err error) {
@@ -678,6 +682,7 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 			return fmt.Errorf("search the transactions: %w", err)
 		}
 		totals, err = q.SumFoundTransactions(ctx, sqlcgen.SumFoundTransactionsParams{
+			View:   view,
 			UserID: r.userID, SpaceID: spaceID, FromDate: from, ToDate: to, Search: *pattern,
 		})
 		if err != nil {
@@ -690,6 +695,7 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 	}
 
 	query = emptyQuery(c.Name)
+	query.View = view
 	query.From, query.To, query.Text, query.SpaceID = in.From, in.To, in.Text, spaceID
 	out := searchResult{
 		From: r.values.date(in.From), To: r.values.date(in.To), AllPayments: []searchTotalResult{}, Transactions: []foundResult{},
