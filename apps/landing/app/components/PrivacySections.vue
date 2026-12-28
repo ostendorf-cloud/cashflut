@@ -10,7 +10,7 @@ const props = defineProps<{
   files: string
   /** The setting privacy_push of the deployment. */
   push: string
-  /** The setting model_provider_name of the deployment. Empty leaves the section on the model out. */
+  /** The setting model_provider_name of the deployment. Empty hides only the operator provider. */
   model: string
   /** The setting model_provider_country of the deployment. */
   modelCountry: string
@@ -44,7 +44,7 @@ function setting(section: PrivacySection): (string | undefined)[] {
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
         <LegalModelProvider
-          v-if="section.feature === 'model'"
+          v-if="section.id === 'model'"
           :locale="locale"
           :name="model"
           :country="modelCountry"

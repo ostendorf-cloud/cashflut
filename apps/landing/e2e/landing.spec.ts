@@ -297,6 +297,10 @@ for (const language of languages) {
       }
       await expect(storage).toContainText(browserStorage[code].app)
       await expect(storage).toContainText(browserStorage[code].docs)
+      await expect(provider).toHaveCount(0)
+      await expect(page.locator('#model')).toContainText(
+        code === 'de-DE' ? 'Bei einem eigenen Modell' : 'If you use your own model',
+      )
       await expect(storage).not.toContainText('cashflut-push-subscription')
     })
 
@@ -366,7 +370,8 @@ async function expectProvider(page: Page, mode: string, locale: string) {
   const main = page.locator('main')
   await expect(main).not.toContainText('__ss_')
   if (['plain', 'bare', 'country'].includes(mode)) {
-    await expect(page.locator('#model')).toHaveCount(0)
+    await expect(page.locator('#model')).toBeVisible()
+    await expect(page.locator('#model [data-model-provider]')).toHaveCount(0)
     await expect(main).not.toContainText(
       /Example Model Provider|Germany or Finland|Deutschland oder Finnland/,
     )
