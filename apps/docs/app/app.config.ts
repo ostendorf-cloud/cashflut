@@ -8,6 +8,10 @@ import { browserColor } from '@cashflut/theme/browser'
 import { productName } from '../site'
 
 export default defineAppConfig({
+  versionLabels: {
+    'en-US': { build: 'Cashflut build', release: 'Release notes for Cashflut' },
+    'de-DE': { build: 'Cashflut-Entwicklungsstand', release: 'Änderungen in Cashflut' },
+  },
   duxt: {
     ogImage: { accent: browserColor('dark') },
     title: productName,

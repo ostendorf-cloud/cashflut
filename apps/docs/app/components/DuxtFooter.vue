@@ -1,0 +1,115 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<!-- Adapted from @kirchdev/duxt 0.25.0, app/components/DuxtFooter.vue.
+MIT License
+
+Copyright (c) 2026 Titus Kirch
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<script setup lang="ts">
+import CustomAppVersion from '@ostendorf-cloud/ui/app/components/custom/CustomAppVersion.vue'
+
+const duxt = useDuxtConfig()
+const localeLink = useDuxtLink()
+const { t, locale } = useI18n()
+const labels = useAppConfig().versionLabels
+const { value, releaseNotesUrl } = useRuntimeConfig().public.version
+const version = computed(() => {
+  const text = labels[locale.value === 'de-DE' ? 'de-DE' : 'en-US']
+  return releaseNotesUrl
+    ? { kind: 'release' as const, value, releaseNotesUrl, label: `${text.release} ${value}` }
+    : { kind: 'build' as const, value, label: `${text.build} ${value}` }
+})
+const consent = useDuxtConsent()
+
+const poweredBy = computed(() =>
+  duxt.poweredBy !== false && duxt.layerVersion
+    ? {
+        version: duxt.layerVersion,
+        to: duxt.layerHomepage ?? duxt.layerRepository,
+      }
+    : undefined,
+)
+
+const sidebarFoot = inject(duxtSidebarFootKey, undefined)
+
+const legal = computed(() => duxtLegalLinks(duxt.legal, duxt.footer?.legal, (key) => t(key)))
+</script>
+
+<template>
+  <footer class="mx-auto mt-16 w-full max-w-(--duxt-container-width) px-4 lg:px-8">
+    <div
+      class="flex flex-col items-center gap-2 border-t py-5 text-center text-sm text-muted-foreground sm:flex-row sm:justify-between sm:gap-3 sm:text-start"
+    >
+      <div
+        class="flex flex-col items-center gap-2 sm:flex-1 sm:basis-0 sm:flex-row sm:flex-wrap sm:gap-x-4 sm:gap-y-1"
+      >
+        <NuxtLink
+          :to="localeLink('/')"
+          :aria-label="duxt.logo?.alt || duxt.title"
+          class="inline-flex items-center gap-2 font-medium text-foreground"
+        >
+          <DuxtBrand size="sm" />
+        </NuxtLink>
+        <span v-if="duxt.footer?.copyright">{{ duxt.footer.copyright }}</span>
+      </div>
+
+      <p v-if="poweredBy" class="sm:flex-1 sm:basis-0 sm:text-center" :class="{ 'lg:hidden': sidebarFoot }">
+        <a
+          :href="poweredBy.to"
+          target="_blank"
+          rel="noopener"
+          class="transition-colors hover:text-foreground"
+        >
+          {{ $t('duxt.footer.poweredBy') }}
+
+          <span class="font-medium text-foreground">duxt</span>&nbsp;<span class="font-mono"
+            >v{{ poweredBy.version }}</span
+          >
+        </a>
+      </p>
+
+      <div
+        class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:flex-1 sm:basis-0 sm:justify-end"
+        data-cashflut-legal
+      >
+        <NuxtLink
+          v-for="link in legal"
+          :key="link.to"
+          :data-ss-any="link.to"
+          :to="localeLink(link.to)"
+          :target="link.external ? '_blank' : undefined"
+          :rel="link.external ? 'noopener' : undefined"
+          class="transition-colors hover:text-foreground"
+        >
+          {{ link.label }}
+        </NuxtLink>
+        <CustomAppVersion :version="version" />
+        <button
+          v-if="consent.connected.value"
+          type="button"
+          class="cursor-pointer transition-colors hover:text-foreground"
+          @click="consent.open()"
+        >
+          {{ $t('duxt.footer.consent') }}
+        </button>
+      </div>
+    </div>
+  </footer>
+</template>
