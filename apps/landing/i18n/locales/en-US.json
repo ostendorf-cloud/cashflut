@@ -1,10 +1,7 @@
 {
-  "app": {
-    "name": "Cashflut"
-  },
   "meta": {
-    "title": "Cashflut: finance overview on your own server",
-    "description": "Bank accounts, balances and transactions of you and your household in one place, on your own server. Cashflut only reads and makes no payments. Source available."
+    "title": "{product}: finance overview on your own server",
+    "description": "Bank accounts, balances and transactions of you and your household in one place, on your own server. {product} only reads and makes no payments. Source available."
   },
   "a11y": {
     "skip": "Skip to content"
@@ -20,35 +17,36 @@
   },
   "nav": {
     "label": "Main navigation",
-    "home": "Cashflut, to the start page",
+    "home": "{product}, to the start page",
     "docs": "Documentation",
     "repository": "Repository on GitHub"
   },
   "hero": {
     "eyebrow": "Self-hosted finance overview",
     "title": "The accounts of your household, on your own server",
-    "lead": "Cashflut shows the bank accounts, balances and transactions of you and your household in one place. It runs on your server or on that of someone you trust.",
+    "lead": "{product} shows the bank accounts, balances and transactions of you and your household in one place. It runs on your server or on that of someone you trust.",
     "docs": "Read the documentation",
     "source": "View on GitHub",
     "appLink": "Open the app",
     "appNote": "Only people whom the operator admits can sign in there.",
-    "screenshot": "The page Accounts in Cashflut with balances and example data"
+    "screenshot": "The page Accounts in {product} with balances and example data"
   },
   "run": {
     "label": "Way to run it",
     "docker": "Docker",
     "podman": "Podman",
     "helm": "Helm",
-    "composeNote": "Use this setup only on your own machine. It uses fixed development credentials and stubs for sign-in and banking. Sign in at http://localhost:3000.",
+    "composeNote": "Try Compose on your own machine. It uses stubs for sign-in and banking.",
+    "trialLink": "Follow the trial guide",
     "helmNote": "Create the Secrets and values.yaml first.",
     "helmLink": "Install with Helm"
   },
   "features": {
     "eyebrow": "Features",
-    "title": "What Cashflut shows",
+    "title": "What {product} shows",
     "banks": {
       "title": "Your banks, read only",
-      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. Cashflut reads accounts, balances, and booked and pending transactions."
+      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. {product} reads accounts, balances, and booked and pending transactions."
     },
     "import": {
       "title": "Files and manual accounts",
@@ -64,7 +62,7 @@
     },
     "contracts": {
       "title": "Contracts and subscriptions",
-      "text": "Cashflut suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year and keep documents at a contract."
+      "text": "{product} suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year and keep documents at a contract."
     },
     "plans": {
       "title": "Budgets, savings goals, projects",
@@ -72,7 +70,7 @@
     },
     "forecast": {
       "title": "Net worth and forecast",
-      "text": "Cashflut shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with a range."
+      "text": "{product} shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with a range."
     },
     "model": {
       "title": "Optional model",
@@ -84,15 +82,15 @@
     },
     "taxes": {
       "title": "Collect for your tax return",
-      "text": "Mark transactions for your tax return, add receipts and download a year as a ZIP. Only you see your marks. Cashflut gives no tax advice."
+      "text": "Mark transactions for your tax return, add receipts and download a year as a ZIP. Only you see your marks. {product} gives no tax advice."
     }
   },
   "how": {
     "eyebrow": "How it works",
-    "title": "How you set up Cashflut",
+    "title": "How you set up {product}",
     "install": {
       "title": "Install",
-      "text": "You install Cashflut and list the email addresses that may sign in."
+      "text": "You install {product} and list the email addresses that may sign in."
     },
     "connect": {
       "title": "Connect banks",
@@ -105,10 +103,10 @@
   },
   "limits": {
     "eyebrow": "Limits",
-    "title": "What Cashflut does not do",
-    "payments": "No payments: Cashflut only reads.",
+    "title": "What {product} does not do",
+    "payments": "No payments: {product} only reads.",
     "registration": "No open registration: the operator decides who gets in.",
-    "hosted": "No hosted service: you run Cashflut yourself.",
+    "hosted": "No hosted service: you run {product} yourself.",
     "currency": "No currency conversion.",
     "securities": "No prices of securities: you enter the value of a depot.",
     "mail": "No email: an invitation shows up after sign-in.",
@@ -116,15 +114,15 @@
   },
   "hosting": {
     "eyebrow": "Self-hosting and license",
-    "title": "You run Cashflut yourself",
-    "intro": "Compose runs Cashflut on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
+    "title": "You run {product} yourself",
+    "intro": "Compose runs {product} on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
     "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, raw bank answers, receipts and contract documents are encrypted, while transactions are readable in the database.",
     "license": "Source available under the Elastic License 2.0"
   },
   "cta": {
     "title": "Try it on your machine",
-    "text": "The guide starts Cashflut with Compose and a stub in place of the bank.",
-    "start": "Run Cashflut"
+    "text": "The guide starts {product} with Compose and a stub in place of the bank.",
+    "start": "Run {product}"
   },
   "imprint": {
     "title": "Imprint",
@@ -132,17 +130,17 @@
   },
   "privacy": {
     "title": "Privacy",
-    "description": "Which data this website, the web app and the documentation of Cashflut process.",
+    "description": "Which data this website, the web app and the documentation of {product} process.",
     "files": "receipts of tax marks and documents of contracts"
   },
   "legal": {
     "missing": "No details about the operator are set for this website."
   },
   "footer": {
-    "build": "Cashflut build {value}",
-    "version": "Cashflut version {value}",
-    "release": "Release notes for Cashflut {value}",
-    "copyright": "© {year} Cashflut",
+    "build": "{product} build {value}",
+    "version": "{product} version {value}",
+    "release": "Release notes for {product} {value}",
+    "copyright": "© {year} {product}",
     "license": "Source available under the Elastic License 2.0.",
     "licenseLink": "License",
     "github": "GitHub",

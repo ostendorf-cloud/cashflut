@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { checkCopy } from '../../app/scripts/i18n-check-lib.ts'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 import { browserStorage, privacySections, type LegalLocale } from '../app/legal/text.ts'
@@ -69,8 +70,7 @@ const sizes = [
 const languages = [
   {
     locale: 'en-US',
-    composeNote:
-      'Use this setup only on your own machine. It uses fixed development credentials and stubs for sign-in and banking. Sign in at http://localhost:3000.',
+    composeNote: 'Try Compose on your own machine. It uses stubs for sign-in and banking.',
     heading: 'The accounts of your household, on your own server',
     imprint: 'Imprint',
     privacy: 'Privacy',
@@ -89,7 +89,7 @@ const languages = [
   {
     locale: 'de-DE',
     composeNote:
-      'Nutze diese Konfiguration nur auf deinem Rechner, da die Zugangsdaten fest vorgegeben sind und Attrappen die Anmeldung und die Bank ersetzen. Melde dich unter http://localhost:3000 an.',
+      'Probiere Compose auf deinem Rechner aus. Dabei ersetzen Attrappen die Anmeldung und die Bank.',
     heading: 'Die Konten deines Haushalts, auf deinem eigenen Server',
     imprint: 'Impressum',
     privacy: 'Datenschutz',
@@ -128,17 +128,55 @@ async function expectVersion(page: Page, locale: string, repository = true) {
   }
 }
 
-async function expectCompose(page: Page, prefix: string, note: string) {
+async function expectCopy(page: Page) {
+  const messages = {
+    title: await page.title(),
+    body: await page.locator('body').innerText(),
+    previews: await page
+      .locator('meta[name="description"],meta[property^="og:"],meta[name^="twitter:"]')
+      .evaluateAll((elements) => elements.map((element) => element.getAttribute('content')).join('\n')),
+  }
+  expect(checkCopy({ name: page.url(), messages }, 'landing')).toEqual([])
+  expect(Object.values(messages).join('\n')).not.toContain('{product}')
+  expect(messages.title).toContain('Cashflut')
+}
+
+test('spells the name on the language selector before the redirect', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false })
+  await page.goto(baseURL + '/')
+  await expectCopy(page)
+  await page.close()
+})
+
+async function expectWays(page: Page, locale: string, note: string, configured: boolean) {
   const panel = page.getByRole('tabpanel')
-  for (const engine of ['Docker', 'Podman']) {
+  for (const engine of ['Docker', 'Podman', 'Helm']) {
     const tab = page.getByRole('tab', { name: engine })
-    if (engine === 'Podman') await tab.click()
+    if (engine !== 'Docker') await tab.click()
     await expect(tab).toHaveAttribute('aria-selected', 'true')
-    await expect(panel.locator('code')).toHaveJSProperty(
-      'textContent',
-      `${prefix}${engine.toLowerCase()} compose --profile app up --build --detach`,
-    )
-    await expect(panel).toContainText(note)
+    if (engine === 'Helm') {
+      await expect(panel.locator('code')).toHaveJSProperty(
+        'textContent',
+        [
+          'helm install cashflut oci://ghcr.io/ostendorf-cloud/charts/cashflut --version <version> \\',
+          '  --namespace cashflut --values values.yaml --wait',
+        ].join('\n'),
+      )
+    } else {
+      await expect(panel.locator('code')).toHaveCount(0)
+      await expect(panel).toContainText(note)
+    }
+    const link = panel.getByRole('link')
+    if (configured) {
+      const guide = engine === 'Helm' ? 'install-with-helm' : 'run-cashflut'
+      await expect(link).toHaveAttribute(
+        'href',
+        `https://docs.example.com/${locale}/getting-started/${guide}/`,
+      )
+    } else {
+      await expect(link).toHaveCount(0)
+    }
+    await expectCopy(page)
   }
 }
 
@@ -162,16 +200,14 @@ for (const language of languages) {
         'href',
         `https://docs.example.com/${locale}/`,
       )
-      await expectCompose(
-        page,
-        'git clone https://git.example.com/cashflut\ncd cashflut\n',
-        language.composeNote,
-      )
-      await page.getByRole('tab', { name: 'Helm' }).click()
-      await expect(page.getByRole('tabpanel').getByRole('link')).toHaveAttribute(
-        'href',
-        `https://docs.example.com/${locale}/getting-started/install-with-helm/`,
-      )
+      await expectWays(page, locale, language.composeNote, true)
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'Cashflut')
+      for (const property of ['og:title', 'og:description', 'og:image:alt']) {
+        await expect(page.locator(`meta[property="${property}"]`)).toHaveAttribute('content', /Cashflut/)
+      }
+      const data = await page.locator('script[type="application/ld+json"]').textContent()
+      expect(data).not.toContain('{product}')
+      expect(JSON.parse(data ?? '')['@graph']).toMatchObject([{ name: 'Cashflut' }, { name: 'Cashflut' }])
       await expect(page.getByRole('link', { name: language.license })).toHaveAttribute(
         'href',
         'https://git.example.com/cashflut/blob/main/LICENSE',
@@ -219,6 +255,7 @@ for (const language of languages) {
     test('shows the operator on the legal pages', async ({ page }) => {
       for (const path of ['imprint', 'privacy']) {
         await page.goto(`/${locale}/${path}/`)
+        await expectCopy(page)
         await expect(page.getByRole('main')).toContainText('Erika Beispiel')
         await expect(page.getByRole('main')).not.toContainText(language.missing)
       }
@@ -269,6 +306,7 @@ for (const language of languages) {
         ['privacy', language.privacy],
       ] as const) {
         await page.goto(`${bare}/${locale}/${path}/`)
+        await expectCopy(page)
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
         await expect(page.getByRole('main')).toContainText(language.missing)
         await expect(page.getByRole('main').getByRole('heading')).toHaveCount(1)
@@ -284,11 +322,7 @@ for (const language of languages) {
       await expect(page.getByRole('link', { name: language.docs })).toHaveCount(0)
       await expect(page.getByRole('link', { name: language.license })).toHaveCount(0)
       await expect(page.locator('a[href*="example.com"], a[href*="__ss_"]')).toHaveCount(0)
-      const panel = page.getByRole('tabpanel')
-      await expectCompose(page, '', language.composeNote)
-      // The page is interactive, so a mismatch of the hydration would be on the console by now.
-      await page.getByRole('tab', { name: 'Helm' }).click()
-      await expect(panel).toContainText('helm install cashflut')
+      await expectWays(page, locale, language.composeNote, false)
     })
 
     test('answers an unknown address with its own page', async ({ page }) => {

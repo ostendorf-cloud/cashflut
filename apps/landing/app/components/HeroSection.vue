@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { ArrowRight } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -15,7 +17,7 @@ const links = useSiteLinks()
         {{ t('hero.title') }}
       </h1>
       <p class="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl">
-        {{ t('hero.lead') }}
+        {{ t('hero.lead', { product }) }}
       </p>
       <RunSwitch class="mt-8 text-left" />
       <!-- Lists, not v-if: see oneOrNone. The elements around them stay. -->

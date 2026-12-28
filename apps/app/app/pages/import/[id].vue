@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../../shared/product'
+
 import { ArrowLeft, CircleAlert } from '@lucide/vue'
 import { ApiError, type CsvMapping, type ImportPreview } from '@cashflut/api-client'
 
@@ -161,7 +163,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
     <div v-if="account" class="flex max-w-3xl flex-col gap-6">
       <FileField
         :label="t('import.file.label')"
-        :hint="t('import.file.hint')"
+        :hint="t('import.file.hint', { product })"
         :error="fileError"
         accept=".csv,.xml,text/csv,text/xml,application/xml"
         @select="choose"
@@ -183,7 +185,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
         <UiCard v-if="preview.mapping">
           <UiCardHeader>
             <h2 class="leading-none font-semibold">{{ t('import.mapping.title') }}</h2>
-            <UiCardDescription>{{ t('import.mapping.text') }}</UiCardDescription>
+            <UiCardDescription>{{ t('import.mapping.text', { product }) }}</UiCardDescription>
           </UiCardHeader>
           <UiCardContent class="flex flex-col items-start gap-4">
             <CsvMappingFields v-model="mapping" class="w-full" :columns="preview.columns" />

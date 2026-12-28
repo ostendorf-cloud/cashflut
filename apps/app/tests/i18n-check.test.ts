@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   checkFamilies,
+  checkCopy,
   compareLocales,
   findCalledKeys,
   findFixedText,
@@ -185,5 +186,55 @@ describe('findFixedText', () => {
 
   it('allows marks without letters', () => {
     expect(findFixedText('A.vue', wrap('<p>#{{ n }} · {{ m }}</p>'))).toEqual([])
+  })
+})
+
+describe.each(['de-DE', 'en-US'])('product copy in %s', (name) => {
+  const locale = (text: string) => ({ name, messages: { 'hero.text': text } })
+
+  it.each(['Try cashflut.', 'Dein CashFlut-Konto', 'CASHFLUT', 'https://cashflut.de für cashflut'])(
+    'reports %s',
+    (text) => {
+      expect(checkCopy(locale(text), 'app')).toMatchObject([{ where: `${name}: hero.text` }])
+    },
+  )
+
+  it.each([
+    'Cashflut-Konto',
+    'https://cashflut.de support@cashflut.de',
+    '`cashflut --help`',
+    '__Host-cashflut_session CASHFLUT_PORT @cashflut/app cashflut-push-subscription',
+    'helm install cashflut oci://ghcr.io/ostendorf-cloud/charts/cashflut --namespace cashflut',
+    'Source available. Der Quellcode ist verfügbar.',
+    'Tasks and promises',
+  ])('allows %s', (text) => {
+    expect(checkCopy(locale(text), 'landing')).toEqual([])
+  })
+
+  it.each([
+    'Use MiSe',
+    'Run Task',
+    'task setup',
+    'git clone https://example.com/cashflut',
+    'docker compose --profile app up --build --detach',
+    'podman build .',
+    'docker compose --profile app build',
+    'podman compose -f compose.yaml build',
+    'docker buildx build .',
+    'Build the source yourself',
+    'Build {product} from its source code',
+    'Den Quellcode selbst bauen',
+    'Kompiliere den Quellcode selbst.',
+    '{product} wird selbst gebaut, aus dem Quellcode.',
+    'Build from source',
+    'Build it from a checkout',
+    'git checkout main',
+    'A source build',
+    'Compile it from the source code',
+    'Aus dem Quellcode bauen',
+    'Kompiliere {product} aus dem Quelltext.',
+  ])('rejects %s only on the landing page', (text) => {
+    expect(checkCopy(locale(text), 'landing')).toHaveLength(1)
+    expect(checkCopy(locale(text), 'app')).toEqual([])
   })
 })

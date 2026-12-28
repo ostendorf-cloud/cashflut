@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 // Notifications: the switch of this device with one line that says what its state means, and what
 // the person hears about on all devices.
 import type { Schemas } from '@cashflut/api-client'
@@ -82,7 +84,7 @@ async function saveAmount() {
         <UiLabel for="notifications" class="font-normal">{{ t('settings.notifications.label') }}</UiLabel>
       </div>
       <p id="notifications-state" role="status" class="text-muted-foreground text-sm">
-        {{ line ? t(line) : '' }}
+        {{ line ? t(line, { product }) : '' }}
       </p>
       <div v-if="offered" role="group" aria-labelledby="notification-kinds" class="mt-2 flex flex-col gap-3">
         <h3 id="notification-kinds" class="font-medium">{{ t('settings.notifications.kinds.title') }}</h3>

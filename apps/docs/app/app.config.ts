@@ -9,8 +9,8 @@ import { productName } from '../site'
 
 export default defineAppConfig({
   versionLabels: {
-    'en-US': { build: 'Cashflut build', release: 'Release notes for Cashflut' },
-    'de-DE': { build: 'Cashflut-Entwicklungsstand', release: 'Änderungen in Cashflut' },
+    'en-US': { build: `${productName} build`, release: `Release notes for ${productName}` },
+    'de-DE': { build: `${productName}-Entwicklungsstand`, release: `Änderungen in ${productName}` },
   },
   duxt: {
     ogImage: { accent: browserColor('dark') },

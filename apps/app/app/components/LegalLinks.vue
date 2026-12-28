@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { AppVersion } from '#ui/app-version'
 
 // The links to the imprint and to the privacy policy, which the operator hosts elsewhere. They
@@ -17,8 +19,8 @@ const links = computed(() =>
 const { value, releaseNotesUrl } = useRuntimeConfig().public.version
 const version = computed<AppVersion>(() =>
   releaseNotesUrl
-    ? { kind: 'release', value, releaseNotesUrl, label: t('legal.release', { value }) }
-    : { kind: 'build', value, label: t('legal.build', { value }) },
+    ? { kind: 'release', value, releaseNotesUrl, label: t('legal.release', { product, value }) }
+    : { kind: 'build', value, label: t('legal.build', { product, value }) },
 )
 </script>
 

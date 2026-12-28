@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import {
   Bell,
   FileInput,
@@ -36,7 +38,7 @@ const features = [
       id="features"
       :eyebrow="t('features.eyebrow')"
       :icon="Layers"
-      :title="t('features.title')"
+      :title="t('features.title', { product })"
     />
     <ul class="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <li v-for="feature in features" :key="feature.title">
@@ -47,7 +49,7 @@ const features = [
             </span>
             <h3 class="text-lg leading-snug font-semibold">{{ t(feature.title) }}</h3>
           </UiCardHeader>
-          <UiCardContent class="text-muted-foreground">{{ t(feature.text) }}</UiCardContent>
+          <UiCardContent class="text-muted-foreground">{{ t(feature.text, { product }) }}</UiCardContent>
         </UiCard>
       </li>
     </ul>

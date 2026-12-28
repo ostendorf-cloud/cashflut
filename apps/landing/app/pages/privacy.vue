@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import {
   cloudflarePlaceholder,
   hetznerDatabaseBackupDaysPlaceholder,
@@ -23,7 +25,10 @@ import {
 const { t, locale } = useI18n()
 const switchLocalePath = useSwitchLocalePath()
 
-useLegalHead('/privacy', () => ({ title: t('privacy.title'), description: t('privacy.description') }))
+useLegalHead('/privacy', () => ({
+  title: t('privacy.title'),
+  description: t('privacy.description', { product }),
+}))
 </script>
 
 <template>

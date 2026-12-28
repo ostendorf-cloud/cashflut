@@ -1,5 +1,7 @@
 // Content, all rights reserved. See NOTICE.
 
+import { product } from '../../shared/product'
+
 // The own sections of the privacy page of Cashflut: what the web app processes, and what the browser
 // stores for the web app and the documentation beyond the shared text of the library. They describe the code as it is: a change of
 // what the app stores, sends or deletes changes this text in both languages. The German text is the
@@ -23,15 +25,15 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'scope',
       title: 'Geltungsbereich',
       paragraphs: [
-        'Diese Datenschutzerklärung gilt für diese Website, für die Dokumentation von Cashflut und für die Web-App Cashflut mit ihrem Server. Cashflut zeigt Bankkonten, Salden und Umsätze einer Person und ihres Haushalts. Anmelden kann sich nur, wessen E-Mail-Adresse wir zugelassen haben. Was diese Erklärung zum Hosting, zur Verschlüsselung der Übertragung und zu Server-Log-Dateien sagt, gilt auch für die Dokumentation und die Web-App.',
+        `Diese Datenschutzerklärung gilt für diese Website, für die Dokumentation von ${product} und für die Web-App ${product} mit ihrem Server. ${product} zeigt Bankkonten, Salden und Umsätze einer Person und ihres Haushalts. Anmelden kann sich nur, wessen E-Mail-Adresse wir zugelassen haben. Was diese Erklärung zum Hosting, zur Verschlüsselung der Übertragung und zu Server-Log-Dateien sagt, gilt auch für die Dokumentation und die Web-App.`,
       ],
     },
     {
       id: 'account',
       title: 'Konto und Anmeldung',
       paragraphs: [
-        'Sie melden sich über einen Anmeldedienst (OpenID Connect) an, den wir festgelegt haben. Er erfährt, dass und wann Sie sich bei Cashflut anmelden. Wir fragen die Berechtigungen „openid profile email“ an und speichern die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen Ihr Konto angelegt und geändert wurde. E-Mail-Adresse und Namen übernehmen wir bei jeder Anmeldung neu. Ein Token des Dienstes bewahren wir nicht auf.',
-        'Die zugelassenen E-Mail-Adressen stehen in den Einstellungen des Servers. Cashflut prüft sie bei jeder Anfrage.',
+        `Sie melden sich über einen Anmeldedienst (OpenID Connect) an, den wir festgelegt haben. Er erfährt, dass und wann Sie sich bei ${product} anmelden. Wir fragen die Berechtigungen „openid profile email“ an und speichern die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihre E-Mail-Adresse, Ihren Namen und die Zeitpunkte, zu denen Ihr Konto angelegt und geändert wurde. E-Mail-Adresse und Namen übernehmen wir bei jeder Anmeldung neu. Ein Token des Dienstes bewahren wir nicht auf.`,
+        `Die zugelassenen E-Mail-Adressen stehen in den Einstellungen des Servers. ${product} prüft sie bei jeder Anfrage.`,
         'Für jede Anmeldung speichern wir eine Sitzung mit einem Hash ihres Tokens, also einen Prüfwert, der das Token nicht enthält, und ihre Zeitpunkte. Sie endet, wenn Sie sich abmelden, sonst in der Voreinstellung nach 7 Tagen. Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache der Web-App. Sie gilt 10 Minuten. Abgelaufene Einträge löscht der Server, wenn sich das nächste Mal jemand anmeldet.',
         'Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für den Schutz vor fremdem Zugriff Art. 6 Abs. 1 lit. f DSGVO.',
       ],
@@ -40,11 +42,11 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'bank-access',
       title: 'Bankzugang über Enable Banking',
       paragraphs: [
-        'Wenn Sie eine Bank verbinden, liest Cashflut Ihre Konten über den Dienst der Enable Banking Oy. Dafür registrieren Sie dort eine eigene Anwendung und stimmen dem Zugriff bei Ihrer Bank zu. Cashflut liest nur und löst keine Zahlung aus.',
+        `Wenn Sie eine Bank verbinden, liest ${product} Ihre Konten über den Dienst der Enable Banking Oy. Dafür registrieren Sie dort eine eigene Anwendung und stimmen dem Zugriff bei Ihrer Bank zu. ${product} liest nur und löst keine Zahlung aus.`,
         'Wir speichern die Kennung Ihrer Anwendung und ihren privaten Schlüssel, zu jeder Verbindung den Namen und das Land der Bank, die Kennung der Sitzung, den Zustand und das Ende Ihrer Zustimmung sowie zu jedem Abruf die Zeitpunkte, die Zahl der neuen Umsätze und einen Fehlercode. Den privaten Schlüssel und die Kennung der Sitzung verschlüsseln wir.',
-        'An Enable Banking senden wir die Bank, die Sprache der App, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Nach Ihrer Zustimmung und nach Zeitplan ruft Cashflut diese Daten insgesamt höchstens viermal in 24 Stunden je Verbindung ab.',
-        'Wenn Sie „Jetzt abrufen“ wählen, übermittelt Cashflut Ihre IP-Adresse und Browserinformationen an Enable Banking und Ihre Bank. So kann die Bank erkennen, dass Sie den Abruf selbst angefordert haben. Cashflut speichert diese Angaben verschlüsselt in der Warteschlange und löscht sie, sobald der Abruf endet oder abbricht.',
-        'Wenn Sie die Verbindung entfernen, beendet Cashflut die Zustimmung bei der Bank. Antwortet deren Schnittstelle nicht, läuft die Zustimmung von selbst ab. Die Konten und Umsätze bleiben gespeichert, bis Sie das Konto in Cashflut löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        `An Enable Banking senden wir die Bank, die Sprache der App, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Nach Ihrer Zustimmung und nach Zeitplan ruft ${product} diese Daten insgesamt höchstens viermal in 24 Stunden je Verbindung ab.`,
+        `Wenn Sie „Jetzt abrufen“ wählen, übermittelt ${product} Ihre IP-Adresse und Browserinformationen an Enable Banking und Ihre Bank. So kann die Bank erkennen, dass Sie den Abruf selbst angefordert haben. ${product} speichert diese Angaben verschlüsselt in der Warteschlange und löscht sie, sobald der Abruf endet oder abbricht.`,
+        `Wenn Sie die Verbindung entfernen, beendet ${product} die Zustimmung bei der Bank. Antwortet deren Schnittstelle nicht, läuft die Zustimmung von selbst ab. Die Konten und Umsätze bleiben gespeichert, bis Sie das Konto in ${product} löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
@@ -52,9 +54,9 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Konten, Umsätze und Ihre Eingaben',
       paragraphs: [
         'Zu einem Konto speichern wir Name, Art, Währung, IBAN und Salden. Zu einem Umsatz speichern wir die Daten der Buchung und der Wertstellung, Betrag, Währung, Name und IBAN der Gegenseite, Verwendungszweck, den Buchungscode der Bank und die Händlerkategorie, bei gebuchten Umsätzen außerdem die Rohantwort der Bank.',
-        'Wenn Sie eine Datei importieren (CAMT.053 oder CSV), liest Cashflut sie und bewahrt die Datei nicht auf. Gespeichert werden die Umsätze und Salden daraus, zu jeder Zeile ihr ursprünglicher Inhalt, der Zeitpunkt und der Zeitraum des Imports und Ihre Zuordnung der Spalten.',
+        `Wenn Sie eine Datei importieren (CAMT.053 oder CSV), liest ${product} sie und bewahrt die Datei nicht auf. Gespeichert werden die Umsätze und Salden daraus, zu jeder Zeile ihr ursprünglicher Inhalt, der Zeitpunkt und der Zeitraum des Imports und Ihre Zuordnung der Spalten.`,
         'Außerdem speichern wir, was Sie selbst anlegen: Konten und Depots von Hand, Kategorien und Regeln, Verträge mit Notizen, Budgets, Sparziele, Projekte und Steuermarkierungen mit Notizen. Eine Steuermarkierung enthält eine Kopie von Buchungstag, Betrag, Währung und Name der Gegenseite.',
-        'Die Rohantworten der Bank und den ursprünglichen Inhalt importierter Zeilen verschlüsseln wir mit AES-256-GCM. Die übrigen Angaben stehen lesbar in der Datenbank, damit Cashflut darin suchen und rechnen kann. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        `Die Rohantworten der Bank und den ursprünglichen Inhalt importierter Zeilen verschlüsseln wir mit AES-256-GCM. Die übrigen Angaben stehen lesbar in der Datenbank, damit ${product} darin suchen und rechnen kann. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
     {
@@ -62,7 +64,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Haushalt',
       paragraphs: [
         'Wenn Sie einem Haushalt angehören, sehen die anderen Mitglieder Ihren Namen, Ihre E-Mail-Adresse und Ihre Anteile, die Konten des Haushalts mit allen Salden, Umsätzen und Verträgen sowie seine Kategorien, Regeln, Budgets, Sparziele und Projekte. Ihre persönlichen Konten, Ihren Bankzugang und Ihre Steuermarkierungen sehen sie nicht.',
-        'Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, wer eingeladen hat, den Zustand und die Zeitpunkte. Eine E-Mail senden wir nicht: Die eingeladene Person sieht nach ihrer Anmeldung den Namen des Haushalts und Ihren Namen mit Ihrer E-Mail-Adresse. Eine Einladung gilt 14 Tage. Ihr Eintrag bleibt gespeichert, bis der Haushalt endet oder eine der beiden Personen ihr Cashflut-Konto löscht.',
+        `Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, wer eingeladen hat, den Zustand und die Zeitpunkte. Eine E-Mail senden wir nicht: Die eingeladene Person sieht nach ihrer Anmeldung den Namen des Haushalts und Ihren Namen mit Ihrer E-Mail-Adresse. Eine Einladung gilt 14 Tage. Ihr Eintrag bleibt gespeichert, bis der Haushalt endet oder eine der beiden Personen ihr ${product}-Konto löscht.`,
         'Wenn Sie den Haushalt verlassen, werden die Konten, die Sie verwalten, wieder persönlich. Hat ein anderes Mitglied einen Umsatz davon für seine Steuer markiert, behält es die Kopie in seiner Markierung, bis diese oder der Umsatz gelöscht wird. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -92,7 +94,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'Daten gehen nur dann an ein Sprachmodell, wenn Sie es für Ihren persönlichen Bereich einschalten oder ein Mitglied es für den Haushalt einschaltet. Im Haushalt gilt das für alle gemeinsamen Konten.',
         'Für einen Vorschlag zur Kategorie erhält das Modell je Umsatz den Namen der Gegenseite und den Verwendungszweck, jeweils höchstens 500 Zeichen, den Betrag mit Währung, die Händlerkategorie und die Namen der Kategorien. Für eine Frage erhält es Ihre Frage, bis zu fünf Fragen davor mit ihren Abfragen, die Namen Ihrer Kategorien, das Datum und die Ergebnisse der Abfragen. Das sind Summen, Verträge und höchstens 20 Umsätze je Suche mit Datum, Name, Verwendungszweck und Betrag.',
-        'Vor dem Senden ersetzt unser Server IBANs, Kartennummern, Zahlen ab acht Ziffern und die Namen der Personen, die Cashflut hier nutzen. Ein falsch geschriebener Name, ein Spitzname oder der Name einer anderen Person kann trotzdem beim Modell ankommen.',
+        `Vor dem Senden ersetzt unser Server IBANs, Kartennummern, Zahlen ab acht Ziffern und die Namen der Personen, die ${product} hier nutzen. Ein falsch geschriebener Name, ein Spitzname oder der Name einer anderen Person kann trotzdem beim Modell ankommen.`,
         'Die Anfragen an das Modell und seine Rohantworten speichern wir nicht. Vorschläge bleiben gespeichert, bis Sie sie annehmen oder verwerfen oder der Bereich ausgeschaltet wird. Ihre Fragen mit Antworten und Ergebnissen bleiben, bis Sie die Unterhaltung löschen. Unterhaltungen mit Zahlen des Haushalts löschen wir auch, wenn Sie ihn verlassen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -100,7 +102,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'third-parties',
       title: 'Daten von Personen ohne Konto',
       paragraphs: [
-        'Umsätze und Verträge enthalten Namen, IBANs und Verwendungszwecke von Personen, die Cashflut nicht nutzen. Wir erhalten sie von der Bank, aus einer importierten Datei oder durch eine Eingabe. Von einer eingeladenen Person speichern wir die E-Mail-Adresse, wie im Abschnitt „Haushalt“ beschrieben.',
+        `Umsätze und Verträge enthalten Namen, IBANs und Verwendungszwecke von Personen, die ${product} nicht nutzen. Wir erhalten sie von der Bank, aus einer importierten Datei oder durch eine Eingabe. Von einer eingeladenen Person speichern wir die E-Mail-Adresse, wie im Abschnitt „Haushalt“ beschrieben.`,
         'Grundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, dass eine Person ihre eigenen Zahlungen überblicken und Konten mit ihrem Haushalt teilen kann.',
       ],
     },
@@ -108,8 +110,8 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'deletion',
       title: 'Export und Löschen',
       paragraphs: [
-        'Unter „Einstellungen“ laden Sie Ihre Konten und Umsätze als CSV und Ihre Daten als JSON herunter. Ihre Daten bleiben gespeichert, bis Sie sie löschen oder Ihr Cashflut-Konto löschen.',
-        'Wenn Sie Ihr Cashflut-Konto löschen, beendet Cashflut Ihre Zustimmungen bei den Banken, wie im Abschnitt „Bankzugang über Enable Banking“ beschrieben, und löscht Ihre Anmeldedaten, Ihren Bankzugang, die Konten, die Sie verwalten, mit ihren Umsätzen und Verträgen und alles in Ihrem persönlichen Bereich. Gelöscht werden auch Markierungen, die andere Mitglieder an diesen Umsätzen gesetzt haben. Was zum Haushalt gehört, zum Beispiel ein gemeinsames Budget, bleibt für die anderen Mitglieder erhalten.',
+        `Unter „Einstellungen“ laden Sie Ihre Konten und Umsätze als CSV und Ihre Daten als JSON herunter. Ihre Daten bleiben gespeichert, bis Sie sie löschen oder Ihr ${product}-Konto löschen.`,
+        `Wenn Sie Ihr ${product}-Konto löschen, beendet ${product} Ihre Zustimmungen bei den Banken, wie im Abschnitt „Bankzugang über Enable Banking“ beschrieben, und löscht Ihre Anmeldedaten, Ihren Bankzugang, die Konten, die Sie verwalten, mit ihren Umsätzen und Verträgen und alles in Ihrem persönlichen Bereich. Gelöscht werden auch Markierungen, die andere Mitglieder an diesen Umsätzen gesetzt haben. Was zum Haushalt gehört, zum Beispiel ein gemeinsames Budget, bleibt für die anderen Mitglieder erhalten.`,
         'Wenn Sie sich nicht mehr anmelden können, löschen wir Ihr Konto auf Anfrage. In Sicherungskopien der Datenbank sind gelöschte Daten noch enthalten, bis die Sicherungskopien ablaufen.',
       ],
     },
@@ -137,15 +139,15 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'scope',
       title: 'Scope',
       paragraphs: [
-        'This privacy policy applies to this website, to the documentation of Cashflut and to the Cashflut web app with its server. Cashflut shows the bank accounts, balances and transactions of a person and their household. Only a person whose email address we have admitted can sign in. What this policy says about hosting, the encryption of the transfer and server log files also applies to the documentation and the web app.',
+        `This privacy policy applies to this website, to the documentation of ${product} and to the ${product} web app with its server. ${product} shows the bank accounts, balances and transactions of a person and their household. Only a person whose email address we have admitted can sign in. What this policy says about hosting, the encryption of the transfer and server log files also applies to the documentation and the web app.`,
       ],
     },
     {
       id: 'account',
       title: 'Account and sign-in',
       paragraphs: [
-        'You sign in through a sign-in service (OpenID Connect) that we have chosen. It learns that and when you sign in to Cashflut. We ask for the scopes "openid profile email" and store the address of the service, the ID under which it knows you, your email address, your name and the times at which your account was created and changed. We take over the email address and the name again at each sign-in. We keep no token of the service.',
-        'The admitted email addresses are in the settings of the server. Cashflut checks them on every request.',
+        `You sign in through a sign-in service (OpenID Connect) that we have chosen. It learns that and when you sign in to ${product}. We ask for the scopes "openid profile email" and store the address of the service, the ID under which it knows you, your email address, your name and the times at which your account was created and changed. We take over the email address and the name again at each sign-in. We keep no token of the service.`,
+        `The admitted email addresses are in the settings of the server. ${product} checks them on every request.`,
         'For each sign-in we store a session with a hash of its token, a check value that does not contain the token, and its times. It ends when you sign out, otherwise after 7 days by default. For a started sign-in we store check values and the language of the web app. It is valid for 10 minutes. The server deletes expired entries the next time somebody signs in.',
         'The basis is Art. 6(1)(b) GDPR, for the protection against access by others Art. 6(1)(f) GDPR.',
       ],
@@ -154,11 +156,11 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'bank-access',
       title: 'Bank access through Enable Banking',
       paragraphs: [
-        'If you connect a bank, Cashflut reads your accounts through the service of Enable Banking Oy. For this you register an application of your own there and consent to the access at your bank. Cashflut only reads and makes no payment.',
+        `If you connect a bank, ${product} reads your accounts through the service of Enable Banking Oy. For this you register an application of your own there and consent to the access at your bank. ${product} only reads and makes no payment.`,
         'We store the ID of your application and its private key, for each connection the name and the country of the bank, the ID of the session, the state and the end of your consent, and for each sync the times, the number of new transactions and an error code. We encrypt the private key and the ID of the session.',
-        'We send Enable Banking the bank, the app language, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. Cashflut reads these data after consent and on a schedule, up to four times in total per connection in 24 hours.',
-        'When you choose “Sync now”, Cashflut sends your IP address and browser information to Enable Banking and your bank so the bank can tell that you requested the sync yourself. Cashflut encrypts these details in the queue and deletes them when the sync finishes, fails or stops.',
-        'If you remove the connection, Cashflut ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in Cashflut. The basis is Art. 6(1)(b) GDPR.',
+        `We send Enable Banking the bank, the app language, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. ${product} reads these data after consent and on a schedule, up to four times in total per connection in 24 hours.`,
+        `When you choose “Sync now”, ${product} sends your IP address and browser information to Enable Banking and your bank so the bank can tell that you requested the sync yourself. ${product} encrypts these details in the queue and deletes them when the sync finishes, fails or stops.`,
+        `If you remove the connection, ${product} ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in ${product}. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
@@ -166,9 +168,9 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Accounts, transactions and your entries',
       paragraphs: [
         'For an account we store the name, kind, currency, IBAN and balances. For a transaction we store the booking date and the value date, amount, currency, name and IBAN of the other side, purpose, the booking code of the bank and the merchant category, and for a booked transaction also the raw answer of the bank.',
-        'If you import a file (CAMT.053 or CSV), Cashflut reads it and does not keep the file. Stored are the transactions and balances in it, the original content of each row, the time and the period of the import and your assignment of the columns.',
+        `If you import a file (CAMT.053 or CSV), ${product} reads it and does not keep the file. Stored are the transactions and balances in it, the original content of each row, the time and the period of the import and your assignment of the columns.`,
         'We also store what you create yourself: accounts and depots kept by hand, categories and rules, contracts with notes, budgets, savings goals, projects and tax marks with notes. A tax mark holds a copy of the booking date, the amount, the currency and the name of the other side.',
-        'We encrypt the raw answers of the bank and the original content of imported rows with AES-256-GCM. The other data is readable in the database, so that Cashflut can search it and calculate with it. The basis is Art. 6(1)(b) GDPR.',
+        `We encrypt the raw answers of the bank and the original content of imported rows with AES-256-GCM. The other data is readable in the database, so that ${product} can search it and calculate with it. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
@@ -176,7 +178,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Household',
       paragraphs: [
         'If you belong to a household, the other members see your name, your email address and your shares, the accounts of the household with all balances, transactions and contracts, and its categories, rules, budgets, savings goals and projects. They do not see your personal accounts, your bank access and your tax marks.',
-        'For an invitation we store the invited email address, who sent the invitation, the state and the times. We send no email: after signing in, the invited person sees the name of the household and your name with your email address. An invitation is valid for 14 days. Its entry stays stored until the household ends or one of the two people deletes their Cashflut account.',
+        `For an invitation we store the invited email address, who sent the invitation, the state and the times. We send no email: after signing in, the invited person sees the name of the household and your name with your email address. An invitation is valid for 14 days. Its entry stays stored until the household ends or one of the two people deletes their ${product} account.`,
         'If you leave the household, the accounts you manage become personal again. If another member marked one of their transactions for their taxes, that member keeps the copy in their mark until the mark or the transaction is deleted. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
@@ -206,7 +208,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'Data goes to a language model only if you switch it on for your personal area or a member switches it on for the household. In a household this covers all shared accounts.',
         'For a suggested category the model receives, for each transaction, the name of the other side and the purpose, each at most 500 characters, the amount with its currency, the merchant category and the names of the categories. For a question it receives your question, up to five questions before it with their queries, the names of your categories, the date and the results of the queries. These are sums, contracts and at most 20 transactions per search with date, name, purpose and amount.',
-        'Before sending, our server replaces IBANs, card numbers, numbers of eight digits or more and the names of the people who use Cashflut here. A misspelled name, a nickname or the name of another person can still reach the model.',
+        `Before sending, our server replaces IBANs, card numbers, numbers of eight digits or more and the names of the people who use ${product} here. A misspelled name, a nickname or the name of another person can still reach the model.`,
         'We do not store the requests to the model or its raw answers. Suggestions stay stored until you accept or dismiss them or the area is switched off. Your questions with their answers and results stay until you delete the conversation. We also delete conversations with figures of the household when you leave it. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
       ],
     },
@@ -214,7 +216,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'third-parties',
       title: 'Data of people without an account',
       paragraphs: [
-        'Transactions and contracts hold names, IBANs and purposes of people who do not use Cashflut. We receive them from the bank, from an imported file or through an entry. Of an invited person we store the email address, as the section "Household" describes.',
+        `Transactions and contracts hold names, IBANs and purposes of people who do not use ${product}. We receive them from the bank, from an imported file or through an entry. Of an invited person we store the email address, as the section "Household" describes.`,
         'The basis is Art. 6(1)(f) GDPR. The legitimate interest is that a person can keep track of their own payments and share accounts with their household.',
       ],
     },
@@ -222,8 +224,8 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'deletion',
       title: 'Export and deletion',
       paragraphs: [
-        'Under "Settings" you download your accounts and transactions as CSV and your data as JSON. Your data stays stored until you delete it or delete your Cashflut account.',
-        'If you delete your Cashflut account, Cashflut ends your consents at the banks, as the section "Bank access through Enable Banking" describes, and deletes your sign-in data, your bank access, the accounts you manage with their transactions and contracts, and everything in your personal area. Marks that other members set on these transactions are deleted too. What belongs to the household, for example a shared budget, stays for the other members.',
+        `Under "Settings" you download your accounts and transactions as CSV and your data as JSON. Your data stays stored until you delete it or delete your ${product} account.`,
+        `If you delete your ${product} account, ${product} ends your consents at the banks, as the section "Bank access through Enable Banking" describes, and deletes your sign-in data, your bank access, the accounts you manage with their transactions and contracts, and everything in your personal area. Marks that other members set on these transactions are deleted too. What belongs to the household, for example a shared budget, stays for the other members.`,
         'If you can no longer sign in, we delete your account at your request. Backups of the database still hold deleted data until the backups expire.',
       ],
     },

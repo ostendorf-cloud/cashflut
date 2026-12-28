@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { accountKinds, type AccountKind } from '@cashflut/api-client'
 
 // The dialog that adds an account kept by hand, and then opens it.
@@ -91,7 +93,7 @@ async function add() {
       v-if="hasIban(input.kind)"
       v-model="input.iban"
       :label="t('accounts.add.iban')"
-      :hint="t('accounts.add.ibanHint')"
+      :hint="t('accounts.add.ibanHint', { product })"
       :error="errors.iban"
       :maxlength="42"
     />

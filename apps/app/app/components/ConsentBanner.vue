@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { TriangleAlert } from '@lucide/vue'
 
 // Names the own banks whose consent ends soon or has ended. It cannot be dismissed. The page Bank
@@ -33,7 +35,7 @@ const notices = computed(() => {
                   bank: connection.bank_name,
                   time: dateTime(connection.consent_expires_at),
                 })
-              : t('banks.consent.ended', { bank: connection.bank_name })
+              : t('banks.consent.ended', { product, bank: connection.bank_name })
           }}
         </p>
         <NuxtLink :to="localePath('/bank-access')" class="inline-block py-1 underline underline-offset-4">

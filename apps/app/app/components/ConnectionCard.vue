@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import { CircleCheck, CircleDashed, CircleX, Clock, TriangleAlert } from '@lucide/vue'
 import type { BankConnection } from '@cashflut/api-client'
 
@@ -83,7 +85,7 @@ async function remove() {
         <dd :class="{ 'text-destructive': connection.last_run.state === 'failed' }">
           {{ t(`syncState.${connection.last_run.state}`) }}
           <template v-if="connection.last_run.state === 'failed'">
-            {{ t(syncErrorKey(connection.last_run.error_code)) }}
+            {{ t(syncErrorKey(connection.last_run.error_code), { product }) }}
           </template>
           <template v-else-if="connection.last_run.state === 'succeeded'">
             {{ t('banks.connections.inserted', connection.last_run.inserted) }}
@@ -96,7 +98,7 @@ async function remove() {
       class="flex items-start gap-2 rounded-md border p-3 text-sm font-medium"
     >
       <TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      {{ t('banks.connections.ending', { time: dateTime(connection.consent_expires_at) }) }}
+      {{ t('banks.connections.ending', { product, time: dateTime(connection.consent_expires_at) }) }}
     </p>
     <div class="flex flex-wrap gap-2">
       <UiButton

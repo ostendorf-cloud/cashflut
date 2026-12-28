@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { product } from '../../shared/product'
+
 import type { Settings } from '../../shared/settings'
 import { languageStartPage } from '../../shared/start'
 
@@ -7,5 +9,5 @@ import { languageStartPage } from '../../shared/start'
 export default defineEventHandler((event) => {
   setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
   const settings = useRuntimeConfig(event).public as unknown as Settings
-  return languageStartPage(settings, 'Cashflut', '/')
+  return languageStartPage(settings, product, '/')
 })

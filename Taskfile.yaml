@@ -509,7 +509,7 @@ tasks:
       - pnpm --filter @cashflut/api-client exec node scripts/generate.ts
 
   generate:web-push:
-    desc: Write apps/app/public/push-texts.json, the texts of a push notification, from the message files
+    desc: Write the web manifest, service worker and translated push texts
     deps: [install:web]
     cmds:
       - pnpm --filter @cashflut/app exec node scripts/push-texts.ts
@@ -533,7 +533,7 @@ tasks:
       - pnpm --filter @cashflut/app exec prettier --check ../../apps ../../packages --ignore-path ../../.prettierignore
 
   check:web-generate:
-    desc: Fails when packages/api-client/src/schema.d.ts is not the one that api/openapi.yaml produces, or apps/app/public/push-texts.json is not the one of the message files
+    desc: Check the generated API client, web manifest, service worker and push texts
     deps: [install:web]
     cmds:
       - pnpm --filter @cashflut/api-client exec node scripts/generate.ts --check

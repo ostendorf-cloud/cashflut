@@ -8,6 +8,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   compareLocales,
+  checkCopy,
   findFixedText,
   findUndefinedKeys,
   findUnused,
@@ -50,6 +51,7 @@ const codeFiles = (await walk(join(root, 'app'))).filter((file) => /\.(vue|ts)$/
 const sources = await Promise.all(codeFiles.map((file) => readFile(file, 'utf8')))
 
 const findings: Finding[] = [
+  ...locales.flatMap((locale) => checkCopy(locale, 'landing')),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -65,6 +67,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Product copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',

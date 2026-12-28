@@ -17,6 +17,7 @@ import {
 import {
   checkFamilies,
   compareLocales,
+  checkCopy,
   findFixedText,
   findUndefinedKeys,
   findUnused,
@@ -63,6 +64,7 @@ const usage = findUsage(sources, sourceKeys)
 usage.prefixes.add('push.message.')
 
 const findings: Finding[] = [
+  ...locales.flatMap((locale) => checkCopy(locale, 'app')),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -88,6 +90,7 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  copy: 'Product copy',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',

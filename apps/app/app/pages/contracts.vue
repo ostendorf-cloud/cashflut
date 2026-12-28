@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
@@ -134,7 +136,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     :status="status"
     :error="error"
     :empty-title="t('contracts.empty.title')"
-    :empty-text="t('contracts.empty.text')"
+    :empty-text="t('contracts.empty.text', { product })"
     @retry="retry"
   >
     <template #actions>
@@ -367,14 +369,14 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       <ConfirmDialog
         v-model:open="rejectOpen"
         :title="t('contracts.suggestions.rejectTitle', { name: rejecting?.name ?? '' })"
-        :description="t('contracts.suggestions.rejectText')"
+        :description="t('contracts.suggestions.rejectText', { product })"
         :confirm-label="t('contracts.suggestions.reject')"
         @confirm="reject"
       />
       <ConfirmDialog
         v-model:open="deleteOpen"
         :title="t('contracts.delete.title', { name: deleting?.name ?? '' })"
-        :description="t('contracts.delete.text')"
+        :description="t('contracts.delete.text', { product })"
         :confirm-label="t('contracts.delete.action')"
         :note="deleteWarning.note.value"
         :blocked="deleteWarning.blocked.value"

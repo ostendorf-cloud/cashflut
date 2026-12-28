@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { product } from '../../shared/product'
+
 /**
  * What a confirmation says about the tax marks that go with a deletion. The target is null while the
  * dialog is closed. The person cannot confirm until the count is there.
@@ -12,8 +14,8 @@ export function useTaxWarning(target: () => TaxCountTarget | null) {
   )
   const note = computed(() => {
     if (target() === null || state.value === 'none') return ''
-    if (state.value === 'loading') return t('tax.warning.loading')
-    if (state.value === 'failed') return t('tax.warning.failed')
+    if (state.value === 'loading') return t('tax.warning.loading', { product })
+    if (state.value === 'failed') return t('tax.warning.failed', { product })
     const { marks, receipts } = query.data.value ?? { marks: 0, receipts: 0 }
     const names = {
       marks: t('tax.count.marks', { count: marks }, marks),

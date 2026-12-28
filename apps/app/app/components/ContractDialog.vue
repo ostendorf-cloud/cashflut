@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
+
 import type { Account, Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
   contractForm,
@@ -90,7 +92,7 @@ async function save() {
   <FormDialog
     v-model:open="open"
     :title="title"
-    :description="t('contracts.dialog.description')"
+    :description="t('contracts.dialog.description', { product })"
     :submit-label="contract ? t('form.save') : t('contracts.add')"
     :busy="createContract.isLoading.value || updateContract.isLoading.value"
     :failure="failure"

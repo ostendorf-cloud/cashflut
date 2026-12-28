@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "Cashflut"
-  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -41,8 +38,8 @@
     "system": "System"
   },
   "legal": {
-    "build": "Cashflut-Entwicklungsstand {value}",
-    "release": "Änderungen in Cashflut {value}",
+    "build": "{product}-Entwicklungsstand {value}",
+    "release": "Änderungen in {product} {value}",
     "label": "Rechtliches",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
@@ -136,7 +133,7 @@
       "currencyHint": "Drei Buchstaben, zum Beispiel EUR.",
       "currencyInvalid": "Gib eine Währung wie EUR ein. XXX steht für keine Währung.",
       "iban": "IBAN",
-      "ibanHint": "Freiwillig. Mit einer IBAN lehnt Cashflut Dateien eines anderen Kontos ab.",
+      "ibanHint": "Freiwillig. Mit einer IBAN lehnt {product} Dateien eines anderen Kontos ab.",
       "ibanInvalid": "Das ist keine gültige IBAN. Prüfe sie oder lass das Feld leer.",
       "balance": "Stand heute",
       "balanceHint": "Was jetzt auf dem Konto ist. Setze ein Minus vor eine Schuld.",
@@ -162,7 +159,7 @@
       "synced": "Letzter Abruf"
     },
     "filter": "Suchen und filtern",
-    "unreadableEntries": "Cashflut hat {count} unlesbaren Umsatz übersprungen. Beim nächsten Abruf prüft Cashflut denselben Zeitraum erneut. | Cashflut hat {count} unlesbare Umsätze übersprungen. Beim nächsten Abruf prüft Cashflut denselben Zeitraum erneut.",
+    "unreadableEntries": "{product} hat {count} unlesbaren Umsatz übersprungen. Beim nächsten Abruf prüft {product} denselben Zeitraum erneut. | {product} hat {count} unlesbare Umsätze übersprungen. Beim nächsten Abruf prüft {product} denselben Zeitraum erneut.",
     "noTransactions": "Dieses Konto hat noch keine Umsätze. Sie erscheinen nach dem nächsten Abruf, einem Import oder einem Eintrag von Hand.",
     "edit": {
       "action": "Konto bearbeiten",
@@ -177,7 +174,7 @@
     },
     "delete": {
       "title": "Konto löschen",
-      "text": "Entfernt dieses Konto mit Kontoständen und Umsätzen aus Cashflut. Ein Konto bei einer Bank bleibt unberührt.",
+      "text": "Entfernt dieses Konto mit Kontoständen und Umsätzen aus {product}. Ein Konto bei einer Bank bleibt unberührt.",
       "connected": "Eine Bankverbindung ruft dieses Konto noch ab. Entferne zuerst die Verbindung, dann kannst du das Konto löschen.",
       "toBankAccess": "Zum Bankzugang",
       "action": "Konto löschen",
@@ -318,7 +315,7 @@
     },
     "invite": {
       "title": "Person einladen",
-      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. Cashflut verschickt keine E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
+      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. {product} verschickt keine E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
       "field": "E-Mail-Adresse",
       "invalid": "Gib eine E-Mail-Adresse wie alex{'@'}example.com ein.",
       "action": "Einladen",
@@ -355,7 +352,7 @@
   },
   "banks": {
     "title": "Bankzugang",
-    "description": "Cashflut ruft deine Konten über deine eigene Anwendung bei Enable Banking ab. Es kann nur lesen und nie zahlen.",
+    "description": "{product} ruft deine Konten über deine eigene Anwendung bei Enable Banking ab. Es kann nur lesen und nie zahlen.",
     "steps": {
       "register": "Registriere bei Enable Banking eine Produktivanwendung mit dieser Weiterleitungsadresse.",
       "site": "Enable Banking öffnen",
@@ -369,7 +366,7 @@
       "id": "ID der Anwendung",
       "added": "Hinzugefügt",
       "key": "Datei mit dem privaten Schlüssel",
-      "keyHint": "Die .pem-Datei, die du beim Registrieren der Anwendung bekommen hast. Cashflut speichert den Schlüssel verschlüsselt und zeigt ihn nie an.",
+      "keyHint": "Die .pem-Datei, die du beim Registrieren der Anwendung bekommen hast. {product} speichert den Schlüssel verschlüsselt und zeigt ihn nie an.",
       "keyMissing": "Wähle die Datei mit dem privaten Schlüssel.",
       "keyInvalid": "Diese Datei enthält keinen privaten Schlüssel. Wähle die .pem-Datei der Anwendung.",
       "save": "Anwendung speichern",
@@ -377,7 +374,7 @@
       "delete": "Anwendung löschen",
       "deleted": "Die Anwendung ist gelöscht.",
       "confirmTitle": "Anwendung löschen?",
-      "confirmText": "Cashflut löscht den gespeicherten Schlüssel. Um wieder eine Bank zu verbinden, gibst du die Anwendung erneut ein."
+      "confirmText": "{product} löscht den gespeicherten Schlüssel. Um wieder eine Bank zu verbinden, gibst du die Anwendung erneut ein."
     },
     "add": {
       "title": "Verbindung hinzufügen",
@@ -419,22 +416,22 @@
       "confirmText": "Die Zustimmung endet, und nichts Neues wird abgerufen. Konten und Umsätze bleiben.",
       "nextRun": "Nächster Lauf",
       "nextRunSoon": "Innerhalb einer Minute",
-      "ending": "Die Zustimmung endet am {time}. Erneuere sie jetzt, damit Cashflut diese Bank weiter abruft."
+      "ending": "Die Zustimmung endet am {time}. Erneuere sie jetzt, damit {product} diese Bank weiter abruft."
     },
     "syncError": {
       "consentExpired": "Die Zustimmung ist abgelaufen. Erneuere sie.",
       "consentRevoked": "Die Bank hat die Zustimmung beendet. Erneuere sie.",
-      "consentRenewed": "Während dieses Laufs wurde die Zustimmung erneuert. Cashflut ruft mit dem nächsten Lauf erneut ab.",
+      "consentRenewed": "Während dieses Laufs wurde die Zustimmung erneuert. {product} ruft mit dem nächsten Lauf erneut ab.",
       "bankRateLimited": "Die Bank hat diesen Abruf wegen zu vieler Anfragen abgelehnt.",
       "bankRequestDataMissing": "Der Bank fehlen Browserdaten oder die IP-Adresse. Wähle „Jetzt abrufen“ in einem Browser, der seine Daten sendet, oder frage deine Administration.",
-      "bankResponseUnreadable": "Cashflut konnte die Antwort der Bank nicht lesen. Wenn das wieder passiert, wende dich an deine Bank.",
+      "bankResponseUnreadable": "{product} konnte die Antwort der Bank nicht lesen. Wenn das wieder passiert, wende dich an deine Bank.",
       "bankUnavailable": "Die Bank hat nicht geantwortet. Warte auf den nächsten Abruf oder versuche es später erneut.",
-      "internal": "In Cashflut ist etwas schiefgegangen. Cashflut versucht es mit dem nächsten Lauf erneut."
+      "internal": "In {product} ist etwas schiefgegangen. {product} versucht es mit dem nächsten Lauf erneut."
     },
     "consent": {
       "label": "Zustimmung deiner Banken",
       "ending": "{bank}: Die Zustimmung endet am {time}. Erneuere sie jetzt.",
-      "ended": "{bank}: Die Zustimmung ist beendet. Cashflut ruft nichts Neues ab, bis du sie erneuerst.",
+      "ended": "{bank}: Die Zustimmung ist beendet. {product} ruft nichts Neues ab, bis du sie erneuerst.",
       "action": "Zum Bankzugang"
     }
   },
@@ -469,7 +466,7 @@
     },
     "delete": {
       "title": "Dein Konto löschen",
-      "text": "Löscht alles, was Cashflut über dich speichert.",
+      "text": "Löscht alles, was {product} über dich speichert.",
       "action": "Konto löschen",
       "confirmTitle": "Dein Konto löschen?",
       "confirmText": "Das Konto {email} wird mit seinen Bankverbindungen, Konten und Umsätzen gelöscht. Die Zustimmungen bei den Banken enden, und du verlässt deinen Haushalt. Das lässt sich nicht rückgängig machen. Auch deine Gespräche werden gelöscht."
@@ -485,10 +482,10 @@
       "title": "Mitteilungen",
       "label": "Auf diesem Gerät benachrichtigen",
       "text": "Zeigt die unten gewählten Mitteilungen auf diesem Gerät. Sie nennen weder Bank noch Konto oder Betrag.",
-      "install": "Füge Cashflut auf dem iPhone oder iPad zum Home-Bildschirm hinzu und öffne es von dort. Danach kannst du das hier einschalten.",
+      "install": "Füge {product} auf dem iPhone oder iPad zum Home-Bildschirm hinzu und öffne es von dort. Danach kannst du das hier einschalten.",
       "unconfigured": "Diese Installation sendet keine Mitteilungen. Wer sie betreibt, muss das einrichten.",
-      "unsupported": "Dieser Browser kann keine Mitteilungen von Cashflut anzeigen. Nutze einen anderen Browser oder ein anderes Gerät.",
-      "denied": "Dein Browser blockiert die Mitteilungen von Cashflut. Erlaube sie in den Einstellungen des Browsers und schalte sie dann hier ein.",
+      "unsupported": "Dieser Browser kann keine Mitteilungen von {product} anzeigen. Nutze einen anderen Browser oder ein anderes Gerät.",
+      "denied": "Dein Browser blockiert die Mitteilungen von {product}. Erlaube sie in den Einstellungen des Browsers und schalte sie dann hier ein.",
       "failed": "Die Mitteilungen dieses Geräts ließen sich nicht lesen oder ändern. Prüfe deine Verbindung und lade die Seite neu.",
       "kinds": {
         "title": "Worüber du Mitteilungen bekommst",
@@ -523,7 +520,7 @@
     "network": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
     "toStart": "Zur Startseite",
     "settings": {
-      "title": "Cashflut kann nicht starten",
+      "title": "{product} kann nicht starten",
       "text": "Die Einstellungen dieser Installation wurden nicht geladen. Versuche es erneut und sag dem Betreiber Bescheid, wenn es so bleibt."
     },
     "unreachable": {
@@ -541,7 +538,7 @@
       "notFound": "Das gibt es nicht mehr. Lade die Seite neu.",
       "tooLarge": "Die Eingabe oder die Datei ist zu groß. Eine Datei darf höchstens 10 MiB haben.",
       "rateLimited": "Zu viele Anfragen. Warte kurz und versuche es erneut.",
-      "unavailable": "Cashflut ist gerade nicht verfügbar. Versuche es in ein paar Minuten erneut.",
+      "unavailable": "{product} ist gerade nicht verfügbar. Versuche es in ein paar Minuten erneut.",
       "server": "Auf dem Server ist etwas schiefgegangen. Versuche es später.",
       "householdExists": "Du bist schon in einem Haushalt. Verlasse ihn zuerst.",
       "accountAlreadyInHousehold": "Dieses Konto gehört schon zu einem Haushalt.",
@@ -775,14 +772,14 @@
     },
     "file": {
       "label": "Datei deiner Bank",
-      "hint": "CAMT.053 (.xml) oder CSV, höchstens 10 MiB. Cashflut speichert die Datei nicht.",
+      "hint": "CAMT.053 (.xml) oder CSV, höchstens 10 MiB. {product} speichert die Datei nicht.",
       "tooLarge": "Die Datei ist größer als 10 MiB. Exportiere bei deiner Bank einen kürzeren Zeitraum."
     },
     "reading": "Die Datei wird gelesen.",
     "changed": "Das Konto hat sich seit der Vorschau geändert. Prüfe die Vorschau noch einmal und importiere dann.",
     "mapping": {
       "title": "Spalten der Datei",
-      "text": "Prüfe, in welcher Spalte was steht. Cashflut trägt ein, was es erkennt.",
+      "text": "Prüfe, in welcher Spalte was steht. {product} trägt ein, was es erkennt.",
       "headerLine": "Zeile mit den Spaltennamen",
       "delimiter": "Trennzeichen zwischen Spalten",
       "semicolon": "Semikolon",
@@ -843,12 +840,12 @@
   },
   "push": {
     "message": {
-      "consent_ending": "Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.",
-      "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.",
-      "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in Cashflut.",
-      "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.",
-      "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.",
-      "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen."
+      "consent_ending": "Eine Bank-Zustimmung endet bald. Erneuere sie in {product}.",
+      "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in {product} nach.",
+      "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in {product}.",
+      "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in {product}.",
+      "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in {product}, was noch fällig ist.",
+      "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in {product}, welchen."
     }
   },
   "netWorth": {
@@ -965,7 +962,7 @@
     },
     "empty": {
       "title": "Noch keine Verträge",
-      "text": "Cashflut schlägt einen Vertrag vor, wenn dreimal in regelmäßigem Abstand an denselben Empfänger gezahlt wurde oder zweimal im Abstand eines Jahres. Du kannst auch selbst einen anlegen."
+      "text": "{product} schlägt einen Vertrag vor, wenn dreimal in regelmäßigem Abstand an denselben Empfänger gezahlt wurde oder zweimal im Abstand eines Jahres. Du kannst auch selbst einen anlegen."
     },
     "sums": {
       "title": "Kosten",
@@ -985,7 +982,7 @@
       "reject": "Ablehnen",
       "unconfirmed": "Beruht nur auf 2 Zahlungen",
       "rejectTitle": "Den Vorschlag {name} ablehnen?",
-      "rejectText": "Cashflut schlägt ihn nicht mehr vor, außer du holst ihn aus der Liste der abgelehnten Vorschläge zurück. Den Vertrag kannst du weiterhin selbst anlegen.",
+      "rejectText": "{product} schlägt ihn nicht mehr vor, außer du holst ihn aus der Liste der abgelehnten Vorschläge zurück. Den Vertrag kannst du weiterhin selbst anlegen.",
       "rejected": "Der Vorschlag ist abgelehnt."
     },
     "list": {
@@ -1002,7 +999,7 @@
     "delete": {
       "action": "Löschen",
       "title": "Den Vertrag {name} löschen?",
-      "text": "Notiz, Kündigungsfrist und Enddatum gehen verloren. Cashflut kann die Zahlungen erneut vorschlagen. Ist der Vertrag ausgelaufen, trage stattdessen ein Enddatum ein.",
+      "text": "Notiz, Kündigungsfrist und Enddatum gehen verloren. {product} kann die Zahlungen erneut vorschlagen. Ist der Vertrag ausgelaufen, trage stattdessen ein Enddatum ein.",
       "done": "Der Vertrag ist gelöscht."
     },
     "interval": {
@@ -1016,7 +1013,7 @@
       "month": "Monate"
     },
     "dialog": {
-      "description": "Cashflut verfolgt die Zahlungen ab der nächsten Fälligkeit und übernimmt einen geänderten Betrag.",
+      "description": "{product} verfolgt die Zahlungen ab der nächsten Fälligkeit und übernimmt einen geänderten Betrag.",
       "chooseAccount": "Konto wählen",
       "editTitle": "{name} bearbeiten",
       "confirmTitle": "{name} bestätigen",
@@ -1071,8 +1068,8 @@
       "confirm": "Dokument löschen",
       "deleted": "Das Dokument ist gelöscht.",
       "warning": {
-        "loading": "Cashflut zählt die Vertragsdokumente, die gelöscht würden.",
-        "failed": "Cashflut konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+        "loading": "{product} zählt die Vertragsdokumente, die gelöscht würden.",
+        "failed": "{product} konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
         "deleted": "Außerdem gelöscht: {count} Vertragsdokument. | Außerdem gelöscht: {count} Vertragsdokumente."
       }
     }
@@ -1439,7 +1436,7 @@
   },
   "tax": {
     "title": "Steuern",
-    "description": "Cashflut sammelt, was du für deine Steuererklärung markierst. Es prüft nicht, was dort zählt.",
+    "description": "{product} sammelt, was du für deine Steuererklärung markierst. Es prüft nicht, was dort zählt.",
     "year": "Jahr",
     "download": "{year} herunterladen (ZIP)",
     "list": "Steuermarkierungen {year}",
@@ -1510,8 +1507,8 @@
       "receipts": "{count} Beleg | {count} Belege"
     },
     "warning": {
-      "loading": "Cashflut zählt die Steuermarkierungen, die gelöscht würden.",
-      "failed": "Cashflut konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+      "loading": "{product} zählt die Steuermarkierungen, die gelöscht würden.",
+      "failed": "{product} konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
       "marks": "Außerdem gelöscht: {marks}.",
       "both": "Außerdem gelöscht: {marks} und {receipts}.",
       "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."
