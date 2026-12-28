@@ -391,6 +391,11 @@
     "connections": {
       "title": "Connections",
       "empty": "No bank is connected. Choose one below.",
+      "missingTitle": "Missing accounts",
+      "restricted": "With restricted access, Enable Banking only returns accounts you link to your application in the control panel.",
+      "firstConsent": "For a pending connection, choose “{give}”.",
+      "linkedAccount": "If you link another account after giving consent, choose “{renew}” on that connection.",
+      "manual": "Your bank may leave some accounts out of its interface. If the account still does not appear, you can add it by hand.",
       "consentEnds": "Consent ends",
       "noConsent": "No consent yet",
       "lastSync": "Last sync",

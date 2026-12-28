@@ -391,6 +391,11 @@
     "connections": {
       "title": "Verbindungen",
       "empty": "Keine Bank ist verbunden. Wähle unten eine aus.",
+      "missingTitle": "Fehlende Konten",
+      "restricted": "Bei eingeschränktem Zugriff liefert Enable Banking nur die Konten, die du im Control Panel mit deiner Anwendung verknüpfst.",
+      "firstConsent": "Wenn deine Zustimmung noch aussteht, wähle bei der Verbindung „{give}“.",
+      "linkedAccount": "Wenn du nach deiner Zustimmung ein weiteres Konto verknüpfst, wähle bei der Verbindung „{renew}“.",
+      "manual": "Manche Banken stellen über ihre Schnittstelle nur einen Teil der Konten bereit. Fehlt das Konto weiterhin, kannst du es von Hand anlegen.",
       "consentEnds": "Zustimmung endet",
       "noConsent": "Noch keine Zustimmung",
       "lastSync": "Letzter Abruf",
