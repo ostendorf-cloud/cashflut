@@ -103,6 +103,11 @@ describe.each([
     const hover = theme.primary!.map((channel, i) => 0.9 * channel + 0.1 * theme[surface]![i]!) as Rgb
     expect(contrast(theme['primary-foreground']!, hover)).toBeGreaterThanOrEqual(4.5)
   })
+  it('keeps forecast bounds distinct from the shaded range', () => {
+    const stroke = theme['chart-1']!
+    const fill = stroke.map((channel, i) => 0.2 * channel + 0.8 * theme.background![i]!) as Rgb
+    expect(contrast(stroke, fill)).toBeGreaterThanOrEqual(3)
+  })
   it.each(textPairs)('%s on %s has 4.5:1 for text', (foreground, background) => {
     expect(contrast(theme[foreground]!, theme[background]!)).toBeGreaterThanOrEqual(4.5)
   })

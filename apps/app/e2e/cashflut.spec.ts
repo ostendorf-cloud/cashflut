@@ -1683,6 +1683,37 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('draws both forecast bounds and the range key in full chart color', async ({ page }) => {
+    await page.goto('/en-US/forecast')
+    const chart = page.getByRole('img', { name: 'Line of the expected balance with its range' })
+    await expect(chart).toBeVisible()
+    const course = page.getByRole('region', { name: 'Balance over the next 12 months' })
+    const legend = course.getByRole('list')
+    for (const mode of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
+      await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
+      const solid = await legend.locator('line').evaluate((line) => getComputedStyle(line).stroke)
+      for (const [container, count] of [
+        [chart, 2],
+        [legend, 1],
+      ] as const) {
+        const bounds = container.locator('path').filter({ visible: true })
+        await expect
+          .poll(() =>
+            bounds.evaluateAll((paths) =>
+              paths
+                .filter((path) => getComputedStyle(path).strokeDasharray !== 'none')
+                .map((path) => {
+                  const style = getComputedStyle(path)
+                  return [style.stroke, style.strokeOpacity, style.opacity, style.strokeWidth]
+                }),
+            ),
+          )
+          .toEqual(Array(count).fill([solid, '1', '1', '2px']))
+      }
+    }
+  })
+
   test('shows the forecast with its range and what it is based on', async ({ page }) => {
     await page.goto('/en-US/forecast')
     const main = page.getByRole('main')
