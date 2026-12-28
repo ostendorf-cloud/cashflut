@@ -50,7 +50,7 @@ func toCurrency(c statistics.Currency) gen.StatisticsCurrency {
 	}
 	for _, b := range c.Balances {
 		out.Balances = append(out.Balances, gen.StatisticsBalance{
-			Month: b.Month, Amount: b.Balance, Computed: b.Computed, AccountsMissing: int(b.AccountsMissing),
+			Month: b.Month, Amount: b.Balance, Computed: b.Computed, AccountsMissing: int(b.AccountsMissing), AccountsStale: count(b.AccountsStale),
 		})
 	}
 	return out
@@ -99,17 +99,32 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 	return out, nil
 }
 
+func count(n int32) *int {
+	v := int(n)
+	return &v
+}
+
+func toNetWorthAccounts(accounts []statistics.NetWorthAccount) []gen.NetWorthAccount {
+	out := make([]gen.NetWorthAccount, 0, len(accounts))
+	for _, x := range accounts {
+		valuation := toValuation(x.Valuation)
+		out = append(out, gen.NetWorthAccount{
+			Id: x.ID, Name: x.AccountName, Kind: gen.AccountKind(x.AccountKind), Amount: optional(x.Net), Computed: x.Computed,
+			Valuation: &valuation,
+		})
+	}
+	return out
+}
+
 func toNetWorthCurrency(c statistics.NetWorthCurrency) gen.NetWorthCurrency {
-	out := gen.NetWorthCurrency{Currency: c.Currency, Months: []gen.NetWorthMonth{}, Accounts: []gen.NetWorthAccount{}}
+	out := gen.NetWorthCurrency{
+		Currency: c.Currency, Months: []gen.NetWorthMonth{}, Accounts: toNetWorthAccounts(c.Accounts),
+		AccountsMissing: count(c.Missing), AccountsStale: count(c.Stale),
+	}
 	for _, m := range c.Months {
 		out.Months = append(out.Months, gen.NetWorthMonth{
 			Month: m.Month, Amount: m.Net, Assets: m.Assets, Debts: m.Debts, Computed: m.Computed,
-			AccountsMissing: int(m.AccountsMissing),
-		})
-	}
-	for _, x := range c.Accounts {
-		out.Accounts = append(out.Accounts, gen.NetWorthAccount{
-			Id: x.ID, Name: x.AccountName, Kind: gen.AccountKind(x.AccountKind), Amount: optional(x.Net), Computed: x.Computed,
+			AccountsMissing: int(m.AccountsMissing), AccountsStale: count(m.AccountsStale),
 		})
 	}
 	return out
@@ -122,7 +137,7 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	}
 	defer leave()
 	p := r.Params
-	currencies, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month)
+	currencies, unknown, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month)
 	if err != nil {
 		return nil, err
 	}
@@ -130,5 +145,12 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	for _, c := range currencies {
 		out.Currencies = append(out.Currencies, toNetWorthCurrency(c))
 	}
+	missing := []gen.NetWorthMissingCurrency{}
+	for _, c := range unknown {
+		missing = append(missing, gen.NetWorthMissingCurrency{
+			Currency: c.Currency, AccountsMissing: int(c.Missing), Accounts: toNetWorthAccounts(c.Accounts),
+		})
+	}
+	out.MissingCurrencies = &missing
 	return out, nil
 }

@@ -386,6 +386,8 @@ func toAccount(x account.Account) gen.Account {
 		state := gen.ConnectionState(c.State)
 		out.Connected, out.ConnectionState, out.SyncedAt = true, &state, c.LastSyncedAt
 	}
+	valuation := toValuation(x.Valuation)
+	out.Valuation = &valuation
 	return out
 }
 

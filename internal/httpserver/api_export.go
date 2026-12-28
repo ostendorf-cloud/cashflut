@@ -101,6 +101,14 @@ func toDataExport(data export.Data) gen.DataExport {
 			ConsentExpiresAt: c.ConsentExpiresAt, LastSyncedAt: c.LastSyncedAt,
 		})
 	}
+	depots := []gen.ExportDepotConnection{}
+	for _, d := range data.Depots {
+		depots = append(depots, gen.ExportDepotConnection{
+			Id: d.ID, Provider: gen.DepotProvider(d.Provider), ClientId: d.ClientID, State: gen.DepotConnectionState(d.State),
+			LastSuccessAt: d.LastSuccessAt, Links: toDepotLinks(d.Links),
+		})
+	}
+	out.DepotConnections = &depots
 	for _, s := range data.Shares {
 		out.Shares = append(out.Shares, gen.ExportShare{AccountId: s.AccountID, Percent: s.Percent})
 	}
@@ -152,8 +160,9 @@ func toDataExport(data export.Data) gen.DataExport {
 			Id: x.ID, Name: x.Name, Kind: gen.AccountKind(x.Kind), Currency: x.Currency, Iban: x.Iban,
 			Space:    gen.SpaceRef{Id: x.SpaceID, Kind: gen.SpaceKind(x.SpaceKind), Name: x.SpaceName},
 			Balances: []gen.ExportBalance{}, Transactions: []gen.ExportTransaction{}, Imports: []gen.ExportImport{},
-			CsvMapping: toMapping(x.Mapping),
-			Contracts:  []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
+			DepotValuations: toExportValuations(x.Valuations),
+			CsvMapping:      toMapping(x.Mapping),
+			Contracts:       []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
 		}
 		for _, c := range x.Contracts {
 			documents := []gen.ExportContractDocument{}
@@ -199,4 +208,23 @@ func toDataExport(data export.Data) gen.DataExport {
 		out.Accounts = append(out.Accounts, acc)
 	}
 	return out
+}
+
+func toExportValuations(rows []export.Valuation) *[]gen.ExportDepotValuation {
+	out := make([]gen.ExportDepotValuation, 0, len(rows))
+	for _, v := range rows {
+		valuation := gen.ExportDepotValuation{
+			AsOf: v.AsOf, Currency: v.Currency, Amount: v.Amount, FetchedAt: v.FetchedAt, BrokerReadAt: v.BrokerAt,
+			QuotedAt: v.QuotedAt, Positions: []gen.DepotPosition{},
+		}
+		for _, p := range v.Positions {
+			valuation.Positions = append(valuation.Positions, gen.DepotPosition{
+				Id: p.ID, Name: p.Name, Isin: p.Isin, Currency: p.Currency, QuoteCurrency: p.QuoteCurrency, Shares: optional(p.Shares),
+				PurchasePrice: optional(p.PurchasePrice), CurrentPrice: optional(p.CurrentPrice), Value: p.Value, Gain: optional(p.Gain),
+				QuotedAt: p.QuotedAt,
+			})
+		}
+		out = append(out, valuation)
+	}
+	return &out
 }

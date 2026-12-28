@@ -37,6 +37,8 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db/dbtest"
+	"github.com/ostendorf-cloud/cashflut/internal/depot"
+	"github.com/ostendorf-cloud/cashflut/internal/depot/parqet"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
@@ -48,6 +50,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/oidcstub"
+	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
 	"github.com/ostendorf-cloud/cashflut/internal/push"
 	"github.com/ostendorf-cloud/cashflut/internal/question"
@@ -115,6 +118,8 @@ type fixture struct {
 	bank        *bankstub.Server
 	worker      *worker.Worker
 	connections *connection.Service
+	parqet      *parqetstub.Stub
+	depots      *depot.Service
 	// push is off until a test switches it on.
 	push *push.Service
 	// suggestions has no model until a test gives it one.
@@ -193,6 +198,13 @@ func newFixture(t *testing.T) *fixture {
 	})
 	f.connections = connections
 	f.restartWorker()
+	f.parqet = parqetstub.New(f.clock.Now)
+	parqetServer := httptest.NewServer(f.parqet)
+	t.Cleanup(parqetServer.Close)
+	f.depots = depot.New(depot.Options{
+		Pool: f.pool, Cipher: f.cipher, Provider: parqet.New(parqetServer.URL, nil, f.clock.Now),
+		PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, Patience: time.Millisecond,
+	})
 	f.bus = events.NewBus(f.pool, f.logger)
 	f.push = push.New(push.Options{Pool: f.pool, Logger: f.logger, Now: f.clock.Now})
 	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Logger: f.logger, Now: f.clock.Now})
@@ -238,7 +250,7 @@ func (f *fixture) build(connections *connection.Service, allowed ...string) http
 			Pool: f.pool, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", AllowedEmails: allowed,
 			PublicURL: apiURL, SessionTTL: 24 * time.Hour, Now: f.clock.Now,
 		}),
-		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
+		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
 		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Models: f.models, Suggestions: f.suggestions, Questions: f.questions,
 		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Files: f.files,
 		Events: f.bus, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},

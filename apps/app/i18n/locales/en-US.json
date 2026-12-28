@@ -454,7 +454,11 @@
       "title": "The bank was not connected",
       "text": "The consent did not finish. Start it again at the connection."
     },
-    "dismiss": "Hide message"
+    "dismiss": "Hide message",
+    "depot_linked": {
+      "title": "The bank was not connected",
+      "text": "One of the accounts takes its value from Parqet. Unlink it under Depots through Parqet, then give your consent again."
+    }
   },
   "settings": {
     "account": {
@@ -651,7 +655,16 @@
       "aiChanged": "The recipient changed. Check settings and start a new conversation.",
       "aiForbidden": "Check the model policy or enter your own key.",
       "aiUnconfirmed": "Every member must confirm this recipient in settings.",
-      "aiLimit": "Try again after midnight UTC."
+      "aiLimit": "Try again after midnight UTC.",
+      "accountDepotLinked": "The value of this account comes from Parqet. Unlink it on the page Bank access first.",
+      "depotBusy": "Parqet is being read right now. Try again in a moment.",
+      "depotPartLinked": "This part of the portfolio already gives the value of another account. Unlink that account first.",
+      "depotPartUnavailable": "Parqet gives no complete value for this part right now. Check the portfolio in Parqet, then try again.",
+      "depotCurrencyMismatch": "The account and this part of the portfolio have different currencies. Choose an account in the same currency.",
+      "depotKindMismatch": "The kind of the account does not fit this part of the portfolio. Securities need a depot, a clearing account a current account and savings a savings account.",
+      "depotAccountUnavailable": "Your Parqet account is not available. Check it in Parqet. The connection stays.",
+      "depotUnavailable": "Parqet does not answer. Try again later.",
+      "depotRateLimited": "Parqet refuses more requests for now. Try again on {time}."
     }
   },
   "categoryName": {

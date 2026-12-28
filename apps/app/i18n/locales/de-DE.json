@@ -454,7 +454,11 @@
       "title": "Die Bank wurde nicht verbunden",
       "text": "Die Zustimmung wurde nicht abgeschlossen. Starte sie bei der Verbindung erneut."
     },
-    "dismiss": "Meldung ausblenden"
+    "dismiss": "Meldung ausblenden",
+    "depot_linked": {
+      "title": "Die Bank wurde nicht verbunden",
+      "text": "Eines der Konten bekommt seinen Wert aus Parqet. Löse die Verknüpfung unter „Depots über Parqet“ und gib deine Zustimmung dann erneut."
+    }
   },
   "settings": {
     "account": {
@@ -651,7 +655,16 @@
       "aiChanged": "Der Empfänger hat sich geändert. Prüfe die Einstellungen und beginne eine neue Unterhaltung.",
       "aiForbidden": "Prüfe die Freigabe oder gib deinen eigenen Schlüssel ein.",
       "aiUnconfirmed": "Alle Mitglieder müssen den Empfänger in den Einstellungen bestätigen.",
-      "aiLimit": "Versuche es nach Mitternacht UTC erneut."
+      "aiLimit": "Versuche es nach Mitternacht UTC erneut.",
+      "accountDepotLinked": "Der Wert dieses Kontos kommt aus Parqet. Löse zuerst die Verknüpfung auf der Seite Bankzugang.",
+      "depotBusy": "Parqet wird gerade abgerufen. Versuche es gleich erneut.",
+      "depotPartLinked": "Dieser Teil des Portfolios liefert schon den Wert eines anderen Kontos. Löse dort zuerst die Verknüpfung.",
+      "depotPartUnavailable": "Parqet liefert für diesen Teil gerade keinen vollständigen Wert. Prüfe das Portfolio in Parqet und versuche es dann erneut.",
+      "depotCurrencyMismatch": "Das Konto und dieser Teil des Portfolios haben verschiedene Währungen. Wähle ein Konto in derselben Währung.",
+      "depotKindMismatch": "Die Kontoart passt nicht zu diesem Teil des Portfolios. Wertpapiere brauchen ein Depot, ein Verrechnungskonto ein Girokonto und Erspartes ein Sparkonto.",
+      "depotAccountUnavailable": "Dein Konto bei Parqet ist nicht verfügbar. Prüfe es in Parqet. Die Verbindung bleibt bestehen.",
+      "depotUnavailable": "Parqet antwortet nicht. Versuche es später erneut.",
+      "depotRateLimited": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut."
     }
   },
   "categoryName": {

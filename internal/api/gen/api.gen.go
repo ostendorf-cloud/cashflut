@@ -394,6 +394,114 @@ func (e ConversationQueryTool) Valid() bool {
 	}
 }
 
+// Defines values for DepotConnectionState.
+const (
+	DepotActive    DepotConnectionState = "active"
+	DepotPaused    DepotConnectionState = "paused"
+	DepotPending   DepotConnectionState = "pending"
+	DepotReconnect DepotConnectionState = "reconnect"
+)
+
+// Valid indicates whether the value is a known member of the DepotConnectionState enum.
+func (e DepotConnectionState) Valid() bool {
+	switch e {
+	case DepotActive:
+		return true
+	case DepotPaused:
+		return true
+	case DepotPending:
+		return true
+	case DepotReconnect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DepotPartKind.
+const (
+	DepotPartClearing   DepotPartKind = "clearing"
+	DepotPartSavings    DepotPartKind = "savings"
+	DepotPartSecurities DepotPartKind = "securities"
+)
+
+// Valid indicates whether the value is a known member of the DepotPartKind enum.
+func (e DepotPartKind) Valid() bool {
+	switch e {
+	case DepotPartClearing:
+		return true
+	case DepotPartSavings:
+		return true
+	case DepotPartSecurities:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DepotPartType.
+const (
+	DepotPartTypeCash       DepotPartType = "cash"
+	DepotPartTypeSecurities DepotPartType = "securities"
+)
+
+// Valid indicates whether the value is a known member of the DepotPartType enum.
+func (e DepotPartType) Valid() bool {
+	switch e {
+	case DepotPartTypeCash:
+		return true
+	case DepotPartTypeSecurities:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DepotProvider.
+const (
+	Parqet DepotProvider = "parqet"
+)
+
+// Valid indicates whether the value is a known member of the DepotProvider enum.
+func (e DepotProvider) Valid() bool {
+	switch e {
+	case Parqet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DepotReadError.
+const (
+	DepotReadAccountUnavailable  DepotReadError = "account_unavailable"
+	DepotReadInternal            DepotReadError = "internal"
+	DepotReadProviderRateLimited DepotReadError = "provider_rate_limited"
+	DepotReadProviderUnavailable DepotReadError = "provider_unavailable"
+	DepotReadProviderUnreadable  DepotReadError = "provider_unreadable"
+	DepotReadReconnectRequired   DepotReadError = "reconnect_required"
+)
+
+// Valid indicates whether the value is a known member of the DepotReadError enum.
+func (e DepotReadError) Valid() bool {
+	switch e {
+	case DepotReadAccountUnavailable:
+		return true
+	case DepotReadInternal:
+		return true
+	case DepotReadProviderRateLimited:
+		return true
+	case DepotReadProviderUnavailable:
+		return true
+	case DepotReadProviderUnreadable:
+		return true
+	case DepotReadReconnectRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileStorageState.
 const (
 	StoreNotConfigured FileStorageState = "not_configured"
@@ -548,6 +656,7 @@ func (e NoticeUnit) Valid() bool {
 const (
 	AccountAlreadyInHousehold ProblemCode = "account_already_in_household"
 	AccountConnected          ProblemCode = "account_connected"
+	AccountDepotLinked        ProblemCode = "account_depot_linked"
 	AccountExists             ProblemCode = "account_exists"
 	AiChanged                 ProblemCode = "ai_changed"
 	AiForbidden               ProblemCode = "ai_forbidden"
@@ -566,6 +675,14 @@ const (
 	CategoryFixed             ProblemCode = "category_fixed"
 	CategoryInUse             ProblemCode = "category_in_use"
 	ConnectionNotActive       ProblemCode = "connection_not_active"
+	DepotAccountUnavailable   ProblemCode = "depot_account_unavailable"
+	DepotBusy                 ProblemCode = "depot_busy"
+	DepotCurrencyMismatch     ProblemCode = "depot_currency_mismatch"
+	DepotKindMismatch         ProblemCode = "depot_kind_mismatch"
+	DepotPartLinked           ProblemCode = "depot_part_linked"
+	DepotPartUnavailable      ProblemCode = "depot_part_unavailable"
+	DepotRateLimited          ProblemCode = "depot_rate_limited"
+	DepotUnavailable          ProblemCode = "depot_unavailable"
 	FileStorageUnavailable    ProblemCode = "file_storage_unavailable"
 	FileTypeUnsupported       ProblemCode = "file_type_unsupported"
 	Forbidden                 ProblemCode = "forbidden"
@@ -603,6 +720,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case AccountConnected:
 		return true
+	case AccountDepotLinked:
+		return true
 	case AccountExists:
 		return true
 	case AiChanged:
@@ -638,6 +757,22 @@ func (e ProblemCode) Valid() bool {
 	case CategoryInUse:
 		return true
 	case ConnectionNotActive:
+		return true
+	case DepotAccountUnavailable:
+		return true
+	case DepotBusy:
+		return true
+	case DepotCurrencyMismatch:
+		return true
+	case DepotKindMismatch:
+		return true
+	case DepotPartLinked:
+		return true
+	case DepotPartUnavailable:
+		return true
+	case DepotRateLimited:
+		return true
+	case DepotUnavailable:
 		return true
 	case FileStorageUnavailable:
 		return true
@@ -808,6 +943,30 @@ func (e SpaceKind) Valid() bool {
 	case SpaceKindHousehold:
 		return true
 	case SpaceKindPersonal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StaleReason.
+const (
+	StaleBrokerOld  StaleReason = "broker_old"
+	StaleQuoteOld   StaleReason = "quote_old"
+	StaleReadFailed StaleReason = "read_failed"
+	StaleReadMissed StaleReason = "read_missed"
+)
+
+// Valid indicates whether the value is a known member of the StaleReason enum.
+func (e StaleReason) Valid() bool {
+	switch e {
+	case StaleBrokerOld:
+		return true
+	case StaleQuoteOld:
+		return true
+	case StaleReadFailed:
+		return true
+	case StaleReadMissed:
 		return true
 	default:
 		return false
@@ -1003,6 +1162,45 @@ func (e TransactionSource) Valid() bool {
 	}
 }
 
+// Defines values for ValuationAvailability.
+const (
+	ValueAvailable   ValuationAvailability = "available"
+	ValueStale       ValuationAvailability = "stale"
+	ValueUnavailable ValuationAvailability = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the ValuationAvailability enum.
+func (e ValuationAvailability) Valid() bool {
+	switch e {
+	case ValueAvailable:
+		return true
+	case ValueStale:
+		return true
+	case ValueUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ValuationSource.
+const (
+	ValueSourceDepot  ValuationSource = "depot"
+	ValueSourceStored ValuationSource = "stored"
+)
+
+// Valid indicates whether the value is a known member of the ValuationSource enum.
+func (e ValuationSource) Valid() bool {
+	switch e {
+	case ValueSourceDepot:
+		return true
+	case ValueSourceStored:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account A bank account.
 type Account struct {
 	// Balance Null before a balance is known.
@@ -1105,6 +1303,9 @@ type Account struct {
 	//
 	// Examples: 2
 	UnreadableEntries *int `json:"unreadable_entries,omitempty"`
+
+	// Valuation Where a value comes from and how old it is.
+	Valuation *Valuation `json:"valuation,omitempty"`
 }
 
 // AccountBalance The balance and own share in one currency.
@@ -1435,7 +1636,7 @@ type Balance struct {
 	// Examples: 2026-01-15
 	AsOf string `json:"as_of"`
 
-	// Source Left out for a balance stored before Cashflut kept its source.
+	// Source Left out for a balance stored before Cashflut kept its source, and for a value from a depot, which the valuation of the account names.
 	Source *BalanceSource `json:"source,omitempty"`
 }
 
@@ -2786,6 +2987,9 @@ type DataExport struct {
 	// Conversations The questions to the own data with their answers, oldest first.
 	Conversations []ConversationDetail `json:"conversations"`
 
+	// DepotConnections The depot connections without their access.
+	DepotConnections *[]ExportDepotConnection `json:"depot_connections,omitempty"`
+
 	// Goals The savings goals of the own spaces.
 	Goals []ExportGoal `json:"goals"`
 
@@ -2811,6 +3015,307 @@ type DataExport struct {
 	TaxMarks []ExportTaxMark `json:"tax_marks"`
 }
 
+// DepotConnection The access of a person to their portfolios at Parqet. It never holds a token.
+type DepotConnection struct {
+	// ClientId The client id of the integration of the person. It is no secret.
+	//
+	// Examples: 0196f3c2
+	ClientId string `json:"client_id"`
+
+	// ErrorCode Why the latest read failed, or null.
+	ErrorCode *DepotReadError `json:"error_code"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// LastAttemptAt The latest read, whatever its result.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	LastAttemptAt *time.Time `json:"last_attempt_at"`
+
+	// LastSuccessAt The latest read that Parqet answered in full.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	LastSuccessAt *time.Time `json:"last_success_at"`
+
+	// Links The accounts that take their value from this connection.
+	Links []DepotLink `json:"links"`
+
+	// NextReadAt When the next daily read is due. Null while none is planned.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	NextReadAt *time.Time `json:"next_read_at"`
+
+	// Provider The service that reads the brokers.
+	Provider DepotProvider `json:"provider"`
+
+	// Reading Whether Cashflut reads Parqet now.
+	//
+	// Examples: false
+	Reading bool `json:"reading"`
+
+	// RetryAt Parqet asked Cashflut to send nothing before this time. Null otherwise.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	RetryAt *time.Time `json:"retry_at"`
+
+	// State pending: no consent yet. active: Cashflut can read. paused: Parqet has suspended the account, and Cashflut tries again each day. reconnect: Parqet refuses the access until the person consents again.
+	State DepotConnectionState `json:"state"`
+}
+
+// DepotConnectionInput The integration that the person created at Parqet.
+type DepotConnectionInput struct {
+	// ClientId Its client id.
+	//
+	// Examples: 0196f3c2
+	ClientId string `json:"client_id"`
+}
+
+// DepotConnectionList A page of DepotConnection entries.
+type DepotConnectionList struct {
+	// Items The entries of this page.
+	Items []DepotConnection `json:"items"`
+
+	// NextCursor The cursor of the next page, or null on the last one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+
+	// RedirectUrl The exact redirect address to register for the integration at Parqet.
+	//
+	// Examples: https://api.example.com/v1/depot-callback
+	RedirectUrl string `json:"redirect_url"`
+}
+
+// DepotConnectionState pending: no consent yet. active: Cashflut can read. paused: Parqet has suspended the account, and Cashflut tries again each day. reconnect: Parqet refuses the access until the person consents again.
+type DepotConnectionState string
+
+// DepotLink An account that takes its value from a part of a portfolio.
+type DepotLink struct {
+	// AccountId The account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// AccountName Its name.
+	//
+	// Examples: Depot
+	AccountName string `json:"account_name"`
+
+	// Currency The currency of the part.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Failed Whether the latest read gave no complete value for this part.
+	//
+	// Examples: false
+	Failed bool `json:"failed"`
+
+	// Kind What a part is for the person. securities: the priced positions. clearing: a clearing or reference account. savings: an instant-access savings account.
+	Kind DepotPartKind `json:"kind"`
+
+	// PartId The id of the part within its portfolio.
+	//
+	// Examples: securities
+	PartId string `json:"part_id"`
+
+	// PortfolioId The portfolio at Parqet.
+	//
+	// Examples: 68dbc0b6cf3c111e1be1d411
+	PortfolioId string `json:"portfolio_id"`
+
+	// StartedAt When the link began.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	StartedAt time.Time `json:"started_at"`
+}
+
+// DepotLinkInput The part that gives the value of the account.
+type DepotLinkInput struct {
+	// Kind What a part is for the person. securities: the priced positions. clearing: a clearing or reference account. savings: an instant-access savings account.
+	Kind DepotPartKind `json:"kind"`
+
+	// PartId The id of the part within its portfolio.
+	//
+	// Examples: securities
+	PartId string `json:"part_id"`
+
+	// PortfolioId The portfolio at Parqet.
+	//
+	// Examples: 68dbc0b6cf3c111e1be1d411
+	PortfolioId string `json:"portfolio_id"`
+}
+
+// DepotPart A part of a portfolio that can give the value of one account.
+type DepotPart struct {
+	// Amount Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+	//
+	// Examples: 1234.56
+	Amount *string `json:"amount"`
+
+	// Currency Its currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// ExcludedByDefault True for the cash of Trade Republic, which often already comes from the bank connection.
+	//
+	// Examples: false
+	ExcludedByDefault bool `json:"excluded_by_default"`
+
+	// Id The id of the part within its portfolio.
+	//
+	// Examples: securities
+	Id string `json:"id"`
+
+	// LinkedAccountId The own account that this part gives the value of, or null.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	LinkedAccountId *openapi_types.UUID `json:"linked_account_id"`
+
+	// Name What Parqet calls it. Empty for the securities and for a holding without a name.
+	//
+	// Examples: Tagesgeld
+	Name string `json:"name"`
+
+	// Positions The open positions in it.
+	//
+	// Examples: 12
+	Positions int `json:"positions"`
+
+	// SubAccount The name of its sub-account at Parqet. Empty for the default one.
+	//
+	// Examples: Other Positions
+	SubAccount string `json:"sub_account"`
+
+	// Type securities: all open positions of a portfolio without cash. cash: one cash holding.
+	Type DepotPartType `json:"type"`
+}
+
+// DepotPartKind What a part is for the person. securities: the priced positions. clearing: a clearing or reference account. savings: an instant-access savings account.
+type DepotPartKind string
+
+// DepotPartType securities: all open positions of a portfolio without cash. cash: one cash holding.
+type DepotPartType string
+
+// DepotPortfolio A portfolio at Parqet.
+type DepotPortfolio struct {
+	// Brokers The brokers in it, as Parqet names them.
+	//
+	// Examples: ["scalablecapital"]
+	Brokers []string `json:"brokers"`
+
+	// Currency Its currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id Its id at Parqet.
+	//
+	// Examples: 68dbc0b6cf3c111e1be1d411
+	Id string `json:"id"`
+
+	// Name Its name.
+	//
+	// Examples: Scalable Capital
+	Name string `json:"name"`
+
+	// Parts The securities first, then each cash holding.
+	Parts []DepotPart `json:"parts"`
+}
+
+// DepotPortfolioList A page of DepotPortfolio entries.
+type DepotPortfolioList struct {
+	// Items The entries of this page.
+	Items []DepotPortfolio `json:"items"`
+
+	// NextCursor The cursor of the next page, or null on the last one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+}
+
+// DepotPosition An open position. A field that Parqet does not give is null.
+type DepotPosition struct {
+	// Currency The currency of the amounts.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// CurrentPrice What one is worth.
+	//
+	// Examples: 101.25
+	CurrentPrice *string `json:"current_price"`
+
+	// Gain The gain or loss that is not realized.
+	//
+	// Examples: 3.4
+	Gain *string `json:"gain"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Isin The ISIN.
+	//
+	// Examples: US0000000002
+	Isin *string `json:"isin"`
+
+	// Name Its name.
+	//
+	// Examples: Example Corp
+	Name string `json:"name"`
+
+	// PurchasePrice What one cost.
+	//
+	// Examples: 98.5
+	PurchasePrice *string `json:"purchase_price"`
+
+	// QuoteCurrency The currency of the price before Parqet converted it. Null when it did not.
+	//
+	// Examples: USD
+	QuoteCurrency *string `json:"quote_currency"`
+
+	// QuotedAt The time of the price.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	QuotedAt *time.Time `json:"quoted_at"`
+
+	// Shares How many are held.
+	//
+	// Examples: 1.234567
+	Shares *string `json:"shares"`
+
+	// Value What all are worth.
+	//
+	// Examples: 125
+	Value string `json:"value"`
+}
+
+// DepotPositionList A page of DepotPosition entries.
+type DepotPositionList struct {
+	// Items The entries of this page.
+	Items []DepotPosition `json:"items"`
+
+	// NextCursor The cursor of the next page, or null on the last one.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *string `json:"next_cursor"`
+
+	// Valuation Where a value comes from and how old it is.
+	Valuation Valuation `json:"valuation"`
+}
+
+// DepotProvider The service that reads the brokers.
+type DepotProvider string
+
+// DepotReadError Why the latest read failed. account_unavailable: Parqet has suspended the account. provider_unreadable: the answer has a form that Cashflut does not know. reconnect_required: the consent has ended or lacks a right.
+type DepotReadError string
+
 // ExportAccount A managed account with its rows.
 type ExportAccount struct {
 	// Balances Every stored balance.
@@ -2829,6 +3334,9 @@ type ExportAccount struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// DepotValuations Every complete value read from a depot.
+	DepotValuations *[]ExportDepotValuation `json:"depot_valuations,omitempty"`
 
 	// Iban The IBAN.
 	//
@@ -3086,6 +3594,69 @@ type ExportContractRejection struct {
 	//
 	// Examples: 2026-01-15
 	LastChargeOn string `json:"last_charge_on"`
+}
+
+// ExportDepotConnection A depot connection without its access.
+type ExportDepotConnection struct {
+	// ClientId The client id.
+	//
+	// Examples: 0196f3c2
+	ClientId string `json:"client_id"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// LastSuccessAt The latest complete read.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	LastSuccessAt *time.Time `json:"last_success_at"`
+
+	// Links The accounts that take their value from it.
+	Links []DepotLink `json:"links"`
+
+	// Provider The service that reads the brokers.
+	Provider DepotProvider `json:"provider"`
+
+	// State pending: no consent yet. active: Cashflut can read. paused: Parqet has suspended the account, and Cashflut tries again each day. reconnect: Parqet refuses the access until the person consents again.
+	State DepotConnectionState `json:"state"`
+}
+
+// ExportDepotValuation A complete value of a depot on a day.
+type ExportDepotValuation struct {
+	// Amount The value.
+	//
+	// Examples: 1234.56
+	Amount string `json:"amount"`
+
+	// AsOf The day.
+	//
+	// Examples: 2026-01-15
+	AsOf string `json:"as_of"`
+
+	// BrokerReadAt When Parqet read the broker.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	BrokerReadAt *time.Time `json:"broker_read_at"`
+
+	// Currency Its currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// FetchedAt When Cashflut read it.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	FetchedAt time.Time `json:"fetched_at"`
+
+	// Positions The positions.
+	Positions []DepotPosition `json:"positions"`
+
+	// QuotedAt The oldest price in it.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	QuotedAt *time.Time `json:"quoted_at"`
 }
 
 // ExportGoal A savings goal.
@@ -4052,6 +4623,9 @@ type NetWorth struct {
 	// Currencies One entry per currency with a known balance in one of the months. Nothing is converted.
 	Currencies []NetWorthCurrency `json:"currencies"`
 
+	// MissingCurrencies The currencies in which no balance is known in any of the months. They have no figure, not even zero.
+	MissingCurrencies *[]NetWorthMissingCurrency `json:"missing_currencies,omitempty"`
+
 	// Month The chosen month.
 	//
 	// Examples: 2026-01
@@ -4085,12 +4659,25 @@ type NetWorthAccount struct {
 	//
 	// Examples: Depot
 	Name string `json:"name"`
+
+	// Valuation Where a value comes from and how old it is.
+	Valuation *Valuation `json:"valuation,omitempty"`
 }
 
 // NetWorthCurrency The net worth in one currency.
 type NetWorthCurrency struct {
 	// Accounts The accounts of the chosen month, by name.
 	Accounts []NetWorthAccount `json:"accounts"`
+
+	// AccountsMissing Accounts of the chosen month without a known balance, also when the month has no amount.
+	//
+	// Examples: 0
+	AccountsMissing *int `json:"accounts_missing,omitempty"`
+
+	// AccountsStale Accounts of the chosen month whose depot value is old.
+	//
+	// Examples: 0
+	AccountsStale *int `json:"accounts_stale,omitempty"`
 
 	// Currency ISO 4217.
 	//
@@ -4101,12 +4688,33 @@ type NetWorthCurrency struct {
 	Months []NetWorthMonth `json:"months"`
 }
 
+// NetWorthMissingCurrency A currency without any known balance.
+type NetWorthMissingCurrency struct {
+	// Accounts These accounts, by name.
+	Accounts []NetWorthAccount `json:"accounts"`
+
+	// AccountsMissing The accounts of the chosen month without a known balance.
+	//
+	// Examples: 1
+	AccountsMissing int `json:"accounts_missing"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: USD
+	Currency string `json:"currency"`
+}
+
 // NetWorthMonth The net worth at the end of a month, or today for the running one.
 type NetWorthMonth struct {
 	// AccountsMissing Accounts without a known balance, which the amount leaves out.
 	//
 	// Examples: 0
 	AccountsMissing int `json:"accounts_missing"`
+
+	// AccountsStale Accounts whose depot value is old. The amount holds them.
+	//
+	// Examples: 0
+	AccountsStale *int `json:"accounts_stale,omitempty"`
 
 	// Amount The net worth: assets and debts together.
 	//
@@ -4237,7 +4845,7 @@ type Problem struct {
 	// Examples: The request could not be read.
 	Detail *string `json:"detail,omitempty"`
 
-	// RetryAt UTC time when a manual read can start again after sync_limit_reached.
+	// RetryAt UTC time when a manual read can start again after sync_limit_reached, or Parqet can be read again after depot_rate_limited.
 	//
 	// Examples: 2026-01-15T08:00:00Z
 	RetryAt *time.Time `json:"retry_at,omitempty"`
@@ -4924,6 +5532,9 @@ type SpaceRef struct {
 	Name string `json:"name"`
 }
 
+// StaleReason read_failed: the latest read gave no complete value. read_missed: no complete read since the day before. quote_old: a price is more than three days old. broker_old: Parqet read the broker more than three days ago.
+type StaleReason string
+
 // Statistics The figures of a month, per currency.
 type Statistics struct {
 	// Currencies One entry per currency. Nothing is converted.
@@ -4944,6 +5555,11 @@ type StatisticsBalance struct {
 	//
 	// Examples: 0
 	AccountsMissing int `json:"accounts_missing"`
+
+	// AccountsStale Accounts whose depot value is old. The amount holds them.
+	//
+	// Examples: 0
+	AccountsStale *int `json:"accounts_stale,omitempty"`
 
 	// Amount The sum of the accounts with a known balance.
 	//
@@ -5582,6 +6198,49 @@ type TransactionList struct {
 // TransactionSource Where a transaction comes from: the bank, an imported file or an entry by hand.
 type TransactionSource string
 
+// Valuation Where a value comes from and how old it is.
+type Valuation struct {
+	// AsOf The day of the value. Null without one.
+	//
+	// Examples: 2026-01-15
+	AsOf *string `json:"as_of"`
+
+	// Availability available: the value is known. stale: the value is the last complete one and old. unavailable: no value is known, which is not zero.
+	Availability ValuationAvailability `json:"availability"`
+
+	// BrokerReadAt When Parqet read the broker. Null when Parqet does not say.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	BrokerReadAt *time.Time `json:"broker_read_at"`
+
+	// FetchedAt When Cashflut read the value from Parqet. Null for a stored balance.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	FetchedAt *time.Time `json:"fetched_at"`
+
+	// Linked Whether a depot link gives the value now. After the link ended, the last value stands with its day.
+	//
+	// Examples: true
+	Linked bool `json:"linked"`
+
+	// QuotedAt The oldest price in the value. Null when one is not known.
+	//
+	// Examples: 2026-01-15T08:00:00Z
+	QuotedAt *time.Time `json:"quoted_at"`
+
+	// Source stored: a balance of a bank, of an import or entered by hand, with the bookings after it. depot: a snapshot of a depot connection.
+	Source ValuationSource `json:"source"`
+
+	// StaleReasons Why the value is old. Empty unless stale.
+	StaleReasons []StaleReason `json:"stale_reasons"`
+}
+
+// ValuationAvailability available: the value is known. stale: the value is the last complete one and old. unavailable: no value is known, which is not zero.
+type ValuationAvailability string
+
+// ValuationSource stored: a balance of a bank, of an import or entered by hand, with the bookings after it. depot: a snapshot of a depot connection.
+type ValuationSource string
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -5599,6 +6258,15 @@ type ListAccountsParams struct {
 
 // ListImportsParams defines parameters for ListImports.
 type ListImportsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListAccountPositionsParams defines parameters for ListAccountPositions.
+type ListAccountPositionsParams struct {
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -5751,6 +6419,24 @@ type ListContractDocumentsParams struct {
 type ListConversationsParams struct {
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListDepotConnectionsParams defines parameters for ListDepotConnections.
+type ListDepotConnectionsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListDepotPortfoliosParams defines parameters for ListDepotPortfolios.
+type ListDepotPortfoliosParams struct {
+	// Limit The most portfolios of a page.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -6032,6 +6718,15 @@ type CreateConversationJSONRequestBody = QuestionInput
 // AskQuestionJSONRequestBody defines body for AskQuestion for application/json ContentType.
 type AskQuestionJSONRequestBody = QuestionInput
 
+// CreateDepotConnectionJSONRequestBody defines body for CreateDepotConnection for application/json ContentType.
+type CreateDepotConnectionJSONRequestBody = DepotConnectionInput
+
+// AuthorizeDepotConnectionJSONRequestBody defines body for AuthorizeDepotConnection for application/json ContentType.
+type AuthorizeDepotConnectionJSONRequestBody = AuthorizeInput
+
+// LinkDepotAccountJSONRequestBody defines body for LinkDepotAccount for application/json ContentType.
+type LinkDepotAccountJSONRequestBody = DepotLinkInput
+
 // CreateGoalJSONRequestBody defines body for CreateGoal for application/json ContentType.
 type CreateGoalJSONRequestBody = GoalInput
 
@@ -6136,6 +6831,9 @@ type ServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, importId openapi_types.UUID)
+	// ListAccountPositions The positions of a depot
+	// (GET /v1/accounts/{id}/positions)
+	ListAccountPositions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListAccountPositionsParams)
 	// GetAiStatus What the model does for the signed-in person
 	// (GET /v1/ai)
 	GetAiStatus(w http.ResponseWriter, r *http.Request)
@@ -6265,6 +6963,33 @@ type ServerInterface interface {
 	// AskQuestion Ask a further question
 	// (POST /v1/conversations/{id}/questions)
 	AskQuestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListDepotConnections The own depot connections
+	// (GET /v1/depot-connections)
+	ListDepotConnections(w http.ResponseWriter, r *http.Request, params ListDepotConnectionsParams)
+	// CreateDepotConnection Add a depot connection
+	// (POST /v1/depot-connections)
+	CreateDepotConnection(w http.ResponseWriter, r *http.Request)
+	// DeleteDepotConnection Remove a depot connection
+	// (DELETE /v1/depot-connections/{id})
+	DeleteDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetDepotConnection A depot connection
+	// (GET /v1/depot-connections/{id})
+	GetDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AuthorizeDepotConnection Start the consent at Parqet
+	// (POST /v1/depot-connections/{id}/authorize)
+	AuthorizeDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UnlinkDepotAccount End the link of an account
+	// (DELETE /v1/depot-connections/{id}/links/{account_id})
+	UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
+	// LinkDepotAccount Let a part of a depot give the value of an account
+	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	LinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
+	// ListDepotPortfolios The portfolios and their parts
+	// (GET /v1/depot-connections/{id}/portfolios)
+	ListDepotPortfolios(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListDepotPortfoliosParams)
+	// SyncDepotConnection Read Parqet now
+	// (POST /v1/depot-connections/{id}/sync)
+	SyncDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ExportAccounts The accounts as CSV
 	// (GET /v1/exports/accounts)
 	ExportAccounts(w http.ResponseWriter, r *http.Request)
@@ -6809,6 +7534,61 @@ func (siw *ServerInterfaceWrapper) UndoImport(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UndoImport(w, r, id, importId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAccountPositions operation middleware
+func (siw *ServerInterfaceWrapper) ListAccountPositions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAccountPositionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAccountPositions(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8202,6 +8982,295 @@ func (siw *ServerInterfaceWrapper) AskQuestion(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AskQuestion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDepotConnections operation middleware
+func (siw *ServerInterfaceWrapper) ListDepotConnections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDepotConnectionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDepotConnections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDepotConnection operation middleware
+func (siw *ServerInterfaceWrapper) CreateDepotConnection(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDepotConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDepotConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDepotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDepotConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDepotConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetDepotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDepotConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AuthorizeDepotConnection operation middleware
+func (siw *ServerInterfaceWrapper) AuthorizeDepotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AuthorizeDepotConnection(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnlinkDepotAccount operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account_id" -------------
+	var accountId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkDepotAccount(w, r, id, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LinkDepotAccount operation middleware
+func (siw *ServerInterfaceWrapper) LinkDepotAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "account_id" -------------
+	var accountId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LinkDepotAccount(w, r, id, accountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDepotPortfolios operation middleware
+func (siw *ServerInterfaceWrapper) ListDepotPortfolios(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDepotPortfoliosParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDepotPortfolios(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncDepotConnection operation middleware
+func (siw *ServerInterfaceWrapper) SyncDepotConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncDepotConnection(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10654,11 +11723,21 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-connections/{id}", wrapper.DeleteBankConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-connections/{id}/authorize", wrapper.AuthorizeBankConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-connections/{id}/sync", wrapper.SyncBankConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/depot-connections", wrapper.ListDepotConnections)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections", wrapper.CreateDepotConnection)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/depot-connections/{id}", wrapper.DeleteDepotConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/depot-connections/{id}", wrapper.GetDepotConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/authorize", wrapper.AuthorizeDepotConnection)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/sync", wrapper.SyncDepotConnection)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/depot-connections/{id}/portfolios", wrapper.ListDepotPortfolios)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.UnlinkDepotAccount)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.LinkDepotAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts", wrapper.CreateAccount)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.DeleteAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.GetAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.UpdateAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/positions", wrapper.ListAccountPositions)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/assignment", wrapper.AssignAccount)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/balance", wrapper.SetAccountBalance)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/import-preview", wrapper.PreviewImport)
@@ -11696,6 +12775,73 @@ func (response UndoImport403ApplicationProblemPlusJSONResponse) VisitUndoImportR
 type UndoImport404ApplicationProblemPlusJSONResponse Problem
 
 func (response UndoImport404ApplicationProblemPlusJSONResponse) VisitUndoImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccountPositionsRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params ListAccountPositionsParams
+}
+
+type ListAccountPositionsResponseObject interface {
+	VisitListAccountPositionsResponse(w http.ResponseWriter) error
+}
+
+type ListAccountPositions200JSONResponse DepotPositionList
+
+func (response ListAccountPositions200JSONResponse) VisitListAccountPositionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccountPositions400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListAccountPositions400ApplicationProblemPlusJSONResponse) VisitListAccountPositionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccountPositions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAccountPositions401ApplicationProblemPlusJSONResponse) VisitListAccountPositionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAccountPositions404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAccountPositions404ApplicationProblemPlusJSONResponse) VisitListAccountPositionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -15221,6 +16367,713 @@ func (response AskQuestion503ApplicationProblemPlusJSONResponse) VisitAskQuestio
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotConnectionsRequestObject struct {
+	Params ListDepotConnectionsParams
+}
+
+type ListDepotConnectionsResponseObject interface {
+	VisitListDepotConnectionsResponse(w http.ResponseWriter) error
+}
+
+type ListDepotConnections200JSONResponse DepotConnectionList
+
+func (response ListDepotConnections200JSONResponse) VisitListDepotConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotConnections400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListDepotConnections400ApplicationProblemPlusJSONResponse) VisitListDepotConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotConnections401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotConnections401ApplicationProblemPlusJSONResponse) VisitListDepotConnectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepotConnectionRequestObject struct {
+	Body *CreateDepotConnectionJSONRequestBody
+}
+
+type CreateDepotConnectionResponseObject interface {
+	VisitCreateDepotConnectionResponse(w http.ResponseWriter) error
+}
+
+type CreateDepotConnection201JSONResponse DepotConnection
+
+func (response CreateDepotConnection201JSONResponse) VisitCreateDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepotConnection400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateDepotConnection400ApplicationProblemPlusJSONResponse) VisitCreateDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepotConnection401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDepotConnection401ApplicationProblemPlusJSONResponse) VisitCreateDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepotConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDepotConnection403ApplicationProblemPlusJSONResponse) VisitCreateDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDepotConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateDepotConnection409ApplicationProblemPlusJSONResponse) VisitCreateDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDepotConnectionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteDepotConnectionResponseObject interface {
+	VisitDeleteDepotConnectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteDepotConnection204Response struct {
+}
+
+func (response DeleteDepotConnection204Response) VisitDeleteDepotConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDepotConnection401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteDepotConnection401ApplicationProblemPlusJSONResponse) VisitDeleteDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDepotConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteDepotConnection403ApplicationProblemPlusJSONResponse) VisitDeleteDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDepotConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteDepotConnection404ApplicationProblemPlusJSONResponse) VisitDeleteDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepotConnectionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetDepotConnectionResponseObject interface {
+	VisitGetDepotConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetDepotConnection200JSONResponse DepotConnection
+
+func (response GetDepotConnection200JSONResponse) VisitGetDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepotConnection401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetDepotConnection401ApplicationProblemPlusJSONResponse) VisitGetDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDepotConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetDepotConnection404ApplicationProblemPlusJSONResponse) VisitGetDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeDepotConnectionRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AuthorizeDepotConnectionJSONRequestBody
+}
+
+type AuthorizeDepotConnectionResponseObject interface {
+	VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error
+}
+
+type AuthorizeDepotConnection200JSONResponse Authorization
+
+func (response AuthorizeDepotConnection200JSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeDepotConnection400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AuthorizeDepotConnection400ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeDepotConnection401ApplicationProblemPlusJSONResponse Problem
+
+func (response AuthorizeDepotConnection401ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeDepotConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response AuthorizeDepotConnection403ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDepotAccountRequestObject struct {
+	Id        openapi_types.UUID `json:"id"`
+	AccountId openapi_types.UUID `json:"account_id"`
+}
+
+type UnlinkDepotAccountResponseObject interface {
+	VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error
+}
+
+type UnlinkDepotAccount204Response struct {
+}
+
+func (response UnlinkDepotAccount204Response) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkDepotAccount401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UnlinkDepotAccount401ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDepotAccount403ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDepotAccount403ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkDepotAccount404ApplicationProblemPlusJSONResponse Problem
+
+func (response UnlinkDepotAccount404ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccountRequestObject struct {
+	Id        openapi_types.UUID `json:"id"`
+	AccountId openapi_types.UUID `json:"account_id"`
+	Body      *LinkDepotAccountJSONRequestBody
+}
+
+type LinkDepotAccountResponseObject interface {
+	VisitLinkDepotAccountResponse(w http.ResponseWriter) error
+}
+
+type LinkDepotAccount200JSONResponse DepotConnection
+
+func (response LinkDepotAccount200JSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response LinkDepotAccount400ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount401ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount401ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount403ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount403ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount404ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount404ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount409ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount409ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount429ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount429ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LinkDepotAccount502ApplicationProblemPlusJSONResponse Problem
+
+func (response LinkDepotAccount502ApplicationProblemPlusJSONResponse) VisitLinkDepotAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfoliosRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params ListDepotPortfoliosParams
+}
+
+type ListDepotPortfoliosResponseObject interface {
+	VisitListDepotPortfoliosResponse(w http.ResponseWriter) error
+}
+
+type ListDepotPortfolios200JSONResponse DepotPortfolioList
+
+func (response ListDepotPortfolios200JSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListDepotPortfolios400ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotPortfolios401ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotPortfolios404ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotPortfolios409ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotPortfolios429ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDepotPortfolios502ApplicationProblemPlusJSONResponse Problem
+
+func (response ListDepotPortfolios502ApplicationProblemPlusJSONResponse) VisitListDepotPortfoliosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncDepotConnectionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type SyncDepotConnectionResponseObject interface {
+	VisitSyncDepotConnectionResponse(w http.ResponseWriter) error
+}
+
+type SyncDepotConnection202Response struct {
+}
+
+func (response SyncDepotConnection202Response) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type SyncDepotConnection401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SyncDepotConnection401ApplicationProblemPlusJSONResponse) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncDepotConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncDepotConnection403ApplicationProblemPlusJSONResponse) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncDepotConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncDepotConnection404ApplicationProblemPlusJSONResponse) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncDepotConnection409ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncDepotConnection409ApplicationProblemPlusJSONResponse) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncDepotConnection429ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncDepotConnection429ApplicationProblemPlusJSONResponse) VisitSyncDepotConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -20545,6 +22398,9 @@ type StrictServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(ctx context.Context, request UndoImportRequestObject) (UndoImportResponseObject, error)
+	// ListAccountPositions The positions of a depot
+	// (GET /v1/accounts/{id}/positions)
+	ListAccountPositions(ctx context.Context, request ListAccountPositionsRequestObject) (ListAccountPositionsResponseObject, error)
 	// GetAiStatus What the model does for the signed-in person
 	// (GET /v1/ai)
 	GetAiStatus(ctx context.Context, request GetAiStatusRequestObject) (GetAiStatusResponseObject, error)
@@ -20674,6 +22530,33 @@ type StrictServerInterface interface {
 	// AskQuestion Ask a further question
 	// (POST /v1/conversations/{id}/questions)
 	AskQuestion(ctx context.Context, request AskQuestionRequestObject) (AskQuestionResponseObject, error)
+	// ListDepotConnections The own depot connections
+	// (GET /v1/depot-connections)
+	ListDepotConnections(ctx context.Context, request ListDepotConnectionsRequestObject) (ListDepotConnectionsResponseObject, error)
+	// CreateDepotConnection Add a depot connection
+	// (POST /v1/depot-connections)
+	CreateDepotConnection(ctx context.Context, request CreateDepotConnectionRequestObject) (CreateDepotConnectionResponseObject, error)
+	// DeleteDepotConnection Remove a depot connection
+	// (DELETE /v1/depot-connections/{id})
+	DeleteDepotConnection(ctx context.Context, request DeleteDepotConnectionRequestObject) (DeleteDepotConnectionResponseObject, error)
+	// GetDepotConnection A depot connection
+	// (GET /v1/depot-connections/{id})
+	GetDepotConnection(ctx context.Context, request GetDepotConnectionRequestObject) (GetDepotConnectionResponseObject, error)
+	// AuthorizeDepotConnection Start the consent at Parqet
+	// (POST /v1/depot-connections/{id}/authorize)
+	AuthorizeDepotConnection(ctx context.Context, request AuthorizeDepotConnectionRequestObject) (AuthorizeDepotConnectionResponseObject, error)
+	// UnlinkDepotAccount End the link of an account
+	// (DELETE /v1/depot-connections/{id}/links/{account_id})
+	UnlinkDepotAccount(ctx context.Context, request UnlinkDepotAccountRequestObject) (UnlinkDepotAccountResponseObject, error)
+	// LinkDepotAccount Let a part of a depot give the value of an account
+	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	LinkDepotAccount(ctx context.Context, request LinkDepotAccountRequestObject) (LinkDepotAccountResponseObject, error)
+	// ListDepotPortfolios The portfolios and their parts
+	// (GET /v1/depot-connections/{id}/portfolios)
+	ListDepotPortfolios(ctx context.Context, request ListDepotPortfoliosRequestObject) (ListDepotPortfoliosResponseObject, error)
+	// SyncDepotConnection Read Parqet now
+	// (POST /v1/depot-connections/{id}/sync)
+	SyncDepotConnection(ctx context.Context, request SyncDepotConnectionRequestObject) (SyncDepotConnectionResponseObject, error)
 	// ExportAccounts The accounts as CSV
 	// (GET /v1/exports/accounts)
 	ExportAccounts(ctx context.Context, request ExportAccountsRequestObject) (ExportAccountsResponseObject, error)
@@ -21249,6 +23132,33 @@ func (sh *strictHandler) UndoImport(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UndoImportResponseObject); ok {
 		if err := validResponse.VisitUndoImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAccountPositions operation middleware
+func (sh *strictHandler) ListAccountPositions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListAccountPositionsParams) {
+	var request ListAccountPositionsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAccountPositions(ctx, request.(ListAccountPositionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAccountPositions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAccountPositionsResponseObject); ok {
+		if err := validResponse.VisitListAccountPositionsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -22456,6 +24366,262 @@ func (sh *strictHandler) AskQuestion(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AskQuestionResponseObject); ok {
 		if err := validResponse.VisitAskQuestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDepotConnections operation middleware
+func (sh *strictHandler) ListDepotConnections(w http.ResponseWriter, r *http.Request, params ListDepotConnectionsParams) {
+	var request ListDepotConnectionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDepotConnections(ctx, request.(ListDepotConnectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDepotConnections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDepotConnectionsResponseObject); ok {
+		if err := validResponse.VisitListDepotConnectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDepotConnection operation middleware
+func (sh *strictHandler) CreateDepotConnection(w http.ResponseWriter, r *http.Request) {
+	var request CreateDepotConnectionRequestObject
+
+	var body CreateDepotConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDepotConnection(ctx, request.(CreateDepotConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDepotConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDepotConnectionResponseObject); ok {
+		if err := validResponse.VisitCreateDepotConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteDepotConnection operation middleware
+func (sh *strictHandler) DeleteDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteDepotConnectionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDepotConnection(ctx, request.(DeleteDepotConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDepotConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDepotConnectionResponseObject); ok {
+		if err := validResponse.VisitDeleteDepotConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDepotConnection operation middleware
+func (sh *strictHandler) GetDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetDepotConnectionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDepotConnection(ctx, request.(GetDepotConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDepotConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDepotConnectionResponseObject); ok {
+		if err := validResponse.VisitGetDepotConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AuthorizeDepotConnection operation middleware
+func (sh *strictHandler) AuthorizeDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AuthorizeDepotConnectionRequestObject
+
+	request.Id = id
+
+	var body AuthorizeDepotConnectionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AuthorizeDepotConnection(ctx, request.(AuthorizeDepotConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AuthorizeDepotConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AuthorizeDepotConnectionResponseObject); ok {
+		if err := validResponse.VisitAuthorizeDepotConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkDepotAccount operation middleware
+func (sh *strictHandler) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID) {
+	var request UnlinkDepotAccountRequestObject
+
+	request.Id = id
+	request.AccountId = accountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkDepotAccount(ctx, request.(UnlinkDepotAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkDepotAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkDepotAccountResponseObject); ok {
+		if err := validResponse.VisitUnlinkDepotAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LinkDepotAccount operation middleware
+func (sh *strictHandler) LinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID) {
+	var request LinkDepotAccountRequestObject
+
+	request.Id = id
+	request.AccountId = accountId
+
+	var body LinkDepotAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LinkDepotAccount(ctx, request.(LinkDepotAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LinkDepotAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LinkDepotAccountResponseObject); ok {
+		if err := validResponse.VisitLinkDepotAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDepotPortfolios operation middleware
+func (sh *strictHandler) ListDepotPortfolios(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListDepotPortfoliosParams) {
+	var request ListDepotPortfoliosRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDepotPortfolios(ctx, request.(ListDepotPortfoliosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDepotPortfolios")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDepotPortfoliosResponseObject); ok {
+		if err := validResponse.VisitListDepotPortfoliosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncDepotConnection operation middleware
+func (sh *strictHandler) SyncDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SyncDepotConnectionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SyncDepotConnection(ctx, request.(SyncDepotConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncDepotConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncDepotConnectionResponseObject); ok {
+		if err := validResponse.VisitSyncDepotConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

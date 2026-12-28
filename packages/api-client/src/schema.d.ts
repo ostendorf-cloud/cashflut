@@ -361,6 +361,138 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/depot-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The own depot connections
+         * @description They stay private also when an account is shared. Holds the redirect address to register at Parqet.
+         */
+        get: operations["listDepotConnections"];
+        put?: never;
+        /**
+         * Add a depot connection
+         * @description The connection is pending until the consent is given. A person has at most 10.
+         */
+        post: operations["createDepotConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/depot-connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A depot connection
+         * @description A connection of another person answers 404.
+         */
+        get: operations["getDepotConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove a depot connection
+         * @description Deletes the stored access and ends its links. Accounts keep the values of the past and take values by hand again. The person removes the integration at Parqet.
+         */
+        delete: operations["deleteDepotConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/depot-connections/{id}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the consent at Parqet
+         * @description Asks for the right to read portfolios only. Also renews a refused access. The state is valid for 10 minutes and works once.
+         */
+        post: operations["authorizeDepotConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/depot-connections/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Parqet now
+         * @description Queues the daily read at once. It reads what Parqet holds and does not start a read of the broker. See last_attempt_at and error_code for its result.
+         */
+        post: operations["syncDepotConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/depot-connections/{id}/portfolios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The portfolios and their parts
+         * @description Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. No part is linked by itself.
+         */
+        get: operations["listDepotPortfolios"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/depot-connections/{id}/links/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Let a part of a depot give the value of an account
+         * @description Reads the part from Parqet and stores its value for today. Only the person who manages the account. The account needs the currency and a kind of the part and no bank connection. The same part again changes nothing. Another part ends the link before.
+         */
+        put: operations["linkDepotAccount"];
+        post?: never;
+        /**
+         * End the link of an account
+         * @description The values of the past stay. The last one stands with its day until a new balance replaces it.
+         */
+        delete: operations["unlinkDepotAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts": {
         parameters: {
             query?: never;
@@ -401,7 +533,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an account
-         * @description Deletes its balances and transactions. Refused while a bank connection reads it.
+         * @description Deletes its balances and transactions. Refused while a bank connection reads it or a depot link gives its value.
          */
         delete: operations["deleteAccount"];
         options?: never;
@@ -411,6 +543,26 @@ export interface paths {
          * @description Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN.
          */
         patch: operations["updateAccount"];
+        trace?: never;
+    };
+    "/v1/accounts/{id}/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The positions of a depot
+         * @description The positions of the snapshot that the value of the account comes from, the largest first. Empty for an account whose value does not come from a depot.
+         */
+        get: operations["listAccountPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/accounts/{id}/assignment": {
@@ -443,7 +595,7 @@ export interface paths {
         get?: never;
         /**
          * Set the balance
-         * @description The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any.
+         * @description The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. An account with a depot link takes none, else account_depot_linked. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any.
          */
         put: operations["setAccountBalance"];
         post?: never;
@@ -1793,6 +1945,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/depot-callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Return from Parqet
+         * @description The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state.
+         */
+        get: operations["finishDepotConsent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events": {
         parameters: {
             query?: never;
@@ -1997,7 +2169,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -2018,7 +2190,7 @@ export interface components {
             detail?: string;
             /**
              * Format: date-time
-             * @description UTC time when a manual read can start again after sync_limit_reached.
+             * @description UTC time when a manual read can start again after sync_limit_reached, or Parqet can be read again after depot_rate_limited.
              * @example 2026-01-15T08:00:00Z
              */
             retry_at?: string;
@@ -2431,6 +2603,361 @@ export interface components {
             authorization_url: string;
         };
         /**
+         * @description The service that reads the brokers.
+         * @enum {string}
+         */
+        DepotProvider: "parqet";
+        /**
+         * @description pending: no consent yet. active: Cashflut can read. paused: Parqet has suspended the account, and Cashflut tries again each day. reconnect: Parqet refuses the access until the person consents again.
+         * @enum {string}
+         */
+        DepotConnectionState: "pending" | "active" | "paused" | "reconnect";
+        /**
+         * @description Why the latest read failed. account_unavailable: Parqet has suspended the account. provider_unreadable: the answer has a form that Cashflut does not know. reconnect_required: the consent has ended or lacks a right.
+         * @enum {string}
+         */
+        DepotReadError: "provider_unavailable" | "provider_rate_limited" | "provider_unreadable" | "account_unavailable" | "reconnect_required" | "internal";
+        /**
+         * @description What a part is for the person. securities: the priced positions. clearing: a clearing or reference account. savings: an instant-access savings account.
+         * @enum {string}
+         */
+        DepotPartKind: "securities" | "clearing" | "savings";
+        /**
+         * @description securities: all open positions of a portfolio without cash. cash: one cash holding.
+         * @enum {string}
+         */
+        DepotPartType: "securities" | "cash";
+        /** @description An account that takes its value from a part of a portfolio. */
+        DepotLink: {
+            /**
+             * Format: uuid
+             * @description The account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Its name.
+             * @example Depot
+             */
+            account_name: string;
+            kind: components["schemas"]["DepotPartKind"];
+            /**
+             * @description The portfolio at Parqet.
+             * @example 68dbc0b6cf3c111e1be1d411
+             */
+            portfolio_id: string;
+            /**
+             * @description The id of the part within its portfolio.
+             * @example securities
+             */
+            part_id: string;
+            /**
+             * @description The currency of the part.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * Format: date-time
+             * @description When the link began.
+             * @example 2026-01-15T08:00:00Z
+             */
+            started_at: string;
+            /**
+             * @description Whether the latest read gave no complete value for this part.
+             * @example false
+             */
+            failed: boolean;
+        };
+        /** @description The access of a person to their portfolios at Parqet. It never holds a token. */
+        DepotConnection: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            provider: components["schemas"]["DepotProvider"];
+            /**
+             * @description The client id of the integration of the person. It is no secret.
+             * @example 0196f3c2
+             */
+            client_id: string;
+            state: components["schemas"]["DepotConnectionState"];
+            /** @description Why the latest read failed, or null. */
+            error_code: components["schemas"]["DepotReadError"] | null;
+            /**
+             * @description Whether Cashflut reads Parqet now.
+             * @example false
+             */
+            reading: boolean;
+            /**
+             * Format: date-time
+             * @description The latest read, whatever its result.
+             * @example 2026-01-15T08:00:00Z
+             */
+            last_attempt_at: string | null;
+            /**
+             * Format: date-time
+             * @description The latest read that Parqet answered in full.
+             * @example 2026-01-15T08:00:00Z
+             */
+            last_success_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the next daily read is due. Null while none is planned.
+             * @example 2026-01-15T08:00:00Z
+             */
+            next_read_at: string | null;
+            /**
+             * Format: date-time
+             * @description Parqet asked Cashflut to send nothing before this time. Null otherwise.
+             * @example 2026-01-15T08:00:00Z
+             */
+            retry_at: string | null;
+            /** @description The accounts that take their value from this connection. */
+            links: components["schemas"]["DepotLink"][];
+        };
+        /** @description A page of DepotConnection entries. */
+        DepotConnectionList: {
+            /** @description The entries of this page. */
+            items: components["schemas"]["DepotConnection"][];
+            /**
+             * @description The cursor of the next page, or null on the last one.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+            /**
+             * @description The exact redirect address to register for the integration at Parqet.
+             * @example https://api.example.com/v1/depot-callback
+             */
+            redirect_url: string;
+        };
+        /** @description The integration that the person created at Parqet. */
+        DepotConnectionInput: {
+            /**
+             * @description Its client id.
+             * @example 0196f3c2
+             */
+            client_id: string;
+        };
+        /** @description The part that gives the value of the account. */
+        DepotLinkInput: {
+            /**
+             * @description The portfolio at Parqet.
+             * @example 68dbc0b6cf3c111e1be1d411
+             */
+            portfolio_id: string;
+            /**
+             * @description The id of the part within its portfolio.
+             * @example securities
+             */
+            part_id: string;
+            kind: components["schemas"]["DepotPartKind"];
+        };
+        /** @description A part of a portfolio that can give the value of one account. */
+        DepotPart: {
+            /**
+             * @description The id of the part within its portfolio.
+             * @example securities
+             */
+            id: string;
+            type: components["schemas"]["DepotPartType"];
+            /**
+             * @description What Parqet calls it. Empty for the securities and for a holding without a name.
+             * @example Tagesgeld
+             */
+            name: string;
+            /**
+             * @description The name of its sub-account at Parqet. Empty for the default one.
+             * @example Other Positions
+             */
+            sub_account: string;
+            /**
+             * @description Its currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+             * @example 1234.56
+             */
+            amount: string | null;
+            /**
+             * @description The open positions in it.
+             * @example 12
+             */
+            positions: number;
+            /**
+             * @description True for the cash of Trade Republic, which often already comes from the bank connection.
+             * @example false
+             */
+            excluded_by_default: boolean;
+            /**
+             * Format: uuid
+             * @description The own account that this part gives the value of, or null.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            linked_account_id: string | null;
+        };
+        /** @description A portfolio at Parqet. */
+        DepotPortfolio: {
+            /**
+             * @description Its id at Parqet.
+             * @example 68dbc0b6cf3c111e1be1d411
+             */
+            id: string;
+            /**
+             * @description Its name.
+             * @example Scalable Capital
+             */
+            name: string;
+            /**
+             * @description Its currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The brokers in it, as Parqet names them.
+             * @example [
+             *       "scalablecapital"
+             *     ]
+             */
+            brokers: string[];
+            /** @description The securities first, then each cash holding. */
+            parts: components["schemas"]["DepotPart"][];
+        };
+        /** @description A page of DepotPortfolio entries. */
+        DepotPortfolioList: {
+            /** @description The entries of this page. */
+            items: components["schemas"]["DepotPortfolio"][];
+            /**
+             * @description The cursor of the next page, or null on the last one.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+        };
+        /** @description An open position. A field that Parqet does not give is null. */
+        DepotPosition: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Its name.
+             * @example Example Corp
+             */
+            name: string;
+            /**
+             * @description The ISIN.
+             * @example US0000000002
+             */
+            isin: string | null;
+            /**
+             * @description The currency of the amounts.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The currency of the price before Parqet converted it. Null when it did not.
+             * @example USD
+             */
+            quote_currency: string | null;
+            /**
+             * @description How many are held.
+             * @example 1.234567
+             */
+            shares: string | null;
+            /**
+             * @description What one cost.
+             * @example 98.5
+             */
+            purchase_price: string | null;
+            /**
+             * @description What one is worth.
+             * @example 101.25
+             */
+            current_price: string | null;
+            /**
+             * @description What all are worth.
+             * @example 125
+             */
+            value: string;
+            /**
+             * @description The gain or loss that is not realized.
+             * @example 3.4
+             */
+            gain: string | null;
+            /**
+             * Format: date-time
+             * @description The time of the price.
+             * @example 2026-01-15T08:00:00Z
+             */
+            quoted_at: string | null;
+        };
+        /** @description A page of DepotPosition entries. */
+        DepotPositionList: {
+            /** @description The entries of this page. */
+            items: components["schemas"]["DepotPosition"][];
+            /**
+             * @description The cursor of the next page, or null on the last one.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor: string | null;
+            valuation: components["schemas"]["Valuation"];
+        };
+        /**
+         * @description stored: a balance of a bank, of an import or entered by hand, with the bookings after it. depot: a snapshot of a depot connection.
+         * @enum {string}
+         */
+        ValuationSource: "stored" | "depot";
+        /**
+         * @description available: the value is known. stale: the value is the last complete one and old. unavailable: no value is known, which is not zero.
+         * @enum {string}
+         */
+        ValuationAvailability: "available" | "stale" | "unavailable";
+        /**
+         * @description read_failed: the latest read gave no complete value. read_missed: no complete read since the day before. quote_old: a price is more than three days old. broker_old: Parqet read the broker more than three days ago.
+         * @enum {string}
+         */
+        StaleReason: "read_failed" | "read_missed" | "quote_old" | "broker_old";
+        /** @description Where a value comes from and how old it is. */
+        Valuation: {
+            source: components["schemas"]["ValuationSource"];
+            availability: components["schemas"]["ValuationAvailability"];
+            /**
+             * @description Whether a depot link gives the value now. After the link ended, the last value stands with its day.
+             * @example true
+             */
+            linked: boolean;
+            /**
+             * @description The day of the value. Null without one.
+             * @example 2026-01-15
+             */
+            as_of: string | null;
+            /**
+             * Format: date-time
+             * @description When Cashflut read the value from Parqet. Null for a stored balance.
+             * @example 2026-01-15T08:00:00Z
+             */
+            fetched_at: string | null;
+            /**
+             * Format: date-time
+             * @description When Parqet read the broker. Null when Parqet does not say.
+             * @example 2026-01-15T08:00:00Z
+             */
+            broker_read_at: string | null;
+            /**
+             * Format: date-time
+             * @description The oldest price in the value. Null when one is not known.
+             * @example 2026-01-15T08:00:00Z
+             */
+            quoted_at: string | null;
+            /** @description Why the value is old. Empty unless stale. */
+            stale_reasons: components["schemas"]["StaleReason"][];
+        };
+        /**
          * @description The kind of an account.
          * @enum {string}
          */
@@ -2471,7 +2998,7 @@ export interface components {
              * @example 2026-01-15
              */
             as_of: string;
-            /** @description Left out for a balance stored before Cashflut kept its source. */
+            /** @description Left out for a balance stored before Cashflut kept its source, and for a value from a depot, which the valuation of the account names. */
             source?: components["schemas"]["BalanceSource"];
         };
         /** @description A dated balance in its stored currency. */
@@ -2623,6 +3150,7 @@ export interface components {
              * @example 2026-01-15T08:00:00Z
              */
             synced_at: string | null;
+            valuation?: components["schemas"]["Valuation"];
         };
         /** @description A page of Account entries. */
         AccountList: {
@@ -4196,6 +4724,68 @@ export interface components {
              */
             last_charge_on: string;
         };
+        /** @description A complete value of a depot on a day. */
+        ExportDepotValuation: {
+            /**
+             * @description The day.
+             * @example 2026-01-15
+             */
+            as_of: string;
+            /**
+             * @description Its currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description The value.
+             * @example 1234.56
+             */
+            amount: string;
+            /**
+             * Format: date-time
+             * @description When Cashflut read it.
+             * @example 2026-01-15T08:00:00Z
+             */
+            fetched_at: string;
+            /**
+             * Format: date-time
+             * @description When Parqet read the broker.
+             * @example 2026-01-15T08:00:00Z
+             */
+            broker_read_at: string | null;
+            /**
+             * Format: date-time
+             * @description The oldest price in it.
+             * @example 2026-01-15T08:00:00Z
+             */
+            quoted_at: string | null;
+            /** @description The positions. */
+            positions: components["schemas"]["DepotPosition"][];
+        };
+        /** @description A depot connection without its access. */
+        ExportDepotConnection: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            provider: components["schemas"]["DepotProvider"];
+            /**
+             * @description The client id.
+             * @example 0196f3c2
+             */
+            client_id: string;
+            state: components["schemas"]["DepotConnectionState"];
+            /**
+             * Format: date-time
+             * @description The latest complete read.
+             * @example 2026-01-15T08:00:00Z
+             */
+            last_success_at: string | null;
+            /** @description The accounts that take their value from it. */
+            links: components["schemas"]["DepotLink"][];
+        };
         /** @description A managed account with its rows. */
         ExportAccount: {
             /**
@@ -4233,6 +4823,8 @@ export interface components {
             contracts: components["schemas"]["ExportContract"][];
             /** @description The rejected suggestions. */
             contract_rejections: components["schemas"]["ExportContractRejection"][];
+            /** @description Every complete value read from a depot. */
+            depot_valuations?: components["schemas"]["ExportDepotValuation"][];
         };
         /** @description The own share of a household account. */
         ExportShare: {
@@ -4728,6 +5320,8 @@ export interface components {
             bank_applications: components["schemas"]["BankApplication"][];
             /** @description The bank connections without the session. */
             bank_connections: components["schemas"]["ExportConnection"][];
+            /** @description The depot connections without their access. */
+            depot_connections?: components["schemas"]["ExportDepotConnection"][];
             /** @description The accounts the person manages. */
             accounts: components["schemas"]["ExportAccount"][];
             /** @description The own shares. */
@@ -5959,6 +6553,11 @@ export interface components {
              * @example 0
              */
             accounts_missing: number;
+            /**
+             * @description Accounts whose depot value is old. The amount holds them.
+             * @example 0
+             */
+            accounts_stale?: number;
         };
         /** @description What is owned and owed, per currency. */
         NetWorth: {
@@ -5970,6 +6569,23 @@ export interface components {
             month: string;
             /** @description One entry per currency with a known balance in one of the months. Nothing is converted. */
             currencies: components["schemas"]["NetWorthCurrency"][];
+            /** @description The currencies in which no balance is known in any of the months. They have no figure, not even zero. */
+            missing_currencies?: components["schemas"]["NetWorthMissingCurrency"][];
+        };
+        /** @description A currency without any known balance. */
+        NetWorthMissingCurrency: {
+            /**
+             * @description ISO 4217.
+             * @example USD
+             */
+            currency: string;
+            /**
+             * @description The accounts of the chosen month without a known balance.
+             * @example 1
+             */
+            accounts_missing: number;
+            /** @description These accounts, by name. */
+            accounts: components["schemas"]["NetWorthAccount"][];
         };
         /** @description The net worth in one currency. */
         NetWorthCurrency: {
@@ -5982,6 +6598,16 @@ export interface components {
             months: components["schemas"]["NetWorthMonth"][];
             /** @description The accounts of the chosen month, by name. */
             accounts: components["schemas"]["NetWorthAccount"][];
+            /**
+             * @description Accounts of the chosen month without a known balance, also when the month has no amount.
+             * @example 0
+             */
+            accounts_missing?: number;
+            /**
+             * @description Accounts of the chosen month whose depot value is old.
+             * @example 0
+             */
+            accounts_stale?: number;
         };
         /** @description The net worth at the end of a month, or today for the running one. */
         NetWorthMonth: {
@@ -6015,6 +6641,11 @@ export interface components {
              * @example 0
              */
             accounts_missing: number;
+            /**
+             * @description Accounts whose depot value is old. The amount holds them.
+             * @example 0
+             */
+            accounts_stale?: number;
         };
         /** @description What an account counts in the chosen month. */
         NetWorthAccount: {
@@ -6040,6 +6671,7 @@ export interface components {
              * @example false
              */
             computed: boolean;
+            valuation?: components["schemas"]["Valuation"];
         };
         /** @description A transaction behind a figure. */
         StatisticsTransaction: {
@@ -7196,6 +7828,302 @@ export interface operations {
             429: components["responses"]["Problem"];
         };
     };
+    listDepotConnections: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotConnectionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    createDepotConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepotConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotConnection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    getDepotConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotConnection"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deleteDepotConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    authorizeDepotConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorizeInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Authorization"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    syncDepotConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued or already active. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    listDepotPortfolios: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most portfolios of a page.
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotPortfolioList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    linkDepotAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description The account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DepotLinkInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotConnection"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            502: components["responses"]["Problem"];
+        };
+    };
+    unlinkDepotAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description The account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     listAccounts: {
         parameters: {
             query?: {
@@ -7344,6 +8272,46 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listAccountPositions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepotPositionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
         };
     };
@@ -10227,6 +11195,41 @@ export interface operations {
                 state?: string;
                 /**
                  * @description The code of the bank.
+                 * @example 9d1f
+                 */
+                code?: string;
+                /**
+                 * @description Set when the person refused.
+                 * @example access_denied
+                 */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the web app. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            429: components["responses"]["Problem"];
+        };
+    };
+    finishDepotConsent: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The value the start sent.
+                 * @example en-US.k3n9
+                 */
+                state?: string;
+                /**
+                 * @description The code of Parqet.
                  * @example 9d1f
                  */
                 code?: string;

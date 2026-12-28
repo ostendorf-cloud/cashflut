@@ -46,6 +46,7 @@ type Account struct {
 	Unassigned string
 	// Connection is the own bank connection that reads the account, or nil.
 	Connection *sqlcgen.ListAccountStatesRow
+	Valuation  Valuation
 }
 
 // The states of a balance of a connected account.
@@ -125,6 +126,11 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 			a := &out[len(out)-1]
 			a.Balances = append(a.Balances, row)
 			a.Currency, a.Balance, a.MyBalance, a.BalanceAsOf = "XXX", "", "", ""
+			// Only one currency of an account can come from a depot, and that one says how it stands.
+			if row.FromDepot {
+				a.FromDepot, a.DepotLinked, a.DepotFailed, a.ValuedOn = row.FromDepot, row.DepotLinked, row.DepotFailed, row.ValuedOn
+				a.ValuationID, a.FetchedAt, a.BrokerAt, a.QuotedAt = row.ValuationID, row.FetchedAt, row.BrokerAt, row.QuotedAt
+			}
 			continue
 		}
 		a := Account{ListAccountsRow: row, Balances: []sqlcgen.ListAccountsRow{row}, Shares: []Share{}, Unassigned: format(0)}
@@ -159,6 +165,16 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 	return out, nil
 }
 
+func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Account, error) {
+	a, err := one(ctx, q, userID, id)
+	if err != nil {
+		return a, err
+	}
+	all := []Account{a}
+	s.judge(all)
+	return all[0], nil
+}
+
 func one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Account, error) {
 	all, err := list(ctx, q, userID, &id)
 	if err != nil {
@@ -174,6 +190,7 @@ func one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Account
 func (s *Service) List(ctx context.Context, userID uuid.UUID) (out []Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		out, err = list(ctx, q, userID, nil)
+		s.judge(out)
 		return err
 	})
 	return out, err
@@ -182,7 +199,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) (out []Account, er
 // Get returns one account.
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (a Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		a, err = one(ctx, q, userID, id)
+		a, err = s.one(ctx, q, userID, id)
 		return err
 	})
 	return a, err
@@ -311,6 +328,13 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 		if !validKind(row.Kind) || row.Iban != nil && !allowsIBAN(row.Kind) {
 			return fault.Invalid
 		}
+		link, err := q.GetActiveDepotLink(ctx, id)
+		if err != nil && !db.IsNoRows(err) {
+			return fmt.Errorf("look for a depot link: %w", err)
+		}
+		if err == nil && !FitsPart(row.Kind, link.Kind) {
+			return fault.DepotKindMismatch
+		}
 		if err := q.EditAccount(ctx, sqlcgen.EditAccountParams{
 			ID: id, ManagedBy: userID, Name: row.Name, Kind: row.Kind,
 			NameOverridden: row.NameOverridden, KindOverridden: row.KindOverridden,
@@ -323,7 +347,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 				return err
 			}
 		}
-		if a, err = one(ctx, q, userID, id); err != nil {
+		if a, err = s.one(ctx, q, userID, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)
@@ -350,6 +374,9 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		}
 		if connected {
 			return fault.AccountConnected
+		}
+		if err := refuseLinked(ctx, q, id); err != nil {
+			return err
 		}
 		if err := q.DeleteAccount(ctx, sqlcgen.DeleteAccountParams{ID: id, ManagedBy: userID}); err != nil {
 			return fmt.Errorf("delete the account: %w", err)
@@ -391,7 +418,7 @@ func (s *Service) Assign(ctx context.Context, userID, id uuid.UUID, householdID 
 		if err != nil {
 			return err
 		}
-		if a, err = one(ctx, q, userID, id); err != nil {
+		if a, err = s.one(ctx, q, userID, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)

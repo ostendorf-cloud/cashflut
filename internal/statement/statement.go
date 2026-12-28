@@ -365,12 +365,17 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if len(file.Closings) == 0 {
 		return nil
 	}
-	// The balance of a connected account comes from its bank.
+	// The balance of a connected account comes from its bank, and the one of a linked account from its
+	// depot.
 	connected, err := q.IsAccountConnected(ctx, sqlcgen.IsAccountConnectedParams{AccountID: account.ID, UserID: userID})
 	if err != nil {
 		return fmt.Errorf("look for a connection: %w", err)
 	}
-	if connected {
+	linked, err := q.IsDepotLinked(ctx, account.ID)
+	if err != nil {
+		return fmt.Errorf("look for a depot link: %w", err)
+	}
+	if connected || linked {
 		return nil
 	}
 	balances := make([]sqlcgen.InsertImportBalanceParams, 0, len(file.Closings))

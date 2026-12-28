@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,84 @@ import (
 var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
+
+const insertDepotPositions = `-- name: InsertDepotPositions :batchexec
+INSERT INTO depot_positions (id, space_id, valuation_id, holding_id, name, isin, currency, quote_currency, shares,
+    purchase_price, current_price, value, gain, quoted_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    CAST(CAST($9 AS text) AS numeric), CAST(CAST($10 AS text) AS numeric),
+    CAST(CAST($11 AS text) AS numeric), CAST(CAST($12 AS text) AS numeric),
+    CAST(CAST($13 AS text) AS numeric), $14)
+`
+
+type InsertDepotPositionsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertDepotPositionsParams struct {
+	ID            uuid.UUID
+	SpaceID       uuid.UUID
+	ValuationID   uuid.UUID
+	HoldingID     string
+	Name          string
+	Isin          *string
+	Currency      string
+	QuoteCurrency *string
+	Shares        *string
+	PurchasePrice *string
+	CurrentPrice  *string
+	Value         string
+	Gain          *string
+	QuotedAt      *time.Time
+}
+
+func (q *Queries) InsertDepotPositions(ctx context.Context, arg []InsertDepotPositionsParams) *InsertDepotPositionsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.ID,
+			a.SpaceID,
+			a.ValuationID,
+			a.HoldingID,
+			a.Name,
+			a.Isin,
+			a.Currency,
+			a.QuoteCurrency,
+			a.Shares,
+			a.PurchasePrice,
+			a.CurrentPrice,
+			a.Value,
+			a.Gain,
+			a.QuotedAt,
+		}
+		batch.Queue(insertDepotPositions, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertDepotPositionsBatchResults{br, len(arg), false}
+}
+
+func (b *InsertDepotPositionsBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertDepotPositionsBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
 
 const insertImportBalance = `-- name: InsertImportBalance :batchone
 WITH stored AS (

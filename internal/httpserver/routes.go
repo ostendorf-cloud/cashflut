@@ -3,6 +3,7 @@
 package httpserver
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -10,8 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
+	"github.com/ostendorf-cloud/cashflut/internal/depot"
 )
 
 // mountByHand registers the routes the generator leaves out: redirects, cookies and a stream.
@@ -20,6 +24,7 @@ func (s *server) mountByHand(mux *guardedMux) {
 	mux.HandleFunc("GET /v1/auth/callback", s.finishSignIn)
 	mux.HandleFunc("POST /v1/auth/logout", s.signOut)
 	mux.HandleFunc("GET "+connection.CallbackPath, s.finishBankConsent)
+	mux.HandleFunc("GET "+depot.CallbackPath, s.finishDepotConsent)
 	mux.HandleFunc("GET /v1/events", s.streamEvents)
 }
 
@@ -93,9 +98,19 @@ func (s *server) signOut(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// finishBankConsent is where the bank sends the browser back. It needs the session of the person
-// who started the consent and the open state.
+// finishBankConsent is where the bank sends the browser back.
 func (s *server) finishBankConsent(w http.ResponseWriter, r *http.Request) {
+	s.finishConsent(w, r, "result", s.Connections.Finish)
+}
+
+// finishDepotConsent is where the depot provider sends the browser back.
+func (s *server) finishDepotConsent(w http.ResponseWriter, r *http.Request) {
+	s.finishConsent(w, r, "depot", s.Depots.Finish)
+}
+
+// finishConsent needs the session of the person who started the consent and the open state. The
+// browser goes on to the page Bank access with the result alone, under the given name.
+func (s *server) finishConsent(w http.ResponseWriter, r *http.Request, name string, finish func(ctx context.Context, userID uuid.UUID, state, code string) (string, error)) {
 	if ok, retry := s.limits.consent.Allow(s.clientKey(r)); !ok {
 		writeRateLimited(w, retry)
 		return
@@ -121,11 +136,11 @@ func (s *server) finishBankConsent(w http.ResponseWriter, r *http.Request) {
 	if query.Get("error") != "" {
 		code = ""
 	}
-	result, err := s.Connections.Finish(r.Context(), user.ID, state, code)
+	result, err := finish(r.Context(), user.ID, state, code)
 	if err != nil {
-		loggerFrom(r.Context()).WarnContext(r.Context(), "a bank consent failed", "error", err)
+		loggerFrom(r.Context()).WarnContext(r.Context(), "a consent failed", "error", err)
 	}
-	http.Redirect(w, r, s.AppURL+"/"+language+"/bank-access?"+url.Values{"result": {result}}.Encode(), http.StatusFound) //nolint:gosec // The configured web app.
+	http.Redirect(w, r, s.AppURL+"/"+language+"/bank-access?"+url.Values{name: {result}}.Encode(), http.StatusFound) //nolint:gosec // The configured web app.
 }
 
 const (

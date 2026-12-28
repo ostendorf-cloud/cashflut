@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
+	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
 )
 
 type route struct{ method, path string }
@@ -47,13 +48,13 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	public := []string{"/v1/auth/login", "/v1/auth/callback", "/v1/bank-callback"}
+	public := []string{"/v1/auth/login", "/v1/auth/callback", "/v1/bank-callback", "/v1/depot-callback"}
 	id := "01970000-0000-7000-8000-000000000001"
 	for _, r := range routes(t) {
 		if slices.Contains(public, r.path) {
 			continue
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{year}", "2026").Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{year}", "2026").Replace(r.path)
 		switch path {
 		case "/v1/banks":
 			path += "?country=DE"
@@ -135,12 +136,15 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	anna.switchAI(anna.me.PersonalSpaceId, true)
 	asked, _ := anna.ask("Private")
 
+	depotID, _ := anna.connectDepot("anna-client", parqetstub.Portfolio{ID: "p1", Name: "Private", Currency: "EUR"})
+
 	ids := map[string]string{
-		"/v1/conversations/": asked.String(),
-		"/v1/budgets/":       limit.Id.String(),
-		"/v1/goals/":         saving.Id.String(),
-		"/v1/projects/":      trip.Id.String(),
-		"/v1/contracts/":     owned.Id.String(), "/v1/contract-suggestions/": suggested[1].Id.String(),
+		"/v1/depot-connections/": depotID,
+		"/v1/conversations/":     asked.String(),
+		"/v1/budgets/":           limit.Id.String(),
+		"/v1/goals/":             saving.Id.String(),
+		"/v1/projects/":          trip.Id.String(),
+		"/v1/contracts/":         owned.Id.String(), "/v1/contract-suggestions/": suggested[1].Id.String(),
 		"/v1/contract-rejections/": anna.rejections()[0].Id.String(),
 		"/v1/accounts/":            private.Id.String(), "/v1/transactions/": transaction, "/v1/bank-connections/": c.Id.String(),
 		"/v1/bank-applications/": applications.Items[0].Id.String(), "/v1/households/": h.Id.String(), "/v1/invitations/": invitation.Id.String(),
@@ -151,7 +155,9 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/contract-documents/": contractDocument.Id.String(),
 	}
 	bodies := map[string]any{
-		"PATCH /v1/accounts/{id}": map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
+		"POST /v1/depot-connections/{id}/authorize":         map[string]any{"locale": "en-US"},
+		"PUT /v1/depot-connections/{id}/links/{account_id}": map[string]any{"portfolio_id": "p1", "part_id": "securities", "kind": "securities"},
+		"PATCH /v1/accounts/{id}":                           map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
 		"POST /v1/bank-connections/{id}/authorize": map[string]any{"locale": "en-US"}, "PATCH /v1/households/{id}": map[string]any{"name": "x"},
 		"POST /v1/households/{id}/invitations":       map[string]any{"email": "y@example.org"},
 		"PUT /v1/accounts/{id}/balance":              map[string]any{"amount": "1", "date": today()},
@@ -189,7 +195,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		if !ok {
 			t.Fatalf("no object for %s", r.path)
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction).Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
 		if r.method == "DELETE" && strings.HasSuffix(path, "/ai/model") {
 			path += "?revision=" + uuid.NewString()
 		}

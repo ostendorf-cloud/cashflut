@@ -7,4 +7,4 @@ generate:
   strict-server: true
 output-options:
   # These routes are mounted by hand: cookies, redirects and a stream.
-  exclude-tags: [auth, events, bank-callback]
+  exclude-tags: [auth, events, bank-callback, depot-callback]

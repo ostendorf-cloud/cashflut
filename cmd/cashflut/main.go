@@ -28,6 +28,8 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/dbwait"
+	"github.com/ostendorf-cloud/cashflut/internal/depot"
+	"github.com/ostendorf-cloud/cashflut/internal/depot/parqet"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
@@ -200,6 +202,11 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	})
 	syncs := worker.New(worker.Options{Pool: pool, Cipher: cipher, Connections: connections, Metrics: counters, Logger: logger})
 
+	depots := depot.New(depot.Options{
+		Pool: pool, Cipher: cipher, Provider: parqet.New("", nil, nil),
+		PublicURL: service.PublicURL, Logger: logger, Allowed: signIn.Allowed,
+	})
+
 	contracts, figures := contract.New(pool, nil), statistics.New(pool, nil)
 	notifications := push.New(push.Options{
 		Pool: pool, PublicKey: service.VAPID.PublicKey, PrivateKey: service.VAPID.PrivateKey, Subject: service.VAPID.Subject,
@@ -233,7 +240,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle, Pool: pool, Auth: signIn,
-		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
+		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Depots: depots, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
 		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Models: models, Suggestions: suggestions, Questions: questions,
 		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Files: files,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
@@ -253,6 +260,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() { syncs.Run(background) })
+	jobs.Go(func() { depots.Run(background) })
 	jobs.Go(func() { notifications.Run(background) })
 	jobs.Go(func() { suggestions.Run(background) })
 	jobs.Go(func() { questions.Run(background) })

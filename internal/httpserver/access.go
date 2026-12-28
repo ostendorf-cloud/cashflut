@@ -17,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
+	"github.com/ostendorf-cloud/cashflut/internal/depot"
 )
 
 // publicRoutes need no session before they run. Every route that is not listed here needs one.
@@ -25,8 +26,9 @@ var publicRoutes = []string{
 	"GET /readyz",
 	"GET /v1/auth/login",
 	"GET /v1/auth/callback",
-	// The browser comes from the bank. The handler checks the session and redirects without one.
+	// The browser comes from the bank or the depot provider. The handler checks the session and redirects without one.
 	"GET " + connection.CallbackPath,
+	"GET " + depot.CallbackPath,
 }
 
 // guardedMux registers every route behind the check of who calls.
@@ -175,6 +177,8 @@ type limits struct {
 	// contract holds the requests that compute from all transactions of a person, the forecast too. The page of the
 	// contracts sends three, and sends them again after a change.
 	contract *auth.Limiter
+	// depot holds the requests that read the depot provider while the person waits.
+	depot *auth.Limiter
 	// computing bounds how many of these requests of a person run at once: each holds a database
 	// connection while it loads the transactions, and the memory for them until it is done.
 	computing *auth.Gate
@@ -194,6 +198,7 @@ func newLimits(now func() time.Time) limits {
 		export:      auth.NewLimiter(10, time.Minute, now),
 		question:    auth.NewLimiter(10, time.Minute, now),
 		contract:    auth.NewLimiter(120, time.Minute, now),
+		depot:       auth.NewLimiter(20, time.Minute, now),
 		computing:   auth.NewGate(computingAtOnce, computingWaiting),
 		statistics:  auth.NewGate(statisticsAtOnce, statisticsWaiting),
 		yearExport:  auth.NewGate(1, 1),

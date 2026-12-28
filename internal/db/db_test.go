@@ -240,6 +240,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				return err
 			})
 		}
+		if strings.HasSuffix(source.Path, "_parqet_depots.sql") {
+			checkDepots(t, conn, func() error {
+				_, err := provider.ApplyVersion(t.Context(), source.Version, false)
+				return err
+			})
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}
@@ -421,5 +427,89 @@ func checkModelUsage(t *testing.T, conn *sql.DB, want int) {
  FROM ai_operator_totals o JOIN ai_subject_totals s USING(day) JOIN ai_spaces a ON a.space_id::text=s.subject_id AND a.used_on=o.day`, want).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("wrong model usage after migration", err)
+	}
+}
+
+// checkDepots fills the tables of the depots, tries what they refuse and leaves them empty.
+func checkDepots(t *testing.T, conn *sql.DB, down func() error) {
+	t.Helper()
+	const account, link = "01999999-0000-7000-8000-000000000004", "01999999-0000-7000-8000-000000000021"
+	run := func(statement string) error {
+		_, err := conn.ExecContext(t.Context(), statement)
+		return err
+	}
+	amount := func(day string) string {
+		t.Helper()
+		var out string
+		if err := conn.QueryRowContext(t.Context(), `SELECT COALESCE((SELECT amount::text FROM cashflut_account_value($1, 'EUR', $2::date)), '')`, account, day).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSuffix(out, ".0000")
+	}
+	for _, statement := range []string{
+		`DELETE FROM balances`,
+		// What an older server writes still counts.
+		`INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) SELECT gen_random_uuid(), space_id, id, '2026-01-05', 7, 'EUR' FROM accounts WHERE id = '` + account + `'`,
+		`INSERT INTO depot_connections (id, user_id, provider, client_id) SELECT '01999999-0000-7000-8000-000000000020', id, 'parqet', 'c' FROM users`,
+		`INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at) SELECT '` + link + `', space_id, id, 'clearing', 'EUR', '2026-01-10T12:00:00Z' FROM accounts WHERE id = '` + account + `'`,
+		`INSERT INTO depot_valuations (id, space_id, account_id, link_id, as_of, currency, availability, amount, fetched_at)
+			SELECT gen_random_uuid(), space_id, id, '` + link + `', d.day::date, 'EUR', d.state, d.amount, now() FROM accounts,
+			(VALUES ('2026-01-10', 'complete', 10), ('2026-01-12', 'complete', 12), ('2026-01-13', 'incomplete', NULL)) d (day, state, amount) WHERE id = '` + account + `'`,
+	} {
+		if err := run(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for day, want := range map[string]string{"2026-01-04": "", "2026-01-09": "7", "2026-01-10": "10", "2026-01-11": "10", "2026-01-12": "12", "2026-02-01": "12"} {
+		if got := amount(day); got != want {
+			t.Errorf("value of %s: %s, want %s", day, got, want)
+		}
+	}
+	for name, statement := range map[string]string{ //nolint:gosec // The words name columns, not secrets.
+		"a second active link":      `INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at) SELECT gen_random_uuid(), space_id, account_id, kind, currency, started_at FROM depot_links`,
+		"an end before the start":   `UPDATE depot_links SET ended_at = started_at - interval '1 day'`,
+		"a second snapshot":         `INSERT INTO depot_valuations (id, space_id, account_id, link_id, as_of, currency, availability, fetched_at) SELECT gen_random_uuid(), space_id, account_id, link_id, as_of, currency, 'incomplete', now() FROM depot_valuations`,
+		"a sum of a part":           `UPDATE depot_valuations SET amount = 1`,
+		"a snapshot without a sum":  `UPDATE depot_valuations SET amount = NULL`,
+		"an unknown state":          `UPDATE depot_connections SET state = 'x'`,
+		"active without tokens":     `UPDATE depot_connections SET state = 'active'`,
+		"tokens without a key":      `UPDATE depot_connections SET tokens = 't'`,
+		"half a consent":            `UPDATE depot_connections SET auth_state_hash = 'h'`,
+		"half a lease":              `UPDATE depot_connections SET lease_expires_at = now()`,
+		"removed with its tokens":   `UPDATE depot_connections SET state = 'disconnected', deleted_at = now(), tokens = 't', tokens_key_id = 'k'`,
+		"a mapping without a link":  `INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id) SELECT gen_random_uuid(), user_id, id, gen_random_uuid(), 'parqet', 'p', 'p' FROM depot_connections`,
+		"no currency for the value": `UPDATE depot_valuations SET currency = 'XXX'`,
+	} {
+		if run(statement) == nil {
+			t.Errorf("%s is accepted", name)
+		}
+	}
+	if down() == nil {
+		t.Fatal("the downgrade drops depots")
+	}
+	if got := amount("2026-01-12"); got != "12" {
+		t.Errorf("after the refused downgrade: %s", got)
+	}
+	// After the end of the link the last value stands until a later balance.
+	if err := run(`UPDATE depot_links SET ended_at = '2026-01-14T12:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := amount("2026-01-20"); got != "12" {
+		t.Errorf("after the end: %s", got)
+	}
+	if err := run(`UPDATE balances SET as_of = '2026-01-15'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := amount("2026-01-20"); got != "7" {
+		t.Errorf("after a later balance: %s", got)
+	}
+	for _, statement := range []string{`DELETE FROM balances`, `DELETE FROM depot_links`, `DELETE FROM depot_connections`} {
+		if err := run(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var left int
+	if err := conn.QueryRowContext(t.Context(), "SELECT count(*) FROM depot_valuations").Scan(&left); err != nil || left != 0 {
+		t.Errorf("%d snapshots left, %v", left, err)
 	}
 }

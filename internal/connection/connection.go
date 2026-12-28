@@ -409,6 +409,8 @@ const (
 	Connected = "connected"
 	Refused   = "refused"
 	Failed    = "failed"
+	// DepotLinked says that the consent names an account that takes its value from a depot.
+	DepotLinked = "depot_linked"
 )
 
 // Finish completes a consent: it takes the open state of the person, creates the session, stores
@@ -451,6 +453,9 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	})
 	if err != nil {
 		s.end(ctx, client, session.ID)
+		if errors.Is(err, fault.AccountDepotLinked) {
+			return DepotLinked, nil
+		}
 		return Failed, err
 	}
 	if old != "" && old != session.ID {
@@ -579,6 +584,10 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 		id = uuid.Must(uuid.NewV7())
 	}
 	if found {
+		// One account never takes its value from a bank and a depot at once.
+		if err := account.LockForBank(ctx, q, id); err != nil {
+			return uuid.Nil, err
+		}
 		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
 			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Kind: &a.Kind, KindUncertain: a.KindUncertain,
 		}); err != nil {

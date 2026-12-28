@@ -41,6 +41,7 @@ type Data struct {
 	Household    string
 	Applications []sqlcgen.ListBankApplicationsRow
 	Connections  []sqlcgen.ListConnectionsRow
+	Depots       []Depot
 	Accounts     []Account
 	// Shares are the own shares of household accounts, also of accounts of other members.
 	Shares []sqlcgen.ListSharesOfSpacesRow
@@ -57,6 +58,18 @@ type Data struct {
 	// TaxKinds and TaxMarks are the own ones for the tax return.
 	TaxKinds []sqlcgen.ListTaxKindsRow
 	TaxMarks []TaxMark
+}
+
+// Depot is a depot connection without its access, with the accounts that take their value from it.
+type Depot struct {
+	sqlcgen.ListDepotConnectionsRow
+	Links []sqlcgen.ListDepotMappingsRow
+}
+
+// Valuation is a complete value of a depot on a day with its positions.
+type Valuation struct {
+	sqlcgen.ExportDepotValuationsRow
+	Positions []sqlcgen.ExportDepotPositionsRow
 }
 
 // Budget is a budget with every limit, oldest first.
@@ -85,6 +98,7 @@ type Limit struct{ ValidFrom, Amount string }
 type Account struct {
 	sqlcgen.ListAccountsRow
 	Balances     []sqlcgen.ExportBalancesRow
+	Valuations   []Valuation
 	Transactions []sqlcgen.ExportTransactionsRow
 	Imports      []sqlcgen.ExportImportsRow
 	Mapping      *importer.Mapping
@@ -224,6 +238,9 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		if out.Connections, err = q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID}); err != nil {
 			return fmt.Errorf("list the connections: %w", err)
 		}
+		if out.Depots, err = depots(ctx, q, userID); err != nil {
+			return err
+		}
 		shares, err := q.ListSharesOfSpaces(ctx, userID)
 		if err != nil {
 			return fmt.Errorf("list the shares: %w", err)
@@ -321,6 +338,48 @@ func budgets(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Budge
 	return out, nil
 }
 
+func depots(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Depot, error) {
+	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID})
+	if err != nil {
+		return nil, fmt.Errorf("list the depot connections: %w", err)
+	}
+	links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID})
+	if err != nil {
+		return nil, fmt.Errorf("list the depot links: %w", err)
+	}
+	out := make([]Depot, len(rows))
+	for i, row := range rows {
+		out[i].ListDepotConnectionsRow = row
+		for _, l := range links {
+			if l.ConnectionID == row.ID {
+				out[i].Links = append(out[i].Links, l)
+			}
+		}
+	}
+	return out, nil
+}
+
+// valuations reads the values of every depot of the person with their positions.
+func valuations(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Valuation, error) {
+	rows, err := q.ExportDepotValuations(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the valuations: %w", err)
+	}
+	positions, err := q.ExportDepotPositions(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the positions: %w", err)
+	}
+	held := map[uuid.UUID][]sqlcgen.ExportDepotPositionsRow{}
+	for _, p := range positions {
+		held[p.ValuationID] = append(held[p.ValuationID], p)
+	}
+	out := make([]Valuation, len(rows))
+	for i, row := range rows {
+		out[i] = Valuation{ExportDepotValuationsRow: row, Positions: held[row.ID]}
+	}
+	return out, nil
+}
+
 func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Account, error) {
 	rows, err := managed(ctx, q, userID)
 	if err != nil {
@@ -343,6 +402,15 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	for _, b := range balances {
 		if a := byID[b.AccountID]; a != nil {
 			a.Balances = append(a.Balances, b)
+		}
+	}
+	valuations, err := valuations(ctx, q, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range valuations {
+		if a := byID[v.AccountID]; a != nil {
+			a.Valuations = append(a.Valuations, v)
 		}
 	}
 	imports, err := q.ExportImports(ctx, userID)

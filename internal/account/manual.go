@@ -169,7 +169,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 				return err
 			}
 		}
-		if a, err = one(ctx, q, userID, id); err != nil {
+		if a, err = s.one(ctx, q, userID, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)
@@ -234,7 +234,8 @@ func chooseCurrency(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.LockAcc
 	return "", fault.Invalid
 }
 
-// disconnected locks an account of the manager that no bank connection reads.
+// disconnected locks an account of the manager that takes its value neither from a bank nor from a
+// depot.
 func disconnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sqlcgen.LockAccountRow, error) {
 	row, err := LockManaged(ctx, q, userID, id)
 	if err != nil {
@@ -246,6 +247,9 @@ func disconnected(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID)
 	}
 	if linked {
 		return row, fault.AccountConnected
+	}
+	if err := refuseLinked(ctx, q, id); err != nil {
+		return row, err
 	}
 	row.Currency, err = chooseCurrency(ctx, q, row, nil)
 	return row, err
@@ -267,7 +271,7 @@ func setMissing(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row s
 }
 
 // SetBalance stores the balance of an account as it is now. A connected account takes one only while
-// its bank gives none in that currency.
+// its bank gives none in that currency, and one that takes its value from a depot takes none.
 func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, date string, currency *string) (a Account, err error) {
 	if !amountPattern.MatchString(amount) {
 		return a, fault.Invalid
@@ -278,6 +282,9 @@ func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, 
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		row, err := LockManaged(ctx, q, userID, id)
 		if err != nil {
+			return err
+		}
+		if err := refuseLinked(ctx, q, id); err != nil {
 			return err
 		}
 		linked, err := connected(ctx, q, userID, id)
@@ -296,7 +303,7 @@ func (s *Service) SetBalance(ctx context.Context, userID, id uuid.UUID, amount, 
 		if err != nil {
 			return err
 		}
-		if a, err = one(ctx, q, userID, id); err != nil {
+		if a, err = s.one(ctx, q, userID, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)

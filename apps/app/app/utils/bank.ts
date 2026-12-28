@@ -40,11 +40,12 @@ export function parseCountry(value: unknown): string | null {
   return /^[A-Z]{2}$/.test(text) ? text : null
 }
 
-export type ConsentResult = 'connected' | 'refused' | 'failed'
+const consentResults = ['connected', 'refused', 'failed', 'depot_linked'] as const
+export type ConsentResult = (typeof consentResults)[number]
 
 /** The result that the return from the bank puts into the address. */
 export function parseConsentResult(value: unknown): ConsentResult | null {
-  return value === 'connected' || value === 'refused' || value === 'failed' ? value : null
+  return consentResults.find((item) => item === value) ?? null
 }
 
 /** The most characters that the API takes for a private key. */

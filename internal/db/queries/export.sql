@@ -29,6 +29,23 @@ JOIN accounts a ON a.id = b.account_id
 WHERE a.managed_by = @managed_by
 ORDER BY b.account_id, b.as_of, b.currency;
 
+-- name: ExportDepotValuations :many
+SELECT v.id, v.account_id, v.as_of::text AS as_of, v.currency, v.amount::text AS amount, v.fetched_at, v.broker_at, v.quoted_at
+FROM depot_valuations v
+JOIN accounts a ON a.id = v.account_id
+WHERE a.managed_by = @managed_by AND v.availability = 'complete'
+ORDER BY v.account_id, v.as_of, v.fetched_at, v.id;
+
+-- name: ExportDepotPositions :many
+SELECT p.id, p.valuation_id, p.name, p.isin, p.currency, p.quote_currency, COALESCE(p.shares::text, '')::text AS shares,
+       COALESCE(p.purchase_price::text, '')::text AS purchase_price, COALESCE(p.current_price::text, '')::text AS current_price,
+       p.value::text AS value, COALESCE(p.gain::text, '')::text AS gain, p.quoted_at
+FROM depot_positions p
+JOIN depot_valuations v ON v.space_id = p.space_id AND v.id = p.valuation_id
+JOIN accounts a ON a.id = v.account_id
+WHERE a.managed_by = @managed_by
+ORDER BY p.valuation_id, p.value DESC, p.id;
+
 -- name: ExportImports :many
 SELECT i.id, i.account_id, i.format, i.inserted, COALESCE(i.first_date::text, '')::text AS first_date,
        COALESCE(i.last_date::text, '')::text AS last_date, i.created_at, i.undone_at

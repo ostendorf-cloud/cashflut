@@ -56,6 +56,7 @@ describe('bank access', () => {
     expect(parseCountry(' de ')).toBe('DE')
     expect(parseCountry('DEU')).toBeNull()
     expect(parseConsentResult('refused')).toBe('refused')
+    expect(parseConsentResult('depot_linked')).toBe('depot_linked')
     expect(parseConsentResult('other')).toBeNull()
   })
 

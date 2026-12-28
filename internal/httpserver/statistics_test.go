@@ -358,7 +358,7 @@ func TestStatisticsCourseOfBalances(t *testing.T) {
 	}
 
 	point := func(month, amount string, computed bool, missing int) gen.StatisticsBalance {
-		return gen.StatisticsBalance{Month: month, Amount: amount, Computed: computed, AccountsMissing: missing}
+		return gen.StatisticsBalance{Month: month, Amount: amount, Computed: computed, AccountsMissing: missing, AccountsStale: new(0)}
 	}
 	want := []gen.StatisticsBalance{
 		// Before the first stored balance: computed back, and nothing before the oldest transaction.
