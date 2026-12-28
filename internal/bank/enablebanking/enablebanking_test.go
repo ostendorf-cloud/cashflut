@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -72,10 +73,10 @@ var request = bank.ConsentRequest{
 	RedirectURL: "http://app.test/callback",
 }
 
-func connect(t *testing.T, c bank.Client) bank.Session {
+func connect(t *testing.T, c bank.Client, consent bank.ConsentRequest) bank.Session {
 	t.Helper()
 
-	address, err := c.Authorize(t.Context(), request)
+	address, err := c.Authorize(t.Context(), consent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +93,8 @@ func connect(t *testing.T, c bank.Client) bank.Session {
 	_ = resp.Body.Close()
 
 	back, err := url.Parse(resp.Header.Get("Location"))
-	if err != nil || back.Query().Get("state") != request.State {
-		t.Fatalf("redirect: %v", resp.Header.Get("Location"))
+	if resp.StatusCode != http.StatusFound || err != nil || back.Query().Get("state") != consent.State {
+		t.Fatal("invalid consent redirect")
 	}
 
 	session, err := c.CreateSession(t.Context(), back.Query().Get("code"))
@@ -124,6 +125,53 @@ func checkClean(t *testing.T, err error, more ...string) {
 	}
 }
 
+func TestConsentForEveryStubBank(t *testing.T) {
+	t.Parallel()
+
+	stub, catalog := setup(t)
+	countries, err := catalog.Countries(t.Context())
+	if err != nil || len(countries) == 0 {
+		t.Fatalf("country discovery returned no usable catalog: %v", err)
+	}
+	for _, country := range countries {
+		banks, err := catalog.Banks(t.Context(), country)
+		if err != nil || len(banks) == 0 {
+			t.Fatalf("bank discovery returned no usable catalog: %v", err)
+		}
+		for _, b := range banks {
+			t.Run(country, func(t *testing.T) {
+				t.Parallel()
+
+				// The adapter drops the bank identity from the session response.
+				handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path != "/sessions" {
+						stub.ServeHTTP(w, r)
+						return
+					}
+					rec := httptest.NewRecorder()
+					stub.ServeHTTP(rec, r)
+					var out struct {
+						ASPSP bank.Bank `json:"aspsp"`
+					}
+					if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil ||
+						out.ASPSP.Name != b.Name || out.ASPSP.Country != country {
+						t.Error("session did not identify the selected bank")
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(rec.Code)
+					_, _ = w.Write(rec.Body.Bytes())
+				})
+				consent := request
+				consent.Bank = b
+				session := connect(t, newClient(t, serve(t, handler), nil), consent)
+				if len(session.Accounts) == 0 {
+					t.Error("no accounts in session")
+				}
+			})
+		}
+	}
+}
+
 func TestConnectAndRead(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +187,7 @@ func TestConnectAndRead(t *testing.T) {
 		t.Error(diff)
 	}
 
-	session := connect(t, c)
+	session := connect(t, c, request)
 	if left := time.Until(session.ValidUntil); left <= 0 {
 		t.Error("no end of the consent")
 	}
@@ -155,7 +203,7 @@ func TestConnectAndRead(t *testing.T) {
 		t.Error(diff)
 	}
 
-	again := connect(t, c).Accounts[0]
+	again := connect(t, c, request).Accounts[0]
 	if again.UID == current.UID || again.IdentificationHash != current.IdentificationHash {
 		t.Error("a new session needs a new uid and the same hash")
 	}
@@ -244,7 +292,7 @@ func TestErrors(t *testing.T) {
 			t.Parallel()
 
 			stub, c := setup(t)
-			session := connect(t, c)
+			session := connect(t, c, request)
 			uid := session.Accounts[0].UID
 			tc.breakIt(stub)
 
@@ -277,7 +325,7 @@ func TestYieldErrorEndsRead(t *testing.T) {
 	t.Parallel()
 
 	_, c := setup(t)
-	uid := connect(t, c).Accounts[0].UID
+	uid := connect(t, c, request).Accounts[0].UID
 	stop := errors.New("stop")
 	calls := 0
 	err := c.Transactions(t.Context(), uid, "", func([]bank.Transaction) error {

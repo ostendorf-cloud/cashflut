@@ -51,7 +51,7 @@ type Server struct {
 	accounts        [2][]entry
 	savingsProduct  string
 	omitSavingsIBAN bool
-	codes           map[string]time.Time // code to the end of the consent
+	codes           map[string]consent
 	sessions        map[string]*session
 	uids            map[string]uid
 	rateLimited     bool
@@ -86,7 +86,7 @@ func New(o Options) *Server {
 		browserURL: strings.TrimSuffix(o.BrowserURL, "/"),
 		now:        o.Now,
 		mux:        http.NewServeMux(),
-		codes:      map[string]time.Time{},
+		codes:      map[string]consent{},
 		sessions:   map[string]*session{},
 		uids:       map[string]uid{},
 	}
@@ -293,17 +293,36 @@ func wellFormed(header string) bool {
 	return json.Unmarshal(decoded[0], &head) == nil && head.Alg == "RS256" && head.Kid != "" && json.Valid(decoded[1])
 }
 
+type bankRef struct {
+	Name    string `json:"name"`
+	Country string `json:"country"`
+}
+
+type consent struct {
+	bank       bankRef
+	validUntil time.Time
+}
+
+func catalog() []bankRef {
+	return []bankRef{
+		{Name: "Alpenbank", Country: "AT"},
+		{Name: BankName, Country: BankCountry},
+	}
+}
+
 func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
 	list := []map[string]any{}
 	c := r.URL.Query().Get("country")
-	if c == "" || c == "AT" {
-		list = append(list, map[string]any{"name": "Alpenbank", "country": "AT", "psu_types": []string{"personal"}})
-	}
-	if c == "" || c == BankCountry {
-		list = append(list, map[string]any{
-			"name": BankName, "country": BankCountry, "bic": "STUBDEFF", "psu_types": []string{"personal"},
-			"maximum_consent_validity": consentSeconds,
-		})
+	for _, b := range catalog() {
+		if c != "" && c != b.Country {
+			continue
+		}
+		item := map[string]any{"name": b.Name, "country": b.Country, "psu_types": []string{"personal"}}
+		if b.Country == BankCountry {
+			item["bic"] = "STUBDEFF"
+			item["maximum_consent_validity"] = consentSeconds
+		}
+		list = append(list, item)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"aspsps": list})
@@ -320,17 +339,15 @@ func (s *Server) startAuth(w http.ResponseWriter, r *http.Request) {
 		Access struct {
 			ValidUntil time.Time `json:"valid_until"`
 		} `json:"access"`
-		ASPSP struct {
-			Name    string `json:"name"`
-			Country string `json:"country"`
-		} `json:"aspsp"`
-		State       string `json:"state"`
-		RedirectURL string `json:"redirect_url"`
+		ASPSP       bankRef `json:"aspsp"`
+		State       string  `json:"state"`
+		RedirectURL string  `json:"redirect_url"`
 	}
 
 	err := json.NewDecoder(r.Body).Decode(&in)
 	_, ok := webURL(in.RedirectURL)
-	if err != nil || !ok || in.State == "" || in.ASPSP.Name != BankName || in.ASPSP.Country != BankCountry || in.Access.ValidUntil.IsZero() {
+	index := slices.Index(catalog(), in.ASPSP)
+	if err != nil || !ok || in.State == "" || index < 0 || in.Access.ValidUntil.IsZero() {
 		fail(w, http.StatusUnprocessableEntity, codeWrongInput)
 
 		return
@@ -342,6 +359,7 @@ func (s *Server) startAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := url.Values{
+		"bank":         {strconv.Itoa(index)},
 		"redirect_url": {in.RedirectURL},
 		"state":        {in.State},
 		"valid_until":  {in.Access.ValidUntil.Format(time.RFC3339)},
@@ -357,7 +375,9 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	target, ok := webURL(q.Get("redirect_url"))
 	until, err := time.Parse(time.RFC3339, q.Get("valid_until"))
-	if !ok || err != nil {
+	banks := catalog()
+	index, indexErr := strconv.Atoi(q.Get("bank"))
+	if !ok || err != nil || indexErr != nil || index < 0 || index >= len(banks) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 
 		return
@@ -365,7 +385,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 
 	code := rand.Text()
 	s.mu.Lock()
-	s.codes[code] = until
+	s.codes[code] = consent{bank: banks[index], validUntil: until}
 	s.mu.Unlock()
 
 	back := target.Query()
@@ -423,7 +443,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	until, ok := s.codes[in.Code]
+	grant, ok := s.codes[in.Code]
 	if !ok {
 		fail(w, http.StatusUnprocessableEntity, codeWrongInput)
 
@@ -432,7 +452,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	delete(s.codes, in.Code)
 
 	id := rand.Text()
-	v := &session{validUntil: until}
+	v := &session{validUntil: grant.validUntil}
 	accounts := []map[string]any{}
 	for i := range v.uids {
 		if s.withheld[i] {
@@ -447,8 +467,8 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_id": id,
 		"accounts":   accounts,
-		"aspsp":      map[string]any{"name": BankName, "country": BankCountry},
-		"access":     map[string]any{"valid_until": until.Format(time.RFC3339)},
+		"aspsp":      grant.bank,
+		"access":     map[string]any{"valid_until": grant.validUntil.Format(time.RFC3339)},
 	})
 }
 
