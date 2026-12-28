@@ -15,6 +15,11 @@
 
 **[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)**
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="apps/landing/public/app-en-US-dark.png">
+  <img src="apps/landing/public/app-en-US-light.png" alt="Cashflut Accounts showing balances and household shares">
+</picture>
+
 </div>
 
 ---
