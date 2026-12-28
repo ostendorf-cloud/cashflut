@@ -335,3 +335,32 @@ func TestIndependentBankWaits(t *testing.T) {
 	f.bank.SetWaits(0, 0)
 	syncNow(p, id)
 }
+
+func TestWaitingConnectionsDoNotFillTheScheduleBatch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	id := p.connect().Id
+	f.hoursPass(t, 9)
+	f.bank.SetWaits(0, time.Hour)
+	if queueDue(t, f, f.connections) != 1 {
+		t.Fatal("first scheduled read missing")
+	}
+	f.run(t)
+	f.hoursPass(t, 2)
+
+	// A full batch of older refusals still has ten hours to wait.
+	f.exec(t, `WITH waiting AS (
+		INSERT INTO bank_connections (id,user_id,bank_name,bank_country,state)
+		SELECT uuidv7(),user_id,bank_name,bank_country,'active'
+		FROM bank_connections CROSS JOIN generate_series(1,100) WHERE id=$1
+		RETURNING id,user_id
+	)
+	INSERT INTO sync_runs (id,user_id,bank_connection_id,state,scheduled,error_code,created_at,finished_at,retry_at)
+	SELECT uuidv7(),user_id,id,'failed',true,'bank_rate_limited',
+		now()-interval '9 hours',now()-interval '9 hours',now()+interval '10 hours'
+	FROM waiting`, id)
+	if queueDue(t, f, f.connections) != 1 || f.count(t, "SELECT count(*) FROM sync_runs WHERE state='queued' AND bank_connection_id=$1", id) != 1 {
+		t.Fatal("the schedule missed the one connection whose retry time passed")
+	}
+}

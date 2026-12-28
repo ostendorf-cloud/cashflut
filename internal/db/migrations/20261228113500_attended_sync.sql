@@ -65,15 +65,37 @@ AS $$
     SELECT c.id, c.user_id
     FROM public.bank_connections c
     LEFT JOIN LATERAL (
-        SELECT r.state, r.created_at, r.error_code FROM public.sync_runs r
+        SELECT r.state, r.created_at, r.error_code, r.finished_at FROM public.sync_runs r
         WHERE r.user_id = c.user_id AND r.bank_connection_id = c.id
         ORDER BY r.created_at DESC, r.id DESC
         LIMIT 1
     ) latest ON true
+    -- Apply the waits in scheduledAt before the batch limit. Manual reads can
+    -- affect spacing but never consume a slot or replace an unattended refusal.
+    LEFT JOIN LATERAL (
+        SELECT recent.error_code, recent.finished_at, recent.retry_at,
+               count(*) FILTER (WHERE recent.created_at > now() - interval '24 hours') OVER () AS reads,
+               count(*) FILTER (WHERE recent.scheduled AND recent.created_at > now() - interval '24 hours') OVER () AS scheduled
+        FROM (
+            SELECT r.id, r.created_at, r.scheduled, r.error_code, r.finished_at, r.retry_at
+            FROM public.sync_runs r
+            WHERE r.user_id = c.user_id AND r.bank_connection_id = c.id AND NOT r.attended
+            ORDER BY r.created_at DESC, r.id DESC
+            LIMIT 4
+        ) recent
+        ORDER BY recent.created_at DESC, recent.id DESC
+        LIMIT 1
+    ) unattended ON true
     WHERE c.state = 'active' AND c.deleted_at IS NULL
       AND (latest.state IS NULL
            OR (latest.state IN ('succeeded', 'failed')
-               AND (latest.error_code = 'bank_rate_limited' OR latest.created_at <= now() - make_interval(secs => p_idle_seconds))))
+               AND ((latest.error_code = 'bank_rate_limited' AND latest.finished_at IS NOT NULL)
+                    OR latest.created_at <= now() - make_interval(secs => p_idle_seconds))))
+      AND coalesce(unattended.reads, 0) < 4
+      AND coalesce(unattended.scheduled, 0) < 3
+      AND (unattended.error_code IS DISTINCT FROM 'bank_rate_limited'
+           OR unattended.finished_at IS NULL
+           OR coalesce(unattended.retry_at, unattended.finished_at + interval '6 hours') <= now())
     ORDER BY latest.created_at NULLS FIRST, c.id
     LIMIT 100
 $$;
