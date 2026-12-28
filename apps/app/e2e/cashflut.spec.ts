@@ -126,6 +126,58 @@ test.describe('language and color mode', () => {
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
 
+  for (const [locale, one, many, unreadable, unavailable] of [
+    [
+      'en-US',
+      '1 unreadable entry',
+      '3 unreadable entries',
+      'Cashflut could not read the bank’s reply.',
+      'The bank did not answer.',
+    ],
+    [
+      'de-DE',
+      '1 unlesbaren Umsatz',
+      '3 unlesbare Umsätze',
+      'Cashflut konnte die Antwort der Bank nicht lesen.',
+      'Die Bank hat nicht geantwortet.',
+    ],
+  ] as const) {
+    test(`shows and clears skipped entries in ${locale}`, async ({ page }) => {
+      let count: number | undefined = 1
+      await page.route('**/v1/accounts/*', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), unreadable_entries: count } })
+      })
+      await page.goto(`/${locale}/accounts/${joint}`)
+      await expect(page.getByText(one)).toBeVisible()
+      await expectAccessible(page)
+      count = 3
+      await page.reload()
+      await expect(page.getByText(many)).toBeVisible()
+      count = undefined
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'Joint account' })).toBeVisible()
+      await expect(page.getByText(many)).toHaveCount(0)
+    })
+
+    test(`distinguishes bank replies in ${locale}`, async ({ page }) => {
+      await page.route('**/v1/bank-connections*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        data.items[0].last_run = {
+          ...data.items[0].last_run,
+          state: 'failed',
+          error_code: 'bank_response_unreadable',
+        }
+        data.items[1].last_run.error_code = 'bank_unavailable'
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto(`/${locale}/bank-access`)
+      await expect(page.getByText(unreadable)).toBeVisible()
+      await expect(page.getByText(unavailable)).toBeVisible()
+    })
+  }
+
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])

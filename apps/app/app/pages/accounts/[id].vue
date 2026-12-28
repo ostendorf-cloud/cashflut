@@ -223,6 +223,12 @@ async function remove() {
         <AccountHousehold :account="account" />
       </div>
 
+      <UiAlert v-if="account.unreadable_entries" role="status">
+        <UiAlertDescription>{{
+          t('account.unreadableEntries', account.unreadable_entries)
+        }}</UiAlertDescription>
+      </UiAlert>
+
       <PendingRows :items="pendingRows" :failed="!!pending.error.value" @retry="pending.refetch()" />
 
       <section aria-labelledby="account-transactions" class="flex flex-col gap-3">

@@ -283,7 +283,7 @@ func (c *client) Balance(ctx context.Context, uid string) (bank.Balance, bool, e
 }
 
 // Transactions implements bank.Client.
-func (c *client) Transactions(ctx context.Context, uid, from string, yield func([]bank.Transaction) error) error {
+func (c *client) Transactions(ctx context.Context, uid, from, currency string, yield func([]bank.Transaction, []bank.Refusal) error) error {
 	req := eb.TransactionsRequest{AccountUID: uid}
 	if from == "" {
 		req.Strategy = eb.StrategyLongest
@@ -302,24 +302,24 @@ func (c *client) Transactions(ctx context.Context, uid, from string, yield func(
 			return mapError(err)
 		}
 
-		rows, err := mapPage(page.Transactions, from)
-		if err != nil {
-			return err
+		if len(page.Raw) == 0 || page.Raw[0] != '{' {
+			return bank.ErrUnreadable
 		}
-
-		if err := yield(rows); err != nil {
+		// The worker commits bookings as soon as we yield a page.
+		if seen[page.ContinuationKey] {
+			return bank.ErrUnreadable
+		}
+		rows, refused := mapPage(page.Transactions, from, currency)
+		if err := yield(rows, refused); err != nil {
 			return err
 		}
 
 		if page.ContinuationKey == "" {
 			return nil
 		}
-		if seen[page.ContinuationKey] {
-			break
-		}
 		seen[page.ContinuationKey] = true
 		req.ContinuationKey = page.ContinuationKey
 	}
 
-	return errors.New("enablebanking: get transactions: the pages do not end")
+	return bank.ErrUnreadable
 }

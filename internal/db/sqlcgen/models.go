@@ -29,14 +29,15 @@ type Account struct {
 }
 
 type AccountLink struct {
-	ID               uuid.UUID
-	UserID           uuid.UUID
-	BankConnectionID uuid.UUID
-	AccountID        uuid.UUID
-	ProviderUid      string
-	SyncedUntil      pgtype.Date
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                uuid.UUID
+	UserID            uuid.UUID
+	BankConnectionID  uuid.UUID
+	AccountID         uuid.UUID
+	ProviderUid       string
+	SyncedUntil       pgtype.Date
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	UnreadableEntries int32
 }
 
 type AccountShare struct {

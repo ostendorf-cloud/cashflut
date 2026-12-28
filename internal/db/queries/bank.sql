@@ -154,7 +154,9 @@ SET bank_connection_id = excluded.bank_connection_id, provider_uid = excluded.pr
 WHERE account_links.user_id = excluded.user_id;
 
 -- name: SetSyncedUntil :exec
-UPDATE account_links SET synced_until = CAST(CAST(@synced_until AS text) AS date), updated_at = now()
+UPDATE account_links SET unreadable_entries = @unreadable_entries,
+    synced_until = CASE WHEN @unreadable_entries::integer = 0 THEN CAST(CAST(@synced_until AS text) AS date) ELSE synced_until END,
+    updated_at = now()
 WHERE user_id = @user_id AND id = @id;
 
 -- name: UpsertBalance :exec

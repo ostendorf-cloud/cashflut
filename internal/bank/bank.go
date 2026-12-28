@@ -19,6 +19,8 @@ const ProviderEnableBanking = "enablebanking"
 
 // The errors a provider answers with. Every other error means that the request failed.
 var (
+	// ErrUnreadable indicates that a bank reply could not be decoded completely.
+	ErrUnreadable = errors.New("unreadable bank response")
 	// ErrConsentExpired says that the consent of the session has ended.
 	ErrConsentExpired = errors.New("the consent has expired")
 	// ErrConsentRevoked says that the bank or the person closed the session.
@@ -136,5 +138,12 @@ type Client interface {
 	Balance(ctx context.Context, uid string) (Balance, bool, error)
 	// Transactions calls yield once per page. from is YYYY-MM-DD, or empty for the longest history
 	// the bank gives. An error of yield ends the read and is returned.
-	Transactions(ctx context.Context, uid, from string, yield func([]Transaction) error) error
+	Transactions(ctx context.Context, uid, from, currency string, yield func([]Transaction, []Refusal) error) error
+}
+
+// Refusal holds only bounded shape information. A negative digit count means unavailable.
+type Refusal struct {
+	JSONType, Sign              string
+	WholeDigits, FractionDigits int
+	CurrencyEmpty               bool
 }
