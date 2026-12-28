@@ -16,6 +16,7 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'copy'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +255,39 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+// Strip individual identifiers, never the rest of the sentence around them.
+function prose(text: string): string {
+  return text
+    .replace(/(?:https?|oci):\/\/[^\s<>"'“”]+|[\w.+-]+@[\w.-]+\.[a-z]+/gi, ' ')
+    .replace(/\b(?:__Host-cashflut_\w+|cashflut-push-subscription|CASHFLUT_[A-Z0-9_]+)\b/g, ' ')
+    .replace(/@cashflut\/[\w-]+|\bcashflut\.de\b|\bostendorf-cloud\/cashflut\b/g, ' ')
+    .replace(/\bhelm install cashflut\b|--namespace cashflut\b|`cashflut(?=\s|`)/g, ' ')
+}
+
+const landingInstructions = [
+  /\b(?:mise|task)\b/i,
+  /\bgit\s+(?:clone|checkout)\b|\bcd\s+cashflut\b|--build\b/i,
+  /\b(?:docker|podman)(?:\s+compose)?\s+build\b/i,
+  /\b(?:build\w*|built|compil\w*)\b[^.!?]*\bfrom\s+(?:(?:the|a)\s+)?(?:source|checkout)\b/i,
+  /\bsource[- ]builds?\b/i,
+  /\b(?:aus|vom)\s+(?:dem\s+)?quell(?:code|text)\b[^.!?]*(?:bau|kompilier|erstell)/i,
+  /\b(?:bau|kompilier|erstell)\w*[^.!?]*\baus\s+(?:dem\s+)?quell(?:code|text)\b/i,
+]
+
+export function checkCopy(locale: Locale, site: 'app' | 'landing'): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, text] of Object.entries(locale.messages)) {
+    const where = `${locale.name}: ${key}`
+    const copy = prose(text)
+    if (copy.match(/cashflut/gi)?.some((name) => name !== 'Cashflut')) {
+      findings.push({ kind: 'copy', where, detail: 'Use Cashflut as the display name' })
+    }
+    if (site === 'landing' && landingInstructions.some((pattern) => pattern.test(copy))) {
+      findings.push({ kind: 'copy', where, detail: 'Keep developer tools and source builds in the guides' })
+    }
+  }
   return findings
 }
