@@ -19,7 +19,7 @@ variables:
   # What the installation of the web app switches on. Any value shows the section on it.
   privacy_file_store: {type: text}
   privacy_push: {type: text}
-  # The provider of the language model. The name shows the section on the model.
+  # The name and country describe only the operator model. The section also covers own models.
   model_provider_name: {type: text}
   model_provider_country: {type: text}
   model_provider_country_de_de: {type: text}

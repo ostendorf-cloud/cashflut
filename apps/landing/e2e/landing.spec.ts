@@ -378,6 +378,9 @@ async function expectProvider(page: Page, mode: string, locale: string) {
     return
   }
   const german = locale === 'de-DE'
+  await expect(page.locator('#model')).toContainText(
+    german ? 'gelten nur für das Modell des Betreibers' : 'apply only to the operator’s model',
+  )
   const label = german ? 'Land' : 'Country'
   const country = german && mode === 'localized' ? 'Deutschland oder Finnland' : 'Germany or Finland'
   const prefix = german

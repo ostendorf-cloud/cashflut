@@ -92,10 +92,11 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Sprachmodell',
       paragraphs: [
         'Ohne eingeschaltetes Modell sendet Cashflut keine Finanzdaten an einen Modellanbieter. Für Ihren persönlichen Bereich entscheiden Sie selbst. Im Haushalt müssen alle aktuellen Mitglieder den Anbieter bestätigen. Sie können das Modell für den jeweiligen Bereich jederzeit ausschalten.',
-        'Bei einem eigenen Modell erhält der Anbieter, den Sie oder ein Haushaltsmitglied eingetragen haben, die Daten dieses Bereichs. Es gilt der Vertrag der Person, die den Schlüssel bereitstellt. Der Anbieter kann die Daten auch außerhalb Deutschlands verarbeiten. Ein Verbindungstest sendet nur erfundene Daten. Der hier genannte Anbieter erhält nur Daten aus Bereichen, die das Modell des Betreibers nutzen.',
+        'Bei einem eigenen Modell erhält der Anbieter, den Sie oder ein Haushaltsmitglied eingetragen haben, die Daten dieses Bereichs. Es gilt der Vertrag der Person, die den Schlüssel bereitstellt. Der Anbieter kann die Daten auch außerhalb Deutschlands verarbeiten. Ein Verbindungstest sendet nur erfundene Daten.',
         'Für einen Vorschlag zur Kategorie erhält das Modell je Umsatz den Namen der Gegenseite und den Verwendungszweck, jeweils höchstens 500 Zeichen, den Betrag mit Währung, die Händlerkategorie und die Namen der Kategorien. Für eine Frage erhält es Ihre Frage, bis zu fünf Fragen davor mit ihren Abfragen, die Namen Ihrer Kategorien, das Datum und die Ergebnisse der Abfragen. Das sind Summen, Verträge und höchstens 20 Umsätze je Suche mit Datum, Name, Verwendungszweck und Betrag.',
         `Vor dem Senden ersetzt unser Server IBANs, Kartennummern, Zahlen ab acht Ziffern und die Namen der Personen, die ${product} hier nutzen. Ein falsch geschriebener Name, ein Spitzname oder der Name einer anderen Person kann trotzdem beim Modell ankommen.`,
         'Die Anfragen an das Modell und seine Rohantworten speichern wir nicht. Vorschläge bleiben gespeichert, bis Sie sie annehmen oder verwerfen oder der Bereich ausgeschaltet wird. Ihre Fragen mit Antworten und Ergebnissen bleiben, bis Sie die Unterhaltung löschen. Unterhaltungen mit Zahlen des Haushalts löschen wir auch, wenn Sie ihn verlassen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
+        'Wenn Sie das Modell des Betreibers wählen, erhält dessen Anbieter die Daten des jeweiligen Bereichs. Die Anbieterangaben auf dieser Seite gelten nur für das Modell des Betreibers.',
       ],
     },
     {
@@ -206,10 +207,11 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Language model',
       paragraphs: [
         'Cashflut sends no financial data to a model provider unless you enable a model. You decide for your personal area. For a household, every current member must confirm the provider. You can turn the model off for either area at any time.',
-        'If you use your own model, the provider you or a household member entered receives data from that area under the contract of the person who supplied the key. The provider may process the data outside Germany. A connection test sends only invented data. The provider named on this page receives data only from areas that use the operator’s model.',
+        'If you use your own model, the provider you or a household member entered receives data from that area under the contract of the person who supplied the key. The provider may process the data outside Germany. A connection test sends only invented data.',
         'For a suggested category the model receives, for each transaction, the name of the other side and the purpose, each at most 500 characters, the amount with its currency, the merchant category and the names of the categories. For a question it receives your question, up to five questions before it with their queries, the names of your categories, the date and the results of the queries. These are sums, contracts and at most 20 transactions per search with date, name, purpose and amount.',
         `Before sending, our server replaces IBANs, card numbers, numbers of eight digits or more and the names of the people who use ${product} here. A misspelled name, a nickname or the name of another person can still reach the model.`,
         'We do not store the requests to the model or its raw answers. Suggestions stay stored until you accept or dismiss them or the area is switched off. Your questions with their answers and results stay until you delete the conversation. We also delete conversations with figures of the household when you leave it. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
+        'If you choose the operator’s model, its provider receives data from that area. The provider details on this page apply only to the operator’s model.',
       ],
     },
     {
