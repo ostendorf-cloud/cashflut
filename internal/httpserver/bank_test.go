@@ -1078,3 +1078,78 @@ func TestCurrencyFallback(t *testing.T) {
 		t.Fatal("wrong empty account fallback")
 	}
 }
+
+func TestMixedAccountAtListLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	f.exec(t, "UPDATE accounts SET name = CASE WHEN id=$1 THEN 'B' ELSE 'C' END", a.Id)
+	f.exec(t, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency)
+ SELECT uuidv7(), $1, $2, 'A', 'current', 'EUR' FROM generate_series(1,499)`, p.me.PersonalSpaceId, p.me.Id)
+	const path = "/v1/accounts?limit=200"
+	next := path
+	var got []gen.Account
+	for len(got) < 500 {
+		var page gen.AccountList
+		p.get(next, &page)
+		got = append(got, page.Items...)
+		if page.NextCursor == nil {
+			break
+		}
+		if len(page.Items) != 200 || len(got) >= 500 {
+			t.Fatal("unexpected account cursor")
+		}
+		next = path + "&cursor=" + *page.NextCursor
+	}
+	if len(got) != 500 || got[499].Id != a.Id || len(got[499].Balances) != 2 {
+		t.Fatal("last account was split or omitted")
+	}
+}
+
+func TestMixedBalanceRollback(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	f.exec(t, "ALTER TABLE additional_bank_balances ADD CONSTRAINT refuse_second CHECK (currency <> 'USD')")
+	c := p.connect()
+	if run := c.LastRun; run.State != "failed" || run.ErrorCode == nil || *run.ErrorCode != "internal" {
+		t.Fatal("expected second write to fail")
+	}
+	a := p.account(bankstub.CurrentIBAN)
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 0 {
+		t.Fatal("first balance survived a failed group")
+	}
+	f.exec(t, "ALTER TABLE additional_bank_balances DROP CONSTRAINT refuse_second")
+	syncNow(p, c.Id.String())
+	if p.connection().LastRun.State != "succeeded" || len(p.get1(a.Id).Balances) != 2 {
+		t.Fatal("retry did not restore both balances")
+	}
+}
+
+func TestMixedContractForecast(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	for _, unit := range []string{"EUR", "USD"} {
+		file := camtFile("10", [2]string{monthStart(-5), "17"})
+		file.file = strings.ReplaceAll(file.file, "EUR", unit)
+		p.importFile(a.Id.String(), file)
+	}
+	body := contractBody(a.Id, "Paper", "7", "monthly", monthStart(1))
+	body["currency"] = "USD"
+	p.do(http.MethodPost, "/v1/contracts", body, http.StatusCreated, nil)
+	got := p.forecast("person")
+	if len(got) != 2 || got[0].Currency != "EUR" || got[1].Currency != "USD" || len(got[0].Months) < 2 || len(got[1].Months) < 2 {
+		t.Fatal("missing projections")
+	}
+	if got[0].Months[1].Contracts != "0.00" || got[1].Months[1].Contracts != "7.00" {
+		t.Fatal("contract projected in the wrong currency or more than once")
+	}
+}
