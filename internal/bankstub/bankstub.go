@@ -704,8 +704,11 @@ func transactionJSON(e entry) map[string]any {
 		status = "PDNG"
 	}
 
+	if e.Currency == "" {
+		e.Currency = "EUR"
+	}
 	t := map[string]any{
-		"transaction_amount":     map[string]any{"currency": "EUR", "amount": formatCents(cents)},
+		"transaction_amount":     map[string]any{"currency": e.Currency, "amount": formatCents(cents)},
 		"credit_debit_indicator": indicator,
 		"status":                 status,
 		"booking_date":           e.date,

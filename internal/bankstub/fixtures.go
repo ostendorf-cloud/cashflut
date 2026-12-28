@@ -71,6 +71,7 @@ type Entry struct {
 	DaysAgo int
 	// Amount is a signed decimal with at most two places. Negative is spent.
 	Amount           string
+	Currency         string // Empty means EUR.
 	Counterparty     string
 	CounterpartyIBAN string
 	Purpose          string

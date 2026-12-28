@@ -71,6 +71,22 @@ FROM (
 ) snapshots
 ORDER BY account_id, as_of, currency, updated_at DESC, original DESC;
 
+-- A first manual balance must leave the other booking currencies available for entry.
+-- Bank, import and legacy snapshots still determine the group as before.
+CREATE OR REPLACE VIEW account_currencies WITH (security_invoker = true) AS
+WITH stored AS (
+    SELECT account_id, currency, bool_or(source IS DISTINCT FROM 'manual') AS authoritative
+    FROM balance_history WHERE currency <> 'XXX'
+    GROUP BY account_id, currency
+), units AS (
+    SELECT account_id, currency FROM stored
+    UNION
+    SELECT t.account_id, t.currency FROM transactions t
+    WHERE t.currency <> 'XXX' AND NOT EXISTS (SELECT 1 FROM stored h WHERE h.account_id = t.account_id AND h.authoritative)
+)
+SELECT a.id AS account_id, COALESCE(u.currency, NULLIF(NULLIF(a.currency, 'XXX'), ''), 'EUR')::text AS currency
+FROM accounts a LEFT JOIN units u ON u.account_id = a.id AND a.currency IN ('', 'XXX');
+
 -- +goose Down
 
 -- The titles come back from the sealed payloads. A balance that was taken from a booking, or that a

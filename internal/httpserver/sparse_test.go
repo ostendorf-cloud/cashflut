@@ -484,6 +484,33 @@ func TestFailedPageKeepsEnteredBalance(t *testing.T) {
 	}
 }
 
+func TestEnterBothMissingCurrencies(t *testing.T) {
+	t.Parallel()
+	for _, order := range [][]string{{"EUR", "USD"}, {"USD", "EUR"}} {
+		t.Run(order[0], func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.bank.UntypedBalance(false)
+			f.balances(t)
+			f.add(t, bankstub.CurrentAccount, bankstub.Entry{Amount: "3", Currency: "USD", DaysAgo: 1})
+			p := f.signIn(t, ada)
+			p.connect()
+			id := p.account(bankstub.CurrentIBAN).Id
+			for _, currency := range order {
+				units := p.get1(id).Balances
+				if len(units) != 2 || units[0].Currency != "EUR" || units[1].Currency != "USD" || !*units[0].EntryAllowed || !*units[1].EntryAllowed {
+					t.Fatalf("before %s: %+v", currency, units)
+				}
+				p.do(http.MethodPut, "/v1/accounts/"+id.String()+"/balance", map[string]any{"currency": currency, "amount": "7", "date": today()}, http.StatusOK, nil)
+			}
+			units := p.get1(id).Balances
+			if len(units) != 2 || units[0].Balance == nil || units[1].Balance == nil || *units[0].Balance.Source != "manual" || *units[1].Balance.Source != "manual" {
+				t.Errorf("entered balances: %+v", units)
+			}
+		})
+	}
+}
+
 func TestManySparseEntries(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
