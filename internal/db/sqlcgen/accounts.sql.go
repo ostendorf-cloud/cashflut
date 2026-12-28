@@ -750,7 +750,7 @@ func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error 
 const setManualBalance = `-- name: SetManualBalance :execrows
 WITH day AS (
     SELECT GREATEST(CAST(CAST($6 AS text) AS date) - 1,
-        (SELECT max(b.as_of) FROM balances b WHERE b.account_id = $3 AND b.currency = $5::text)) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = $3 AND b.currency = $5::text)) AS as_of
 )
 INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
 SELECT $1::uuid, $2::uuid, $3::uuid, day.as_of,

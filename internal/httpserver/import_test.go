@@ -761,3 +761,22 @@ func TestFirstImportOnDisconnectedAccount(t *testing.T) {
 		t.Fatal("manual entries did not retain the imported currency")
 	}
 }
+
+func TestManualBalanceConflictWithAdditionalSnapshot(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.bank.MixCurrencies()
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
+	// A legacy write left only the additional snapshot with a usable currency.
+	f.exec(t, "UPDATE balances SET currency='XXX', as_of=$2 WHERE account_id=$1", a.Id, today())
+	f.exec(t, "UPDATE additional_bank_balances SET as_of=$2 WHERE account_id=$1", a.Id, today())
+	p.refused(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"amount": "20", "date": today()}, http.StatusConflict, "balance_conflict")
+	if f.count(t, "SELECT count(*) FROM balance_history WHERE account_id=$1", a.Id) != 2 ||
+		f.count(t, "SELECT count(*) FROM balances WHERE account_id=$1 AND currency='XXX' AND amount=100 AND as_of=$2", a.Id, today()) != 1 ||
+		f.count(t, "SELECT count(*) FROM additional_bank_balances WHERE account_id=$1 AND currency='USD' AND amount=40 AND as_of=$2", a.Id, today()) != 1 {
+		t.Fatal("conflicting write changed balance history")
+	}
+}

@@ -156,7 +156,7 @@ LIMIT 500;
 -- stored balance when that is later, without the rows after that day, so they still change it.
 WITH day AS (
     SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date) - 1,
-        (SELECT max(b.as_of) FROM balances b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text)) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text)) AS as_of
 )
 INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, day.as_of,
