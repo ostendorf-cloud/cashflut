@@ -4,19 +4,22 @@
 // and keeps the changes in memory. It is not a server.
 // `POST /__mock/<action>` changes the data: reset, german, empty, no-household, invitation, limit, ending,
 // fail, new-transaction, suggest, no-model, sparse, balance-waiting, balance-failed,
-// ask-on, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
+// ask-on, depots, depot-old, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
   alex,
   answeredQuestion,
   categoryId,
+  depotAccounts,
   householdSpace,
   id,
   netWorthOf,
   forecastOf,
   german,
   personalSpace,
+  portfolios,
+  positions,
   seed,
   statisticsOf,
   type State,
@@ -420,6 +423,20 @@ function act(action: string) {
   if (action === 'ending') {
     state.connections[0]!.consent_expires_at = new Date(Date.now() + 10 * 86_400_000).toISOString()
   }
+  if (action === 'depots') state.accounts.push(...depotAccounts(Date.now()))
+  // The next read of every connection was refused, so the values of yesterday stand.
+  if (action === 'depot-old') {
+    for (const connection of state.depots) {
+      connection.error_code = 'provider_rate_limited'
+      connection.retry_at = new Date(Date.now() + 3_600_000).toISOString()
+      for (const link of connection.links) link.failed = true
+    }
+    for (const { valuation } of state.accounts) {
+      if (!valuation) continue
+      valuation.availability = 'stale'
+      valuation.stale_reasons = ['read_failed', 'quote_old']
+    }
+  }
   if (action === 'fail') failing = true
   if (action === 'recover') failing = false
   if (action === 'suggest') {
@@ -620,6 +637,9 @@ createServer(async (request, response) => {
     }
     const account = state.accounts.find((entry) => entry.id === item)
     if (!account) return problem(response, 404, 'not_found')
+    if (action === 'positions') {
+      return send(response, 200, { ...page(positions), valuation: account.valuation })
+    }
     if (action === 'balance') {
       const [before] = account.balances
       account.balance = { amount: String(body.amount), as_of: String(body.date), source: 'manual' }
@@ -690,6 +710,7 @@ createServer(async (request, response) => {
     }
     if (method === 'DELETE') {
       if (account.connected) return problem(response, 409, 'account_connected')
+      if (account.valuation?.linked) return problem(response, 409, 'account_depot_linked')
       state.accounts = state.accounts.filter((entry) => entry !== account)
       return send(response, 204)
     }
@@ -1335,6 +1356,98 @@ createServer(async (request, response) => {
     }
     state.applications = [application]
     return send(response, 201, application)
+  }
+
+  if (resource === 'depot-connections') {
+    if (!item) {
+      if (method === 'GET') {
+        return send(response, 200, {
+          ...page(state.depots),
+          redirect_url: 'https://api.example.com/v1/depot-callback',
+        })
+      }
+      const connection: Schemas['DepotConnection'] = {
+        id: id(counter++),
+        provider: 'parqet',
+        client_id: String(body.client_id),
+        state: 'pending',
+        error_code: null,
+        reading: false,
+        last_attempt_at: null,
+        last_success_at: null,
+        next_read_at: null,
+        retry_at: null,
+        links: [],
+      }
+      state.depots.push(connection)
+      return send(response, 201, connection)
+    }
+    const connection = state.depots.find((entry) => entry.id === item)
+    if (!connection) return problem(response, 404, 'not_found')
+    if (action === 'authorize') {
+      // Parqet is not part of the test: its page is the return to the app.
+      connection.state = 'active'
+      connection.error_code = null
+      return send(response, 200, {
+        authorization_url: `${appOrigin}/${String(body.locale)}/bank-access?depot=connected`,
+      })
+    }
+    if (action === 'portfolios') {
+      const portfolio = portfolios[connection.client_id]
+      return send(response, 200, page(portfolio ? [portfolio] : []))
+    }
+    if (action === 'sync') {
+      if (connection.retry_at) {
+        return problem(response, 429, 'depot_rate_limited', { retry_at: connection.retry_at })
+      }
+      return send(response, 202)
+    }
+    if (action === 'links') {
+      const account = state.accounts.find((entry) => entry.id === url.pathname.split('/').at(-1))
+      if (!account) return problem(response, 404, 'not_found')
+      if (method === 'DELETE') {
+        connection.links = connection.links.filter((entry) => entry.account_id !== account.id)
+        if (account.valuation) account.valuation.linked = false
+        return send(response, 204)
+      }
+      const portfolio = portfolios[connection.client_id]
+      const part = portfolio?.parts.find((entry) => entry.id === body.part_id)
+      if (!portfolio || !part?.amount) return problem(response, 409, 'depot_part_unavailable')
+      const at = new Date().toISOString()
+      connection.links.push({
+        account_id: account.id,
+        account_name: account.name,
+        kind: body.kind as Schemas['DepotPartKind'],
+        portfolio_id: portfolio.id,
+        part_id: part.id,
+        currency: part.currency,
+        started_at: at,
+        failed: false,
+      })
+      connection.last_success_at = connection.last_attempt_at = at
+      connection.next_read_at = new Date(Date.now() + 86_400_000).toISOString()
+      const balance = { amount: part.amount, as_of: at.slice(0, 10) }
+      account.balance = balance
+      account.my_balance = part.amount
+      account.balances = [{ currency: part.currency, balance, my_balance: part.amount }]
+      account.valuation = {
+        source: 'depot',
+        availability: 'available',
+        linked: true,
+        as_of: at.slice(0, 10),
+        fetched_at: at,
+        broker_read_at: null,
+        quoted_at: null,
+        stale_reasons: [],
+      }
+      return send(response, 200, connection)
+    }
+    state.depots = state.depots.filter((entry) => entry !== connection)
+    for (const link of connection.links) {
+      const account = state.accounts.find((entry) => entry.id === link.account_id)
+      if (account?.valuation) account.valuation.linked = false
+    }
+    return send(response, 204)
   }
 
   if (resource === 'bank-countries') return send(response, 200, page(['FR', 'AT', 'DE']))

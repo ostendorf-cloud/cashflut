@@ -250,6 +250,52 @@ export function useMutations() {
     onSettled: () => refresh('connections', 'accounts', 'pending', 'statistics', 'contracts'),
   })
 
+  const refreshDepots = () => refresh('depots', 'accounts', 'statistics', 'contracts')
+  const addDepot = useMutation({
+    mutation: async (clientId: string) =>
+      body(await $api.POST('/v1/depot-connections', { body: { client_id: clientId } })),
+    onSettled: () => refresh('depots'),
+  })
+  const authorizeDepot = useMutation({
+    mutation: async (input: { id: string; locale: Language }) =>
+      body(
+        await $api.POST('/v1/depot-connections/{id}/authorize', {
+          params: { path: { id: input.id } },
+          body: { locale: input.locale },
+        }),
+      ),
+  })
+  const syncDepot = useMutation({
+    mutation: async (id: string) => {
+      await $api.POST('/v1/depot-connections/{id}/sync', { params: { path: { id } } })
+    },
+    onSettled: () => refresh('depots'),
+  })
+  const linkDepot = useMutation({
+    mutation: async (input: { id: string; accountId: string; link: Schemas['DepotLinkInput'] }) =>
+      body(
+        await $api.PUT('/v1/depot-connections/{id}/links/{account_id}', {
+          params: { path: { id: input.id, account_id: input.accountId } },
+          body: input.link,
+        }),
+      ),
+    onSettled: refreshDepots,
+  })
+  const unlinkDepot = useMutation({
+    mutation: async (input: { id: string; accountId: string }) => {
+      await $api.DELETE('/v1/depot-connections/{id}/links/{account_id}', {
+        params: { path: { id: input.id, account_id: input.accountId } },
+      })
+    },
+    onSettled: refreshDepots,
+  })
+  const removeDepot = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/depot-connections/{id}', { params: { path: { id } } })
+    },
+    onSettled: refreshDepots,
+  })
+
   const refreshSorting = () => refresh('categories', 'rules', 'transactions', 'statistics', 'contracts')
 
   const createCategory = useMutation({
@@ -637,6 +683,12 @@ export function useMutations() {
     authorizeConnection,
     syncConnection,
     removeConnection,
+    addDepot,
+    authorizeDepot,
+    syncDepot,
+    linkDepot,
+    unlinkDepot,
+    removeDepot,
     createCategory,
     renameCategory,
     deleteCategory,

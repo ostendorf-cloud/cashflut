@@ -37,13 +37,24 @@ export function formatAmount(
     const digits = new Intl.NumberFormat(locale, base).resolvedOptions().maximumFractionDigits ?? 2
     return new Intl.NumberFormat(locale, {
       ...base,
-      // The contract allows four decimals. None of them is rounded away.
-      maximumFractionDigits: Math.max(digits, 4),
+      // None of the decimals is rounded away. A price can have more than four.
+      maximumFractionDigits: Math.max(digits, fractionDigits(value)),
       signDisplay: options.signed ? 'exceptZero' : 'auto',
     }).format(exact(value))
   } catch {
     return plain
   }
+}
+
+/** How many decimals a decimal string has, at most as many as every browser can format. */
+function fractionDigits(value: string): number {
+  return Math.min((value.split('.')[1] ?? '').replace(/0+$/, '').length, 20)
+}
+
+/** A number of shares with all of its decimals. */
+export function formatShares(locale: string, value: string): string {
+  if (!decimal.test(value)) return value
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: fractionDigits(value) }).format(exact(value))
 }
 
 /** A decimal string as a person of the language types it, without trailing zeros or grouping. */

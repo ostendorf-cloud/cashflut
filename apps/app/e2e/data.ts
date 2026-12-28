@@ -22,6 +22,7 @@ export interface State {
   pending: Schemas['PendingTransaction'][]
   applications: Schemas['BankApplication'][]
   connections: Schemas['BankConnection'][]
+  depots: Schemas['DepotConnection'][]
   imports: (Schemas['Import'] & { account_id: string })[]
   categories: Schemas['Category'][]
   budgets: Schemas['Budget'][]
@@ -542,6 +543,7 @@ export function seed(now: number): State {
         created_at: days(now, -30),
       },
     ],
+    depots: [],
     connections: [
       {
         id: id(50),
@@ -743,10 +745,94 @@ export function netWorthOf(
           kind: entry.kind,
           amount: value === null ? null : cents(value),
           computed: false,
+          valuation: entry.valuation,
         })),
+        accounts_missing: own.filter((item) => item.value === null).length,
+        accounts_stale: own.filter((item) => item.entry.valuation?.availability === 'stale').length,
       }
     }),
   }
+}
+
+/** The portfolio behind each depot connection of the tests, by the client ID. */
+export const portfolios: Record<string, Schemas['DepotPortfolio']> = {
+  'client-tr': {
+    id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+    name: 'Trade Republic',
+    currency: 'EUR',
+    brokers: ['traderepublic'],
+    parts: [
+      part({ id: 'securities', type: 'securities', amount: '100.0000', positions: 2 }),
+      part({ id: 'cash:1', name: 'Reference account', amount: '50.0000', excluded_by_default: true }),
+    ],
+  },
+  'client-sc': {
+    id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+    name: 'Scalable Capital',
+    currency: 'EUR',
+    brokers: ['scalablecapital'],
+    parts: [
+      part({ id: 'securities', type: 'securities', amount: '200.0000', positions: 1 }),
+      part({ id: 'cash:2', amount: '40.0000' }),
+      part({ id: 'cash:3', name: 'Tagesgeld', sub_account: 'Other Positions', amount: '30.0000' }),
+      part({ id: 'cash:4', name: 'Locked', amount: null }),
+    ],
+  },
+}
+
+function part(values: Partial<Schemas['DepotPart']>): Schemas['DepotPart'] {
+  return {
+    id: '',
+    type: 'cash',
+    name: '',
+    sub_account: '',
+    currency: 'EUR',
+    amount: null,
+    positions: 0,
+    excluded_by_default: false,
+    linked_account_id: null,
+    ...values,
+  }
+}
+
+/** The positions of every depot that takes its value from Parqet. */
+export const positions: Schemas['DepotPosition'][] = [
+  {
+    id: id(900),
+    name: 'Example Corporation',
+    isin: 'US0000000002',
+    currency: 'EUR',
+    quote_currency: 'USD',
+    shares: '1.2345678',
+    purchase_price: '50',
+    current_price: '48.801012',
+    value: '60.25',
+    gain: '-1.48',
+    quoted_at: '2026-01-15T08:00:00Z',
+  },
+  {
+    id: id(901),
+    name: 'Example Fund',
+    isin: null,
+    currency: 'EUR',
+    quote_currency: null,
+    shares: null,
+    purchase_price: null,
+    current_price: null,
+    value: '39.75',
+    gain: null,
+    quoted_at: null,
+  },
+]
+
+/** Three accounts by hand that a depot connection can give the value of. */
+export function depotAccounts(now: number): Schemas['Account'][] {
+  const free = { iban: null, connected: false, connection_state: null, synced_at: null }
+  return [
+    account(now, { id: id(111), name: 'Trade Republic Depot', kind: 'depot', ...free }, '90.00'),
+    account(now, { id: id(112), name: 'Scalable Depot', kind: 'depot', ...free }, '190.00'),
+    account(now, { id: id(113), name: 'Scalable Verrechnungskonto', kind: 'current', ...free }, '35.00'),
+  ]
 }
 
 /** The answer to any question: groceries of two months with the figures a server filled in. */

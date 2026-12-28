@@ -3,16 +3,17 @@
 import type { Schemas } from '@cashflut/api-client'
 
 // The accounts of the chosen month with what each one counts.
-defineProps<{ accounts: Schemas['NetWorthAccount'][]; currency: string }>()
+defineProps<{ accounts: Schemas['NetWorthAccount'][]; currency: string; title?: string; text?: string }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
-const { money } = useFormat()
+const { money, day } = useFormat()
 const heading = useId()
 </script>
 
 <template>
   <section v-if="accounts.length > 0" class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
-    <h2 :id="heading" class="font-semibold">{{ t('netWorth.accounts') }}</h2>
+    <h2 :id="heading" class="font-semibold">{{ title ?? t('netWorth.accounts') }}</h2>
+    <p v-if="text" class="text-sm text-muted-foreground">{{ text }}</p>
     <ul class="divide-y rounded-lg border">
       <li
         v-for="account in accounts"
@@ -30,9 +31,16 @@ const heading = useId()
           </h3>
           <p class="text-sm text-muted-foreground">{{ t(`accountKind.${account.kind}`) }}</p>
         </div>
-        <p v-if="account.amount !== null" class="font-semibold tabular-nums">
-          {{ money(account.amount, currency) }}
-        </p>
+        <div v-if="account.amount !== null" class="flex flex-col items-end gap-1 text-right tabular-nums">
+          <p class="font-semibold">{{ money(account.amount, currency) }}</p>
+          <p
+            v-if="account.valuation?.source === 'depot' && account.valuation.as_of"
+            class="text-xs text-muted-foreground"
+          >
+            {{ t('accounts.asOf', { date: day(account.valuation.as_of) }) }}
+          </p>
+          <ValuationNote :valuation="account.valuation" />
+        </div>
         <p v-else class="text-sm text-muted-foreground">{{ t('netWorth.noBalance') }}</p>
       </li>
     </ul>

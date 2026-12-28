@@ -2,7 +2,7 @@
 <script setup lang="ts">
 // A labeled select with a hint and the error of its field. The error is a message key. It is the
 // native select, because the other one writes a style element at run time, which the policy of the
-// app forbids.
+// app forbids. A wrong choice keeps the color of text: the error color is too faint on it in dark mode.
 const props = defineProps<{
   label: string
   options: { value: string; label: string; disabled?: boolean }[]
@@ -26,7 +26,7 @@ const describedBy = computed(
     <UiNativeSelect
       :id="id"
       v-model="model"
-      class="w-full max-md:h-11"
+      class="w-full text-foreground max-md:h-11"
       :disabled="disabled"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"

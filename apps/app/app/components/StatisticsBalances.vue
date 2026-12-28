@@ -167,6 +167,9 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
                   <span v-if="item.accounts_missing > 0" class="block">
                     {{ t('statistics.balances.missing', item.accounts_missing) }}
                   </span>
+                  <span v-if="item.accounts_stale" class="block">
+                    {{ t('statistics.balances.stale', item.accounts_stale) }}
+                  </span>
                 </td>
               </tr>
             </tbody>

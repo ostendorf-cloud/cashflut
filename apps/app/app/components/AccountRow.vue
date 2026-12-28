@@ -41,6 +41,7 @@ const broken = computed(
           <p class="text-xs text-muted-foreground">
             {{ t('accounts.asOf', { date: day(entry.balance.as_of) }) }}
           </p>
+          <ValuationNote :valuation="account.valuation" />
         </template>
         <p v-else class="text-sm text-muted-foreground">
           {{ t('accounts.noBalance', { currency: entry.currency }) }}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { BankConnection } from '@cashflut/api-client'
+import type { Account, BankConnection, DepotConnection, DepotPart } from '@cashflut/api-client'
 import { describe, expect, it } from 'vitest'
 import {
   consentNotice,
@@ -12,6 +12,15 @@ import {
   parseCountry,
   syncBlockedUntil,
 } from '../app/utils/bank'
+import {
+  accountsFor,
+  depotBlockedUntil,
+  depotErrorKey,
+  isClientId,
+  linkOf,
+  parseDepotResult,
+  partKindFor,
+} from '../app/utils/depot'
 
 describe('bank access', () => {
   it('blocks a sync only until the time of the limit', () => {
@@ -65,6 +74,67 @@ describe('bank access', () => {
     expect(looksLikePrivateKey(block('abc'))).toBe(true)
     expect(looksLikePrivateKey('-----BEGIN CERTIFICATE-----')).toBe(false)
     expect(looksLikePrivateKey(block('a'.repeat(10_000)))).toBe(false)
+  })
+})
+
+describe('depots through Parqet', () => {
+  const part = (type: DepotPart['type'], currency = 'EUR') => ({ type, currency }) as DepotPart
+  const account = (id: string, kind: Account['kind'], extra: object = {}) =>
+    ({
+      id,
+      kind,
+      connected: false,
+      managed_by: { user_id: 'me' },
+      balances: [{ currency: 'EUR' }],
+      ...extra,
+    }) as unknown as Account
+
+  it('knows the result of the return and a client ID', () => {
+    expect(parseDepotResult('connected')).toBe('connected')
+    expect(parseDepotResult('depot_linked')).toBeNull()
+    expect(parseDepotResult(['connected'])).toBeNull()
+    expect(isClientId('0196f3c2-ab')).toBe(true)
+    for (const wrong of ['', 'a b', 'ä', 'x'.repeat(201)]) expect(isClientId(wrong)).toBe(false)
+  })
+
+  it('gives each kind of account its part', () => {
+    expect(partKindFor(part('securities'), 'depot')).toBe('securities')
+    expect(partKindFor(part('securities'), 'savings')).toBeNull()
+    expect(partKindFor(part('cash'), 'savings')).toBe('savings')
+    expect(partKindFor(part('cash'), 'current')).toBe('clearing')
+    expect(partKindFor(part('cash'), 'depot')).toBeNull()
+    expect(partKindFor(part('cash'), 'loan')).toBeNull()
+  })
+
+  it('offers only own accounts that have no other source', () => {
+    const accounts = [
+      account('free', 'depot'),
+      account('kind', 'current'),
+      account('bank', 'depot', { connected: true }),
+      account('linked', 'depot', { valuation: { linked: true } }),
+      account('ended', 'depot', { valuation: { linked: false } }),
+      account('other person', 'depot', { managed_by: { user_id: 'you' } }),
+      account('dollars', 'depot', { balances: [{ currency: 'USD' }] }),
+      account('two currencies', 'depot', { balances: [{ currency: 'EUR' }, { currency: 'USD' }] }),
+      account('no currency yet', 'depot', { currency_defaulted: true }),
+    ]
+    const ids = (item: DepotPart) => accountsFor(item, accounts, 'me').map((entry) => entry.id)
+    expect(ids(part('securities'))).toEqual(['free', 'ended'])
+    expect(ids(part('securities', 'USD'))).toEqual(['dollars'])
+    expect(ids(part('cash'))).toEqual(['kind'])
+  })
+
+  it('finds a link by portfolio and part, and the end of a limit', () => {
+    const connection = {
+      retry_at: '2026-01-15T08:00:00Z',
+      links: [{ portfolio_id: 'a', part_id: 'securities', account_id: '1' }],
+    } as DepotConnection
+    expect(linkOf(connection, 'a', 'securities')?.account_id).toBe('1')
+    expect(linkOf(connection, 'b', 'securities')).toBeUndefined()
+    const end = Date.parse('2026-01-15T08:00:00Z')
+    expect(depotBlockedUntil(connection, end - 1)).toBe('2026-01-15T08:00:00Z')
+    expect(depotBlockedUntil(connection, end)).toBeNull()
+    expect(depotErrorKey('account_unavailable')).toBe('depots.error.accountUnavailable')
   })
 })
 

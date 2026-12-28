@@ -6,6 +6,7 @@ import { useQueryCache } from '@pinia/colada'
 export const staleRoots = [
   'accounts',
   'connections',
+  'depots',
   'transactions',
   'statistics',
   'budgets',

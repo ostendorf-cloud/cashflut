@@ -1137,6 +1137,193 @@ test.describe('signed in', () => {
     expect(body).not.toHaveProperty('iban')
   })
 
+  for (const [locale, text] of [
+    [
+      'en-US',
+      {
+        connect: 'Connect Parqet',
+        connected: 'Parqet connected',
+        another: 'Connect another Parqet account',
+        part: 'Account for Securities',
+        link: 'Link account Securities',
+        done: 'now takes its value from Parqet',
+        leftOut: /would then count twice/,
+        old: 'Old value',
+        limit: /Parqet takes no more requests for now/,
+        read: /^Read now/,
+        unlink: 'Unlink',
+        unlinked: 'Trade Republic Depot is unlinked.',
+        ended: /This is the last value from Parqet/,
+        positions: 'Positions',
+        amount: '€100.00',
+        shares: '1.2345678',
+        price: '€48.801012',
+        remaining: '1 account counts with an old value from Parqet.',
+      },
+    ],
+    [
+      'de-DE',
+      {
+        connect: 'Parqet verbinden',
+        connected: 'Parqet verbunden',
+        another: 'Weiteres Parqet-Konto verbinden',
+        part: 'Konto für Wertpapiere',
+        link: 'Konto verknüpfen Wertpapiere',
+        done: 'bekommt seinen Wert jetzt aus Parqet',
+        leftOut: /würde dann doppelt zählen/,
+        old: 'Alter Wert',
+        limit: /Parqet nimmt gerade keine weiteren Anfragen an/,
+        read: /^Jetzt lesen/,
+        unlink: 'Verknüpfung lösen',
+        unlinked: 'Die Verknüpfung von Trade Republic Depot ist gelöst.',
+        ended: /Das ist der letzte Wert aus Parqet/,
+        positions: 'Positionen',
+        amount: '100,00\u00a0€',
+        shares: '1,2345678',
+        price: '48,801012\u00a0€',
+        remaining: '1 Konto zählt mit einem alten Wert aus Parqet.',
+      },
+    ],
+  ] as const) {
+    test(`links two depots through Parqet in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'depots')
+      await page.goto(`/${locale}/bank-access`)
+      await expect(page.getByText('https://api.example.com/v1/depot-callback')).toBeVisible()
+      const clientId = page.getByLabel('Client', { exact: false }).last()
+      await clientId.fill('no client')
+      await clientId.press('Enter')
+      await expect(clientId).toHaveAttribute('aria-invalid', 'true')
+      await expect(clientId).toBeFocused()
+      await clientId.fill('client-tr')
+      await clientId.press('Enter')
+      await expect(page).toHaveURL(`/${locale}/bank-access?depot=connected`)
+      await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
+
+      // The portfolios open by themselves. The cash of Trade Republic is left out until it is asked for.
+      await expect(page.getByText(text.leftOut)).toBeVisible()
+      const choice = page.getByLabel(text.part)
+      await page.getByRole('button', { name: text.link }).press('Enter')
+      await expect(choice).toHaveAttribute('aria-invalid', 'true')
+      await expectAccessible(page)
+      await choice.selectOption('Trade Republic Depot')
+      await page.getByRole('button', { name: text.link }).press('Enter')
+      await expect(page.getByText(text.done).first()).toBeVisible()
+      expect(await sent(request)).toEqual({
+        portfolio_id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+        part_id: 'securities',
+        kind: 'securities',
+      })
+      await expect(page.getByText(text.leftOut)).toBeVisible()
+
+      // The second Parqet account has an integration of its own.
+      await page.getByText(text.another).press('Enter')
+      await clientId.fill('client-sc')
+      await page.getByRole('button', { name: text.connect }).click()
+      await expect(page.getByRole('heading', { level: 3, name: /Parqet client-/ })).toHaveCount(2)
+      await expect(page.getByRole('button', { name: /Tagesgeld$/ })).toBeVisible()
+      await expect(choice.getByRole('option', { name: 'Trade Republic Depot' })).toHaveCount(0)
+
+      // The account shows its positions, and nothing is entered by hand any more.
+      await page.getByRole('link', { name: 'Trade Republic Depot' }).click()
+      const main = page.getByRole('main')
+      await expect(main).toContainText(text.amount)
+      const positions = page.getByRole('region', { name: text.positions })
+      await expect(positions).toContainText('US0000000002')
+      await expect(positions).toContainText(text.shares)
+      await expect(positions).toContainText(text.price)
+      await expectAccessible(page)
+
+      await mock(request, 'depot-old')
+      await page.goto(`/${locale}`)
+      const row = page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })
+      await expect(row).toContainText(text.old)
+      await expect(row).toContainText(text.amount)
+      await page.goto(`/${locale}/net-worth`)
+      await expect(page.getByText(text.remaining).first()).toBeVisible()
+      await expectAccessible(page)
+
+      await page.goto(`/${locale}/bank-access`)
+      await expect(page.getByText(text.limit).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: text.read })).toBeDisabled()
+      await expectAccessible(page)
+      await page.getByRole('button', { name: text.unlink }).press('Enter')
+      await page.getByRole('alertdialog').getByRole('button', { name: text.unlink }).press('Enter')
+      await expect(page.getByText(text.unlinked)).toBeVisible()
+      await page.goto(`/${locale}/accounts/01970000-0000-7000-8000-000000000111`)
+      await expect(page.getByText(text.ended)).toBeVisible()
+      await expect(main).toContainText(text.amount)
+    })
+  }
+
+  test('removes a depot connection and keeps the accounts', async ({ page, request }) => {
+    await mock(request, 'depots')
+    await page.goto('/en-US/bank-access')
+    await page.getByLabel('Client ID').fill('client-tr')
+    await page.getByRole('button', { name: 'Connect Parqet' }).click()
+    await page.getByLabel('Account for Securities').selectOption('Trade Republic Depot')
+    await page.getByRole('button', { name: 'Link account Securities' }).click()
+    await expect(page.getByRole('link', { name: 'Trade Republic Depot' })).toBeVisible()
+    await page.getByRole('button', { name: /^Remove connection Parqet/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove connection' }).click()
+    await expect(page.getByRole('heading', { level: 3, name: 'Connect a Parqet account' })).toBeVisible()
+    await page.goto('/en-US')
+    await expect(page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })).toContainText(
+      '€100.00',
+    )
+  })
+
+  test('says how a refused access to Parqet ended', async ({ page }) => {
+    await page.goto('/en-US/bank-access?depot=refused')
+    await expect(page.getByText('No access given')).toBeVisible()
+    await page.getByRole('button', { name: 'Hide message' }).click()
+    await expect(page).toHaveURL('/en-US/bank-access')
+  })
+
+  test.describe('when Parqet does not answer', () => {
+    test.use({ allowStatuses: [401, 502, 500] })
+    test('keeps the banks and offers a retry', async ({ page }) => {
+      let broken = true
+      await page.route('**/v1/depot-connections?*', (route) =>
+        broken
+          ? route.fulfill({
+              status: 500,
+              contentType: 'application/problem+json',
+              json: { title: 'internal', status: 500, code: 'internal' },
+              headers: {
+                'Access-Control-Allow-Origin': new URL(page.url()).origin,
+                'Access-Control-Allow-Credentials': 'true',
+              },
+            })
+          : route.fallback(),
+      )
+      await page.goto('/en-US/bank-access')
+      await expect(page.getByRole('heading', { level: 3, name: /Demo Bank/ })).toBeVisible()
+      const depots = page.getByRole('region', { name: 'Depots through Parqet' })
+      const retry = depots.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeVisible()
+      broken = false
+      await retry.click()
+      await expect(depots.getByLabel('Client ID')).toBeVisible()
+    })
+  })
+
+  test('has no sum for a currency without a known balance', async ({ page }) => {
+    await page.route('**/v1/net-worth?*', async (route) => {
+      const response = await route.fetch()
+      const account = { id: savings, name: 'Dollar depot', kind: 'depot', amount: null, computed: false }
+      const missing = [{ currency: 'USD', accounts_missing: 1, accounts: [account] }]
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), currencies: [], missing_currencies: missing },
+      })
+    })
+    await page.goto('/en-US/net-worth')
+    const region = page.getByRole('region', { name: 'USD without a known balance' })
+    await expect(region).toContainText('Dollar depot')
+    await expect(region).toContainText('No known balance')
+    await expect(page.getByRole('main')).not.toContainText('$0')
+  })
+
   test.describe('the limit of syncs', () => {
     test.use({ allowStatuses: [401, 429] })
     test('names when the next one is possible', async ({ page, request }) => {
@@ -2237,6 +2424,21 @@ test.describe('signed in', () => {
       await page.getByLabel('Deine Frage').fill('Was haben Lebensmittel gekostet?')
       await page.getByRole('button', { name: 'Fragen', exact: true }).click()
       await expect(page.getByRole('heading', { level: 3 })).toBeVisible()
+      await expectNoSidewaysScroll(page)
+      await expectAccessible(page)
+    })
+    test('fits the depots without scrolling sideways', async ({ page, request }) => {
+      await mock(request, 'depots')
+      await page.goto('/de-DE/bank-access')
+      await page.getByLabel('Client-ID').fill('client-tr')
+      await page.getByRole('button', { name: 'Parqet verbinden' }).click()
+      await page.getByLabel('Konto für Wertpapiere').selectOption('Trade Republic Depot')
+      await page.getByRole('button', { name: 'Konto verknüpfen Wertpapiere' }).click()
+      await expect(page.getByText(/Liefert den Wert von/)).toBeVisible()
+      await expectNoSidewaysScroll(page)
+      await expectAccessible(page)
+      await page.goto('/de-DE/accounts/01970000-0000-7000-8000-000000000111')
+      await expect(page.getByText('US0000000002')).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
     })
