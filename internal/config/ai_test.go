@@ -105,3 +105,32 @@ func TestOperatorConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestModelPolicy(t *testing.T) {
+	t.Parallel()
+	const id = "01970000-0000-7000-8000-00000000000a"
+	defaults, err := config.LoadService(environment(nil))
+	if err != nil || !defaults.AI.AllowOwn || defaults.AI.OperatorSubjects != nil || defaults.AI.SubjectDailyTokens != nil {
+		t.Fatal("unexpected model defaults")
+	}
+	settings, err := config.LoadService(environment(map[string]string{"CASHFLUT_AI_ALLOW_OWN": "false", "CASHFLUT_AI_OPERATOR_SUBJECTS": strings.ToUpper(id), "CASHFLUT_AI_SUBJECT_DAILY_TOKENS": "0"}))
+	if err != nil || settings.AI.AllowOwn || settings.AI.Enabled() {
+		t.Fatal("policy without operator")
+	}
+	settings.AI.DailyTokens = 10001
+	for sorting, want := range map[bool]int64{true: 5000, false: 10001} {
+		a := settings.AI.Admission(nil, sorting)
+		if len(a.OperatorSubjects) != 1 || a.OperatorSubjects[0] != id || a.OperatorLimit == nil || *a.OperatorLimit != 0 || *a.InstallationLimit != want || a.OwnLimit == nil || *a.OwnLimit <= want {
+			t.Error("wrong admission policy")
+		}
+	}
+	for name, value := range map[string]string{"ALLOW_OWN": "unknown", "OPERATOR_SUBJECTS": id + ",", "SUBJECT_DAILY_TOKENS": "-12"} {
+		t.Run(name, func(t *testing.T) {
+			key := "CASHFLUT_AI_" + name
+			_, err := config.LoadService(environment(map[string]string{key: value}))
+			if err == nil || !strings.Contains(err.Error(), key) || strings.Contains(err.Error(), value) {
+				t.Fatal("expected a safe setting error")
+			}
+		})
+	}
+}

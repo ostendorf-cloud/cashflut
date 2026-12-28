@@ -46,9 +46,12 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | api.affinity | object | `{}` | Affinity of the pod. |
+| api.aiAllowOwn | bool | `true` | Allow people and households to set their own model (`CASHFLUT_AI_ALLOW_OWN`). |
 | api.aiDailyTokens | string | `""` | Tokens a day for the whole installation, 10000 to 1000000000 (`CASHFLUT_AI_DAILY_TOKENS`). Required with `api.aiUrl`. |
 | api.aiModel | string | `""` | Name of the model (`CASHFLUT_AI_MODEL`). Required with `api.aiUrl`. |
+| api.aiOperatorSubjects | string | `""` | Comma-separated space UUIDs allowed to use the operator model. Empty allows all (`CASHFLUT_AI_OPERATOR_SUBJECTS`). |
 | api.aiReasoningEffort | string | `""` | Reasoning effort for questions and category suggestions (`CASHFLUT_AI_REASONING_EFFORT`). Leave empty to omit `reasoning_effort`. Use a value the model supports, for example `none`. |
+| api.aiSubjectDailyTokens | string | `""` | Daily operator tokens per space in UTC. Empty sets no space limit and zero denies use (`CASHFLUT_AI_SUBJECT_DAILY_TOKENS`). |
 | api.aiTokenSecretKey | string | `"token"` | Key in that Secret. |
 | api.aiTokenSecretName | string | `""` | Name of an existing Secret that holds the token of the server (`CASHFLUT_AI_TOKEN`). Empty sends none. |
 | api.aiUrl | string | `""` | Address of an OpenAI-compatible server, before `/chat/completions` (`CASHFLUT_AI_URL`). It switches the category suggestions and the questions on. Empty asks no model. |
