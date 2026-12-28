@@ -2013,25 +2013,27 @@ test.describe('signed in', () => {
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
           await expectNoSidewaysScroll(page)
         }
-        for (const path of [
-          '/net-worth',
-          '/forecast',
-          '/contracts',
-          '/budgets',
-          '/goals',
-          '/projects',
-          '/projects/01970000-0000-7000-8000-000000000800',
-          '/categories',
-          '/rules',
-          '/bank-access',
-        ]) {
+      })
+      for (const path of [
+        '/net-worth',
+        '/forecast',
+        '/contracts',
+        '/budgets',
+        '/goals',
+        '/projects',
+        '/projects/01970000-0000-7000-8000-000000000800',
+        '/categories',
+        '/rules',
+        '/bank-access',
+      ]) {
+        test(`checks accessibility on ${path} in ${locale}`, async ({ page }) => {
           await page.goto(`/${locale}${path}`)
           await expect(
             page.getByRole('heading', { level: path === '/bank-access' ? 3 : 2 }).first(),
           ).toBeVisible()
           await expectAccessible(page)
-        }
-      })
+        })
+      }
     }
 
     test('opens the menu and closes it after a choice', async ({ page }) => {
