@@ -8,6 +8,7 @@ package connection
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -58,8 +59,7 @@ func SessionContext(id uuid.UUID) string { return "bank_connection:" + id.String
 type Connection struct {
 	sqlcgen.ListConnectionsRow
 	LastRun *sqlcgen.ListLatestRunsRow
-	// NextSync is set while no sync can start: the limit is reached, or the bank limited the
-	// requests.
+	// NextSync is the end of a manual refusal wait.
 	NextSync *time.Time
 	// NextScheduled is when the next scheduled sync is due, which can be past. It is nil for a
 	// connection that is not active and while a sync waits or runs.
@@ -737,8 +737,11 @@ func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
 	return nil
 }
 
+// RequestContext binds the sealed browser data to one run.
+func RequestContext(id uuid.UUID) string { return "sync_run:" + id.String() }
+
 // Sync queues a sync of a connection. One that already waits or runs stays the only one.
-func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID) error {
+func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID, data bank.RequestData) error {
 	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		row, err := lockConnection(ctx, q, userID, id)
 		if err != nil {
@@ -757,7 +760,16 @@ func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID) error {
 		if next := s.pending(manualAt(recent)); next != nil {
 			return fault.SyncLimit(*next)
 		}
-		if _, err := q.InsertSyncRun(ctx, sqlcgen.InsertSyncRunParams{ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id}); err != nil {
+		runID := uuid.Must(uuid.NewV7())
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return fmt.Errorf("encode request data: %w", err)
+		}
+		sealed, keyID, err := s.o.Cipher.SealBytes(raw, RequestContext(runID))
+		if err != nil {
+			return fmt.Errorf("seal request data: %w", err)
+		}
+		if _, err := q.InsertSyncRun(ctx, sqlcgen.InsertSyncRunParams{ID: runID, UserID: userID, BankConnectionID: id, Attended: true, RequestData: sealed, RequestKeyID: &keyID}); err != nil {
 			return fmt.Errorf("queue the sync: %w", err)
 		}
 		return events.Announce(ctx, q, userID)

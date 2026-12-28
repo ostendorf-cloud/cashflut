@@ -352,7 +352,7 @@ export interface paths {
         put?: never;
         /**
          * Read the bank now
-         * @description At most 4 syncs per connection in 24 hours, and none for 6 hours after the bank limited the requests. A sync that already waits or runs stays the only one.
+         * @description Queue a manual read independently of unattended limits. See last_run for bank refusals. During a manual wait a repeat returns 429 with sync_limit_reached and the same UTC retry_at.
          */
         post: operations["syncBankConnection"];
         delete?: never;
@@ -1954,7 +1954,7 @@ export interface components {
             detail?: string;
             /**
              * Format: date-time
-             * @description From when a sync can start again, with sync_limit_reached: the limit of syncs is reached, or the bank limited the requests.
+             * @description UTC time when a manual read can start again after sync_limit_reached.
              * @example 2026-01-15T08:00:00Z
              */
             retry_at?: string;
@@ -2263,7 +2263,7 @@ export interface components {
         SyncRun: {
             state: components["schemas"]["SyncState"];
             /**
-             * @description Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_response_unreadable, bank_unavailable or internal.
+             * @description Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_request_data_missing, bank_response_unreadable, bank_unavailable or internal.
              * @example bank_rate_limited
              */
             error_code: string | null;
@@ -2314,13 +2314,13 @@ export interface components {
             last_run: components["schemas"]["SyncRun"] | null;
             /**
              * Format: date-time
-             * @description Set while no sync can start: the limit of 4 syncs in 24 hours is reached, or the bank limited the requests less than 6 hours ago.
+             * @description UTC retry time while the bank limits manual reads. Null otherwise.
              * @example 2026-01-15T08:00:00Z
              */
             next_sync_possible_at: string | null;
             /**
              * Format: date-time
-             * @description When the next scheduled sync is due. Null while no sync is planned: without an active consent, or while a sync waits or runs.
+             * @description When the next unattended sync is due given the rolling limits, spacing and unattended bank refusals. Null while no sync is planned: without an active consent, or while a sync waits or runs.
              * @example 2026-01-15T08:00:00Z
              */
             next_scheduled_sync_at: string | null;
@@ -6835,7 +6835,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Queued. */
+            /** @description Queued or already active. */
             202: {
                 headers: {
                     [name: string]: unknown;

@@ -1248,12 +1248,12 @@ type BankConnection struct {
 	// Examples: 2026-01-15T08:00:00Z
 	LastSyncedAt *time.Time `json:"last_synced_at"`
 
-	// NextScheduledSyncAt When the next scheduled sync is due. Null while no sync is planned: without an active consent, or while a sync waits or runs.
+	// NextScheduledSyncAt When the next unattended sync is due given the rolling limits, spacing and unattended bank refusals. Null while no sync is planned: without an active consent, or while a sync waits or runs.
 	//
 	// Examples: 2026-01-15T08:00:00Z
 	NextScheduledSyncAt *time.Time `json:"next_scheduled_sync_at"`
 
-	// NextSyncPossibleAt Set while no sync can start: the limit of 4 syncs in 24 hours is reached, or the bank limited the requests less than 6 hours ago.
+	// NextSyncPossibleAt UTC retry time while the bank limits manual reads. Null otherwise.
 	//
 	// Examples: 2026-01-15T08:00:00Z
 	NextSyncPossibleAt *time.Time `json:"next_sync_possible_at"`
@@ -3860,7 +3860,7 @@ type Problem struct {
 	// Examples: The request could not be read.
 	Detail *string `json:"detail,omitempty"`
 
-	// RetryAt From when a sync can start again, with sync_limit_reached: the limit of syncs is reached, or the bank limited the requests.
+	// RetryAt UTC time when a manual read can start again after sync_limit_reached.
 	//
 	// Examples: 2026-01-15T08:00:00Z
 	RetryAt *time.Time `json:"retry_at,omitempty"`
@@ -4730,7 +4730,7 @@ type SuggestionSource string
 
 // SyncRun The latest sync of a connection.
 type SyncRun struct {
-	// ErrorCode Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_response_unreadable, bank_unavailable or internal.
+	// ErrorCode Why it failed: consent_expired, consent_revoked, consent_renewed, bank_rate_limited, bank_request_data_missing, bank_response_unreadable, bank_unavailable or internal.
 	//
 	// Examples: bank_rate_limited
 	ErrorCode *string `json:"error_code"`

@@ -108,6 +108,23 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if strings.HasSuffix(source.Path, "_attended_sync.sql") {
+			var ok bool
+			if err := conn.QueryRowContext(t.Context(), "INSERT INTO sync_runs(id,user_id,bank_connection_id,state) SELECT '01999999-0000-7000-8000-000000000009',user_id,bank_connection_id,'failed' FROM sync_runs RETURNING NOT attended AND request_data IS NULL AND request_key_id IS NULL AND retry_at IS NULL").Scan(&ok); err != nil || !ok {
+				t.Fatalf("old insert: %v", err)
+			}
+			if err := conn.QueryRowContext(t.Context(), "SELECT NOT attended AND request_data IS NULL AND request_key_id IS NULL AND retry_at IS NULL FROM sync_runs WHERE state='queued'").Scan(&ok); err != nil || !ok {
+				t.Fatalf("old run: %v", err)
+			}
+			for _, stmt := range []string{"UPDATE sync_runs SET attended=true,scheduled=true", "UPDATE sync_runs SET attended=true,request_data='x'", "UPDATE sync_runs SET attended=true,request_key_id='x'", "UPDATE sync_runs SET request_data='x',request_key_id='x'"} {
+				if _, err := conn.ExecContext(t.Context(), stmt); err == nil {
+					t.Error("invalid request accepted")
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE sync_runs SET attended=true,request_data='x',request_key_id='x'"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if unreadable {
 			checkLink(t, conn, 0)
 			if _, err := conn.ExecContext(t.Context(), "UPDATE account_links SET unreadable_entries=-1"); err == nil {
@@ -176,6 +193,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if unreadable {
 			checkLink(t, conn, 0)
+		}
+		if strings.HasSuffix(source.Path, "_attended_sync.sql") {
+			var n int
+			if err := conn.QueryRowContext(t.Context(), "SELECT count(*) FROM sync_runs WHERE NOT attended AND request_data IS NULL").Scan(&n); err != nil || n != 2 {
+				t.Fatalf("lost run: %v", err)
+			}
 		}
 		if diff := cmp.Diff(up, schema(t, conn)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)

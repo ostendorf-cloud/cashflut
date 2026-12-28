@@ -184,15 +184,22 @@ ON CONFLICT (account_id, source_key) DO NOTHING;
 SELECT space_id FROM accounts WHERE id = @id FOR SHARE;
 
 -- name: InsertSyncRun :execrows
-INSERT INTO sync_runs (id, user_id, bank_connection_id, scheduled)
-VALUES (@id, @user_id, @bank_connection_id, @scheduled)
+INSERT INTO sync_runs (id, user_id, bank_connection_id, scheduled, attended, request_data, request_key_id)
+VALUES (@id, @user_id, @bank_connection_id, @scheduled, @attended, sqlc.narg(request_data), sqlc.narg(request_key_id))
 ON CONFLICT (bank_connection_id) WHERE state IN ('queued', 'running') DO NOTHING;
 
 -- name: ListRecentRuns :many
-SELECT created_at, scheduled, state, error_code, finished_at FROM sync_runs
-WHERE user_id = @user_id AND bank_connection_id = @bank_connection_id
+SELECT created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM (
+(SELECT id, created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM sync_runs r
+WHERE r.user_id = @user_id AND r.bank_connection_id = @bank_connection_id AND r.attended = true
 ORDER BY created_at DESC, id DESC
-LIMIT @max_rows;
+LIMIT 1)
+UNION ALL
+(SELECT id, created_at, scheduled, attended, state, error_code, finished_at, retry_at FROM sync_runs r
+WHERE r.user_id = @user_id AND r.bank_connection_id = @bank_connection_id AND r.attended = false
+ORDER BY created_at DESC, id DESC
+LIMIT @max_rows)
+) recent ORDER BY created_at DESC, id DESC LIMIT 5;
 
 -- name: ListIdleConnections :many
 -- Without a person: the active connections that had no sync for a while, and whose they are.
@@ -209,7 +216,7 @@ LIMIT 200;
 SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run(@lease_seconds::integer);
 
 -- name: GetSyncRun :one
-SELECT bank_connection_id FROM sync_runs WHERE user_id = @user_id AND id = @id AND state = 'running';
+SELECT bank_connection_id, attended, request_data, request_key_id FROM sync_runs WHERE user_id = @user_id AND id = @id AND state = 'running';
 
 -- name: ExtendLease :execrows
 UPDATE sync_runs SET lease_expires_at = @lease_expires_at, inserted = inserted + @inserted, updated_at = now()
@@ -219,13 +226,13 @@ WHERE user_id = @user_id AND id = @id AND state = 'running';
 -- The session the run reads with is replaced or removed, so it writes nothing more. A queued run
 -- reads the connection again and stays.
 UPDATE sync_runs
-SET state = 'failed', error_code = @error_code, lease_expires_at = NULL, finished_at = now(), updated_at = now()
+SET state = 'failed', error_code = @error_code, request_data = NULL, request_key_id = NULL, lease_expires_at = NULL, finished_at = now(), updated_at = now()
 WHERE user_id = @user_id AND bank_connection_id = @bank_connection_id AND state = 'running';
 
 -- name: FinishSyncRun :execrows
 -- Only a run that still runs has a result to store.
 UPDATE sync_runs
-SET state = @state, error_code = @error_code, lease_expires_at = NULL, finished_at = now(), updated_at = now()
+SET state = @state, retry_at = sqlc.narg(retry_at), error_code = @error_code, request_data = NULL, request_key_id = NULL, lease_expires_at = NULL, finished_at = now(), updated_at = now()
 WHERE user_id = @user_id AND id = @id AND state = 'running';
 
 -- name: DeleteStaleLinks :exec

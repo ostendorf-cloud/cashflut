@@ -409,6 +409,10 @@ type SyncRun struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Scheduled        bool
+	Attended         bool
+	RequestData      []byte
+	RequestKeyID     *string
+	RetryAt          *time.Time
 }
 
 type TaxKind struct {

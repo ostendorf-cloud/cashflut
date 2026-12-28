@@ -15,23 +15,31 @@ import (
 // line and its last entry count, which is the one the proxy added. The header
 // is only safe when the server is reachable through that proxy alone.
 func ClientKey(r *http.Request, header string) string {
+	if addr := ClientAddress(r, header); addr.IsValid() {
+		return networkOf(addr)
+	}
+	return ""
+}
+
+// ClientAddress returns the full address before login throttling groups IPv6 networks.
+func ClientAddress(r *http.Request, header string) netip.Addr {
 	if values := r.Header.Values(header); header != "" && len(values) > 0 {
 		v := values[len(values)-1]
 		if i := strings.LastIndex(v, ","); i >= 0 {
 			v = v[i+1:]
 		}
-		if addr, err := netip.ParseAddr(strings.TrimSpace(v)); err == nil {
-			return networkOf(addr)
+		if addr, err := netip.ParseAddr(strings.TrimSpace(v)); err == nil && addr.Zone() == "" {
+			return addr.Unmap()
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return networkOf(addr)
+	if addr, err := netip.ParseAddr(host); err == nil && addr.Zone() == "" {
+		return addr.Unmap()
 	}
-	return host
+	return netip.Addr{}
 }
 
 func networkOf(addr netip.Addr) string {

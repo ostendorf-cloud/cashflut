@@ -17,24 +17,17 @@ import (
 )
 
 const (
-	// RunsPerDay is the most syncs of one connection in 24 hours. Every fetch counts as
-	// unattended, and many banks allow 4 a day.
-	RunsPerDay = 4
-	// scheduledPerDay is how many of them the schedule may use. The rest is left to the person.
-	scheduledPerDay = 3
-	// scheduleInterval is how long after the latest run the next scheduled one is due.
+	// RunsPerDay bounds unattended reads, including consent and renewal.
+	RunsPerDay       = 4
+	scheduledPerDay  = 3
 	scheduleInterval = 8 * time.Hour
-	// rateLimitWait is how long no sync starts after the bank limited the requests. It is shorter
-	// than scheduleInterval, so it is the shortest wait of the schedule.
-	rateLimitWait = 6 * time.Hour
+	// RateLimitWait is the fallback when the bank gives no usable deadline.
+	RateLimitWait = 6 * time.Hour
 	day           = 24 * time.Hour
 )
 
-// CodeRateLimited is the error code of a run that the bank refused because of too many requests.
+// CodeRateLimited marks a run refused because of too many requests.
 const CodeRateLimited = "bank_rate_limited"
-
-// The functions below take the newest runs of a connection, newest first. RunsPerDay of them are
-// enough, because there are never more in 24 hours. A zero time means at once.
 
 func later(a, b time.Time) time.Time {
 	if b.After(a) {
@@ -43,30 +36,47 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-// limitFrees returns from when the limit of all syncs has room.
 func limitFrees(runs []sqlcgen.ListRecentRunsRow) time.Time {
-	if len(runs) < RunsPerDay {
+	count := 0
+	for _, r := range runs {
+		if !r.Attended {
+			count++
+		}
+		if count == RunsPerDay {
+			return r.CreatedAt.Add(day)
+		}
+	}
+	return time.Time{}
+}
+
+func refusal(r sqlcgen.ListRecentRunsRow) time.Time {
+	if r.ErrorCode == nil || *r.ErrorCode != CodeRateLimited || r.FinishedAt == nil {
 		return time.Time{}
 	}
-	return runs[RunsPerDay-1].CreatedAt.Add(day)
-}
-
-func rateLimited(runs []sqlcgen.ListRecentRunsRow) bool {
-	return len(runs) > 0 && runs[0].ErrorCode != nil && *runs[0].ErrorCode == CodeRateLimited && runs[0].FinishedAt != nil
-}
-
-// manualAt returns from when a sync that a person asks for can start.
-func manualAt(runs []sqlcgen.ListRecentRunsRow) time.Time {
-	at := limitFrees(runs)
-	if rateLimited(runs) {
-		at = later(at, runs[0].FinishedAt.Add(rateLimitWait))
+	if r.RetryAt != nil {
+		return *r.RetryAt
 	}
-	return at
+	return r.FinishedAt.Add(RateLimitWait)
+}
+
+func manualAt(runs []sqlcgen.ListRecentRunsRow) time.Time {
+	for _, r := range runs {
+		if r.Attended {
+			return refusal(r)
+		}
+	}
+	return time.Time{}
 }
 
 // scheduledAt returns when the next scheduled sync is due.
 func scheduledAt(runs []sqlcgen.ListRecentRunsRow) time.Time {
-	at := manualAt(runs)
+	at := limitFrees(runs)
+	for _, r := range runs {
+		if !r.Attended {
+			at = later(at, refusal(r))
+			break
+		}
+	}
 	scheduled := 0
 	for _, r := range runs {
 		if !r.Scheduled {
@@ -78,7 +88,7 @@ func scheduledAt(runs []sqlcgen.ListRecentRunsRow) time.Time {
 		}
 	}
 	// After a rate limit, the wait above stands in place of the interval.
-	if len(runs) > 0 && !rateLimited(runs) {
+	if len(runs) > 0 && refusal(runs[0]).IsZero() {
 		at = later(at, runs[0].CreatedAt.Add(scheduleInterval))
 	}
 	return at
@@ -89,6 +99,7 @@ func waiting(runs []sqlcgen.ListRecentRunsRow) bool {
 	return slices.ContainsFunc(runs, func(r sqlcgen.ListRecentRunsRow) bool { return r.State == "queued" || r.State == "running" })
 }
 
+// The newest manual run and the newest four unattended runs include the latest overall.
 func recentRuns(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) ([]sqlcgen.ListRecentRunsRow, error) {
 	runs, err := q.ListRecentRuns(ctx, sqlcgen.ListRecentRunsParams{UserID: userID, BankConnectionID: id, MaxRows: RunsPerDay})
 	if err != nil {
@@ -111,7 +122,7 @@ func (s *Service) pending(at time.Time) *time.Time {
 func (s *Service) QueueDue(ctx context.Context) error {
 	var idle []sqlcgen.ListIdleConnectionsRow
 	err := db.InTx(ctx, s.o.Pool, func(q *sqlcgen.Queries) (err error) {
-		idle, err = q.ListIdleConnections(ctx, int32(rateLimitWait/time.Second))
+		idle, err = q.ListIdleConnections(ctx, int32(scheduleInterval/time.Second))
 		return err
 	})
 	if err != nil {

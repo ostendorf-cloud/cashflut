@@ -24,7 +24,12 @@ func mapError(err error) error {
 		return fmt.Errorf("enablebanking: %w", bank.ErrConsentExpired)
 	case errors.Is(err, eb.ErrConsentRevoked):
 		return fmt.Errorf("enablebanking: %w", bank.ErrConsentRevoked)
+	case errors.Is(err, eb.ErrPSUHeaderNotProvided):
+		return bank.ErrRequestData
 	case errors.Is(err, eb.ErrRateLimited):
+		if isAPI {
+			return &bank.RateLimit{RetryAfter: api.RetryAfter}
+		}
 		return fmt.Errorf("enablebanking: %w", bank.ErrRateLimited)
 	case errors.Is(err, eb.ErrUnauthorized), isAPI && api.Status == http.StatusForbidden && api.Code == "":
 		return fmt.Errorf("enablebanking: %w", bank.ErrRejected)

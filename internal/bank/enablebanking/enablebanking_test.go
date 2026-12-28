@@ -605,3 +605,33 @@ func TestEndlessPages(t *testing.T) {
 		t.Errorf("pages %d, error %v", calls.Load(), err)
 	}
 }
+
+func TestAttendedRequirements(t *testing.T) {
+	t.Parallel()
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/aspsps" {
+			_, _ = io.WriteString(w, `{"aspsps":[{"country":"AT","name":"Bank","required_psu_headers":["Psu-Geo-Location"]},{"country":"DE","name":"Other","required_psu_headers":["Unknown"]},{"country":"DE","name":"Bank","required_psu_headers":["PSU-ACCEPT-LANGUAGE"]}]}`)
+			return
+		}
+		if r.Header.Get("Psu-Accept-Language") != "de" || r.Header.Get("Psu-Referer") != "" {
+			t.Error("wrong browser fields")
+		}
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = io.WriteString(w, `{"error":"PSU_HEADER_NOT_PROVIDED"}`)
+	})
+	c := newClient(t, serve(t, h), nil)
+	data := bank.RequestData{IP: "192.0.2.1", UserAgent: "Browser", Referer: "https://example.com"}
+	for _, name := range []string{"Other", "Bank", "Unknown"} {
+		if _, err := c.Attended(t.Context(), "DE", name, data); !errors.Is(err, bank.ErrRequestData) {
+			t.Errorf("missing requirement: %v", err)
+		}
+	}
+	data.Language = "de"
+	manual, err := c.Attended(t.Context(), "DE", "Bank", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := manual.Balance(t.Context(), "uid"); !errors.Is(err, bank.ErrRequestData) {
+		t.Errorf("missing header response: %v", err)
+	}
+}
