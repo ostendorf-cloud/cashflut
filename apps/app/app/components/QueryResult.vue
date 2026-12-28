@@ -5,6 +5,7 @@ import type { Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ query: ConversationQuery }>()
 const { t } = useI18n()
+const { titleOf, purposeOf } = useTitle()
 const localePath = useLocalePath()
 const { money, signedMoney, percent, day, monthName, count } = useFormat()
 const view = computed<StatisticsView>(() => (props.query.view === 'household' ? 'household' : 'person'))
@@ -211,8 +212,10 @@ const nothing = computed(() => {
       <ul v-if="query.transactions.length > 0" class="divide-y text-sm">
         <li v-for="item in query.transactions" :key="item.id" class="flex justify-between gap-2 py-1.5">
           <div class="min-w-0">
-            <p class="break-words">{{ item.counterparty_name || t('transactions.noCounterparty') }}</p>
-            <p class="break-words text-muted-foreground">{{ day(item.booking_date) }} · {{ item.purpose }}</p>
+            <p class="break-words">{{ titleOf(item) }}</p>
+            <p class="break-words text-muted-foreground">
+              {{ day(item.booking_date) }}<template v-if="purposeOf(item)"> · {{ purposeOf(item) }}</template>
+            </p>
           </div>
           <span class="shrink-0 tabular-nums">{{ signedMoney(item.amount, item.currency) }}</span>
         </li>

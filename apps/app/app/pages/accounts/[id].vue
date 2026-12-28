@@ -3,9 +3,10 @@
 import { product } from '../../../shared/product'
 
 import { ArrowLeft } from '@lucide/vue'
-import { accountKinds, type AccountKind, type AccountInput, type Transaction } from '@cashflut/api-client'
+import type { AccountKind, AccountInput, Transaction } from '@cashflut/api-client'
 
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const route = useRoute()
 const localePath = useLocalePath()
 const session = useSessionStore()
@@ -45,18 +46,20 @@ const kind = ref<AccountKind>('current')
 const original = ref({ name: '', kind: 'current' as AccountKind })
 const resetName = ref(false)
 const resetKind = ref(false)
-const kinds = computed(() =>
-  accountKinds.map((value) => ({
-    value,
-    label: t(`accountKind.${value}`),
-    disabled: !!account.value?.iban && (value === 'cash' || value === 'depot'),
-  })),
-)
+const kinds = useAccountKinds(account)
 const nameError = ref<string>()
 const editFailure = ref<unknown>(null)
 const deleteOpen = ref(false)
 
 const balanceOpen = ref(false)
+// The currency the bank gives no balance for, while the dialog is about one.
+const missing = ref<string>()
+
+function startBalance(currency?: string) {
+  missing.value = currency
+  balanceOpen.value = true
+}
+
 const entryOpen = ref(false)
 const entry = ref<Transaction | null>(null)
 const removeOpen = ref(false)
@@ -178,7 +181,7 @@ async function remove() {
         <UiButton v-if="canEnter" class="max-md:h-11" @click="startEntry(null)">
           {{ t('transactions.add') }}
         </UiButton>
-        <UiButton v-if="canEnter" variant="outline" class="max-md:h-11" @click="balanceOpen = true">
+        <UiButton v-if="canEnter" variant="outline" class="max-md:h-11" @click="startBalance()">
           {{ t('account.setBalance.action') }}
         </UiButton>
         <UiButton as-child variant="outline" class="max-md:h-11">
@@ -191,6 +194,7 @@ async function remove() {
     </template>
 
     <div v-if="account" class="flex flex-col gap-6">
+      <KindPrompt v-if="manager && account.kind_confirmation_needed" :key="account.id" :account="account" />
       <p v-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
         {{ account.currency_defaulted ? t('account.defaultCurrency') : t('account.multipleCurrencies') }}
       </p>
@@ -207,11 +211,27 @@ async function remove() {
                 </p>
                 <p class="text-sm text-muted-foreground">
                   {{ t('accounts.asOf', { date: day(unit.balance.as_of) }) }}
+                  <template v-if="unit.balance.source">
+                    · {{ t(`balanceSource.${unit.balance.source}`) }}
+                  </template>
                 </p>
               </div>
               <p v-else class="text-muted-foreground">
                 {{ t('accounts.noBalance', { currency: unit.currency }) }}
               </p>
+              <p v-if="unit.state && unit.state !== 'supplied'" class="text-sm text-muted-foreground">
+                {{ t(`balanceState.${unit.state}`, { currency: unit.currency }) }}
+              </p>
+              <UiButton
+                v-if="manager && unit.entry_allowed"
+                variant="outline"
+                size="sm"
+                class="self-start max-md:h-11"
+                @click="startBalance(unit.currency)"
+              >
+                {{ t('account.setBalance.action') }}
+                <span v-if="account.balances.length > 1">({{ unit.currency }})</span>
+              </UiButton>
             </template>
             <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
               <dt class="text-muted-foreground">{{ t('account.details.kind') }}</dt>
@@ -314,7 +334,7 @@ async function remove() {
 
     <template #dialogs>
       <template v-if="account && manager">
-        <BalanceDialog v-model:open="balanceOpen" :account="account" />
+        <BalanceDialog v-model:open="balanceOpen" :account="account" :missing="missing" />
         <TransactionDialog v-model:open="entryOpen" :account-id="account.id" :transaction="entry" />
         <ConfirmDialog
           v-model:open="removeOpen"
@@ -324,7 +344,7 @@ async function remove() {
           :description="
             t('transactions.confirmText', {
               amount: removeTarget ? signedMoney(removeTarget.amount, removeTarget.currency) : '',
-              name: removeTarget?.counterparty_name || removeTarget?.purpose || '',
+              name: removeTarget ? titleOf(removeTarget) : '',
             })
           "
           :confirm-label="t('transactions.remove')"

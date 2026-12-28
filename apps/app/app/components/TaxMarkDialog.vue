@@ -6,6 +6,7 @@ import { taxKindKeys, type TaxKindKey, type TaxReceipt } from '@cashflut/api-cli
 // page keeps it outside its list, because a marked row may be read again while the dialog is open.
 const target = defineModel<TaxMarkTarget | null>('target', { required: true })
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const { $api } = useNuxtApp()
 const notify = useNotify()
 const { day, signedMoney } = useFormat()
@@ -65,7 +66,7 @@ const kindOptions = computed(() => [
 const description = computed(() =>
   target.value
     ? t('tax.dialog.description', {
-        name: target.value.counterparty || t('transactions.noCounterparty'),
+        name: titleOf(target.value.transaction),
         date: day(target.value.bookingDate),
         amount: signedMoney(target.value.amount, target.value.currency),
       })

@@ -6,6 +6,7 @@ import type { Transaction } from '@cashflut/api-client'
 // it outside its list: a corrected row may leave a filtered list while the offer is open.
 const transaction = defineModel<Transaction | null>('transaction', { required: true })
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney } = useFormat()
 const { options } = useCategories()
@@ -40,12 +41,14 @@ const origin = computed(() => {
 const description = computed(() => {
   const value = transaction.value
   if (!value) return ''
-  const name = value.counterparty_name || t('transactions.noCounterparty')
-  return `${name}, ${day(value.booking_date)}, ${signedMoney(value.amount, value.currency)}`
+  return `${titleOf(value)}, ${day(value.booking_date)}, ${signedMoney(value.amount, value.currency)}`
 })
 const draft = computed(() =>
   corrected.value
-    ? { ...draftRule(corrected.value), category_id: corrected.value.category_id ?? '' }
+    ? {
+        ...draftRule(corrected.value, titleOf(corrected.value)),
+        category_id: corrected.value.category_id ?? '',
+      }
     : undefined,
 )
 

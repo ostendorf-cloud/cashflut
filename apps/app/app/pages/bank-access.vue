@@ -19,6 +19,14 @@ useHead({ title: () => t('banks.title') })
 
 const applications = useApplicationsQuery()
 const connections = useConnectionsQuery()
+const session = useSessionStore()
+const accounts = useAccountsQuery()
+// The accounts whose kind the bank left open. They show as soon as a consent brought them.
+const unclear = computed(() =>
+  (accounts.data.value?.items ?? []).filter(
+    (item) => item.kind_confirmation_needed && item.managed_by.user_id === session.me?.id,
+  ),
+)
 const application = computed(() => applications.data.value?.items[0] ?? null)
 const rows = computed(() => connections.data.value?.items ?? [])
 
@@ -72,6 +80,10 @@ function dismiss() {
     </template>
 
     <div v-if="applications.data.value" class="flex min-w-0 flex-col gap-6">
+      <section v-if="unclear.length > 0" aria-labelledby="unclear-title" class="flex flex-col gap-3">
+        <h2 id="unclear-title" class="font-semibold">{{ t('account.kindPrompt.section') }}</h2>
+        <KindPrompt v-for="item in unclear" :key="item.id" :account="item" />
+      </section>
       <BankApplicationSection
         :application="application"
         :redirect-url="applications.data.value.redirect_url"

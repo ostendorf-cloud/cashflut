@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import type { TaxMark, TaxYear } from '@cashflut/api-client'
+import type { Titled } from './title'
 
 /** The marks and receipts that go with one deletion. Empty means the own Cashflut account. */
 export interface TaxCountTarget {
@@ -13,24 +14,24 @@ export interface TaxCountTarget {
 export interface TaxMarkTarget {
   transactionId: string
   markId: string | null
-  counterparty: string
+  transaction: Titled
   bookingDate: string
   amount: string
   currency: string
 }
 
-export function taxTargetOf(row: {
-  id: string
-  tax_mark_id?: string | null
-  counterparty_name: string
-  booking_date: string
-  amount: string
-  currency: string
-}): TaxMarkTarget {
+export function taxTargetOf(
+  row: {
+    id: string
+    tax_mark_id?: string | null
+    booking_date: string
+    currency: string
+  } & Titled,
+): TaxMarkTarget {
   return {
     transactionId: row.id,
     markId: row.tax_mark_id ?? null,
-    counterparty: row.counterparty_name,
+    transaction: row,
     bookingDate: row.booking_date,
     amount: row.amount,
     currency: row.currency,
@@ -41,7 +42,7 @@ export function taxTargetOfMark(mark: TaxMark): TaxMarkTarget {
   return {
     transactionId: mark.transaction_id,
     markId: mark.id,
-    counterparty: mark.counterparty_name,
+    transaction: mark,
     bookingDate: mark.booking_date,
     amount: mark.amount,
     currency: mark.currency,

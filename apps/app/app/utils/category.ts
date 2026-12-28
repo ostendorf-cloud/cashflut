@@ -59,9 +59,13 @@ export interface RuleDraft {
   purpose?: string
 }
 
-/** The first condition of a rule made from a transaction: the IBAN, else the name, else the purpose. */
-export function draftRule(transaction: Transaction): RuleDraft {
+/**
+ * The first condition of a rule made from a transaction: the IBAN, else the name, else the purpose,
+ * else the title the person reads, which a rule compares like a name.
+ */
+export function draftRule(transaction: Transaction, title: string): RuleDraft {
   if (transaction.counterparty_iban) return { counterparty_iban: transaction.counterparty_iban }
   if (transaction.counterparty_name) return { counterparty: transaction.counterparty_name.slice(0, 200) }
-  return { purpose: transaction.purpose.slice(0, 200) }
+  if (transaction.purpose.trim()) return { purpose: transaction.purpose.slice(0, 200) }
+  return { counterparty: title.slice(0, 200) }
 }

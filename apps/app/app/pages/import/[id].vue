@@ -8,6 +8,7 @@ import { ApiError, type CsvMapping, type ImportPreview } from '@cashflut/api-cli
 // Imports a bank file into an account: choose the file, check the columns, look at the preview,
 // import. The file stays in the browser until the import, and the server does not keep it.
 const { t } = useI18n()
+const { titleOf, purposeOf } = useTitle()
 const route = useRoute()
 const localePath = useLocalePath()
 const session = useSessionStore()
@@ -221,9 +222,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
                 >
                   <div class="flex min-w-0 flex-col">
                     <p class="font-medium break-words">
-                      {{ row.counterparty_name || t('transactions.noCounterparty') }}
+                      {{ titleOf(row) }}
                     </p>
-                    <p v-if="row.purpose" class="break-words text-muted-foreground">{{ row.purpose }}</p>
+                    <p v-if="purposeOf(row)" class="break-words text-muted-foreground">
+                      {{ purposeOf(row) }}
+                    </p>
                     <p class="text-xs text-muted-foreground">{{ day(row.booking_date) }}</p>
                   </div>
                   <p class="shrink-0 font-semibold tabular-nums">
@@ -276,9 +279,9 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
                     </p>
                     <p>{{ day(side.entry.booking_date) }}</p>
                     <p class="break-words">
-                      {{ side.entry.counterparty_name || t('transactions.noCounterparty') }}
+                      {{ titleOf(side.entry) }}
                     </p>
-                    <p class="break-words text-muted-foreground">{{ side.entry.purpose }}</p>
+                    <p class="break-words text-muted-foreground">{{ purposeOf(side.entry) }}</p>
                   </div>
                 </div>
               </li>
