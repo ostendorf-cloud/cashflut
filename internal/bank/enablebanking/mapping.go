@@ -163,7 +163,8 @@ func entryShape(in []eb.Transaction) bank.EntryShape {
 // The codes of ISO 20022, as the API gives them: the family in code and the sub-family in sub_code,
 // or all of it in one of them. A bank may send a numbering of its own, which says nothing here.
 var (
-	interestCode = regexp.MustCompile(`^LDAS-INTR$`)
+	// Miscellaneous credit and debit operations of an account, and fixed-term deposits.
+	interestCode = regexp.MustCompile(`^((ACMT-)?(MCOP|MDOP)|(LDAS-)?FTDP)-INTR$`)
 	cardCode     = regexp.MustCompile(`^(PMNT-)?CCRD-POS[CDP]$`)
 	transferCode = regexp.MustCompile(`^(PMNT-)?(ICDT|RCDT|IRCT|RRCT)(-ESCT)?$`)
 	tradeCode    = regexp.MustCompile(`^(SECU-)?SETT-TRAD$`)

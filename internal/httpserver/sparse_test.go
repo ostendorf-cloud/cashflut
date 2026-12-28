@@ -92,7 +92,7 @@ func TestSparseEntriesHaveATitle(t *testing.T) {
 	f := newFixture(t)
 	f.bank.SetSparse(true)
 	for _, e := range []bankstub.Entry{
-		{Amount: "0.11", Code: "LDAS", SubCode: "INTR"},
+		{Amount: "0.11", Code: "MCOP", SubCode: "INTR"},
 		{Amount: "-0.12", CodeText: " Card at the kiosk "},
 		{Amount: "-0.13", Note: "Bread", Code: "PMNT-CCRD-POSD"},
 		{Amount: "-0.14", Code: "CCRD", SubCode: "POSD"},
@@ -205,7 +205,7 @@ func TestStoredEntriesGetATitle(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.bank.SetSparse(true)
-	for i, code := range []string{"LDAS", "LDAS", "LDAS"} {
+	for i, code := range []string{"MCOP", "ACMT-MCOP", "MCOP"} {
 		f.add(t, bankstub.SavingsAccount, bankstub.Entry{DaysAgo: 1, Amount: "0.1" + string(rune('1'+i)), Code: code, SubCode: "INTR"})
 	}
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
@@ -517,7 +517,7 @@ func TestManySparseEntries(t *testing.T) {
 	f.bank.SetSparse(true)
 	const many = 200
 	for i := range many {
-		f.add(t, bankstub.SavingsAccount, bankstub.Entry{DaysAgo: 1 + i%5, Amount: "1", Reference: "I", Code: "LDAS", SubCode: "INTR"})
+		f.add(t, bankstub.SavingsAccount, bankstub.Entry{DaysAgo: 1 + i%5, Amount: "1", Reference: "I", Code: "MCOP", SubCode: "INTR"})
 	}
 	p := f.signIn(t, ada)
 	p.connect()
