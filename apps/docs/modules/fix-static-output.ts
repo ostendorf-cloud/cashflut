@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { defineNuxtModule } from '@nuxt/kit'
 import { fixSitemaps, removePreviews } from '../build/sitemap-alternates'
 import { siteLocales } from '../site'
@@ -13,6 +15,19 @@ export default defineNuxtModule({
   setup(_options, nuxt) {
     nuxt.hook('nitro:init', (nitro) => {
       nitro.hooks.hook('prerender:done', async () => {
+        // Nitro writes only a refresh for a 301. Keep its localized target and offer
+        // a link to readers whose browser blocks automatic redirects.
+        for (const locale of siteLocales) {
+          const file = join(nitro.options.output.publicDir, locale, 'index.html')
+          const html = await readFile(file, 'utf8')
+          const target = html.match(/url=([^"]+)"/i)?.[1]
+          if (!target) throw new Error('Missing documentation redirect')
+          if (!html.includes('<a ')) {
+            const title = locale === 'de-DE' ? 'Cashflut starten' : 'Run Cashflut'
+            const body = `<body><a lang="${locale}" href="${target}">${title}</a></body>`
+            await writeFile(file, html.replace('</html>', body + '</html>'))
+          }
+        }
         await fixSitemaps(nitro.options.output.publicDir, [...siteLocales], siteLocales[0])
       })
       // The static files of the layer are copied when the build ends, after the prerender.

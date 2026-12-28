@@ -15,14 +15,14 @@ export function rootPage(siteUrl: string, basePath: string, defaultLocale: strin
   const alternates = [
     ...languages.map(
       (language) =>
-        `    <link rel="alternate" hreflang="${language.code}" href="${siteUrl}/${language.code}/">`,
+        `    <link rel="alternate" hreflang="${language.code}" href="${siteUrl}/${language.code}/getting-started/run-cashflut">`,
     ),
-    `    <link rel="alternate" hreflang="x-default" href="${siteUrl}/${defaultLocale}/">`,
+    `    <link rel="alternate" hreflang="x-default" href="${siteUrl}/${defaultLocale}/getting-started/run-cashflut">`,
   ].join('\n')
   const links = languages
     .map(
       (language) =>
-        `        <li><a href="${basePath}/${language.code}/" lang="${language.code}">${language.name}</a></li>`,
+        `        <li><a href="${basePath}/${language.code}/getting-started/run-cashflut" lang="${language.code}">${language.name}</a></li>`,
     )
     .join('\n')
   return `<!doctype html>
@@ -35,6 +35,7 @@ export function rootPage(siteUrl: string, basePath: string, defaultLocale: strin
     <link rel="icon" type="image/svg+xml" href="${basePath}/favicon.svg">
     <link rel="stylesheet" href="${basePath}/root.css">
 ${alternates}
+    <noscript><meta http-equiv="refresh" content="0;url=${basePath}/${defaultLocale}/getting-started/run-cashflut"></noscript>
     <script src="${basePath}/choose-language.js"></script>
   </head>
   <body>

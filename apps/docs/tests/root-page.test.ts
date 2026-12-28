@@ -4,13 +4,23 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { rootPage } from '../build/root-page.ts'
 
-test('rootPage links both languages, names the alternates and has no inline script', () => {
-  const page = rootPage('https://docs.example.com/base', '/base', 'en-US', 'example')
-  assert.match(page, /<h1>example docs<\/h1>/)
-  assert.match(page, /href="\/base\/de-DE\/" lang="de-DE"/)
-  assert.match(page, /href="\/base\/en-US\/" lang="en-US"/)
-  assert.match(page, /hreflang="en-US" href="https:\/\/docs\.example\.com\/base\/en-US\/"/)
-  assert.match(page, /hreflang="x-default" href="https:\/\/docs\.example\.com\/base\/en-US\/"/)
-  assert.match(page, /<script src="\/base\/choose-language\.js"><\/script>/)
-  assert.doesNotMatch(page, /<script>/i)
-})
+for (const base of ['', '/help/docs']) {
+  test(`root chooses a first page under ${base || '/'} without competing redirects`, () => {
+    const site = 'https://docs.example.com' + base
+    const page = rootPage(site, base, 'en-US', 'example')
+    const first = '/getting-started/run-cashflut'
+    for (const locale of ['en-US', 'de-DE']) {
+      assert.ok(page.includes(`href="${base}/${locale}${first}" lang="${locale}"`))
+      assert.ok(page.includes(`hreflang="${locale}" href="${site}/${locale}${first}"`))
+    }
+    assert.ok(page.includes(`hreflang="x-default" href="${site}/en-US${first}"`))
+    assert.ok(
+      page.includes(`<noscript><meta http-equiv="refresh" content="0;url=${base}/en-US${first}"></noscript>`),
+    )
+    assert.equal(page.match(/http-equiv="refresh"/g)?.length, 1)
+    assert.ok(page.includes('content="noindex, follow"'))
+    assert.deepEqual(page.match(/<script.*?<\/script>/gs), [
+      `<script src="${base}/choose-language.js"></script>`,
+    ])
+  })
+}

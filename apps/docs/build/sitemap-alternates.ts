@@ -32,7 +32,7 @@ export function pageOf(loc: string, locales: string[]): { key: string; locale: s
   const address = plain(loc)
   const match = /^(https?:\/\/[^/]+)(\/[^/]+)?(\/.*)?$/.exec(address)
   const first = match?.[2]?.slice(1)
-  if (match && first && locales.includes(first)) {
+  if (match?.[3] && match[3] !== '/' && first && locales.includes(first)) {
     return { key: `${match[1]}${match[3] ?? ''}`, locale: first }
   }
   return undefined

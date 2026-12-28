@@ -26,6 +26,8 @@ for (const locale of siteLocales) {
     )
     const row = html.match(/data-cashflut-legal[^>]*>(.*?)<\/div>/s)?.[1]
     assert.ok(row)
+    assert.equal(row.match(/data-ss-any=/g)?.length, 2)
+    assert.equal(html.match(/data-cashflut-legal/g)?.length, 1)
     const value = process.env.VERSION?.trim() || 'dev'
     const release = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(value)
     assert.ok(row.includes(`aria-hidden="true">${release ? 'v' : ''}${value}</span>`))
