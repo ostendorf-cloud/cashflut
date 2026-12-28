@@ -770,7 +770,7 @@ test.describe('signed in', () => {
     await file.setInputFiles({ name: 'a.pem', mimeType: 'text/plain', buffer: Buffer.from(pem) })
     await page.getByRole('button', { name: 'Save application' }).click()
     await expect(page.getByRole('heading', { name: 'Add a connection' })).toBeVisible()
-    const hint = page.getByRole('heading', { name: 'Missing an account?' })
+    const hint = page.getByRole('heading', { name: 'Missing accounts' })
     await expect(hint).toHaveCount(0)
     expect((await sent(request)).private_key).toBe(pem)
     const bank = page.getByRole('combobox', { name: 'Bank', exact: true })
@@ -788,14 +788,19 @@ test.describe('signed in', () => {
     await expect(page.getByText('Bank connected')).toBeVisible()
     await expect(page.getByRole('heading', { level: 3, name: /München Stadtbank/ })).toBeVisible()
     await expect(hint).toHaveCount(1)
-    await expect(
-      page.getByText(/restricted access.*link to your application.*control panel.*Renew consent/),
-    ).toBeVisible()
+    await expect(page.getByText(/restricted access.*link to your application.*control panel/)).toBeVisible()
+    await expect(page.getByRole('button', { name: /Give consent/ })).toBeEnabled()
+    await expect(page.getByText(/choose “Give consent”/)).toBeVisible()
+    await expect(page.getByText(/choose “Renew consent”/)).toHaveCount(0)
     await expect(page.getByText(/bank may leave some accounts out of its interface/)).toBeVisible()
   })
 
   test('adds a missing depot from Bank access', async ({ page, request }) => {
     await page.goto('/en-US/bank-access')
+    await expect(page.getByRole('heading', { name: 'Missing accounts' })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: 'Renew consent Demo Bank' })).toBeEnabled()
+    await expect(page.getByText(/choose “Renew consent”/)).toBeVisible()
+    await expect(page.getByText(/choose “Give consent”/)).toHaveCount(0)
     const add = page.getByRole('button', { name: 'Add account' })
     await add.press('Enter')
     const dialog = page.getByRole('dialog')

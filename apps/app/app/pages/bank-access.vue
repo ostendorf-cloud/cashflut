@@ -86,7 +86,13 @@ function dismiss() {
           <div class="mt-4 flex flex-col items-start gap-2">
             <h3 class="font-semibold">{{ t('banks.connections.missingTitle') }}</h3>
             <p class="text-sm text-muted-foreground">
-              {{ t('banks.connections.restricted', { renew: t('banks.connections.renew') }) }}
+              {{ t('banks.connections.restricted') }}
+            </p>
+            <p v-if="rows.some((row) => row.state === 'pending')" class="text-sm text-muted-foreground">
+              {{ t('banks.connections.firstConsent', { give: t('banks.connections.give') }) }}
+            </p>
+            <p v-if="rows.some((row) => row.state !== 'pending')" class="text-sm text-muted-foreground">
+              {{ t('banks.connections.linkedAccount', { renew: t('banks.connections.renew') }) }}
             </p>
             <p class="text-sm text-muted-foreground">{{ t('banks.connections.manual') }}</p>
             <UiButton id="add-account" variant="outline" class="max-md:h-11" @click="addOpen = true">
