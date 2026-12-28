@@ -2079,6 +2079,8 @@ test.describe('signed in', () => {
     })
     for (const locale of ['en-US', 'de-DE']) {
       test(`no page scrolls sideways in ${locale}`, async ({ page }) => {
+        // This visits 32 pages and runs axe in both color modes on ten of them.
+        test.setTimeout(180_000)
         for (const path of [
           '',
           `/accounts/${joint}`,
@@ -2137,6 +2139,7 @@ test.describe('signed in', () => {
       await page.getByRole('button', { name: 'Toggle the sidebar' }).click()
       const menu = page.getByRole('dialog')
       await expect(menu.getByRole('link', { name: /Imprint/ })).toBeVisible()
+      await expectVersion(page, 'en-US')
       await menu.getByRole('link', { name: 'Household' }).click()
       await expect(menu).toBeHidden()
       await expect(page).toHaveURL('/en-US/household')
