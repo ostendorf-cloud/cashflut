@@ -92,3 +92,20 @@ SET used_tokens = CASE WHEN used_on = CAST(CAST(sqlc.arg(day) AS text) AS date)
         THEN GREATEST(used_tokens + sqlc.arg(difference)::bigint, 0) ELSE used_tokens END,
     updated_at = now()
 WHERE space_id = @space_id;
+
+-- name: ConfirmModel :one
+SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS confirmed;
+
+-- name: ReadDisclosure :one
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+       (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
+FROM ai_spaces a JOIN space_members m ON a.space_id = m.space_id
+WHERE a.space_id = @space_id AND m.user_id = cashflut_current_user();
+
+-- name: ReplaceDisclosure :exec
+INSERT INTO ai_spaces(id, space_id, enabled, disclosure_revision, disclosure_identity)
+VALUES (@id, @space_id, false, @revision, @identity)
+ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excluded.disclosure_revision,
+    disclosure_identity = excluded.disclosure_identity, leased_until = NULL, updated_at = now();

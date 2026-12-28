@@ -12,6 +12,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const conversationScope = `-- name: ConversationScope :one
+SELECT space_id, disclosure_revision FROM conversations WHERE id = $1 AND user_id = $2
+`
+
+type ConversationScopeParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type ConversationScopeRow struct {
+	SpaceID            *uuid.UUID
+	DisclosureRevision *uuid.UUID
+}
+
+func (q *Queries) ConversationScope(ctx context.Context, arg ConversationScopeParams) (ConversationScopeRow, error) {
+	row := q.db.QueryRow(ctx, conversationScope, arg.ID, arg.UserID)
+	var i ConversationScopeRow
+	err := row.Scan(&i.SpaceID, &i.DisclosureRevision)
+	return i, err
+}
+
 const countConversations = `-- name: CountConversations :one
 SELECT count(*) FROM conversations WHERE user_id = $1
 `
@@ -180,6 +201,28 @@ func (q *Queries) InsertQuestion(ctx context.Context, arg InsertQuestionParams) 
 		arg.Question,
 		arg.RunningUntil,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const insertScopedConversation = `-- name: InsertScopedConversation :exec
+INSERT INTO conversations (id, user_id, space_id, disclosure_revision)
+VALUES ($1, $2, $3::uuid, $4::uuid)
+`
+
+type InsertScopedConversationParams struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) InsertScopedConversation(ctx context.Context, arg InsertScopedConversationParams) error {
+	_, err := q.db.Exec(ctx, insertScopedConversation,
+		arg.ID,
+		arg.UserID,
+		arg.SpaceID,
+		arg.Revision,
 	)
 	return err
 }

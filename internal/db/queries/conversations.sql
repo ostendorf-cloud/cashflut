@@ -72,3 +72,10 @@ DELETE FROM conversations WHERE user_id = @user_id;
 
 -- name: DeleteConversationsOfHousehold :exec
 DELETE FROM conversations WHERE user_id = @user_id AND household_id = sqlc.arg(household_id)::uuid;
+
+-- name: InsertScopedConversation :exec
+INSERT INTO conversations (id, user_id, space_id, disclosure_revision)
+VALUES (@id, @user_id, @space_id::uuid, @revision::uuid);
+
+-- name: ConversationScope :one
+SELECT space_id, disclosure_revision FROM conversations WHERE id = @id AND user_id = @user_id;

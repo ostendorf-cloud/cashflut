@@ -67,14 +67,16 @@ type AdditionalBankBalance struct {
 }
 
 type AiSpace struct {
-	ID          uuid.UUID
-	SpaceID     uuid.UUID
-	Enabled     bool
-	UsedOn      pgtype.Date
-	UsedTokens  int64
-	LeasedUntil *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	Enabled            bool
+	UsedOn             pgtype.Date
+	UsedTokens         int64
+	LeasedUntil        *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DisclosureRevision *uuid.UUID
+	DisclosureIdentity *string
 }
 
 type Balance struct {
@@ -226,11 +228,13 @@ type ContractRejection struct {
 }
 
 type Conversation struct {
-	ID          uuid.UUID
-	UserID      uuid.UUID
-	HouseholdID *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	HouseholdID        *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	SpaceID            *uuid.UUID
+	DisclosureRevision *uuid.UUID
 }
 
 type ConversationQuestion struct {
@@ -411,12 +415,13 @@ type Space struct {
 }
 
 type SpaceMember struct {
-	ID        uuid.UUID
-	SpaceID   uuid.UUID
-	Kind      string
-	UserID    uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	Kind              string
+	UserID            uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	ConfirmedRevision *uuid.UUID
 }
 
 type SyncRun struct {

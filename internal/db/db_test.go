@@ -119,6 +119,15 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		disclosure := strings.HasSuffix(source.Path, "_disclosures.sql")
+		if disclosure {
+			if _, err := conn.ExecContext(t.Context(), `UPDATE ai_spaces SET disclosure_revision=uuidv7(),disclosure_identity='example';
+ UPDATE space_members m SET confirmed_revision=a.disclosure_revision FROM ai_spaces a WHERE m.space_id=a.space_id;
+ INSERT INTO conversations(id,user_id) SELECT uuidv7(),id FROM users;
+ UPDATE conversations c SET space_id=m.space_id,disclosure_revision=m.confirmed_revision FROM space_members m WHERE m.user_id=c.user_id`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if storage {
 			checkModelUsage(t, conn, 123)
 			if _, err := conn.ExecContext(t.Context(), `UPDATE ai_operator_totals SET tokens=456; UPDATE ai_subject_totals SET tokens=456`); err != nil {
@@ -236,6 +245,13 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if storage {
 			checkModelUsage(t, conn, 456)
+		}
+		if disclosure {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT FROM conversations c JOIN space_members m USING(space_id,user_id) JOIN ai_spaces a USING(space_id)
+ WHERE c.disclosure_revision=m.confirmed_revision AND m.confirmed_revision=a.disclosure_revision AND a.disclosure_identity='example' AND NOT a.enabled)`).Scan(&kept); err != nil || !kept {
+				t.Fatal("lost disclosure state", err)
+			}
 		}
 		if defaults {
 			var kept bool

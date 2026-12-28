@@ -59,6 +59,22 @@ func (q *Queries) ClearSuggestionsOfSpace(ctx context.Context, spaceID uuid.UUID
 	return err
 }
 
+const confirmModel = `-- name: ConfirmModel :one
+SELECT cashflut_confirm_model($1::uuid, $2::uuid)::boolean AS confirmed
+`
+
+type ConfirmModelParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) ConfirmModel(ctx context.Context, arg ConfirmModelParams) (bool, error) {
+	row := q.db.QueryRow(ctx, confirmModel, arg.SpaceID, arg.Revision)
+	var confirmed bool
+	err := row.Scan(&confirmed)
+	return confirmed, err
+}
+
 const dismissSuggestion = `-- name: DismissSuggestion :execrows
 UPDATE transactions SET suggested_category_id = NULL, updated_at = now()
 WHERE id = $1 AND space_id = $2 AND category_source IS NULL AND suggested_category_id IS NOT NULL
@@ -238,6 +254,60 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const readDisclosure = `-- name: ReadDisclosure :one
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+       (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
+FROM ai_spaces a JOIN space_members m ON a.space_id = m.space_id
+WHERE a.space_id = $1 AND m.user_id = cashflut_current_user()
+`
+
+type ReadDisclosureRow struct {
+	DisclosureRevision *uuid.UUID
+	DisclosureIdentity *string
+	Enabled            bool
+	Confirmed          bool
+	Pending            bool
+}
+
+func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDisclosureRow, error) {
+	row := q.db.QueryRow(ctx, readDisclosure, spaceID)
+	var i ReadDisclosureRow
+	err := row.Scan(
+		&i.DisclosureRevision,
+		&i.DisclosureIdentity,
+		&i.Enabled,
+		&i.Confirmed,
+		&i.Pending,
+	)
+	return i, err
+}
+
+const replaceDisclosure = `-- name: ReplaceDisclosure :exec
+INSERT INTO ai_spaces(id, space_id, enabled, disclosure_revision, disclosure_identity)
+VALUES ($1, $2, false, $3, $4)
+ON CONFLICT (space_id) DO UPDATE SET enabled = false, disclosure_revision = excluded.disclosure_revision,
+    disclosure_identity = excluded.disclosure_identity, leased_until = NULL, updated_at = now()
+`
+
+type ReplaceDisclosureParams struct {
+	ID       uuid.UUID
+	SpaceID  uuid.UUID
+	Revision *uuid.UUID
+	Identity *string
+}
+
+func (q *Queries) ReplaceDisclosure(ctx context.Context, arg ReplaceDisclosureParams) error {
+	_, err := q.db.Exec(ctx, replaceDisclosure,
+		arg.ID,
+		arg.SpaceID,
+		arg.Revision,
+		arg.Identity,
+	)
+	return err
 }
 
 const reserveAITokens = `-- name: ReserveAITokens :one

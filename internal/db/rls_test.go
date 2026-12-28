@@ -723,3 +723,68 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 		}
 	}
 }
+
+func TestHouseholdDisclosure(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	first, second, other := newPerson(), newPerson(), newPerson()
+	space, revision := uuid.New(), uuid.New()
+	exec(t, owner, `INSERT INTO spaces(id,kind,name) VALUES ($1,'household','h')`, space)
+	join := func(user uuid.UUID) {
+		t.Helper()
+		exec(t, owner, `INSERT INTO space_members(id,space_id,user_id,kind) VALUES(uuidv7(),$1,$2,'household')`, space, user)
+	}
+	for _, p := range []person{first, second, other} {
+		seed(t, owner, p, uuid.Nil)
+	}
+	join(first.id)
+	join(second.id)
+	exec(t, owner, `INSERT INTO ai_spaces(id,space_id,enabled,disclosure_revision,disclosure_identity) VALUES(uuidv7(),$1,true,$2,'test')`, space, revision)
+	exec(t, owner, `INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key,supplier_id) VALUES($1,'openai','https://example.com','test','x',$2)`, space.String(), first.id.String())
+	if _, err := as(t, app, first.id, `UPDATE space_members SET confirmed_revision=$1`, revision); !denied(err) {
+		t.Fatal("direct confirmation", err)
+	}
+	confirm := func(user, id uuid.UUID, want bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, user, func(q *sqlcgen.Queries) error {
+			ok, err := q.ConfirmModel(t.Context(), sqlcgen.ConfirmModelParams{SpaceID: space, Revision: id})
+			if ok != want {
+				t.Error("wrong confirmation result")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(pending, enabled, stored bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, second.id, func(q *sqlcgen.Queries) error {
+			d, err := q.ReadDisclosure(t.Context(), space)
+			if d.Pending != pending || d.Enabled != enabled {
+				t.Error("wrong disclosure state")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row, err := (ai.Postgres{Pool: app}).Read(t.Context(), space.String())
+		if err != nil || (row != nil) != stored {
+			t.Fatal("wrong model after membership change", err)
+		}
+	}
+	confirm(other.id, revision, false)
+	confirm(second.id, uuid.New(), false)
+	confirm(first.id, revision, true)
+	check(true, true, true)
+	confirm(second.id, revision, true)
+	check(false, true, true)
+	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, second.id, space)
+	join(second.id)
+	check(true, true, true)
+	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, first.id, space)
+	check(true, false, false)
+	confirm(second.id, revision, false)
+}
