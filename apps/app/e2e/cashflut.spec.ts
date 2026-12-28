@@ -22,6 +22,8 @@ async function expectVersion(page: Page, locale: string) {
       'href',
       `https://github.com/ostendorf-cloud/cashflut/releases/tag/v${value}`,
     )
+    // Keep a full touch target when the version wraps below the other links.
+    expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24)
     await expect(link).toHaveAccessibleName(
       `${locale === 'de-DE' ? 'Änderungen in' : 'Release notes for'} Cashflut ${value}`,
     )

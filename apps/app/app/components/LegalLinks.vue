@@ -24,13 +24,15 @@ const version = computed<AppVersion>(() =>
 
 <template>
   <nav :aria-label="t('legal.label')">
-    <ul class="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
+    <ul
+      class="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground [&_a]:inline-block [&_a]:py-1.5"
+    >
       <li v-for="link in links" :key="link.label">
         <a
           :href="link.href"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-block rounded-sm py-1.5 underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           {{ link.label }}<span class="sr-only"> {{ t('legal.newTab') }}</span>
         </a>
