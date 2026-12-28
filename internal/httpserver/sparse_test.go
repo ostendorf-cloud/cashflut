@@ -534,6 +534,24 @@ func TestABalanceOfABookingLeavesTheOtherCurrencies(t *testing.T) {
 	}
 }
 
+func TestAnOlderBookingKeepsTheEnteredBalanceOpen(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.balances(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id
+	path := "/v1/accounts/" + id.String() + "/balance"
+	p.do(http.MethodPut, path, map[string]any{"amount": "77", "date": today()}, http.StatusOK, nil)
+	f.add(t, bankstub.CurrentAccount, bankstub.Entry{DaysAgo: 1, Amount: "-4", Reference: "A-1", BalanceAfter: "116.5", Clock: "09:00:00"})
+	syncNow(p, c.Id.String())
+	got := p.get1(id).Balances[0]
+	if *got.State != "missing" || !*got.EntryAllowed || *got.Balance.Source != "manual" || !strings.HasPrefix(got.Balance.Amount, "77") {
+		t.Errorf("%+v, state %s", got.Balance, *got.State)
+	}
+	p.do(http.MethodPut, path, map[string]any{"amount": "78", "date": today()}, http.StatusOK, nil)
+}
+
 func TestManySparseEntries(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

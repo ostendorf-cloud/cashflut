@@ -398,10 +398,14 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 		// An entry that could not be read may be the latest one.
 		if f.unreadable == 0 {
 			for _, balance := range latest.balances(supplied) {
-				if err := fillBalance(ctx, q, spaceID, link.AccountID, balance); err != nil {
+				stored, err := fillBalance(ctx, q, spaceID, link.AccountID, balance)
+				if err != nil {
 					return 0, err
 				}
-				supplied[balance.Currency] = true
+				// When a better one stays, the manager can still correct it.
+				if stored {
+					supplied[balance.Currency] = true
+				}
 			}
 		}
 		return 0, q.SetSyncedUntil(ctx, sqlcgen.SetSyncedUntilParams{
@@ -429,16 +433,16 @@ func storeBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uu
 }
 
 // fillBalance stores the balance after the latest booking, unless a newer one or one that the bank
-// reported for that day is there.
-func fillBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, b bank.Balance) error {
+// reported for that day is there. It returns whether it stored one.
+func fillBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, b bank.Balance) (bool, error) {
 	better, err := q.HasBetterBalance(ctx, sqlcgen.HasBetterBalanceParams{AccountID: accountID, Currency: b.Currency, AsOf: b.Date})
 	if err != nil {
-		return fmt.Errorf("look for a newer balance: %w", err)
+		return false, fmt.Errorf("look for a newer balance: %w", err)
 	}
 	if better {
-		return nil
+		return false, nil
 	}
-	return storeBalance(ctx, q, spaceID, accountID, b, "transaction")
+	return true, storeBalance(ctx, q, spaceID, accountID, b, "transaction")
 }
 
 // replacePending stores what the bank has announced and not booked. These entries are never matched
