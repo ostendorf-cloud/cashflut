@@ -12,8 +12,13 @@ AS $$
         WHEN l.id IS NULL THEN CASE
             WHEN a.bank_kind IS NOT NULL OR a.external_id IS NOT NULL OR a.bank_name IS NOT NULL
               OR EXISTS (SELECT FROM public.balance_history b WHERE b.account_id = a.id AND b.source IN ('bank', 'transaction'))
-              OR EXISTS (SELECT FROM public.transactions t WHERE t.account_id = a.id AND t.source = 'bank')
-            THEN 'disconnected' ELSE 'manual' END
+              OR EXISTS (SELECT FROM public.transactions t WHERE t.account_id = a.id AND (t.source = 'bank' OR t.matched_key IS NOT NULL))
+            THEN 'disconnected'
+            -- An old snapshot without a source may also be from a removed link.
+            WHEN (SELECT b.source IS NULL FROM public.balance_history b
+                  WHERE b.account_id = a.id AND b.currency = p_currency
+                  ORDER BY b.as_of DESC LIMIT 1) THEN 'unknown_source'
+            ELSE 'manual' END
         WHEN c.deleted_at IS NOT NULL OR c.state <> 'active' OR c.consent_expires_at <= now() THEN 'expired'
         WHEN c.last_synced_at IS NULL THEN 'never_synced'
         WHEN c.last_synced_at <= now() - interval '24 hours' THEN 'stale'

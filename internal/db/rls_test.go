@@ -907,4 +907,8 @@ func TestHouseholdAvailability(t *testing.T) {
 	check(b.id, "expired")
 	exec(t, owner, "DELETE FROM account_links WHERE user_id=$1", a.id)
 	check(b.id, "disconnected")
+	exec(t, owner, "UPDATE transactions SET source='manual' WHERE account_id=$1", a.shared)
+	check(b.id, "unknown_source")
+	exec(t, owner, "UPDATE balances SET source='manual' WHERE account_id=$1", a.shared)
+	check(b.id, "manual")
 }
