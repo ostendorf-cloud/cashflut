@@ -1621,8 +1621,8 @@
       "atEnd": "At end"
     },
     "current": {
-      "since": "From {from}, paid {payout}",
-      "range": "{from} to {to}, paid {payout}",
+      "since": "From {from} · {payout}",
+      "range": "{from} to {to} · {payout}",
       "limit": "Up to {limit}, above that {base}"
     },
     "year": {

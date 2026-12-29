@@ -1621,8 +1621,8 @@
       "atEnd": "Am Laufzeitende"
     },
     "current": {
-      "since": "Seit {from}, Auszahlung {payout}",
-      "range": "{from} bis {to}, Auszahlung {payout}",
+      "since": "Seit {from} · {payout}",
+      "range": "{from} bis {to} · {payout}",
       "limit": "Bis {limit}, darüber {base}"
     },
     "year": {
