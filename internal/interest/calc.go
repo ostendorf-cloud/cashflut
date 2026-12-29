@@ -297,7 +297,7 @@ func Simulate(kind string, terms []Term, dailyBalances map[time.Time]*big.Rat, t
 	until = utcDay(until)
 	switch kind {
 	case KindSavings:
-		return simulateSavings(sortedTerms(KindSavings, terms), dailyBalances, todayBalance, today, until)
+		return simulateSavings(sortedTerms(KindSavings, terms), dailyBalances, todayBalance, today, until, nil)
 	case KindFixedTerm:
 		return simulateFixedTerm(sortedTerms(KindFixedTerm, terms), todayBalance, today, until)
 	default:
@@ -317,7 +317,7 @@ func YearEstimate(kind string, terms []Term, dailyBalances map[time.Time]*big.Ra
 	return y
 }
 
-func simulateSavings(terms []Term, dailyBalances map[time.Time]*big.Rat, todayBalance *big.Rat, today, until time.Time) ([]Payment, *Year) {
+func simulateSavings(terms []Term, dailyBalances map[time.Time]*big.Rat, todayBalance *big.Rat, today, until time.Time, yield func(Payment, *big.Rat) bool) ([]Payment, *Year) {
 	if len(terms) == 0 {
 		return nil, nil
 	}
@@ -393,14 +393,15 @@ func simulateSavings(terms []Term, dailyBalances map[time.Time]*big.Rat, todayBa
 					yearExpectedPaid.Add(yearExpectedPaid, paid)
 				}
 				if stretchEnd.After(today) && futureBalance != nil {
-					if !stretchEnd.After(until) {
-						payments = append(payments, Payment{
-							Day:            stretchEnd,
-							Interest:       paid,
-							StaysOnAccount: true,
-						})
-					}
 					futureBalance = new(big.Rat).Add(futureBalance, paid)
+					if !stretchEnd.After(until) {
+						p := Payment{Day: stretchEnd, Interest: paid, StaysOnAccount: true}
+						if yield == nil {
+							payments = append(payments, p)
+						} else if !yield(p, futureBalance) {
+							return nil, nil
+						}
+					}
 				}
 			}
 		}

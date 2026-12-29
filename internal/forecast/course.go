@@ -20,6 +20,7 @@ const (
 
 // interestEvent is expected interest and/or returning deposit principal on a day.
 type interestEvent struct {
+	tax      *big.Rat
 	day      time.Time
 	interest *big.Rat
 	deposit  *big.Rat
@@ -39,8 +40,8 @@ type course struct {
 
 // point is the balance expected at the end of a month, with the contracts, interest and deposits due in it.
 type point struct {
-	month                                            time.Time
-	amount, low, high, contracts, interest, deposits *big.Rat
+	month                                                 time.Time
+	amount, low, high, contracts, interest, tax, deposits *big.Rat
 }
 
 func firstOfMonth(day time.Time) time.Time {
@@ -59,10 +60,14 @@ func paid(payments []contract.Payment, from, before time.Time, savings bool) *bi
 }
 
 // sumInterestEvents adds up expected interest and returning deposit principal in [from, before).
-func sumInterestEvents(events []interestEvent, from, before time.Time) (intSum, depSum *big.Rat) {
+func sumInterestEvents(events []interestEvent, from, before time.Time) (intSum, depSum, tax *big.Rat) {
+	tax = new(big.Rat)
 	intSum, depSum = new(big.Rat), new(big.Rat)
 	for _, ev := range events {
 		if !ev.day.Before(from) && ev.day.Before(before) {
+			if ev.tax != nil {
+				tax.Add(tax, ev.tax)
+			}
 			if ev.interest != nil {
 				intSum.Add(intSum, ev.interest)
 			}
@@ -71,7 +76,7 @@ func sumInterestEvents(events []interestEvent, from, before time.Time) (intSum, 
 			}
 		}
 	}
-	return intSum, depSum
+	return intSum, depSum, tax
 }
 
 // points are the ends of the running month and of the months after it. An overdue payment counts in
@@ -85,13 +90,13 @@ func (c course) points() []point {
 	for i := range horizon + 1 {
 		start, end := month.AddDate(0, i, 0), month.AddDate(0, i+1, 0)
 		due := paid(c.payments, from, end, true)
-		intDue, depDue := sumInterestEvents(c.interest, start, end)
+		intDue, depDue, tax := sumInterestEvents(c.interest, start, end)
 		amount = new(big.Rat).Sub(new(big.Rat).Add(amount, change), due)
 		amount = new(big.Rat).Add(amount, intDue)
 		amount = new(big.Rat).Add(amount, depDue)
 		around := spread(c.variance, new(big.Rat).Add(left, big.NewRat(int64(i), 1)))
 		out = append(out, point{
-			month: start, amount: amount, contracts: due, interest: intDue, deposits: depDue,
+			month: start, amount: amount, contracts: due, tax: tax, interest: intDue, deposits: depDue,
 			low: new(big.Rat).Sub(amount, around), high: new(big.Rat).Add(amount, around),
 		})
 		change, from = c.net, end

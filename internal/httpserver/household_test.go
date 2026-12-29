@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -134,7 +135,17 @@ func TestLeaveAndDelete(t *testing.T) {
 		t.Fatalf("%d accounts", len(anna.accounts()))
 	}
 
+	settings := gen.InterestTaxSettings{Enabled: new(true), Rate: "25", RemainingAllowance: "20", AnnualAllowance: "1000", RemainingYear: f.clock.Now().UTC().Year()}
+	path := "/v1/spaces/" + h.Id.String() + "/interest-tax-settings"
+	ben.do(http.MethodPut, path, settings, 200, nil)
+	anna.do(http.MethodPut, "/v1/spaces/"+anna.me.PersonalSpaceId.String()+"/interest-tax-settings", settings, 200, nil)
 	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
+	ben.refused(http.MethodGet, path, nil, 404, "not_found")
+	var kept gen.InterestTaxSettings
+	anna.get(path, &kept)
+	if !cmp.Equal(kept, settings) {
+		t.Fatal("household settings changed on leave")
+	}
 	if len(anna.accounts()) != 2 || len(ben.accounts()) != 2 {
 		t.Errorf("after leaving: %d and %d accounts", len(anna.accounts()), len(ben.accounts()))
 	}
@@ -151,7 +162,7 @@ func TestLeaveAndDelete(t *testing.T) {
 	if rec := anna.send(http.MethodGet, "/v1/me", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("the session stays: %d", rec.Code)
 	}
-	for _, table := range []string{"users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
+	for _, table := range []string{"interest_tax_settings", "users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
 		want := map[string]int{"users": 1, "spaces": 1, "space_members": 1, "accounts": 2, "bank_connections": 1, "bank_applications": 1}[table]
 		if got := f.count(t, "SELECT count(*) FROM "+table); got != want {
 			t.Errorf("%s: %d rows, want %d", table, got, want)

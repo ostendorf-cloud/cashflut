@@ -48,8 +48,10 @@ func FromSnapshots(snapshots []AccountSnapshot, today time.Time) *Loaded {
 // Loaded holds the interest terms and running-year daily balances for the visible accounts in one
 // transaction, used by goals, forecast and alerts.
 type Loaded struct {
-	today    time.Time
-	accounts map[uuid.UUID]*accountEntry
+	today       time.Time
+	accounts    map[uuid.UUID]*accountEntry
+	settings    map[string]TaxSettings
+	projections map[string]projection
 }
 
 // LoadTerms reads the visible accounts' terms for reminders without loading daily balances.
@@ -106,6 +108,14 @@ func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlc
 	loaded, err := LoadTerms(ctx, q, userID, rows, today)
 	if err != nil {
 		return nil, err
+	}
+	settings, err := q.ListInterestTaxSettings(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("read interest tax settings: %w", err)
+	}
+	loaded.settings = map[string]TaxSettings{}
+	for _, v := range settings {
+		loaded.settings[v.Kind] = effective(v, loaded.today.Year())
 	}
 	entries, today := loaded.accounts, loaded.today
 	savingsIDs := []uuid.UUID{}

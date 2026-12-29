@@ -372,6 +372,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_interest_tax_settings.sql") {
+			checkInterestTaxMigration(t, conn, provider, source.Version)
+		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
 		}
@@ -811,5 +814,27 @@ SELECT NOT EXISTS (TABLE previous_categories EXCEPT TABLE categories)
  AND NOT EXISTS (SELECT FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='personal' AND c.key='mobility.parking')`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("category upgrade", err)
+	}
+}
+
+func checkInterestTaxMigration(t *testing.T, conn *sql.DB, provider *goose.Provider, version int64) {
+	t.Helper()
+	const insert = `INSERT INTO interest_tax_settings(id,space_id,rate,annual_allowance,remaining_allowance,remaining_year) SELECT gen_random_uuid(),id,$1,$2,$3,$4 FROM spaces ORDER BY id LIMIT 1`
+	for _, values := range [][]any{{-1, 1, 1, 2026}, {101, 1, 1, 2026}, {1, "NaN", 1, 2026}, {1, 1, 2, 2026}, {1, 1, -1, 2026}, {1, 1, 0, 0}, {1, 1, 0, 10000}} {
+		if _, err := conn.ExecContext(t.Context(), insert, values...); err == nil {
+			t.Fatal("invalid settings accepted")
+		}
+	}
+	if _, err := conn.ExecContext(t.Context(), insert, 100, 0, 0, 2026); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(t.Context(), insert, 0, 0, 0, 2026); err == nil {
+		t.Fatal("duplicate settings accepted")
+	}
+	if _, err := provider.ApplyVersion(t.Context(), version, false); err == nil || !strings.Contains(err.Error(), "Cannot remove interest tax settings") {
+		t.Fatal("expected populated rollback refusal", err)
+	}
+	if _, err := conn.ExecContext(t.Context(), "DELETE FROM interest_tax_settings"); err != nil {
+		t.Fatal(err)
 	}
 }

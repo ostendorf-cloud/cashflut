@@ -134,6 +134,7 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		exec(t, owner, `INSERT INTO account_shares (id, space_id, account_id, user_id, percent) VALUES (gen_random_uuid(), $1, $2, $3, 50)`, space, account, p.id)
 		exec(t, owner, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'EUR')`, space, account)
 		exec(t, owner, `INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'USD')`, space, account)
+		exec(t, owner, `INSERT INTO interest_tax_settings(id,space_id,rate,annual_allowance,remaining_allowance,remaining_year) VALUES(gen_random_uuid(),$1,25,1000,20,2026) ON CONFLICT DO NOTHING`, space)
 		exec(t, owner, `INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout) VALUES (gen_random_uuid(), $1, $2, 'savings', '2026-01-01', 2.0, 'monthly')`, space, account)
 		transaction := p.sharedTransaction
 		if space == p.personal {
@@ -367,6 +368,7 @@ func TestPolicies(t *testing.T) {
 		"account_pictures":         {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"balances":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"additional_bank_balances": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"interest_tax_settings":    {anna.id: 2, ben.id: 2, stranger.id: 1},
 		"interest_terms":           {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"transactions":             {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"pending_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -454,6 +456,7 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO account_shares (id, space_id, account_id, user_id, percent) VALUES (gen_random_uuid(), $1, $2, $3, 1)`:                                                                                            {anna.personal, anna.account, stranger.id},
 			`INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1, 'EUR')`:                                                                          {anna.personal, anna.account},
 			`INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, '2000-01-01', 1, 'USD')`:                                                          {anna.personal, anna.account},
+			`INSERT INTO interest_tax_settings(id,space_id,rate,annual_allowance,remaining_allowance,remaining_year) VALUES(gen_random_uuid(),$1,25,1000,20,2026)`:                                                         {anna.personal},
 			`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout) VALUES (gen_random_uuid(), $1, $2, 'savings', '2020-01-01', 2.0, 'monthly')`:                                            {anna.personal, anna.account},
 			`INSERT INTO pending_transactions (id, space_id, account_id, entry_date, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 1, 'EUR')`:                                                         {anna.personal, anna.account},
 			`INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id) VALUES (gen_random_uuid(), $1, $2, 'x', current_date, 1, 'EUR', 'r', 'k')`:               {anna.personal, anna.account},
@@ -517,6 +520,9 @@ func TestPolicies(t *testing.T) {
 	})
 
 	t.Run("a household member reaches no private row", func(t *testing.T) {
+		if n, err := as(t, app, ben.id, "UPDATE interest_tax_settings SET rate=0 WHERE space_id=$1", anna.personal); err != nil || n != 0 {
+			t.Fatal("private settings update", n, err)
+		}
 		for _, sql := range []string{
 			`SELECT 1 FROM accounts WHERE id = $1`, `SELECT 1 FROM transactions WHERE account_id = $1`,
 			`UPDATE transactions SET purpose = 'x' WHERE account_id = $1`, `DELETE FROM balances WHERE account_id = $1`,

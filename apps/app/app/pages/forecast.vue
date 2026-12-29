@@ -115,7 +115,13 @@ const currencyOptions = computed(() =>
             <dd class="text-lg font-semibold break-words tabular-nums">
               {{ amount(shown.interest) }}
             </dd>
-            <dd class="text-sm break-words text-muted-foreground">{{ t('interest.beforeTax') }}</dd>
+            <dd class="text-sm break-words text-muted-foreground">
+              {{
+                shown.after_tax
+                  ? t('interestTax.after', { tax: amount(shown.estimated_tax) })
+                  : t('interest.beforeTax')
+              }}
+            </dd>
           </div>
         </template>
       </dl>

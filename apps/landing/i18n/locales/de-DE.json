@@ -82,7 +82,7 @@
     },
     "taxes": {
       "title": "Für die Steuererklärung sammeln",
-      "text": "Markiere Umsätze für die Steuererklärung, füge Belege hinzu und lade ein Jahr als ZIP herunter. Nur du siehst deine Markierungen. {product} berät nicht zur Steuer."
+      "text": "Markiere Umsätze für die Steuererklärung, füge Belege hinzu und lade ein Jahr als ZIP herunter. Nur du siehst deine Markierungen. Unabhängig davon kannst du die Steuer auf künftige Eurozinsen mit deinem Steuersatz und Freibetrag schätzen. {product} berät nicht zur Steuer."
     }
   },
   "how": {

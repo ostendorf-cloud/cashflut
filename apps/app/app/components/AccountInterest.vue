@@ -161,6 +161,21 @@ async function remove() {
           </p>
         </div>
 
+        <div v-for="p in data?.payouts" :key="p.scope" class="rounded-lg border p-3">
+          <h3 class="font-medium">
+            {{ p.scope === 'personal' ? t('interestTax.personal') : t('interestTax.household') }}
+          </h3>
+          <p>{{ t('interestTax.period') }}</p>
+          <p class="tabular-nums">
+            {{
+              t('interestTax.payout', {
+                gross: money(p.gross, currency),
+                tax: money(p.tax, currency),
+                net: money(p.net, currency),
+              })
+            }}
+          </p>
+        </div>
         <div v-if="terms.length > 0" class="flex flex-col gap-2">
           <h3 class="text-sm font-medium">{{ t('interest.history') }}</h3>
           <ul class="divide-y rounded-lg border">

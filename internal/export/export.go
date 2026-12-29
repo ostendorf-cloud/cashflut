@@ -39,6 +39,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Data is everything of a person besides who they are.
 type Data struct {
+	TaxSettings []sqlcgen.ExportInterestTaxSettingsRow
 	Preferences contract.Preferences
 	// Household is its name, empty without one.
 	Household    string
@@ -231,6 +232,10 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 // Data is everything of a person.
 func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		out.TaxSettings, err = q.ExportInterestTaxSettings(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("export interest tax settings: %w", err)
+		}
 		household, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: userID, Kind: "household"})
 		switch {
 		case err == nil:

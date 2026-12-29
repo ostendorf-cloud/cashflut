@@ -121,3 +121,11 @@ JOIN accounts a ON a.id = t.account_id
 WHERE a.managed_by = @managed_by
 ORDER BY t.account_id, t.kind, t.valid_from DESC, t.id DESC
 LIMIT 100000;
+
+-- name: ExportInterestTaxSettings :many
+SELECT t.space_id, t.enabled, trim_scale(t.rate)::text AS rate,
+       trim_scale(t.annual_allowance)::text AS annual_allowance,
+       trim_scale(t.remaining_allowance)::text AS remaining_allowance, t.remaining_year
+FROM interest_tax_settings t JOIN space_members m ON m.space_id = t.space_id
+WHERE m.user_id = @user_id
+ORDER BY t.space_id LIMIT 2;

@@ -82,7 +82,7 @@
     },
     "taxes": {
       "title": "Collect for your tax return",
-      "text": "Mark transactions for your tax return, add receipts and download a year as a ZIP. Only you see your marks. {product} gives no tax advice."
+      "text": "Mark transactions for your tax return, add receipts and download a year as a ZIP. Only you see your marks. Separately, you can estimate tax on future EUR interest using your rate and allowance. {product} gives no tax advice."
     }
   },
   "how": {

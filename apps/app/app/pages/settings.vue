@@ -7,7 +7,7 @@ const groups = computed(() => [
   {
     id: 'general',
     label: labels.value.general,
-    cards: ['account', 'appearance', 'notifications', 'security'],
+    cards: ['account', 'appearance', 'notifications', 'interestTax', 'security'],
   },
   { id: 'ai', label: labels.value.ai, cards: ['ai'] },
   { id: 'data', label: labels.value.data, cards: ['export', 'delete'] },
@@ -40,7 +40,7 @@ watch(
     <CustomSettingsPage
       :labels="labels"
       :groups="groups"
-      :card-labels="{ security: t('settings.security.title') }"
+      :card-labels="{ interestTax: t('interestTax.title'), security: t('settings.security.title') }"
     >
       <template #account>
         <CustomSettingsAccount
@@ -73,6 +73,21 @@ watch(
         ><CustomSettingsAppearance v-model:locale="language" :labels="labels" :locales="languages"
       /></template>
       <template #notifications><SettingsNotifications /></template>
+      <template #interestTax
+        ><CustomSettingsCard :title="t('interestTax.title')"
+          ><div class="flex flex-col gap-4">
+            <p class="text-sm">{{ t('interestTax.intro') }}</p>
+            <InterestTaxForm
+              v-if="session.me"
+              :key="session.me.personal_space_id + locale"
+              :space="session.me.personal_space_id"
+            /><InterestTaxForm
+              v-if="session.household"
+              :key="session.household.id + locale"
+              :space="session.household.id"
+              household
+            /></div></CustomSettingsCard
+      ></template>
       <template #ai="{ active }"><SettingsAi :active="active" /></template>
       <template #export><SettingsExport /></template>
       <template #delete="{ active }"><DeletionReview :panel="panel" :active="active" /></template>

@@ -169,3 +169,20 @@ export function payoutKey(payout: InterestPayout): string {
     at_end: messageKey('interest.payout.atEnd'),
   }[payout]
 }
+
+/** Parse localized values and compare cents without a floating point conversion. */
+export function taxInput(
+  locale: string,
+  form: Schemas['InterestTaxSettings'],
+): Schemas['InterestTaxSettings'] | null {
+  const rate = parseEnteredAmount(locale, form.rate)
+  const annual = parseEnteredAmount(locale, form.annual_allowance, { wholeDigits: 17 })
+  const left = parseEnteredAmount(locale, form.remaining_allowance, { wholeDigits: 17 })
+  if (!rate || !annual || !left || !/^(?:\d{1,2}(?:\.\d{1,4})?|100(?:\.0{1,4})?)$/.test(rate)) return null
+  const cents = (value: string) => {
+    const [whole, fraction = ''] = value.split('.')
+    return BigInt(whole + fraction.padEnd(2, '0'))
+  }
+  if (/\.\d{3}/.test(annual) || /\.\d{3}/.test(left) || cents(left) > cents(annual)) return null
+  return { ...form, rate, annual_allowance: annual, remaining_allowance: left }
+}

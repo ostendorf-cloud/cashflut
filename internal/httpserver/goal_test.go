@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
@@ -193,5 +194,50 @@ func TestGoalWhoseAccountIsGone(t *testing.T) {
 		if diff := cmp.Diff(goalFigures{State: "unlinked", Saved: "null", Missing: "null"}, figuresOfGoal(g)); diff != "" {
 			t.Error(diff)
 		}
+	}
+}
+
+func TestGoalSharesAllowanceWithUnlinkedSavings(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	beforePayout := time.Date(2026, time.December, 30, 23, 55, 0, 0, time.UTC)
+	f.clock.Advance(beforePayout.Sub(f.clock.Now()))
+	a := f.signIn(t, ada)
+	year := f.clock.Now().UTC().Format("2006")
+	mine := a.me.PersonalSpaceId
+	var first uuid.UUID
+	for _, amount := range []string{"6000", "4000"} {
+		var acc gen.Account
+		a.do(http.MethodPost, "/v1/accounts", map[string]any{
+			"name": "Savings", "kind": "savings", "currency": "EUR", "balance": amount, "date": beforePayout.Format(time.DateOnly),
+		}, http.StatusCreated, &acc)
+		if first == uuid.Nil {
+			first = acc.Id
+		}
+		f.exec(t, `INSERT INTO balances(id,space_id,account_id,as_of,amount,currency) VALUES(gen_random_uuid(),$1,$2,$3::date,$4::numeric,'EUR') ON CONFLICT(account_id,as_of) DO UPDATE SET amount=excluded.amount`, mine, acc.Id, year+"-01-01", amount)
+		a.do(http.MethodPost, "/v1/accounts/"+acc.Id.String()+"/interest-terms", map[string]any{"valid_from": year + "-01-01", "rate": "1", "payout": "yearly"}, 201, nil)
+	}
+	a.do(http.MethodPut, "/v1/spaces/"+mine.String()+"/interest-tax-settings", gen.InterestTaxSettings{Enabled: new(true), Rate: "25", RemainingAllowance: "20", AnnualAllowance: "1000", RemainingYear: f.clock.Now().UTC().Year()}, 200, nil)
+	body := goalBody(mine, "Trip", "7000", &first, "")
+	body["due_on"] = year + "-12-31"
+	goal := a.addGoal(body)
+	if !goal.AfterTax || text(goal.Interest) != "48.00" || goal.EstimatedTax != "12.00" {
+		t.Fatalf("goal net %s tax %s", text(goal.Interest), goal.EstimatedTax)
+	}
+	var view gen.AccountInterest
+	a.get("/v1/accounts/"+first.String()+"/interest", &view)
+	if len(view.Payouts) != 1 || view.Payouts[0].Net != text(goal.Interest) || view.Payouts[0].Gross != "60.00" {
+		t.Fatal("account and goal disagree")
+	}
+
+	f.clock.Advance(10 * time.Minute)
+	goal = a.goals("")[0]
+	if !goal.AfterTax || text(goal.Interest) != "0.00" || goal.EstimatedTax != "0.00" {
+		t.Fatal("expected no future goal payments on December 31")
+	}
+	var end gen.AccountInterest
+	a.get("/v1/accounts/"+first.String()+"/interest", &end)
+	if len(end.Payouts) != 1 || end.Payouts[0].Net != "0.00" || end.Payouts[0].Gross != "0.00" {
+		t.Fatal("expected no future account payments on December 31")
 	}
 }

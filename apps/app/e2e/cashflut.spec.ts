@@ -3194,6 +3194,31 @@ test.describe('interest rates', () => {
     await mock(request, 'interest-demo')
   })
 
+  test('keeps the tax estimate for personal forecasts', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    const form = page.locator('form').filter({ has: page.getByRole('switch', { name: 'My share' }) })
+    await form.getByRole('switch').click()
+    await form.getByLabel(/Combined tax rate/).fill('25')
+    await form.getByLabel(/Unused allowance/).fill('20')
+    await form.getByRole('checkbox').click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
+    await page.reload()
+    await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
+    await page.goto('/en-US/forecast')
+    await expect(page.getByText(/After estimated tax of/).first()).toBeVisible()
+
+    await page.goto('/en-US/settings')
+    await form.getByLabel(/Combined tax rate/).clear()
+    await form.getByRole('switch').click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
+    await page.reload()
+    await expect(form.getByRole('switch')).not.toBeChecked()
+    await form.getByRole('switch').click()
+    await expect(form.getByLabel(/Combined tax rate/)).toHaveValue('25')
+    await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
+  })
   test('takes over a suggestion, edits, deletes and manually enters a rate', async ({ page }) => {
     await page.goto(`/en-US/accounts/${savings}`)
     await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
@@ -3210,6 +3235,9 @@ test.describe('interest rates', () => {
 
     // Saving stores the rate and shows the yearly estimate before tax.
     await page.getByRole('button', { name: 'Use suggestion' }).click()
+    await dialog.getByRole('button', { name: 'Add rate' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('Check the gross rate')
+    await dialog.getByRole('checkbox').click()
     await page.getByRole('dialog').getByRole('button', { name: 'Add rate' }).click()
     await expect(page.getByText('The interest rate is saved.')).toBeVisible()
     await expect(page.getByText('Interest so far this year')).toBeVisible()

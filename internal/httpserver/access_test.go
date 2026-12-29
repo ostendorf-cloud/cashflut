@@ -206,6 +206,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PUT /v1/projects/{id}":                      map[string]any{"name": "x", "starts_on": nil, "ends_on": nil, "budget": nil},
 		"POST /v1/projects/{id}/add-transactions":    map[string]any{"transaction_ids": []string{transaction}},
 		"POST /v1/projects/{id}/remove-transactions": map[string]any{"transaction_ids": []string{transaction}},
+		"PUT /v1/spaces/{id}/interest-tax-settings":  gen.InterestTaxSettings{Enabled: new(false), Rate: "25", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: f.clock.Now().Year()},
 		"PUT /v1/spaces/{id}/ai":                     map[string]any{"enabled": false},
 		"POST /v1/conversations/{id}/questions":      map[string]any{"question": "x"},
 		"PATCH /v1/tax-kinds/{id}":                   map[string]any{"name": "x"},

@@ -41,7 +41,11 @@ const nameId = useId()
       {{ t('goals.perMonth', { amount: amount(goal.per_month) }) }}
     </p>
     <p v-if="goal.interest !== null" class="text-sm text-muted-foreground">
-      {{ t('goals.interest', { amount: amount(goal.interest) }) }}
+      {{
+        goal.after_tax
+          ? t('interestTax.goal', { amount: amount(goal.interest), tax: amount(goal.estimated_tax) })
+          : t('goals.interest', { amount: amount(goal.interest) })
+      }}
     </p>
     <div class="flex flex-wrap gap-2">
       <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('change')">

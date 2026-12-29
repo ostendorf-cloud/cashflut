@@ -11,7 +11,10 @@ import (
 )
 
 func toAccountInterest(v interest.AccountView) gen.AccountInterest {
-	out := gen.AccountInterest{Terms: []gen.InterestTerm{}}
+	out := gen.AccountInterest{Terms: []gen.InterestTerm{}, Payouts: []gen.InterestPayoutEstimate{}}
+	for _, p := range v.Payouts {
+		out.Payouts = append(out.Payouts, gen.InterestPayoutEstimate{Scope: p.Scope, Gross: p.Gross, Tax: p.Tax, Net: p.Net})
+	}
 	for _, t := range v.Terms {
 		out.Terms = append(out.Terms, gen.InterestTerm{
 			Id: t.ID, ValidFrom: t.ValidFrom, Rate: t.Rate, Payout: gen.InterestPayout(t.Payout),
@@ -77,4 +80,28 @@ func (a *api) DeleteInterestTerm(ctx context.Context, r gen.DeleteInterestTermRe
 		return nil, err
 	}
 	return gen.DeleteInterestTerm204Response{}, nil
+}
+
+func taxSettings(v interest.TaxSettings) gen.InterestTaxSettings {
+	return gen.InterestTaxSettings{Enabled: &v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: v.RemainingYear}
+}
+
+func (a *api) GetInterestTaxSettings(ctx context.Context, r gen.GetInterestTaxSettingsRequestObject) (gen.GetInterestTaxSettingsResponseObject, error) {
+	v, err := a.Interests.Tax(ctx, userFrom(ctx).ID, r.Id, nil)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetInterestTaxSettings200JSONResponse(taxSettings(v)), nil
+}
+
+func (a *api) PutInterestTaxSettings(ctx context.Context, r gen.PutInterestTaxSettingsRequestObject) (gen.PutInterestTaxSettingsResponseObject, error) {
+	b := r.Body
+	if b == nil || b.Enabled == nil {
+		return nil, fault.Invalid
+	}
+	v, err := a.Interests.Tax(ctx, userFrom(ctx).ID, r.Id, &interest.TaxSettings{Enabled: *b.Enabled, Rate: b.Rate, AnnualAllowance: b.AnnualAllowance, RemainingAllowance: b.RemainingAllowance, RemainingYear: b.RemainingYear})
+	if err != nil {
+		return nil, err
+	}
+	return gen.PutInterestTaxSettings200JSONResponse(taxSettings(v)), nil
 }

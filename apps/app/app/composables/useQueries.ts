@@ -652,3 +652,18 @@ export function useRecurringDownload() {
       'recurring.csv',
     )
 }
+
+/** The effective remainder for the current year, including when no settings are stored. */
+export function useInterestTaxQuery(id: MaybeRefOrGetter<string>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['interest-tax', toValue(id)],
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/spaces/{id}/interest-tax-settings', {
+          params: { path: { id: toValue(id) } },
+          signal,
+        }),
+      ),
+  })
+}

@@ -177,6 +177,16 @@ export function useMutations() {
       ),
     onSettled: () => refresh('accounts', 'statistics', 'contracts'),
   })
+  const saveInterestTax = useMutation({
+    mutation: async (input: { id: string; settings: Schemas['InterestTaxSettings'] }) =>
+      body(
+        await $api.PUT('/v1/spaces/{id}/interest-tax-settings', {
+          params: { path: { id: input.id } },
+          body: input.settings,
+        }),
+      ),
+    onSuccess: () => reread('interest-tax', 'accounts'),
+  })
   const createInterestTerm = useMutation({
     mutation: async (input: { accountId: string; term: Schemas['InterestTermInput'] }) =>
       body(
@@ -759,6 +769,7 @@ export function useMutations() {
     assignAccount,
     createAccount,
     setBalance,
+    saveInterestTax,
     createInterestTerm,
     updateInterestTerm,
     deleteInterestTerm,

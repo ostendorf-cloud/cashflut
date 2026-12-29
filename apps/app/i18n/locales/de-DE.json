@@ -1,4 +1,26 @@
 {
+  "interestTax": {
+    "title": "Steuer auf Zinsen schätzen",
+    "intro": "Die Schätzung ist zunächst aus. Gib für künftige Zinsen in EUR den gesamten Steuersatz einschließlich Zuschlägen ein. Die Anfangswerte sind Beispiele. Prüfe vor dem Einschalten die Bruttozinssätze.",
+    "personal": "Mein Anteil",
+    "household": "Gesamter Haushalt",
+    "private": "Nur du siehst diese Einstellungen. Sie gelten für deine Konten und deinen Anteil an Gemeinschaftskonten.",
+    "shared": "Alle Mitglieder können diese Einstellungen sehen und ändern. Sie gelten für die gesamten Zinsen auf Haushaltskonten.",
+    "rate": "Gesamter Steuersatz (%)",
+    "annual": "Jährlicher Freibetrag (EUR)",
+    "left": "Verbleibender Freibetrag für {year} (EUR)",
+    "manual": "Aktualisiere den Rest nach Zinszahlungen und anderen Kapitalerträgen. Im Januar beginnt die Rechnung wieder mit dem jährlichen Freibetrag.",
+    "review": "Ich habe geprüft, dass die Zinssätze vor Steuern gelten.",
+    "confirm": "Ich habe geprüft, dass dieser Zinssatz vor Steuern gilt.",
+    "check": "Prüfe und bestätige den Bruttozinssatz vor dem Speichern.",
+    "invalid": "Gib einen Satz von 0 bis 100 mit bis zu vier Nachkommastellen und nichtnegative Beträge mit höchstens zwei Nachkommastellen ein. Der Rest darf den jährlichen Freibetrag nicht übersteigen.",
+    "saved": "Die Einstellungen zur Zinssteuer sind gespeichert.",
+    "period": "Geschätzte Auszahlungen von morgen bis zum 31. Dezember",
+    "payout": "Brutto {gross} · Geschätzte Steuer {tax} · Netto {net}",
+    "after": "Nach geschätzten Steuern von {tax}",
+    "goal": "Enthält {amount} erwartete Zinsen nach geschätzten Steuern von {tax}",
+    "course": "Die Prognose enthält Zinsen nach geschätzten Steuern. Die Spanne wird weiter, je weiter du vorausschaust."
+  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -1705,8 +1727,8 @@
     "dialog": {
       "addTitle": "Zinssatz eintragen",
       "editTitle": "Zinssatz ändern",
-      "savingsText": "Trage den Zinssatz und die Auszahlung dieses Tagesgeldkontos ein. Alle Schätzungen sind vor Steuern.",
-      "depositText": "Trage Zinssatz, Beginn, Laufzeitende und Auszahlung dieses Festgelds ein. Alle Schätzungen sind vor Steuern.",
+      "savingsText": "Trage den Zinssatz und die Auszahlung dieses Tagesgeldkontos ein. Gib den Bruttozinssatz ein.",
+      "depositText": "Trage Zinssatz, Beginn, Laufzeitende und Auszahlung dieses Festgelds ein. Gib den Bruttozinssatz ein.",
       "saved": "Der Zinssatz ist gespeichert."
     },
     "field": {

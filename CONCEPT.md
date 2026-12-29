@@ -19,7 +19,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut reads accounts, balances, and booked and pending transactions.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
 - An account shows the logo of its bank. The manager of an account without a bank connection chooses the bank or uploads a picture.
-- The manager enters interest rates with history for savings accounts and fixed-term deposits. For savings accounts, Cashflut calculates a rate suggestion from booked interest and daily balances without a language model. All interest figures are estimates before tax.
+- The manager enters interest rates with history for savings accounts and fixed-term deposits. For savings accounts, Cashflut calculates a rate suggestion from booked interest and daily balances without a language model. Earned interest stays gross. A person and a household can separately estimate tax on future EUR payments from a combined rate and a manually entered allowance. Forecasts and goals then use net interest.
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
@@ -53,7 +53,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - No shared bank application of the operator: the free access of Enable Banking covers only accounts of the person who registered the application.
 - No open registration: the operator decides who gets in, and Cashflut is not a public service.
 - No payments: Cashflut only reads.
-- No tax advice: Cashflut collects what a person marks and does not check what counts for a tax return.
+- Cashflut gives no tax advice. The interest estimate uses entered values and stays separate from private marks and receipts. Cashflut does not check what counts for a tax return.
 - No prices of its own and no direct access to a broker: the values of a depot come from Parqet or from the person.
 - No refresh of a broker: the person starts it in Parqet.
 - No currency conversion: it needs historical exchange rates.

@@ -26,11 +26,18 @@ const notify = useNotify()
 const { createInterestTerm, updateInterestTerm } = useMutations()
 
 const form = ref(emptyInterestForm(props.kind, today()))
+const confirming = ref(false)
+const confirmed = ref(false)
+const confirmId = useId()
+const attempted = ref(false)
 const errors = ref<InterestErrors>({})
 const failure = ref<unknown>(null)
 
 watch(open, (value) => {
   if (!value) return
+  confirming.value = !!props.initialSuggestion
+  confirmed.value = false
+  attempted.value = false
   if (props.term) form.value = interestFormFromTerm(locale.value, props.term)
   else if (props.initialSuggestion)
     form.value = interestFormFromSuggestion(locale.value, props.initialSuggestion)
@@ -57,11 +64,16 @@ const showBaseRate = computed(
 )
 
 function applySuggestion(suggestion: Schemas['InterestSuggestion']) {
+  confirming.value = true
+  confirmed.value = false
+  attempted.value = false
   form.value = interestFormFromSuggestion(locale.value, suggestion)
   errors.value = {}
 }
 
 async function save() {
+  attempted.value = true
+  if (confirming.value && !confirmed.value) return
   const result = interestInput(locale.value, props.kind, form.value)
   errors.value = result.errors
   failure.value = null
@@ -94,7 +106,17 @@ async function save() {
     :failure="failure"
     @submit="save"
   >
-    <UiAlert v-if="!term && dialogSuggestion" role="status">
+    <div v-if="confirming" class="flex flex-col gap-2">
+      <p>{{ t('interest.suggestion.taxHint') }}</p>
+      <div class="flex items-center gap-2">
+        <UiCheckbox :id="confirmId" v-model="confirmed" :aria-invalid="attempted && !confirmed" /><UiLabel
+          :for="confirmId"
+          >{{ t('interestTax.confirm') }}</UiLabel
+        >
+      </div>
+      <p v-if="attempted && !confirmed" role="alert">{{ t('interestTax.check') }}</p>
+    </div>
+    <UiAlert v-else-if="!term && dialogSuggestion" role="status">
       <UiAlertDescription class="flex flex-col gap-2">
         <p>{{ t('interest.suggestion.text', { rate: percent(dialogSuggestion.rate) }) }}</p>
         <p class="text-xs text-muted-foreground">{{ t('interest.suggestion.taxHint') }}</p>

@@ -45,6 +45,7 @@ export interface State {
   /** False for an installation without a file store. */
   files: boolean
   documents: (Schemas['ContractDocument'] & { contract_id: string })[]
+  interestTax: Record<string, Schemas['InterestTaxSettings']>
   interestTerms: Record<string, Schemas['InterestTerm'][]>
   interestSuggestions: Record<string, Schemas['InterestSuggestion'] | null>
   /** Optional forecast interest and returning deposits for interest scenarios. */
@@ -221,6 +222,8 @@ function goal(
     saved: '600.00',
     missing: '900.00',
     per_month: null,
+    after_tax: false,
+    estimated_tax: '0.00',
     interest: null,
     state: 'open',
     ...values,
@@ -542,6 +545,7 @@ export function seed(now: number): State {
       offer_ending: true,
       low_leftover_below: '0',
     },
+    interestTax: {},
     interestTerms: {},
     interestSuggestions: {},
     forecastInterest: false,
@@ -716,10 +720,14 @@ export function forecastOf(
             low: cents(amount - range),
             high: cents(amount + range),
             contracts: n % 3 === 0 ? '690.00' : '450.00',
+            after_tax: false,
+            estimated_tax: '0.00',
             interest: withInterest ? '16.99' : '0.00',
             deposits: withInterest && n === 3 ? '5000.00' : '0.00',
           }
         }),
+        after_tax: false,
+        estimated_tax: '0.00',
         interest: withInterest ? '220.87' : null,
         left_per_month: cents(left),
         goals_per_month: need ? cents(need) : null,

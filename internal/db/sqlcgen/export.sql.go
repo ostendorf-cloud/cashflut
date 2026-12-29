@@ -463,6 +463,51 @@ func (q *Queries) ExportImports(ctx context.Context, managedBy uuid.UUID) ([]Exp
 	return items, nil
 }
 
+const exportInterestTaxSettings = `-- name: ExportInterestTaxSettings :many
+SELECT t.space_id, t.enabled, trim_scale(t.rate)::text AS rate,
+       trim_scale(t.annual_allowance)::text AS annual_allowance,
+       trim_scale(t.remaining_allowance)::text AS remaining_allowance, t.remaining_year
+FROM interest_tax_settings t JOIN space_members m ON m.space_id = t.space_id
+WHERE m.user_id = $1
+ORDER BY t.space_id LIMIT 2
+`
+
+type ExportInterestTaxSettingsRow struct {
+	SpaceID            uuid.UUID
+	Enabled            bool
+	Rate               string
+	AnnualAllowance    string
+	RemainingAllowance string
+	RemainingYear      int32
+}
+
+func (q *Queries) ExportInterestTaxSettings(ctx context.Context, userID uuid.UUID) ([]ExportInterestTaxSettingsRow, error) {
+	rows, err := q.db.Query(ctx, exportInterestTaxSettings, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportInterestTaxSettingsRow{}
+	for rows.Next() {
+		var i ExportInterestTaxSettingsRow
+		if err := rows.Scan(
+			&i.SpaceID,
+			&i.Enabled,
+			&i.Rate,
+			&i.AnnualAllowance,
+			&i.RemainingAllowance,
+			&i.RemainingYear,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportInterestTerms = `-- name: ExportInterestTerms :many
 SELECT t.id, t.account_id, t.kind, t.valid_from::text AS valid_from,
        trim_scale(t.rate)::text AS rate, t.payout,

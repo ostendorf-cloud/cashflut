@@ -1,4 +1,26 @@
 {
+  "interestTax": {
+    "title": "Interest tax estimate",
+    "intro": "Off by default. For future EUR interest, enter a combined tax rate including any surcharges. The initial values are examples. Check your gross rates before enabling the estimate.",
+    "personal": "My share",
+    "household": "Whole household",
+    "private": "Only you can see these settings. They cover your own accounts and your share of joint accounts.",
+    "shared": "Every member can view and change these settings. They apply to the full interest on household accounts.",
+    "rate": "Combined tax rate (%)",
+    "annual": "Annual allowance (EUR)",
+    "left": "Unused allowance for {year} (EUR)",
+    "manual": "Update the unused amount after payments and other capital income. Cashflut starts each January with the annual allowance.",
+    "review": "I checked that the interest rates are before tax.",
+    "confirm": "I checked that this rate is before tax.",
+    "check": "Check the gross rate and confirm it before saving.",
+    "invalid": "Enter a rate from 0 to 100 with up to four decimal places and nonnegative amounts in cents. The unused allowance cannot exceed the annual amount.",
+    "saved": "Interest tax settings saved.",
+    "period": "Estimated payments from tomorrow through December 31",
+    "payout": "Gross {gross} · Estimated tax {tax} · Net {net}",
+    "after": "After estimated tax of {tax}",
+    "goal": "Includes {amount} expected interest after estimated tax of {tax}",
+    "course": "The forecast includes interest after estimated tax. The range widens as you look further ahead."
+  },
   "a11y": {
     "skip": "Skip to the content"
   },
@@ -1705,8 +1727,8 @@
     "dialog": {
       "addTitle": "Add interest rate",
       "editTitle": "Change interest rate",
-      "savingsText": "Enter the rate and payout of this savings account. Estimates are before tax.",
-      "depositText": "Enter the rate, start, end date and payout of this fixed-term deposit. Estimates are before tax.",
+      "savingsText": "Enter the rate and payout of this savings account. Enter the gross rate.",
+      "depositText": "Enter the rate, start, end date and payout of this fixed-term deposit. Enter the gross rate.",
       "saved": "The interest rate is saved."
     },
     "field": {
