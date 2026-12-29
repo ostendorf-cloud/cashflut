@@ -34,7 +34,7 @@ func TestPushSettingsRoutes(t *testing.T) {
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
 	presets := gen.PushSettings{
 		ConsentEnding: true, SyncFailing: true, UnusualCharge: true, DoubleCharge: true, LowLeftover: true,
-		NoticeDate: true, LowLeftoverBelow: "0",
+		NoticeDate: true, DepositEnding: true, OfferEnding: true, LowLeftoverBelow: "0",
 	}
 	var got gen.PushSettings
 	p.get("/v1/push/settings", &got)
@@ -43,10 +43,11 @@ func TestPushSettingsRoutes(t *testing.T) {
 	}
 
 	// It works while push is off.
-	p.do(http.MethodPatch, "/v1/push/settings", map[string]any{"double_charge": false}, http.StatusOK, nil)
+	p.do(http.MethodPatch, "/v1/push/settings", map[string]any{"double_charge": false, "deposit_ending": false, "offer_ending": false}, http.StatusOK, nil)
 	p.do(http.MethodPatch, "/v1/push/settings", map[string]any{"low_leftover_below": "250.50"}, http.StatusOK, &got)
 	want := presets
 	want.DoubleCharge, want.LowLeftoverBelow = false, "250.5"
+	want.DepositEnding, want.OfferEnding = false, false
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Error(diff)
 	}
