@@ -2870,7 +2870,7 @@ export interface paths {
         };
         /**
          * Return from the bank
-         * @description The redirect address of the bank application. It needs the session of the person who started the consent, and redirects to the page Bank access.
+         * @description The redirect address of the bank application. It needs the session of the person who started the consent, and redirects to the page Bank access. Without a session it redirects to sign-in.
          */
         get: operations["finishBankConsent"];
         put?: never;
@@ -2890,7 +2890,7 @@ export interface paths {
         };
         /**
          * Return from Parqet
-         * @description The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state.
+         * @description The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state. Without a session it redirects to sign-in.
          */
         get: operations["finishDepotConsent"];
         put?: never;
