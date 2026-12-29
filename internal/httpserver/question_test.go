@@ -376,11 +376,11 @@ func TestTheModelGetsNothingItNeedsNotForAQuestion(t *testing.T) {
 		t.Errorf("%q", got.Queries[0].Transactions[0].Purpose)
 	}
 	model.script(says("See above."))
-	anna.followUp(id, "And Berta Müller?")
+	anna.followUp(id, "And Berta Müller GB 82 WEST 1234 5698 7654 32?")
 
 	for _, body := range model.requests() {
 		for _, hidden := range []string{
-			"DE89", "0532", "4111", "DE02120300000000202051", "Berta", "Mueller", "Müller", "Hidden Savings", "4711",
+			"GB 82", "DE89", "0532", "4111", "DE02120300000000202051", "Berta", "Mueller", "Müller", "Hidden Savings", "4711",
 			booked.Id.String(), account.Id.String(), anna.me.PersonalSpaceId.String(), anna.me.Id.String(), ada, id.String(),
 		} {
 			if strings.Contains(body, hidden) {

@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	ibanStart  = regexp.MustCompile(`(?i)\b[a-z]{2}[0-9]{2}(?:[ .-]?[a-z0-9]){11,30}`)
+	ibanStart  = regexp.MustCompile(`(?i)\b[a-z][ .-]?[a-z](?:[ .-]?[0-9]){2}(?:[ .-]?[a-z0-9]){11,30}`)
 	maskedCard = regexp.MustCompile(`(?i)(?:[0-9][0-9 -]{0,7})?(?:[x*•]{2,}[ -]?)+[0-9]{2,6}\b`)
 	longNumber = regexp.MustCompile(`[0-9](?:[ ./-]{0,2}[0-9]){7,}`)
 	word       = regexp.MustCompile(`[\p{L}\p{M}]+`)
