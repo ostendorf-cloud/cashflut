@@ -52,9 +52,8 @@ type Loaded struct {
 	accounts map[uuid.UUID]*accountEntry
 }
 
-// Load reads interest terms for visible accounts and daily balances since 1 January for savings
-// accounts that have at least one term of their current kind.
-func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlcgen.ListAccountsRow, today time.Time) (*Loaded, error) {
+// LoadTerms reads the visible accounts' terms for reminders without loading daily balances.
+func LoadTerms(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlcgen.ListAccountsRow, today time.Time) (*Loaded, error) {
 	today = utcDay(today)
 	currencyCount := map[uuid.UUID]int{}
 	for _, r := range rows {
@@ -95,12 +94,25 @@ func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlc
 		e.terms = append(e.terms, t)
 	}
 
+	for _, e := range entries {
+		e.terms = sortedTerms(e.row.Kind, e.terms)
+	}
+	return &Loaded{today: today, accounts: entries}, nil
+}
+
+// Load reads interest terms for visible accounts and daily balances since 1 January for savings
+// accounts that have at least one term of their current kind.
+func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlcgen.ListAccountsRow, today time.Time) (*Loaded, error) {
+	loaded, err := LoadTerms(ctx, q, userID, rows, today)
+	if err != nil {
+		return nil, err
+	}
+	entries, today := loaded.accounts, loaded.today
 	savingsIDs := []uuid.UUID{}
 	for id, e := range entries {
 		if len(e.terms) == 0 {
 			continue
 		}
-		e.terms = sortedTerms(e.row.Kind, e.terms)
 		if e.row.Kind == KindSavings {
 			savingsIDs = append(savingsIDs, id)
 		}
@@ -136,7 +148,7 @@ func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows []sqlc
 		}
 	}
 
-	return &Loaded{today: today, accounts: entries}, nil
+	return loaded, nil
 }
 
 // Current returns the rate in force today for accountID, or nil.

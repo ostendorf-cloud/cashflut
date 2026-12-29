@@ -101,11 +101,16 @@ func Accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (map[Ac
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
+	return IndexAccounts(rows), nil
+}
+
+// IndexAccounts groups the visible balances by account and currency.
+func IndexAccounts(rows []sqlcgen.ListAccountsRow) map[AccountKey]sqlcgen.ListAccountsRow {
 	out := make(map[AccountKey]sqlcgen.ListAccountsRow, len(rows))
 	for _, row := range rows {
 		out[AccountKey{ID: row.ID, Currency: row.Currency}] = row
 	}
-	return out, nil
+	return out
 }
 
 func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id *uuid.UUID) ([]Goal, error) {
@@ -117,10 +122,7 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
-	accounts := make(map[AccountKey]sqlcgen.ListAccountsRow, len(accountRows))
-	for _, row := range accountRows {
-		accounts[AccountKey{ID: row.ID, Currency: row.Currency}] = row
-	}
+	accounts := IndexAccounts(accountRows)
 	today := s.today()
 	rates, err := interest.Load(ctx, q, userID, accountRows, today)
 	if err != nil {

@@ -201,7 +201,7 @@ func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if err != nil {
 		return in, fmt.Errorf("list the contracts: %w", err)
 	}
-	from := addMonths(s.today(), -12*historyYears)
+	from := AddMonths(s.today(), -12*historyYears)
 	in.contracts = make([]Contract, 0, len(rows))
 	for _, row := range rows {
 		c, err := stored(row)
@@ -209,7 +209,7 @@ func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 			return in, err
 		}
 		rule := intervalRules[c.Interval]
-		if first := addMonths(c.Due, -rule.months).AddDate(0, 0, -rule.window); first.Before(from) {
+		if first := AddMonths(c.Due, -rule.months).AddDate(0, 0, -rule.window); first.Before(from) {
 			from = first
 		}
 		in.contracts = append(in.contracts, c)
@@ -283,7 +283,7 @@ func suggestion(series *Series) Suggestion {
 	return Suggestion{
 		ID: last.ID, SpaceID: last.SpaceID, AccountID: last.AccountID, Name: name, Party: last.Party,
 		Amount: last.Text, Currency: last.Currency, Interval: series.Interval, Charges: len(series.Charges),
-		LastCharge: last.Date, NextDue: addMonths(last.Date, intervalRules[series.Interval].months),
+		LastCharge: last.Date, NextDue: AddMonths(last.Date, intervalRules[series.Interval].months),
 		Unconfirmed: series.Unconfirmed, Saving: last.Saving,
 	}
 }
@@ -385,7 +385,7 @@ func (t Terms) check(today time.Time) (Terms, error) {
 		!amountPattern.MatchString(t.Amount) || rat(t.Amount).Sign() <= 0,
 		!currencyPattern.MatchString(t.Currency),
 		!interval,
-		!validDay(t.Due) || t.Due.Before(addMonths(today, -12*maxDueAgeYears)),
+		!validDay(t.Due) || t.Due.Before(AddMonths(today, -12*maxDueAgeYears)),
 		!t.Ends.IsZero() && !validDay(t.Ends),
 		t.NoticeCount < 0 || t.NoticeCount > 365,
 		(t.NoticeCount == 0) != (t.NoticeUnit == ""),

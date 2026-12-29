@@ -177,10 +177,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		if err != nil {
 			return fmt.Errorf("list the accounts: %w", err)
 		}
-		all := make(map[goal.AccountKey]sqlcgen.ListAccountsRow, len(accountRows))
-		for _, row := range accountRows {
-			all[goal.AccountKey{ID: row.ID, Currency: row.Currency}] = row
-		}
+		all := goal.IndexAccounts(accountRows)
 		eligible := map[goal.AccountKey]bool{}
 		currencies, ids, err := accounts(view, all, eligible)
 		if err != nil {

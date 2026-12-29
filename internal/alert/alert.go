@@ -185,13 +185,10 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 				return fmt.Errorf("list the accounts: %w", err)
 			}
 			if wanted.LeftoverBelow != nil {
-				in.Accounts = make(map[goal.AccountKey]sqlcgen.ListAccountsRow, len(rows))
-				for _, r := range rows {
-					in.Accounts[goal.AccountKey{ID: r.ID, Currency: r.Currency}] = r
-				}
+				in.Accounts = goal.IndexAccounts(rows)
 			}
 			if wanted.DepositEnding || wanted.OfferEnding {
-				in.Interest, err = interest.Load(ctx, q, userID, rows, in.Today)
+				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
 				return err
 			}
 			return nil

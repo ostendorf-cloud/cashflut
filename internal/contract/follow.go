@@ -75,7 +75,7 @@ func (s *State) NextDue() time.Time { return s.due(0) }
 
 // due is the due date n intervals after the next one.
 func (s *State) due(n int) time.Time {
-	return addMonths(s.anchor, (s.steps+n)*intervalRules[s.Interval].months)
+	return AddMonths(s.anchor, (s.steps+n)*intervalRules[s.Interval].months)
 }
 
 // final says that nothing is expected after day.
@@ -103,8 +103,6 @@ func AddMonths(day time.Time, months int) time.Time {
 	first := time.Date(y, m+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
 	return first.AddDate(0, 0, min(d, first.AddDate(0, 1, -1).Day())-1)
 }
-
-func addMonths(day time.Time, months int) time.Time { return AddMonths(day, months) }
 
 // partyKey is an account, a currency and the name or IBAN of a counterparty.
 type partyKey struct {
@@ -214,7 +212,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 	s := State{Contract: c, anchor: c.Due}
 	rule := intervalRules[c.Interval]
 	party := c.Party.compared()
-	if charge := f.claim(&s, party, addMonths(c.Due, -rule.months)); charge != nil {
+	if charge := f.claim(&s, party, AddMonths(c.Due, -rule.months)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
 	for due := s.NextDue(); !s.final(due); due = s.NextDue() {
@@ -290,7 +288,7 @@ func cancelBy(t Terms, today time.Time) time.Time {
 		return time.Time{}
 	}
 	for term := 0; ; term++ {
-		end := addMonths(t.Ends, term*t.RenewalMonths)
+		end := AddMonths(t.Ends, term*t.RenewalMonths)
 		var day time.Time
 		switch t.NoticeUnit {
 		case Day:
@@ -298,7 +296,7 @@ func cancelBy(t Terms, today time.Time) time.Time {
 		case Week:
 			day = end.AddDate(0, 0, -7*t.NoticeCount)
 		case Month:
-			day = addMonths(end, -t.NoticeCount)
+			day = AddMonths(end, -t.NoticeCount)
 		}
 		if t.RenewalMonths == 0 || !day.Before(today) {
 			return day

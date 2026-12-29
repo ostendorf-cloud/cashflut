@@ -43,7 +43,7 @@ func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time
 		if in, err = s.fetch(ctx, q, userID); err != nil {
 			return err
 		}
-		if incoming, err = incomes(ctx, q, userID, addMonths(today, -12*historyYears)); err != nil {
+		if incoming, err = incomes(ctx, q, userID, AddMonths(today, -12*historyYears)); err != nil {
 			return err
 		}
 		accounts, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
@@ -106,7 +106,7 @@ func expectedIncome(incoming []*Charge, shares map[uuid.UUID]*big.Rat, today, un
 		if len(series.Charges) < minIncomes || days(last.Date, today) > rule.maxDays || share == nil {
 			continue
 		}
-		due := addMonths(last.Date, rule.months)
+		due := AddMonths(last.Date, rule.months)
 		if amount := round2(new(big.Rat).Mul(last.Amount, share)); !due.After(until) && amount.Sign() > 0 {
 			out = append(out, Payment{AccountID: last.AccountID, Currency: last.Currency, Due: due, Amount: amount})
 		}
