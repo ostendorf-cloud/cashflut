@@ -874,3 +874,37 @@ func TestHouseholdDisclosure(t *testing.T) {
 	check(true, false, false)
 	confirm(second.id, revision, false)
 }
+
+func TestHouseholdAvailability(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	h := uuid.New()
+	exec(t, owner, "INSERT INTO spaces(id,kind,name) VALUES ($1,'household','h')", h)
+	a, b, c := newPerson(), newPerson(), newPerson()
+	seed(t, owner, a, h)
+	seed(t, owner, b, h)
+	seed(t, owner, c, uuid.Nil)
+	exec(t, owner, "UPDATE account_links SET account_id=$1,fetch_state='complete',balance_currencies='{EUR}' WHERE user_id=$2", a.shared, a.id)
+	exec(t, owner, "UPDATE bank_connections SET state='active',consent_expires_at=now()+interval '1 day' WHERE id=$1", a.connection)
+	check := func(user uuid.UUID, want string) {
+		t.Helper()
+		n, err := as(t, app, user, "SELECT 1 WHERE COALESCE(cashflut_account_availability($1,'EUR'),'')=$2", a.shared, want)
+		if n != 1 || err != nil {
+			t.Fatalf("expected %q, got %d rows: %v", want, n, err)
+		}
+	}
+	check(b.id, "never_synced")
+	check(c.id, "")
+	check(uuid.Nil, "")
+	exec(t, owner, "UPDATE bank_connections SET last_synced_at=now()-interval '24 hours' WHERE id=$1", a.connection)
+	check(b.id, "stale")
+	exec(t, owner, "UPDATE bank_connections SET last_synced_at=now() WHERE id=$1", a.connection)
+	check(b.id, "current")
+	exec(t, owner, "UPDATE account_links SET balance_currencies='{}' WHERE user_id=$1", a.id)
+	check(b.id, "missing")
+	exec(t, owner, "UPDATE bank_connections SET consent_expires_at=now() WHERE id=$1", a.connection)
+	check(b.id, "expired")
+	exec(t, owner, "DELETE FROM account_links WHERE user_id=$1", a.id)
+	check(b.id, "disconnected")
+}
