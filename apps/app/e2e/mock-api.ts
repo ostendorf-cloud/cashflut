@@ -99,6 +99,8 @@ const germanBanks: Schemas['Bank'][] = [
   { name: 'München Stadtbank', country: 'DE', bic: 'STDTDEMM' },
 ]
 
+let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
+let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
 let counter = 5000
 let sent: unknown = null
@@ -472,6 +474,8 @@ function act(action: string) {
   }
   if (action === 'reset') {
     resetAccount()
+    settings = { horizon: 'month_end', choices: [] }
+    receipts = []
     state = seed(Date.now())
     limited = null
     failing = false
@@ -668,10 +672,69 @@ createServer(async (request, response) => {
     return action === 'accept' ? send(response, 200, state.household) : send(response, 204)
   }
 
+  if (resource === 'overview-settings') {
+    settings = body as Schemas['OverviewSettings']
+    return send(response, 204)
+  }
+  if (resource === 'recurring-incomes') {
+    if (method === 'DELETE') receipts = receipts.filter((row) => row.id !== item)
+    else {
+      const input = body as Schemas['IncomeInput']
+      const row = {
+        ...input,
+        account: state.accounts.find((a) => a.id === input.account_id)?.name ?? '',
+        full_amount: input.amount,
+        monthly: input.amount,
+        category: '',
+        estimate: false,
+        saving: false,
+        id: item || id(counter++),
+      }
+      receipts = [...receipts.filter((r) => r.id !== item), row]
+    }
+    return send(response, 204)
+  }
+  if (resource === 'recurring') {
+    const first = receipts[0]
+    return send(response, 200, {
+      groups: first
+        ? [
+            {
+              currency: first.currency,
+              direction: 'income',
+              interval: first.interval,
+              amount: first.amount,
+              monthly: first.monthly,
+              items: receipts,
+            },
+          ]
+        : [],
+      totals: first
+        ? [
+            {
+              currency: first.currency,
+              income: first.amount,
+              fixed: '0',
+              savings: '0',
+              remaining: first.amount,
+            },
+          ]
+        : [],
+      dismissed: [],
+    })
+  }
+  if (resource === 'exports' && item === 'recurring') {
+    response.writeHead(200, { 'Content-Type': 'text/csv' })
+    return response.end('direction,name\nincome,Salary')
+  }
   if (resource === 'overview') {
     const account = state.accounts[0]
     return send(response, 200, {
-      cutoff: '2026-06-30',
+      settings,
+      defaults: state.accounts.map((a) => ({ account_id: a.id, included: true })),
+      fallback: false,
+      upcoming: [],
+      cutoff: settings.horizon === 'salary' ? '2026-06-24' : '2026-06-30',
       currencies: account
         ? [
             {

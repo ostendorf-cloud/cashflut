@@ -5,6 +5,7 @@ const localePath = useLocalePath()
 const { money, day } = useFormat()
 useHead({ title: () => t('nav.overview') })
 const overview = useOverviewQuery()
+const options = ref(false)
 const currencies = computed(() => overview.data.value?.currencies ?? [])
 const status = useViewState(overview, () => currencies.value.length)
 </script>
@@ -17,6 +18,17 @@ const status = useViewState(overview, () => currencies.value.length)
     :empty-text="t('overview.choose')"
     @retry="overview.refetch()"
   >
+    <template #actions
+      ><UiButton v-if="overview.data.value?.defaults.length" variant="outline" @click="options = true">{{
+        t('overview.options')
+      }}</UiButton></template
+    >
+    <template #dialogs
+      ><OverviewOptions
+        v-if="options && overview.data.value"
+        v-model:open="options"
+        :data="overview.data.value"
+    /></template>
     <template #empty-action>
       <div class="flex flex-wrap gap-3">
         <UiButton as-child
@@ -30,6 +42,7 @@ const status = useViewState(overview, () => currencies.value.length)
     <section v-if="overview.data.value" class="space-y-4">
       <h2 class="text-xl font-semibold">{{ t('overview.left') }}</h2>
       <p>{{ t('overview.through', { date: day(overview.data.value.cutoff) }) }}</p>
+      <p v-if="overview.data.value.fallback">{{ t('overview.fallback') }}</p>
       <div v-for="group in currencies" :key="group.currency" class="rounded-lg border bg-card p-4 space-y-3">
         <p class="text-3xl font-semibold tabular-nums wrap-anywhere">
           {{
@@ -38,7 +51,7 @@ const status = useViewState(overview, () => currencies.value.length)
               : t('overview.unavailable', { currency: group.currency })
           }}
         </p>
-        <template v-for="line in group.lines" :key="line.account_id + line.kind + line.due">
+        <template v-for="(line, i) in group.lines" :key="i">
           <p v-if="!line.amount" class="wrap-anywhere">
             <NuxtLink class="underline" :to="localePath(`/accounts/${line.account_id}`)">{{
               line.name
@@ -71,5 +84,6 @@ const status = useViewState(overview, () => currencies.value.length)
         </details>
       </div>
     </section>
+    <OverviewCards v-if="overview.data.value" :upcoming="overview.data.value.upcoming" />
   </ViewFrame>
 </template>

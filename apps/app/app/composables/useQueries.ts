@@ -629,3 +629,26 @@ export function useOverviewQuery() {
     query: async ({ signal }) => body(await $api.GET('/v1/overview', { signal })),
   })
 }
+
+export type RecurringFilter = NonNullable<
+  import('@cashflut/api-client').paths['/v1/recurring']['get']['parameters']['query']
+>
+
+export function useRecurringQuery(filter: MaybeRefOrGetter<RecurringFilter> = {}) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['contracts', 'recurring', toValue(filter)],
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/recurring', { params: { query: toValue(filter) }, signal })),
+  })
+}
+
+export function useRecurringDownload() {
+  const { $api } = useNuxtApp()
+  const save = useSaveFile()
+  return async (query: RecurringFilter) =>
+    save(
+      body(await $api.GET('/v1/exports/recurring', { params: { query }, parseAs: 'blob' })),
+      'recurring.csv',
+    )
+}

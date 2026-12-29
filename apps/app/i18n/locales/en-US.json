@@ -22,7 +22,24 @@
       "stale": "The last sync was at least 24 hours ago.",
       "incomplete": "The sync is incomplete.",
       "missing": "The balance is missing."
-    }
+    },
+    "monthEnd": "Month end",
+    "before": "Day before {name} on {account}",
+    "options": "Dates and accounts",
+    "defaults": "Current accounts, cards and cash count by default. Accounts linked to goals are excluded. You can choose a saved income as your salary.",
+    "horizon": "Count through",
+    "defaultYes": "Included by default",
+    "defaultNo": "Excluded by default",
+    "yes": "Always include",
+    "no": "Always exclude",
+    "saved": "Overview saved",
+    "fallback": "No next payday is available. The cutoff is month end.",
+    "upcoming": "Still due this month",
+    "booked": "Booked this month",
+    "income": "Income",
+    "spending": "Spending",
+    "tight": "A budget is tight or over its limit",
+    "expired": "Renew bank access"
   },
   "nav": {
     "overview": "Overview",
@@ -2032,6 +2049,41 @@
       "donations": "Charitable donation",
       "gifts": "Gift voucher",
       "leisure_subscriptions": "Netflix"
+    }
+  },
+  "recurring": {
+    "account": "Account",
+    "confirm": "Confirm income",
+    "edit": "Edit income",
+    "add": "Add income",
+    "saved": "Income updated",
+    "description": "Enter the full amount before sharing. A sender name or IBAN helps match future receipts.",
+    "all": "All",
+    "unsorted": "Uncategorized",
+    "sortBy": "Sort by",
+    "order": "Order",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "monthly": "Monthly averages",
+    "csv": "Download CSV",
+    "none": "No matching payments",
+    "cost": "Outflows",
+    "average": "{amount} per month",
+    "dismiss": "Dismiss suggestion",
+    "remove": "Delete income",
+    "restore": "Restore suggestion",
+    "warning": "If you delete {name}, the suggestion can appear again.",
+    "sort": {
+      "amount": "Amount",
+      "name": "Name",
+      "next": "Due",
+      "category": "Category"
+    },
+    "total": {
+      "income": "Income",
+      "fixed": "Fixed costs",
+      "savings": "Savings",
+      "remaining": "Left"
     }
   }
 }

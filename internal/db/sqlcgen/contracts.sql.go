@@ -133,7 +133,7 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 
 const listCharges = `-- name: ListCharges :many
 SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
-       t.currency, t.category_id, COALESCE(k.name, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
+       t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
        (CASE WHEN t.source = 'manual' THEN 'manual'
              WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
@@ -358,7 +358,7 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 
 const listIncome = `-- name: ListIncome :many
 SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
-       t.currency, t.category_id, COALESCE(k.name, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
+       t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id

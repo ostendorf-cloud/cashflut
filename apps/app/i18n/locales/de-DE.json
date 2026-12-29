@@ -22,7 +22,24 @@
       "stale": "Der letzte Abruf liegt mindestens 24 Stunden zurück.",
       "incomplete": "Der Abruf ist unvollständig.",
       "missing": "Der Kontostand fehlt."
-    }
+    },
+    "monthEnd": "Monatsende",
+    "before": "Bis zum Tag vor {name} auf {account}",
+    "options": "Zeitraum und Konten",
+    "defaults": "Girokonten, Karten und Bargeld zählen automatisch. Konten für Sparziele bleiben außen vor. Als Gehalt kannst du eine gespeicherte Einnahme wählen.",
+    "horizon": "Rechnen bis",
+    "defaultYes": "Automatisch einbeziehen",
+    "defaultNo": "Automatisch auslassen",
+    "yes": "Immer einbeziehen",
+    "no": "Immer auslassen",
+    "saved": "Übersicht gespeichert",
+    "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
+    "upcoming": "Diesen Monat noch fällig",
+    "booked": "Diesen Monat gebucht",
+    "income": "Einnahmen",
+    "spending": "Ausgaben",
+    "tight": "Ein Budget wird knapp oder ist überschritten",
+    "expired": "Bankzugang erneuern"
   },
   "nav": {
     "overview": "Übersicht",
@@ -2032,6 +2049,41 @@
       "donations": "Spendenquittung",
       "gifts": "Geschenkgutschein",
       "leisure_subscriptions": "Netflix"
+    }
+  },
+  "recurring": {
+    "account": "Konto",
+    "confirm": "Einnahme bestätigen",
+    "edit": "Einnahme bearbeiten",
+    "add": "Einnahme hinzufügen",
+    "saved": "Einnahmen aktualisiert",
+    "description": "Gib den vollen Betrag vor der Aufteilung ein. Name oder IBAN des Absenders helfen beim Erkennen weiterer Eingänge.",
+    "all": "Alle",
+    "unsorted": "Ohne Kategorie",
+    "sortBy": "Sortieren nach",
+    "order": "Reihenfolge",
+    "asc": "Aufsteigend",
+    "desc": "Absteigend",
+    "monthly": "Monatsdurchschnitt",
+    "csv": "CSV herunterladen",
+    "none": "Keine passenden Zahlungen",
+    "cost": "Ausgaben",
+    "average": "{amount} pro Monat",
+    "dismiss": "Vorschlag ausblenden",
+    "remove": "Einnahme löschen",
+    "restore": "Vorschlag wieder anzeigen",
+    "warning": "Wenn du {name} löschst, kann der Vorschlag erneut erscheinen.",
+    "sort": {
+      "amount": "Betrag",
+      "name": "Name",
+      "next": "Fälligkeit",
+      "category": "Kategorie"
+    },
+    "total": {
+      "income": "Einnahmen",
+      "fixed": "Fixkosten",
+      "savings": "Sparen",
+      "remaining": "Übrig"
     }
   }
 }

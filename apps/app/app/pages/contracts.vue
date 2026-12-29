@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import { product } from '../../shared/product'
 
-import type { Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
+import type { RecurringFilter } from '~/composables/useQueries'
+import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -16,13 +17,31 @@ useHead({ title: () => t('contracts.title') })
 // The view is in the address. Without a household there is only the own one.
 const view = computed({
   get: () => (session.household && route.query.view === 'household' ? 'household' : 'person'),
-  set: (value: string) => void router.replace({ query: value === 'household' ? { view: 'household' } : {} }),
+  set: (value: string) =>
+    void router.replace({ query: { ...route.query, view: value === 'household' ? 'household' : undefined } }),
 })
 const views = computed(() => [
   { value: 'person', label: t('contracts.view.person') },
   { value: 'household', label: session.household?.name ?? '' },
 ])
 
+const filter = computed<RecurringFilter>(() => ({
+  view: view.value,
+  account_id: typeof route.query.account_id === 'string' ? route.query.account_id : undefined,
+  category: typeof route.query.category === 'string' ? route.query.category : undefined,
+  sort:
+    route.query.sort === 'name' || route.query.sort === 'category' || route.query.sort === 'next'
+      ? route.query.sort
+      : 'amount',
+  order: route.query.order === 'desc' ? 'desc' : 'asc',
+}))
+const recurring = useRecurringQuery(filter)
+const incomeOpen = ref(false)
+const income = ref<Schemas['RecurringRow'] | null>(null)
+function editIncome(item: Schemas['RecurringRow'] | null) {
+  income.value = item
+  incomeOpen.value = true
+}
 const contracts = useContractsQuery()
 const suggestions = useContractSuggestionsQuery()
 const rejections = useContractRejectionsQuery()
@@ -44,13 +63,18 @@ const rejected = computed(() => inView(rejections.data.value?.items))
 const totals = computed(() => summary.data.value?.totals ?? [])
 const expected = computed(() => summary.data.value?.expected ?? [])
 
-const queries = [contracts, suggestions, rejections, summary]
+const queries = [contracts, suggestions, rejections, summary, recurring]
 const status = computed(() => {
   if (queries.some((query) => query.status.value === 'pending')) return 'loading'
   const failed = queries.some((query) => query.status.value === 'error')
   return pickViewStatus(
     failed ? 'error' : 'success',
-    all.value.length + offered.value.length + rejected.value.length,
+    (recurring.data.value?.groups.length ?? 0) +
+      (recurring.data.value?.dismissed.length ?? 0) +
+      (filter.value.account_id || filter.value.category ? 1 : 0) +
+      all.value.length +
+      offered.value.length +
+      rejected.value.length,
   )
 })
 const error = computed(() => queries.map((query) => query.error.value).find(Boolean))
@@ -140,6 +164,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     @retry="retry"
   >
     <template #actions>
+      <UiButton variant="outline" @click="editIncome(null)">{{ t('recurring.add') }}</UiButton>
       <UiButton v-if="status === 'content'" class="max-md:h-11" @click="edit(null)">
         {{ t('contracts.add') }}
       </UiButton>
@@ -151,7 +176,18 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       <UiButton class="max-md:h-11" @click="edit(null)">{{ t('contracts.add') }}</UiButton>
     </template>
 
-    <section v-if="totals.length > 0" :aria-label="t('contracts.sums.title')" class="flex flex-col gap-3">
+    <RecurringReport
+      v-if="recurring.data.value"
+      :report="recurring.data.value"
+      :filter="filter"
+      :accounts="accounts"
+      @edit="editIncome"
+    />
+    <section
+      v-if="!filter.category && !filter.account_id && totals.length > 0"
+      :aria-label="t('contracts.sums.title')"
+      class="flex flex-col gap-3"
+    >
       <h2 class="font-semibold">{{ t('contracts.sums.title') }}</h2>
       <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
         <dl class="grid gap-3 sm:grid-cols-2">
@@ -363,6 +399,13 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <template #dialogs>
+      <ContractDialog
+        v-model:open="incomeOpen"
+        :accounts="accounts"
+        :income="income"
+        :contract="null"
+        :suggestion="null"
+      />
       <ContractDialog
         v-model:open="editOpen"
         :accounts="accounts"

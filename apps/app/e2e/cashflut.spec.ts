@@ -464,6 +464,56 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('keeps the recurring order, downloads income and uses the next salary', async ({ page }) => {
+    await page.goto('/en-US/contracts')
+    await page.getByRole('button', { name: 'Add income' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Salary')
+    await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Amount of one payment').fill('300')
+    await dialog.getByLabel('Next due date').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByLabel('Sort by', { exact: true }).selectOption('next')
+    await expect(page).toHaveURL(/sort=next/)
+    await page.reload()
+    await expect(page.getByLabel('Sort by', { exact: true })).toHaveValue('next')
+    await page.getByRole('button', { name: 'Edit income' }).click()
+    await dialog.getByLabel('Amount of one payment').fill('320')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('€320.00 per month', { exact: true })).toBeVisible()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download CSV' }).click()
+    expect((await download).suggestedFilename()).toBe('recurring.csv')
+    await page.goto('/en-US')
+    await page.getByRole('button', { name: 'Dates and accounts' }).click()
+    await dialog.getByLabel('Count through').selectOption({ label: 'Day before Salary on Joint account' })
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
+  })
+
+  test('identifies an excluded account alongside a usable total', async ({ page }) => {
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.currencies[0].lines.push({
+        account_id: joint,
+        kind: 'unknown_source',
+        name: 'Joint account',
+        currency: 'EUR',
+      })
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText('€850.00')).toBeVisible()
+    await expect(page.getByText(/source is unknown/)).toBeVisible()
+    await page.getByRole('main').getByRole('link', { name: 'Joint account', exact: true }).click()
+    await expect(page).toHaveURL('/en-US/accounts/' + joint)
+  })
+
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US/accounts')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])

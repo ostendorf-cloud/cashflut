@@ -18,6 +18,8 @@ export function useMutations() {
       all.add('goals')
       all.add('forecast')
     }
+    if (['forecast', 'goals', 'connections', 'household', 'transactions'].some((root) => all.has(root)))
+      all.add('overview')
     // A contract takes its documents along.
     if (all.has('contracts')) all.add('documents')
     return Promise.all([...all].map((root) => cache.invalidateQueries({ key: [root] })))
@@ -716,7 +718,32 @@ export function useMutations() {
     onSettled: () => refresh('tax'),
   })
 
+  const saveOverview = useMutation({
+    mutation: async (settings: Schemas['OverviewSettings']) => {
+      await $api.PUT('/v1/overview-settings', { body: settings })
+    },
+    onSuccess: () => reread('overview'),
+  })
+  const saveIncome = useMutation({
+    mutation: async ({ id, input }: { id?: string; input: Schemas['IncomeInput'] }) => {
+      if (id) await $api.PUT('/v1/recurring-incomes/{id}', { params: { path: { id } }, body: input })
+      else await $api.POST('/v1/recurring-incomes', { body: input })
+    },
+    onSuccess: () => reread('contracts'),
+  })
+  const changeIncome = useMutation({
+    mutation: async ({ id, action }: { id: string; action: 'delete' | 'dismiss' | 'restore' }) => {
+      const params = { path: { id } }
+      if (action === 'delete') await $api.DELETE('/v1/recurring-incomes/{id}', { params })
+      if (action === 'restore') await $api.DELETE('/v1/income-rejections/{id}', { params })
+      if (action === 'dismiss') await $api.POST('/v1/income-suggestions/{id}/dismiss', { params })
+    },
+    onSuccess: () => reread('contracts'),
+  })
   return {
+    saveOverview,
+    saveIncome,
+    changeIncome,
     createHousehold,
     renameHousehold,
     leaveHousehold,
