@@ -6,6 +6,7 @@ sql:
     queries: internal/db/queries
     gen:
       go:
+        omit_sqlc_version: true
         package: sqlcgen
         out: internal/db/sqlcgen
         sql_package: pgx/v5
@@ -38,6 +39,7 @@ sql:
     queries: internal/db/accounts/queries
     gen:
       go:
+        omit_sqlc_version: true
         package: accountsql
         out: internal/db/accountsql
         omit_unused_structs: true
