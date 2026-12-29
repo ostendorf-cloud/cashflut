@@ -3,8 +3,29 @@
 -- +goose Up
 -- +goose StatementBegin
 CREATE FUNCTION cashflut_payer(iban text, label text) RETURNS text
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public AS $$
-    SELECT lower(COALESCE(NULLIF(public.cashflut_iban(iban),''),btrim(label)))
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, public AS $$
+DECLARE
+    account text := public.cashflut_iban(iban);
+    form constant text := '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$';
+    digits text := '';
+    c text;
+BEGIN
+    -- Reserve the IBAN format for bank identities. An empty identity requires review.
+    IF account = '' THEN
+        IF public.cashflut_iban(label) COLLATE "C" ~ form THEN
+            RETURN '';
+        END IF;
+        RETURN lower(btrim(label));
+    END IF;
+    IF account COLLATE "C" !~ form THEN
+        RETURN '';
+    END IF;
+    -- ISO 13616 moves the country and check digits to the end and maps A..Z to 10..35.
+    FOREACH c IN ARRAY string_to_array(substr(account,5) || left(account,4), NULL) LOOP
+        digits := digits || CASE WHEN ascii(c) >= 65 THEN (ascii(c) - 55)::text ELSE c END;
+    END LOOP;
+    RETURN CASE WHEN mod(digits::numeric,97) = 1 THEN lower(account) ELSE '' END;
+END;
 $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION cashflut_payer(text,text) FROM PUBLIC;
@@ -16,7 +37,8 @@ SELECT r.space_id, cashflut_payer(p.counterparty_iban,p.counterparty_name) AS pa
 FROM repayment_allocations r
 JOIN transactions p ON p.id = r.payment_id
 JOIN transactions b ON b.id = r.purchase_id
-WHERE r.confirmed AND NOT r.mixed AND r.source = 'manual' AND r.ended_at IS NULL
+WHERE cashflut_payer(p.counterparty_iban,p.counterparty_name) <> ''
+  AND r.confirmed AND NOT r.mixed AND r.source = 'manual' AND r.ended_at IS NULL
   AND p.space_id = r.space_id AND b.space_id = r.space_id;
 
 CREATE VIEW repayment_settings WITH (security_invoker = true) AS
@@ -41,6 +63,8 @@ WHERE b.amount < 0 AND b.available > 0 AND NOT e.cleared;
 -- Check the bank details even if a rule overrode the category.
 CREATE VIEW repayment_candidates WITH (security_invoker = true) AS
 SELECT t.id,t.space_id,t.amount,t.currency,t.booking_date,t.counterparty_name,t.purpose,t.created_at,
+       encode(sha256(convert_to(jsonb_build_array(t.id,public.cashflut_iban(t.counterparty_iban),
+              lower(btrim(t.counterparty_name)))::text,'UTF8')),'hex') AS payer_reference,
        cashflut_payer(t.counterparty_iban,t.counterparty_name) AS identity,
        lower(btrim(t.counterparty_name)) AS label, b.available,b.personal_available,b.person_id,b.user_id,
        lower(btrim(e.payer)) AS expected

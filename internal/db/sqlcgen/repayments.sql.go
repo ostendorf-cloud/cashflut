@@ -390,7 +390,7 @@ func (q *Queries) RepaymentLinks(ctx context.Context, booking uuid.UUID) ([]Repa
 const repaymentMatches = `-- name: RepaymentMatches :many
 WITH receipts AS (
     SELECT p.id,p.currency,p.space_id,p.available,p.personal_available,p.person_id,p.user_id,
-           p.label,p.identity,p.purpose,p.counterparty_name,p.booking_date
+           p.label,p.identity,p.payer_reference,p.purpose,p.counterparty_name,p.booking_date
     FROM repayment_candidates p
     WHERE p.user_id = cashflut_current_user() AND p.amount > 0
       AND p.id > $2::uuid AND ($3::uuid IS NULL OR p.id = $3)
@@ -400,7 +400,7 @@ WITH receipts AS (
               AND s.recipient IS NULL AND s.enabled AND s.confirmations >= 3)))
     ORDER BY p.id LIMIT $4
 )
-SELECT p.user_id,p.id AS payment_id,encode(sha256(convert_to(p.id::text || p.identity,'UTF8')),'hex')::text AS payer_reference,
+SELECT p.user_id,p.id AS payment_id,p.payer_reference::text AS payer_reference,
        left(p.counterparty_name,200) AS payer,p.booking_date::text AS booking_date,p.currency,
        p.space_id, p.person_id, p.available::text AS available,p.personal_available::text AS personal_available,
        COALESCE(b.id,p.id)::uuid AS purchase_id,

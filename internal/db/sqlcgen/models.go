@@ -683,6 +683,7 @@ type RepaymentCandidate struct {
 	CounterpartyName  string
 	Purpose           string
 	CreatedAt         time.Time
+	PayerReference    string
 	Identity          string
 	Label             string
 	Available         int32

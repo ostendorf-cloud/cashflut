@@ -427,9 +427,11 @@ func TestRepaymentEvidence(t *testing.T) {
 		t.Fatal("stale confirmation changed history")
 	}
 	p.get("/v1/repayment-suggestions", &list)
-	f.exec(t, "UPDATE transactions SET counterparty_iban='DE123' WHERE id=$1", payment.Id)
-	p.refused(http.MethodPost, confirm, list.Items[0], 409, "preview_changed")
-	p.get("/v1/repayment-suggestions", &list)
+	for _, account := range []string{"DE123", "N/A", "DE02120300000000202051"} {
+		f.exec(t, "UPDATE transactions SET counterparty_iban=$1 WHERE id=$2", account, payment.Id)
+		p.refused(http.MethodPost, confirm, list.Items[0], 409, "preview_changed")
+		p.get("/v1/repayment-suggestions", &list)
+	}
 	p.do(http.MethodPost, confirm, list.Items[0], 204, nil)
 	p.get("/v1/repayment-settings", &settings)
 	if len(settings.Items) != 2 || !slices.ContainsFunc(settings.Items, func(item gen.RepaymentSetting) bool { return item.Recipient == nil && item.Confirmations == 1 }) {
@@ -535,5 +537,58 @@ func TestRepaymentCategoryAndRecipient(t *testing.T) {
 	}
 	if got, n := p.counted("person", "currency=EUR&figure=spending&from=2024-06&to=2025-05&category_id="+health.String()); got != "-60.00" || n != 1 {
 		t.Fatal("details disagree with average")
+	}
+}
+
+func TestImportedRepaymentPayers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.currentAccount()
+	rule := gen.RepaymentRule{SpaceId: p.me.PersonalSpaceId, Recipient: "Train", Payer: optionalText("Work")}
+	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
+	receive := func(day, name, account string) gen.Transaction {
+		t.Helper()
+		ticket := p.pay(a.Id, "-10", "Train", ago(150))
+		p.importFile(a.Id.String(), upload{file: "Date,Amount,Purpose,Name,IBAN\n" + day + ",10,Train " + day + "," + name + "," + account + "\n"})
+		return ticket
+	}
+	confirm := func() {
+		t.Helper()
+		var list gen.RepaymentProposalList
+		p.get("/v1/repayment-suggestions", &list)
+		if len(list.Items) != 1 {
+			t.Fatal("expected one manual proposal")
+		}
+		p.do(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 204, nil)
+	}
+	for i, name := range []string{"Work", "Other", "Work"} {
+		receive(ago(120-10*i), name, "N/A")
+		confirm()
+	}
+	enable := gen.RepaymentPayer{SpaceId: rule.SpaceId, Payer: "n/a", Enabled: true}
+	p.refused(http.MethodPut, "/v1/repayment-payers", enable, 409, "preview_changed")
+	const bank = "DE02120300000000202051"
+	for i := range 3 {
+		receive(ago(90-10*i), "Work", bank)
+		confirm()
+	}
+	enable.Payer = "de02120300000000202051"
+	p.do(http.MethodPut, "/v1/repayment-payers", enable, 204, nil)
+	if len(p.repayment(receive(ago(60), "Work", bank)).Links) != 1 {
+		t.Fatal("validated payer did not match")
+	}
+	for i, row := range [][2]string{{"Other", "N/A"}, {bank, ""}, {"Work", "DE02120300000000202052"}} {
+		if len(p.repayment(receive(ago(50-10*i), row[0], row[1])).Links) != 0 {
+			t.Fatal("unexpected automatic repayment")
+		}
+		confirm()
+	}
+	var settings gen.RepaymentSettingList
+	p.get("/v1/repayment-settings", &settings)
+	if len(settings.Items) != 2 || !slices.ContainsFunc(settings.Items, func(item gen.RepaymentSetting) bool {
+		return item.Payer == enable.Payer && item.Enabled && item.Confirmations == 3
+	}) {
+		t.Fatal("unexpected payer history")
 	}
 }
