@@ -6,13 +6,15 @@
 
 {{ template "chart.homepageLine" . }}
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the three roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
 
-Create the four Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, the migration as the owner of the database:
+Create the five Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, its sign-in as the role `cashflut_accounts`, the migration as the owner of the database:
 
 ```sh
 kubectl --namespace cashflut create secret generic cashflut-database \
   --from-literal=url='postgres://cashflut_app:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
+kubectl --namespace cashflut create secret generic cashflut-database-accounts \
+  --from-literal=url='postgres://cashflut_accounts:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
 kubectl --namespace cashflut create secret generic cashflut-database-owner \
   --from-literal=url='postgres://cashflut:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
 kubectl --namespace cashflut create secret generic cashflut-oidc --from-literal=clientSecret=CLIENT_SECRET
@@ -31,7 +33,7 @@ The file `ci/minimal-values.yaml` shows the values an install needs. The API ans
 
 An Ingress, gateway or proxy in front of the API has to let request bodies of 11 MiB through. Many controllers have a lower limit by default.
 
-The addresses `publicUrl` and `appUrl` must be on the same site, such as `api.example.com` and `app.example.com`: the browser does not send the session cookie to a server on another site. Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
+The web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. The cookies of the sign-in belong to that host. An upgrade from a version with a host for the API, or without the accounts of accounts-go, follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md). Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
 
 {{ template "chart.sourcesSection" . }}
 

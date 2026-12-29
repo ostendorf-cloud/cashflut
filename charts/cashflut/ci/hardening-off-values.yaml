@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
 # The container hardening switched off, with contexts of the operator.
-publicUrl: "https://api.example.com"
 appUrl: "https://app.example.com"
 api:
   hardeningEnabled: false
@@ -15,6 +14,7 @@ api:
   allowedEmails:
     - user@example.com
   databaseUrlSecretName: "cashflut-database"
+  accountsDatabaseUrlSecretName: "cashflut-database-accounts"
   oidcClientSecretName: "cashflut-oidc"
   encryptionKeySecretName: "cashflut-key"
 migrate:

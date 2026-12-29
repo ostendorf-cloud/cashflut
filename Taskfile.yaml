@@ -352,8 +352,10 @@ tasks:
       CASHFLUT_METRICS_ADDR: 127.0.0.1:9090
       CASHFLUT_LOG_LEVEL: debug
       CASHFLUT_DATABASE_URL: postgres://cashflut_app:cashflut_app@127.0.0.1:5432/cashflut?sslmode=disable
+      CASHFLUT_ACCOUNTS_DATABASE_URL: postgres://cashflut_accounts:cashflut_accounts@127.0.0.1:5432/cashflut?sslmode=disable
       CASHFLUT_MIGRATE_DATABASE_URL: postgres://cashflut:cashflut@127.0.0.1:5432/cashflut?sslmode=disable
-      CASHFLUT_PUBLIC_URL: http://localhost:8080
+      # The web app hands /v1 on to the server, so both have one origin.
+      CASHFLUT_PUBLIC_URL: http://localhost:3000
       CASHFLUT_APP_URL: http://localhost:3000
       CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
       CASHFLUT_OIDC_ISSUER: http://localhost:8090
@@ -491,7 +493,7 @@ tasks:
       - python scripts/release.py publish
 
   dev:web:
-    desc: Start the web app with reload on 127.0.0.1. It calls the API at the address in apps/app/public/config.json
+    desc: Start the web app with reload on http://localhost:3000. It hands /v1 on to the server on 127.0.0.1:8080
     deps: [prepare:web]
     vars:
       WEB_PORT: '{{.WEB_PORT | default "3000"}}'

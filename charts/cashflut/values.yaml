@@ -18,9 +18,9 @@ networkPolicyIngressFrom: []
 # -- Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
 networkPolicyMetricsFrom: []
 
-# -- Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), with `https` and without a path. Empty means `https://` plus `api.ingressHost`. It must be on the same site as `appUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`.
+# -- Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`). It must be `appUrl`, because the cookies of the sign-in belong to one host. Empty means `appUrl`.
 publicUrl: ""
-# -- Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. It must be on the same site as `publicUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`.
+# -- Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. The API answers on it below `/v1`. Passkeys are bound to its host name.
 appUrl: ""
 
 # The API server.
@@ -49,17 +49,21 @@ api:
   trustedProxyHeader: ""
   # -- Issuer of the OpenID Connect provider, with `https` (`CASHFLUT_OIDC_ISSUER`). Required.
   oidcIssuer: ""
-  # -- Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`.
+  # -- Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`.
   oidcClientId: ""
   # -- Name of the existing Secret that holds the connection string of the role `cashflut_app` (`CASHFLUT_DATABASE_URL`). Required.
   databaseUrlSecretName: ""
   # -- Key in that Secret.
   databaseUrlSecretKey: "url"
+  # -- Name of the existing Secret that holds the connection string of the role `cashflut_accounts`, which the sign-in uses (`CASHFLUT_ACCOUNTS_DATABASE_URL`). Required.
+  accountsDatabaseUrlSecretName: ""
+  # -- Key in that Secret.
+  accountsDatabaseUrlSecretKey: "url"
   # -- Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required.
   oidcClientSecretName: ""
   # -- Key in that Secret.
   oidcClientSecretKey: "clientSecret"
-  # -- Name of the existing Secret that holds the encryption key (`CASHFLUT_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required.
+  # -- Name of the existing Secret that holds the encryption key (`CASHFLUT_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. A new key makes every authenticator app and every stored bank key useless.
   encryptionKeySecretName: ""
   # -- Key in that Secret.
   encryptionKeySecretKey: "key"
@@ -147,8 +151,8 @@ api:
   ingressClassName: ""
   # -- Host name of the Ingress and the HTTPRoute.
   ingressHost: ""
-  # -- Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, so with `/v1` the API and the web app can share one host.
-  ingressPath: "/"
+  # -- Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, and the host is the one of the web app.
+  ingressPath: "/v1"
   # -- Annotations of the Ingress, for example the ones of the certificate issuer. The Ingress has to let request bodies of 11 MiB through, so raise a lower limit of your controller here.
   ingressAnnotations: {}
   # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
@@ -464,6 +468,8 @@ migrate:
   databaseUrlSecretName: ""
   # -- Key in that Secret.
   databaseUrlSecretKey: "url"
+  # -- Import the people of a version before the accounts of accounts-go, after the migration (`cashflut import-accounts`). Switch it on for the one upgrade that has people to import, with the old server stopped.
+  importAccounts: false
   # -- Seconds the Job may run. Keep it below the timeout of Helm, which is 5 minutes by default.
   deadlineSeconds: 240
   # -- Resource requests and limits of the container of the Job.

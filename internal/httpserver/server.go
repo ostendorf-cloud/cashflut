@@ -58,7 +58,7 @@ const (
 )
 
 // uploadRoutes take a file.
-var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts", "POST /v1/contracts/{id}/documents", "PUT /v1/accounts/{id}/picture"}
+var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts", "POST /v1/contracts/{id}/documents", "PUT /v1/accounts/{id}/picture", pictureRoute}
 
 // downloadRoutes answer with a file that a slow client needs longer for, or that waits for the file
 // store before its first byte.
@@ -101,6 +101,9 @@ type Options struct {
 	Files *file.Service
 	// Events feeds the event stream.
 	Events *events.Bus
+	// KeepAlive is how often the event stream sends a comment line and checks the session again, 20
+	// seconds when zero.
+	KeepAlive time.Duration
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 
@@ -117,7 +120,7 @@ type server struct {
 }
 
 // New builds the handler of the API with its middleware: telemetry, request ID, request log,
-// recovery from a panic, security headers, the check of the host, CORS and a limit on the body.
+// recovery from a panic, security headers, the check of the host and a limit on the body.
 // Every route needs a session unless access.go says otherwise.
 func New(opts Options) http.Handler {
 	if opts.Logger == nil {
@@ -134,6 +137,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.KeepAlive == 0 {
+		opts.KeepAlive = 20 * time.Second
 	}
 	s := &server{Options: opts, limits: newLimits(opts.Now)}
 
@@ -176,7 +182,7 @@ func New(opts Options) http.Handler {
 		recoverMiddleware(),
 		securityHeadersMiddleware(),
 		hostMiddleware(opts.AllowedHosts),
-		corsMiddleware(opts.AppURL),
+		oldCookieMiddleware(opts.Auth),
 		bodyLimitMiddleware(route),
 	)
 }

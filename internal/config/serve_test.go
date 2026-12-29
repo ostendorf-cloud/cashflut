@@ -17,7 +17,7 @@ import (
 
 func environment(change map[string]string) config.Getenv {
 	values := map[string]string{
-		"CASHFLUT_DATABASE_URL": "postgres://app@db/cashflut", "CASHFLUT_PUBLIC_URL": "https://api.example.com",
+		"CASHFLUT_DATABASE_URL": "postgres://app@db/cashflut", "CASHFLUT_ACCOUNTS_DATABASE_URL": "postgres://accounts@db/cashflut", "CASHFLUT_PUBLIC_URL": "https://app.example.com",
 		"CASHFLUT_APP_URL": "https://app.example.com", "CASHFLUT_OIDC_ISSUER": "https://id.example.com",
 		"CASHFLUT_OIDC_CLIENT_ID": "c", "CASHFLUT_OIDC_CLIENT_SECRET": "s", "CASHFLUT_ALLOWED_EMAILS": "a@example.com",
 		"CASHFLUT_SECRETS_ENCRYPTION_KEY": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -32,21 +32,24 @@ func TestLoadService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.EnableBankingURL != config.DefaultEnableBankingURL || s.InsecureCookies {
+	if s.EnableBankingURL != config.DefaultEnableBankingURL {
 		t.Errorf("%+v", s)
 	}
 	for name, change := range map[string]map[string]string{
 		"ENABLEBANKING_URL": {"CASHFLUT_ENABLEBANKING_URL": "http://bank.example.com"},
-		"PUBLIC_URL":        {"CASHFLUT_PUBLIC_URL": "http://api.example.com"},
-		"ALLOWED_EMAILS":    {"CASHFLUT_ALLOWED_EMAILS": ""},
-		"DATABASE_URL":      {"CASHFLUT_DATABASE_URL": ""},
+		"PUBLIC_URL":        {"CASHFLUT_PUBLIC_URL": "http://app.example.com"},
+		// The browser keeps the session for one origin.
+		"PUBLIC_URL: must equal CASHFLUT_APP_URL": {"CASHFLUT_PUBLIC_URL": "https://api.example.com"},
+		"ACCOUNTS_DATABASE_URL":                   {"CASHFLUT_ACCOUNTS_DATABASE_URL": ""},
+		"ALLOWED_EMAILS":                          {"CASHFLUT_ALLOWED_EMAILS": ""},
+		"DATABASE_URL":                            {"CASHFLUT_DATABASE_URL": ""},
 	} {
 		if _, err := config.LoadService(environment(change)); err == nil || !strings.Contains(err.Error(), "CASHFLUT_"+name) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	local := map[string]string{
-		"CASHFLUT_PUBLIC_URL": "http://localhost:8080", "CASHFLUT_APP_URL": "http://localhost:3000",
+		"CASHFLUT_PUBLIC_URL": "http://localhost:3000", "CASHFLUT_APP_URL": "http://localhost:3000",
 		"CASHFLUT_ENABLEBANKING_URL": "http://bank-stub:8091",
 	}
 	if _, err := config.LoadService(environment(local)); err != nil {

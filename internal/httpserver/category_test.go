@@ -538,7 +538,7 @@ func TestLimitsAndTheEndOfASpace(t *testing.T) {
 		t.Errorf("%d categories and %d rules of an ended household", c, r)
 	}
 	anna.addRule(anna.category(anna.me.PersonalSpaceId, "health").Id, 1, map[string]any{"purpose": "x"})
-	anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	anna.deleteAccount()
 	if f.count(t, "SELECT count(*) FROM categories") != 32 || f.count(t, "SELECT count(*) FROM category_rules") != 0 {
 		t.Error("categories or rules of the deleted person stay")
 	}

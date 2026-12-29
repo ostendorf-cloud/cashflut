@@ -31,6 +31,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/depot"
 	"github.com/ostendorf-cloud/cashflut/internal/depot/parqet"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
+	"github.com/ostendorf-cloud/cashflut/internal/erasure"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
@@ -62,7 +63,7 @@ var (
 
 const (
 	program = "cashflut"
-	usage   = "usage: " + program + " <serve|migrate|healthcheck|version|--version>"
+	usage   = "usage: " + program + " <serve|migrate|import-accounts|healthcheck|version|--version>"
 )
 
 // versionLine is what `version` and `--version` print.
@@ -85,7 +86,7 @@ func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 		command = "version"
 	}
 	switch command {
-	case "serve", "migrate", "healthcheck", "version":
+	case "serve", "migrate", "import-accounts", "healthcheck", "version":
 	default:
 		say(stderr, usage)
 		return 2
@@ -137,9 +138,13 @@ func execute(ctx context.Context, command string, getenv config.Getenv, stdout i
 	}
 
 	logger := slog.New(telemetry.NewLogHandler(slog.NewJSONHandler(stdout, &slog.HandlerOptions{Level: cfg.LogLevel})))
-	if command == "migrate" {
+	if command == "migrate" || command == "import-accounts" {
 		database, err := config.LoadDatabase(getenv)
 		if err != nil {
+			return err
+		}
+		if command == "import-accounts" {
+			_, err := db.ImportAccounts(ctx, database.URL.Reveal(), logger, db.WithWait(dbwait.Default(database.Wait, logger)))
 			return err
 		}
 		return db.Migrate(ctx, database.URL.Reveal(), logger, db.WithWait(dbwait.Default(database.Wait, logger)))
@@ -186,16 +191,25 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	if err := db.CheckRole(ctx, pool); err != nil {
 		return err
 	}
+	accountPool, err := db.Connect(ctx, service.AccountsDatabase.URL.Reveal(), db.WithWait(wait))
+	if err != nil {
+		return fmt.Errorf("open the account storage: %w", err)
+	}
+	defer accountPool.Close()
+	if err := db.CheckAccountRole(ctx, pool, accountPool); err != nil {
+		return err
+	}
+	if err := db.RequireImport(ctx, pool, accountPool); err != nil {
+		return err
+	}
 	cipher, err := seal.New(service.EncryptionKey)
 	if err != nil {
 		return err
 	}
 
-	signIn := auth.New(auth.Options{
-		Pool: pool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		AllowedEmails: service.AllowedEmails, PublicURL: service.PublicURL, InsecureCookies: service.InsecureCookies,
-		SessionTTL: service.SessionTTL,
-	})
+	// The jobs ask the sign-in who is admitted, and the sign-in deletes people through the jobs.
+	var signIn *auth.Service
+	admitted := func(email string) bool { return signIn.Allowed(email) }
 	bus := events.NewBus(pool, logger)
 	files, err := fileService(pool, cipher, service.Files, logger)
 	if err != nil {
@@ -205,8 +219,17 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	logos := logo.New(logo.Options{Pool: pool, Provider: provider, Files: files, Logger: logger})
 	connections := connection.New(connection.Options{
 		Pool: pool, Cipher: cipher, Provider: provider, Logos: logos,
-		PublicURL: service.PublicURL, Logger: logger, Allowed: signIn.Allowed,
+		PublicURL: service.PublicURL, Logger: logger, Allowed: admitted,
 	})
+	households := household.New(pool, nil)
+	signIn, err = auth.New(auth.Options{
+		Pool: pool, AccountPool: accountPool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
+		AllowedEmails: service.AllowedEmails, Origin: service.AppURL, EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
+		Erase: erasure.New(pool, connections, households), TrustedProxyHeader: service.TrustedProxyHeader, Logger: logger,
+	})
+	if err != nil {
+		return err
+	}
 	syncs := worker.New(worker.Options{Pool: pool, Cipher: cipher, Connections: connections, Metrics: counters, Logger: logger})
 
 	depots := depot.New(depot.Options{
@@ -242,7 +265,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle, Pool: pool, Auth: signIn,
-		Households: household.New(pool, nil), Accounts: account.New(pool, cipher, nil), Connections: connections, Depots: depots, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
+		Households: households, Accounts: account.New(pool, cipher, nil), Connections: connections, Depots: depots, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
 		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Models: models, Suggestions: suggestions, Questions: questions,
 		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Logos: logos, Files: files,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
@@ -261,6 +284,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	background, stop := context.WithCancel(ctx)
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
+	jobs.Go(func() { signIn.Run(background) })
 	jobs.Go(func() { syncs.Run(background) })
 	jobs.Go(func() { depots.Run(background) })
 	jobs.Go(func() { notifications.Run(background) })

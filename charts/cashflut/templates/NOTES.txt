@@ -17,7 +17,7 @@ The documentation site is on, at {{ include "cashflut.docsUrl" . }}. Wait for it
   kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "cashflut.componentName" (dict "root" . "component" "docs") }}
 {{- end }}
 
-The API is configured for {{ include "cashflut.publicUrl" . }}, the web app for {{ include "cashflut.appUrl" . }}.
+Cashflut is configured for {{ include "cashflut.appUrl" . }}. The API answers there below /v1.
 The redirect URI of the sign-in at your OpenID Connect provider is {{ include "cashflut.publicUrl" . }}/v1/auth/callback
 {{- $components := list "api" "app" }}
 {{- if .Values.landing.enabled }}{{- $components = append $components "landing" }}{{- end }}

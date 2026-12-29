@@ -190,7 +190,11 @@ func TestADeletionTakesTheCountedDocuments(t *testing.T) {
 			t.Errorf("count of %q = %d, want %d", query, got, want)
 		}
 		before := len(f.stored(t))
-		anna.do(http.MethodDelete, path, nil, http.StatusNoContent, nil)
+		if path == "/v1/me" {
+			anna.deleteAccount()
+		} else {
+			anna.do(http.MethodDelete, path, nil, http.StatusNoContent, nil)
+		}
 		f.deleteDue(t)
 		if got := before - len(f.stored(t)); got != want {
 			t.Errorf("%s: %d files gone, want %d", path, got, want)
@@ -218,7 +222,7 @@ func TestWithoutAStoreContractsAndTheExportWork(t *testing.T) {
 	anna.addDocument(ben.contract(shared.Id, "Of Ben").Id)
 
 	f.useStore(nil)
-	f.handler = f.build(f.connections, ada, grace)
+	f.handler = f.build(t, f.connections, ada, grace)
 	anna.refused(http.MethodPost, documentsPath(contract.Id), upload{file: pdf}, 503, "file_storage_unavailable")
 	anna.refused(http.MethodGet, "/v1/contract-documents/"+document.Id.String()+"/content", nil, 503, "file_storage_unavailable")
 	if len(anna.contracts("")) != 3 || len(anna.documents(contract.Id)) != 1 {

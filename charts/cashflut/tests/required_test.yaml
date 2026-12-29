@@ -8,28 +8,30 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
-  - it: fails deployment-api without publicUrl
+  - it: fails deployment-api with an API on another host
     template: templates/deployment-api.yaml
     set:
+      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
     asserts:
-      - failedTemplate: { errorMessage: "set publicUrl or api.ingressHost" }
+      - failedTemplate: { errorMessage: "publicUrl must be appUrl: the API answers on the host of the web app, below /v1" }
 
   - it: fails deployment-api without appUrl
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -39,11 +41,11 @@ tests:
   - it: fails deployment-api without api.oidcIssuer
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -53,11 +55,11 @@ tests:
   - it: fails deployment-api without api.oidcClientId
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -67,11 +69,11 @@ tests:
   - it: fails deployment-api without api.allowedEmails
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -81,7 +83,6 @@ tests:
   - it: fails deployment-api without api.databaseUrlSecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
@@ -92,15 +93,29 @@ tests:
     asserts:
       - failedTemplate: { errorMessage: "set api.databaseUrlSecretName" }
 
-  - it: fails deployment-api without api.oidcClientSecretName
+  - it: fails deployment-api without api.accountsDatabaseUrlSecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.oidcClientSecretName: oidc
+      api.encryptionKeySecretName: key
+      migrate.databaseUrlSecretName: owner
+    asserts:
+      - failedTemplate: { errorMessage: "set api.accountsDatabaseUrlSecretName" }
+
+  - it: fails deployment-api without api.oidcClientSecretName
+    template: templates/deployment-api.yaml
+    set:
+      appUrl: https://app.example.com
+      api.oidcIssuer: https://id.example.com
+      api.oidcClientId: cashflut
+      api.allowedEmails: [user@example.com]
+      api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
     asserts:
@@ -109,12 +124,12 @@ tests:
   - it: fails deployment-api without api.encryptionKeySecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       migrate.databaseUrlSecretName: owner
     asserts:
@@ -123,12 +138,12 @@ tests:
   - it: fails deployment-api with a model but without api.aiModel
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -140,12 +155,12 @@ tests:
   - it: fails deployment-api with a model but without api.aiDailyTokens
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -157,12 +172,12 @@ tests:
   - it: fails deployment-api with push but without api.vapidSubject
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -174,12 +189,12 @@ tests:
   - it: fails deployment-api with push but without api.vapidPrivateKeySecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -191,12 +206,12 @@ tests:
   - it: fails deployment-api with a file store without api.objectStoreBucket
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -208,12 +223,12 @@ tests:
   - it: fails deployment-api with a file store without api.objectStoreSecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -233,28 +248,30 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
-  - it: fails deployment-app without publicUrl
+  - it: fails deployment-app with an API on another host
     template: templates/deployment-app.yaml
     set:
+      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
     asserts:
-      - failedTemplate: { errorMessage: "set publicUrl or api.ingressHost" }
+      - failedTemplate: { errorMessage: "publicUrl must be appUrl: the API answers on the host of the web app, below /v1" }
 
   - it: fails deployment-app without appUrl
     template: templates/deployment-app.yaml
     set:
-      publicUrl: https://api.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
@@ -274,12 +291,12 @@ tests:
   - it: fails job-migrate without migrate.databaseUrlSecretName
     template: templates/job-migrate.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
       api.allowedEmails: [user@example.com]
       api.databaseUrlSecretName: database
+      api.accountsDatabaseUrlSecretName: accounts
       api.oidcClientSecretName: oidc
       api.encryptionKeySecretName: key
     asserts:

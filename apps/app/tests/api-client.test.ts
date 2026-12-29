@@ -33,6 +33,20 @@ describe('createApiClient', () => {
     expect(request.credentials).toBe('include')
   })
 
+  it('sends the CSRF value with a change and not with a read', async () => {
+    const fetchMock = vi.fn(async (_request: Request) => Response.json({}))
+    const client = createApiClient('https://app.example.com', {
+      fetch: fetchMock as unknown as typeof fetch,
+      csrfToken: () => 'value',
+    })
+    await client.GET('/v1/me')
+    await client.DELETE('/v1/accounts/{id}', {
+      params: { path: { id: '01970000-0000-7000-8000-000000000101' } },
+    })
+    const sent = fetchMock.mock.calls.map(([request]) => request.headers.get('X-CSRF-Token'))
+    expect(sent).toEqual([null, 'value'])
+  })
+
   it('sends an account correction without setting the omitted fields', async () => {
     const fetchMock = vi.fn(async (_request: Request) => Response.json({}))
     const client = createApiClient('https://api.example.com', {

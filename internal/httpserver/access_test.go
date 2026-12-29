@@ -14,9 +14,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
 	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
+	"github.com/ostendorf-cloud/cashflut/internal/token"
 )
 
 type route struct{ method, path string }
@@ -48,10 +50,11 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	public := []string{"/v1/auth/login", "/v1/auth/callback", "/v1/bank-callback", "/v1/depot-callback"}
+	public := []string{auth.CallbackPath, "/v1/bank-callback", "/v1/depot-callback"}
 	id := "01970000-0000-7000-8000-000000000001"
 	for _, r := range routes(t) {
-		if slices.Contains(public, r.path) {
+		// accounts_test.go calls the operations of the accounts.
+		if slices.Contains(public, r.path) || strings.HasPrefix(r.path, auth.Mount+"/v1/") {
 			continue
 		}
 		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{year}", "2026").Replace(r.path)
@@ -76,6 +79,12 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 		for _, origin := range []string{"https://evil.example.com", ""} {
 			if rec := f.send(t, call{method: r.method, path: path, cookie: p.cookies, origin: origin}); rec.Code != http.StatusForbidden {
 				t.Errorf("%s %s with the origin %q = %d", r.method, path, origin, rec.Code)
+			}
+		}
+		for _, csrf := range []string{"", token.New()} {
+			rec := f.send(t, call{method: r.method, path: path, cookie: p.cookies, origin: appURL, csrf: csrf})
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), auth.CSRFHeader) {
+				t.Errorf("%s %s with the CSRF value %q = %d: %s", r.method, path, csrf, rec.Code, rec.Body)
 			}
 		}
 	}
@@ -232,7 +241,7 @@ func TestAnAddressTakenOffTheListIsOutAtOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	f.handler = f.build(connection.New(connection.Options{Pool: f.pool}), grace)
+	f.handler = f.build(t, connection.New(connection.Options{Pool: f.pool}), grace)
 	if rec := p.send(http.MethodGet, "/v1/me", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("= %d", rec.Code)
 	}

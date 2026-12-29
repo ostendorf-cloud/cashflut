@@ -125,12 +125,13 @@ readOnlyRootFilesystem: true
 {{- end -}}
 {{- end }}
 
+{{/* The cookies of the sign-in belong to one host, so the API answers on the origin of the web app. */}}
 {{- define "cashflut.publicUrl" -}}
-{{- if .Values.publicUrl -}}
-{{- .Values.publicUrl -}}
-{{- else -}}
-https://{{ required "set publicUrl or api.ingressHost" .Values.api.ingressHost }}
+{{- $app := include "cashflut.appUrl" . -}}
+{{- if and .Values.publicUrl (ne (trimSuffix "/" .Values.publicUrl) (trimSuffix "/" $app)) -}}
+{{- fail "publicUrl must be appUrl: the API answers on the host of the web app, below /v1" -}}
 {{- end -}}
+{{- $app -}}
 {{- end }}
 
 {{- define "cashflut.appUrl" -}}

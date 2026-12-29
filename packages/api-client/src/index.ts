@@ -155,6 +155,8 @@ function trimSlashes(value: string): string {
 export interface ClientOptions {
   /** Replaces the global `fetch`, for tests. */
   fetch?: typeof fetch
+  /** The value of the CSRF cookie of the page. A request that changes something carries it. */
+  csrfToken?: () => string | undefined
   /** Called for an answer that says the session is missing. */
   onUnauthenticated?: () => void
 }
@@ -162,8 +164,7 @@ export interface ClientOptions {
 /**
  * Builds the API client. `apiUrl` is the origin of the API from the runtime settings, empty for
  * the origin of the page. The paths of the contract start with `/v1`. Requests carry the session
- * cookie, also when the API has another origin. The client throws an `ApiError` for every answer
- * that is not successful.
+ * cookie. The client throws an `ApiError` for every answer that is not successful.
  */
 export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
   const client = createClient<paths>({
@@ -172,6 +173,10 @@ export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
   const throwOnProblem: Middleware = {
+    onRequest({ request }) {
+      const token = request.method === 'GET' ? undefined : options.csrfToken?.()
+      if (token) request.headers.set('X-CSRF-Token', token)
+    },
     async onResponse({ response }) {
       if (response.ok) return undefined
       if (response.status === 401) options.onUnauthenticated?.()

@@ -56,7 +56,8 @@ func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, er
 	return pool, nil
 }
 
-// Migrate applies every migration that is not applied yet. Two processes
+// Migrate applies every migration that is not applied yet, of Cashflut, ai-go and accounts-go. It
+// leaves the people of the previous version as they are: ImportAccounts moves them. Two processes
 // that migrate at once take turns through an advisory lock.
 func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
 	var wait dbwait.Wait
@@ -74,6 +75,9 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 		return fmt.Errorf("ping database: %w", err)
 	}
 
+	if err := checkAccountRole(ctx, conn); err != nil {
+		return err
+	}
 	if err := migrateModels(ctx, conn, cfg); err != nil {
 		return fmt.Errorf("migrate model storage: %w", err)
 	}
@@ -81,7 +85,13 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	return applyMigrations(ctx, conn, files, logger)
+	if err := applyMigrations(ctx, conn, files, logger); err != nil {
+		return err
+	}
+	if err := migrateAccounts(ctx, conn, cfg, logger); err != nil {
+		return fmt.Errorf("migrate account storage: %w", err)
+	}
+	return nil
 }
 
 // applyMigrations applies every migration in files that conn does not have yet.
@@ -116,26 +126,15 @@ func applyMigrations(ctx context.Context, conn *sql.DB, files fs.FS, logger *slo
 // migrateModels serializes ai-go's separate ledger with other migration
 // processes. Release the session lock before Goose acquires it for the app.
 func migrateModels(ctx context.Context, conn *sql.DB, cfg *pgxpool.Config) error {
-	locker, err := lock.NewPostgresSessionLocker()
-	if err != nil {
-		return fmt.Errorf("create model lock: %w", err)
-	}
-	session, err := conn.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("open migration session: %w", err)
-	}
-	defer func() { _ = session.Close() }()
-	if err := locker.SessionLock(ctx, session); err != nil {
-		return fmt.Errorf("lock migrations: %w", err)
-	}
-	defer func() { _ = locker.SessionUnlock(context.WithoutCancel(ctx), session) }()
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		return fmt.Errorf("open model pool: %w", err)
-	}
-	defer pool.Close()
-	if err := ai.Migrate(ctx, pool); err != nil {
-		return fmt.Errorf("apply ai-go migrations: %w", err)
-	}
-	return nil
+	return withMigrationLock(ctx, conn, func() error {
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			return fmt.Errorf("open model pool: %w", err)
+		}
+		defer pool.Close()
+		if err := ai.Migrate(ctx, pool); err != nil {
+			return fmt.Errorf("apply ai-go migrations: %w", err)
+		}
+		return nil
+	})
 }

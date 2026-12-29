@@ -4,19 +4,42 @@ import { useQueryCache } from '@pinia/colada'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, type Me } from '@cashflut/api-client'
+import { accountClient } from '#ui/accounts'
+
+type Account = { id: string; email: string; displayName?: string; pictureVersion?: string }
 
 // The session of the person, filled from GET /v1/me.
 export const useSessionStore = defineStore('session', () => {
   const me = ref<Me | null>(null)
   const household = computed(() => me.value?.household ?? null)
+  /** The address of the picture of the person, with the person it belongs to. */
+  const picture = ref<{ id: string; url?: string } | null>(null)
+  const pictureUrl = computed(() => (picture.value?.id === me.value?.id ? picture.value?.url : undefined))
   const loaded = ref(false)
   let pending: Promise<Me | null> | null = null
+
+  function showPicture(id: string, version?: string | null) {
+    const { mount } = useNuxtApp().$accounts
+    picture.value = { id, url: version ? `${mount}/v1/accounts/${id}/pictures/${version}` : undefined }
+  }
+
+  /** Asks for the picture. Without an answer the app shows the initials. */
+  async function readPicture() {
+    const nuxtApp = useNuxtApp()
+    try {
+      const { data } = await accountClient(nuxtApp.$accounts).GET('/v1/accounts/current/profile')
+      nuxtApp.runWithContext(() => showPicture(data!.account_id, data!.picture_version))
+    } catch {
+      // The picture is an ornament.
+    }
+  }
 
   async function read(): Promise<Me | null> {
     const { $api } = useNuxtApp()
     try {
       const { data } = await $api.GET('/v1/me')
       me.value = data ?? null
+      if (me.value) void readPicture()
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
       me.value = null
@@ -45,22 +68,33 @@ export const useSessionStore = defineStore('session', () => {
     }
   }
 
-  /** Forgets the session and the data that was read with it. */
+  /** Takes over what the account settings read or changed. */
+  function update(account: Account) {
+    if (me.value?.id !== account.id) return
+    me.value = { ...me.value, email: account.email, name: account.displayName ?? '' }
+    showPicture(account.id, account.pictureVersion)
+  }
+
+  /** Forgets the session and the data that was read with it. The next page asks the API again. */
   function clear() {
     me.value = null
+    picture.value = null
+    loaded.value = false
     const cache = useQueryCache()
     for (const entry of cache.getEntries()) cache.remove(entry)
   }
 
   /** Ends the session on the server, then forgets it. Throws when the server does not answer. */
   async function signOut() {
-    const { $api } = useNuxtApp()
+    const { $api, $accounts } = useNuxtApp()
     // The device stops getting the notifications of this person. A failure does not stop the
     // sign-out.
     await forgetSubscription($api, useRuntimeConfig().app.baseURL).catch(() => {})
-    await $api.POST('/v1/auth/logout')
+    await accountClient($accounts).DELETE('/v1/sessions/current', {
+      params: { header: { Origin: location.origin } },
+    })
     clear()
   }
 
-  return { me, household, load, reload, clear, signOut }
+  return { me, household, pictureUrl, load, reload, update, clear, signOut }
 })

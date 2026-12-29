@@ -37,7 +37,7 @@ func main() {
 		BrowserURL:   env("STUB_BROWSER_URL", ""),
 		ClientID:     env("STUB_CLIENT_ID", "cashflut-local"),
 		ClientSecret: env("STUB_CLIENT_SECRET", "cashflut-local-secret"),
-		RedirectURLs: strings.Split(env("STUB_REDIRECT_URLS", "http://localhost:8080/v1/auth/callback"), ","),
+		RedirectURLs: strings.Split(env("STUB_REDIRECT_URLS", "http://localhost:3000/v1/auth/callback"), ","),
 		Claims: map[string]any{
 			"sub": env("STUB_EMAIL", "user@example.com"), "email": env("STUB_EMAIL", "user@example.com"),
 			"email_verified": true, "name": env("STUB_NAME", "Local User"),

@@ -36,30 +36,43 @@ spec:
       securityContext:
         {{- . | nindent 8 }}
       {{- end }}
+      {{- /* The import needs the tables of the migration, so it runs after it. */}}
+      {{- if .Values.migrate.importAccounts }}
+      initContainers:
+        {{- include "cashflut.migrateContainer" (dict "root" . "name" "migrate") | nindent 8 }}
       containers:
-        - name: migrate
-          image: {{ include "cashflut.image" (dict "root" . "values" $values) | quote }}
-          imagePullPolicy: {{ $values.imagePullPolicy }}
-          args: ["migrate"]
-          {{- with include "cashflut.securityContext" $values }}
-          securityContext:
-            {{- . | nindent 12 }}
-          {{- end }}
-          env:
-            - name: CASHFLUT_MIGRATE_DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ required "set migrate.databaseUrlSecretName" .Values.migrate.databaseUrlSecretName | quote }}
-                  key: {{ .Values.migrate.databaseUrlSecretKey | quote }}
-            - name: CASHFLUT_LOG_LEVEL
-              value: {{ $values.logLevel | quote }}
-            {{- with .Values.migrate.extraEnv }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-          {{- with .Values.migrate.resources }}
-          resources:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
+        {{- include "cashflut.migrateContainer" (dict "root" . "name" "import-accounts") | nindent 8 }}
+      {{- else }}
+      containers:
+        {{- include "cashflut.migrateContainer" (dict "root" . "name" "migrate") | nindent 8 }}
+      {{- end }}
       {{- with include "cashflut.scheduling" $values }}
       {{- . | nindent 6 }}
       {{- end }}
+{{- define "cashflut.migrateContainer" -}}
+{{- $root := .root }}
+{{- $values := $root.Values.api }}
+- name: {{ .name }}
+  image: {{ include "cashflut.image" (dict "root" $root "values" $values) | quote }}
+  imagePullPolicy: {{ $values.imagePullPolicy }}
+  args: [{{ .name | quote }}]
+  {{- with include "cashflut.securityContext" $values }}
+  securityContext:
+    {{- . | nindent 4 }}
+  {{- end }}
+  env:
+    - name: CASHFLUT_MIGRATE_DATABASE_URL
+      valueFrom:
+        secretKeyRef:
+          name: {{ required "set migrate.databaseUrlSecretName" $root.Values.migrate.databaseUrlSecretName | quote }}
+          key: {{ $root.Values.migrate.databaseUrlSecretKey | quote }}
+    - name: CASHFLUT_LOG_LEVEL
+      value: {{ $values.logLevel | quote }}
+    {{- with $root.Values.migrate.extraEnv }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with $root.Values.migrate.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

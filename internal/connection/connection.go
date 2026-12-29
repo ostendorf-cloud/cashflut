@@ -706,26 +706,47 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	})
 }
 
-// EndAll ends every consent of a person as far as the bank answers, before the person is deleted.
+// EndAll ends every consent of a person before the person is deleted. It returns an error while a
+// consent may still be open, so the caller keeps the sessions and tries again. A consent that has
+// ended counts as done, and so does one that no request could end: its time is over, or the
+// provider or the key of the installation no longer opens it.
 func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
 	connections, err := s.Connections(ctx, userID)
 	if err != nil {
 		return err
 	}
-	client, _, err := s.Client(ctx, userID)
-	if err != nil {
-		// Without an application there is nothing that could end a consent.
-		if !errors.Is(err, fault.ApplicationMissing) {
-			s.o.Logger.WarnContext(ctx, "ending the consents failed", "error", err)
+	var open []secret.String
+	for _, c := range connections {
+		if c.ConsentExpiresAt != nil && !s.o.Now().Before(*c.ConsentExpiresAt) {
+			continue
 		}
+		if session := s.openSession(c.ID, c.SessionID, c.KeyID); session != "" {
+			open = append(open, session)
+		}
+	}
+	if len(open) == 0 {
 		return nil
 	}
-	for _, c := range connections {
-		if session := s.openSession(c.ID, c.SessionID, c.KeyID); session != "" {
-			s.end(ctx, client, session)
+	client, _, err := s.Client(ctx, userID)
+	if errors.Is(err, fault.ApplicationMissing) || errors.Is(err, fault.ApplicationRejected) {
+		// Without a valid application there is nothing that could end a consent.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open the bank application: %w", err)
+	}
+	var failed []error
+	for _, session := range open {
+		err := client.EndSession(ctx, session)
+		switch {
+		case err == nil, errors.Is(err, bank.ErrConsentExpired), errors.Is(err, bank.ErrConsentRevoked):
+		case errors.Is(err, bank.ErrRejected):
+			s.o.Logger.WarnContext(ctx, "ending a consent failed", "error", err)
+		default:
+			failed = append(failed, fmt.Errorf("end a consent: %w", err))
 		}
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // RequestContext binds the sealed browser data to one run.

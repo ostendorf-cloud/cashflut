@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+// The sign-in and the settings of the own account, against the mock of accounts-go.
+import type { Page } from '@playwright/test'
+import {
+  apiOrigin,
+  appOrigin,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures'
+import { secureApp } from './https'
+import { mockCode, mockPassword } from './mock-accounts'
+
+const dialog = (page: Page) => page.getByRole('dialog')
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+/** Confirms a change with a sign-in at the provider. The page comes back with the dialog open. */
+async function proveAtProvider(page: Page, action: string) {
+  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+  await dialog(page).getByRole('button', { name: action, exact: true }).click()
+  await expect(page).toHaveURL(/\/account\/return$/)
+  await expect(dialog(page)).toBeVisible()
+}
+
+async function enter(page: Page, code: string) {
+  await dialog(page).getByRole('textbox', { name: 'Code from the app' }).first().click()
+  await page.keyboard.type(code)
+}
+
+async function setPassword(page: Page) {
+  await page.goto('/en-US/settings')
+  await button(page, 'Set password').click()
+  // The library asks for the password before the way to the provider too, and forgets it there.
+  await dialog(page).getByLabel('New password').fill(mockPassword)
+  await proveAtProvider(page, 'Set password')
+  await dialog(page).getByLabel('New password').fill(mockPassword)
+  await dialog(page).getByRole('button', { name: 'Set password' }).click()
+  await expect(page).toHaveURL('/en-US/sign-in')
+}
+
+async function signInWithPassword(page: Page, password = mockPassword) {
+  await button(page, 'Sign in with a password').click()
+  await dialog(page).getByLabel('Email').fill('alex@example.com')
+  await dialog(page).getByLabel('Password').fill(password)
+  await dialog(page).getByRole('button', { name: 'Sign in with a password' }).click()
+}
+
+const home = (page: Page) => page.getByRole('heading', { level: 2, name: 'Home' })
+
+test.describe('a sign-in at the provider', () => {
+  test.use({ allowStatuses: [401, 403, 410] })
+
+  for (const [answer, text] of [
+    ['refused', 'The sign-in was canceled or refused.'],
+    ['stranger', 'This email address is not allowed here'],
+  ] as const) {
+    test(`says that it was ${answer} and leads back`, async ({ page, request }) => {
+      await request.post(`${apiOrigin}/__mock/provider?${answer}`)
+      await page.goto('/en-US/sign-in')
+      await button(page, 'Sign in with id.example.com').click()
+      await expect(page).toHaveURL('/account/return')
+      await expect(page.getByRole('main').getByRole('status')).toContainText(text)
+      await expectAccessible(page)
+      await button(page, 'Back').click()
+      await expect(page).toHaveURL('/en-US/sign-in')
+    })
+  }
+
+  test('keeps the language on the page without one and asks for the second factor', async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await request.post(`${apiOrigin}/__mock/provider?factor`)
+    await page.goto('/de-DE/sign-in')
+    await button(page, 'Anmelden mit id.example.com').click()
+    await expect(page).toHaveURL('/account/return')
+    await expect(dialog(page)).toContainText('Gib den Code aus deiner Authenticator-App ein')
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+    await page.keyboard.type(mockCode)
+    await dialog(page).getByRole('button', { name: 'Anmeldung bestätigen' }).click()
+    await expect(page).toHaveURL('/de-DE')
+  })
+
+  test('leads on when the page of the return is opened without a start', async ({ page }) => {
+    await page.goto('/account/return')
+    await page.getByRole('link', { name: 'Go to the start page' }).click()
+    await expect(page).toHaveURL('/en-US/sign-in')
+  })
+})
+
+test.describe('the own account', () => {
+  test.use({ allowStatuses: [401, 403] })
+  test.beforeEach(({ context }) => signIn(context))
+
+  test('sets a password after a proof and signs in with it', async ({ page }) => {
+    await setPassword(page)
+    await expect(page.getByText('Saved. Sign in again.')).toBeVisible()
+    await signInWithPassword(page, 'another password')
+    await expect(dialog(page)).toContainText('The sign-in details or the code are wrong.')
+    await dialog(page).getByLabel('Email').fill('alex@example.com')
+    await dialog(page).getByLabel('Password').fill(mockPassword)
+    await dialog(page).getByRole('button', { name: 'Sign in with a password' }).click()
+    await expect(home(page)).toBeVisible()
+  })
+
+  test('sets up an authenticator app and signs in with a recovery code', async ({ page }) => {
+    await setPassword(page)
+    await signInWithPassword(page)
+    await expect(home(page)).toBeVisible()
+    await page.goto('/en-US/settings')
+    await button(page, 'Set up authenticator app').click()
+    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Current password' })
+    await dialog(page).getByLabel('Current password', { exact: true }).last().fill(mockPassword)
+    await dialog(page).getByRole('button', { name: 'Set up authenticator app' }).click()
+    await expect(page.getByRole('img', { name: 'QR code for the authenticator app' })).toBeVisible()
+    await expect(dialog(page)).toContainText('JBSW Y3DP EHPK 3PXP')
+    await expectAccessible(page)
+    await enter(page, mockCode)
+    await button(page, 'Confirm the app').click()
+    await expect(dialog(page)).toContainText('mocka-00001')
+    await expectAccessible(page)
+    const file = page.waitForEvent('download')
+    await button(page, 'Save as file').click()
+    expect((await file).suggestedFilename()).toBe('recovery-codes.txt')
+    await dialog(page).getByRole('button', { name: 'Close' }).first().click()
+    await expect(page.getByText('Recovery codes left: 3')).toBeVisible()
+
+    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await signInWithPassword(page)
+    await button(page, 'Recovery code').click()
+    await dialog(page).getByLabel('Recovery code').fill('mocka-00001')
+    await button(page, 'Confirm sign-in').click()
+    await expect(home(page)).toBeVisible()
+  })
+
+  test('connects a second sign-in and disconnects it', async ({ page, request }) => {
+    await page.goto('/en-US/settings')
+    const unlink = page.getByRole('button', { name: /^Disconnect/ })
+    await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
+    await expect(unlink).toHaveCount(0)
+    await page.getByRole('button', { name: /^Connect/ }).click()
+    await proveAtProvider(page, 'Connect')
+    await dialog(page).getByRole('button', { name: 'Connect' }).click()
+    await expect(page).toHaveURL('/en-US/settings')
+    await expect(unlink).toHaveCount(2)
+
+    await unlink.last().click()
+    await request.post(`${apiOrigin}/__mock/provider?refused`)
+    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+    await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
+    await expect(page).toHaveURL('/account/return')
+    await button(page, 'Back').click()
+    await expect(unlink).toHaveCount(2)
+
+    await request.post(`${apiOrigin}/__mock/provider?ok`)
+    await unlink.last().click()
+    await proveAtProvider(page, 'Disconnect')
+    await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
+    await expect(page).toHaveURL('/en-US/settings')
+    await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
+    await expect(unlink).toHaveCount(0)
+  })
+
+  test('changes the name and the picture, which the menu shows', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    await page.getByLabel('Display name').fill('Alexandra')
+    await button(page, 'Save name').click()
+    const menu = page.getByRole('button', { name: /Open your menu/ })
+    await expect(menu).toContainText('Alexandra')
+    // The browser draws the picture that it uploads.
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 64
+      canvas.getContext('2d')!.fillRect(0, 0, 64, 64)
+      return canvas.toDataURL('image/png').split(',')[1]!
+    })
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await expect(page.getByLabel('Zoom')).toBeVisible()
+    await expectAccessible(page)
+    await button(page, 'Save picture').click()
+    const picture = menu.locator('img')
+    await expect(picture).toHaveAttribute('src', /\/v1\/auth\/v1\/accounts\/[\w-]+\/pictures\/[\w-]+$/)
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await page.reload()
+    await expect(picture).toBeVisible()
+    await button(page, 'Remove picture').click()
+    await expect(picture).toHaveCount(0)
+    await button(page, 'Remove name').click()
+    await expect(menu).toContainText('alex@example.com')
+  })
+
+  test('adds a passkey and signs in with it', async ({ page, context }) => {
+    // A passkey needs a domain, and an address is none.
+    const origin = appOrigin.replace('127.0.0.1', 'localhost')
+    await signIn(context, origin)
+    const devtools = await context.newCDPSession(page)
+    await devtools.send('WebAuthn.enable')
+    await devtools.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2',
+        transport: 'internal',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
+    })
+    await page.goto(`${origin}/en-US/settings`)
+    await button(page, 'Add passkey').click()
+    await proveAtProvider(page, 'Add passkey')
+    await dialog(page).getByRole('button', { name: 'Add passkey' }).click()
+    await expect(page).toHaveURL(`${origin}/en-US/settings`)
+    await expect(page.getByRole('button', { name: /^Remove passkey/ })).toBeVisible()
+    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await button(page, 'Sign in with a passkey').click()
+    await expect(home(page)).toBeVisible()
+  })
+
+  for (const locale of ['en-US', 'de-DE']) {
+    test(`fits a phone in ${locale}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 })
+      await page.goto(`/${locale}/settings`)
+      await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible()
+      await expectNoSidewaysScroll(page)
+      await expectAccessible(page)
+    })
+  }
+})
+
+test('has cookies that belong to the host alone with HTTPS, and signs out', async ({ request }) => {
+  await request.post(`${apiOrigin}/__mock/reset`)
+  await secureApp(async (page, origin) => {
+    await page.goto('/en-US/sign-in')
+    await button(page, 'Sign in with id.example.com').click()
+    await expect(home(page)).toBeVisible()
+    const cookies = await page.context().cookies(origin)
+    expect(cookies.map(({ name, secure, httpOnly }) => ({ name, secure, httpOnly }))).toEqual([
+      { name: '__Host-cashflut_account', secure: true, httpOnly: true },
+      { name: '__Host-cashflut_csrf', secure: true, httpOnly: false },
+    ])
+    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page).toHaveURL('/en-US/sign-in')
+    expect(await page.context().cookies(origin)).toEqual([])
+  })
+})

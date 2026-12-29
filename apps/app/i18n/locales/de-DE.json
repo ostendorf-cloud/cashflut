@@ -66,13 +66,86 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Du meldest dich mit deinem Konto beim Anbieter dieser Installation an. Hinein kommen nur Adressen, die der Betreiber erlaubt.",
-    "button": "Anmelden",
-    "error": {
-      "notAllowed": "Diese E-Mail-Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen, und melde dich dann erneut an.",
-      "failed": "Die Anmeldung wurde nicht abgeschlossen. Starte sie neu.",
-      "unavailable": "Der Anmeldeanbieter antwortet nicht. Versuche es in ein paar Minuten erneut."
+    "text": "Nur E-Mail-Adressen, die der Betreiber erlaubt, kommen hinein.",
+    "provider": "Anmelden mit {name}",
+    "first": "Nimm beim ersten Mal den Anbieter. Danach kannst du in den Einstellungen ein Passwort oder einen Passkey hinzufügen."
+  },
+  "accountReturn": {
+    "title": "Anmeldung wird bestätigt",
+    "back": "Zurück",
+    "home": "Zur Startseite"
+  },
+  "security": {
+    "login": "Mit Passwort anmelden",
+    "provider": "Anmelden",
+    "passkey": "Mit Passkey anmelden",
+    "complete": "Anmeldung bestätigen",
+    "confirmTotp": "App bestätigen",
+    "changePassword": "Passwort festlegen",
+    "link": "Verbinden",
+    "unlink": "Trennen",
+    "setupTotp": "Authenticator-App einrichten",
+    "disableTotp": "Authenticator-App ausschalten",
+    "regenerateCodes": "Wiederherstellungscodes ersetzen",
+    "registerPasskey": "Passkey hinzufügen",
+    "removePasskey": "Passkey entfernen",
+    "password": "Passwort",
+    "newPassword": "Neues Passwort (mindestens 10 Zeichen)",
+    "currentPassword": "Aktuelles Passwort",
+    "otp": "Code aus der App",
+    "recovery": "Wiederherstellungscode",
+    "retry": "Erneut versuchen",
+    "pending": "Bitte warten…",
+    "success": "Gespeichert.",
+    "accepted": "Dein Konto ist geschlossen. Deine Daten werden gelöscht.",
+    "signInAgain": "Gespeichert. Melde dich neu an.",
+    "error": "Die Anfrage ist fehlgeschlagen. Versuche es erneut.",
+    "invalidInput": "Prüfe die Felder und versuche es erneut.",
+    "unsupported": "Dein Browser unterstützt das nicht.",
+    "canceled": "Die Anmeldung wurde abgebrochen oder abgelehnt.",
+    "codesTitle": "Wiederherstellungscodes",
+    "codes": "Sichere diese Codes jetzt. Sie erscheinen nicht noch einmal. Jeder gilt einmal, wenn du die App nicht hast.",
+    "codesFile": "wiederherstellungscodes.txt",
+    "saveCodes": "Als Datei sichern",
+    "setup": "Dasselbe als Adresse:",
+    "scan": "Scanne den Code mit deiner Authenticator-App und gib dann die 6 Ziffern ein, die sie zeigt.",
+    "qr": "QR-Code für die Authenticator-App",
+    "key": "Schlüssel zum Eintippen",
+    "openApp": "In einer App auf diesem Gerät öffnen",
+    "remaining": "Übrige Wiederherstellungscodes",
+    "recent": "Ich habe mich gerade angemeldet",
+    "verify": "Bestätige, dass du es bist",
+    "unknownProvider": "Unbekannter Anbieter",
+    "secondFactor": "Gib den Code aus deiner Authenticator-App ein oder nimm einen Wiederherstellungscode.",
+    "emptyPasskeys": "Du hast keinen Passkey.",
+    "problem": {
+      "invalid": "Prüfe deine Eingabe. Ein Passwort hat 10 bis 200 Zeichen.",
+      "unauthorized": "Die Anmeldedaten oder der Code sind falsch.",
+      "forbidden": "Diese E-Mail-Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie hinzuzufügen, und versuche es dann erneut.",
+      "fresh": "Deine letzte Anmeldung ist zu lange her. Bestätige, dass du es bist.",
+      "conflict": "Das passt nicht zu deinem Konto. Vielleicht nutzt ein anderes Konto diese Adresse oder Anmeldung, oder es ist dein letzter Weg, dich anzumelden.",
+      "limited": "Zu viele Versuche. Warte ein paar Minuten und versuche es erneut.",
+      "internal": "Auf dem Server ist etwas schiefgegangen. Versuche es später erneut.",
+      "stale": "Das hat zu lange gedauert oder wurde woanders begonnen. Fang neu an.",
+      "failed": "Der Anbieter hat die Anmeldung nicht bestätigt. Versuche es in ein paar Minuten erneut."
     }
+  },
+  "profile": {
+    "name": "Anzeigename",
+    "hint": "Höchstens 100 Zeichen.",
+    "saveName": "Namen speichern",
+    "clear": "Namen entfernen",
+    "picture": "Bild auswählen",
+    "replace": "Bild ersetzen",
+    "remove": "Bild entfernen",
+    "savePicture": "Bild speichern",
+    "preview": "Vorschau des Bildes",
+    "horizontal": "Waagerechte Position",
+    "vertical": "Senkrechte Position",
+    "zoom": "Zoom",
+    "invalidName": "Gib 1 bis 100 Zeichen ohne Steuerzeichen ein.",
+    "invalidPicture": "Wähle ein JPEG, ein PNG oder ein WebP ohne Animation.",
+    "large": "Wähle eine Datei mit höchstens 5 MiB, höchstens 8192 Pixeln je Seite und insgesamt 16 Millionen Pixeln."
   },
   "accountKind": {
     "current": "Girokonto",
@@ -493,12 +566,23 @@
   "settings": {
     "account": {
       "title": "Dein Konto",
-      "text": "Name und Adresse kommen vom Anmeldeanbieter.",
-      "name": "Name",
+      "text": "Dein Name und dein Bild. In einem Haushalt sehen die anderen den Namen, aber nicht das Bild.",
       "email": "E-Mail",
       "household": "Haushalt",
-      "none": "Keine Angabe",
-      "noHousehold": "Keiner"
+      "none": "Keine",
+      "noHousehold": "Keiner",
+      "profile": "Profil"
+    },
+    "security": {
+      "title": "Anmeldung und Sicherheit",
+      "text": "Wege, dich anzumelden. Jeder gilt nur, solange deine E-Mail-Adresse erlaubt ist.",
+      "provider": "Anmeldeanbieter",
+      "noProvider": "Kein Anbieter ist verbunden.",
+      "passwordSet": "Du kannst dich mit E-Mail-Adresse und Passwort anmelden. Ein neues Passwort meldet dich überall ab.",
+      "noPassword": "Du hast kein Passwort. Wenn du eins festlegst, wirst du überall abgemeldet.",
+      "passkeys": "Passkeys",
+      "totp": "Authenticator-App",
+      "noTotp": "Ist sie eingerichtet, fragt jede Anmeldung auch nach einem Code aus der App."
     },
     "appearance": {
       "title": "Darstellung",
@@ -509,7 +593,9 @@
       "text": "Löscht alles, was {product} über dich speichert.",
       "action": "Konto löschen",
       "confirmTitle": "Dein Konto löschen?",
-      "confirmText": "Das Konto {email} wird mit seinen Bankverbindungen, Konten und Umsätzen gelöscht. Die Zustimmungen bei den Banken enden, und du verlässt deinen Haushalt. Das lässt sich nicht rückgängig machen. Auch deine Gespräche werden gelöscht."
+      "confirmText": "Das Konto {email} wird mit seinen Bankverbindungen, Konten und Umsätzen gelöscht. Die Zustimmungen bei den Banken enden, und du verlässt deinen Haushalt. Das lässt sich nicht rückgängig machen. Auch deine Gespräche werden gelöscht.",
+      "next": "Weiter",
+      "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen."
     },
     "export": {
       "title": "Daten exportieren",

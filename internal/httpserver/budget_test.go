@@ -382,7 +382,7 @@ func TestBudgetsEndWithTheirCategoryAndSpace(t *testing.T) {
 	if n := left(); n != 1 {
 		t.Errorf("%d budgets after the household ended", n)
 	}
-	ben.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	ben.deleteAccount()
 	if n := left(); n != 0 {
 		t.Errorf("%d budgets after the person", n)
 	}

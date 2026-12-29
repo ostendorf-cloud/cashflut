@@ -36,7 +36,6 @@ useLiveEvents()
         <slot />
       </div>
     </UiSidebarInset>
-    <UiToaster />
     <UpdateNotice />
   </UiSidebarProvider>
 </template>

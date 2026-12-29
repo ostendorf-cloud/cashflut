@@ -143,7 +143,7 @@ func TestLeaveAndDelete(t *testing.T) {
 	}
 
 	// The last member ends the household, and the deletion removes every row of the person.
-	anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	anna.deleteAccount()
 	if f.bank.EndedSessions() != 1 {
 		t.Errorf("ended sessions: %d", f.bank.EndedSessions())
 	}
@@ -167,7 +167,7 @@ func TestDeleteWithAnAccountInTheHousehold(t *testing.T) {
 	mine := anna.account(bankstub.CurrentIBAN)
 	anna.do(http.MethodPut, "/v1/accounts/"+mine.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
 	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/invitations", map[string]any{"email": eve}, http.StatusCreated, nil)
-	anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	anna.deleteAccount()
 	if len(ben.accounts()) != 0 || f.count(t, "SELECT count(*) FROM transactions") != 0 {
 		t.Error("rows of the deleted person stay")
 	}

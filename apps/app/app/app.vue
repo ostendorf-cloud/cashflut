@@ -18,4 +18,6 @@ useHead({
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
+  <!-- Outside the layouts: a message stays when the next page has another one. -->
+  <UiToaster />
 </template>

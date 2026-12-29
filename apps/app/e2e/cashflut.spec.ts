@@ -2,7 +2,16 @@
 
 import { brokenLogo, householdSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures'
+import {
+  apiOrigin,
+  appOrigin,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures'
+import { csrfValue } from './mock-accounts'
 
 const joint = '01970000-0000-7000-8000-000000000103'
 const savings = '01970000-0000-7000-8000-000000000102'
@@ -34,20 +43,18 @@ async function expectVersion(page: Page, locale: string) {
 }
 
 test.describe('sign-in', () => {
-  for (const [locale, button, refused] of [
-    ['en-US', 'Sign in', 'The sign-in did not finish. Start it again.'],
-    ['de-DE', 'Anmelden', 'Die Anmeldung wurde nicht abgeschlossen. Starte sie neu.'],
+  for (const [locale, button] of [
+    ['en-US', 'Sign in with id.example.com'],
+    ['de-DE', 'Anmelden mit id.example.com'],
   ] as const) {
-    test(`leads to the API and names a refusal in ${locale}`, async ({ page }) => {
+    test(`leads to the provider and back in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/accounts/${joint}`)
       await expect(page).toHaveURL(`/${locale}/sign-in`)
-      await page.goto(`/${locale}/sign-in?error=failed`)
       await expect(page.getByRole('main').getByText('Cashflut', { exact: true })).toBeVisible()
       await expect(page).toHaveTitle(/ - Cashflut$/)
       await expectVersion(page, locale)
-      await expect(page.getByRole('alert')).toHaveText(refused)
-      const link = page.getByRole('link', { name: button })
-      await expect(link).toHaveAttribute('href', `${apiOrigin}/v1/auth/login?locale=${locale}`)
+      const link = page.getByRole('button', { name: button })
+      await expect(link).toBeEnabled()
       await expectAccessible(page)
       await link.click()
       await expect(page).toHaveURL(`/${locale}`)
@@ -58,7 +65,7 @@ test.describe('sign-in', () => {
     })
 
     test(`keeps the version without legal URLs in ${locale}`, async ({ page, context }) => {
-      await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+      await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: appOrigin } }))
       await page.goto(`/${locale}/sign-in`)
       await expectVersion(page, locale)
       await signIn(context)
@@ -82,8 +89,9 @@ test.describe('language and color mode', () => {
         await page.goto('/?a=1#x')
         await expect(page).toHaveURL(target)
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-        // The cookie of the mock API is the session. The app sets none of its own.
-        expect((await context.cookies()).filter((cookie) => cookie.name !== 'mock_session')).toEqual([])
+        // The cookies of the mock API are the session. The app sets none of its own.
+        const names = (await context.cookies()).map((cookie) => cookie.name)
+        expect(names.filter((name) => !['cashflut_account', 'cashflut_csrf'].includes(name))).toEqual([])
       })
     }
 
@@ -1623,7 +1631,7 @@ test.describe('signed in', () => {
       await page.getByRole('button', { name: 'Delete account' }).click()
       const confirm = page.getByRole('alertdialog')
       await expect(confirm).toContainText('Cashflut could not count the tax marks')
-      await expect(confirm.getByRole('button', { name: 'Delete account' })).toBeDisabled()
+      await expect(confirm.getByRole('button', { name: 'Continue' })).toBeDisabled()
     })
   })
 
@@ -1647,8 +1655,15 @@ test.describe('signed in', () => {
     await expect(page).toHaveTitle('Einstellungen - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Konto löschen' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Weiter' }).click()
+    const proof = page.getByRole('dialog')
+    await expect(proof).toContainText('Du verlierst sofort den Zugang')
+    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'id.example.com' })
+    await proof.getByRole('button', { name: 'Konto löschen' }).click()
+    await expect(page).toHaveURL('/account/return')
+    await page.getByRole('dialog').getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/de-DE/sign-in')
+    await expect(page.getByText('Dein Konto ist geschlossen.')).toBeVisible()
   })
 
   test('shows the statistics of a person and of the household', async ({ page }) => {
@@ -2351,7 +2366,9 @@ test.describe('signed in', () => {
 
     test('reports what is stored when the project was closed meanwhile', async ({ page }) => {
       await selectAll(page, 'add', async (route) => {
-        await page.request.post(`${apiOrigin}/v1/projects/${kitchen}/close`)
+        await page.request.post(`${appOrigin}/v1/projects/${kitchen}/close`, {
+          headers: { 'X-CSRF-Token': csrfValue },
+        })
         await fail(409, 'project_closed')(route)
       })
       const dialog = page.getByRole('dialog')
@@ -2719,7 +2736,7 @@ test.describe('logos', () => {
       await expectLogo(page.getByRole('listitem').filter({ hasText: 'Demo Bank' }), 'picture')
       await expectLogo(page.getByRole('listitem').filter({ hasText: 'Sample Savings Bank' }), 'icon')
       await expectNoSidewaysScroll(page)
-      expect([...origins].sort()).toEqual([apiOrigin, new URL(page.url()).origin].sort())
+      expect([...origins]).toEqual([appOrigin])
     })
   }
 

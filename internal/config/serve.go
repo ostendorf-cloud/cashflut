@@ -33,14 +33,14 @@ type Database struct {
 // Service holds the settings that only the server needs.
 type Service struct {
 	Database Database
-	// PublicURL is the address of the API, without a path or a final slash.
+	// AccountsDatabase is the same database with the role of the sign-in.
+	AccountsDatabase Database
+	// PublicURL is the address of the API, without a path or a final slash. It equals AppURL.
 	PublicURL string
 	// AppURL is the address of the web app, which is also the allowed origin.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered.
-	AllowedHosts []string
-	// InsecureCookies is set for plain HTTP on a loopback address.
-	InsecureCookies  bool
+	AllowedHosts     []string
 	OIDCIssuer       string
 	OIDCClientID     string
 	OIDCClientSecret secret.String
@@ -158,6 +158,7 @@ func LoadService(getenv Getenv) (Service, error) {
 	r := &reader{getenv: getenv}
 	s := Service{
 		Database:           r.database("DATABASE_URL"),
+		AccountsDatabase:   r.database("ACCOUNTS_DATABASE_URL"),
 		OIDCClientID:       r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:   r.secret("OIDC_CLIENT_SECRET"),
 		OIDCIssuer:         r.required("OIDC_ISSUER"),
@@ -172,7 +173,10 @@ func LoadService(getenv Getenv) (Service, error) {
 	s.PublicURL, s.AppURL = public.String(), app.String()
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
 	local := public.Scheme == "http" && loopback(public.Hostname())
-	s.InsecureCookies = local
+	// The browser keeps the session and the passkeys for one origin.
+	if s.PublicURL != "" && s.AppURL != "" && s.PublicURL != s.AppURL {
+		r.fail("PUBLIC_URL", "must equal %sAPP_URL: the proxy sends the path /v1 of the web app to the API", Prefix)
+	}
 	for name, u := range map[string]*url.URL{"PUBLIC_URL": public, "APP_URL": app} {
 		if u.Scheme == "http" && !loopback(u.Hostname()) {
 			r.fail(name, "needs https, except on a loopback address")

@@ -680,12 +680,6 @@ export function useMutations() {
     onSettled: () => refresh('tax'),
   })
 
-  const deleteMe = useMutation({
-    mutation: async () => {
-      await $api.DELETE('/v1/me')
-    },
-  })
-
   return {
     createHousehold,
     renameHousehold,
@@ -755,7 +749,6 @@ export function useMutations() {
     createConversation,
     askQuestion,
     deleteConversation,
-    deleteMe,
     addTaxMark,
     changeTaxMark,
     removeTaxMark,

@@ -3,12 +3,12 @@ openapi: "3.1.0"
 info:
   title: "Cashflut API"
   version: "0.0.0"
-  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nEvery route except the sign-in needs the session cookie. A writing request also names the origin of the web app. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
+  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nEvery route except the sign-in needs the session cookie. A writing request also names the origin of the web app and sends the value of the CSRF cookie in the header X-CSRF-Token.\n\nThe operations below /v1/auth are those of accounts-go: sign-in, credentials, profile and the deletion of the account. Their problems have codes of their own. A bank account is below /v1/accounts. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
   license:
     name: "Elastic-2.0"
     identifier: "Elastic-2.0"
 servers:
-  - url: "https://api.example.com"
+  - url: "https://app.example.com"
 security:
   - session: []
 tags:
@@ -53,7 +53,7 @@ tags:
   - name: "forecast"
     description: "How the liquid money develops."
   - name: "auth"
-    description: "Sign-in with OpenID Connect."
+    description: "Sign-in, credentials, profile and the deletion of the account."
   - name: "bank-callback"
     description: "The return from a bank."
   - name: "depots"
@@ -82,21 +82,12 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Problem"
-    delete:
-      operationId: "deleteMe"
-      tags: ["account"]
-      summary: "Delete the own account"
-      description: "Ends the bank consents as far as the banks answer, leaves the household and deletes every row of the person."
-      responses:
-        "204":
-          description: "Done."
-        "401":
-          $ref: "#/components/responses/Problem"
-        "403":
-          $ref: "#/components/responses/Problem"
   "/v1/households":
     post:
       operationId: "createHousehold"
+      security:
+        - session: []
+          csrf: []
       tags: ["households"]
       summary: "Create a household"
       description: "A person is in at most one household."
@@ -149,6 +140,9 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: "updateHousehold"
+      security:
+        - session: []
+          csrf: []
       tags: ["households"]
       summary: "Rename a household"
       description: "Every member may rename it."
@@ -185,6 +179,9 @@ paths:
   "/v1/households/{id}/leave":
     post:
       operationId: "leaveHousehold"
+      security:
+        - session: []
+          csrf: []
       tags: ["households"]
       summary: "Leave a household"
       description: "Moves the accounts the person manages back to their personal space and removes their shares. The last member ends the household."
@@ -238,6 +235,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createInvitation"
+      security:
+        - session: []
+          csrf: []
       tags: ["households"]
       summary: "Invite a person"
       description: "The answer is the same whether or not the address may sign in. No mail is sent. An invitation ends after 14 days."
@@ -274,6 +274,9 @@ paths:
   "/v1/households/{id}/invitations/{invitation_id}":
     delete:
       operationId: "withdrawInvitation"
+      security:
+        - session: []
+          csrf: []
       tags: ["households"]
       summary: "Withdraw an invitation"
       description: "Only an open one."
@@ -326,6 +329,9 @@ paths:
   "/v1/invitations/{id}/accept":
     post:
       operationId: "acceptInvitation"
+      security:
+        - session: []
+          csrf: []
       tags: ["invitations"]
       summary: "Accept an invitation"
       description: "Joins the household."
@@ -356,6 +362,9 @@ paths:
   "/v1/invitations/{id}/decline":
     post:
       operationId: "declineInvitation"
+      security:
+        - session: []
+          csrf: []
       tags: ["invitations"]
       summary: "Decline an invitation"
       description: "The household sees it as declined."
@@ -399,6 +408,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createBankApplication"
+      security:
+        - session: []
+          csrf: []
       tags: ["banks"]
       summary: "Add a bank application"
       description: "Checks the pair with a request for the bank list, then stores the key encrypted."
@@ -430,6 +442,9 @@ paths:
   "/v1/bank-applications/{id}":
     delete:
       operationId: "deleteBankApplication"
+      security:
+        - session: []
+          csrf: []
       tags: ["banks"]
       summary: "Delete a bank application"
       description: "Refused while a connection uses it."
@@ -572,6 +587,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createBankConnection"
+      security:
+        - session: []
+          csrf: []
       tags: ["connections"]
       summary: "Add a bank connection"
       description: "The connection is pending until the consent is given."
@@ -599,6 +617,9 @@ paths:
   "/v1/bank-connections/{id}":
     delete:
       operationId: "deleteBankConnection"
+      security:
+        - session: []
+          csrf: []
       tags: ["connections"]
       summary: "Remove a bank connection"
       description: "Ends the consent at the provider. Accounts and transactions stay."
@@ -623,6 +644,9 @@ paths:
   "/v1/bank-connections/{id}/authorize":
     post:
       operationId: "authorizeBankConnection"
+      security:
+        - session: []
+          csrf: []
       tags: ["connections"]
       summary: "Start the consent"
       description: "Also renews an expired consent. The state is valid for 10 minutes."
@@ -665,6 +689,9 @@ paths:
   "/v1/bank-connections/{id}/sync":
     post:
       operationId: "syncBankConnection"
+      security:
+        - session: []
+          csrf: []
       tags: ["connections"]
       summary: "Read the bank now"
       description: "Queue a manual read independently of unattended limits. See last_run for bank refusals. During a manual wait a repeat returns 429 with sync_limit_reached and the same UTC retry_at."
@@ -997,6 +1024,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createAccount"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Add a manual account"
       description: "An account without a bank connection, in the personal space of the person."
@@ -1049,6 +1079,9 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: "updateAccount"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Edit an account name or kind"
       description: "Only the manager can set either value or restore its latest bank default. Omitted fields keep their values. Cash and depots cannot have an IBAN. The institution cannot change while a bank connection reads the account."
@@ -1086,6 +1119,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteAccount"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Delete an account"
       description: "Deletes its balances and transactions. Refused while a bank connection reads it or a depot link gives its value."
@@ -1142,6 +1178,9 @@ paths:
   "/v1/accounts/{id}/assignment":
     put:
       operationId: "assignAccount"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Assign an account or change its shares"
       description: "The manager assigns an account to the household or takes it back. A member changes the shares of a household account."
@@ -1182,6 +1221,9 @@ paths:
   "/v1/accounts/{id}/balance":
     put:
       operationId: "setAccountBalance"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Set the balance"
       description: "The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. An account with a depot link takes none, else account_depot_linked. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any."
@@ -1330,6 +1372,9 @@ paths:
   "/v1/accounts/{id}/import-preview":
     post:
       operationId: "previewImport"
+      security:
+        - session: []
+          csrf: []
       tags: ["imports"]
       summary: "Preview an import"
       description: "What a CAMT.053 or CSV file would add. It stores nothing. Only the person who manages the account."
@@ -1403,6 +1448,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createImport"
+      security:
+        - session: []
+          csrf: []
       tags: ["imports"]
       summary: "Import a file"
       description: "Stores the new rows of the file and the doubtful ones named in include. On a disconnected account, a closing balance that conflicts with another currency on the same day rejects the entire import with import_balance_conflict. Only the person who manages the account."
@@ -1447,6 +1495,9 @@ paths:
   "/v1/accounts/{id}/imports/{import_id}":
     delete:
       operationId: "undoImport"
+      security:
+        - session: []
+          csrf: []
       tags: ["imports"]
       summary: "Undo an import"
       description: "Removes the rows of the import. Rows that the bank has confirmed since stay as rows of the bank."
@@ -1553,6 +1604,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createTransaction"
+      security:
+        - session: []
+          csrf: []
       tags: ["transactions"]
       summary: "Enter a transaction"
       description: "Only on an account without a bank connection, by the person who manages it."
@@ -1667,6 +1721,9 @@ paths:
           $ref: "#/components/responses/Problem"
     put:
       operationId: "updateTransaction"
+      security:
+        - session: []
+          csrf: []
       tags: ["transactions"]
       summary: "Change a transaction"
       description: "Only one that was entered by hand, by the person who manages the account."
@@ -1704,6 +1761,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteTransaction"
+      security:
+        - session: []
+          csrf: []
       tags: ["transactions"]
       summary: "Delete a transaction"
       description: "Only one that was entered by hand, by the person who manages the account."
@@ -1757,6 +1817,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createCategory"
+      security:
+        - session: []
+          csrf: []
       tags: ["categories"]
       summary: "Add a category"
       description: "A main category needs a kind, a subcategory a parent. A space holds at most 200."
@@ -1786,6 +1849,9 @@ paths:
   "/v1/categories/{id}":
     patch:
       operationId: "updateCategory"
+      security:
+        - session: []
+          csrf: []
       tags: ["categories"]
       summary: "Rename a category"
       description: "A null name gives a category of the starting set its translated name back."
@@ -1821,6 +1887,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteCategory"
+      security:
+        - session: []
+          csrf: []
       tags: ["categories"]
       summary: "Delete a category"
       description: "Deletes its subcategories and the budgets of all of them too. A category in use needs a replacement of the same space, which the transactions and rules get."
@@ -1884,6 +1953,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createCategoryRule"
+      security:
+        - session: []
+          csrf: []
       tags: ["category-rules"]
       summary: "Add a rule"
       description: "Belongs to the space of its category and sorts that space again. A space holds at most 200."
@@ -1913,6 +1985,9 @@ paths:
   "/v1/category-rules/preview":
     post:
       operationId: "previewCategoryRule"
+      security:
+        - session: []
+          csrf: []
       tags: ["category-rules"]
       summary: "Preview a rule"
       description: "What the conditions hit and what saving would change. Nothing is stored."
@@ -1942,6 +2017,9 @@ paths:
   "/v1/category-rules/{id}":
     put:
       operationId: "updateCategoryRule"
+      security:
+        - session: []
+          csrf: []
       tags: ["category-rules"]
       summary: "Change a rule"
       description: "The category must be in the space of the rule."
@@ -1977,6 +2055,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteCategoryRule"
+      security:
+        - session: []
+          csrf: []
       tags: ["category-rules"]
       summary: "Delete a rule"
       description: "Sorts the space again."
@@ -2001,6 +2082,9 @@ paths:
   "/v1/transactions/{id}/category":
     put:
       operationId: "setTransactionCategory"
+      security:
+        - session: []
+          csrf: []
       tags: ["transactions"]
       summary: "Set the category by hand"
       description: "Null chooses Unsorted. No rule overwrites the value."
@@ -2036,6 +2120,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "resetTransactionCategory"
+      security:
+        - session: []
+          csrf: []
       tags: ["transactions"]
       summary: "Sort automatically again"
       description: "Removes the value set by hand and sorts the space."
@@ -2079,6 +2166,9 @@ paths:
   "/v1/spaces/{id}/ai":
     put:
       operationId: "setAiEnabled"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Switch AI for a space on or off"
       description: "The switch allows suggestions and questions. Any member may change the switch of a household. Switching on answers ai_unavailable while no model is set up. Switching off removes the suggestions of the space. Switching on without every current confirmation returns ai_unconfirmed. Each question uses exactly one space."
@@ -2117,6 +2207,9 @@ paths:
   "/v1/spaces/{id}/ai/model":
     put:
       operationId: "saveAiModel"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Save a model for one space"
       description: "Replace a key or retain it for the same provider and endpoint. Saving turns sending off. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
@@ -2156,6 +2249,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "removeAiModel"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Remove a saved model and key"
       description: "Remove the saved credentials. A fallback needs fresh confirmation. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
@@ -2198,6 +2294,9 @@ paths:
   "/v1/spaces/{id}/ai/model/test":
     post:
       operationId: "testAiModel"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Test an unsaved model"
       description: "Send only synthetic data. Only the supplier may reuse the saved key. No settings change. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
@@ -2238,6 +2337,9 @@ paths:
   "/v1/spaces/{id}/ai/confirmation":
     put:
       operationId: "confirmAiModel"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Confirm the current disclosure"
       description: "Confirm for the signed-in member only. Sending waits for every current member. A stale revision returns ai_changed. Policy refusals return ai_forbidden and exhausted budgets return ai_limit."
@@ -2278,6 +2380,9 @@ paths:
   "/v1/transactions/{id}/category-suggestion":
     delete:
       operationId: "dismissCategorySuggestion"
+      security:
+        - session: []
+          csrf: []
       tags: ["ai"]
       summary: "Dismiss a suggestion"
       description: "Removes the suggested category. The model is not asked for this transaction again. To accept a suggestion, set the category."
@@ -2331,6 +2436,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createContract"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Add a contract"
       description: "By hand, or to confirm a suggestion with its values. A space holds at most 200."
@@ -2362,6 +2470,9 @@ paths:
   "/v1/contracts/{id}":
     put:
       operationId: "updateContract"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Change a contract"
       description: "Replaces the values. The payments are followed from the new due date."
@@ -2401,6 +2512,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteContract"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Delete a contract"
       description: "For a contract that was added by mistake. Its documents are deleted with it. Its payments can be suggested again."
@@ -2454,6 +2568,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "uploadContractDocument"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Add a document to a contract"
       description: "A PDF, JPEG or PNG file of at most 10 MiB, told from its content. A contract has at most 20 documents."
@@ -2500,6 +2617,9 @@ paths:
   "/v1/contract-documents/{id}":
     delete:
       operationId: "deleteContractDocument"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Delete a document"
       description: "The contract stays."
@@ -2638,6 +2758,9 @@ paths:
   "/v1/contract-suggestions/{id}/reject":
     post:
       operationId: "rejectContractSuggestion"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Reject a suggestion"
       description: "The payments are not suggested again until the rejection is removed. 404 when the suggestion is no longer offered."
@@ -2692,6 +2815,9 @@ paths:
   "/v1/contract-rejections/{id}":
     delete:
       operationId: "deleteContractRejection"
+      security:
+        - session: []
+          csrf: []
       tags: ["contracts"]
       summary: "Bring a suggestion back"
       description: "Removes the rejection, so the payments can be suggested again."
@@ -2772,6 +2898,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createGoal"
+      security:
+        - session: []
+          csrf: []
       tags: ["goals"]
       summary: "Add a savings goal"
       description: "Saved is the balance of one account or an amount entered by hand, so exactly one of account_id and saved is set. An account serves one goal of a space. A space holds at most 100."
@@ -2801,6 +2930,9 @@ paths:
   "/v1/goals/{id}":
     put:
       operationId: "updateGoal"
+      security:
+        - session: []
+          csrf: []
       tags: ["goals"]
       summary: "Change a savings goal"
       description: "Replaces all values except the space and the currency."
@@ -2838,6 +2970,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteGoal"
+      security:
+        - session: []
+          csrf: []
       tags: ["goals"]
       summary: "Delete a savings goal"
       description: "The linked account does not change."
@@ -2891,6 +3026,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Add a project"
       description: "A project belongs to the personal space or to the household and groups transactions. It changes no category and no budget. A space holds at most 100, open and closed together."
@@ -2949,6 +3087,9 @@ paths:
           $ref: "#/components/responses/Problem"
     put:
       operationId: "updateProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Change a project"
       description: "Replaces all values except the space. A closed project is refused."
@@ -2988,6 +3129,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Delete a project"
       description: "Its transactions stay."
@@ -3012,6 +3156,9 @@ paths:
   "/v1/projects/{id}/close":
     post:
       operationId: "closeProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Close a project"
       description: "A closed project takes no change of its values and transactions until it is reopened. Closing a closed one changes nothing."
@@ -3042,6 +3189,9 @@ paths:
   "/v1/projects/{id}/reopen":
     post:
       operationId: "reopenProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Reopen a project"
       description: "Reopening an open project changes nothing."
@@ -3104,6 +3254,9 @@ paths:
   "/v1/projects/{id}/transactions/{transaction_id}":
     put:
       operationId: "addProjectTransaction"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Add a transaction to a project"
       description: "A transaction is in at most one project of a space: from another project of the same space it moves here. A project of the household takes only transactions of household accounts."
@@ -3143,6 +3296,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "removeProjectTransaction"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Take a transaction out of a project"
       description: "The transaction stays."
@@ -3177,6 +3333,9 @@ paths:
   "/v1/projects/{id}/add-transactions":
     post:
       operationId: "addSelectionToProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Add several transactions to a project"
       description: "Adds at most 100 transactions in one step, as adding one does. A transaction that cannot be added is skipped and counted with the reason, the others are added."
@@ -3215,6 +3374,9 @@ paths:
   "/v1/projects/{id}/remove-transactions":
     post:
       operationId: "removeSelectionFromProject"
+      security:
+        - session: []
+          csrf: []
       tags: ["projects"]
       summary: "Take several transactions out of a project"
       description: "Takes at most 100 transactions out in one step. A transaction that is not in the project is skipped and counted with the reason."
@@ -3372,6 +3534,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createTaxKind"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Add a kind"
       description: "A person has at most 50 own kinds."
@@ -3399,6 +3564,9 @@ paths:
   "/v1/tax-kinds/{id}":
     patch:
       operationId: "updateTaxKind"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Rename a kind"
       description: "The marks of the kind keep it."
@@ -3436,6 +3604,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteTaxKind"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Delete a kind"
       description: "Refused with tax_kind_in_use while a mark has it."
@@ -3510,6 +3681,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createTaxMark"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Mark a transaction for the tax return"
       description: "Only a booked transaction the person sees. Refused with tax_mark_exists when the person has marked it."
@@ -3564,6 +3738,9 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: "updateTaxMark"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Change a tax mark"
       description: "Sets the kind, the note and the year. Works also after the person lost sight of the transaction."
@@ -3599,6 +3776,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteTaxMark"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Remove a tax mark"
       description: "Its receipts are deleted with it."
@@ -3623,6 +3803,9 @@ paths:
   "/v1/tax-marks/{id}/receipts":
     post:
       operationId: "uploadTaxReceipt"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Attach a receipt"
       description: "A PDF, JPEG or PNG file of at most 10 MiB, told from its content. A mark has at most 20 receipts."
@@ -3669,6 +3852,9 @@ paths:
   "/v1/tax-receipts/{id}":
     delete:
       operationId: "deleteTaxReceipt"
+      security:
+        - session: []
+          csrf: []
       tags: ["taxes"]
       summary: "Delete a receipt"
       description: "The mark stays."
@@ -3854,6 +4040,9 @@ paths:
   "/v1/push/subscriptions":
     post:
       operationId: "createPushSubscription"
+      security:
+        - session: []
+          csrf: []
       tags: ["push"]
       summary: "Switch notifications on for a device"
       description: "Stores the subscription of a browser. The same endpoint of the same person again updates it. A person keeps the newest 20 devices. It answers invalid_request while the installation sends no notifications, or with keys that do not decode."
@@ -3879,6 +4068,9 @@ paths:
   "/v1/push/subscriptions/{id}":
     delete:
       operationId: "deletePushSubscription"
+      security:
+        - session: []
+          csrf: []
       tags: ["push"]
       summary: "Switch notifications off for a device"
       description: "Removes a subscription of the signed-in person."
@@ -3917,6 +4109,9 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: "updatePushSettings"
+      security:
+        - session: []
+          csrf: []
       tags: ["push"]
       summary: "Change what a person hears about"
       description: "Changes the given fields and leaves the others. It works while the installation sends no notifications."
@@ -3939,32 +4134,12 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
-  "/v1/auth/login":
-    get:
-      operationId: "startSignIn"
-      tags: ["auth"]
-      summary: "Start the sign-in"
-      description: "Redirects the browser to the OpenID provider."
-      security: []
-      parameters:
-        - name: "locale"
-          in: "query"
-          required: false
-          description: "The language of the web app to return to."
-          schema:
-            $ref: "#/components/schemas/Language"
-          example: "en-US"
-      responses:
-        "302":
-          description: "To the OpenID provider."
-        "429":
-          $ref: "#/components/responses/Problem"
   "/v1/auth/callback":
     get:
       operationId: "finishSignIn"
       tags: ["auth"]
       summary: "Finish the sign-in"
-      description: "The redirect address of the OpenID provider. It sets the session cookie."
+      description: "The redirect address of the OpenID provider. It keeps the answer for five minutes at most and opens a page of the web app, which redeems it once with takeOIDCResult."
       security: []
       parameters:
         - name: "state"
@@ -3982,21 +4157,1496 @@ paths:
             type: "string"
           example: "9d1f"
       responses:
-        "302":
-          description: "To the web app."
-        "429":
-          $ref: "#/components/responses/Problem"
-  "/v1/auth/logout":
+        "303":
+          description: "To the web app, also when the sign-in failed."
+  "/v1/auth/v1/accounts/current/profile":
+    get:
+      tags:
+        - "auth"
+      operationId: "getProfile"
+      summary: "Read your profile"
+      description: "Use the full email when unnamed and render initials locally when there is no picture."
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Current profile. Do not cache."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProfile"
+              example:
+                account_id: "01945000-1234-7000-8000-012345678901"
+                email: "ada@example.org"
+                display_name: "Ada"
+                picture_version: null
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+    put:
+      tags:
+        - "auth"
+      operationId: "setDisplayName"
+      summary: "Set or clear your name"
+      description: "Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "display_name"
+              properties:
+                display_name:
+                  type:
+                    - "string"
+                    - "null"
+            example:
+              display_name: "Ada"
+      responses:
+        "200":
+          description: "Current profile. Do not cache."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProfile"
+              example:
+                account_id: "01945000-1234-7000-8000-012345678901"
+                email: "ada@example.org"
+                display_name: "Ada"
+                picture_version: null
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/profile/picture":
+    put:
+      tags:
+        - "auth"
+      operationId: "putPicture"
+      summary: "Replace your picture"
+      description: "Send raw JPEG, PNG or static WebP up to 5 MiB, 8192 per side and 16 million pixels. JPEG files may contain up to 32 scans. Store a centered 256 by 256 JPEG up to 256 KiB."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: "string"
+              format: "binary"
+          image/png:
+            schema:
+              type: "string"
+              format: "binary"
+          image/webp:
+            schema:
+              type: "string"
+              format: "binary"
+      responses:
+        "200":
+          description: "Current profile. Do not cache."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProfile"
+              example:
+                account_id: "01945000-1234-7000-8000-012345678901"
+                email: "ada@example.org"
+                display_name: "Ada"
+                picture_version: "01945000-1234-7001-8000-012345678902"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+    delete:
+      tags:
+        - "auth"
+      operationId: "deletePicture"
+      summary: "Remove your picture"
+      description: "Clear the picture and retire its URL."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      responses:
+        "200":
+          description: "Current profile. Do not cache."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProfile"
+              example:
+                account_id: "01945000-1234-7000-8000-012345678901"
+                email: "ada@example.org"
+                display_name: "Ada"
+                picture_version: null
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/{account_id}/pictures/{picture_version}":
+    get:
+      tags:
+        - "auth"
+      operationId: "getPicture"
+      summary: "Read a profile picture"
+      description: "Use this mount-relative URL with the current version. Check permission even for cached pictures. Return 404 for denied, absent or stale pictures."
+      security:
+        - session: []
+      parameters:
+        - name: "account_id"
+          in: "path"
+          required: true
+          description: "Value returned by the profile."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01945000-1234-7000-8000-012345678901"
+        - name: "picture_version"
+          in: "path"
+          required: true
+          description: "Value returned by the profile."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01945000-1234-7000-8000-012345678901"
+        - name: "If-None-Match"
+          in: "header"
+          description: "Revalidate a cached version."
+          schema:
+            type: "string"
+          example: "\"01945000-1234-7000-8000-012345678901\""
+      responses:
+        "200":
+          description: "Current JPEG with nosniff."
+          content:
+            image/jpeg:
+              schema:
+                type: "string"
+                format: "binary"
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: "string"
+                examples:
+                  - "nosniff"
+            ETag:
+              schema:
+                type: "string"
+              description: "Quoted picture version"
+            Cache-Control:
+              schema:
+                type: "string"
+                examples:
+                  - "private, no-cache"
+            Vary:
+              schema:
+                type: "string"
+                examples:
+                  - "Cookie"
+        "304":
+          description: "Authorized cached version still current."
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: "string"
+                examples:
+                  - "nosniff"
+            ETag:
+              schema:
+                type: "string"
+              description: "Quoted picture version"
+            Cache-Control:
+              schema:
+                type: "string"
+                examples:
+                  - "private, no-cache"
+            Vary:
+              schema:
+                type: "string"
+                examples:
+                  - "Cookie"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sign-in-methods":
+    get:
+      tags:
+        - "auth"
+      operationId: "signInMethods"
+      summary: "Show available sign-in methods"
+      description: "Ignore credentials. List usable providers by ID. Password signup requires both password and signup."
+      security: []
+      responses:
+        "200":
+          description: "Show available sign-in methods."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthOfferedMethods"
+              example:
+                password: false
+                passkey: false
+                signup: false
+                signup_mode: "closed"
+                password_reset: false
+                email_sign_in: false
+                providers:
+                  - id: "work"
+                    display_name: "Work"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/sign-in-methods":
+    get:
+      tags:
+        - "auth"
+      operationId: "accountSignInMethods"
+      summary: "Inspect your sign-in methods"
+      description: "Page through linked identities in attachment order. Removal still requires fresh authentication."
+      parameters:
+        - name: "limit"
+          in: "query"
+          description: "Maximum number of identities to return."
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: "cursor"
+          in: "query"
+          description: "Use the nonempty next_cursor from the previous page."
+          schema:
+            type: "string"
+            pattern: "^[a-f0-9]{64}$"
+          example: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Inspect your sign-in methods."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccountMethods"
+              example:
+                password_set: false
+                totp_enabled: true
+                recovery_codes_remaining: 8
+                identities:
+                  items:
+                    - provider:
+                        id: "work"
+                        display_name: "Work"
+                      subject: "person"
+                      email: "person@example.com"
+                      linked_at: "2026-01-01T00:00:00Z"
+                      removable: false
+                  next_cursor: ""
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/deletion":
     post:
-      operationId: "signOut"
-      tags: ["auth"]
-      summary: "Sign out"
-      description: "Ends the session of the cookie."
+      tags:
+        - "auth"
+      operationId: "authDeleteAccount"
+      summary: "Request account deletion"
+      description: "Supply the current password or a deletion challenge and any required second factor."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Supply the current password or a deletion challenge and any required second factor."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthDeletionProof"
+      responses:
+        "202":
+          description: "Account disabled and cleanup pending."
+          headers:
+            Set-Cookie:
+              description: "Clear both Lax cookies with Max-Age=0 and past Expires."
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/deletion/passkeys/begin":
+    post:
+      tags:
+        - "auth"
+      operationId: "beginDeletionPasskey"
+      summary: "Start a passkey assertion for deletion"
+      description: "Pass publicKey to navigator.credentials.get."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      responses:
+        "200":
+          description: "Start a passkey assertion for deletion."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRequestOptions"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/deletion/passkeys/finish":
+    post:
+      tags:
+        - "auth"
+      operationId: "finishDeletionPasskey"
+      summary: "Verify a passkey for deletion"
+      description: "Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+          passkeyCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "PublicKeyCredential.toJSON() up to 65536 bytes."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthAssertion"
+      responses:
+        "202":
+          description: "Submit the challenge to DeleteAccount before expiry."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthChallenge"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/deletion/oidc/start":
+    post:
+      tags:
+        - "auth"
+      operationId: "startDeletionOIDC"
+      summary: "Reauthenticate for deletion"
+      description: "Choose a linked provider and navigate to the returned authorization URL.
+
+        In direct mode the callback returns 202 with a challenge for DeleteAccount.
+
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.\n"
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "Trusted provider ID."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthProviderChoice"
+      responses:
+        "200":
+          description: "Authorization URL and a five-minute browser proof."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAuthorization"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/credential-changes/passkeys/begin":
+    post:
+      tags:
+        - "auth"
+      operationId: "beginCredentialPasskey"
+      summary: "Start a passkey assertion for a credential change"
+      description: "Pass publicKey to navigator.credentials.get."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "Supply proof for this operation."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialIntent"
+      responses:
+        "200":
+          description: "Start a passkey assertion for a credential change."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRequestOptions"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/credential-changes/passkeys/finish":
+    post:
+      tags:
+        - "auth"
+      operationId: "finishCredentialPasskey"
+      summary: "Verify a passkey for a credential change"
+      description: "Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+          passkeyCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "PublicKeyCredential.toJSON() up to 65536 bytes."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthAssertion"
+      responses:
+        "202":
+          description: "Submit the challenge with the intended change before expiry."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthChallenge"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/credential-changes/oidc/start":
+    post:
+      tags:
+        - "auth"
+      operationId: "startCredentialOIDC"
+      summary: "Reauthenticate for a credential change"
+      description: "Choose a linked provider and navigate to the returned authorization URL.
+
+        In direct mode the callback returns 202 with a challenge for the chosen operation.
+
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.\n"
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "Trusted provider ID."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProvider"
+      responses:
+        "200":
+          description: "Authorization URL and a five-minute browser proof."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAuthorization"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/totp/recovery-codes":
+    post:
+      tags:
+        - "auth"
+      operationId: "regenerateRecoveryCodes"
+      summary: "Replace recovery codes"
+      description: "Replace all codes for an active enrollment."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Replace all codes for an active enrollment."
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProof"
+      responses:
+        "200":
+          description: "Save these codes now. They appear once."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRecoveryCodes"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/oidc/unlink":
+    post:
+      tags:
+        - "auth"
+      operationId: "unlinkOIDC"
+      summary: "Unlink a provider identity"
+      description: "Keep at least one usable sign-in method. Missing or invalid tenant selectors return 400."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Keep at least one usable sign-in method."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthUnlinkInput"
       responses:
         "204":
-          description: "Signed out."
+          description: "Identity removed."
+        "400":
+          $ref: "#/components/responses/AuthProblem"
         "401":
-          $ref: "#/components/responses/Problem"
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions":
+    post:
+      tags:
+        - "auth"
+      operationId: "login"
+      summary: "Sign in"
+      description: "Enrolled accounts must complete a challenge before receiving cookies. Return 403 if password login is disabled."
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Registered email and password."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentials"
+      responses:
+        "200":
+          description: "Signed in with fresh cookies."
+          headers:
+            Set-Cookie:
+              description: "Fresh Lax session and CSRF cookies with Max-Age and Expires."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccount"
+        "202":
+          description: "Complete within five minutes. No cookies are set."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthChallenge"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions/current":
+    get:
+      tags:
+        - "auth"
+      operationId: "currentAccount"
+      summary: "Read the current account"
+      description: "Return only ID and email."
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "Current public identity."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccount"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+    delete:
+      tags:
+        - "auth"
+      operationId: "logout"
+      summary: "Sign out"
+      description: "Revoke this session and clear both cookies. A successful response is empty."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      responses:
+        "204":
+          description: "Session revoked."
+          headers:
+            Set-Cookie:
+              description: "Clear both Lax cookies with Max-Age=0 and past Expires."
+              schema:
+                type: "string"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/password":
+    post:
+      tags:
+        - "auth"
+      operationId: "changePassword"
+      summary: "Replace the password"
+      description: "Set or change the password and revoke every session. Success has no body."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "New password and optional proof."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthReplacement"
+      responses:
+        "204":
+          description: "Password replaced and sessions revoked."
+          headers:
+            Set-Cookie:
+              description: "Clear both Lax cookies with Max-Age=0 and past Expires."
+              schema:
+                type: "string"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions/complete":
+    post:
+      tags:
+        - "auth"
+      operationId: "completeLogin"
+      summary: "Complete sign-in"
+      description: "Spend one proof and the challenge together. A disabled password login returns 403 even for a pending challenge."
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Spend one proof and the challenge together."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCompletion"
+      responses:
+        "200":
+          description: "Signed in with fresh cookies."
+          headers:
+            Set-Cookie:
+              description: "Fresh Lax session and CSRF cookies with Max-Age and Expires."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccount"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/totp-enrollments":
+    post:
+      tags:
+        - "auth"
+      operationId: "beginTOTP"
+      summary: "Start TOTP setup"
+      description: "Replace pending setup. Keep any active factor until confirmation."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: false
+        description: "Supply proof for this operation."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProof"
+      responses:
+        "201":
+          description: "Confirm in this session within ten minutes."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthProvisioning"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/totp-enrollments/confirm":
+    post:
+      tags:
+        - "auth"
+      operationId: "confirmTOTP"
+      summary: "Confirm TOTP setup"
+      description: "Spend the first step and revoke other sessions."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Spend the first step and revoke other sessions."
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthConfirmation"
+      responses:
+        "200":
+          description: "Save these codes now. They appear once."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRecoveryCodes"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/totp/disable":
+    post:
+      tags:
+        - "auth"
+      operationId: "disableTOTP"
+      summary: "Turn off TOTP"
+      description: "Retire the current factor."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        description: "Retire the current factor."
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProof"
+      responses:
+        "204":
+          description: "Enrollment retired."
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/passkeys/registration/begin":
+    post:
+      tags:
+        - "auth"
+      operationId: "beginRegistration"
+      summary: "Start passkey registration"
+      description: "Require a resident key and user verification. Pass publicKey to navigator.credentials.create."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: false
+        description: "Supply proof for this operation."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProof"
+      responses:
+        "200":
+          description: "Start passkey registration."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthCreationOptions"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/passkeys/registration/finish":
+    post:
+      tags:
+        - "auth"
+      operationId: "finishRegistration"
+      summary: "Register a passkey"
+      description: "Send the browser credential JSON in the same session. Duplicate IDs return 409."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+          passkeyCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "PublicKeyCredential.toJSON() up to 65536 bytes."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthAttestation"
+      responses:
+        "201":
+          description: "Register a passkey."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthPasskey"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions/passkeys/begin":
+    post:
+      tags:
+        - "auth"
+      operationId: "beginPasskeyLogin"
+      summary: "Start discoverable sign-in"
+      description: "Pass publicKey to navigator.credentials.get without choosing an account."
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      responses:
+        "200":
+          description: "Start discoverable sign-in."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly SameSite=Strict path / ceremony cookie."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthRequestOptions"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions/passkeys/finish":
+    post:
+      tags:
+        - "auth"
+      operationId: "finishPasskeyLogin"
+      summary: "Sign in with a passkey"
+      description: "Send the browser assertion JSON. Enrolled accounts need verified enrollment and current verification to skip the second factor."
+      security:
+        - passkeyCeremony: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "PublicKeyCredential.toJSON() up to 65536 bytes."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthAssertion"
+      responses:
+        "200":
+          description: "Sign in with a passkey."
+          headers:
+            Set-Cookie:
+              description: "Fresh Lax session and CSRF cookies with Max-Age and Expires."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccount"
+        "202":
+          description: "Complete the challenge within five minutes. No session cookies."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthChallenge"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/passkeys":
+    get:
+      tags:
+        - "auth"
+      operationId: "listPasskeys"
+      summary: "List your passkeys"
+      description: "Return IDs and creation times in raw credential ID order. Omit cursor for the first page."
+      parameters:
+        - name: "limit"
+          in: "query"
+          description: "Maximum number of passkeys to return."
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: "cursor"
+          in: "query"
+          description: "Use the nonempty next_cursor from the previous page."
+          schema:
+            $ref: "#/components/schemas/AuthCredentialID"
+          example: "AQID"
+      security:
+        - session: []
+      responses:
+        "200":
+          description: "List your passkeys."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthPasskeys"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/passkeys/{credentialId}":
+    delete:
+      tags:
+        - "auth"
+      operationId: "removePasskey"
+      summary: "Remove a passkey"
+      description: "Keep at least one sign-in method. Removing the last returns 409."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+        - name: "credentialId"
+          in: "path"
+          required: true
+          description: "Unpadded base64url credential ID."
+          schema:
+            $ref: "#/components/schemas/AuthCredentialID"
+      requestBody:
+        required: false
+        description: "Supply proof for this operation."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthCredentialProof"
+      responses:
+        "204":
+          description: "Remove a passkey."
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "404":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/sessions/oidc/start":
+    post:
+      tags:
+        - "auth"
+      operationId: "startOIDC"
+      summary: "Start provider sign-in"
+      description: "Choose a configured provider. Navigate to the returned authorization URL."
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "Trusted provider ID."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthProviderLogin"
+      responses:
+        "200":
+          description: "Authorization URL and a five-minute browser proof."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAuthorization"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "410":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/accounts/current/oidc/start":
+    post:
+      tags:
+        - "auth"
+      operationId: "startOIDCLink"
+      summary: "Link a provider to this session"
+      description: "Choose a configured provider. Navigate to the returned authorization URL."
+      security:
+        - session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "Trusted provider ID."
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthLinkInput"
+      responses:
+        "200":
+          description: "Authorization URL and a five-minute browser proof."
+          headers:
+            Set-Cookie:
+              description: "Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax or None for Apple."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAuthorization"
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+  "/v1/auth/v1/oidc/results":
+    post:
+      tags:
+        - "auth"
+      operationId: "takeOIDCResult"
+      summary: "Redeem a provider result once"
+      description: "Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+
+        and current browser proof. Link and confirmation require the original session
+
+        and CSRF cookie and header. Redeem before the earlier of five minutes from
+
+        start and one minute from verification. A 403 oidc_refused means access denied,
+
+        502 oidc_failed means provider failure and 410 oidc_stale means unavailable or spent.\n"
+      security:
+        - providerAttempt: []
+        - providerAttempt: []
+          session: []
+          csrf: []
+          csrfCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AuthOrigin"
+      requestBody:
+        required: true
+        description: "ID from this tab's start."
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required:
+                - "attempt_id"
+              properties:
+                attempt_id:
+                  type: "string"
+                  format: "uuid"
+                  examples:
+                    - "01942ae0-65ad-7111-8111-123456789abc"
+      responses:
+        "200":
+          description: "Signed in or signed up."
+          headers:
+            Set-Cookie:
+              description: "Fresh Lax session and CSRF cookies with Max-Age and Expires."
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthAccount"
+        "202":
+          description: "Second factor required for login or proof for a pending action. Only credential includes operation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthReturnChallenge"
+        "204":
+          description: "Linked identity."
+        "400":
+          $ref: "#/components/responses/AuthProblem"
+        "401":
+          $ref: "#/components/responses/AuthProblem"
+        "403":
+          $ref: "#/components/responses/AuthProblem"
+        "409":
+          $ref: "#/components/responses/AuthProblem"
+        "410":
+          $ref: "#/components/responses/AuthProblem"
+        "413":
+          $ref: "#/components/responses/AuthProblem"
+        "415":
+          $ref: "#/components/responses/AuthProblem"
+        "429":
+          $ref: "#/components/responses/AuthProblem"
+        "500":
+          $ref: "#/components/responses/AuthProblem"
+        "502":
+          $ref: "#/components/responses/AuthProblem"
   "/v1/bank-callback":
     get:
       operationId: "finishBankConsent"
@@ -4283,6 +5933,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createBudget"
+      security:
+        - session: []
+          csrf: []
       tags: ["budgets"]
       summary: "Add a budget"
       description: "Belongs to the space of its category, which is a spending category. A category has one budget per period and currency. A space holds at most 100."
@@ -4314,6 +5967,9 @@ paths:
   "/v1/budgets/{id}":
     put:
       operationId: "updateBudget"
+      security:
+        - session: []
+          csrf: []
       tags: ["budgets"]
       summary: "Change a budget"
       description: "The limit applies to the running period and the later ones. Category, period and currency stay."
@@ -4351,6 +6007,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteBudget"
+      security:
+        - session: []
+          csrf: []
       tags: ["budgets"]
       summary: "Delete a budget"
       description: "Removes the budget with all its limits."
@@ -4396,6 +6055,9 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: "createConversation"
+      security:
+        - session: []
+          csrf: []
       tags: ["questions"]
       summary: "Ask a question in a new conversation"
       description: "Stores the question and answers it in the background with the model of the operator. The live events tell when it is done. Needs the AI switch of the personal area. Accounts of the household are read only while the switch of the household is on."
@@ -4454,6 +6116,9 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteConversation"
+      security:
+        - session: []
+          csrf: []
       tags: ["questions"]
       summary: "Delete a conversation"
       description: "With all its questions and answers, for good."
@@ -4480,6 +6145,9 @@ paths:
   "/v1/conversations/{id}/questions":
     post:
       operationId: "askQuestion"
+      security:
+        - session: []
+          csrf: []
       tags: ["questions"]
       summary: "Ask a further question"
       description: "In an existing conversation. The model also gets the last five questions of the conversation and the queries they ran, not their answers."
@@ -4524,9 +6192,38 @@ components:
     session:
       type: "apiKey"
       in: "cookie"
-      name: "__Host-cashflut_session"
-      description: "The cookie of a signed-in person."
+      name: "__Host-cashflut_account"
+      description: "The cookie of a signed-in person. Its name has no prefix on a loopback address."
+    csrf:
+      type: "apiKey"
+      in: "header"
+      name: "X-CSRF-Token"
+      description: "The value of the CSRF cookie. Every writing request of a signed-in person sends it."
+    csrfCookie:
+      type: "apiKey"
+      in: "cookie"
+      name: "__Host-cashflut_csrf"
+      description: "The CSRF value, which the web app reads and sends in the header."
+    providerAttempt:
+      type: "apiKey"
+      in: "cookie"
+      name: "__Host-cashflut_oidc"
+      description: "Binds the way to the OpenID provider and back to the browser."
+    passkeyCeremony:
+      type: "apiKey"
+      in: "cookie"
+      name: "__Host-cashflut_passkey"
+      description: "Binds a passkey request to the browser."
   parameters:
+    AuthOrigin:
+      description: "Exact trusted HTTPS origin without a trailing slash."
+      name: "Origin"
+      in: "header"
+      required: true
+      schema:
+        type: "string"
+        examples:
+          - "https://example.org"
     Limit:
       name: "limit"
       in: "query"
@@ -4548,6 +6245,27 @@ components:
         maxLength: 200
       example: "01970000-0000-7000-8000-000000000001"
   responses:
+    AuthProblem:
+      description: "400 invalid input, 401 invalid credentials or session, 403 forbidden,
+
+        404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too large,
+
+        410 stale provider result, 415 wrong content type, 429 throttled,
+
+        500 internal failure, 502 provider failure.\n"
+      headers:
+        Set-Cookie:
+          description: "A direct OIDC callback clears the proof with Max-Age=0 and past Expires
+
+            only if it consumed the matching attempt. A passkey finish clears
+
+            the ceremony cookie after the Origin check succeeds.\n"
+          schema:
+            type: "string"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/AuthProblem"
     Problem:
       description: "An error."
       content:
@@ -4555,6 +6273,789 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
   schemas:
+    AuthProblem:
+      description: "Clients branch on code. Detail is for display."
+      type: "object"
+      required:
+        - "status"
+        - "code"
+        - "detail"
+      properties:
+        status:
+          type: "integer"
+          examples:
+            - 401
+        code:
+          type: "string"
+          enum:
+            - "invalid"
+            - "unauthorized"
+            - "forbidden"
+            - "fresh_authentication_required"
+            - "missing"
+            - "method"
+            - "conflict"
+            - "large"
+            - "media"
+            - "limited"
+            - "internal"
+            - "oidc_stale"
+            - "oidc_failed"
+            - "oidc_refused"
+          examples:
+            - "unauthorized"
+        detail:
+          type: "string"
+          examples:
+            - "Authentication required."
+    AuthProfile:
+      type: "object"
+      required:
+        - "account_id"
+        - "email"
+        - "display_name"
+        - "picture_version"
+      properties:
+        account_id:
+          type: "string"
+          format: "uuid"
+        email:
+          type: "string"
+        display_name:
+          type:
+            - "string"
+            - "null"
+          minLength: 1
+          maxLength: 100
+        picture_version:
+          type:
+            - "string"
+            - "null"
+          format: "uuid"
+    AuthOfferedMethods:
+      type: "object"
+      required:
+        - "password"
+        - "passkey"
+        - "signup"
+        - "signup_mode"
+        - "password_reset"
+        - "email_sign_in"
+        - "providers"
+      properties:
+        password:
+          type: "boolean"
+          examples:
+            - true
+        passkey:
+          type: "boolean"
+          examples:
+            - true
+        signup_mode:
+          type: "string"
+          enum:
+            - "open"
+            - "invitation_only"
+            - "closed"
+          examples:
+            - "open"
+        signup:
+          type: "boolean"
+          examples:
+            - false
+        email_sign_in:
+          type: "boolean"
+          examples:
+            - false
+        password_reset:
+          type: "boolean"
+          examples:
+            - false
+        providers:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AuthSignInProvider"
+    AuthSignInProvider:
+      type: "object"
+      required:
+        - "id"
+        - "display_name"
+      properties:
+        id:
+          type: "string"
+          examples:
+            - "work"
+        display_name:
+          type: "string"
+          examples:
+            - "Work"
+    AuthAccountMethods:
+      type: "object"
+      required:
+        - "password_set"
+        - "totp_enabled"
+        - "recovery_codes_remaining"
+        - "identities"
+      properties:
+        password_set:
+          type: "boolean"
+          examples:
+            - true
+        totp_enabled:
+          type: "boolean"
+          examples:
+            - false
+        recovery_codes_remaining:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          examples:
+            - 0
+        identities:
+          type: "object"
+          required:
+            - "items"
+            - "next_cursor"
+          properties:
+            items:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/AuthLinkedIdentity"
+            next_cursor:
+              type: "string"
+              examples:
+                - ""
+    AuthLinkedIdentity:
+      type: "object"
+      required:
+        - "provider"
+        - "subject"
+        - "email"
+        - "linked_at"
+        - "removable"
+      properties:
+        provider:
+          oneOf:
+            - $ref: "#/components/schemas/AuthSignInProvider"
+            - type: "null"
+        issuer:
+          type: "string"
+          minLength: 1
+          description: "Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias."
+          examples:
+            - "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0"
+        subject:
+          type: "string"
+          description: "Supply this exact value and the configured provider ID to unlink."
+          examples:
+            - "person"
+        email:
+          type:
+            - "string"
+            - "null"
+          examples:
+            - "person@example.com"
+        linked_at:
+          type: "string"
+          format: "date-time"
+          examples:
+            - "2026-01-01T00:00:00Z"
+        removable:
+          type: "boolean"
+          examples:
+            - true
+    AuthDeletionProof:
+      description: "Use one first factor and at most one code."
+      type: "object"
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        current_password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+      examples:
+        - current_password: "synthetic example"
+    AuthChallengeValue:
+      description: "Opaque proof bound to the first credential and operation."
+      type: "string"
+      pattern: "^[A-Za-z0-9_-]{43}$"
+      examples:
+        - "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    AuthAuthenticatorCode:
+      description: "Six decimal digits from an authenticator."
+      type: "string"
+      pattern: "^[0-9]{6}$"
+      examples:
+        - "123456"
+    AuthRequestOptions:
+      description: "Discoverable sign-in has no allowCredentials list."
+      type: "object"
+      required:
+        - "publicKey"
+      properties:
+        publicKey:
+          type: "object"
+          description: "WebAuthn options with binary fields encoded as unpadded base64url."
+          required:
+            - "challenge"
+            - "rpId"
+            - "userVerification"
+          properties:
+            challenge:
+              type: "string"
+            rpId:
+              type: "string"
+            userVerification:
+              type: "string"
+      examples:
+        - publicKey:
+            challenge: "AQID"
+            rpId: "example.org"
+            userVerification: "preferred"
+    AuthAssertion:
+      description: "Browser assertion with a 16-byte account UUID handle."
+      type: "object"
+      required:
+        - "id"
+        - "rawId"
+        - "type"
+        - "response"
+      properties:
+        id:
+          $ref: "#/components/schemas/AuthCredentialID"
+        rawId:
+          $ref: "#/components/schemas/AuthCredentialID"
+        type:
+          type: "string"
+          enum:
+            - "public-key"
+        response:
+          type: "object"
+          description: "Authenticator response with unpadded base64url binary fields."
+          required:
+            - "clientDataJSON"
+            - "authenticatorData"
+            - "signature"
+            - "userHandle"
+          properties:
+            clientDataJSON:
+              type: "string"
+            authenticatorData:
+              type: "string"
+            signature:
+              type: "string"
+            userHandle:
+              type: "string"
+      examples:
+        - id: "AQID"
+          rawId: "AQID"
+          type: "public-key"
+          response:
+            clientDataJSON: "e30"
+            authenticatorData: "AQID"
+            signature: "AQID"
+            userHandle: "AAAAAAAAAAAAAAAAAAAAAA"
+    AuthCredentialID:
+      type: "string"
+      pattern: "^[A-Za-z0-9_-]+$"
+      description: "Unpadded base64url credential ID."
+      examples:
+        - "AQID"
+    AuthChallenge:
+      description: "First factor accepted. Complete sign-in or submit the credential or deletion proof for the initiating session."
+      type: "object"
+      additionalProperties: false
+      required:
+        - "challenge"
+        - "expires_at"
+      properties:
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        expires_at:
+          type: "string"
+          format: "date-time"
+          examples:
+            - "2027-01-01T10:05:00Z"
+    AuthProviderChoice:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+      properties:
+        redirect:
+          type: "boolean"
+          default: false
+          description: "Request a fixed application landing page and redeem the result within one minute of verification."
+          examples:
+            - true
+        provider:
+          type: "string"
+          examples:
+            - "google"
+    AuthAuthorization:
+      type: "object"
+      required:
+        - "authorization_url"
+      properties:
+        attempt_id:
+          description: "Nonsecret UUIDv7 returned only for redirect mode. Keep in this tab until redemption."
+          type: "string"
+          format: "uuid"
+          examples:
+            - "01942ae0-65ad-7111-8111-123456789abc"
+        authorization_url:
+          type: "string"
+          format: "uri"
+          examples:
+            - "https://accounts.google.com/o/oauth2/v2/auth"
+    AuthCredentialIntent:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "operation"
+      properties:
+        operation:
+          $ref: "#/components/schemas/AuthCredentialOperation"
+    AuthCredentialOperation:
+      type: "string"
+      enum:
+        - "register_passkey"
+        - "remove_passkey"
+        - "link_oidc"
+        - "unlink_oidc"
+        - "change_password"
+        - "setup_totp"
+        - "disable_totp"
+        - "regenerate_codes"
+      examples:
+        - "register_passkey"
+    AuthCredentialProvider:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+        - "operation"
+      properties:
+        redirect:
+          type: "boolean"
+          default: false
+          description: "Request a fixed application landing page and redeem the result within one minute of verification."
+          examples:
+            - true
+        operation:
+          $ref: "#/components/schemas/AuthCredentialOperation"
+        provider:
+          type: "string"
+          examples:
+            - "google"
+    AuthCredentialProof:
+      type: "object"
+      additionalProperties: false
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        current_password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+    AuthRecoveryCodes:
+      description: "Single-use codes shown once on confirmation."
+      type: "object"
+      required:
+        - "recovery_codes"
+      properties:
+        recovery_codes:
+          type: "array"
+          minItems: 10
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: "string"
+            examples:
+              - "abcde-23456-789ab-cdefg"
+          examples:
+            - - "abcde-23456-789ab-cdef0"
+              - "abcde-23456-789ab-cdef1"
+              - "abcde-23456-789ab-cdef2"
+              - "abcde-23456-789ab-cdef3"
+              - "abcde-23456-789ab-cdef4"
+              - "abcde-23456-789ab-cdef5"
+              - "abcde-23456-789ab-cdef6"
+              - "abcde-23456-789ab-cdef7"
+              - "abcde-23456-789ab-cdef8"
+              - "abcde-23456-789ab-cdef9"
+    AuthUnlinkInput:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+        - "subject"
+      properties:
+        provider:
+          type: "string"
+          examples:
+            - "google"
+        issuer:
+          type: "string"
+          minLength: 1
+          description: "Concrete issuer for Microsoft aliases. Required with the exact subject when unlinking an alias."
+          examples:
+            - "https://login.microsoftonline.com/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/v2.0"
+        subject:
+          type: "string"
+          minLength: 1
+          examples:
+            - "member"
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        current_password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+    AuthCredentials:
+      description: "Password login input."
+      type: "object"
+      additionalProperties: false
+      required:
+        - "email"
+        - "password"
+      properties:
+        email:
+          $ref: "#/components/schemas/AuthEmail"
+        password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+    AuthEmail:
+      type: "string"
+      description: "At most 254 UTF-8 bytes before trimming whitespace."
+      maxLength: 254
+      examples:
+        - "reader@example.org"
+    AuthAccount:
+      description: "Public account fields. The email may be unverified."
+      type: "object"
+      required:
+        - "id"
+        - "email"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+          examples:
+            - "01942af0-2450-7011-8802-818191919191"
+        email:
+          type: "string"
+          examples:
+            - "reader@example.org"
+    AuthReplacement:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "new_password"
+      properties:
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        current_password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+        new_password:
+          type: "string"
+          minLength: 10
+          maxLength: 200
+          examples:
+            - "different example"
+    AuthCompletion:
+      description: "Supply exactly one authenticator or recovery code."
+      type: "object"
+      additionalProperties: false
+      required:
+        - "challenge"
+      minProperties: 2
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+    AuthProvisioning:
+      description: "Private setup material for the authenticator."
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provisioning_uri"
+        - "expires_at"
+      properties:
+        provisioning_uri:
+          type: "string"
+          format: "uri"
+          examples:
+            - "otpauth://totp/Example:reader?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        expires_at:
+          type: "string"
+          format: "date-time"
+          examples:
+            - "2027-01-01T10:05:00Z"
+    AuthConfirmation:
+      description: "First proof for the pending secret."
+      type: "object"
+      additionalProperties: false
+      required:
+        - "totp_code"
+      properties:
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+    AuthCreationOptions:
+      description: "Pass the decoded options to navigator.credentials.create."
+      type: "object"
+      required:
+        - "publicKey"
+      properties:
+        publicKey:
+          type: "object"
+          description: "WebAuthn options with binary fields encoded as unpadded base64url."
+          required:
+            - "challenge"
+            - "rp"
+            - "user"
+            - "pubKeyCredParams"
+            - "authenticatorSelection"
+            - "attestation"
+          properties:
+            challenge:
+              type: "string"
+            rp:
+              type: "object"
+            user:
+              type: "object"
+            pubKeyCredParams:
+              type: "array"
+              items:
+                type: "object"
+            authenticatorSelection:
+              type: "object"
+            attestation:
+              type: "string"
+      examples:
+        - publicKey:
+            challenge: "AQID"
+            rp:
+              id: "example.org"
+              name: "Example"
+            user:
+              id: "AAAAAAAAAAAAAAAAAAAAAA"
+              name: "reader@example.org"
+              displayName: "Reader"
+            pubKeyCredParams:
+              - type: "public-key"
+                alg: -7
+            authenticatorSelection:
+              residentKey: "required"
+              userVerification: "required"
+            attestation: "none"
+    AuthAttestation:
+      description: "Browser response to credential creation."
+      type: "object"
+      required:
+        - "id"
+        - "rawId"
+        - "type"
+        - "response"
+      properties:
+        id:
+          $ref: "#/components/schemas/AuthCredentialID"
+        rawId:
+          $ref: "#/components/schemas/AuthCredentialID"
+        type:
+          type: "string"
+          enum:
+            - "public-key"
+        response:
+          type: "object"
+          description: "Authenticator response with unpadded base64url binary fields."
+          required:
+            - "clientDataJSON"
+            - "attestationObject"
+          properties:
+            clientDataJSON:
+              type: "string"
+            transports:
+              type: "array"
+              items:
+                type: "string"
+            attestationObject:
+              type: "string"
+      examples:
+        - id: "AQID"
+          rawId: "AQID"
+          type: "public-key"
+          response:
+            clientDataJSON: "e30"
+            attestationObject: "AQID"
+            transports:
+              - "internal"
+    AuthPasskey:
+      description: "Public credential metadata for the current account."
+      type: "object"
+      required:
+        - "id"
+        - "created_at"
+      properties:
+        id:
+          $ref: "#/components/schemas/AuthCredentialID"
+        created_at:
+          type: "string"
+          format: "date-time"
+          examples:
+            - "2030-01-01T00:00:00Z"
+    AuthPasskeys:
+      description: "One page of credentials for the current account."
+      type: "object"
+      required:
+        - "items"
+        - "next_cursor"
+      properties:
+        next_cursor:
+          type: "string"
+          description: "The last returned credential ID if more items remain. Empty on the final page."
+          examples:
+            - "AQID"
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AuthPasskey"
+    AuthProviderLogin:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+      properties:
+        redirect:
+          type: "boolean"
+          default: false
+          description: "Request a fixed application landing page and redeem the result within one minute of verification."
+          examples:
+            - true
+        provider:
+          type: "string"
+          examples:
+            - "google"
+    AuthLinkInput:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+      properties:
+        redirect:
+          type: "boolean"
+          default: false
+          description: "Request a fixed application landing page and redeem the result within one minute of verification."
+          examples:
+            - true
+        provider:
+          type: "string"
+          examples:
+            - "google"
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        current_password:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+          examples:
+            - "synthetic example"
+        totp_code:
+          $ref: "#/components/schemas/AuthAuthenticatorCode"
+        recovery_code:
+          type: "string"
+          description: "Ten or twenty Crockford characters after removing ASCII spaces and hyphens."
+          minLength: 10
+          maxLength: 64
+          examples:
+            - "abcde-23456"
+    AuthReturnChallenge:
+      type: "object"
+      required:
+        - "kind"
+        - "challenge"
+        - "expires_at"
+      properties:
+        kind:
+          type: "string"
+          enum:
+            - "login"
+            - "credential"
+            - "deletion"
+          examples:
+            - "credential"
+        operation:
+          $ref: "#/components/schemas/AuthCredentialOperation"
+        challenge:
+          $ref: "#/components/schemas/AuthChallengeValue"
+        expires_at:
+          type: "string"
+          format: "date-time"
+          examples:
+            - "2026-01-01T12:05:00Z"
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
@@ -4633,7 +7134,7 @@ components:
           examples: ["user@example.com"]
         name:
           type: "string"
-          description: "The name, empty when the provider sends none."
+          description: "The name the household sees, empty without one."
           examples: ["Alex"]
         personal_space_id:
           type: "string"
@@ -6469,7 +8970,7 @@ components:
     ExportPerson:
       type: "object"
       description: "The person."
-      required: ["email", "name"]
+      required: ["email", "name", "display_name", "picture"]
       properties:
         email:
           type: "string"
@@ -6477,8 +8978,16 @@ components:
           examples: ["user@example.com"]
         name:
           type: "string"
-          description: "The name."
+          description: "The name the household sees."
           examples: ["Alex"]
+        display_name:
+          type: ["string", "null"]
+          description: "The display name of the profile, null without one."
+          examples: ["Alex"]
+        picture:
+          type: ["string", "null"]
+          description: "The profile picture as a JPEG in base64, null without one."
+          examples: ["/9j/4AAQ"]
     ExportHousehold:
       type: "object"
       description: "The household of the person."

@@ -8,6 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
+import { accounts, displayName, resetAccount, setProvider, signedIn, trusted } from './mock-accounts.ts'
 import {
   alex,
   brokenLogo,
@@ -31,7 +32,6 @@ import {
 const port = Number(process.env.E2E_API_PORT ?? 0)
 const appOrigin = process.env.E2E_APP_ORIGIN ?? ''
 const self = `http://127.0.0.1:${port}`
-const cookie = 'mock_session'
 
 /** The logo of a bank in the list: only two banks have one, and one of them is broken. */
 function logoOf(name: unknown): { logo_id?: string } {
@@ -192,7 +192,7 @@ function me() {
   return {
     id: alex.user_id,
     email: alex.email,
-    name: alex.name,
+    name: displayName(),
     personal_space_id: personalSpace.id,
     household,
   }
@@ -429,6 +429,7 @@ function act(action: string) {
     state.contracts.find((entry) => entry.id === id(400))!.account_id = id(102)
   }
   if (action === 'reset') {
+    resetAccount()
     state = seed(Date.now())
     limited = null
     failing = false
@@ -539,47 +540,26 @@ createServer(async (request, response) => {
   const path = url.pathname
   const method = request.method ?? 'GET'
 
-  response.setHeader('Access-Control-Allow-Origin', appOrigin)
-  response.setHeader('Access-Control-Allow-Credentials', 'true')
-  response.setHeader('Vary', 'Origin')
-  if (method === 'OPTIONS') {
-    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE')
-    response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-    return send(response, 204)
-  }
-
   if (path === '/health') return send(response, 200, {})
   if (path === '/__mock/sent') return send(response, 200, sent)
+  if (path === '/__mock/provider') {
+    setProvider(url.search.slice(1))
+    return send(response, 204)
+  }
   if (path.startsWith('/__mock/')) {
     act(path.slice('/__mock/'.length))
     return send(response, 204)
   }
 
-  if (path === '/v1/auth/login') {
-    response.writeHead(302, {
-      'Set-Cookie': `${cookie}=1; Path=/; HttpOnly; SameSite=Lax`,
-      Location: `${appOrigin}/${url.searchParams.get('locale') ?? 'en-US'}`,
-    })
-    return response.end()
-  }
-  if (!request.headers.cookie?.includes(`${cookie}=1`)) return problem(response, 401, 'unauthenticated')
+  if (path.startsWith('/v1/auth/')) return accounts(request, response, path.slice('/v1/auth'.length))
+  if (!signedIn(request)) return problem(response, 401, 'unauthenticated')
+  if (method !== 'GET' && !trusted(request)) return problem(response, 403, 'forbidden')
 
   const body = method === 'GET' ? {} : await read(request)
   if (method !== 'GET') sent = body
-  const signOut = () => response.setHeader('Set-Cookie', `${cookie}=; Path=/; Max-Age=0`)
   const [, , resource, item, action, sub] = path.split('/')
 
-  if (path === '/v1/auth/logout') {
-    signOut()
-    return send(response, 204)
-  }
-  if (resource === 'me') {
-    if (method === 'DELETE') {
-      signOut()
-      return send(response, 204)
-    }
-    return send(response, 200, me())
-  }
+  if (resource === 'me') return send(response, 200, me())
   if (resource === 'events') {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
     response.write(': connected\n\n')

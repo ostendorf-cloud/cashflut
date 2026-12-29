@@ -1,16 +1,21 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
--- name: InsertUser :one
--- A second sign-in of the same person at the same time waits for the first and changes nothing.
-INSERT INTO users (id, issuer, subject, email, name)
-VALUES (@id, @issuer, @subject, @email, @name)
-ON CONFLICT (issuer, subject) DO NOTHING
-RETURNING id;
+-- name: ProvisionUser :exec
+-- The person of an account, on the first sign-in and on every later one through the provider. The
+-- account decides who may sign in, so issuer and subject only have to be unique here. The name
+-- changes only when the person has set one.
+INSERT INTO users (id, issuer, subject, email, name, created_at)
+VALUES (@id, 'accounts-go', @subject, @email, @name, @created_at)
+ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, updated_at = now() WHERE users.email <> EXCLUDED.email;
 
--- name: UpdateUser :one
-UPDATE users SET email = @email, name = @name, updated_at = now()
-WHERE issuer = @issuer AND subject = @subject
-RETURNING id;
+-- name: SetUserName :exec
+UPDATE users SET name = @name, updated_at = now() WHERE id = @id AND name <> @name;
+
+-- name: ListUserIDs :many
+SELECT id FROM users;
+
+-- name: GetUserName :one
+SELECT name FROM users WHERE id = @id;
 
 -- name: LockUser :one
 SELECT id FROM users WHERE id = @id FOR UPDATE;
@@ -18,36 +23,15 @@ SELECT id FROM users WHERE id = @id FOR UPDATE;
 -- name: GetUserEmail :one
 SELECT email FROM users WHERE id = @id;
 
+-- name: SuspendUser :exec
+-- No list of admitted addresses holds an empty one, so every job skips the person from now on.
+UPDATE users SET email = '', updated_at = now() WHERE id = @id AND email <> '';
+
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;
 
--- name: InsertSession :exec
-INSERT INTO web_sessions (id, token_hash, user_id, expires_at) VALUES (@id, @token_hash, @user_id, @expires_at);
-
--- name: GetSession :one
-SELECT s.id, s.expires_at, u.id AS user_id, u.email, u.name FROM web_sessions s
-JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = @token_hash;
-
--- name: DeleteSession :exec
-DELETE FROM web_sessions WHERE id = @id;
-
 -- name: DeleteSessionsOfUser :exec
 DELETE FROM web_sessions WHERE user_id = @user_id;
-
--- name: DeleteExpiredSessions :exec
-DELETE FROM web_sessions WHERE expires_at < @now;
-
--- name: InsertLoginAttempt :exec
-INSERT INTO login_attempts (state_hash, nonce_hash, cookie_hash, locale, expires_at)
-VALUES (@state_hash, @nonce_hash, @cookie_hash, @locale, @expires_at);
-
--- name: TakeLoginAttempt :one
-DELETE FROM login_attempts WHERE state_hash = @state_hash
-RETURNING nonce_hash, cookie_hash, locale, expires_at;
-
--- name: DeleteExpiredLoginAttempts :exec
-DELETE FROM login_attempts WHERE expires_at < @now;
 
 -- name: Notify :exec
 SELECT pg_notify(@channel::text, @payload::text);
