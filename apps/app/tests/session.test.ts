@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { cookieValue, guardTarget } from '../app/utils/session-guard'
+import { cookieValue, guardTarget, isAccountLanding } from '../app/utils/session-guard'
 
 describe('guardTarget', () => {
   it.each([
@@ -19,4 +19,25 @@ it('reads one cookie by its whole name', () => {
   expect(cookieValue(cookies, 'cashflut_csrf')).toBe('c')
   expect(cookieValue(cookies, '__Host-cashflut_csrf')).toBe('a=b')
   expect(cookieValue(cookies, 'csrf')).toBeUndefined()
+})
+
+describe('account landings before session lookup', () => {
+  it.each([
+    '/account/return',
+    '/en-US/account/verify',
+    '/de-DE/account/verify',
+    '/en-US/account/delete',
+    '/de-DE/account/delete',
+  ])('allows both spellings of %s', (path) => {
+    expect(isAccountLanding(path)).toBe(true)
+    expect(isAccountLanding(path + '/')).toBe(true)
+    expect(isAccountLanding(path + '//')).toBe(false)
+    expect(isAccountLanding(path + '/extra')).toBe(false)
+  })
+  it.each(['/fr-FR/account/delete', '/account/verify', '/de-DE/account/return', '/en-US/accounts'])(
+    'keeps %s protected',
+    (path) => {
+      expect(isAccountLanding(path)).toBe(false)
+    },
+  )
 })

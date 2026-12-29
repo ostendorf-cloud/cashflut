@@ -19,7 +19,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   // `/`, has to succeed, so that the page gets the language of the person.
   if (!nuxtApp.$api) return from.path === '/' ? undefined : abortNavigation()
   // It ends the sign-in, with or without a session, and then leads on.
-  if (to.path === returnPage || /^\/(en-US|de-DE)\/account\/(verify|delete)$/.test(to.path)) return
+  if (isAccountLanding(to.path)) return
   const session = useSessionStore()
   let signedIn: boolean
   try {

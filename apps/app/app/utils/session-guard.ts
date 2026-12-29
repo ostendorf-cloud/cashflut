@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { matchesProviderReturnPath } from '#ui/accounts'
 /** The page that a sign-in provider leads back to. The server knows this address, so it has no language. */
 export const returnPage = '/account/return'
 
@@ -15,4 +16,10 @@ export function guardTarget(path: string, locale: string, signedIn: boolean): st
   const onSignIn = /^\/[^/]+\/sign-in\/?$/.test(path)
   if (signedIn) return onSignIn ? `/${locale}` : null
   return onSignIn ? null : signIn
+}
+
+export function isAccountLanding(path: string) {
+  return (
+    matchesProviderReturnPath(path, returnPage) || /^\/(en-US|de-DE)\/account\/(verify|delete)\/?$/.test(path)
+  )
 }
