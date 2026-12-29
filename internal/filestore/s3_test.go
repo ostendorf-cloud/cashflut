@@ -4,6 +4,7 @@ package filestore_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -151,16 +152,77 @@ func TestS3Check(t *testing.T) {
 
 func TestS3WithoutAnAnswer(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-	gone := s3(t, server.URL)
-	if got, code := gone.Check(t.Context()); got != filestore.Unreachable || code != "" {
+	drop := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	t.Cleanup(drop.Close)
+	if got, code := s3(t, drop.URL).Check(t.Context()); got != filestore.Unreachable || code != "" {
 		t.Errorf("Check = %s %q", got, code)
 	}
-	_, getErr := gone.Get(t.Context(), "files/one")
-	for _, err := range []error{gone.Put(t.Context(), "files/one", []byte("x")), getErr, gone.Delete(t.Context(), "files/one")} {
-		if err == nil || strings.Contains(err.Error(), secretKey) || strings.Contains(err.Error(), "http://") {
-			t.Errorf("without a store: %v", err)
+}
+
+// The errors go into the log, so they hold no address, no key and no text of the store.
+func TestS3ErrorsHoldNoAddress(t *testing.T) {
+	t.Parallel()
+	answer := func(code string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = fmt.Fprintf(w, "<Error><Code>%s</Code><Message>http://store.invalid/files/files/one</Message></Error>", code)
+		}
+	}
+	start := func(handler http.HandlerFunc, serve func(http.Handler) *httptest.Server) string {
+		server := serve(handler)
+		t.Cleanup(server.Close)
+		return server.URL
+	}
+	drop := func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }
+	for name, tt := range map[string]struct{ endpoint, want string }{
+		"a dropped connection": {start(drop, httptest.NewServer), "the connection failed"},
+		// A label of more than 63 characters is refused without a question to a DNS server.
+		"an unknown name":        {"http://" + strings.Repeat("a", 64) + ".invalid", "the name of the store was not resolved"},
+		"an unknown certificate": {start(drop, httptest.NewTLSServer), "the certificate of the store is not trusted"},
+		"a refusal":              {start(answer("AccessDenied"), httptest.NewServer), "the store answered AccessDenied with status 403"},
+		"a code that is a text":  {start(answer("no files/one"), httptest.NewServer), "the store answered with status 403"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := s3(t, tt.endpoint)
+			_, getErr := store.Get(t.Context(), "files/one")
+			for prefix, err := range map[string]error{
+				"upload to":   store.Put(t.Context(), "files/one", []byte("x")),
+				"read from":   getErr,
+				"delete from": store.Delete(t.Context(), "files/one"),
+			} {
+				if want := prefix + " the file store: " + tt.want; err == nil || err.Error() != want {
+					t.Errorf("error = %v, want %s", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestS3KeepsTheErrorOfTheContext(t *testing.T) {
+	t.Parallel()
+	store := serve(t, &fakeS3{})
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, cancel := context.WithDeadline(t.Context(), time.Unix(0, 0))
+	defer cancel()
+	for want, ctx := range map[error]context.Context{context.Canceled: canceled, context.DeadlineExceeded: expired} {
+		_, getErr := store.Get(ctx, "files/one")
+		for _, err := range []error{store.Put(ctx, "files/one", []byte("x")), getErr, store.Delete(ctx, "files/one")} {
+			if !errors.Is(err, want) {
+				t.Errorf("error = %v, want %v", err, want)
+			}
+		}
+	}
+}
+
+func TestNewS3HidesTheEndpoint(t *testing.T) {
+	t.Parallel()
+	for _, endpoint := range []string{"no-address", "https://bad_host!.example.com", "https://s3.example.com:port"} {
+		_, err := filestore.NewS3(filestore.S3Options{Endpoint: endpoint, Region: "us-east-1", Bucket: "files"})
+		if err == nil || err.Error() != "the endpoint of the file store is no address" {
+			t.Errorf("%s: %v", endpoint, err)
 		}
 	}
 }
