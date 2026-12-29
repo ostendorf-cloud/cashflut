@@ -160,7 +160,7 @@ test.describe('language and color mode', () => {
 
   test('keeps the full ring color on keyboard focus in both modes', async ({ page, context }) => {
     await signIn(context)
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     const add = page.getByRole('button', { name: 'Add account' })
     for (const mode of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
@@ -306,7 +306,7 @@ test.describe('signed in', () => {
   for (const locale of ['en-US', 'de-DE']) {
     test('requires an established currency for manual actions in ' + locale, async ({ page, request }) => {
       await mock(request, 'empty-unit')
-      await page.goto('/' + locale)
+      await page.goto('/' + locale + '/accounts')
       await page.getByRole('link', { name: 'Joint account' }).click()
       await expect(
         page.getByText(locale === 'en-US' ? /EUR is for display only/ : /EUR dient hier nur zur Anzeige/),
@@ -323,7 +323,7 @@ test.describe('signed in', () => {
     test('shows both currencies on one account in ' + locale, async ({ page, request }) => {
       await mock(request, 'mixed')
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/' + locale)
+      await page.goto('/' + locale + '/accounts')
       const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
       await expect(row).toContainText(/40[.,]00/)
       await expect(row).toContainText(/20[.,]00/)
@@ -381,7 +381,7 @@ test.describe('signed in', () => {
   })) {
     test(`names bare transactions and takes a missing balance in ${locale}`, async ({ page, request }) => {
       await mock(request, 'sparse')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       await expect(page.getByRole('listitem').filter({ hasText: 'Everyday account' })).toContainText(
         text.missing,
       )
@@ -421,7 +421,7 @@ test.describe('signed in', () => {
       expect(await sent(request)).toEqual({ kind: 'current' })
 
       await mock(request, 'sparse')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       await page.getByRole('link', { name: 'Everyday account' }).click()
       await prompt.getByLabel(text.kind).selectOption('savings')
       await prompt.getByRole('button', { name: text.confirm }).click()
@@ -432,7 +432,7 @@ test.describe('signed in', () => {
     test(`tells a waiting from a failed balance in ${locale}`, async ({ page, request }) => {
       for (const state of ['waiting', 'failed'] as const) {
         await mock(request, `balance-${state}`)
-        await page.goto(`/${locale}`)
+        await page.goto(`/${locale}/accounts`)
         await page.getByRole('link', { name: 'Everyday account' }).click()
         await expect(page.getByText(text[state])).toBeVisible()
         await expect(page.getByRole('button', { name: text.set })).toHaveCount(0)
@@ -512,6 +512,30 @@ test.describe('signed in', () => {
     await expect(page.getByText(/source is unknown/)).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Joint account', exact: true }).click()
     await expect(page).toHaveURL('/en-US/accounts/' + joint)
+  })
+
+  test('offers a fresh balance and refreshes Overview after a booking', async ({ page, request }) => {
+    let restored = false
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      if (!restored) {
+        data.currencies[0] = {
+          currency: 'EUR',
+          lines: [{ account_id: savings, kind: 'unknown_source', name: 'Holiday savings', currency: 'EUR' }],
+        }
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText('No total for EUR')).toBeVisible()
+    await page.getByRole('button', { name: 'Set balance' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toBeHidden()
+    restored = true
+    await mock(request, 'new-transaction')
+    await expect(page.getByText('€850.00')).toBeVisible()
   })
 
   test('shows the accounts in two groups with the own part', async ({ page }) => {
@@ -1492,7 +1516,7 @@ test.describe('signed in', () => {
       await expectAccessible(page)
 
       await mock(request, 'depot-old')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       const row = page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })
       await expect(row).toContainText(text.old)
       await expect(row).toContainText(text.amount)
@@ -2727,6 +2751,7 @@ test.describe('signed in', () => {
         test.setTimeout(180_000)
         for (const path of [
           '',
+          '/accounts',
           `/accounts/${joint}`,
           `/accounts/${savings}`,
           `/import/${savings}`,
@@ -2983,7 +3008,7 @@ test.describe('logos', () => {
       const origins = new Set<string>()
       page.on('request', (sent) => origins.add(new URL(sent.url()).origin))
       await page.setViewportSize({ width: 1280, height: 900 })
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       const row = (name: string) => page.getByRole('listitem').filter({ hasText: name })
       // Without the line between two rows, which the last row does not have.
       const height = (item: Locator) => item.evaluate((element) => element.clientHeight)

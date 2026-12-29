@@ -51,16 +51,12 @@ const status = useViewState(overview, () => currencies.value.length)
               : t('overview.unavailable', { currency: group.currency })
           }}
         </p>
-        <template v-for="(line, i) in group.lines" :key="i">
-          <p v-if="!line.amount" class="wrap-anywhere">
-            <NuxtLink class="underline" :to="localePath(`/accounts/${line.account_id}`)">{{
-              line.name
-            }}</NuxtLink>
-            {{ t(`overview.kind.${line.kind}`) }}
-            <NuxtLink class="underline" :to="localePath('/bank-access')">{{ t('nav.bankAccess') }}</NuxtLink>
-          </p>
-        </template>
-        <details>
+        <OverviewWarning
+          v-for="line in group.lines.filter((item) => !item.amount)"
+          :key="line.account_id"
+          :line="line"
+        />
+        <details v-if="group.lines.some((item) => item.amount)">
           <summary class="cursor-pointer py-3 font-medium">{{ t('overview.breakdown') }}</summary>
           <ul class="divide-y">
             <li
@@ -71,7 +67,13 @@ const status = useViewState(overview, () => currencies.value.length)
               <div class="min-w-0 wrap-anywhere">
                 <NuxtLink
                   class="underline"
-                  :to="localePath(line.kind === 'balance' ? `/accounts/${line.account_id}` : '/contracts')"
+                  :to="
+                    localePath(
+                      line.kind === 'balance'
+                        ? `/accounts/${line.account_id}`
+                        : { path: '/contracts', query: { account_id: line.account_id } },
+                    )
+                  "
                   >{{ line.name }}</NuxtLink
                 >
                 <p class="text-sm text-muted-foreground">

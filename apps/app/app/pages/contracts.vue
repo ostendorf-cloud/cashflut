@@ -53,7 +53,18 @@ const accountName = (id: string) => accounts.value.find((account) => account.id 
 function inView<T extends { space_id: string }>(items: T[] | undefined): T[] {
   return (items ?? []).filter((item) => view.value === 'person' || item.space_id === session.household?.id)
 }
-const all = computed(() => inView(contracts.data.value?.items))
+const filtered = computed(() => !!(filter.value.account_id || filter.value.category))
+const costIds = computed(
+  () =>
+    new Set(
+      recurring.data.value?.groups
+        .filter((g) => g.direction === 'cost')
+        .flatMap((g) => g.items.map((item) => item.id)),
+    ),
+)
+const all = computed(() =>
+  inView(contracts.data.value?.items).filter((item) => !filtered.value || costIds.value.has(item.id)),
+)
 const byDue = (a: Contract, b: Contract) =>
   a.next_due_on.localeCompare(b.next_due_on) || a.name.localeCompare(b.name)
 const running = computed(() => all.value.filter((item) => !item.ended).sort(byDue))
@@ -222,7 +233,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <section
-      v-if="expected.length > 0"
+      v-if="!filtered && expected.length > 0"
       :aria-label="t('contracts.expected.title')"
       class="flex flex-col gap-3"
     >
@@ -246,7 +257,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <section
-      v-if="offered.length > 0"
+      v-if="!filtered && offered.length > 0"
       :aria-label="t('contracts.suggestions.title')"
       class="flex flex-col gap-3"
     >
@@ -301,6 +312,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <ul class="divide-y rounded-lg border bg-card">
           <li
             v-for="item in group.items"
+            :id="`contract-${item.id}`"
+            tabindex="-1"
             :key="item.id"
             class="flex flex-wrap items-start justify-between gap-3 p-4"
           >
@@ -370,7 +383,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </template>
 
     <section
-      v-if="rejected.length > 0"
+      v-if="!filtered && rejected.length > 0"
       :aria-label="t('contracts.rejected.title')"
       class="flex flex-col gap-3"
     >

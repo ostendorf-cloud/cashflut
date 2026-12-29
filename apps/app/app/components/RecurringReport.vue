@@ -56,6 +56,15 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
 </script>
 <template>
   <div class="flex flex-col gap-5">
+    <section v-for="total in report.totals" :key="total.currency" class="rounded-lg border bg-card p-4">
+      <h2 class="font-semibold">{{ t('recurring.monthly') }}</h2>
+      <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div v-for="key in fields" :key="key" class="wrap-anywhere">
+          <dt class="text-sm text-muted-foreground">{{ t(`recurring.total.${key}`) }}</dt>
+          <dd class="font-semibold tabular-nums">{{ money(total[key], total.currency) }}</dd>
+        </div>
+      </dl>
+    </section>
     <div class="grid gap-3 sm:grid-cols-2">
       <SelectField
         :model-value="filter.account_id ?? ''"
@@ -85,15 +94,6 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
         @update:model-value="select('order', $event)"
       />
     </div>
-    <section v-for="total in report.totals" :key="total.currency" class="rounded-lg border bg-card p-4">
-      <h2 class="font-semibold">{{ t('recurring.monthly') }}</h2>
-      <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div v-for="key in fields" :key="key" class="wrap-anywhere">
-          <dt class="text-sm text-muted-foreground">{{ t(`recurring.total.${key}`) }}</dt>
-          <dd class="font-semibold tabular-nums">{{ money(total[key], total.currency) }}</dd>
-        </div>
-      </dl>
-    </section>
     <UiButton v-if="report.groups.length" variant="outline" class="self-start" @click="csv">{{
       t('recurring.csv')
     }}</UiButton>
@@ -112,7 +112,10 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
       <ul class="mt-2 divide-y rounded-lg border">
         <li v-for="item in g.items" :key="item.id" class="flex flex-wrap justify-between gap-3 p-4">
           <div class="min-w-0 wrap-anywhere">
-            <strong>{{ item.name }}</strong>
+            <a v-if="g.direction === 'cost'" :href="`#contract-${item.id}`" class="font-semibold underline">{{
+              item.name
+            }}</a>
+            <strong v-else>{{ item.name }}</strong>
             <p>
               {{ item.account }} ·
               {{ item.category_id ? categories.name(item.category_id) : t('recurring.unsorted') }}
