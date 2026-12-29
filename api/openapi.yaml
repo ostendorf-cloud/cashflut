@@ -215,6 +215,96 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people/{person_id}":
+    put:
+      operationId: "updateHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Edit a household entry"
+      description: "Replace the name, color and registered IBANs. Duplicate or invalid IBANs and stale revisions return invalid_request."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "person_id"
+          in: "path"
+          required: true
+          description: "An entry in this household."
+          schema: {"type": "string", "format": "uuid"}
+          example: "01970000-0000-7000-8000-000000000003"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdPersonInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people/{person_id}/remove":
+    post:
+      operationId: "removeHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Remove a household entry"
+      description: "Choose a replacement or leave each allocation unassigned. Stale or incomplete choices return invalid_request. The bookings stay."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "person_id"
+          in: "path"
+          required: true
+          description: "An entry in this household."
+          schema: {"type": "string", "format": "uuid"}
+          example: "01970000-0000-7000-8000-000000000003"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RemoveHouseholdPersonInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/households/{id}/leave":
     post:
       operationId: "leaveHousehold"
@@ -8229,7 +8319,7 @@ components:
     HouseholdPerson:
       type: "object"
       description: "A person without sign-in."
-      required: ["id", "name"]
+      required: ["id", "name", "updated_at", "ibans"]
       properties:
         id:
           type: "string"
@@ -8240,6 +8330,89 @@ components:
           type: "string"
           description: "The name shown to members."
           examples: ["Alex"]
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        color:
+          type: "string"
+          description: "Optional color."
+          enum: ["blue", "green", "red", "orange"]
+        ibans:
+          type: "array"
+          maxItems: 20
+          description: "Registered IBANs."
+          items: {"type":"string","examples":["DE89370400440532013000"]}
+    HouseholdPersonInput:
+      type: "object"
+      description: "Replacement values for an entry."
+      required: ["name", "updated_at", "ibans"]
+      properties:
+        name:
+          type: "string"
+          description: "A nonblank name."
+          minLength: 1
+          maxLength: 100
+          examples: ["Alex"]
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        color:
+          type: "string"
+          description: "Optional color."
+          enum: ["blue", "green", "red", "orange"]
+        ibans:
+          type: "array"
+          maxItems: 20
+          description: "Registered IBANs."
+          items: {"type":"string","examples":["DE89370400440532013000"]}
+        transaction_id:
+          type: "string"
+          format: "uuid"
+          description: "Also register the counterparty IBAN of this visible household booking."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+    RemoveHouseholdPersonInput:
+      type: "object"
+      description: "The shares to reassign or leave unassigned."
+      required: ["updated_at", "allocations"]
+      properties:
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        allocations:
+          type: "array"
+          description: "One choice per positive share."
+          items:
+            $ref: "#/components/schemas/AllocationChoice"
+    AllocationChoice:
+      type: "object"
+      description: "Give the current share to one target or omit both targets to leave it unassigned."
+      required: ["account_id", "percent"]
+      properties:
+        account_id:
+          type: "string"
+          format: "uuid"
+          description: "The household account."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        percent:
+          type: "string"
+          description: "Current share as shown on the account."
+          examples: ["40.00"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A member."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "Another entry."
+          examples: ["01970000-0000-7000-8000-000000000003"]
     HouseholdInput:
       type: "object"
       description: "The name of a household."
@@ -9830,6 +10003,11 @@ components:
           type: "string"
           description: "The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member."
           examples: ["DE02120300000000202051"]
+        matched_person_id:
+          type: "string"
+          format: "uuid"
+          description: "The uniquely matched entry without sign-in."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         matched_user_id:
           type: "string"
           format: "uuid"

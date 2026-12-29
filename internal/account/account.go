@@ -434,6 +434,9 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		if err := q.DeleteAccount(ctx, sqlcgen.DeleteAccountParams{ID: id, ManagedBy: userID}); err != nil {
 			return fmt.Errorf("delete the account: %w", err)
 		}
+		if err := category.SortPerson(ctx, q, userID); err != nil {
+			return err
+		}
 		return events.Announce(ctx, q, userID)
 	})
 }

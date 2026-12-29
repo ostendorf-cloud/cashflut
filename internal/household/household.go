@@ -223,9 +223,13 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 	if err := q.DeleteSharesOfUser(ctx, sqlcgen.DeleteSharesOfUserParams{SpaceID: id, UserID: userID}); err != nil {
 		return fmt.Errorf("delete the own shares: %w", err)
 	}
-	// While the household is still visible, so that payments to and from it stay transfers.
-	if err := category.SortPerson(ctx, q, userID); err != nil {
+	// Accounts just taken back still belong to a member until LeaveSpace.
+	// Sort only the personal side so an internal transfer stays a transfer.
+	if err := category.Sort(ctx, q, personal.ID); err != nil {
 		return err
+	}
+	if err := q.ClearDepartingContributions(ctx, sqlcgen.ClearDepartingContributionsParams{SpaceID: id, UserID: userID}); err != nil {
+		return fmt.Errorf("clear contributions: %w", err)
 	}
 	if err := q.LeaveSpace(ctx, id); err != nil {
 		return fmt.Errorf("leave the household: %w", err)

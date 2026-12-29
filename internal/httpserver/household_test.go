@@ -315,3 +315,38 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 		t.Fatal("departure recreated entry")
 	}
 }
+
+func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	owner.do(http.MethodPost, path, map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	person := (*h.People)[0]
+	path += "/" + person.Id.String()
+	a := owner.manualAccount("Shared", "current", "0")
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	owner.importFile(a.Id.String(), upload{file: "Date,Amount,Purpose,IBAN\n" + today() + ",300,Deposit,DE89370400440532013000\n"})
+	row := owner.entries(a.Id, "Deposit")[0]
+	edit := map[string]any{"name": "Alex", "updated_at": person.UpdatedAt, "ibans": []string{}, "transaction_id": row.Id}
+	owner.do(http.MethodPut, path, edit, http.StatusOK, &h)
+	owner.refused(http.MethodPut, path, edit, 400, "invalid_request")
+	got := owner.transaction(row.Id)
+	if got.MatchedPersonId == nil || *got.MatchedPersonId != person.Id || got.CategoryId == nil {
+		t.Fatal("missing match")
+	}
+	remove := map[string]any{"updated_at": (*h.People)[0].UpdatedAt, "allocations": []any{}}
+	owner.refused(http.MethodPost, path+"/remove", remove, 400, "invalid_request")
+	remove["allocations"] = []map[string]any{{"account_id": a.Id, "percent": "50.00", "user_id": owner.me.Id}}
+	owner.do(http.MethodPost, path+"/remove", remove, http.StatusOK, &h)
+	got = owner.transaction(row.Id)
+	if got.MatchedPersonId != nil || got.CategoryId != nil {
+		t.Fatal("obsolete contribution")
+	}
+	owner.get("/v1/accounts/"+a.Id.String(), &a)
+	if a.MySharePercent != "100.00" {
+		t.Fatal("missing replacement share")
+	}
+}

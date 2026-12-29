@@ -40,6 +40,37 @@ func (q *Queries) AddHouseholdPerson(ctx context.Context, arg AddHouseholdPerson
 	return err
 }
 
+const clearDepartingContributions = `-- name: ClearDepartingContributions :exec
+UPDATE transactions t SET category_id=NULL, category_source=NULL, updated_at=now()
+FROM contribution_matches m, categories c
+WHERE t.space_id = $1 AND m.transaction_id=t.id AND m.user_id = $2
+    AND c.id=t.category_id AND c.key='contributions' AND t.category_source='transfer'
+`
+
+type ClearDepartingContributionsParams struct {
+	SpaceID uuid.UUID
+	UserID  uuid.UUID
+}
+
+func (q *Queries) ClearDepartingContributions(ctx context.Context, arg ClearDepartingContributionsParams) error {
+	_, err := q.db.Exec(ctx, clearDepartingContributions, arg.SpaceID, arg.UserID)
+	return err
+}
+
+const clearHouseholdIBANs = `-- name: ClearHouseholdIBANs :exec
+DELETE FROM household_person_ibans WHERE space_id = $1 AND person_id = $2
+`
+
+type ClearHouseholdIBANsParams struct {
+	SpaceID  uuid.UUID
+	PersonID uuid.UUID
+}
+
+func (q *Queries) ClearHouseholdIBANs(ctx context.Context, arg ClearHouseholdIBANsParams) error {
+	_, err := q.db.Exec(ctx, clearHouseholdIBANs, arg.SpaceID, arg.PersonID)
+	return err
+}
+
 const countOpenInvitations = `-- name: CountOpenInvitations :one
 SELECT count(*) FROM household_invitations WHERE space_id = $1 AND state = 'open' AND expires_at > now()
 `
@@ -99,6 +130,33 @@ func (q *Queries) DeletionWouldAffectOthers(ctx context.Context, userID uuid.UUI
 	var affected *bool
 	err := row.Scan(&affected)
 	return affected, err
+}
+
+const editHouseholdPerson = `-- name: EditHouseholdPerson :execrows
+UPDATE household_people SET name = $1, color = $2, updated_at = clock_timestamp()
+WHERE space_id = $3 AND id = $4 AND user_id IS NULL AND updated_at = $5
+`
+
+type EditHouseholdPersonParams struct {
+	Name      string
+	Color     *string
+	SpaceID   uuid.UUID
+	ID        uuid.UUID
+	UpdatedAt time.Time
+}
+
+func (q *Queries) EditHouseholdPerson(ctx context.Context, arg EditHouseholdPersonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, editHouseholdPerson,
+		arg.Name,
+		arg.Color,
+		arg.SpaceID,
+		arg.ID,
+		arg.UpdatedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const forgetInvitations = `-- name: ForgetInvitations :exec
@@ -188,6 +246,52 @@ func (q *Queries) GetSpaceOfUser(ctx context.Context, arg GetSpaceOfUserParams) 
 	return i, err
 }
 
+const giveMemberAllocation = `-- name: GiveMemberAllocation :exec
+INSERT INTO account_shares(id,space_id,account_id,user_id,percent)
+VALUES(uuidv7(), $1,$2,$3,CAST($4::text AS numeric))
+ON CONFLICT (account_id,user_id) DO UPDATE SET percent=account_shares.percent+excluded.percent, updated_at=now()
+`
+
+type GiveMemberAllocationParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	UserID    uuid.UUID
+	Percent   string
+}
+
+func (q *Queries) GiveMemberAllocation(ctx context.Context, arg GiveMemberAllocationParams) error {
+	_, err := q.db.Exec(ctx, giveMemberAllocation,
+		arg.SpaceID,
+		arg.AccountID,
+		arg.UserID,
+		arg.Percent,
+	)
+	return err
+}
+
+const givePersonAllocation = `-- name: GivePersonAllocation :exec
+INSERT INTO household_person_shares(space_id,account_id,person_id,percent)
+VALUES($1,$2,$3,CAST($4::text AS numeric))
+ON CONFLICT (space_id,account_id,person_id) DO UPDATE SET percent=household_person_shares.percent+excluded.percent, updated_at=now()
+`
+
+type GivePersonAllocationParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	PersonID  uuid.UUID
+	Percent   string
+}
+
+func (q *Queries) GivePersonAllocation(ctx context.Context, arg GivePersonAllocationParams) error {
+	_, err := q.db.Exec(ctx, givePersonAllocation,
+		arg.SpaceID,
+		arg.AccountID,
+		arg.PersonID,
+		arg.Percent,
+	)
+	return err
+}
+
 const insertInvitation = `-- name: InsertInvitation :exec
 INSERT INTO household_invitations (id, space_id, email, invited_by, expires_at, person_id)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -227,13 +331,16 @@ func (q *Queries) LeaveSpace(ctx context.Context, spaceID uuid.UUID) error {
 }
 
 const listHouseholdPeople = `-- name: ListHouseholdPeople :many
-SELECT id, name FROM household_people
-WHERE space_id = $1 AND user_id IS NULL ORDER BY created_at, id LIMIT 100
+SELECT p.id, p.name, p.color, p.updated_at, ARRAY(SELECT i.iban FROM household_person_ibans i WHERE i.person_id=p.id ORDER BY i.iban)::text[] AS ibans FROM household_people p
+WHERE p.space_id = $1 AND p.user_id IS NULL ORDER BY p.created_at, p.id LIMIT 100
 `
 
 type ListHouseholdPeopleRow struct {
-	ID   uuid.UUID
-	Name string
+	ID        uuid.UUID
+	Name      string
+	Color     *string
+	UpdatedAt time.Time
+	Ibans     []string
 }
 
 func (q *Queries) ListHouseholdPeople(ctx context.Context, spaceID uuid.UUID) ([]ListHouseholdPeopleRow, error) {
@@ -245,7 +352,13 @@ func (q *Queries) ListHouseholdPeople(ctx context.Context, spaceID uuid.UUID) ([
 	items := []ListHouseholdPeopleRow{}
 	for rows.Next() {
 		var i ListHouseholdPeopleRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Color,
+			&i.UpdatedAt,
+			&i.Ibans,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -398,6 +511,43 @@ func (q *Queries) LockManagedForDeletion(ctx context.Context, userID uuid.UUID) 
 	return err
 }
 
+const lockPersonAllocations = `-- name: LockPersonAllocations :many
+SELECT a.id, s.percent::text AS percent FROM household_person_shares s
+JOIN accounts a ON a.id=s.account_id
+WHERE s.space_id = $1 AND s.person_id = $2 AND s.percent>0
+ORDER BY a.id LIMIT 501 FOR UPDATE OF a
+`
+
+type LockPersonAllocationsParams struct {
+	SpaceID  uuid.UUID
+	PersonID uuid.UUID
+}
+
+type LockPersonAllocationsRow struct {
+	ID      uuid.UUID
+	Percent string
+}
+
+func (q *Queries) LockPersonAllocations(ctx context.Context, arg LockPersonAllocationsParams) ([]LockPersonAllocationsRow, error) {
+	rows, err := q.db.Query(ctx, lockPersonAllocations, arg.SpaceID, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockPersonAllocationsRow{}
+	for rows.Next() {
+		var i LockPersonAllocationsRow
+		if err := rows.Scan(&i.ID, &i.Percent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockSpace = `-- name: LockSpace :one
 SELECT id, name, kind FROM spaces WHERE id = $1 FOR UPDATE
 `
@@ -415,6 +565,40 @@ func (q *Queries) LockSpace(ctx context.Context, id uuid.UUID) (LockSpaceRow, er
 	return i, err
 }
 
+const registerHouseholdIBANs = `-- name: RegisterHouseholdIBANs :exec
+INSERT INTO household_person_ibans(space_id,person_id,iban)
+SELECT $1, $2, unnest($3::text[])
+`
+
+type RegisterHouseholdIBANsParams struct {
+	SpaceID  uuid.UUID
+	PersonID uuid.UUID
+	Numbers  []string
+}
+
+func (q *Queries) RegisterHouseholdIBANs(ctx context.Context, arg RegisterHouseholdIBANsParams) error {
+	_, err := q.db.Exec(ctx, registerHouseholdIBANs, arg.SpaceID, arg.PersonID, arg.Numbers)
+	return err
+}
+
+const removeHouseholdPerson = `-- name: RemoveHouseholdPerson :execrows
+DELETE FROM household_people WHERE space_id = $1 AND id = $2 AND user_id IS NULL AND updated_at = $3
+`
+
+type RemoveHouseholdPersonParams struct {
+	SpaceID   uuid.UUID
+	ID        uuid.UUID
+	UpdatedAt time.Time
+}
+
+func (q *Queries) RemoveHouseholdPerson(ctx context.Context, arg RemoveHouseholdPersonParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeHouseholdPerson, arg.SpaceID, arg.ID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renameSpace = `-- name: RenameSpace :exec
 UPDATE spaces SET name = $1, updated_at = now() WHERE id = $2
 `
@@ -427,6 +611,22 @@ type RenameSpaceParams struct {
 func (q *Queries) RenameSpace(ctx context.Context, arg RenameSpaceParams) error {
 	_, err := q.db.Exec(ctx, renameSpace, arg.Name, arg.ID)
 	return err
+}
+
+const visibleCounterparty = `-- name: VisibleCounterparty :one
+SELECT counterparty_iban FROM transactions WHERE space_id = $1 AND id = $2 FOR SHARE
+`
+
+type VisibleCounterpartyParams struct {
+	SpaceID uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) VisibleCounterparty(ctx context.Context, arg VisibleCounterpartyParams) (string, error) {
+	row := q.db.QueryRow(ctx, visibleCounterparty, arg.SpaceID, arg.ID)
+	var counterparty_iban string
+	err := row.Scan(&counterparty_iban)
+	return counterparty_iban, err
 }
 
 const withdrawInvitation = `-- name: WithdrawInvitation :execrows

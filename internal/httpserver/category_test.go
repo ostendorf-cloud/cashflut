@@ -409,9 +409,8 @@ func TestATransferStaysAfterAMemberLeft(t *testing.T) {
 
 	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
 	anna.resort(h.Id)
-	// On the way out it was the private account of a member, and that stays.
-	contributions := anna.category(h.Id, "contributions").Id
-	anna.sorted(saved.Id, &contributions, "transfer")
+	// Moving the other account back during departure preserves the internal transfer.
+	anna.sorted(saved.Id, &transfers, "transfer")
 }
 
 func TestCategoriesTravelWithAnAccount(t *testing.T) {

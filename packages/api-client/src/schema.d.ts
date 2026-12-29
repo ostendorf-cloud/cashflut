@@ -85,6 +85,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/households/{id}/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a household entry
+         * @description Replace the name, color and registered IBANs. Duplicate or invalid IBANs and stale revisions return invalid_request.
+         */
+        put: operations["updateHouseholdPerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/households/{id}/people/{person_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a household entry
+         * @description Choose a replacement or leave each allocation unassigned. Stale or incomplete choices return invalid_request. The bookings stay.
+         */
+        post: operations["removeHouseholdPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/households/{id}/leave": {
         parameters: {
             query?: never;
@@ -3958,6 +3998,83 @@ export interface components {
              * @example Alex
              */
             name: string;
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /**
+             * @description Optional color.
+             * @enum {string}
+             */
+            color?: "blue" | "green" | "red" | "orange";
+            /** @description Registered IBANs. */
+            ibans: string[];
+        };
+        /** @description Replacement values for an entry. */
+        HouseholdPersonInput: {
+            /**
+             * @description A nonblank name.
+             * @example Alex
+             */
+            name: string;
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /**
+             * @description Optional color.
+             * @enum {string}
+             */
+            color?: "blue" | "green" | "red" | "orange";
+            /** @description Registered IBANs. */
+            ibans: string[];
+            /**
+             * Format: uuid
+             * @description Also register the counterparty IBAN of this visible household booking.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            transaction_id?: string;
+        };
+        /** @description The shares to reassign or leave unassigned. */
+        RemoveHouseholdPersonInput: {
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /** @description One choice per positive share. */
+            allocations: components["schemas"]["AllocationChoice"][];
+        };
+        /** @description Give the current share to one target or omit both targets to leave it unassigned. */
+        AllocationChoice: {
+            /**
+             * Format: uuid
+             * @description The household account.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            account_id: string;
+            /**
+             * @description Current share as shown on the account.
+             * @example 40.00
+             */
+            percent: string;
+            /**
+             * Format: uuid
+             * @description A member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
+             * @description Another entry.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
         };
         /** @description The name of a household. */
         HouseholdInput: {
@@ -5497,6 +5614,12 @@ export interface components {
              * @example DE02120300000000202051
              */
             counterparty_iban: string;
+            /**
+             * Format: uuid
+             * @description The uniquely matched entry without sign-in.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            matched_person_id?: string;
             /**
              * Format: uuid
              * @description The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts.
@@ -10586,6 +10709,84 @@ export interface operations {
         responses: {
             /** @description The answer. */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description An entry in this household.
+                 * @example 01970000-0000-7000-8000-000000000003
+                 */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPersonInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    removeHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description An entry in this household.
+                 * @example 01970000-0000-7000-8000-000000000003
+                 */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveHouseholdPersonInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

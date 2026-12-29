@@ -9,7 +9,7 @@ WITH own AS (
     WHERE a.iban <> '' AND (a.space_id = @space_id
         OR EXISTS (SELECT 1 FROM spaces s WHERE s.id = @space_id AND s.kind = 'personal'))
 ), contributions AS (
-    SELECT c.id FROM cashflut_household_contributions(@space_id) AS c (id)
+    SELECT transaction_id AS id FROM contribution_matches
 ), sorted AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
@@ -41,7 +41,8 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'));
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai')
+    AND NOT EXISTS (SELECT FROM categories previous WHERE previous.id = t.category_id AND previous.key = 'contributions'));
 
 -- name: MoveCategories :exec
 -- After an account moved: manual values get the category of the new space. A recognized transfer

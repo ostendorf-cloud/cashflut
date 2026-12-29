@@ -70,7 +70,7 @@ func toHousehold(h household.Household) gen.Household {
 	out := gen.Household{Id: h.ID, Name: h.Name, Members: []gen.Person{}}
 	people := make([]gen.HouseholdPerson, 0, len(h.People))
 	for _, p := range h.People {
-		people = append(people, gen.HouseholdPerson{Id: p.ID, Name: p.Name})
+		people = append(people, gen.HouseholdPerson{Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
 	}
 	out.People = &people
 	for _, m := range h.Members {
@@ -531,7 +531,8 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 		CategoryId: t.CategoryID, CategorySource: (*gen.CategorySource)(optional(t.CategorySource)),
 		Suggestion: toSuggestion(t), ProjectIds: nonNil(t.ProjectIds), TaxMarkId: t.TaxMarkID,
 	}
-	if t.MatchedUserID != nil {
+	if t.MatchedUserID != nil || t.MatchedPersonID != nil {
+		out.MatchedPersonId = t.MatchedPersonID
 		out.MatchedUserId, out.ContributionConflict = t.MatchedUserID, &t.ContributionConflict
 	}
 	if t.CategorySource == "ai" {
@@ -610,4 +611,32 @@ func (a *api) ListPendingTransactions(ctx context.Context, r gen.ListPendingTran
 		out.Items = append(out.Items, toPending(t))
 	}
 	return out, nil
+}
+
+func (a *api) UpdateHouseholdPerson(ctx context.Context, r gen.UpdateHouseholdPersonRequestObject) (gen.UpdateHouseholdPersonResponseObject, error) {
+	b := r.Body
+	if b == nil || b.Ibans == nil {
+		return nil, fault.Invalid
+	}
+	h, err := a.Households.ChangePerson(ctx, userFrom(ctx).ID, r.Id, r.PersonId, household.Change{Name: b.Name, Color: (*string)(b.Color), IBANs: b.Ibans, Transaction: b.TransactionId, UpdatedAt: b.UpdatedAt}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateHouseholdPerson200JSONResponse(toHousehold(h)), nil
+}
+
+func (a *api) RemoveHouseholdPerson(ctx context.Context, r gen.RemoveHouseholdPersonRequestObject) (gen.RemoveHouseholdPersonResponseObject, error) {
+	b := r.Body
+	if b == nil || b.Allocations == nil {
+		return nil, fault.Invalid
+	}
+	choices := make([]household.Choice, 0, len(b.Allocations))
+	for _, c := range b.Allocations {
+		choices = append(choices, household.Choice{Account: c.AccountId, User: c.UserId, Person: c.PersonId, Percent: c.Percent})
+	}
+	h, err := a.Households.ChangePerson(ctx, userFrom(ctx).ID, r.Id, r.PersonId, household.Change{UpdatedAt: b.UpdatedAt}, choices)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RemoveHouseholdPerson200JSONResponse(toHousehold(h)), nil
 }

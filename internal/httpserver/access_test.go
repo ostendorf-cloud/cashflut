@@ -57,7 +57,7 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 		if slices.Contains(public, r.path) || strings.HasPrefix(r.path, auth.Mount+"/v1/") {
 			continue
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{term_id}", id, "{year}", "2026").Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{person_id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{term_id}", id, "{year}", "2026").Replace(r.path)
 		switch path {
 		case "/v1/banks":
 			path += "?country=DE"
@@ -196,31 +196,33 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PUT /v1/accounts/{id}/interest-terms/{term_id}":    rate,
 		"PATCH /v1/accounts/{id}":                           map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
 		"POST /v1/bank-connections/{id}/authorize": map[string]any{"locale": "en-US"}, "PATCH /v1/households/{id}": map[string]any{"name": "x"},
-		"POST /v1/households/{id}/people":            map[string]any{"name": "Alex"},
-		"POST /v1/households/{id}/invitations":       map[string]any{"email": "y@example.org"},
-		"PUT /v1/accounts/{id}/balance":              map[string]any{"amount": "1", "date": today()},
-		"PUT /v1/transactions/{id}":                  change("-2", "x"),
-		"DELETE /v1/transactions/{id}":               nil,
-		"POST /v1/accounts/{id}/import-preview":      file,
-		"POST /v1/accounts/{id}/imports":             upload{file: file.file, fields: map[string]string{"digest": "x"}},
-		"PATCH /v1/categories/{id}":                  map[string]any{"name": "x"},
-		"PUT /v1/category-rules/{id}":                ruleBody(category, 1, map[string]any{"purpose": "y"}),
-		"PUT /v1/transactions/{id}/category":         map[string]any{"category_id": nil},
-		"PUT /v1/recurring-incomes/{id}":             income,
-		"PUT /v1/contracts/{id}":                     terms,
-		"PUT /v1/budgets/{id}":                       map[string]any{"amount": "1", "carry_over": false},
-		"PUT /v1/goals/{id}":                         map[string]any{"name": "x", "amount": "1", "due_on": nil, "account_id": nil, "saved": "0"},
-		"PUT /v1/projects/{id}":                      map[string]any{"name": "x", "starts_on": nil, "ends_on": nil, "budget": nil},
-		"POST /v1/projects/{id}/add-transactions":    map[string]any{"transaction_ids": []string{transaction}},
-		"POST /v1/projects/{id}/remove-transactions": map[string]any{"transaction_ids": []string{transaction}},
-		"PUT /v1/spaces/{id}/interest-tax-settings":  gen.InterestTaxSettings{Enabled: new(false), Rate: "25", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: f.clock.Now().Year()},
-		"PUT /v1/spaces/{id}/ai":                     map[string]any{"enabled": false},
-		"POST /v1/conversations/{id}/questions":      map[string]any{"question": "x"},
-		"PATCH /v1/tax-kinds/{id}":                   map[string]any{"name": "x"},
-		"PATCH /v1/tax-marks/{id}":                   map[string]any{"kind_key": "work", "note": "", "tax_year": nil},
-		"POST /v1/tax-marks/{id}/receipts":           upload{file: "%PDF-1.7"},
-		"POST /v1/contracts/{id}/documents":          upload{file: "%PDF-1.7"},
-		"PUT /v1/accounts/{id}/picture":              upload{file: pictureOf(t, "png", 1, 1)},
+		"POST /v1/households/{id}/people":                    map[string]any{"name": "Alex"},
+		"PUT /v1/households/{id}/people/{person_id}":         map[string]any{"name": "Alex", "ibans": []string{}, "updated_at": "2026-01-01T00:00:00Z"},
+		"POST /v1/households/{id}/people/{person_id}/remove": map[string]any{"allocations": []any{}, "updated_at": "2026-01-01T00:00:00Z"},
+		"POST /v1/households/{id}/invitations":               map[string]any{"email": "y@example.org"},
+		"PUT /v1/accounts/{id}/balance":                      map[string]any{"amount": "1", "date": today()},
+		"PUT /v1/transactions/{id}":                          change("-2", "x"),
+		"DELETE /v1/transactions/{id}":                       nil,
+		"POST /v1/accounts/{id}/import-preview":              file,
+		"POST /v1/accounts/{id}/imports":                     upload{file: file.file, fields: map[string]string{"digest": "x"}},
+		"PATCH /v1/categories/{id}":                          map[string]any{"name": "x"},
+		"PUT /v1/category-rules/{id}":                        ruleBody(category, 1, map[string]any{"purpose": "y"}),
+		"PUT /v1/transactions/{id}/category":                 map[string]any{"category_id": nil},
+		"PUT /v1/recurring-incomes/{id}":                     income,
+		"PUT /v1/contracts/{id}":                             terms,
+		"PUT /v1/budgets/{id}":                               map[string]any{"amount": "1", "carry_over": false},
+		"PUT /v1/goals/{id}":                                 map[string]any{"name": "x", "amount": "1", "due_on": nil, "account_id": nil, "saved": "0"},
+		"PUT /v1/projects/{id}":                              map[string]any{"name": "x", "starts_on": nil, "ends_on": nil, "budget": nil},
+		"POST /v1/projects/{id}/add-transactions":            map[string]any{"transaction_ids": []string{transaction}},
+		"POST /v1/projects/{id}/remove-transactions":         map[string]any{"transaction_ids": []string{transaction}},
+		"PUT /v1/spaces/{id}/interest-tax-settings":          gen.InterestTaxSettings{Enabled: new(false), Rate: "25", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: f.clock.Now().Year()},
+		"PUT /v1/spaces/{id}/ai":                             map[string]any{"enabled": false},
+		"POST /v1/conversations/{id}/questions":              map[string]any{"question": "x"},
+		"PATCH /v1/tax-kinds/{id}":                           map[string]any{"name": "x"},
+		"PATCH /v1/tax-marks/{id}":                           map[string]any{"kind_key": "work", "note": "", "tax_year": nil},
+		"POST /v1/tax-marks/{id}/receipts":                   upload{file: "%PDF-1.7"},
+		"POST /v1/contracts/{id}/documents":                  upload{file: "%PDF-1.7"},
+		"PUT /v1/accounts/{id}/picture":                      upload{file: pictureOf(t, "png", 1, 1)},
 	}
 	called := 0
 	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {
@@ -242,7 +244,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		if strings.HasPrefix(r.path, "/v1/accounts/{id}/interest") {
 			id = savings.Id.String()
 		}
-		path := strings.NewReplacer("{id}", id, "{term_id}", rates.Terms[0].Id.String(), "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{person_id}", id, "{term_id}", rates.Terms[0].Id.String(), "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
 		if r.method == "DELETE" && strings.HasSuffix(path, "/ai/model") {
 			path += "?revision=" + uuid.NewString()
 		}
