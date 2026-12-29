@@ -134,7 +134,8 @@ type ListBalanceCourseRow struct {
 
 // The balance at the end of the chosen month and of the 12 before it, today for the running month.
 // With a stored balance on that day or later, it is the next one minus the transactions in between.
-// After the last stored one it is what ListAccounts shows: keep both the same.
+// After the last stored one it is what ListAccounts shows: keep ListAccounts, ListBalanceCourse and
+// ListDailyBalances in interest.sql the same.
 // A depot has no course between its values: it keeps the last one until the next.
 // A row with an empty account_id is the total of a month. A row with one is that account in the chosen
 // month. balance is the sum with the stored signs. net is the one of the net worth, where a loan is

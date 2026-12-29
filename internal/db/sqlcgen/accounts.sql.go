@@ -362,7 +362,7 @@ type ListAccountsRow struct {
 // its day that no bank entry stands for: a bank balance already holds the rows of the bank.
 // A link to a depot takes the place of both: cashflut_account_value holds that rule.
 // A personal account counts in full. numeric rounds half away from zero.
-// ListBalanceCourse follows the same rule for the newest balance: keep both the same.
+// ListBalanceCourse and ListDailyBalances follow the same rule for the newest balance: keep all three the same.
 func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]ListAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listAccounts, arg.UserID, arg.ID)
 	if err != nil {

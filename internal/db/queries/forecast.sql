@@ -1,8 +1,9 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: ListUsualFlows :many
--- What usually changes the balance of the given accounts per month, without the payments of
--- contracts: the average of up to 12 full months before the running one, per currency. net holds
+-- What usually changes the balance of the given accounts per month, without the excluded
+-- transactions (payments of contracts and interest bookings of accounts with a rate in force):
+-- the average of up to 12 full months before the running one, per currency. net holds
 -- every booking, so it also has the transfers and contributions that counted_transactions leaves
 -- out. moved is that part. rest is the part of net after this day of the month. variance is the one
 -- of net between the months.
@@ -32,7 +33,7 @@ WITH chosen AS (
     FROM own o CROSS JOIN chosen
     JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency
         AND t.booking_date >= chosen.month - interval '12 months' AND t.booking_date < chosen.month
-    WHERE t.id <> ALL(@paid_ids::uuid[])
+    WHERE t.id <> ALL(@excluded_ids::uuid[])
     GROUP BY o.currency, date_trunc('month', t.booking_date)::date
 ), months AS (
     -- Also the months without a booking.
@@ -49,7 +50,7 @@ WITH chosen AS (
     JOIN own o ON o.currency = p.currency
     JOIN counted_transactions v ON v.account_id = o.id AND v.currency = o.currency
         AND v.booking_date >= chosen.month - make_interval(months => p.full_months) AND v.booking_date < chosen.month
-    WHERE p.full_months > 0 AND v.user_id = @user_id AND v.view = @view AND v.transaction_id <> ALL(@paid_ids::uuid[])
+    WHERE p.full_months > 0 AND v.user_id = @user_id AND v.view = @view AND v.transaction_id <> ALL(@excluded_ids::uuid[])
     GROUP BY p.currency, p.full_months
 ), sums AS (
     SELECT currency, full_months, avg(net) AS net, avg(rest) AS rest, COALESCE(var_samp(net), 0) AS variance

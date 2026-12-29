@@ -109,3 +109,15 @@ JOIN accounts a ON a.id = t.account_id
 WHERE a.managed_by = @user_id
 ORDER BY x.project_id, t.booking_date, t.id
 LIMIT 1000000;
+
+-- name: ExportInterestTerms :many
+SELECT t.id, t.account_id, t.kind, t.valid_from::text AS valid_from,
+       trim_scale(t.rate)::text AS rate, t.payout,
+       COALESCE(t.ends_on::text, '')::text AS ends_on,
+       COALESCE(trim_scale(t.amount_limit)::text, '')::text AS amount_limit,
+       COALESCE(trim_scale(t.base_rate)::text, '')::text AS base_rate
+FROM interest_terms t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = @managed_by
+ORDER BY t.account_id, t.kind, t.valid_from DESC, t.id DESC
+LIMIT 100000;

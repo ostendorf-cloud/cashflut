@@ -55,7 +55,8 @@ var (
 	DepotRateLimited          = &Error{Status: 429, Code: "depot_rate_limited", Detail: "Parqet allows no further request for now. Try again at the indicated time."}
 	CategoryInUse             = &Error{Status: 409, Code: "category_in_use", Detail: "Name a category that takes over its transactions and rules."}
 	CategoryFixed             = &Error{Status: 409, Code: "category_fixed", Detail: "Transfers and contributions have no subcategories and cannot be deleted."}
-	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, a person 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
+	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, an account 100 interest terms, a person 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
+	InterestTermOverlaps      = &Error{Status: 409, Code: "interest_term_overlaps", Detail: "An interest term already covers these dates."}
 	BudgetExists              = &Error{Status: 409, Code: "budget_exists", Detail: "This category has a budget for this period and currency."}
 	GoalAccountUsed           = &Error{Status: 409, Code: "goal_account_used", Detail: "This account serves another goal."}
 	ProjectClosed             = &Error{Status: 409, Code: "project_closed", Detail: "Reopen the project first."}

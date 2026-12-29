@@ -31,6 +31,8 @@ const kinds: { kind: Kind; label: string }[] = [
   { kind: 'double_charge', label: 'settings.notifications.kinds.double_charge' },
   { kind: 'low_leftover', label: 'settings.notifications.kinds.low_leftover' },
   { kind: 'notice_date', label: 'settings.notifications.kinds.notice_date' },
+  { kind: 'deposit_ending', label: 'settings.notifications.kinds.deposit_ending' },
+  { kind: 'offer_ending', label: 'settings.notifications.kinds.offer_ending' },
 ]
 
 const notify = useNotify()

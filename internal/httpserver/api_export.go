@@ -179,6 +179,14 @@ func toDataExport(data export.Data) gen.DataExport {
 			Institution:     toInstitution(x.InstitutionName, x.InstitutionCountry),
 			CsvMapping:      toMapping(x.Mapping),
 			Contracts:       []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
+			InterestTerms: []gen.ExportInterestTerm{},
+		}
+		for _, t := range x.InterestTerms {
+			acc.InterestTerms = append(acc.InterestTerms, gen.ExportInterestTerm{
+				Id: t.ID, Kind: gen.InterestKind(t.Kind), ValidFrom: t.ValidFrom, Rate: t.Rate,
+				Payout: gen.InterestPayout(t.Payout), EndsOn: optional(t.EndsOn),
+				AmountLimit: optional(t.AmountLimit), BaseRate: optional(t.BaseRate),
+			})
 		}
 		for _, c := range x.Contracts {
 			documents := []gen.ExportContractDocument{}

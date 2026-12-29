@@ -82,9 +82,9 @@ func TestForecastOfAPersonAndAHousehold(t *testing.T) {
 	}
 	// Nothing varies, so there is no range.
 	for i, want := range map[int]gen.ForecastMonth{
-		0:  {Month: monthStart(0)[:7], Amount: "1200.00", Low: "1200.00", High: "1200.00", Contracts: "0.00"},
-		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00"},
-		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00"},
+		0:  {Month: monthStart(0)[:7], Amount: "1200.00", Low: "1200.00", High: "1200.00", Contracts: "0.00", Interest: "0.00", Deposits: "0.00"},
+		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00", Interest: "0.00", Deposits: "0.00"},
+		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00", Interest: "0.00", Deposits: "0.00"},
 	} {
 		if diff := cmp.Diff(want, got.Months[i]); diff != "" {
 			t.Errorf("month %d: %s", i, diff)
@@ -215,4 +215,110 @@ func TestForecastWithoutEnoughOfSomething(t *testing.T) {
 	p.refused(http.MethodGet, "/v1/forecast?view=household", nil, 404, "not_found")
 	p.refused(http.MethodGet, "/v1/forecast", nil, 400, "invalid_request")
 	p.refused(http.MethodGet, "/v1/forecast?view=all", nil, 400, "invalid_request")
+}
+
+func TestForecastWithInterestAndDeposits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, anna, ben)
+
+	today := f.clock.Now().UTC()
+	today = time.Date(today.Year(), today.Month(), today.Day(), 0, 0, 0, 0, time.UTC)
+	firstOfThisMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	jan1 := time.Date(today.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+	depositStart := firstOfThisMonth.AddDate(0, -3, 0)
+	depositEnd := firstOfThisMonth.AddDate(0, 3, 0)
+	renewEnd := firstOfThisMonth.AddDate(1, 3, 0)
+
+	current := anna.manualAccount("Current", "current", "1000")
+	savings := anna.manualAccount("Savings", "savings", "10000")
+	deposit := anna.manualAccount("Deposit", "fixed_term", "10000")
+	jointSav := anna.manualAccount("Joint Savings", "savings", "10000")
+	anna.share(jointSav.Id, h.Id, nil)
+
+	// Book 4 full months of history before the running month, including interest bookings.
+	interestCat := anna.category(anna.me.PersonalSpaceId, "income.interest").Id
+	anna.history(current.Id, 4, map[string]string{"Employer": "2000"})
+	anna.history(current.Id, 4, map[string]string{"Deposit Interest": "25"})
+	f.exec(t, `UPDATE transactions SET title_kind = 'interest' WHERE account_id = $1 AND amount = 25`, current.Id)
+	anna.history(savings.Id, 4, map[string]string{"Savings Interest": "16.99"}, interestCat)
+	anna.history(jointSav.Id, 4, map[string]string{"Joint Employer": "100"})
+	// Reset balances as of today and store 1 Jan balances for savings so the running period has known balances.
+	todayStr := today.Format(time.DateOnly)
+	anna.do(http.MethodPut, "/v1/accounts/"+current.Id.String()+"/balance", map[string]any{"amount": "1000", "date": todayStr}, 200, nil)
+	anna.do(http.MethodPut, "/v1/accounts/"+savings.Id.String()+"/balance", map[string]any{"amount": "10000", "date": todayStr}, 200, nil)
+	anna.do(http.MethodPut, "/v1/accounts/"+deposit.Id.String()+"/balance", map[string]any{"amount": "10000", "date": todayStr}, 200, nil)
+	anna.do(http.MethodPut, "/v1/accounts/"+jointSav.Id.String()+"/balance", map[string]any{"amount": "10000", "date": todayStr}, 200, nil)
+	f.exec(t, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, $3, 10000, 'EUR') ON CONFLICT (account_id, as_of) DO UPDATE SET amount = 10000`, anna.me.PersonalSpaceId, savings.Id, jan1)
+	f.exec(t, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, $3, 10000, 'EUR') ON CONFLICT (account_id, as_of) DO UPDATE SET amount = 10000`, h.Id, jointSav.Id, jan1)
+
+	// Without rates, interest is null and past interest bookings stay in usual income.
+	before := anna.euros("person")
+	if before.Interest != nil {
+		t.Fatalf("expected nil interest without rates, got %v", *before.Interest)
+	}
+	// Employer 2000 + current interest 25 + savings interest 16.99 + half of joint 100 (50) = 2091.99.
+	if before.Usual.Income != "2091.99" {
+		t.Fatalf("usual income before rates = %s, want 2091.99", before.Usual.Income)
+	}
+
+	// Add 2% monthly rate on personal and joint savings, and 3% at_end deposit ending in 3 months.
+	anna.do(http.MethodPost, "/v1/accounts/"+savings.Id.String()+"/interest-terms", map[string]any{
+		"valid_from": jan1.Format(time.DateOnly), "rate": "2", "payout": "monthly",
+	}, 201, nil)
+	anna.do(http.MethodPost, "/v1/accounts/"+jointSav.Id.String()+"/interest-terms", map[string]any{
+		"valid_from": jan1.Format(time.DateOnly), "rate": "2", "payout": "monthly",
+	}, 201, nil)
+	anna.do(http.MethodPost, "/v1/accounts/"+deposit.Id.String()+"/interest-terms", map[string]any{
+		"valid_from": depositStart.Format(time.DateOnly), "rate": "3", "payout": "at_end", "ends_on": depositEnd.Format(time.DateOnly),
+	}, 201, nil)
+
+	got := anna.euros("person")
+	if got.Interest == nil {
+		t.Fatal("expected non-nil forecast interest")
+	}
+	// Both savings interest (16.99) and current interest (25, because deposit still pays) are excluded from usual income.
+	if got.Usual.Income != "2050.00" || text(got.LeftPerMonth) != "2050.00" {
+		t.Errorf("usual income = %s left = %s, want 2050.00 (no double count)", got.Usual.Income, text(got.LeftPerMonth))
+	}
+	// Month 1 (next full month) has savings + half of joint savings interest, and no deposit return.
+	if got.Months[1].Interest == "0.00" || got.Months[1].Deposits != "0.00" {
+		t.Errorf("month 1 = %+v, want positive interest and 0.00 deposits", got.Months[1])
+	}
+	// Month 3 (depositEnd month) returns 10000.00 principal and has higher interest than month 1.
+	if got.Months[3].Deposits != "10000.00" {
+		t.Errorf("month 3 deposits = %s, want 10000.00", got.Months[3].Deposits)
+	}
+	m1Int, _ := new(big.Rat).SetString(got.Months[1].Interest)
+	m3Int, _ := new(big.Rat).SetString(got.Months[3].Interest)
+	if m3Int.Cmp(m1Int) <= 0 {
+		t.Errorf("month 3 interest %s should exceed month 1 interest %s because deposit pays", got.Months[3].Interest, got.Months[1].Interest)
+	}
+
+	// Household view sees 100% of joint savings, not personal savings or deposit.
+	home := ben.euros("household")
+	if home.Interest == nil || home.Months[1].Interest == "0.00" || home.Months[3].Deposits != "0.00" {
+		t.Errorf("household forecast = %+v", home)
+	}
+
+	// Renewing the deposit keeps its principal out of month 3 while still paying its interest.
+	anna.do(http.MethodPost, "/v1/accounts/"+deposit.Id.String()+"/interest-terms", map[string]any{
+		"valid_from": depositEnd.Format(time.DateOnly), "rate": "2.5", "payout": "at_end", "ends_on": renewEnd.Format(time.DateOnly),
+	}, 201, nil)
+	renewed := anna.euros("person")
+	if renewed.Months[3].Deposits != "0.00" || renewed.Months[3].Interest != got.Months[3].Interest {
+		t.Errorf("renewed month 3 = %+v, want interest %s deposits 0.00", renewed.Months[3], got.Months[3].Interest)
+	}
+
+	// A goal covered by interest alone needs 0.00 per month and is not part of goals_per_month.
+	goalDue := firstOfThisMonth.AddDate(0, 8, 0).Format(time.DateOnly)
+	anna.do(http.MethodPost, "/v1/goals", map[string]any{
+		"space_id": anna.me.PersonalSpaceId, "name": "Covered", "amount": "10050.00", "currency": "EUR",
+		"due_on": goalDue, "account_id": savings.Id,
+	}, 201, nil)
+	withGoal := anna.euros("person")
+	if withGoal.GoalsPerMonth != nil {
+		t.Errorf("goals_per_month = %v, want nil when goal needs 0.00", *withGoal.GoalsPerMonth)
+	}
 }

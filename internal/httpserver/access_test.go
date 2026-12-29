@@ -57,7 +57,7 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 		if slices.Contains(public, r.path) || strings.HasPrefix(r.path, auth.Mount+"/v1/") {
 			continue
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{year}", "2026").Replace(r.path)
+		path := strings.NewReplacer("{id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{term_id}", id, "{year}", "2026").Replace(r.path)
 		switch path {
 		case "/v1/banks":
 			path += "?country=DE"

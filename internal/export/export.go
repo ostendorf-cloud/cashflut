@@ -97,13 +97,14 @@ type Limit struct{ ValidFrom, Amount string }
 // Account is a managed account with its rows.
 type Account struct {
 	sqlcgen.ListAccountsRow
-	Balances     []sqlcgen.ExportBalancesRow
-	Valuations   []Valuation
-	Transactions []sqlcgen.ExportTransactionsRow
-	Imports      []sqlcgen.ExportImportsRow
-	Mapping      *importer.Mapping
-	Contracts    []Contract
-	Rejections   []sqlcgen.ExportContractRejectionsRow
+	Balances      []sqlcgen.ExportBalancesRow
+	Valuations    []Valuation
+	Transactions  []sqlcgen.ExportTransactionsRow
+	Imports       []sqlcgen.ExportImportsRow
+	Mapping       *importer.Mapping
+	Contracts     []Contract
+	Rejections    []sqlcgen.ExportContractRejectionsRow
+	InterestTerms []sqlcgen.ExportInterestTermsRow
 }
 
 // Contract is a contract with the names of its documents.
@@ -458,6 +459,15 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	for _, r := range rejections {
 		if a := byID[r.AccountID]; a != nil {
 			a.Rejections = append(a.Rejections, r)
+		}
+	}
+	terms, err := q.ExportInterestTerms(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the interest terms: %w", err)
+	}
+	for _, t := range terms {
+		if a := byID[t.AccountID]; a != nil {
+			a.InterestTerms = append(a.InterestTerms, t)
 		}
 	}
 	err = transactions(ctx, q, userID, func(t sqlcgen.ExportTransactionsRow) error {

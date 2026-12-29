@@ -32,6 +32,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 	"github.com/ostendorf-cloud/cashflut/internal/logo"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
@@ -79,6 +80,7 @@ type Options struct {
 	Auth        *auth.Service
 	Households  *household.Service
 	Accounts    *account.Service
+	Interests   *interest.Service
 	Connections *connection.Service
 	Depots      *depot.Service
 	Statements  *statement.Service

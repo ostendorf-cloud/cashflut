@@ -97,12 +97,14 @@ func rat(text string) *big.Rat {
 	return r
 }
 
-// addMonths keeps the day, or takes the last day of a shorter month.
-func addMonths(day time.Time, months int) time.Time {
+// AddMonths keeps the day, or takes the last day of a shorter month.
+func AddMonths(day time.Time, months int) time.Time {
 	y, m, d := day.Date()
 	first := time.Date(y, m+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
 	return first.AddDate(0, 0, min(d, first.AddDate(0, 1, -1).Day())-1)
 }
+
+func addMonths(day time.Time, months int) time.Time { return AddMonths(day, months) }
 
 // partyKey is an account, a currency and the name or IBAN of a counterparty.
 type partyKey struct {

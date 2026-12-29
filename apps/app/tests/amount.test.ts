@@ -45,7 +45,9 @@ describe('formatAmount', () => {
 describe('formatPercent and isNegative', () => {
   it('formats a percentage per language', () => {
     expect(formatPercent('en-US', '33.33')).toBe('33.33%')
+    expect(formatPercent('en-US', '2.375')).toBe('2.375%')
     expect(plain(formatPercent('de-DE', '50.00'))).toBe('50 %')
+    expect(plain(formatPercent('de-DE', '2.1255'))).toBe('2,1255 %')
   })
 
   it('knows a negative amount', () => {

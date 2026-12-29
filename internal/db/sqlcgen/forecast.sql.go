@@ -71,11 +71,11 @@ LIMIT 500
 `
 
 type ListUsualFlowsParams struct {
-	Today      string
-	View       string
-	UserID     uuid.UUID
-	AccountIds []uuid.UUID
-	PaidIds    []uuid.UUID
+	Today       string
+	View        string
+	UserID      uuid.UUID
+	AccountIds  []uuid.UUID
+	ExcludedIds []uuid.UUID
 }
 
 type ListUsualFlowsRow struct {
@@ -91,8 +91,9 @@ type ListUsualFlowsRow struct {
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-// What usually changes the balance of the given accounts per month, without the payments of
-// contracts: the average of up to 12 full months before the running one, per currency. net holds
+// What usually changes the balance of the given accounts per month, without the excluded
+// transactions (payments of contracts and interest bookings of accounts with a rate in force):
+// the average of up to 12 full months before the running one, per currency. net holds
 // every booking, so it also has the transfers and contributions that counted_transactions leaves
 // out. moved is that part. rest is the part of net after this day of the month. variance is the one
 // of net between the months.
@@ -102,7 +103,7 @@ func (q *Queries) ListUsualFlows(ctx context.Context, arg ListUsualFlowsParams) 
 		arg.View,
 		arg.UserID,
 		arg.AccountIds,
-		arg.PaidIds,
+		arg.ExcludedIds,
 	)
 	if err != nil {
 		return nil, err

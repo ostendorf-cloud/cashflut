@@ -622,6 +622,8 @@
         "double_charge": "A charge may have been booked twice",
         "low_leftover": "Little money is left for the month",
         "notice_date": "The last day to cancel a contract is near",
+        "deposit_ending": "A fixed-term deposit ends soon",
+        "offer_ending": "An offer interest rate ends soon",
         "amount": "Warn when less than this amount is left",
         "amountHint": "For example 100. With 0 you hear only when your money does not cover what is still due.",
         "amountError": "Enter an amount of 0 or more, such as 100.",
@@ -780,7 +782,8 @@
       "depotKindMismatch": "The kind of the account does not fit this part of the portfolio. Securities need a depot, a clearing account a current account and savings a savings account.",
       "depotAccountUnavailable": "Your Parqet account is not available. Check it in Parqet. The connection stays.",
       "depotUnavailable": "Parqet does not answer. Try again later.",
-      "depotRateLimited": "Parqet refuses more requests for now. Try again on {time}."
+      "depotRateLimited": "Parqet refuses more requests for now. Try again on {time}.",
+      "interestTermOverlaps": "Another interest term already covers these dates. Change the dates or edit the existing term."
     }
   },
   "categoryName": {
@@ -1051,7 +1054,9 @@
       "unusual_charge": "A charge is much higher than usual. Check it in {product}.",
       "double_charge": "A charge may have been booked twice. Check it in {product}.",
       "low_leftover": "Little money is left for this month. See what is still due in {product}.",
-      "notice_date": "You can cancel a contract only for a short time. See which one in {product}."
+      "notice_date": "You can cancel a contract only for a short time. See which one in {product}.",
+      "deposit_ending": "A fixed-term deposit ends soon. Check it in {product}.",
+      "offer_ending": "An offer interest rate ends soon. Check it in {product}."
     }
   },
   "netWorth": {
@@ -1446,6 +1451,7 @@
     "balanceUnknown": "The account has no known balance yet.",
     "dueOn": "Reach it by {date}",
     "perMonth": "Save {amount} a month",
+    "interest": "Includes {amount} expected interest (estimate before tax)",
     "change": "Change",
     "chooseAgain": "Choose an account",
     "source": {
@@ -1600,6 +1606,82 @@
       "notInProject": "{count} skipped: it is not in this project. | {count} skipped: they are not in this project."
     }
   },
+  "interest": {
+    "title": "Interest",
+    "beforeTax": "Estimate before tax",
+    "add": "Add rate",
+    "edit": "Change",
+    "empty": "No interest rate entered yet.",
+    "failed": "Could not load the interest terms.",
+    "history": "Entered rates",
+    "payout": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly",
+      "atEnd": "At end"
+    },
+    "current": {
+      "since": "From {from}, paid {payout}",
+      "range": "{from} to {to}, paid {payout}",
+      "limit": "Up to {limit}, above that {base}"
+    },
+    "year": {
+      "earned": "Interest so far this year",
+      "expected": "Expected for the whole year",
+      "from": "Calculated from {date}."
+    },
+    "ended": {
+      "deposit": "This fixed-term deposit ended on {date}. Add a new term if you renewed it.",
+      "offer": "This offer rate ended on {date}. Add a new rate if the terms changed."
+    },
+    "suggestion": {
+      "text": "Your last interest payments fit {rate}.",
+      "taxHint": "If your bank deducts tax before booking interest, this rate is too low.",
+      "use": "Use suggestion"
+    },
+    "term": {
+      "summary": "{rate}, {payout}",
+      "since": "From {from}",
+      "range": "{from} to {to}",
+      "afterOffer": "After end: {base}"
+    },
+    "dialog": {
+      "addTitle": "Add interest rate",
+      "editTitle": "Change interest rate",
+      "savingsText": "Enter the rate and payout of this savings account. Estimates are before tax.",
+      "depositText": "Enter the rate, start, end date and payout of this fixed-term deposit. Estimates are before tax.",
+      "saved": "The interest rate is saved."
+    },
+    "field": {
+      "validFrom": "Valid from",
+      "start": "Start date",
+      "rate": "Interest rate (% per year)",
+      "rateHint": "Up to four decimals, for example 2.5. Negative values are allowed.",
+      "payout": "Payout",
+      "offerEnds": "Offer ends on (optional)",
+      "offerEndsHint": "Last day of a promotional rate. Leave empty if it has no end date.",
+      "depositEnds": "Ends on",
+      "depositEndsHint": "The day the deposit returns to your accounts.",
+      "amountLimit": "Amount limit in {currency} (optional)",
+      "amountLimitHint": "Balance up to which the rate applies. Leave empty for no limit.",
+      "baseRate": "Base rate (% per year, optional)",
+      "baseRateHint": "Applies above the limit and after the offer ends. Empty means 0 %."
+    },
+    "error": {
+      "validFrom": "Enter a valid date between 1900 and 2200.",
+      "rate": "Enter a rate with up to four decimals, for example 2.5.",
+      "depositEnd": "Enter an end date after the start date.",
+      "offerEnd": "Enter an end date on or after the start date.",
+      "amountLimit": "Enter an amount above zero."
+    },
+    "delete": {
+      "action": "Delete",
+      "title": "Delete this interest rate?",
+      "text": "The account and its transactions stay as they are.",
+      "confirm": "Delete rate",
+      "done": "The interest rate is deleted."
+    }
+  },
   "forecast": {
     "title": "Forecast",
     "description": "An estimate of the money in your current, savings, cash and card accounts over the next 12 months.",
@@ -1614,7 +1696,8 @@
     "figure": {
       "balance": "Balance today",
       "end": "Expected at the end of {month}",
-      "left": "Left per month"
+      "left": "Left per month",
+      "interest": "Expected interest"
     },
     "missing": "{n} account without a known balance is left out. | {n} accounts without a known balance are left out.",
     "noBalance": "No forecast: none of these accounts has a known balance.",
@@ -1627,7 +1710,10 @@
       "range": "Range",
       "low": "Low",
       "high": "High",
-      "note": "An estimate from past months and your contracts, not a promise. The range grows the further ahead it looks."
+      "interest": "Interest",
+      "deposits": "Returning deposits",
+      "note": "An estimate from past months and your contracts, not a promise. The range grows the further ahead it looks.",
+      "noteWithInterest": "An estimate before tax from past months, your contracts and entered interest rates, not a promise. The range grows the further ahead it looks."
     },
     "based": {
       "title": "Per month",

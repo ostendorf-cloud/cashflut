@@ -24,6 +24,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 )
 
 const (
@@ -112,13 +113,22 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("read the goals: %w", err)
 	}
-	accounts, err := Accounts(ctx, q, userID)
+	accountRows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+	if err != nil {
+		return nil, fmt.Errorf("list the accounts: %w", err)
+	}
+	accounts := make(map[AccountKey]sqlcgen.ListAccountsRow, len(accountRows))
+	for _, row := range accountRows {
+		accounts[AccountKey{ID: row.ID, Currency: row.Currency}] = row
+	}
+	today := s.today()
+	rates, err := interest.Load(ctx, q, userID, accountRows, today)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Goal, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, Figures(row, accounts, s.today()))
+		out = append(out, Figures(row, accounts, rates, today))
 	}
 	return out, nil
 }

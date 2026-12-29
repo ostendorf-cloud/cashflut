@@ -239,6 +239,7 @@ func (q *Queries) EnsureNotificationSettings(ctx context.Context, arg EnsureNoti
 
 const getNotificationSettings = `-- name: GetNotificationSettings :one
 SELECT consent_ending, sync_failing, unusual_charge, double_charge, low_leftover, notice_date,
+       deposit_ending, offer_ending,
        trim_scale(low_leftover_below)::text AS low_leftover_below, unusual_charge_since, double_charge_since
 FROM notification_settings WHERE user_id = $1
 `
@@ -250,6 +251,8 @@ type GetNotificationSettingsRow struct {
 	DoubleCharge       bool
 	LowLeftover        bool
 	NoticeDate         bool
+	DepositEnding      bool
+	OfferEnding        bool
 	LowLeftoverBelow   string
 	UnusualChargeSince time.Time
 	DoubleChargeSince  time.Time
@@ -265,6 +268,8 @@ func (q *Queries) GetNotificationSettings(ctx context.Context, userID uuid.UUID)
 		&i.DoubleCharge,
 		&i.LowLeftover,
 		&i.NoticeDate,
+		&i.DepositEnding,
+		&i.OfferEnding,
 		&i.LowLeftoverBelow,
 		&i.UnusualChargeSince,
 		&i.DoubleChargeSince,
@@ -401,9 +406,11 @@ UPDATE notification_settings SET
     double_charge_since = CASE WHEN NOT double_charge AND $4::boolean THEN now() ELSE double_charge_since END,
     low_leftover = COALESCE($5, low_leftover),
     notice_date = COALESCE($6, notice_date),
-    low_leftover_below = COALESCE(CAST(CAST($7 AS text) AS numeric), low_leftover_below),
+    deposit_ending = COALESCE($7, deposit_ending),
+    offer_ending = COALESCE($8, offer_ending),
+    low_leftover_below = COALESCE(CAST(CAST($9 AS text) AS numeric), low_leftover_below),
     updated_at = now()
-WHERE user_id = $8
+WHERE user_id = $10
 `
 
 type UpdateNotificationSettingsParams struct {
@@ -413,6 +420,8 @@ type UpdateNotificationSettingsParams struct {
 	DoubleCharge     *bool
 	LowLeftover      *bool
 	NoticeDate       *bool
+	DepositEnding    *bool
+	OfferEnding      *bool
 	LowLeftoverBelow *string
 	UserID           uuid.UUID
 }
@@ -426,6 +435,8 @@ func (q *Queries) UpdateNotificationSettings(ctx context.Context, arg UpdateNoti
 		arg.DoubleCharge,
 		arg.LowLeftover,
 		arg.NoticeDate,
+		arg.DepositEnding,
+		arg.OfferEnding,
 		arg.LowLeftoverBelow,
 		arg.UserID,
 	)

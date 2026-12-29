@@ -40,6 +40,9 @@ const nameId = useId()
     <p v-if="goal.per_month !== null" class="font-medium">
       {{ t('goals.perMonth', { amount: amount(goal.per_month) }) }}
     </p>
+    <p v-if="goal.interest !== null" class="text-sm text-muted-foreground">
+      {{ t('goals.interest', { amount: amount(goal.interest) }) }}
+    </p>
     <div class="flex flex-wrap gap-2">
       <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('change')">
         {{ goal.state === 'unlinked' ? t('goals.chooseAgain') : t('goals.change') }}

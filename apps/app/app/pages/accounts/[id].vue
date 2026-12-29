@@ -270,6 +270,11 @@ async function remove() {
         <AccountHousehold :account="account" />
       </div>
 
+      <AccountInterest
+        v-if="account.kind === 'savings' || account.kind === 'fixed_term'"
+        :account="account"
+      />
+
       <UiAlert v-if="account.unreadable_entries" role="status">
         <UiAlertDescription>{{
           t('account.unreadableEntries', { product }, account.unreadable_entries)

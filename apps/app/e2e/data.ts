@@ -45,6 +45,10 @@ export interface State {
   /** False for an installation without a file store. */
   files: boolean
   documents: (Schemas['ContractDocument'] & { contract_id: string })[]
+  interestTerms: Record<string, Schemas['InterestTerm'][]>
+  interestSuggestions: Record<string, Schemas['InterestSuggestion'] | null>
+  /** Optional forecast interest and returning deposits for interest scenarios. */
+  forecastInterest: boolean
 }
 
 type Seeded = [n: number, key: string, kind: Schemas['CategoryKind'], parent?: number]
@@ -214,6 +218,7 @@ function goal(
     saved: '600.00',
     missing: '900.00',
     per_month: null,
+    interest: null,
     state: 'open',
     ...values,
   }
@@ -530,8 +535,13 @@ export function seed(now: number): State {
       double_charge: true,
       low_leftover: true,
       notice_date: true,
+      deposit_ending: true,
+      offer_ending: true,
       low_leftover_below: '0',
     },
+    interestTerms: {},
+    interestSuggestions: {},
+    forecastInterest: false,
     ai: {
       available: true,
       model: 'example-model',
@@ -661,6 +671,7 @@ export function forecastOf(
   today: string,
   accounts: Schemas['Account'][],
   goals: Schemas['Goal'][],
+  withInterest = false,
 ): Schemas['Forecast'] {
   const seen = accounts.filter(
     (entry) => liquid.includes(entry.kind) && (view === 'person' || entry.space.kind === 'household'),
@@ -702,8 +713,11 @@ export function forecastOf(
             low: cents(amount - range),
             high: cents(amount + range),
             contracts: n % 3 === 0 ? '690.00' : '450.00',
+            interest: withInterest ? '16.99' : '0.00',
+            deposits: withInterest && n === 3 ? '5000.00' : '0.00',
           }
         }),
+        interest: withInterest ? '220.87' : null,
         left_per_month: cents(left),
         goals_per_month: need ? cents(need) : null,
         goals_state: need ? (need <= left ? 'enough' : 'short') : null,

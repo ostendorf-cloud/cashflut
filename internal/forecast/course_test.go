@@ -99,3 +99,21 @@ func TestLeftAndVerdict(t *testing.T) {
 		}
 	}
 }
+
+func TestPointsWithInterestAndDeposits(t *testing.T) {
+	t.Parallel()
+	c := course{
+		today: day(2026, time.June, 15), balance: rat(1000), net: rat(200), rest: rat(50), variance: rat(0),
+		interest: []interestEvent{
+			{day: day(2026, time.June, 30), interest: big.NewRat(1699, 100)},
+			{day: day(2026, time.September, 1), interest: rat(150), deposit: rat(5000)},
+		},
+	}
+	got := c.points()
+	if got[0].interest.FloatString(2) != "16.99" || got[0].deposits.FloatString(2) != "0.00" || got[0].amount.FloatString(2) != "1066.99" {
+		t.Errorf("month 0: int=%s dep=%s amt=%s", got[0].interest.FloatString(2), got[0].deposits.FloatString(2), got[0].amount.FloatString(2))
+	}
+	if got[3].interest.FloatString(2) != "150.00" || got[3].deposits.FloatString(2) != "5000.00" || got[3].amount.FloatString(2) != "6816.99" {
+		t.Errorf("month 3: int=%s dep=%s amt=%s", got[3].interest.FloatString(2), got[3].deposits.FloatString(2), got[3].amount.FloatString(2))
+	}
+}

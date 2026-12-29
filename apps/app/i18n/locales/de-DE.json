@@ -622,6 +622,8 @@
         "double_charge": "Eine Abbuchung kam vielleicht doppelt",
         "low_leftover": "Für den Monat bleibt wenig Geld übrig",
         "notice_date": "Der letzte Tag zum Kündigen eines Vertrags ist nah",
+        "deposit_ending": "Ein Festgeld läuft bald aus",
+        "offer_ending": "Ein Aktionszins läuft bald aus",
         "amount": "Warnen, wenn weniger als dieser Betrag bleibt",
         "amountHint": "Zum Beispiel 100. Bei 0 hörst du erst, wenn dein Geld für das noch Fällige nicht reicht.",
         "amountError": "Gib einen Betrag ab 0 ein, etwa 100.",
@@ -780,7 +782,8 @@
       "depotKindMismatch": "Die Kontoart passt nicht zu diesem Teil des Portfolios. Wertpapiere brauchen ein Depot, ein Verrechnungskonto ein Girokonto und Erspartes ein Sparkonto.",
       "depotAccountUnavailable": "Dein Konto bei Parqet ist nicht verfügbar. Prüfe es in Parqet. Die Verbindung bleibt bestehen.",
       "depotUnavailable": "Parqet antwortet nicht. Versuche es später erneut.",
-      "depotRateLimited": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut."
+      "depotRateLimited": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut.",
+      "interestTermOverlaps": "Für diesen Zeitraum ist schon ein Zinssatz eingetragen. Ändere die Daten oder bearbeite den vorhandenen Eintrag."
     }
   },
   "categoryName": {
@@ -1051,7 +1054,9 @@
       "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in {product}.",
       "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in {product}.",
       "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in {product}, was noch fällig ist.",
-      "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in {product}, welchen."
+      "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in {product}, welchen.",
+      "deposit_ending": "Ein Festgeld läuft bald aus. Sieh in {product} nach.",
+      "offer_ending": "Ein Aktionszins läuft bald aus. Sieh in {product} nach."
     }
   },
   "netWorth": {
@@ -1446,6 +1451,7 @@
     "balanceUnknown": "Das Konto hat noch keinen bekannten Stand.",
     "dueOn": "Erreichen bis {date}",
     "perMonth": "{amount} je Monat zurücklegen",
+    "interest": "Enthält {amount} erwartete Zinsen (Schätzung vor Steuern)",
     "change": "Ändern",
     "chooseAgain": "Konto wählen",
     "source": {
@@ -1600,6 +1606,82 @@
       "notInProject": "{count} übersprungen: Er ist nicht in diesem Projekt. | {count} übersprungen: Sie sind nicht in diesem Projekt."
     }
   },
+  "interest": {
+    "title": "Zinsen",
+    "beforeTax": "Schätzung vor Steuern",
+    "add": "Zinssatz eintragen",
+    "edit": "Ändern",
+    "empty": "Noch kein Zinssatz eingetragen.",
+    "failed": "Die Zinssätze ließen sich nicht laden.",
+    "history": "Eingetragene Zinssätze",
+    "payout": {
+      "monthly": "Monatlich",
+      "quarterly": "Vierteljährlich",
+      "yearly": "Jährlich",
+      "atEnd": "Am Laufzeitende"
+    },
+    "current": {
+      "since": "Seit {from}, Auszahlung {payout}",
+      "range": "{from} bis {to}, Auszahlung {payout}",
+      "limit": "Bis {limit}, darüber {base}"
+    },
+    "year": {
+      "earned": "Zinsen bisher in diesem Jahr",
+      "expected": "Erwartet für das ganze Jahr",
+      "from": "Berechnet ab {date}."
+    },
+    "ended": {
+      "deposit": "Dieses Festgeld ist am {date} ausgelaufen. Trage eine neue Laufzeit ein, wenn du es verlängert hast.",
+      "offer": "Dieser Aktionszins ist am {date} ausgelaufen. Trage einen neuen Zinssatz ein, wenn sich die Konditionen geändert haben."
+    },
+    "suggestion": {
+      "text": "Deine letzten Zinszahlungen passen zu {rate}.",
+      "taxHint": "Wenn deine Bank vor der Buchung Steuern abzieht, fällt dieser Vorschlag zu niedrig aus.",
+      "use": "Vorschlag übernehmen"
+    },
+    "term": {
+      "summary": "{rate}, {payout}",
+      "since": "Ab {from}",
+      "range": "{from} bis {to}",
+      "afterOffer": "Danach: {base}"
+    },
+    "dialog": {
+      "addTitle": "Zinssatz eintragen",
+      "editTitle": "Zinssatz ändern",
+      "savingsText": "Trage den Zinssatz und die Auszahlung dieses Tagesgeldkontos ein. Alle Schätzungen sind vor Steuern.",
+      "depositText": "Trage Zinssatz, Beginn, Laufzeitende und Auszahlung dieses Festgelds ein. Alle Schätzungen sind vor Steuern.",
+      "saved": "Der Zinssatz ist gespeichert."
+    },
+    "field": {
+      "validFrom": "Gültig ab",
+      "start": "Beginn",
+      "rate": "Zinssatz (% pro Jahr)",
+      "rateHint": "Bis zu vier Nachkommastellen, zum Beispiel 2,5. Auch negative Werte sind möglich.",
+      "payout": "Auszahlung",
+      "offerEnds": "Aktionszins endet am (optional)",
+      "offerEndsHint": "Letzter Tag eines Aktionszinses. Lass das Feld leer, wenn der Zins nicht befristet ist.",
+      "depositEnds": "Laufzeitende",
+      "depositEndsHint": "Der Tag, an dem das Festgeld wieder verfügbar ist.",
+      "amountLimit": "Betragsgrenze in {currency} (optional)",
+      "amountLimitHint": "Betrag, bis zu dem der Zinssatz gilt. Lass das Feld leer, wenn es keine Grenze gibt.",
+      "baseRate": "Basiszins (% pro Jahr, optional)",
+      "baseRateHint": "Gilt oberhalb der Grenze und nach dem Aktionsende. Leer bedeutet 0 %."
+    },
+    "error": {
+      "validFrom": "Gib ein gültiges Datum zwischen 1900 und 2200 ein.",
+      "rate": "Gib einen Zinssatz mit bis zu vier Nachkommastellen ein, zum Beispiel 2,5.",
+      "depositEnd": "Gib ein Laufzeitende nach dem Beginn ein.",
+      "offerEnd": "Gib ein Enddatum ab dem Startdatum ein.",
+      "amountLimit": "Gib einen Betrag über null ein."
+    },
+    "delete": {
+      "action": "Löschen",
+      "title": "Diesen Zinssatz löschen?",
+      "text": "Das Konto und seine Umsätze bleiben unverändert.",
+      "confirm": "Zinssatz löschen",
+      "done": "Der Zinssatz ist gelöscht."
+    }
+  },
   "forecast": {
     "title": "Prognose",
     "description": "Eine Schätzung des Geldes auf deinen Giro-, Spar-, Bargeld- und Kartenkonten über die nächsten 12 Monate.",
@@ -1614,7 +1696,8 @@
     "figure": {
       "balance": "Stand heute",
       "end": "Erwartet Ende {month}",
-      "left": "Übrig je Monat"
+      "left": "Übrig je Monat",
+      "interest": "Erwartete Zinsen"
     },
     "missing": "{n} Konto ohne bekannten Stand ist nicht dabei. | {n} Konten ohne bekannten Stand sind nicht dabei.",
     "noBalance": "Keine Prognose: Keines dieser Konten hat einen bekannten Stand.",
@@ -1627,7 +1710,10 @@
       "range": "Spanne",
       "low": "Unten",
       "high": "Oben",
-      "note": "Eine Schätzung aus den letzten Monaten und deinen Verträgen, keine Zusage. Die Spanne wird weiter, je weiter sie vorausschaut."
+      "interest": "Zinsen",
+      "deposits": "Fälliges Festgeld",
+      "note": "Eine Schätzung aus den letzten Monaten und deinen Verträgen, keine Zusage. Die Spanne wird weiter, je weiter sie vorausschaut.",
+      "noteWithInterest": "Eine Schätzung vor Steuern aus den letzten Monaten, deinen Verträgen und eingetragenen Zinssätzen, keine Zusage. Die Spanne wird weiter, je weiter sie vorausschaut."
     },
     "based": {
       "title": "Je Monat",

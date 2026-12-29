@@ -38,7 +38,7 @@ func toPushSettings(s push.Settings) gen.PushSettings {
 	return gen.PushSettings{
 		ConsentEnding: s.ConsentEnding, SyncFailing: s.SyncFailing, UnusualCharge: s.UnusualCharge,
 		DoubleCharge: s.DoubleCharge, LowLeftover: s.LowLeftover, NoticeDate: s.NoticeDate,
-		LowLeftoverBelow: s.LowLeftoverBelow,
+		DepositEnding: s.DepositEnding, OfferEnding: s.OfferEnding, LowLeftoverBelow: s.LowLeftoverBelow,
 	}
 }
 
@@ -57,7 +57,7 @@ func (a *api) UpdatePushSettings(ctx context.Context, r gen.UpdatePushSettingsRe
 	settings, err := a.Push.SaveSettings(ctx, userFrom(ctx).ID, push.Change{
 		ConsentEnding: r.Body.ConsentEnding, SyncFailing: r.Body.SyncFailing, UnusualCharge: r.Body.UnusualCharge,
 		DoubleCharge: r.Body.DoubleCharge, LowLeftover: r.Body.LowLeftover, NoticeDate: r.Body.NoticeDate,
-		LowLeftoverBelow: r.Body.LowLeftoverBelow,
+		DepositEnding: r.Body.DepositEnding, OfferEnding: r.Body.OfferEnding, LowLeftoverBelow: r.Body.LowLeftoverBelow,
 	})
 	if err != nil {
 		return nil, err

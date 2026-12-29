@@ -62,6 +62,7 @@ const byCode: Record<ErrorCode, string> = {
   depot_account_unavailable: messageKey('errors.code.depotAccountUnavailable'),
   depot_unavailable: messageKey('errors.code.depotUnavailable'),
   depot_rate_limited: messageKey('errors.code.depotRateLimited'),
+  interest_term_overlaps: messageKey('errors.code.interestTermOverlaps'),
 }
 
 export interface ErrorMessage {
