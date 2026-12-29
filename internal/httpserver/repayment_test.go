@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 )
@@ -94,6 +95,19 @@ func TestPrivateRepayment(t *testing.T) {
 			t.Errorf("%s: got %s on %d rows", tc.view, sum, n)
 		}
 	}
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "100", b.me.Id: "0"})
+	if d := b.repayment(salary); len(d.Links) != 0 || d.Available != "100.0000" {
+		t.Fatal("zero share did not release receipt")
+	}
+	if d := b.repayment(ticket); len(d.Links) != 0 || fixed(t, d.PersonalAvailable) != "0.00" || d.Available != "100.0000" {
+		t.Fatal("zero share changed shared capacity")
+	}
+	if sum, n := b.counted("household", "currency=EUR&figure=spending&from=2026-01&to=2026-01"); sum != "-100.00" || n != 1 {
+		t.Fatal("share edit changed household spending")
+	}
+	b.refused(http.MethodPost, "/v1/repayments", in, 409, "preview_changed")
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "50", b.me.Id: "50"})
+	b.do(http.MethodPost, "/v1/repayments", in, 204, nil)
 	in.PaymentId = shared.Id
 	in.SpaceId = h.Id
 	a.do(http.MethodPost, "/v1/repayments", in, 204, nil)
@@ -206,6 +220,7 @@ func TestLateRepayment(t *testing.T) {
 	own := p.me.PersonalSpaceId
 	a := p.manualAccount("Current", "current", "100")
 	category := p.category(own, "living.groceries").Id
+	p.pay(a.Id, "1", "Opening", monthStart(-6))
 	ticket := p.book(a.Id, monthStart(-3), "-100", "Train", category)
 	first := p.pay(a.Id, "40", "Work", monthStart(-2))
 	salary := p.pay(a.Id, "2060", "Work", monthStart(-1))
@@ -213,7 +228,13 @@ func TestLateRepayment(t *testing.T) {
 	project := p.addProject(projectBody(own, "Trip", "100"))
 	p.addTo(project.Id, ticket)
 	p.mark(ticket.Id, map[string]any{"tax_year": thisYear()})
+	goal := goalBody(own, "Trip", "1000", nil, "0")
+	goal["due_on"] = monthStart(2)
+	p.addGoal(goal)
 	before := p.euros("person")
+	if before.GoalsPerMonth == nil {
+		t.Fatal("missing goal projection")
+	}
 	for _, tc := range []struct {
 		payment           gen.Transaction
 		amount, remaining string
@@ -470,5 +491,41 @@ func TestRepaymentHistoryBySpace(t *testing.T) {
 	a.do(http.MethodDelete, "/v1/repayments/"+a.repayment(purchase).Links[0].Id.String(), nil, 204, nil)
 	if len(suggestions(a))+len(suggestions(b)) != 0 {
 		t.Fatal("household undo ignored")
+	}
+}
+
+func TestRepaymentCategoryAndRecipient(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	own := p.me.PersonalSpaceId
+	a := p.manualAccount("Cash", "cash", "100")
+	old := p.category(own, "living.groceries").Id
+	health := p.category(own, "health").Id
+	p.book(a.Id, "2024-05-01", "-100", "Other", old)
+	purchase := p.book(a.Id, "2025-05-01", "-100", "Shop", old)
+	payment := p.pay(a.Id, "40", "Work", "2025-07-01")
+	in := gen.RepaymentInput{SpaceId: own, PaymentId: payment.Id, Parts: []gen.RepaymentPart{{PurchaseId: purchase.Id, Amount: "40"}}}
+	p.do(http.MethodPost, "/v1/repayments", in, 204, nil)
+	p.setCategory(purchase, &health)
+	month := p.currency("person", "2025-05", "EUR")
+	if fixed(t, categoryWith(t, month, health).Spent) != "60.00" || len(month.Counterparties) != 1 || month.Counterparties[0].Name != "Shop" || fixed(t, month.Counterparties[0].Spent) != "60.00" {
+		t.Fatal("adjusted spending did not follow category or recipient")
+	}
+	query := "currency=EUR&figure=spending&from=2025-05&to=2025-05"
+	for _, filter := range []string{"&counterparty=Shop", "&category_id=" + health.String()} {
+		if got, n := p.counted("person", query+filter); got != "-60.00" || n != 1 {
+			t.Fatal("details disagree with spending")
+		}
+	}
+	if _, n := p.counted("person", query+"&category_id="+old.String()); n != 0 {
+		t.Fatal("purchase still in former category")
+	}
+	c := p.currency("person", chosen, "EUR")
+	if c.AverageMonths != 12 || rounded(t, categoryWith(t, c, health).Average) != "5.00" {
+		t.Fatal("wrong twelve-month average")
+	}
+	if got, n := p.counted("person", "currency=EUR&figure=spending&from=2024-06&to=2025-05&category_id="+health.String()); got != "-60.00" || n != 1 {
+		t.Fatal("details disagree with average")
 	}
 }
