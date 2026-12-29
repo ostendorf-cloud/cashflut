@@ -120,6 +120,43 @@ func (q *Queries) DeleteCategoryRule(ctx context.Context, arg DeleteCategoryRule
 	return err
 }
 
+const equivalentRule = `-- name: EquivalentRule :one
+SELECT EXISTS (SELECT FROM category_rules r WHERE r.space_id = $1 AND r.category_id = $2
+    AND lower(r.counterparty) IS NOT DISTINCT FROM lower($3::text)
+    AND r.counterparty_iban IS NOT DISTINCT FROM $4::text
+    AND lower(r.purpose) IS NOT DISTINCT FROM lower($5::text)
+    AND r.amount_min IS NOT DISTINCT FROM $6::text::numeric
+    AND r.amount_max IS NOT DISTINCT FROM $7::text::numeric
+    AND r.merchant_category_code IS NOT DISTINCT FROM $8::text)
+`
+
+type EquivalentRuleParams struct {
+	SpaceID              uuid.UUID
+	CategoryID           uuid.UUID
+	Counterparty         *string
+	CounterpartyIban     *string
+	Purpose              *string
+	AmountMin            *string
+	AmountMax            *string
+	MerchantCategoryCode *string
+}
+
+func (q *Queries) EquivalentRule(ctx context.Context, arg EquivalentRuleParams) (bool, error) {
+	row := q.db.QueryRow(ctx, equivalentRule,
+		arg.SpaceID,
+		arg.CategoryID,
+		arg.Counterparty,
+		arg.CounterpartyIban,
+		arg.Purpose,
+		arg.AmountMin,
+		arg.AmountMax,
+		arg.MerchantCategoryCode,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const getOwnSpace = `-- name: GetOwnSpace :one
 SELECT s.id, s.kind FROM spaces s
 JOIN space_members m ON m.space_id = s.id
@@ -417,23 +454,29 @@ func (q *Queries) ListManualCategoriesOfAccount(ctx context.Context, accountID u
 }
 
 const listRuleMatches = `-- name: ListRuleMatches :many
-SELECT t.id, count(*) OVER () AS matched
+WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
 FROM transactions t
-JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = $1
-WHERE t.space_id = $2
+JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = $3
+WHERE t.space_id = $4
   AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
   AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
   AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
-ORDER BY t.booking_date DESC, t.id DESC
-LIMIT 50
+)
+SELECT m.id, m.matched FROM matches m
+WHERE $1::uuid IS NULL OR (m.booking_date,m.id) <
+    (SELECT c.booking_date,c.id FROM matches c WHERE c.id=$1)
+ORDER BY m.booking_date DESC, m.id DESC
+LIMIT $2::int
 `
 
 type ListRuleMatchesParams struct {
-	RuleID  uuid.UUID
-	SpaceID uuid.UUID
+	CursorID *uuid.UUID
+	MaxRows  int32
+	RuleID   uuid.UUID
+	SpaceID  uuid.UUID
 }
 
 type ListRuleMatchesRow struct {
@@ -441,10 +484,15 @@ type ListRuleMatchesRow struct {
 	Matched int64
 }
 
-// The newest 50 transactions one rule hits, with the count of all. The conditions are those of
+// A page of transactions one rule hits, with the count of all. The conditions are those of
 // SortSpace: keep both the same.
 func (q *Queries) ListRuleMatches(ctx context.Context, arg ListRuleMatchesParams) ([]ListRuleMatchesRow, error) {
-	rows, err := q.db.Query(ctx, listRuleMatches, arg.RuleID, arg.SpaceID)
+	rows, err := q.db.Query(ctx, listRuleMatches,
+		arg.CursorID,
+		arg.MaxRows,
+		arg.RuleID,
+		arg.SpaceID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +573,9 @@ func (q *Queries) ReplaceCategoryOfRules(ctx context.Context, arg ReplaceCategor
 }
 
 const replaceCategoryOfTransactions = `-- name: ReplaceCategoryOfTransactions :exec
-UPDATE transactions SET category_id = $1::uuid, updated_at = now()
+UPDATE transactions SET category_id = $1::uuid,
+    ai_corrected = ai_corrected OR category_source = 'ai',
+    category_source = CASE WHEN category_source = 'ai' THEN 'manual' ELSE category_source END, updated_at = now()
 WHERE space_id = $2 AND category_id = ANY($3::uuid[])
 `
 
@@ -556,7 +606,9 @@ func (q *Queries) ResetTransactionCategory(ctx context.Context, arg ResetTransac
 }
 
 const setTransactionCategory = `-- name: SetTransactionCategory :execrows
-UPDATE transactions SET category_id = $1, category_source = 'manual', updated_at = now()
+UPDATE transactions SET category_id = $1, category_source = 'manual',
+    ai_corrected = ai_corrected OR (category_source IS NOT DISTINCT FROM 'ai' AND category_id IS DISTINCT FROM $1::uuid),
+    updated_at = now()
 WHERE id = $2 AND space_id = $3
 `
 
@@ -613,7 +665,7 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND t.category_source IS NOT DISTINCT FROM 'transfer')
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'))
 `
 
 // SPDX-License-Identifier: Elastic-2.0

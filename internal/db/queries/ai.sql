@@ -30,26 +30,21 @@ WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
-SELECT id, counterparty_name, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
-WHERE space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
+WHERE transactions.space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
        -- The direction alone says no more than the sign of the amount.
        OR title_fallback IS NOT NULL OR title_kind NOT IN ('income', 'expense'))
-  AND NOT (id = ANY(@skipped::uuid[]))
+  AND NOT EXISTS (
+    SELECT FROM transactions failed WHERE failed.id = ANY(@skipped::uuid[])
+    AND failed.space_id=transactions.space_id AND (failed.id=transactions.id OR
+      CASE WHEN cashflut_iban(failed.counterparty_iban) <> ''
+        THEN cashflut_iban(transactions.counterparty_iban)=cashflut_iban(failed.counterparty_iban)
+        ELSE cashflut_iban(transactions.counterparty_iban)='' AND btrim(failed.counterparty_name)<>''
+          AND lower(btrim(transactions.counterparty_name))=lower(btrim(failed.counterparty_name)) END))
 ORDER BY booking_date DESC, id DESC
 LIMIT 1;
-
--- name: SetSuggestion :execrows
--- Stores the answer about a transaction, only while it is as it was read and the space is on.
-UPDATE transactions t
-SET suggestion_source = 'ai', suggested_category_id = sqlc.narg('category_id'), updated_at = now()
-WHERE t.id = @id AND t.space_id = @space_id AND t.category_source IS NULL AND t.suggestion_source IS NULL
-  AND t.updated_at = sqlc.arg(read_at)::timestamptz
-  AND EXISTS (SELECT 1 FROM ai_spaces a WHERE a.space_id = t.space_id AND a.enabled)
-  -- A category that was deleted meanwhile leaves the transaction to be asked again.
-  AND (sqlc.narg('category_id')::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM categories c WHERE c.space_id = t.space_id AND c.id = sqlc.narg('category_id')));
 
 -- name: DismissSuggestion :execrows
 -- The source stays, so the model is not asked again.
@@ -57,15 +52,18 @@ UPDATE transactions SET suggested_category_id = NULL, updated_at = now()
 WHERE id = @id AND space_id = @space_id AND category_source IS NULL AND suggested_category_id IS NOT NULL;
 
 -- name: ClearSuggestionsOfSpace :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE space_id = @space_id AND suggestion_source IS NOT NULL;
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
+WHERE space_id = @space_id AND suggested_category_id IS NOT NULL AND ai_run_id IS NULL;
 
 -- name: ClearSuggestionsOfAccount :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE account_id = @account_id AND suggestion_source IS NOT NULL;
+UPDATE transactions SET proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
+    suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+WHERE account_id = @account_id AND (suggestion_source IS NOT NULL OR ai_score IS NOT NULL);
 
 -- name: ClearSuggestionsOfCategories :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
 WHERE space_id = @space_id AND suggested_category_id = ANY(@ids::uuid[]);
 
 -- name: ListPeopleNames :many
@@ -76,8 +74,14 @@ SELECT name, email FROM users ORDER BY id;
 -- name: ConfirmModel :one
 SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS confirmed;
 
+-- name: AcknowledgeAutomation :one
+SELECT cashflut_acknowledge_automation(@space_id::uuid, @revision::uuid)::boolean AS acknowledged;
+
 -- name: ReadDisclosure :one
-SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled, a.auto_apply, a.auto_apply_threshold,
+       (m.automation_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS automation_confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.automation_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS automation_pending,
        (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
        (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
         WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
@@ -99,3 +103,9 @@ SELECT EXISTS (SELECT FROM transactions WHERE id = @id AND space_id = @space_id
 
 -- name: EndModelLease :exec
 UPDATE ai_spaces SET leased_until = NULL WHERE space_id = @space_id AND disclosure_revision = @revision::uuid;
+
+-- name: SetAutomation :exec
+UPDATE ai_spaces SET auto_apply = COALESCE(sqlc.narg('active')::boolean, auto_apply),
+    auto_apply_threshold = COALESCE(sqlc.narg('threshold')::smallint, auto_apply_threshold),
+    updated_at = now()
+WHERE space_id = @space_id;

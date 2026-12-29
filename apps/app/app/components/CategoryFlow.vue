@@ -4,13 +4,14 @@ import type { Transaction } from '@cashflut/api-client'
 
 // Correcting the category of one transaction, then the offer to make a rule of it. The page keeps
 // it outside its list: a corrected row may leave a filtered list while the offer is open.
+const props = defineProps<{ afterSave?: () => Promise<void> }>()
 const transaction = defineModel<Transaction | null>('transaction', { required: true })
 const { t } = useI18n()
 const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney } = useFormat()
 const { options } = useCategories()
-const { setCategory, resetCategory } = useMutations()
+const { setCategory, resetCategory } = useMutations(props.afterSave)
 
 const chooseOpen = ref(false)
 const offerOpen = ref(false)

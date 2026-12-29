@@ -1406,6 +1406,19 @@ createServer(async (request, response) => {
     return send(response, 200, conversation)
   }
   if (resource === 'ai') return send(response, 200, state.ai)
+  if (resource === 'spaces' && action === 'sorting')
+    return method === 'POST'
+      ? send(response, 204)
+      : send(response, 200, {
+          since: '1970-01-01T00:00:00Z',
+          through: '2026-01-01T00:00:00Z',
+          unsorted: 0,
+          suggested: 0,
+          recent: 0,
+          proposals: 0,
+          groups: [],
+          items: [],
+        })
   if (resource === 'spaces' && action === 'ai') {
     const space = state.ai.spaces.find((entry) => entry.space_id === item)
     if (!space) return problem(response, 404, 'not_found')

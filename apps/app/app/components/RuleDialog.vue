@@ -1,14 +1,16 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import type { CategoryRule, CategoryRulePreview } from '@cashflut/api-client'
+import type { Schemas, CategoryRule, CategoryRulePreview } from '@cashflut/api-client'
 import { emptyRule, ruleInput, type RuleErrors, type RuleForm } from '~/utils/rule'
 
 // Creates or changes a rule of one space, with a preview of what saving it does.
 const props = defineProps<{
+  afterSave?: () => Promise<void>
   spaceId: string
   rule?: CategoryRule | null
   draft?: Partial<RuleForm>
   requirePreview?: boolean
+  proposal?: Schemas['SortingGroup']
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
@@ -16,7 +18,7 @@ const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney, decimal } = useFormat()
 const { options, name } = useCategories()
-const { saveRule, previewRule } = useMutations()
+const { saveRule, previewRule, reviewSorting } = useMutations(props.afterSave)
 
 const form = reactive<RuleForm>({ ...emptyRule })
 const errors = ref<RuleErrors>({})
@@ -56,11 +58,22 @@ function check() {
   return result.input
 }
 
-async function show() {
+async function show(more = false) {
   const input = check()
   if (!input) return
   try {
-    preview.value = await previewRule.mutateAsync({ ...input, rule_id: props.rule?.id ?? null })
+    const previous = more ? preview.value : null
+    const result = await previewRule.mutateAsync({
+      ...input,
+      rule_id: props.rule?.id ?? null,
+      cursor: previous?.next_cursor,
+    })
+    if (previous && previous.version !== result.version) {
+      preview.value = null
+      notify.failure(new Error(t('rule.preview.outdated')))
+      return
+    }
+    preview.value = previous ? { ...result, items: [...previous.items, ...result.items] } : result
     previewed.value = JSON.stringify(input)
   } catch (error) {
     preview.value = null
@@ -76,7 +89,19 @@ async function save() {
   const input = check()
   if (!input) return
   try {
-    await saveRule.mutateAsync({ id: props.rule?.id, rule: input })
+    if (props.proposal) {
+      if (!preview.value?.version) return
+      await reviewSorting.mutateAsync({
+        id: props.spaceId,
+        action: {
+          action: 'approve',
+          id: props.proposal.id,
+          version: props.proposal.version,
+          preview_version: preview.value.version,
+          rule: input,
+        },
+      })
+    } else await saveRule.mutateAsync({ id: props.rule?.id, rule: input })
     open.value = false
     notify.success(t('rule.saved'))
   } catch (error) {
@@ -91,7 +116,7 @@ async function save() {
     :title="rule ? t('rule.edit') : t('rule.create')"
     :description="requirePreview ? t('starter.description') : t('rule.description')"
     :submit-label="t('rule.save')"
-    :busy="saveRule.isLoading.value || needsPreview"
+    :busy="saveRule.isLoading.value || reviewSorting.isLoading.value || needsPreview"
     :failure="failure"
     @submit="save"
   >
@@ -155,7 +180,7 @@ async function save() {
           variant="outline"
           class="max-md:h-11"
           :disabled="previewRule.isLoading.value"
-          @click="show"
+          @click="show()"
         >
           {{ t('rule.preview.action') }}
         </UiButton>
@@ -184,10 +209,19 @@ async function save() {
           </p>
           <p class="text-muted-foreground">
             {{ day(item.transaction.booking_date) }} · {{ name(item.transaction.category_id) }} ·
+            <span v-if="item.transaction.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
             {{ item.changed ? t('rule.preview.changes') : t('rule.preview.stays') }}
           </p>
         </li>
       </ul>
+      <UiButton
+        v-if="preview?.next_cursor"
+        type="button"
+        class="min-h-11"
+        :disabled="outdated || previewRule.isLoading.value"
+        @click="show(true)"
+        >{{ t('sorting.next') }}</UiButton
+      >
     </div>
   </FormDialog>
 </template>

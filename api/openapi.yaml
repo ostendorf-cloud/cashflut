@@ -2914,6 +2914,151 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/sorting":
+    get:
+      operationId: "getSorting"
+      security:
+        - session: []
+      tags: ["ai"]
+      summary: "Review sorting"
+      description: "Read totals and a page of groups or runs. Supply a reference to list its transactions. Keep the original since and through values while paging."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "section"
+          in: "query"
+          description: "List groups in this section. Omit for totals only."
+          schema: { type: "string", enum: ["unsorted", "suggested", "recent", "runs", "proposals"] }
+        - name: "reference"
+          in: "query"
+          description: "List the members of this group, proposal or run."
+          schema: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        - name: "cursor"
+          in: "query"
+          description: "Continue from the previous page."
+          schema: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        - name: "limit"
+          in: "query"
+          description: "Maximum number of groups or transactions."
+          schema: { type: "integer", minimum: 1, maximum: 50, examples: [20] }
+        - name: "since"
+          in: "query"
+          description: "Exclusive start of the displayed interval."
+          schema: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+        - name: "through"
+          in: "query"
+          description: "Inclusive end of the displayed interval."
+          schema: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+      responses:
+        "200":
+          description: "The current page."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SortingPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: "reviewSorting"
+      security:
+        - session: []
+          csrf: []
+      tags: ["ai"]
+      summary: "Review a sorting group"
+      description: "Acknowledge a visit, assign a group or decide on a proposal. A changed group returns preview_changed."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SortingAction"
+      responses:
+        "204":
+          description: "Saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/sorting/undo":
+    post:
+      operationId: "undoSorting"
+      security:
+        - session: []
+          csrf: []
+      tags: ["ai"]
+      summary: "Undo automatic sorting"
+      description: "Supply the reviewed version to undo all active assignments in a run. A changed run returns 409. Supply a transaction ID instead for single undo."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["run_id"]
+              properties:
+                version: { type: "string", description: "Required for a full run. Use the reviewed group version.", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+                run_id:
+                  type: "string"
+                  format: "uuid"
+                  description: "The original run."
+                  examples: ["01970000-0000-7000-8000-000000000001"]
+                transaction_id:
+                  type: "string"
+                  format: "uuid"
+                  description: "Only undo this transaction."
+                  examples: ["01970000-0000-7000-8000-000000000002"]
+      responses:
+        "400":
+          $ref: "#/components/responses/Problem"
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}/category-suggestion":
     delete:
       operationId: "dismissCategorySuggestion"
@@ -9623,6 +9768,28 @@ components:
           description: "The category, or null for Unsorted."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        ai_raw_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence reported by the model."
+          examples: [99]
+        ai_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence after local adjustments."
+          examples: [95]
+        ai_run_id:
+          type: "string"
+          format: "uuid"
+          description: "Run that applied the active category."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        ai_applied_at:
+          type: "string"
+          format: "date-time"
+          description: "When the server applied the category."
+          examples: ["2026-12-29T11:00:00Z"]
         category_source:
           oneOf:
             - $ref: "#/components/schemas/CategorySource"
@@ -9654,6 +9821,18 @@ components:
       description: "A suggested category. It counts nowhere until a person sets it."
       required: ["category_id", "source"]
       properties:
+        ai_raw_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence reported by the model."
+          examples: [99]
+        ai_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence after local adjustments."
+          examples: [95]
         category_id:
           type: "string"
           description: "The suggested category."
@@ -9697,6 +9876,16 @@ components:
           description: "The space."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        auto_apply:
+          type: "boolean"
+          description: "Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value."
+          examples: [true]
+        auto_apply_threshold:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value."
+          examples: [95]
         enabled:
           type: "boolean"
           description: "Whether the model suggests categories for it."
@@ -9747,6 +9936,14 @@ components:
           type: "boolean"
           description: "Whether any current member still needs to confirm."
           examples: [false]
+        automation_confirmed:
+          type: "boolean"
+          description: "Whether you acknowledged automatic sorting for this revision."
+          examples: [true]
+        automation_pending:
+          type: "boolean"
+          description: "Whether any member still needs to acknowledge automatic sorting."
+          examples: [false]
         tokens_used:
           type: "integer"
           description: "Tokens charged to this source today in UTC."
@@ -9765,6 +9962,10 @@ components:
           description: "The revision of the disclosure."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        acknowledge_automation:
+          type: "boolean"
+          description: "Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged."
+          examples: [true]
     AiDraft:
       type: "object"
       description: "Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key."
@@ -9817,6 +10018,16 @@ components:
       description: "The switch to set."
       required: ["enabled"]
       properties:
+        auto_apply:
+          type: "boolean"
+          description: "Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value."
+          examples: [true]
+        auto_apply_threshold:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value."
+          examples: [95]
         enabled:
           type: "boolean"
           description: "On or off."
@@ -13678,10 +13889,50 @@ components:
       type: "string"
       description: "How a category counts."
       enum: ["income", "spending", "saving", "transfer", "contribution"]
+    SortingPage:
+      type: "object"
+      description: "Totals count each booking once. A visit belongs to one member."
+      required: ["since", "through", "unsorted", "suggested", "recent", "proposals", "groups", "items"]
+      properties:
+        since: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+        through: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+        unsorted: { type: "integer", minimum: 0, examples: [2] }
+        suggested: { type: "integer", minimum: 0, examples: [2] }
+        recent: { type: "integer", minimum: 0, examples: [2] }
+        proposals: { type: "integer", minimum: 0, examples: [2] }
+        groups: { type: "array", items: { $ref: "#/components/schemas/SortingGroup" } }
+        items: { type: "array", items: { $ref: "#/components/schemas/Transaction" } }
+        next_cursor: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+    SortingGroup:
+      type: "object"
+      description: "A group, run or proposed change. Use its reference and version when reviewing it."
+      required: ["id", "count", "label", "version"]
+      properties:
+        id: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        count: { type: "integer", minimum: 0, examples: [2] }
+        label: { type: "string", maxLength: 500, examples: ["Shop"] }
+        version: { type: "string", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+        category_id: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        applied_at: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+        rule: { $ref: "#/components/schemas/CategoryRuleInput" }
+        category_kind: { type: "string", enum: ["income", "spending", "saving"], examples: ["income"] }
+        kind: { type: "string", maxLength: 500, examples: ["Shop"] }
+    SortingAction:
+      type: "object"
+      description: "Acknowledge through a displayed cutoff or act on a versioned group or proposal."
+      required: ["action"]
+      properties:
+        action: { type: "string", enum: ["assign", "accept", "dismiss", "acknowledge", "approve", "reject"] }
+        through: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
+        id: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        version: { type: "string", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+        preview_version: { type: "string", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
+        category_id: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        rule: { $ref: "#/components/schemas/CategoryRuleInput" }
     CategorySource:
       type: "string"
-      description: "manual: set by a person. rule: set by a rule. transfer: recognized as a transfer."
-      enum: ["manual", "rule", "transfer"]
+      description: "manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model."
+      enum: ["manual", "rule", "transfer", "ai"]
     Category:
       type: "object"
       description: "A category of a space. Without a parent it is a main category."
@@ -13814,6 +14065,8 @@ components:
         - $ref: "#/components/schemas/CategoryRuleInput"
         - type: "object"
           properties:
+            cursor: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+            limit: { type: "integer", minimum: 1, maximum: 50, examples: [20] }
             rule_id:
               type: ["string", "null"]
               description: "The rule being changed, or null for a new one."
@@ -13905,6 +14158,8 @@ components:
       description: "What a rule would do."
       required: ["matched", "changed", "items"]
       properties:
+        next_cursor: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        version: { type: "string", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
         matched:
           type: "integer"
           description: "Transactions the conditions hit."
@@ -13915,7 +14170,7 @@ components:
           examples: [3]
         items:
           type: "array"
-          description: "The newest 50 transactions the conditions hit, as before saving."
+          description: "Up to 50 matches from the requested offset, newest first, before saving."
           items:
             $ref: "#/components/schemas/CategoryRuleMatch"
     TransactionCategoryInput:

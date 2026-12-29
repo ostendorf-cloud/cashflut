@@ -4,7 +4,7 @@
 // rule and no transfer sorted. A suggestion counts nowhere until a person sets it.
 //
 // No log line and no error of this package holds a text, a name, an amount or an answer: a line
-// names ids, the status and the kind of a failure.
+// names only the kind of failure.
 package suggestion
 
 import (
@@ -13,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -130,7 +132,7 @@ func (s *Service) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
-			s.o.Logger.ErrorContext(ctx, "ai: asking for suggestions failed", "error", err)
+			s.o.Logger.ErrorContext(ctx, "ai: asking for suggestions failed")
 		}
 		select {
 		case <-ctx.Done():
@@ -182,15 +184,16 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	runs := map[uuid.UUID]uuid.UUID{}
 	changed, announced := map[uuid.UUID]uuid.UUID{}, s.o.Now()
 	announce := func() {
 		announced = s.o.Now()
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 		defer cancel()
-		for space, user := range changed {
+		for _, user := range changed {
 			err := db.InUserTx(ctx, s.o.Pool, user, func(q *sqlcgen.Queries) error { return events.Announce(ctx, q, user) })
 			if err != nil {
-				s.o.Logger.WarnContext(ctx, "ai: announcing the suggestions failed", "space_id", space, "error", err)
+				s.o.Logger.WarnContext(ctx, "ai: announcing the suggestions failed")
 			}
 		}
 		clear(changed)
@@ -202,7 +205,13 @@ func (s *Service) Sweep(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			step, err := s.Once(ctx, m.user, m.space)
+			if _, ok := runs[m.space]; !ok {
+				runs[m.space], err = uuid.NewV7()
+				if err != nil {
+					return fmt.Errorf("create sorting run: %w", err)
+				}
+			}
+			step, err := s.once(ctx, m.user, m.space, runs[m.space])
 			if err != nil {
 				return err
 			}
@@ -241,17 +250,33 @@ var errIdle = errors.New("nothing to ask")
 
 // question is one prepared request.
 type question struct {
-	request ai.Request
+	name, iban   string
+	intermediary bool
+	request      ai.Request
 	// labels maps what the model may answer to the category.
 	labels      map[string]uuid.UUID
 	transaction uuid.UUID
 	readAt      time.Time
 	revision    uuid.UUID
+	run         uuid.UUID
+	sent        bool
+	skipped     []uuid.UUID
+	group       []sqlcgen.RecipientPageRow
+	params      sqlcgen.RecipientPageParams
+	safe        bool
 }
 
 // Once asks the model about one transaction of a space, as a member of it. No database transaction
 // is open while the model answers.
 func (s *Service) Once(ctx context.Context, userID, spaceID uuid.UUID) (Step, error) {
+	run, err := uuid.NewV7()
+	if err != nil {
+		return Idle, fmt.Errorf("create sorting run: %w", err)
+	}
+	return s.once(ctx, userID, spaceID, run)
+}
+
+func (s *Service) once(ctx context.Context, userID, spaceID, run uuid.UUID) (Step, error) {
 	if !s.available() {
 		return Idle, nil
 	}
@@ -263,9 +288,10 @@ func (s *Service) Once(ctx context.Context, userID, spaceID uuid.UUID) (Step, er
 	case errors.Is(err, errIdle):
 		return Idle, nil
 	case err != nil:
-		return Idle, fmt.Errorf("prepare a request for the space %s: %w", spaceID, err)
+		return Idle, fmt.Errorf("prepare a sorting request: %w", err)
 	}
-	d := model.Dispatch{User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
+	q.run = run
+	d := model.Dispatch{Reserved: func() { q.sent = true }, User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
 		ok, err := queries.CurrentSuggestionInput(ctx, sqlcgen.CurrentSuggestionInputParams{ID: q.transaction, SpaceID: spaceID, ReadAt: q.readAt})
 		if err != nil {
 			return fmt.Errorf("check input: %w", err)
@@ -277,7 +303,7 @@ func (s *Service) Once(ctx context.Context, userID, spaceID uuid.UUID) (Step, er
 	}}
 	resp, failure := s.o.Models.Complete(ctx, d, q.request, true)
 	if err := s.settle(ctx, userID, spaceID, q, resp, failure); err != nil {
-		return Idle, fmt.Errorf("store the answer about %s: %w", q.transaction, err)
+		return Idle, fmt.Errorf("store sorting answer: %w", err)
 	}
 	if model.Limited(failure) {
 		return Spent, nil
@@ -341,38 +367,66 @@ func (s *Service) prepare(ctx context.Context, userID, spaceID uuid.UUID) (out q
 			return errIdle
 		}
 		out.revision = *d.DisclosureRevision
+		out.params = sqlcgen.RecipientPageParams{SpaceID: spaceID, Representative: row.ID, ReadAt: row.UpdatedAt}
+		out.skipped = skipped
+		out.group, err = recipient(ctx, q, out.params)
+		if err != nil {
+			return err
+		}
+		out.safe = d.AutoApply && !d.AutomationPending && strings.TrimSpace(row.CounterpartyName+row.CounterpartyIban) != ""
+		out.intermediary = Intermediary(row.CounterpartyName)
+		out.safe = out.safe && !out.intermediary
 		return nil
 	})
 	return out, err
 }
 
+// Intermediary identifies recipients whose payments must be reviewed separately.
+func Intermediary(recipient string) bool {
+	name := strings.ToLower(recipient)
+	for _, processor := range []string{"paypal", "klarna", "stripe", "sumup", "adyen", "amazon pay", "google pay", "apple pay", "mollie"} {
+		if strings.Contains(name, processor) {
+			return true
+		}
+	}
+	return false
+}
+
 // settle counts what the request used, ends the lease and stores the answer.
 func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked question, resp ai.Result, failure error) error {
 	var suggested *uuid.UUID
+	var raw *int16
+	var answer struct {
+		Category   string `json:"category"`
+		Confidence *int16 `json:"confidence"`
+		Name       string `json:"name"`
+		Kind       string `json:"kind"`
+		Parent     string `json:"parent"`
+		Rule       bool   `json:"rule"`
+	}
 	if failure != nil {
 		if !model.Limited(failure) && !errors.Is(failure, errIdle) && !errors.Is(failure, fault.AISwitchedOff) {
-			s.fail(spaceID, asked.transaction)
+			s.fail(spaceID, asked.group)
 			s.o.Logger.WarnContext(ctx, "ai: the request to the model failed", "kind", "failed")
 		}
 	} else {
-		var answer struct {
-			Category string `json:"category"`
-		}
-		if json.Unmarshal([]byte(resp.Answer), &answer) == nil {
+		if json.Unmarshal([]byte(resp.Answer), &answer) != nil {
+			answer.Category = ""
+		} else {
 			if id, ok := asked.labels[answer.Category]; ok {
 				suggested = &id
+				raw = answer.Confidence
 			}
 		}
 	}
-	switch {
-	case failure != nil:
-		s.o.Metrics.AIRequest(ctx, "failed")
-	case suggested != nil:
-		s.o.Metrics.AIRequest(ctx, "suggested")
-	default:
-		s.o.Metrics.AIRequest(ctx, "none")
+	outcome := "none"
+	if failure != nil {
+		outcome = "failed"
 	}
-	s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
+	if asked.sent {
+		defer func() { s.o.Metrics.AIRequest(ctx, outcome) }()
+		s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
+	}
 
 	// The write also runs while the server stops: the request is paid for.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
@@ -397,11 +451,91 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 		if d.Pending || d.DisclosureRevision == nil || *d.DisclosureRevision != asked.revision {
 			return nil
 		}
-		_, err = q.SetSuggestion(ctx, sqlcgen.SetSuggestionParams{
-			ID: asked.transaction, SpaceID: spaceID, CategoryID: suggested, ReadAt: asked.readAt,
-		})
+		if !d.Enabled {
+			return nil
+		}
+		current, err := recipient(ctx, q, asked.params)
 		if err != nil {
-			return fmt.Errorf("store the suggestion: %w", err)
+			return err
+		}
+		if len(current) == 0 || !slices.Equal(current, asked.group) {
+			return nil
+		}
+		if suggested != nil || answer.Category == none {
+			row, err := q.NextUnaskedTransaction(ctx, sqlcgen.NextUnaskedTransactionParams{SpaceID: spaceID, Skipped: asked.skipped})
+			if db.IsNoRows(err) {
+				return nil
+			}
+			if err != nil {
+				return fmt.Errorf("check labels: %w", err)
+			}
+			check, err := s.question(ctx, q, spaceID, row)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(check.labels, asked.labels) {
+				return nil
+			}
+		}
+		args := sqlcgen.ApplyAnswerParams{SpaceID: spaceID, RunID: asked.run, Candidate: suggested}
+		safe := asked.safe && d.AutoApply && !d.AutomationPending
+		var rest []uuid.UUID
+		for _, r := range current {
+			if !r.Compatible || (asked.intermediary && r.ID != asked.transaction) {
+				safe = false
+				rest = append(rest, r.ID)
+			} else {
+				args.Ids = append(args.Ids, r.ID)
+			}
+		}
+		if suggested != nil && raw != nil && *raw >= 0 && *raw <= 100 {
+			counts, err := q.SortingEvidence(ctx, sqlcgen.SortingEvidenceParams{SpaceID: spaceID, Representative: asked.transaction, Candidate: *suggested, RunID: asked.run})
+			if err != nil {
+				return fmt.Errorf("read scoring evidence: %w", err)
+			}
+			score, ok := (evidence{counts.Manual, counts.Matching, counts.Automatic, counts.Corrected}).adjusted(int(*raw))
+			if ok && score >= 0 && score <= 100 {
+				adjusted := int16(score)
+				args.Score, args.Raw = &adjusted, raw
+				args.Automatic = safe && adjusted >= d.AutoApplyThreshold
+			}
+		}
+		if answer.Rule && suggested != nil && len(args.Ids) >= 2 && len(rest) == 0 && !asked.intermediary {
+			in := category.RuleInput{CategoryID: *suggested, Priority: 100}
+			if asked.iban != "" {
+				in.CounterpartyIBAN = &asked.iban
+			} else {
+				in.Counterparty = &asked.name
+			}
+			args.ProposalID, err = (category.Proposal{Rule: &in}).Propose(ctx, q, spaceID, suggested)
+		} else if answer.Category == none && !answer.Rule && answer.Name != "" {
+			var parent *uuid.UUID
+			if id, ok := asked.labels[answer.Parent]; ok {
+				parent = &id
+			}
+			if answer.Parent == "" || parent != nil {
+				args.ProposalID, err = (category.Proposal{Name: answer.Name, Kind: answer.Kind}).Propose(ctx, q, spaceID, parent)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		n, err := q.ApplyAnswer(ctx, args)
+		if err != nil {
+			return fmt.Errorf("store answer: %w", err)
+		}
+		if n != int64(len(args.Ids)) {
+			return fault.PreviewChanged
+		}
+		if len(rest) > 0 {
+			if _, err = q.ApplyAnswer(ctx, sqlcgen.ApplyAnswerParams{SpaceID: spaceID, Ids: rest}); err != nil {
+				return fmt.Errorf("mark mixed group: %w", err)
+			}
+		}
+		if args.Automatic {
+			outcome = "applied"
+		} else if suggested != nil {
+			outcome = "suggested"
 		}
 		return nil
 	})
@@ -413,11 +547,14 @@ func (s *Service) paused(space uuid.UUID) bool {
 	return s.o.Now().Before(s.pausedUntil[space])
 }
 
-func (s *Service) fail(space, transaction uuid.UUID) {
+func (s *Service) fail(space uuid.UUID, group []sqlcgen.RecipientPageRow) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pausedUntil[space] = s.o.Now().Add(pause)
-	s.skipped[transaction] = s.o.Now().Add(skipFor)
+	until := s.o.Now().Add(skipFor)
+	for _, row := range group {
+		s.skipped[row.ID] = until
+	}
 }
 
 // skippedNow returns the transactions to leave out and forgets those that are due again.
@@ -440,4 +577,19 @@ func (s *Service) skippedNow() []uuid.UUID {
 	}
 	slices.SortFunc(out, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	return out
+}
+
+func recipient(ctx context.Context, q *sqlcgen.Queries, p sqlcgen.RecipientPageParams) ([]sqlcgen.RecipientPageRow, error) {
+	var rows []sqlcgen.RecipientPageRow
+	for {
+		page, err := q.RecipientPage(ctx, p)
+		if err != nil {
+			return nil, fmt.Errorf("read recipient: %w", err)
+		}
+		rows = append(rows, page...)
+		if len(page) < 500 {
+			return rows, nil
+		}
+		p.AfterID = page[len(page)-1].ID
+	}
 }

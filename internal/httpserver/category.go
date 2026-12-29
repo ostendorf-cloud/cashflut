@@ -131,15 +131,19 @@ func (a *api) PreviewCategoryRule(ctx context.Context, r gen.PreviewCategoryRule
 	if b == nil {
 		return nil, fault.Invalid
 	}
+	limit := 50
+	if b.Limit != nil {
+		limit = *b.Limit
+	}
 	preview, err := a.Categories.Preview(ctx, userFrom(ctx).ID, b.RuleId, category.RuleInput{
 		CategoryID: b.CategoryId, Priority: b.Priority,
 		Counterparty: b.Counterparty, CounterpartyIBAN: b.CounterpartyIban, Purpose: b.Purpose,
 		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode,
-	})
+	}, b.Cursor, limit)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.PreviewCategoryRule200JSONResponse{Matched: preview.Matched, Changed: preview.Changed, Items: []gen.CategoryRuleMatch{}}
+	out := gen.PreviewCategoryRule200JSONResponse{NextCursor: preview.NextCursor, Version: optional(preview.Version), Matched: preview.Matched, Changed: preview.Changed, Items: []gen.CategoryRuleMatch{}}
 	for _, m := range preview.Items {
 		out.Items = append(out.Items, gen.CategoryRuleMatch{Transaction: toTransaction(m.Transaction), Changed: m.Changed})
 	}

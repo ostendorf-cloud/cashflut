@@ -93,6 +93,8 @@ type AiSpace struct {
 	UpdatedAt          time.Time
 	DisclosureRevision *uuid.UUID
 	DisclosureIdentity *string
+	AutoApply          bool
+	AutoApplyThreshold int16
 }
 
 type Balance struct {
@@ -196,6 +198,18 @@ type Category struct {
 	ParentIsMain *bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type CategoryProposal struct {
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	Kind             string
+	State            string
+	Fingerprint      []byte
+	Draft            []byte
+	TargetCategoryID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type CategoryRule struct {
@@ -745,6 +759,15 @@ type RepaymentTotal struct {
 	Allocated     int64
 }
 
+type SortingVisit struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	UserID      uuid.UUID
+	SeenThrough time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Space struct {
 	ID                   uuid.UUID
 	Kind                 string
@@ -755,13 +778,14 @@ type Space struct {
 }
 
 type SpaceMember struct {
-	ID                uuid.UUID
-	SpaceID           uuid.UUID
-	Kind              string
-	UserID            uuid.UUID
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	ConfirmedRevision *uuid.UUID
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	Kind               string
+	UserID             uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	ConfirmedRevision  *uuid.UUID
+	AutomationRevision *uuid.UUID
 }
 
 type SyncRun struct {
@@ -849,6 +873,12 @@ type Transaction struct {
 	SuggestionSource     *string
 	TitleFallback        *string
 	TitleKind            *string
+	AiRawScore           *int16
+	AiScore              *int16
+	AiRunID              *uuid.UUID
+	AiAppliedAt          *time.Time
+	AiCorrected          bool
+	ProposalID           *uuid.UUID
 }
 
 type User struct {

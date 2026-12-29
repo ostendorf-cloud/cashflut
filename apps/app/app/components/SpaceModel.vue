@@ -20,6 +20,28 @@ const household = useHouseholdQuery()
 const notify = useNotify()
 const { writeModel, setAiEnabled } = useMutations()
 const status = ref<AiStatus>()
+const automationId = useId()
+const automatic = ref(true)
+const threshold = ref('')
+watchEffect(() => {
+  automatic.value = props.space.auto_apply ?? true
+  threshold.value = String(props.space.auto_apply_threshold ?? 95)
+})
+const validThreshold = computed(() => /^(?:100|[1-9]?[0-9])$/.test(threshold.value))
+async function saveAutomation() {
+  if (!validThreshold.value || !props.space.enabled) return
+  try {
+    await setAiEnabled.mutateAsync({
+      spaceId: props.space.space_id,
+      enabled: true,
+      autoApply: automatic.value,
+      threshold: Number(threshold.value),
+    })
+    notify.success(labels.value.updated)
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 const removeOpen = ref(false)
 watch(
   () => props.active,
@@ -169,6 +191,37 @@ async function send(
         @confirm="send('remove', { subject: space.space_id, id: space.space_id })"
       />
     </template>
+    <div v-if="space.confirmed && space.automation_pending" class="space-y-2">
+      <p>{{ t('settings.ai.automationPending') }}</p>
+      <UiButton
+        v-if="!space.automation_confirmed"
+        class="min-h-11"
+        :disabled="status?.result === 'pending'"
+        @click="send('enable', { subject: space.space_id, id: space.space_id })"
+        >{{ t('settings.ai.acknowledge') }}</UiButton
+      >
+    </div>
+    <form
+      v-if="space.enabled && space.auto_apply !== undefined"
+      class="space-y-3"
+      @submit.prevent="saveAutomation"
+    >
+      <div class="flex min-h-11 items-center gap-3">
+        <UiSwitch :id="automationId" v-model="automatic" />
+        <UiLabel :for="automationId">{{ t('settings.ai.automatic') }}</UiLabel>
+      </div>
+      <TextField
+        v-model="threshold"
+        :label="t('settings.ai.threshold')"
+        inputmode="numeric"
+        :maxlength="3"
+        required
+        :error="validThreshold ? undefined : 'settings.ai.range'"
+      />
+      <UiButton class="min-h-11" type="submit" :disabled="!validThreshold || setAiEnabled.isLoading.value">{{
+        t('form.save')
+      }}</UiButton>
+    </form>
     <CustomAiSettings
       :settings="settings"
       :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"

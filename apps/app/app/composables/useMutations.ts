@@ -4,7 +4,7 @@ import { useMutation, useQueryCache } from '@pinia/colada'
 import type { CsvMapping, Language, Schemas } from '@cashflut/api-client'
 
 /** Every change the app makes. A change refreshes the reads it touches. */
-export function useMutations() {
+export function useMutations(onSorted?: () => Promise<void>) {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
   const session = useSessionStore()
@@ -21,6 +21,7 @@ export function useMutations() {
     if (['forecast', 'goals', 'connections', 'household', 'transactions'].some((root) => all.has(root)))
       all.add('overview')
     // A contract takes its documents along.
+    if (all.has('transactions')) all.add('sorting')
     if (all.has('contracts')) all.add('documents')
     return Promise.all([...all].map((root) => cache.invalidateQueries({ key: [root] })))
   }
@@ -368,6 +369,22 @@ export function useMutations() {
   const refreshSorting = () =>
     refresh('accounts', 'categories', 'rules', 'transactions', 'statistics', 'contracts')
 
+  const reviewSorting = useMutation({
+    mutation: async (input: { id: string; action: Schemas['SortingAction'] }) => {
+      await $api.POST('/v1/spaces/{id}/sorting', { params: { path: { id: input.id } }, body: input.action })
+    },
+    onSuccess: (_, input) => (input.action.action === 'acknowledge' ? undefined : onSorted?.()),
+    onSettled: (_, __, input) =>
+      input.action.action === 'acknowledge' ? refresh('sorting') : refreshSorting(),
+  })
+  const undoSorting = useMutation({
+    mutation: async (input: { id: string; run_id: string; transaction_id?: string; version?: string }) => {
+      const { id, ...payload } = input
+      await $api.POST('/v1/spaces/{id}/sorting/undo', { params: { path: { id } }, body: payload })
+    },
+    onSuccess: () => onSorted?.(),
+    onSettled: refreshSorting,
+  })
   const createCategory = useMutation({
     mutation: async (input: Schemas['CategoryInput']) =>
       body(await $api.POST('/v1/categories', { body: input })),
@@ -428,11 +445,13 @@ export function useMutations() {
           body: { category_id: input.categoryId },
         }),
       ),
+    onSuccess: () => onSorted?.(),
     onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
   const resetCategory = useMutation({
     mutation: async (id: string) =>
       body(await $api.DELETE('/v1/transactions/{id}/category', { params: { path: { id } } })),
+    onSuccess: () => onSorted?.(),
     onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
 
@@ -464,7 +483,10 @@ export function useMutations() {
     try {
       if (action === 'enable')
         return body(
-          await $api.PUT('/v1/spaces/{id}/ai/confirmation', { params: { path }, body: { revision } }),
+          await $api.PUT('/v1/spaces/{id}/ai/confirmation', {
+            params: { path },
+            body: { revision, acknowledge_automation: true },
+          }),
         )
       if (action === 'remove')
         return body(await $api.DELETE('/v1/spaces/{id}/ai/model', { params: { path, query: { revision } } }))
@@ -479,11 +501,15 @@ export function useMutations() {
 
   // Switching off removes the suggestions.
   const setAiEnabled = useMutation({
-    mutation: async (input: { spaceId: string; enabled: boolean }) =>
+    mutation: async (input: { spaceId: string; enabled: boolean; autoApply?: boolean; threshold?: number }) =>
       body(
         await $api.PUT('/v1/spaces/{id}/ai', {
           params: { path: { id: input.spaceId } },
-          body: { enabled: input.enabled },
+          body: {
+            enabled: input.enabled,
+            auto_apply: input.autoApply,
+            auto_apply_threshold: input.threshold,
+          },
         }),
       ),
     onSettled: () => refresh('ai', 'transactions', 'statistics'),
@@ -796,6 +822,8 @@ export function useMutations() {
     deleteCategory,
     saveRule,
     acknowledgeReview,
+    reviewSorting,
+    undoSorting,
     deleteRule,
     previewRule,
     setCategory,

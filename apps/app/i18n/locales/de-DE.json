@@ -64,7 +64,31 @@
     "tight": "Ein Budget wird knapp oder ist überschritten",
     "expired": "Bankzugang erneuern"
   },
+  "sorting": {
+    "top": "Oberste Ebene",
+    "unsorted": "Unsortiert",
+    "suggested": "Vorschläge",
+    "proposals": "Neue Regeln und Kategorien",
+    "recent": "Seit dem letzten Besuch",
+    "runs": "Alle Durchläufe",
+    "saved": "Gespeichert.",
+    "empty": "Keine Einträge",
+    "emptyText": "Wähle einen anderen Abschnitt, um weitere Umsätze zu sehen.",
+    "back": "Zurück zu den Gruppen",
+    "unknown": "Unbekannter Empfänger",
+    "count": "{count} Umsatz | {count} Umsätze",
+    "inspect": "Umsätze anzeigen",
+    "undoRun": "Durchlauf rückgängig machen",
+    "approve": "Vorschlag übernehmen",
+    "reject": "Ablehnen",
+    "assign": "Gruppe zuordnen",
+    "correct": "Kategorie ändern",
+    "undo": "Rückgängig",
+    "next": "Nächste Seite",
+    "confirm": "Die automatische Zuordnung rückgängig machen? Spätere Änderungen bleiben erhalten. | {count} automatische Zuordnungen rückgängig machen? Spätere Änderungen bleiben erhalten."
+  },
   "nav": {
+    "sorting": "Umsätze sortieren",
     "overview": "Übersicht",
     "label": "Hauptnavigation",
     "sidebar": "Seitenleiste",
@@ -746,7 +770,12 @@
     },
     "ai": {
       "title": "Vorschläge und Fragen mit KI",
-      "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Du entscheidest, ob du einen Vorschlag annimmst.",
+      "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Wenn alle zustimmen, kann Cashflut ähnliche Umsätze beim selben Empfänger ohne weiteren Klick einer vorhandenen Kategorie zuordnen.",
+      "automatic": "Kategorien automatisch zuordnen",
+      "threshold": "Mindestwert nach Korrektur (0 bis 100)",
+      "range": "Gib eine ganze Zahl von 0 bis 100 ein.",
+      "automationPending": "Die automatische Zuordnung wartet auf die Zustimmung aller Mitglieder.",
+      "acknowledge": "Automatische Zuordnung erlauben",
       "model": "Modell: {model}",
       "unconfigured": "Wer diese Installation betreibt, hat kein Modell eingerichtet.",
       "personal": "KI für meinen persönlichen Bereich nutzen",
@@ -951,6 +980,7 @@
     "contribution": "Geldeingang des Haushalts"
   },
   "categorySource": {
+    "ai": "Automatisch vom Modell zugeordnet.",
     "manual": "Von Hand gesetzt.",
     "rule": "Durch eine Regel gesetzt.",
     "transfer": "Als Umbuchung erkannt."

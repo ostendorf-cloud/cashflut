@@ -74,7 +74,7 @@
     },
     "model": {
       "title": "Optionales Modell",
-      "text": "Du wählst für deinen Bereich ein eigenes Modell oder das Modell des Betreibers. Im Haushalt müssen alle den Empfänger bestätigen. Das Modell schlägt Kategorien vor und beantwortet Fragen zu einem Bereich. Du entscheidest über jeden Vorschlag."
+      "text": "Du wählst für deinen Bereich ein eigenes Modell oder das Modell des Betreibers. Im Haushalt müssen alle den Empfänger bestätigen. Das Modell beantwortet Fragen zu einem Bereich. Lege eine Mindestpunktzahl für die automatische Zuordnung fest oder prüfe jeden Vorschlag selbst."
     },
     "install": {
       "title": "Als App installierbar",

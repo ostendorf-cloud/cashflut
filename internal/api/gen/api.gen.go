@@ -267,6 +267,7 @@ func (e CategoryKind) Valid() bool {
 
 // Defines values for CategorySource.
 const (
+	CategorySourceAi       CategorySource = "ai"
 	CategorySourceManual   CategorySource = "manual"
 	CategorySourceRule     CategorySource = "rule"
 	CategorySourceTransfer CategorySource = "transfer"
@@ -275,6 +276,8 @@ const (
 // Valid indicates whether the value is a known member of the CategorySource enum.
 func (e CategorySource) Valid() bool {
 	switch e {
+	case CategorySourceAi:
+		return true
 	case CategorySourceManual:
 		return true
 	case CategorySourceRule:
@@ -1279,6 +1282,57 @@ func (e SavedIncomeIntervalUnit) Valid() bool {
 	}
 }
 
+// Defines values for SortingActionAction.
+const (
+	Accept      SortingActionAction = "accept"
+	Acknowledge SortingActionAction = "acknowledge"
+	Approve     SortingActionAction = "approve"
+	Assign      SortingActionAction = "assign"
+	Dismiss     SortingActionAction = "dismiss"
+	Reject      SortingActionAction = "reject"
+)
+
+// Valid indicates whether the value is a known member of the SortingActionAction enum.
+func (e SortingActionAction) Valid() bool {
+	switch e {
+	case Accept:
+		return true
+	case Acknowledge:
+		return true
+	case Approve:
+		return true
+	case Assign:
+		return true
+	case Dismiss:
+		return true
+	case Reject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SortingGroupCategoryKind.
+const (
+	SortingGroupCategoryKindIncome   SortingGroupCategoryKind = "income"
+	SortingGroupCategoryKindSaving   SortingGroupCategoryKind = "saving"
+	SortingGroupCategoryKindSpending SortingGroupCategoryKind = "spending"
+)
+
+// Valid indicates whether the value is a known member of the SortingGroupCategoryKind enum.
+func (e SortingGroupCategoryKind) Valid() bool {
+	switch e {
+	case SortingGroupCategoryKindIncome:
+		return true
+	case SortingGroupCategoryKindSaving:
+		return true
+	case SortingGroupCategoryKindSpending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SpaceKind.
 const (
 	SpaceKindHousehold SpaceKind = "household"
@@ -1365,13 +1419,13 @@ func (e StatisticsView) Valid() bool {
 
 // Defines values for SuggestionSource.
 const (
-	Ai SuggestionSource = "ai"
+	SuggestionSourceAi SuggestionSource = "ai"
 )
 
 // Valid indicates whether the value is a known member of the SuggestionSource enum.
 func (e SuggestionSource) Valid() bool {
 	switch e {
-	case Ai:
+	case SuggestionSourceAi:
 		return true
 	default:
 		return false
@@ -1669,6 +1723,33 @@ func (e GetRecurringParamsOrder) Valid() bool {
 	}
 }
 
+// Defines values for GetSortingParamsSection.
+const (
+	Proposals GetSortingParamsSection = "proposals"
+	Recent    GetSortingParamsSection = "recent"
+	Runs      GetSortingParamsSection = "runs"
+	Suggested GetSortingParamsSection = "suggested"
+	Unsorted  GetSortingParamsSection = "unsorted"
+)
+
+// Valid indicates whether the value is a known member of the GetSortingParamsSection enum.
+func (e GetSortingParamsSection) Valid() bool {
+	switch e {
+	case Proposals:
+		return true
+	case Recent:
+		return true
+	case Runs:
+		return true
+	case Suggested:
+		return true
+	case Unsorted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account A bank account.
 type Account struct {
 	// Balance Null before a balance is known.
@@ -1928,6 +2009,11 @@ type AccountPictureInput struct {
 
 // AiConfirmation The disclosure you saw.
 type AiConfirmation struct {
+	// AcknowledgeAutomation Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged.
+	//
+	// Examples: true
+	AcknowledgeAutomation *bool `json:"acknowledge_automation,omitempty"`
+
 	// Revision The revision of the disclosure.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -1997,6 +2083,26 @@ type AiSpace struct {
 	// Examples: true
 	AllowOwn *bool `json:"allow_own,omitempty"`
 
+	// AutoApply Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+	//
+	// Examples: true
+	AutoApply *bool `json:"auto_apply,omitempty"`
+
+	// AutoApplyThreshold Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+	//
+	// Examples: 95
+	AutoApplyThreshold *int `json:"auto_apply_threshold,omitempty"`
+
+	// AutomationConfirmed Whether you acknowledged automatic sorting for this revision.
+	//
+	// Examples: true
+	AutomationConfirmed *bool `json:"automation_confirmed,omitempty"`
+
+	// AutomationPending Whether any member still needs to acknowledge automatic sorting.
+	//
+	// Examples: false
+	AutomationPending *bool `json:"automation_pending,omitempty"`
+
 	// Confirmed Whether you confirmed this revision.
 	//
 	// Examples: true
@@ -2065,6 +2171,16 @@ type AiSpace struct {
 
 // AiSpaceInput The switch to set.
 type AiSpaceInput struct {
+	// AutoApply Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+	//
+	// Examples: true
+	AutoApply *bool `json:"auto_apply,omitempty"`
+
+	// AutoApplyThreshold Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+	//
+	// Examples: 95
+	AutoApplyThreshold *int `json:"auto_apply_threshold,omitempty"`
+
 	// Enabled On or off.
 	//
 	// Examples: true
@@ -2691,13 +2807,19 @@ type CategoryRulePreview struct {
 	// Examples: 3
 	Changed int `json:"changed"`
 
-	// Items The newest 50 transactions the conditions hit, as before saving.
+	// Items Up to 50 matches from the requested offset, newest first, before saving.
 	Items []CategoryRuleMatch `json:"items"`
 
 	// Matched Transactions the conditions hit.
 	//
 	// Examples: 12
 	Matched int `json:"matched"`
+
+	// NextCursor Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
+
+	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	Version *string `json:"version,omitempty"`
 }
 
 // CategoryRulePreviewInput A rule to try.
@@ -2727,6 +2849,12 @@ type CategoryRulePreviewInput struct {
 	// Examples: DE02120300000000202051
 	CounterpartyIban *string `json:"counterparty_iban"`
 
+	// Cursor Examples: 01970000-0000-7000-8000-000000000001
+	Cursor *openapi_types.UUID `json:"cursor,omitempty"`
+
+	// Limit Examples: 20
+	Limit *int `json:"limit,omitempty"`
+
 	// MerchantCategoryCode The merchant category code.
 	//
 	// Examples: 5411
@@ -2748,11 +2876,21 @@ type CategoryRulePreviewInput struct {
 	RuleId *openapi_types.UUID `json:"rule_id"`
 }
 
-// CategorySource manual: set by a person. rule: set by a rule. transfer: recognized as a transfer.
+// CategorySource manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model.
 type CategorySource string
 
 // CategorySuggestion A suggested category. It counts nowhere until a person sets it.
 type CategorySuggestion struct {
+	// AiRawScore Confidence reported by the model.
+	//
+	// Examples: 99
+	AiRawScore *int `json:"ai_raw_score,omitempty"`
+
+	// AiScore Confidence after local adjustments.
+	//
+	// Examples: 95
+	AiScore *int `json:"ai_score,omitempty"`
+
 	// CategoryId The suggested category.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -7396,6 +7534,92 @@ type ShareInput struct {
 	UserId openapi_types.UUID `json:"user_id"`
 }
 
+// SortingAction Acknowledge through a displayed cutoff or act on a versioned group or proposal.
+type SortingAction struct {
+	Action SortingActionAction `json:"action"`
+
+	// CategoryId Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// Id Examples: 01970000-0000-7000-8000-000000000001
+	Id *openapi_types.UUID `json:"id,omitempty"`
+
+	// PreviewVersion Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	PreviewVersion *string `json:"preview_version,omitempty"`
+
+	// Rule A rule with at least one condition. All conditions must hold.
+	Rule *CategoryRuleInput `json:"rule,omitempty"`
+
+	// Through Examples: 2026-12-29T11:00:00Z
+	Through *time.Time `json:"through,omitempty"`
+
+	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	Version *string `json:"version,omitempty"`
+}
+
+// SortingActionAction defines model for SortingAction.Action.
+type SortingActionAction string
+
+// SortingGroup A group, run or proposed change. Use its reference and version when reviewing it.
+type SortingGroup struct {
+	// AppliedAt Examples: 2026-12-29T11:00:00Z
+	AppliedAt *time.Time `json:"applied_at,omitempty"`
+
+	// CategoryId Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// CategoryKind Examples: income
+	CategoryKind *SortingGroupCategoryKind `json:"category_kind,omitempty"`
+
+	// Count Examples: 2
+	Count int `json:"count"`
+
+	// Id Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind Examples: Shop
+	Kind *string `json:"kind,omitempty"`
+
+	// Label Examples: Shop
+	Label string `json:"label"`
+
+	// Rule A rule with at least one condition. All conditions must hold.
+	Rule *CategoryRuleInput `json:"rule,omitempty"`
+
+	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	Version string `json:"version"`
+}
+
+// SortingGroupCategoryKind Examples: income
+type SortingGroupCategoryKind string
+
+// SortingPage Totals count each booking once. A visit belongs to one member.
+type SortingPage struct {
+	Groups []SortingGroup `json:"groups"`
+	Items  []Transaction  `json:"items"`
+
+	// NextCursor Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
+
+	// Proposals Examples: 2
+	Proposals int `json:"proposals"`
+
+	// Recent Examples: 2
+	Recent int `json:"recent"`
+
+	// Since Examples: 2026-12-29T11:00:00Z
+	Since time.Time `json:"since"`
+
+	// Suggested Examples: 2
+	Suggested int `json:"suggested"`
+
+	// Through Examples: 2026-12-29T11:00:00Z
+	Through time.Time `json:"through"`
+
+	// Unsorted Examples: 2
+	Unsorted int `json:"unsorted"`
+}
+
 // SpaceKind Whether a space belongs to one person or to a household.
 type SpaceKind string
 
@@ -7936,6 +8160,26 @@ type Transaction struct {
 	//
 	// Examples: Current account
 	AccountName string `json:"account_name"`
+
+	// AiAppliedAt When the server applied the category.
+	//
+	// Examples: 2026-12-29T11:00:00Z
+	AiAppliedAt *time.Time `json:"ai_applied_at,omitempty"`
+
+	// AiRawScore Confidence reported by the model.
+	//
+	// Examples: 99
+	AiRawScore *int `json:"ai_raw_score,omitempty"`
+
+	// AiRunId Run that applied the active category.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AiRunId *openapi_types.UUID `json:"ai_run_id,omitempty"`
+
+	// AiScore Confidence after local adjustments.
+	//
+	// Examples: 95
+	AiScore *int `json:"ai_score,omitempty"`
 
 	// Amount Negative is spent.
 	//
@@ -8520,6 +8764,48 @@ type RemoveAiModelParams struct {
 	Revision openapi_types.UUID `form:"revision" json:"revision"`
 }
 
+// GetSortingParams defines parameters for GetSorting.
+type GetSortingParams struct {
+	// Section List groups in this section. Omit for totals only.
+	Section *GetSortingParamsSection `form:"section,omitempty" json:"section,omitempty"`
+
+	// Reference List the members of this group, proposal or run.
+	Reference *openapi_types.UUID `form:"reference,omitempty" json:"reference,omitempty"`
+
+	// Cursor Continue from the previous page.
+	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Maximum number of groups or transactions.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Since Exclusive start of the displayed interval.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Through Inclusive end of the displayed interval.
+	Through *time.Time `form:"through,omitempty" json:"through,omitempty"`
+}
+
+// GetSortingParamsSection defines parameters for GetSorting.
+type GetSortingParamsSection string
+
+// UndoSortingJSONBody defines body for UndoSorting for application/json ContentType.
+type UndoSortingJSONBody struct {
+	// RunId The original run.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	RunId openapi_types.UUID `json:"run_id"`
+
+	// TransactionId Only undo this transaction.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000002
+	TransactionId *openapi_types.UUID `json:"transaction_id,omitempty"`
+
+	// Version Required for a full run. Use the reviewed group version.
+	//
+	// Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	Version *string `json:"version,omitempty"`
+}
+
 // GetStatisticsParams defines parameters for GetStatistics.
 type GetStatisticsParams struct {
 	// View Whose figures.
@@ -8789,6 +9075,12 @@ type TestAiModelJSONRequestBody = AiDraft
 
 // PutInterestTaxSettingsJSONRequestBody defines body for PutInterestTaxSettings for application/json ContentType.
 type PutInterestTaxSettingsJSONRequestBody = InterestTaxSettings
+
+// ReviewSortingJSONRequestBody defines body for ReviewSorting for application/json ContentType.
+type ReviewSortingJSONRequestBody = SortingAction
+
+// UndoSortingJSONRequestBody defines body for UndoSorting for application/json ContentType.
+type UndoSortingJSONRequestBody UndoSortingJSONBody
 
 // CreateTaxKindJSONRequestBody defines body for CreateTaxKind for application/json ContentType.
 type CreateTaxKindJSONRequestBody = TaxKindInput
@@ -9239,6 +9531,15 @@ type ServerInterface interface {
 	// PutInterestTaxSettings Put interest tax settings
 	// (PUT /v1/spaces/{id}/interest-tax-settings)
 	PutInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetSorting Review sorting
+	// (GET /v1/spaces/{id}/sorting)
+	GetSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetSortingParams)
+	// ReviewSorting Review a sorting group
+	// (POST /v1/spaces/{id}/sorting)
+	ReviewSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UndoSorting Undo automatic sorting
+	// (POST /v1/spaces/{id}/sorting/undo)
+	UndoSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(w http.ResponseWriter, r *http.Request, params GetStatisticsParams)
@@ -13589,6 +13890,165 @@ func (siw *ServerInterfaceWrapper) PutInterestTaxSettings(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetSorting operation middleware
+func (siw *ServerInterfaceWrapper) GetSorting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSortingParams
+
+	// ------------- Optional query parameter "section" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "section", r.URL.Query(), &params.Section, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "section"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "section", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "reference" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reference", r.URL.Query(), &params.Reference, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reference"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reference", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "through" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "through", r.URL.Query(), &params.Through, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "through"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "through", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSorting(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReviewSorting operation middleware
+func (siw *ServerInterfaceWrapper) ReviewSorting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReviewSorting(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoSorting operation middleware
+func (siw *ServerInterfaceWrapper) UndoSorting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoSorting(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatistics operation middleware
 func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.Request) {
 
@@ -14784,6 +15244,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/model", wrapper.SaveAiModel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/ai/model/test", wrapper.TestAiModel)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/confirmation", wrapper.ConfirmAiModel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/sorting", wrapper.GetSorting)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/sorting", wrapper.ReviewSorting)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/sorting/undo", wrapper.UndoSorting)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview-settings", wrapper.GetOverviewSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/overview-settings", wrapper.SetOverviewSettings)
@@ -26225,6 +26688,279 @@ func (response PutInterestTaxSettings404ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetSortingRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params GetSortingParams
+}
+
+type GetSortingResponseObject interface {
+	VisitGetSortingResponse(w http.ResponseWriter) error
+}
+
+type GetSorting200JSONResponse SortingPage
+
+func (response GetSorting200JSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSorting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetSorting400ApplicationProblemPlusJSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSorting401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSorting401ApplicationProblemPlusJSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSorting403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSorting403ApplicationProblemPlusJSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSorting404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSorting404ApplicationProblemPlusJSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSorting409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSorting409ApplicationProblemPlusJSONResponse) VisitGetSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewSortingRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *ReviewSortingJSONRequestBody
+}
+
+type ReviewSortingResponseObject interface {
+	VisitReviewSortingResponse(w http.ResponseWriter) error
+}
+
+type ReviewSorting204Response struct {
+}
+
+func (response ReviewSorting204Response) VisitReviewSortingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReviewSorting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewSorting400ApplicationProblemPlusJSONResponse) VisitReviewSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewSorting401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReviewSorting401ApplicationProblemPlusJSONResponse) VisitReviewSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewSorting403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReviewSorting403ApplicationProblemPlusJSONResponse) VisitReviewSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewSorting404ApplicationProblemPlusJSONResponse Problem
+
+func (response ReviewSorting404ApplicationProblemPlusJSONResponse) VisitReviewSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewSorting409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReviewSorting409ApplicationProblemPlusJSONResponse) VisitReviewSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSortingRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UndoSortingJSONRequestBody
+}
+
+type UndoSortingResponseObject interface {
+	VisitUndoSortingResponse(w http.ResponseWriter) error
+}
+
+type UndoSorting204Response struct {
+}
+
+func (response UndoSorting204Response) VisitUndoSortingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UndoSorting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UndoSorting400ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting401ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting401ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting403ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting403ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting404ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting404ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting409ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting409ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatisticsRequestObject struct {
 	Params GetStatisticsParams
 }
@@ -28599,6 +29335,15 @@ type StrictServerInterface interface {
 	// PutInterestTaxSettings Put interest tax settings
 	// (PUT /v1/spaces/{id}/interest-tax-settings)
 	PutInterestTaxSettings(ctx context.Context, request PutInterestTaxSettingsRequestObject) (PutInterestTaxSettingsResponseObject, error)
+	// GetSorting Review sorting
+	// (GET /v1/spaces/{id}/sorting)
+	GetSorting(ctx context.Context, request GetSortingRequestObject) (GetSortingResponseObject, error)
+	// ReviewSorting Review a sorting group
+	// (POST /v1/spaces/{id}/sorting)
+	ReviewSorting(ctx context.Context, request ReviewSortingRequestObject) (ReviewSortingResponseObject, error)
+	// UndoSorting Undo automatic sorting
+	// (POST /v1/spaces/{id}/sorting/undo)
+	UndoSorting(ctx context.Context, request UndoSortingRequestObject) (UndoSortingResponseObject, error)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(ctx context.Context, request GetStatisticsRequestObject) (GetStatisticsResponseObject, error)
@@ -32656,6 +33401,99 @@ func (sh *strictHandler) PutInterestTaxSettings(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutInterestTaxSettingsResponseObject); ok {
 		if err := validResponse.VisitPutInterestTaxSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSorting operation middleware
+func (sh *strictHandler) GetSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetSortingParams) {
+	var request GetSortingRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSorting(ctx, request.(GetSortingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSorting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSortingResponseObject); ok {
+		if err := validResponse.VisitGetSortingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReviewSorting operation middleware
+func (sh *strictHandler) ReviewSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request ReviewSortingRequestObject
+
+	request.Id = id
+
+	var body ReviewSortingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReviewSorting(ctx, request.(ReviewSortingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReviewSorting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReviewSortingResponseObject); ok {
+		if err := validResponse.VisitReviewSortingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoSorting operation middleware
+func (sh *strictHandler) UndoSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UndoSortingRequestObject
+
+	request.Id = id
+
+	var body UndoSortingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoSorting(ctx, request.(UndoSortingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoSorting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoSortingResponseObject); ok {
+		if err := validResponse.VisitUndoSortingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

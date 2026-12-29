@@ -74,7 +74,7 @@
     },
     "model": {
       "title": "Optional model",
-      "text": "Choose your own model or the operator’s model for each area. Every household member must confirm the recipient. The model suggests categories and answers questions about one area at a time. You decide which suggestions to accept."
+      "text": "Choose your own model or the operator’s model for each area. Every household member must confirm the recipient. The model answers questions about one area at a time. Set a minimum score for automatic sorting or review every suggestion yourself."
     },
     "install": {
       "title": "Installs like an app",

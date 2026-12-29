@@ -651,6 +651,7 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
+       t.ai_score, t.ai_raw_score, t.ai_run_id, t.ai_applied_at,
        t.suggested_category_id, COALESCE(t.suggestion_source, '')::text AS suggestion_source,
        -- The projects of the own spaces that hold it, the personal one first. One of the household
        -- holds it only while its account is in the household.
@@ -719,6 +720,10 @@ type ListTransactionsRow struct {
 	Source               string
 	CategoryID           *uuid.UUID
 	CategorySource       string
+	AiScore              *int16
+	AiRawScore           *int16
+	AiRunID              *uuid.UUID
+	AiAppliedAt          *time.Time
 	SuggestedCategoryID  *uuid.UUID
 	SuggestionSource     string
 	ProjectIds           []uuid.UUID
@@ -767,6 +772,10 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.Source,
 			&i.CategoryID,
 			&i.CategorySource,
+			&i.AiScore,
+			&i.AiRawScore,
+			&i.AiRunID,
+			&i.AiAppliedAt,
 			&i.SuggestedCategoryID,
 			&i.SuggestionSource,
 			&i.ProjectIds,
@@ -972,6 +981,9 @@ UPDATE transactions
 SET booking_date = CAST(CAST($1 AS text) AS date), amount = CAST(CAST($2 AS text) AS numeric),
     counterparty_name = $3, purpose = $4,
     -- The text changed, so a suggestion no longer fits and the model may be asked again.
+    proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = $5 AND id = $6 AND source = 'manual'
 `

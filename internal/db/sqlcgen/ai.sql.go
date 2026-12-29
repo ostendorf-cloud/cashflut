@@ -10,9 +10,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const acknowledgeAutomation = `-- name: AcknowledgeAutomation :one
+SELECT cashflut_acknowledge_automation($1::uuid, $2::uuid)::boolean AS acknowledged
+`
+
+type AcknowledgeAutomationParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) AcknowledgeAutomation(ctx context.Context, arg AcknowledgeAutomationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, acknowledgeAutomation, arg.SpaceID, arg.Revision)
+	var acknowledged bool
+	err := row.Scan(&acknowledged)
+	return acknowledged, err
+}
+
 const clearSuggestionsOfAccount = `-- name: ClearSuggestionsOfAccount :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE account_id = $1 AND suggestion_source IS NOT NULL
+UPDATE transactions SET proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
+    suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+WHERE account_id = $1 AND (suggestion_source IS NOT NULL OR ai_score IS NOT NULL)
 `
 
 func (q *Queries) ClearSuggestionsOfAccount(ctx context.Context, accountID uuid.UUID) error {
@@ -21,7 +40,7 @@ func (q *Queries) ClearSuggestionsOfAccount(ctx context.Context, accountID uuid.
 }
 
 const clearSuggestionsOfCategories = `-- name: ClearSuggestionsOfCategories :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
 WHERE space_id = $1 AND suggested_category_id = ANY($2::uuid[])
 `
 
@@ -36,8 +55,8 @@ func (q *Queries) ClearSuggestionsOfCategories(ctx context.Context, arg ClearSug
 }
 
 const clearSuggestionsOfSpace = `-- name: ClearSuggestionsOfSpace :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE space_id = $1 AND suggestion_source IS NOT NULL
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
+WHERE space_id = $1 AND suggested_category_id IS NOT NULL AND ai_run_id IS NULL
 `
 
 func (q *Queries) ClearSuggestionsOfSpace(ctx context.Context, spaceID uuid.UUID) error {
@@ -253,13 +272,19 @@ func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, 
 }
 
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
-SELECT id, counterparty_name, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
-WHERE space_id = $1 AND category_source IS NULL AND suggestion_source IS NULL
+WHERE transactions.space_id = $1 AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
        -- The direction alone says no more than the sign of the amount.
        OR title_fallback IS NOT NULL OR title_kind NOT IN ('income', 'expense'))
-  AND NOT (id = ANY($2::uuid[]))
+  AND NOT EXISTS (
+    SELECT FROM transactions failed WHERE failed.id = ANY($2::uuid[])
+    AND failed.space_id=transactions.space_id AND (failed.id=transactions.id OR
+      CASE WHEN cashflut_iban(failed.counterparty_iban) <> ''
+        THEN cashflut_iban(transactions.counterparty_iban)=cashflut_iban(failed.counterparty_iban)
+        ELSE cashflut_iban(transactions.counterparty_iban)='' AND btrim(failed.counterparty_name)<>''
+          AND lower(btrim(transactions.counterparty_name))=lower(btrim(failed.counterparty_name)) END))
 ORDER BY booking_date DESC, id DESC
 LIMIT 1
 `
@@ -272,6 +297,7 @@ type NextUnaskedTransactionParams struct {
 type NextUnaskedTransactionRow struct {
 	ID                   uuid.UUID
 	CounterpartyName     string
+	CounterpartyIban     string
 	Purpose              string
 	TitleFallback        *string
 	TitleKind            *string
@@ -288,6 +314,7 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 	err := row.Scan(
 		&i.ID,
 		&i.CounterpartyName,
+		&i.CounterpartyIban,
 		&i.Purpose,
 		&i.TitleFallback,
 		&i.TitleKind,
@@ -300,7 +327,10 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 }
 
 const readDisclosure = `-- name: ReadDisclosure :one
-SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled, a.auto_apply, a.auto_apply_threshold,
+       (m.automation_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS automation_confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.automation_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS automation_pending,
        (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
        (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
         WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
@@ -309,11 +339,15 @@ WHERE a.space_id = $1 AND m.user_id = cashflut_current_user()
 `
 
 type ReadDisclosureRow struct {
-	DisclosureRevision *uuid.UUID
-	DisclosureIdentity *string
-	Enabled            bool
-	Confirmed          bool
-	Pending            bool
+	DisclosureRevision  *uuid.UUID
+	DisclosureIdentity  *string
+	Enabled             bool
+	AutoApply           bool
+	AutoApplyThreshold  int16
+	AutomationConfirmed bool
+	AutomationPending   bool
+	Confirmed           bool
+	Pending             bool
 }
 
 func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDisclosureRow, error) {
@@ -323,6 +357,10 @@ func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDi
 		&i.DisclosureRevision,
 		&i.DisclosureIdentity,
 		&i.Enabled,
+		&i.AutoApply,
+		&i.AutoApplyThreshold,
+		&i.AutomationConfirmed,
+		&i.AutomationPending,
 		&i.Confirmed,
 		&i.Pending,
 	)
@@ -369,34 +407,20 @@ func (q *Queries) SetAISpace(ctx context.Context, arg SetAISpaceParams) error {
 	return err
 }
 
-const setSuggestion = `-- name: SetSuggestion :execrows
-UPDATE transactions t
-SET suggestion_source = 'ai', suggested_category_id = $1, updated_at = now()
-WHERE t.id = $2 AND t.space_id = $3 AND t.category_source IS NULL AND t.suggestion_source IS NULL
-  AND t.updated_at = $4::timestamptz
-  AND EXISTS (SELECT 1 FROM ai_spaces a WHERE a.space_id = t.space_id AND a.enabled)
-  -- A category that was deleted meanwhile leaves the transaction to be asked again.
-  AND ($1::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM categories c WHERE c.space_id = t.space_id AND c.id = $1))
+const setAutomation = `-- name: SetAutomation :exec
+UPDATE ai_spaces SET auto_apply = COALESCE($1::boolean, auto_apply),
+    auto_apply_threshold = COALESCE($2::smallint, auto_apply_threshold),
+    updated_at = now()
+WHERE space_id = $3
 `
 
-type SetSuggestionParams struct {
-	CategoryID *uuid.UUID
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ReadAt     time.Time
+type SetAutomationParams struct {
+	Active    *bool
+	Threshold *int16
+	SpaceID   uuid.UUID
 }
 
-// Stores the answer about a transaction, only while it is as it was read and the space is on.
-func (q *Queries) SetSuggestion(ctx context.Context, arg SetSuggestionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setSuggestion,
-		arg.CategoryID,
-		arg.ID,
-		arg.SpaceID,
-		arg.ReadAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) SetAutomation(ctx context.Context, arg SetAutomationParams) error {
+	_, err := q.db.Exec(ctx, setAutomation, arg.Active, arg.Threshold, arg.SpaceID)
+	return err
 }

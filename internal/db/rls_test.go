@@ -128,6 +128,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 			VALUES ($1, $2, $3, $4, now() + interval '1 day')`, p.invitation, household, p.id.String()+"@invited.example.com", p.id)
 	}
 	for account, space := range spaces {
+		exec(t, owner, `INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`, space, p.id)
+		exec(t, owner, `INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending',uuid_send($2),'{}')`, space, p.id)
 		exec(t, owner, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'a', 'current', 'EUR')`, account, space, p.id)
 		exec(t, owner, `INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/' || gen_random_uuid(), 'k', 'image/png', 1)`, space, account)
@@ -321,6 +323,14 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	inTx(t, app, anna.id, func(tx pgx.Tx) {
+		if _, err := tx.Exec(t.Context(), "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE transactions SET proposal_id=(SELECT id FROM category_proposals WHERE space_id=$1 LIMIT 1) WHERE id=$2`, household, anna.transaction); err == nil || !strings.Contains(err.Error(), "transactions_proposal_fk") {
+			t.Fatal("cross-space link", err)
+		}
+	})
 	exec(t, owner, "UPDATE spaces SET category_review_before=now() WHERE kind='personal'")
 	if n, err := as(t, app, anna.id, "UPDATE spaces SET category_review_before=NULL WHERE category_review_before IS NOT NULL"); err != nil || n != 1 {
 		t.Fatal("review isolation", err)
@@ -392,8 +402,10 @@ func TestPolicies(t *testing.T) {
 		"imports":           {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"csv_mappings":      {anna.id: 3, ben.id: 3, stranger.id: 1},
 		// One per account of the seed.
-		"categories":     {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"category_rules": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"categories":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"category_proposals": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"sorting_visits":     {anna.id: 2, ben.id: 2, stranger.id: 1},
+		"category_rules":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 
 		"budgets":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"goals":                    {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -475,6 +487,8 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO csv_mappings (id, space_id, account_id, mapping) VALUES (gen_random_uuid(), $1, $2, '{}')`:                                                                                                        {anna.personal, anna.account},
 			`INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, locale) VALUES (gen_random_uuid(), $1, 'https://push.example.com/x', 'k', 'a', 'en-US')`:                                                 {anna.id},
 			`INSERT INTO categories (id, space_id, name, kind) VALUES (gen_random_uuid(), $1, 'x', 'spending')`:                                                                                                            {anna.personal},
+			`INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`:                                                                                                                                {anna.personal, anna.id},
+			`INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending','x','{}')`:                                                                                               {anna.personal},
 			`INSERT INTO category_rules (id, space_id, category_id, priority, purpose) VALUES (gen_random_uuid(), $1, $2, 1, 'x')`:                                                                                         {anna.personal, anna.category},
 			`INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`:                                                                                                                                     {anna.id},
 			`INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`:                                                                                                  {anna.id, anna.account},
@@ -923,14 +937,40 @@ func TestHouseholdDisclosure(t *testing.T) {
 			t.Fatal("wrong model after membership change", err)
 		}
 	}
+	acknowledge := func(user, id uuid.UUID, want bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, user, func(q *sqlcgen.Queries) error {
+			ok, err := q.AcknowledgeAutomation(t.Context(), sqlcgen.AcknowledgeAutomationParams{SpaceID: space, Revision: id})
+			if ok != want {
+				t.Error("wrong automation acknowledgment result")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := as(t, app, first.id, `UPDATE space_members SET automation_revision=$1`, revision); !denied(err) {
+		t.Fatal("direct automation acknowledgment", err)
+	}
+	acknowledge(other.id, revision, false)
+	acknowledge(first.id, revision, false)
 	confirm(other.id, revision, false)
 	confirm(second.id, uuid.New(), false)
 	confirm(first.id, revision, true)
+	acknowledge(first.id, uuid.New(), false)
+	acknowledge(first.id, revision, true)
 	check(true, true, true)
 	confirm(second.id, revision, true)
 	check(false, true, true)
+	exec(t, owner, `INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`, space, second.id)
 	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, second.id, space)
+	var visits int
+	if err := owner.QueryRow(t.Context(), "SELECT count(*) FROM sorting_visits WHERE user_id=$1 AND space_id=$2", second.id, space).Scan(&visits); err != nil || visits != 0 {
+		t.Fatal("visit survived membership", err)
+	}
 	join(second.id)
+	acknowledge(second.id, revision, false)
 	check(true, true, true)
 	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, first.id, space)
 	check(true, false, false)

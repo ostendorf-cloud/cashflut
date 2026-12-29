@@ -469,13 +469,21 @@ func (a *api) AssignAccount(ctx context.Context, r gen.AssignAccountRequestObjec
 	return gen.AssignAccount200JSONResponse(toAccount(x)), nil
 }
 
+func scoreValue(n *int16) *int {
+	if n == nil {
+		return nil
+	}
+	v := int(*n)
+	return &v
+}
+
 // toSuggestion returns the suggestion that a person sees: only while nothing sorted the
 // transaction.
 func toSuggestion(t sqlcgen.ListTransactionsRow) *gen.CategorySuggestion {
 	if t.CategorySource != "" || t.SuggestedCategoryID == nil {
 		return nil
 	}
-	return &gen.CategorySuggestion{CategoryId: *t.SuggestedCategoryID, Source: gen.SuggestionSource(t.SuggestionSource)}
+	return &gen.CategorySuggestion{AiScore: scoreValue(t.AiScore), AiRawScore: scoreValue(t.AiRawScore), CategoryId: *t.SuggestedCategoryID, Source: gen.SuggestionSource(t.SuggestionSource)}
 }
 
 // titleOf returns the title of a booking as its two fields, of which one is nil.
@@ -486,7 +494,7 @@ func titleOf(e title.Entry) (text *string, key *gen.TitleKey) {
 
 func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
-	return gen.Transaction{
+	out := gen.Transaction{
 		Title: text, TitleKey: key,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency,
@@ -495,6 +503,11 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 		CategoryId: t.CategoryID, CategorySource: (*gen.CategorySource)(optional(t.CategorySource)),
 		Suggestion: toSuggestion(t), ProjectIds: nonNil(t.ProjectIds), TaxMarkId: t.TaxMarkID,
 	}
+	if t.CategorySource == "ai" {
+		out.AiScore, out.AiRawScore = scoreValue(t.AiScore), scoreValue(t.AiRawScore)
+		out.AiRunId, out.AiAppliedAt = t.AiRunID, t.AiAppliedAt
+	}
+	return out
 }
 
 func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsRequestObject) (gen.ListTransactionsResponseObject, error) {

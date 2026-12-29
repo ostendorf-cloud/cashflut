@@ -117,6 +117,9 @@ func sortSpace(ctx context.Context, q *sqlcgen.Queries, spaceID uuid.UUID) (int6
 	if err != nil {
 		return 0, fmt.Errorf("sort the space: %w", err)
 	}
+	if err := q.CloseProposals(ctx, sqlcgen.CloseProposalsParams{SpaceID: spaceID}); err != nil {
+		return 0, fmt.Errorf("close stale proposals: %w", err)
+	}
 	return n, repayment.Sort(ctx, q, spaceID)
 }
 
@@ -351,6 +354,9 @@ func (s *Service) Set(ctx context.Context, userID, id uuid.UUID, categoryID *uui
 		}
 		if n == 0 {
 			return fault.NotFound
+		}
+		if err := q.CloseProposals(ctx, sqlcgen.CloseProposalsParams{SpaceID: spaceID}); err != nil {
+			return fmt.Errorf("close stale proposals: %w", err)
 		}
 		if out, err = transaction(ctx, q, userID, id); err != nil {
 			return err

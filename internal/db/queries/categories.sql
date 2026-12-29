@@ -41,7 +41,7 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND t.category_source IS NOT DISTINCT FROM 'transfer');
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'));
 
 -- name: MoveCategories :exec
 -- After an account moved: manual values get the category of the new space. A recognized transfer
@@ -98,7 +98,9 @@ SELECT ((SELECT count(*) FROM transactions t WHERE t.space_id = @space_id AND t.
       + (SELECT count(*) FROM category_rules r WHERE r.space_id = @space_id AND r.category_id = ANY(@ids::uuid[])))::bigint AS used;
 
 -- name: ReplaceCategoryOfTransactions :exec
-UPDATE transactions SET category_id = @replacement_id::uuid, updated_at = now()
+UPDATE transactions SET category_id = @replacement_id::uuid,
+    ai_corrected = ai_corrected OR category_source = 'ai',
+    category_source = CASE WHEN category_source = 'ai' THEN 'manual' ELSE category_source END, updated_at = now()
 WHERE space_id = @space_id AND category_id = ANY(@ids::uuid[]);
 
 -- name: ReplaceCategoryOfRules :exec
@@ -141,9 +143,9 @@ WHERE id = @id AND space_id = @space_id;
 DELETE FROM category_rules WHERE id = @id AND space_id = @space_id;
 
 -- name: ListRuleMatches :many
--- The newest 50 transactions one rule hits, with the count of all. The conditions are those of
+-- A page of transactions one rule hits, with the count of all. The conditions are those of
 -- SortSpace: keep both the same.
-SELECT t.id, count(*) OVER () AS matched
+WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
 FROM transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = @rule_id
 WHERE t.space_id = @space_id
@@ -153,8 +155,12 @@ WHERE t.space_id = @space_id
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
-ORDER BY t.booking_date DESC, t.id DESC
-LIMIT 50;
+)
+SELECT m.id, m.matched FROM matches m
+WHERE sqlc.narg('cursor_id')::uuid IS NULL OR (m.booking_date,m.id) <
+    (SELECT c.booking_date,c.id FROM matches c WHERE c.id=sqlc.narg('cursor_id'))
+ORDER BY m.booking_date DESC, m.id DESC
+LIMIT @max_rows::int;
 
 -- name: ListManualCategoriesOfAccount :many
 SELECT DISTINCT category_id::uuid AS category_id FROM transactions
@@ -166,7 +172,9 @@ SELECT t.space_id FROM transactions t
 WHERE t.id = @id AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id);
 
 -- name: SetTransactionCategory :execrows
-UPDATE transactions SET category_id = sqlc.narg('category_id'), category_source = 'manual', updated_at = now()
+UPDATE transactions SET category_id = sqlc.narg('category_id'), category_source = 'manual',
+    ai_corrected = ai_corrected OR (category_source IS NOT DISTINCT FROM 'ai' AND category_id IS DISTINCT FROM sqlc.narg('category_id')::uuid),
+    updated_at = now()
 WHERE id = @id AND space_id = @space_id;
 
 -- name: ResetTransactionCategory :exec
@@ -188,3 +196,12 @@ ORDER BY c.space_id, c.position, c.id LIMIT 10;
 UPDATE spaces SET category_review_before = NULL, updated_at = now()
 WHERE kind = 'personal' AND category_review_before IS NOT NULL
   AND id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);
+
+-- name: EquivalentRule :one
+SELECT EXISTS (SELECT FROM category_rules r WHERE r.space_id = @space_id AND r.category_id = @category_id
+    AND lower(r.counterparty) IS NOT DISTINCT FROM lower(sqlc.narg('counterparty')::text)
+    AND r.counterparty_iban IS NOT DISTINCT FROM sqlc.narg('counterparty_iban')::text
+    AND lower(r.purpose) IS NOT DISTINCT FROM lower(sqlc.narg('purpose')::text)
+    AND r.amount_min IS NOT DISTINCT FROM sqlc.narg('amount_min')::text::numeric
+    AND r.amount_max IS NOT DISTINCT FROM sqlc.narg('amount_max')::text::numeric
+    AND r.merchant_category_code IS NOT DISTINCT FROM sqlc.narg('merchant_category_code')::text);

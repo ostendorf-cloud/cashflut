@@ -4,6 +4,7 @@ import { product } from '../../shared/product'
 
 import {
   ArrowLeftRight,
+  ListChecks,
   ChartColumn,
   Landmark,
   House,
@@ -37,6 +38,7 @@ const items = [
   { to: '/', icon: House, labelKey: 'nav.overview' },
   { to: '/accounts', icon: Wallet, labelKey: 'nav.accounts' },
   { to: '/transactions', icon: ArrowLeftRight, labelKey: 'nav.transactions' },
+  { to: '/sorting', icon: ListChecks, labelKey: 'nav.sorting' },
   { to: '/contracts', icon: Repeat, labelKey: 'nav.contracts' },
   { to: '/statistics', icon: ChartColumn, labelKey: 'nav.statistics' },
   { to: '/net-worth', icon: Scale, labelKey: 'nav.netWorth' },
@@ -67,6 +69,11 @@ function active(path: string): boolean {
 }
 const { languages, language } = useAppearance()
 const session = useSessionStore()
+const personal = useSortingQuery(() => session.me?.personal_space_id ?? '')
+const shared = useSortingQuery(() => session.me?.household?.id ?? '')
+const badge = computed(() =>
+  sortingBadge(personal.data.value, session.me?.household ? shared.data.value : undefined),
+)
 const notify = useNotify()
 const name = computed(() => session.me?.name || session.me?.email || '')
 
@@ -98,6 +105,7 @@ async function signOut() {
                   <NuxtLink :to="localePath(item.to)" :aria-current="active(item.to) ? 'page' : undefined">
                     <component :is="item.icon" aria-hidden="true" />
                     <span>{{ t(item.labelKey) }}</span>
+                    <UiBadge v-if="item.to === '/sorting' && badge" variant="secondary">{{ badge }}</UiBadge>
                   </NuxtLink>
                 </UiSidebarMenuButton>
               </UiSidebarMenuItem>

@@ -105,7 +105,12 @@ export const categoryKinds = [
   'transfer',
   'contribution',
 ] as const satisfies readonly CategoryKind[]
-export const categorySources = ['manual', 'rule', 'transfer'] as const satisfies readonly CategorySource[]
+export const categorySources = [
+  'manual',
+  'rule',
+  'transfer',
+  'ai',
+] as const satisfies readonly CategorySource[]
 export const taxKindKeys = [
   'work',
   'home',

@@ -49,9 +49,11 @@ type Match struct {
 
 // Preview is what saving a rule does.
 type Preview struct {
-	Matched int
-	Changed int
-	// Items are the newest 50 transactions the conditions hit.
+	NextCursor *uuid.UUID
+	Version    string
+	Matched    int
+	Changed    int
+	// Items are one page of transactions the conditions hit.
 	Items []Match
 }
 
@@ -232,16 +234,31 @@ func (s *Service) DeleteRule(ctx context.Context, userID, id uuid.UUID) error {
 var errPreview = errors.New("a preview stores nothing")
 
 // Preview does what SaveRule does, reads the result and rolls everything back.
-func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UUID, in RuleInput) (out Preview, err error) {
+func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UUID, in RuleInput, cursor *uuid.UUID, limit int) (out Preview, err error) {
 	if in, err = in.check(); err != nil {
 		return out, err
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		target, e := lockCategory(ctx, q, userID, in.CategoryID)
+		if e != nil {
+			return e
+		}
+		out.Version, e = previewVersion(ctx, q, target.SpaceID, ruleID, in)
+		if e != nil {
+			return e
+		}
 		id, spaceID, err := store(ctx, q, userID, ruleID, in)
 		if err != nil {
 			return err
 		}
-		matches, err := q.ListRuleMatches(ctx, sqlcgen.ListRuleMatchesParams{RuleID: id, SpaceID: spaceID})
+		if limit < 1 || limit > 50 {
+			return fault.Invalid
+		}
+		matches, err := q.ListRuleMatches(ctx, sqlcgen.ListRuleMatchesParams{RuleID: id, SpaceID: spaceID, CursorID: cursor, MaxRows: int32(limit + 1)})
+		if len(matches) > limit {
+			matches = matches[:limit]
+			out.NextCursor = &matches[limit-1].ID
+		}
 		if err != nil {
 			return fmt.Errorf("list the matches: %w", err)
 		}

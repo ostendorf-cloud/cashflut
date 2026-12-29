@@ -135,3 +135,8 @@ export function starterRules(categories: Category[], t: Translate, names: Names)
   }
   return drafts
 }
+
+/** Pending proposals are already counted in the payments that need a decision. */
+export function sortingBadge(...pages: ({ unsorted: number; suggested: number } | undefined)[]) {
+  return pages.reduce((sum, page) => sum + (page ? page.unsorted + page.suggested : 0), 0)
+}

@@ -298,6 +298,9 @@ SET matched_key = $1::text, value_date = CAST(CAST($2 AS text) AS date),
     bank_code = $6, merchant_category_code = $7,
     raw_payload = $8, key_id = $9,
     title_fallback = $10, title_kind = $11::text,
+    proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = $12 AND id = $13
 `

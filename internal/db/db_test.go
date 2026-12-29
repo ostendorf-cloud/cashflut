@@ -175,6 +175,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		// A validation scan must allow AccessShare and RowExclusive locks on bookings.
+		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql")
+		if validation {
+			if _, err := conn.ExecContext(t.Context(), `CREATE FUNCTION check_scan_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF current_query() LIKE '%VALIDATE CONSTRAINT transactions_%' AND EXISTS (
+            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation='transactions'::regclass
+              AND mode IN ('AccessExclusiveLock','ExclusiveLock','ShareRowExclusiveLock','ShareLock')
+          ) THEN RAISE EXCEPTION 'blocking validation lock'; END IF;
+        END $$;
+        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION check_scan_lock()`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		purchaseShares := strings.HasSuffix(source.Path, "_tax_purchase_shares.sql")
 		if purchaseShares {
@@ -189,6 +203,27 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if validation {
+			if _, err := conn.ExecContext(t.Context(), "DROP EVENT TRIGGER check_scan; DROP FUNCTION check_scan_lock()"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		scores := strings.HasSuffix(source.Path, "_category_scores.sql")
+		if scores {
+			for _, change := range []string{
+				"UPDATE transactions SET ai_raw_score=101,ai_score=90", "UPDATE transactions SET ai_raw_score=90,ai_score=91",
+				"UPDATE transactions SET ai_score=-1,ai_raw_score=0", "UPDATE transactions SET ai_score=90", "UPDATE transactions SET ai_run_id=uuidv7()",
+				"UPDATE transactions SET category_source='ai'", "UPDATE transactions SET ai_corrected=true",
+			} {
+				if _, err := conn.ExecContext(t.Context(), change); err == nil || !strings.Contains(err.Error(), "check constraint") {
+					t.Fatalf("unprotected assignment %s: %v", change, err)
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), `UPDATE transactions SET category_source='ai',
+                ai_raw_score=100, ai_score=95, ai_run_id=uuidv7(), ai_applied_at=now() WHERE category_id IS NOT NULL`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if pending {
 			if _, err := conn.ExecContext(t.Context(), `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id,session_id,key_id)
  SELECT user_id,bank_application_id,id,session_id,key_id FROM bank_connections WHERE bank_application_id IS NOT NULL`); err != nil {
@@ -419,6 +454,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
+		}
+		if scores {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT FROM transactions WHERE category_source IS NULL AND category_id IS NULL AND suggested_category_id IS NOT NULL AND suggestion_source='ai')`).Scan(&kept); err != nil || !kept {
+				t.Fatal("lost assignment during rollback", err)
+			}
 		}
 		if usage {
 			checkSpaceUsageDeletion(t, conn, false)
