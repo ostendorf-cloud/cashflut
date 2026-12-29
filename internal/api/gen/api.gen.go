@@ -2791,6 +2791,16 @@ type CategorySource string
 
 // CategorySuggestion A suggested category. It counts nowhere until a person sets it.
 type CategorySuggestion struct {
+	// AiRawScore Confidence reported by the model.
+	//
+	// Examples: 99
+	AiRawScore *int `json:"ai_raw_score,omitempty"`
+
+	// AiScore Confidence after local adjustments.
+	//
+	// Examples: 95
+	AiScore *int `json:"ai_score,omitempty"`
+
 	// CategoryId The suggested category.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -7975,6 +7985,26 @@ type Transaction struct {
 	// Examples: Current account
 	AccountName string `json:"account_name"`
 
+	// AiAppliedAt When the server applied the category.
+	//
+	// Examples: 2026-12-29T11:00:00Z
+	AiAppliedAt *time.Time `json:"ai_applied_at,omitempty"`
+
+	// AiRawScore Confidence reported by the model.
+	//
+	// Examples: 99
+	AiRawScore *int `json:"ai_raw_score,omitempty"`
+
+	// AiRunId Run that applied the active category.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AiRunId *openapi_types.UUID `json:"ai_run_id,omitempty"`
+
+	// AiScore Confidence after local adjustments.
+	//
+	// Examples: 95
+	AiScore *int `json:"ai_score,omitempty"`
+
 	// Amount Negative is spent.
 	//
 	// Examples: -12.34
@@ -8558,6 +8588,19 @@ type RemoveAiModelParams struct {
 	Revision openapi_types.UUID `form:"revision" json:"revision"`
 }
 
+// UndoSortingJSONBody defines body for UndoSorting for application/json ContentType.
+type UndoSortingJSONBody struct {
+	// RunId The original run.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	RunId openapi_types.UUID `json:"run_id"`
+
+	// TransactionId Only undo this transaction.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000002
+	TransactionId *openapi_types.UUID `json:"transaction_id,omitempty"`
+}
+
 // GetStatisticsParams defines parameters for GetStatistics.
 type GetStatisticsParams struct {
 	// View Whose figures.
@@ -8827,6 +8870,9 @@ type TestAiModelJSONRequestBody = AiDraft
 
 // PutInterestTaxSettingsJSONRequestBody defines body for PutInterestTaxSettings for application/json ContentType.
 type PutInterestTaxSettingsJSONRequestBody = InterestTaxSettings
+
+// UndoSortingJSONRequestBody defines body for UndoSorting for application/json ContentType.
+type UndoSortingJSONRequestBody UndoSortingJSONBody
 
 // CreateTaxKindJSONRequestBody defines body for CreateTaxKind for application/json ContentType.
 type CreateTaxKindJSONRequestBody = TaxKindInput
@@ -9277,6 +9323,9 @@ type ServerInterface interface {
 	// PutInterestTaxSettings Put interest tax settings
 	// (PUT /v1/spaces/{id}/interest-tax-settings)
 	PutInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UndoSorting Undo automatic sorting
+	// (POST /v1/spaces/{id}/sorting/undo)
+	UndoSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(w http.ResponseWriter, r *http.Request, params GetStatisticsParams)
@@ -13627,6 +13676,32 @@ func (siw *ServerInterfaceWrapper) PutInterestTaxSettings(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// UndoSorting operation middleware
+func (siw *ServerInterfaceWrapper) UndoSorting(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoSorting(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatistics operation middleware
 func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.Request) {
 
@@ -14822,6 +14897,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/model", wrapper.SaveAiModel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/ai/model/test", wrapper.TestAiModel)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/confirmation", wrapper.ConfirmAiModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/sorting/undo", wrapper.UndoSorting)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview-settings", wrapper.GetOverviewSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/overview-settings", wrapper.SetOverviewSettings)
@@ -26263,6 +26339,81 @@ func (response PutInterestTaxSettings404ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type UndoSortingRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UndoSortingJSONRequestBody
+}
+
+type UndoSortingResponseObject interface {
+	VisitUndoSortingResponse(w http.ResponseWriter) error
+}
+
+type UndoSorting204Response struct {
+}
+
+func (response UndoSorting204Response) VisitUndoSortingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UndoSorting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UndoSorting400ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting401ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting401ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting403ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting403ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting404ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting404ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatisticsRequestObject struct {
 	Params GetStatisticsParams
 }
@@ -28637,6 +28788,9 @@ type StrictServerInterface interface {
 	// PutInterestTaxSettings Put interest tax settings
 	// (PUT /v1/spaces/{id}/interest-tax-settings)
 	PutInterestTaxSettings(ctx context.Context, request PutInterestTaxSettingsRequestObject) (PutInterestTaxSettingsResponseObject, error)
+	// UndoSorting Undo automatic sorting
+	// (POST /v1/spaces/{id}/sorting/undo)
+	UndoSorting(ctx context.Context, request UndoSortingRequestObject) (UndoSortingResponseObject, error)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(ctx context.Context, request GetStatisticsRequestObject) (GetStatisticsResponseObject, error)
@@ -32694,6 +32848,39 @@ func (sh *strictHandler) PutInterestTaxSettings(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutInterestTaxSettingsResponseObject); ok {
 		if err := validResponse.VisitPutInterestTaxSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoSorting operation middleware
+func (sh *strictHandler) UndoSorting(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UndoSortingRequestObject
+
+	request.Id = id
+
+	var body UndoSortingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoSorting(ctx, request.(UndoSortingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoSorting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoSortingResponseObject); ok {
+		if err := validResponse.VisitUndoSortingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

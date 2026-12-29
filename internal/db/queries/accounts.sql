@@ -118,6 +118,7 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
+       t.ai_score, t.ai_raw_score, t.ai_run_id, t.ai_applied_at,
        t.suggested_category_id, COALESCE(t.suggestion_source, '')::text AS suggestion_source,
        -- The projects of the own spaces that hold it, the personal one first. One of the household
        -- holds it only while its account is in the household.

@@ -441,3 +441,23 @@ func (s *Service) skippedNow() []uuid.UUID {
 	slices.SortFunc(out, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	return out
 }
+
+// Undo reverses only assignments that still belong to this run.
+func (s *Service) Undo(ctx context.Context, userID, spaceID, runID uuid.UUID, transaction *uuid.UUID) error {
+	return db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
+		if err := lockSpace(ctx, q, spaceID); err != nil {
+			return err
+		}
+		n, err := q.UndoSorting(ctx, sqlcgen.UndoSortingParams{SpaceID: spaceID, RunID: runID, TransactionID: transaction})
+		if err != nil {
+			return fmt.Errorf("undo sorting: %w", err)
+		}
+		if n == 0 {
+			return fault.NotFound
+		}
+		if err := category.Sort(ctx, q, spaceID); err != nil {
+			return err
+		}
+		return events.Announce(ctx, q, userID)
+	})
+}

@@ -1373,6 +1373,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/sorting/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo automatic sorting
+         * @description Undo active assignments from a run, optionally for one transaction. Later edits survive.
+         */
+        post: operations["undoSorting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transactions/{id}/category-suggestion": {
         parameters: {
             query?: never;
@@ -5422,6 +5442,28 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             category_id: string | null;
+            /**
+             * @description Confidence reported by the model.
+             * @example 99
+             */
+            ai_raw_score?: number;
+            /**
+             * @description Confidence after local adjustments.
+             * @example 95
+             */
+            ai_score?: number;
+            /**
+             * Format: uuid
+             * @description Run that applied the active category.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            ai_run_id?: string;
+            /**
+             * Format: date-time
+             * @description When the server applied the category.
+             * @example 2026-12-29T11:00:00Z
+             */
+            ai_applied_at?: string;
             /** @description How the category came about, or null when nothing sorted it. */
             category_source: components["schemas"]["CategorySource"] | null;
             /** @description A category that waits for a person, or null. Only a transaction that nothing sorted has one. */
@@ -5442,6 +5484,16 @@ export interface components {
         SuggestionSource: "ai";
         /** @description A suggested category. It counts nowhere until a person sets it. */
         CategorySuggestion: {
+            /**
+             * @description Confidence reported by the model.
+             * @example 99
+             */
+            ai_raw_score?: number;
+            /**
+             * @description Confidence after local adjustments.
+             * @example 95
+             */
+            ai_score?: number;
             /**
              * Format: uuid
              * @description The suggested category.
@@ -13076,6 +13128,51 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
+        };
+    };
+    undoSorting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description The original run.
+                     * @example 01970000-0000-7000-8000-000000000001
+                     */
+                    run_id: string;
+                    /**
+                     * Format: uuid
+                     * @description Only undo this transaction.
+                     * @example 01970000-0000-7000-8000-000000000002
+                     */
+                    transaction_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     dismissCategorySuggestion: {

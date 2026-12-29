@@ -1006,3 +1006,35 @@ func TestAutomaticCategoryPrecedence(t *testing.T) {
 		t.Error("rule counted as a correction")
 	}
 }
+
+func TestUndoSorting(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	anna := f.signIn(t, ada)
+	space := anna.me.PersonalSpaceId
+	account := anna.manualAccount("Cash", "cash", "100")
+	food := anna.category(space, "living.groceries").Id
+	first := anna.enter(account.Id, "-1", "Shop", "first")
+	second := anna.enter(account.Id, "-2", "Shop", "second")
+	third := anna.enter(account.Id, "-3", "Shop", "third")
+	run := uuid.Must(uuid.NewV7())
+	f.exec(t, `UPDATE transactions SET category_id=$1,category_source='ai',ai_score=95,ai_raw_score=99,ai_applied_at=now(),ai_run_id=$2 WHERE account_id=$3`, food, run, account.Id)
+	got := anna.transaction(first.Id)
+	if got.AiRunId == nil || *got.AiRunId != run || got.AiScore == nil || *got.AiScore != 95 || got.AiRawScore == nil || *got.AiRawScore != 99 || got.AiAppliedAt == nil {
+		t.Fatal("missing automatic provenance")
+	}
+	anna.setCategory(second, nil)
+	path := "/v1/spaces/" + space.String() + "/sorting/undo"
+	body := map[string]any{"run_id": run, "transaction_id": first.Id}
+	anna.do(http.MethodPost, path, body, 204, nil)
+	anna.open(first.Id, nil)
+	anna.sorted(third.Id, &food, "ai")
+	anna.do(http.MethodPost, path, body, 404, nil)
+	delete(body, "transaction_id")
+	anna.do(http.MethodPost, path, body, 204, nil)
+	anna.open(third.Id, nil)
+	anna.sorted(second.Id, nil, "manual")
+	if n := f.count(t, "SELECT count(*) FROM transactions WHERE ai_corrected AND ai_run_id=$1 AND suggestion_source='ai'", run); n != 2 {
+		t.Fatal("lost asked marker")
+	}
+}

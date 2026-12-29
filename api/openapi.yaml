@@ -2914,6 +2914,54 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
+  "/v1/spaces/{id}/sorting/undo":
+    post:
+      operationId: "undoSorting"
+      security:
+        - session: []
+          csrf: []
+      tags: ["ai"]
+      summary: "Undo automatic sorting"
+      description: "Undo active assignments from a run, optionally for one transaction. Later edits survive."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["run_id"]
+              properties:
+                run_id:
+                  type: "string"
+                  format: "uuid"
+                  description: "The original run."
+                  examples: ["01970000-0000-7000-8000-000000000001"]
+                transaction_id:
+                  type: "string"
+                  format: "uuid"
+                  description: "Only undo this transaction."
+                  examples: ["01970000-0000-7000-8000-000000000002"]
+      responses:
+        "400":
+          $ref: "#/components/responses/Problem"
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}/category-suggestion":
     delete:
       operationId: "dismissCategorySuggestion"
@@ -9623,6 +9671,28 @@ components:
           description: "The category, or null for Unsorted."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        ai_raw_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence reported by the model."
+          examples: [99]
+        ai_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence after local adjustments."
+          examples: [95]
+        ai_run_id:
+          type: "string"
+          format: "uuid"
+          description: "Run that applied the active category."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        ai_applied_at:
+          type: "string"
+          format: "date-time"
+          description: "When the server applied the category."
+          examples: ["2026-12-29T11:00:00Z"]
         category_source:
           oneOf:
             - $ref: "#/components/schemas/CategorySource"
@@ -9654,6 +9724,18 @@ components:
       description: "A suggested category. It counts nowhere until a person sets it."
       required: ["category_id", "source"]
       properties:
+        ai_raw_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence reported by the model."
+          examples: [99]
+        ai_score:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Confidence after local adjustments."
+          examples: [95]
         category_id:
           type: "string"
           description: "The suggested category."
