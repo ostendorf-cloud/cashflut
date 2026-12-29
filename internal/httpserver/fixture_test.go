@@ -160,7 +160,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f := &fixture{owner: connect(url), pool: connect(dbtest.AppURL(t, url)), accountPool: connect(dbtest.AccountsURL(t, url)), clock: &clock{}, log: &lockedBuffer{}}
 
-	stub, err := oidcstub.New(oidcstub.Options{ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{appURL + auth.CallbackPath}})
+	stub, err := oidcstub.New(oidcstub.Options{ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{appURL + auth.CallbackPath}, Now: f.clock.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,11 +382,8 @@ type person struct {
 
 // claims makes the provider answer with this address for the next visits.
 func (f *fixture) claims(email string) {
-	// The provider has the clock of the test.
-	now := f.clock.Now()
 	f.stub.SetClaims(map[string]any{
 		"sub": "sub-" + email, "email": email, "email_verified": true, "name": strings.Split(email, "@")[0],
-		"auth_time": now.Unix(), "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 	})
 }
 

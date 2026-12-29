@@ -34,6 +34,8 @@ type Options struct {
 	RedirectURLs []string
 	// Claims of the person, such as sub, email and email_verified.
 	Claims map[string]any
+	// Now is the clock of the ID tokens. The default is time.Now.
+	Now func() time.Time
 }
 
 type grant struct {
@@ -57,6 +59,9 @@ func New(o Options) (*Stub, error) {
 	}
 	if o.BrowserURL == "" {
 		o.BrowserURL = o.Issuer
+	}
+	if o.Now == nil {
+		o.Now = time.Now
 	}
 	return &Stub{o: o, key: key, grants: map[string]grant{}}, nil
 }
@@ -153,7 +158,7 @@ func (s *Stub) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 		return
 	}
-	now := time.Now()
+	now := o.Now()
 	claims := map[string]any{"iss": o.Issuer, "aud": o.ClientID, "iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "nonce": g.nonce, "auth_time": now.Unix()}
 	maps.Copy(claims, g.claims)
 	signed, err := s.sign(claims)
