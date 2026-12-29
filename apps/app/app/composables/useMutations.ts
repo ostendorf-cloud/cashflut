@@ -39,6 +39,7 @@ export function useMutations() {
       'statistics',
       'pending',
       'categories',
+      'category-review',
       'rules',
       'contracts',
       'conversations',
@@ -389,6 +390,12 @@ export function useMutations() {
           : await $api.POST('/v1/category-rules', { body: input.rule }),
       ),
     onSettled: refreshSorting,
+  })
+  const acknowledgeReview = useMutation({
+    mutation: async () => {
+      await $api.POST('/v1/category-review/acknowledge')
+    },
+    onSuccess: () => cache.setQueryData(['category-review'], { category_ids: [] }),
   })
   const deleteRule = useMutation({
     mutation: async (id: string) => {
@@ -750,6 +757,7 @@ export function useMutations() {
     renameCategory,
     deleteCategory,
     saveRule,
+    acknowledgeReview,
     deleteRule,
     previewRule,
     setCategory,

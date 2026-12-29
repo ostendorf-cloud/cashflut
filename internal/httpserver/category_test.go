@@ -118,7 +118,7 @@ func TestEverySpaceStartsWithTheSameCategories(t *testing.T) {
 	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, anna, ben)
 	personal, shared := anna.categories(anna.me.PersonalSpaceId), anna.categories(h.Id)
-	if len(personal) != 32 || len(shared) != 33 || len(ben.categories(h.Id)) != 33 {
+	if len(personal) != 41 || len(shared) != 42 || len(ben.categories(h.Id)) != 42 {
 		t.Fatalf("%d personal and %d household categories", len(personal), len(shared))
 	}
 	contributions := anna.category(h.Id, "contributions")
@@ -135,7 +135,7 @@ func TestEverySpaceStartsWithTheSameCategories(t *testing.T) {
 	}
 	var all gen.CategoryList
 	anna.get("/v1/categories?limit=200", &all)
-	if len(all.Items) != 65 {
+	if len(all.Items) != 83 {
 		t.Errorf("%d categories of both spaces", len(all.Items))
 	}
 	// Another person reaches no category and adds none.
@@ -429,7 +429,7 @@ func TestCategoriesTravelWithAnAccount(t *testing.T) {
 	ben.sorted(shop.Id, &sharedSeeds.Id, "manual")
 	ben.sorted(coffee.Id, &shared, "manual")
 	ben.sorted(rent.Id, &ours.Id, "manual")
-	if n := len(anna.categories(h.Id)); n != 33+3 {
+	if n := len(anna.categories(h.Id)); n != 42+3 {
 		t.Errorf("%d categories of the household", n)
 	}
 
@@ -447,7 +447,7 @@ func TestCategoriesTravelWithAnAccount(t *testing.T) {
 	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
 	transfers := anna.category(space, "transfers").Id
 	anna.sorted(saved.Id, &transfers, "manual")
-	if n := len(anna.categories(space)); n != 32+3 {
+	if n := len(anna.categories(space)); n != 41+3 {
 		t.Errorf("%d personal categories", n)
 	}
 }
@@ -477,7 +477,7 @@ func TestDeleteACategory(t *testing.T) {
 	if len(rules.Items) != 1 || rules.Items[0].Id != rule.Id || rules.Items[0].CategoryId != gifts.Id {
 		t.Errorf("rules %+v", rules.Items)
 	}
-	if n := len(p.categories(space)); n != 32-4 {
+	if n := len(p.categories(space)); n != 41-5 {
 		t.Errorf("%d categories after a main category and its subcategories went", n)
 	}
 	// An unused one needs no replacement.
@@ -515,7 +515,7 @@ func TestLimitsAndTheEndOfASpace(t *testing.T) {
 		f.exec(t, `INSERT INTO categories (id, space_id, name, kind)
 			SELECT uuidv7(), $1, 'c' || i, 'spending' FROM generate_series(1, `+strconv.Itoa(n)+`) i`, h.Id)
 	}
-	add(200 - 33 - 1)
+	add(200 - 42 - 1)
 	anna.addCategory(map[string]any{"space_id": h.Id, "kind": "spending", "name": "last"})
 	anna.refused(http.MethodPost, "/v1/categories", map[string]any{"space_id": h.Id, "kind": "spending", "name": "x"}, 409, "limit_reached")
 	f.exec(t, `INSERT INTO category_rules (id, space_id, category_id, priority, purpose)
@@ -539,7 +539,7 @@ func TestLimitsAndTheEndOfASpace(t *testing.T) {
 	}
 	anna.addRule(anna.category(anna.me.PersonalSpaceId, "health").Id, 1, map[string]any{"purpose": "x"})
 	anna.deleteAccount()
-	if f.count(t, "SELECT count(*) FROM categories") != 32 || f.count(t, "SELECT count(*) FROM category_rules") != 0 {
+	if f.count(t, "SELECT count(*) FROM categories") != 41 || f.count(t, "SELECT count(*) FROM category_rules") != 0 {
 		t.Error("categories or rules of the deleted person stay")
 	}
 }
@@ -652,13 +652,13 @@ func TestImportsAndEntriesAreSorted(t *testing.T) {
 	f := newFixture(t)
 	p := f.signIn(t, ada)
 	space := p.me.PersonalSpaceId
-	groceries := p.category(space, "living.groceries").Id
-	p.addRule(groceries, 100, map[string]any{"purpose": "bread"})
+	delivery := p.category(space, "living.food_delivery").Id
+	p.addRule(delivery, 100, map[string]any{"purpose": "bread"})
 	cash := p.manualAccount("Cash", "cash", "10")
 
 	var added, changed gen.Transaction
 	p.do(http.MethodPost, "/v1/transactions", entry(cash.Id, "-1", "bread"), http.StatusCreated, &added)
-	if added.CategoryId == nil || *added.CategoryId != groceries || added.CategorySource == nil || *added.CategorySource != "rule" {
+	if added.CategoryId == nil || *added.CategoryId != delivery || added.CategorySource == nil || *added.CategorySource != "rule" {
 		t.Errorf("added: %v %v", added.CategoryId, added.CategorySource)
 	}
 	p.do(http.MethodPut, "/v1/transactions/"+added.Id.String(), change("-1", "nails"), http.StatusOK, &changed)
@@ -666,17 +666,17 @@ func TestImportsAndEntriesAreSorted(t *testing.T) {
 		t.Errorf("changed: %v %v", changed.CategoryId, changed.CategorySource)
 	}
 	p.do(http.MethodPut, "/v1/transactions/"+added.Id.String(), change("-1", "more bread"), http.StatusOK, &changed)
-	if changed.CategoryId == nil || *changed.CategoryId != groceries {
+	if changed.CategoryId == nil || *changed.CategoryId != delivery {
 		t.Errorf("changed back: %v", changed.CategoryId)
 	}
 
 	imported := p.importFile(cash.Id.String(), csvFile([3]string{ago(3), "-2", "bread of the file"}))
-	p.sorted(p.entries(cash.Id, "bread of the file")[0].Id, &groceries, "rule")
+	p.sorted(p.entries(cash.Id, "bread of the file")[0].Id, &delivery, "rule")
 
 	// The undo of an import ends with a sort too.
 	f.exec(t, "UPDATE transactions SET category_id = NULL, category_source = NULL WHERE id = $1", added.Id)
 	p.undo(cash.Id.String(), imported)
-	p.sorted(added.Id, &groceries, "rule")
+	p.sorted(added.Id, &delivery, "rule")
 }
 
 func TestANewAccountWithAnIBANSortsThePaymentsToIt(t *testing.T) {
@@ -814,5 +814,59 @@ func TestARuleSavedWhileASyncMatchesImportedRows(t *testing.T) {
 	}
 	if run := p.connection().LastRun; run.State != "succeeded" {
 		t.Errorf("run %+v, log: %s", run, f.log)
+	}
+}
+
+func TestCategoryReview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	a.connect()
+	account := a.account(bankstub.CurrentIBAN).Id
+	a.do(http.MethodPut, "/v1/accounts/"+account.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	coffee := a.entries(account, bankstub.CoffeePurpose)
+	gifts := a.category(h.Id, "gifts").Id
+	a.setCategory(coffee[0], &gifts)
+	a.setCategory(coffee[1], &gifts)
+	check := func(p *person, want ...uuid.UUID) {
+		t.Helper()
+		var result gen.GetCategoryReview200JSONResponse
+		p.get("/v1/category-review", &result)
+		if result.CategoryIds == nil || !slices.Equal(result.CategoryIds, want) {
+			t.Error("unexpected review categories")
+		}
+	}
+	check(a)
+	f.exec(t, "UPDATE spaces SET category_review_before=now() WHERE kind='personal'")
+	check(a, gifts)
+	check(b, gifts)
+	for range 2 {
+		a.do(http.MethodPost, "/v1/category-review/acknowledge", nil, http.StatusNoContent, nil)
+	}
+	check(a)
+	check(b, gifts)
+	a.sorted(coffee[0].Id, &gifts, "manual")
+	f.exec(t, "UPDATE transactions SET created_at=now() WHERE space_id=$1", h.Id)
+	check(b)
+	f.exec(t, "UPDATE transactions SET created_at=now()-interval '1 day' WHERE space_id=$1", h.Id)
+	f.exec(t, "UPDATE space_members SET created_at=now() WHERE space_id=$1", h.Id)
+	check(b)
+}
+
+func TestCategoriesBeyondCreationLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	f.exec(t, `INSERT INTO categories(id,space_id,kind,name)
+	 SELECT uuidv7(), $1,'spending','extra' FROM generate_series(1,160)`, p.me.PersonalSpaceId)
+	var page gen.CategoryList
+	p.get("/v1/categories?limit=200", &page)
+	if len(page.Items) != 200 || page.NextCursor == nil {
+		t.Fatal("missing next page")
+	}
+	p.get("/v1/categories?limit=200&cursor="+*page.NextCursor, &page)
+	if len(page.Items) != 1 || page.NextCursor != nil {
+		t.Fatal("wrong last page")
 	}
 }

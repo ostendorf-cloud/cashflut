@@ -9,7 +9,8 @@ export function useCategories() {
   const query = useCategoriesQuery()
   const items = computed(() => query.data.value?.items ?? [])
 
-  const label = (category: Category | undefined) => categoryLabel(t, category, session.household?.id)
+  const label = (category: Category | undefined) =>
+    categoryLabel(t, category, session.household?.id, items.value)
 
   /** The name with the main category in front of it. */
   function path(category: Category): string {

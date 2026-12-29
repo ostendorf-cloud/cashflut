@@ -61,6 +61,9 @@ const starting: Seeded[] = [
   [4, 'mobility', 'spending'],
   [5, 'health', 'spending'],
   [6, 'transfers', 'transfer'],
+  [7, 'living.food_delivery', 'spending', 2],
+  [8, 'gifts', 'spending'],
+  [9, 'donations', 'spending'],
 ]
 
 /** The id of a category of the starting set in a space. */

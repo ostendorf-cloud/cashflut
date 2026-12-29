@@ -4,7 +4,12 @@ import type { CategoryRule, CategoryRulePreview } from '@cashflut/api-client'
 import { emptyRule, ruleInput, type RuleErrors, type RuleForm } from '~/utils/rule'
 
 // Creates or changes a rule of one space, with a preview of what saving it does.
-const props = defineProps<{ spaceId: string; rule?: CategoryRule | null; draft?: Partial<RuleForm> }>()
+const props = defineProps<{
+  spaceId: string
+  rule?: CategoryRule | null
+  draft?: Partial<RuleForm>
+  requirePreview?: boolean
+}>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const { titleOf } = useTitle()
@@ -63,7 +68,11 @@ async function show() {
   }
 }
 
+const needsPreview = computed(
+  () => props.requirePreview && (!preview.value || outdated.value || previewRule.isLoading.value),
+)
 async function save() {
+  if (needsPreview.value) return
   const input = check()
   if (!input) return
   try {
@@ -80,9 +89,9 @@ async function save() {
   <FormDialog
     v-model:open="open"
     :title="rule ? t('rule.edit') : t('rule.create')"
-    :description="t('rule.description')"
+    :description="requirePreview ? t('starter.description') : t('rule.description')"
     :submit-label="t('rule.save')"
-    :busy="saveRule.isLoading.value"
+    :busy="saveRule.isLoading.value || needsPreview"
     :failure="failure"
     @submit="save"
   >

@@ -13,13 +13,31 @@ export function categoryNameKey(key: string): string {
  * The name a person gave the category, else the translated name of its key. No category is
  * Unsorted. In a household, transfers are the ones between the accounts of the household.
  */
-export function categoryLabel(t: Translate, category: Category | undefined, householdId?: string): string {
+export function categoryLabel(
+  t: Translate,
+  category: Category | undefined,
+  householdId?: string,
+  siblings: Category[] = [],
+): string {
   if (category?.name) return category.name
   if (!category?.key) return t('category.unsorted')
   if (category.key === 'transfers' && category.space_id === householdId) {
     return t('categoryName.transfers_household')
   }
-  return t(categoryNameKey(category.key))
+  const label = t(categoryNameKey(category.key))
+  if (
+    (category.key === 'gifts' || category.key === 'leisure.subscriptions') &&
+    siblings.some(
+      (c) =>
+        c.space_id === category.space_id &&
+        c.kind === category.kind &&
+        c.parent_id === category.parent_id &&
+        sameName(c.name, label),
+    )
+  ) {
+    return category.key === 'gifts' ? t('categoryReview.oldGifts') : t('categoryReview.oldSubscriptions')
+  }
+  return label
 }
 
 /** Transfers and contributions have no subcategory and are not deleted. */
@@ -70,4 +88,50 @@ export function draftRule(transaction: Transaction, title: string): RuleDraft {
   const purpose = transaction.purpose.trim()
   if (purpose) return { purpose: purpose.slice(0, 200) }
   return { counterparty: title.trim().slice(0, 200) }
+}
+
+function sameName(name: string | null, label: string) {
+  return name?.trim().toLowerCase() === label.trim().toLowerCase()
+}
+
+// Match only within the selected space. Multiple custom matches need a person's choice.
+type Names = (key: string) => string[]
+function target(categories: Category[], key: string, names: Names): Category | undefined {
+  const keyed = categories.find((c) => c.kind === 'spending' && c.key === key)
+  if (keyed) return keyed
+  const parent = key.includes('.') ? target(categories, key.split('.')[0]!, names)?.id : null
+  if (parent === undefined) return undefined
+  const candidates = categories.filter((c) => c.kind === 'spending' && c.parent_id === parent)
+  const labels = names(categoryNameKey(key))
+  const matches = candidates.filter((c) => labels.some((label) => sameName(c.name, label)))
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+export function starterRules(categories: Category[], t: Translate, names: Names) {
+  const examples = [
+    ['living.food_delivery', 'counterparty', t('starter.examples.living_food_delivery')],
+    ['mobility.parking', 'counterparty', t('starter.examples.mobility_parking')],
+    [
+      'mobility.car_sharing_and_rental',
+      'counterparty',
+      t('starter.examples.mobility_car_sharing_and_rental'),
+    ],
+    [
+      'mobility.repairs_and_maintenance',
+      'counterparty',
+      t('starter.examples.mobility_repairs_and_maintenance'),
+    ],
+    ['digital.apps_and_software', 'purpose', t('starter.examples.digital_apps_and_software')],
+    ['digital.servers_and_domains', 'purpose', t('starter.examples.digital_servers_and_domains')],
+    ['digital.ai_services', 'purpose', t('starter.examples.digital_ai_services')],
+    ['leisure.subscriptions', 'counterparty', t('starter.examples.leisure_subscriptions')],
+    ['gifts', 'purpose', t('starter.examples.gifts')],
+    ['donations', 'purpose', t('starter.examples.donations')],
+  ] as const
+  const drafts: (RuleDraft & { category_id: string })[] = []
+  for (const [key, field, value] of examples) {
+    const category = target(categories, key, names)
+    if (category) drafts.push({ category_id: category.id, [field]: value })
+  }
+  return drafts
 }

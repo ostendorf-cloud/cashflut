@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { brokenLogo, householdSpace } from './data'
+import { brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
   apiOrigin,
@@ -598,6 +598,147 @@ test.describe('signed in', () => {
     await expect(page.getByText('Flower Stall', { exact: true })).toBeVisible()
   })
 
+  test.describe('when a category review request fails once', () => {
+    test.use({ allowStatuses: [401, 500] })
+    test('retries a failed read without offering review on an empty result', async ({ page }) => {
+      let fail = true
+      await page.route('**/v1/category-review', (route) =>
+        fail
+          ? route.fulfill({
+              status: 500,
+              contentType: 'application/problem+json',
+              json: { status: 500, code: 'internal', title: 'Error' },
+            })
+          : route.fulfill({ json: { category_ids: [] } }),
+      )
+      await page.goto('/en-US/transactions')
+      const retry = page.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeVisible()
+      fail = false
+      await retry.click()
+      await expect(retry).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Review transactions' })).toBeHidden()
+    })
+    test('reviews older bookings and moves only a chosen gift', async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 })
+      let offer = true
+      let fail = true
+      const gift = categoryId(personalSpace.id, 8)
+      await page.route('**/v1/category-review', (route) =>
+        route.fulfill({ json: { category_ids: offer ? [gift] : [] } }),
+      )
+      await page.route('**/v1/category-review/acknowledge', (route) => {
+        if (fail) {
+          fail = false
+          return route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            json: { status: 500, code: 'internal', title: 'Error' },
+          })
+        }
+        offer = false
+        return route.fulfill({ status: 204 })
+      })
+      await page.goto('/en-US/transactions?q=Corner')
+      const dialog = page.getByRole('dialog')
+      await page
+        .getByRole('button', { name: /^Category: Unsorted Corner Bakery/ })
+        .first()
+        .click()
+      await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Gifts' })
+      await dialog.getByRole('button', { name: 'Save category' }).click()
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      const start = page.getByRole('button', { name: 'Review transactions' })
+      await start.press('Enter')
+      await expect(page.getByText('Something went wrong on the server. Try again later.')).toBeVisible()
+      await expect(start).toBeEnabled()
+      await start.click()
+      const link = page.getByRole('button', { name: /Personal.*Gifts/ })
+      await link.click()
+      await expect(page).toHaveURL(new RegExp('space_id=' + personalSpace.id + '&category_id=' + gift + '$'))
+      await expectNoSidewaysScroll(page)
+      await page
+        .getByRole('button', { name: /^Category: Gifts Corner Bakery/ })
+        .first()
+        .click()
+      await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Donations' })
+      await dialog.getByRole('button', { name: 'Save category' }).click()
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(link).toBeVisible()
+      await page.goto('/en-US/transactions')
+      await expect(page.getByRole('button', { name: /^Category: Donations Corner Bakery/ })).toHaveCount(1)
+      await expect(start).toBeHidden()
+    })
+  })
+  test('dismisses the category review across reloads', async ({ page }) => {
+    let offer = true
+    await page.route('**/v1/category-review', (route) =>
+      route.fulfill({ json: { category_ids: offer ? [categoryId(personalSpace.id, 8)] : [] } }),
+    )
+    await page.route('**/v1/category-review/acknowledge', (route) => {
+      offer = false
+      return route.fulfill({ status: 204 })
+    })
+    await page.goto('/en-US/transactions')
+    const dismiss = page.getByRole('button', { name: 'Dismiss', exact: true })
+    await dismiss.click()
+    await expect(dismiss).toBeHidden()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Transactions', exact: true })).toBeVisible()
+    await expect(dismiss).toBeHidden()
+  })
+
+  test('offers a starter rule for an English custom category in German with no rules', async ({ page }) => {
+    const item = {
+      id: categoryId(personalSpace.id, 9),
+      space_id: personalSpace.id,
+      kind: 'spending',
+      parent_id: null,
+      key: null,
+      name: 'Donations',
+    }
+    await page.route('**/v1/categories?*', (route) =>
+      route.fulfill({ json: { items: [item], next_cursor: null } }),
+    )
+    await page.route('**/v1/category-rules?*', (route) =>
+      route.fulfill({ json: { items: [], next_cursor: null } }),
+    )
+    await page.goto('/de-DE/rules')
+    await page.getByText('Beispielregeln', { exact: true }).click()
+    await expect(page.getByRole('button', { name: /Beispiel öffnen.*Donations/ })).toBeVisible()
+    await expect(page.getByText(/Spendenquittung/)).toBeVisible()
+  })
+
+  test('previews a starter rule before activation', async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto('/en-US/rules')
+    await page.getByText('Rule examples', { exact: true }).press('Enter')
+    const example = page.getByRole('button', { name: /Try example.*Food delivery/ })
+    await expect(example).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    await example.click()
+    const dialog = page.getByRole('dialog')
+    const save = dialog.getByRole('button', { name: 'Save rule' })
+    await expect(save).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Show preview' }).click()
+    await expect(save).toBeEnabled()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await example.click()
+    await expect(save).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Show preview' }).click()
+    await expect(save).toBeEnabled()
+    await dialog.getByLabel('Name of the other side contains').fill('Corner Bakery')
+    await expect(save).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Show preview' }).click()
+    await save.click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({
+      category_id: categoryId(personalSpace.id, 7),
+      counterparty: 'Corner Bakery',
+    })
+  })
   test('corrects a category and makes a rule of it', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     await page

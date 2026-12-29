@@ -809,19 +809,28 @@
     "insurance": "Versicherung und Vorsorge",
     "health": "Gesundheit",
     "leisure": "Freizeit",
-    "leisure_subscriptions": "Abonnements",
+    "leisure_subscriptions": "Streaming und Medien",
     "leisure_sport": "Sport",
     "leisure_travel": "Reisen",
     "leisure_hobbies": "Hobbys",
     "shopping": "Einkäufe",
     "shopping_clothing": "Kleidung",
     "shopping_electronics": "Elektronik",
-    "gifts": "Geschenke und Spenden",
+    "gifts": "Geschenke",
     "taxes": "Steuern und Gebühren",
     "savings": "Sparen und Anlegen",
     "transfers": "Umbuchungen zwischen eigenen Konten",
     "transfers_household": "Umbuchungen zwischen Haushaltskonten",
-    "contributions": "Beiträge der Mitglieder"
+    "contributions": "Beiträge der Mitglieder",
+    "living_food_delivery": "Essenslieferungen",
+    "mobility_parking": "Parken",
+    "mobility_car_sharing_and_rental": "Carsharing und Mietwagen",
+    "mobility_repairs_and_maintenance": "Reparaturen und Wartung",
+    "digital": "Digitales",
+    "digital_apps_and_software": "Apps und Software",
+    "digital_servers_and_domains": "Server und Domains",
+    "digital_ai_services": "KI-Dienste",
+    "donations": "Spenden"
   },
   "categoryKind": {
     "income": "Einnahme",
@@ -1967,5 +1976,33 @@
     "gain": "Gewinn oder Verlust",
     "unknown": "Nicht bekannt",
     "converted": "Parqet hat den Kurs aus {currency} umgerechnet."
+  },
+  "categoryReview": {
+    "failed": "Cashflut konnte nicht prüfen, ob ältere Umsätze für die Durchsicht vorliegen.",
+    "oldGifts": "Geschenke und Spenden",
+    "oldSubscriptions": "Abonnements",
+    "title": "Neue Ausgabenkategorien",
+    "text": "Abonnements heißt jetzt Streaming und Medien. Geschenke und Spenden heißt jetzt Geschenke. Alle Umsätze sind in ihren Kategorien geblieben. Du kannst sie prüfen und einzeln verschieben.",
+    "start": "Umsätze prüfen",
+    "dismiss": "Verwerfen",
+    "finish": "Prüfung beenden",
+    "link": "{space} › {category}"
+  },
+  "starter": {
+    "title": "Beispielregeln",
+    "description": "Passe ein Beispiel an und prüfe die Treffer in der Vorschau. Beim Speichern können sich frühere automatische Zuordnungen ändern. Von Hand gewählte Kategorien bleiben erhalten.",
+    "open": "Beispiel öffnen",
+    "examples": {
+      "living_food_delivery": "Lieferando",
+      "mobility_parking": "EasyPark",
+      "mobility_car_sharing_and_rental": "SIXT rent",
+      "mobility_repairs_and_maintenance": "Autowerkstatt",
+      "digital_apps_and_software": "Softwarelizenz",
+      "digital_servers_and_domains": "Domainverlängerung",
+      "digital_ai_services": "KI-Abo",
+      "donations": "Spendenquittung",
+      "gifts": "Geschenkgutschein",
+      "leisure_subscriptions": "Netflix"
+    }
   }
 }

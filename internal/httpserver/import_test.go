@@ -557,8 +557,8 @@ func TestExport(t *testing.T) {
 	anna.do(http.MethodPut, "/v1/accounts/"+shared.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
 
 	own := ben.addCategory(map[string]any{"space_id": ben.me.PersonalSpaceId, "kind": "spending", "name": "=Own"}).Id
-	groceries := ben.category(ben.me.PersonalSpaceId, "living.groceries").Id
-	ben.setCategory(ben.entries(mine.Id, "-x\ty")[0], &groceries)
+	delivery := ben.category(ben.me.PersonalSpaceId, "living.food_delivery").Id
+	ben.setCategory(ben.entries(mine.Id, "-x\ty")[0], &delivery)
 	ben.setCategory(ben.entries(mine.Id, "@sum")[0], &own)
 
 	read := func(path, name string) [][]string {
@@ -582,11 +582,11 @@ func TestExport(t *testing.T) {
 	rows := read("/v1/exports/transactions", "transactions.csv")
 	if len(rows) != 3 || rows[1][3] != "-2.0000" || rows[1][7] != "'-x\ty" || rows[2][5] != "'+Ben" || rows[2][7] != "'@sum" ||
 		!slices.Equal(rows[0][11:], []string{"category_key", "category_name", "category_source"}) ||
-		!slices.Equal(rows[1][11:], []string{"living.groceries", "", "manual"}) || !slices.Equal(rows[2][11:], []string{"", "'=Own", "manual"}) {
+		!slices.Equal(rows[1][11:], []string{"living.food_delivery", "", "manual"}) || !slices.Equal(rows[2][11:], []string{"", "'=Own", "manual"}) {
 		t.Errorf("transactions %q", rows)
 	}
 
-	ben.addBudget(budgetBody(groceries, "monthly", "100", true))
+	ben.addBudget(budgetBody(delivery, "monthly", "100", true))
 	ben.addBudget(budgetBody(anna.category(h.Id, "living").Id, "yearly", "900", false))
 	anna.addBudget(budgetBody(anna.category(anna.me.PersonalSpaceId, "health").Id, "monthly", "77", false))
 
@@ -604,7 +604,7 @@ func TestExport(t *testing.T) {
 		t.Errorf("data %s", rec.Body)
 	}
 	first, second := data.Accounts[0].Transactions[0], data.Accounts[0].Transactions[1]
-	if first.CategoryKey == nil || *first.CategoryKey != "living.groceries" || first.CategoryName != nil ||
+	if first.CategoryKey == nil || *first.CategoryKey != "living.food_delivery" || first.CategoryName != nil ||
 		second.CategoryKey != nil || second.CategoryName == nil || *second.CategoryName != "=Own" ||
 		second.CategorySource == nil || *second.CategorySource != "manual" {
 		t.Errorf("categories %s", rec.Body)
@@ -616,7 +616,7 @@ func TestExport(t *testing.T) {
 	for _, b := range data.Budgets {
 		switch {
 		case b.Space.Kind == "personal":
-			if *b.CategoryKey != "living.groceries" || b.CarryOverSince == nil || len(b.Limits) != 1 || b.Limits[0].Amount != "100.0000" {
+			if *b.CategoryKey != "living.food_delivery" || b.CarryOverSince == nil || len(b.Limits) != 1 || b.Limits[0].Amount != "100.0000" {
 				t.Errorf("own budget %+v", b)
 			}
 		case *b.CategoryKey != "living" || b.Period != "yearly" || b.CarryOverSince != nil || b.Limits[0].Amount != "900.0000":

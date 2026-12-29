@@ -7282,6 +7282,12 @@ type ServerInterface interface {
 	// UpdateCategory Rename a category
 	// (PATCH /v1/categories/{id})
 	UpdateCategory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetCategoryReview Categories to review
+	// (GET /v1/category-review)
+	GetCategoryReview(w http.ResponseWriter, r *http.Request)
+	// AcknowledgeCategoryReview Dismiss the category review
+	// (POST /v1/category-review/acknowledge)
+	AcknowledgeCategoryReview(w http.ResponseWriter, r *http.Request)
 	// ListCategoryRules The rules
 	// (GET /v1/category-rules)
 	ListCategoryRules(w http.ResponseWriter, r *http.Request, params ListCategoryRulesParams)
@@ -8812,6 +8818,34 @@ func (siw *ServerInterfaceWrapper) UpdateCategory(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCategory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCategoryReview operation middleware
+func (siw *ServerInterfaceWrapper) GetCategoryReview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCategoryReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcknowledgeCategoryReview operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeCategoryReview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeCategoryReview(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12357,6 +12391,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.DeleteTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.GetTransaction)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.UpdateTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/category-review", wrapper.GetCategoryReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/category-review/acknowledge", wrapper.AcknowledgeCategoryReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/categories", wrapper.ListCategories)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/categories", wrapper.CreateCategory)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/categories/{id}", wrapper.DeleteCategory)
@@ -15708,6 +15744,90 @@ func (response UpdateCategory404ApplicationProblemPlusJSONResponse) VisitUpdateC
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCategoryReviewRequestObject struct {
+}
+
+type GetCategoryReviewResponseObject interface {
+	VisitGetCategoryReviewResponse(w http.ResponseWriter) error
+}
+
+type GetCategoryReview200JSONResponse struct {
+	CategoryIds []openapi_types.UUID `json:"category_ids"`
+}
+
+func (response GetCategoryReview200JSONResponse) VisitGetCategoryReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCategoryReview401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetCategoryReview401ApplicationProblemPlusJSONResponse) VisitGetCategoryReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeCategoryReviewRequestObject struct {
+}
+
+type AcknowledgeCategoryReviewResponseObject interface {
+	VisitAcknowledgeCategoryReviewResponse(w http.ResponseWriter) error
+}
+
+type AcknowledgeCategoryReview204Response struct {
+}
+
+func (response AcknowledgeCategoryReview204Response) VisitAcknowledgeCategoryReviewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AcknowledgeCategoryReview401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AcknowledgeCategoryReview401ApplicationProblemPlusJSONResponse) VisitAcknowledgeCategoryReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeCategoryReview403ApplicationProblemPlusJSONResponse Problem
+
+func (response AcknowledgeCategoryReview403ApplicationProblemPlusJSONResponse) VisitAcknowledgeCategoryReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -23761,6 +23881,12 @@ type StrictServerInterface interface {
 	// UpdateCategory Rename a category
 	// (PATCH /v1/categories/{id})
 	UpdateCategory(ctx context.Context, request UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error)
+	// GetCategoryReview Categories to review
+	// (GET /v1/category-review)
+	GetCategoryReview(ctx context.Context, request GetCategoryReviewRequestObject) (GetCategoryReviewResponseObject, error)
+	// AcknowledgeCategoryReview Dismiss the category review
+	// (POST /v1/category-review/acknowledge)
+	AcknowledgeCategoryReview(ctx context.Context, request AcknowledgeCategoryReviewRequestObject) (AcknowledgeCategoryReviewResponseObject, error)
 	// ListCategoryRules The rules
 	// (GET /v1/category-rules)
 	ListCategoryRules(ctx context.Context, request ListCategoryRulesRequestObject) (ListCategoryRulesResponseObject, error)
@@ -25224,6 +25350,54 @@ func (sh *strictHandler) UpdateCategory(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCategoryResponseObject); ok {
 		if err := validResponse.VisitUpdateCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCategoryReview operation middleware
+func (sh *strictHandler) GetCategoryReview(w http.ResponseWriter, r *http.Request) {
+	var request GetCategoryReviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCategoryReview(ctx, request.(GetCategoryReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCategoryReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCategoryReviewResponseObject); ok {
+		if err := validResponse.VisitGetCategoryReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcknowledgeCategoryReview operation middleware
+func (sh *strictHandler) AcknowledgeCategoryReview(w http.ResponseWriter, r *http.Request) {
+	var request AcknowledgeCategoryReviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcknowledgeCategoryReview(ctx, request.(AcknowledgeCategoryReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcknowledgeCategoryReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcknowledgeCategoryReviewResponseObject); ok {
+		if err := validResponse.VisitAcknowledgeCategoryReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

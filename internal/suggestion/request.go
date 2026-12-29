@@ -93,18 +93,15 @@ func offered(categories []sqlcgen.ListCategoriesOfSpaceRow, redactor *redact.Red
 	slices.SortFunc(categories, func(a, b sqlcgen.ListCategoriesOfSpaceRow) int {
 		return cmp.Or(cmp.Compare(a.Position, b.Position), bytes.Compare(a.ID[:], b.ID[:]))
 	})
-	byID := map[uuid.UUID]sqlcgen.ListCategoriesOfSpaceRow{}
-	for _, c := range categories {
-		byID[c.ID] = c
-	}
+	names := category.Labels(categories)
 	labels, ids := []string{}, map[string]uuid.UUID{}
 	for _, c := range categories {
 		if c.Kind == "transfer" || c.Kind == "contribution" {
 			continue
 		}
-		name := category.Label(c.Name, c.Key)
+		name := names[c.ID]
 		if c.ParentID != nil {
-			name = category.Label(byID[*c.ParentID].Name, byID[*c.ParentID].Key) + " / " + name
+			name = names[*c.ParentID] + " / " + name
 		}
 		name = redactor.Clean(name)
 		if _, taken := ids[name]; taken || name == none {

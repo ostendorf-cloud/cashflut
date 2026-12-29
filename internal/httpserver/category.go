@@ -164,3 +164,21 @@ func (a *api) ResetTransactionCategory(ctx context.Context, r gen.ResetTransacti
 	}
 	return gen.ResetTransactionCategory200JSONResponse(toTransaction(t)), nil
 }
+
+func (a *api) GetCategoryReview(ctx context.Context, _ gen.GetCategoryReviewRequestObject) (gen.GetCategoryReviewResponseObject, error) {
+	ids, err := a.Categories.Review(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []uuid.UUID{}
+	}
+	return gen.GetCategoryReview200JSONResponse{CategoryIds: ids}, nil
+}
+
+func (a *api) AcknowledgeCategoryReview(ctx context.Context, _ gen.AcknowledgeCategoryReviewRequestObject) (gen.AcknowledgeCategoryReviewResponseObject, error) {
+	if err := a.Categories.Acknowledge(ctx, userFrom(ctx).ID); err != nil {
+		return nil, err
+	}
+	return gen.AcknowledgeCategoryReview204Response{}, nil
+}
