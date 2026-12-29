@@ -499,6 +499,47 @@ func TestDepotCallbackNeedsTheOwnOpenState(t *testing.T) {
 	p.refused(http.MethodPost, "/v1/depot-connections", map[string]any{"client_id": "client"}, 409, "limit_reached")
 }
 
+func TestDepotReadWithoutLinks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	_, path := p.connectDepot("client")
+	before := len(f.parqet.Requests())
+	f.readDepots(t)
+	first := p.depot(path)
+	if first.LastSuccessAt == nil ||
+		!slices.Contains(f.parqet.Requests()[before:], "GET /portfolios") {
+		t.Error("expected a successful portfolio read after consent")
+	}
+
+	f.parqet.Fail(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/portfolios" {
+			return false
+		}
+		parqetstub.Status(w, http.StatusForbidden, "account_unavailable")
+		return true
+	})
+	previous := first.LastAttemptAt
+	paused := func() {
+		t.Helper()
+		c := p.depot(path)
+		if c.State != gen.DepotPaused || c.ErrorCode == nil || *c.ErrorCode != "account_unavailable" {
+			t.Errorf("state = %s, want paused with account_unavailable", c.State)
+		}
+		if previous == nil || c.LastAttemptAt == nil || !c.LastAttemptAt.After(*previous) || !cmp.Equal(c.LastSuccessAt, first.LastSuccessAt) {
+			t.Error("a refused read must update only the attempt time")
+		}
+		previous = c.LastAttemptAt
+	}
+	f.pass(t, time.Minute)
+	p.refresh(path)
+	paused()
+	p.refused(http.MethodGet, path+"/portfolios", nil, http.StatusConflict, "depot_account_unavailable")
+	f.pass(t, 24*time.Hour+time.Second)
+	f.readDepots(t)
+	paused()
+}
+
 func TestDepotReadFailures(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

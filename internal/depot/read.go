@@ -470,6 +470,11 @@ func (c *session) prepare(ctx context.Context) (links []sqlcgen.ListDepotMapping
 // read reads every portfolio that has a link. One that the provider no longer knows has no parts.
 func (c *session) read(ctx context.Context, links []sqlcgen.ListDepotMappingsRow) (map[string][]Part, error) {
 	out := map[string][]Part{}
+	if len(links) == 0 {
+		// Check access before the first link and after the last unlink.
+		_, err := c.portfolios(ctx)
+		return out, err
+	}
 	for _, l := range links {
 		if _, done := out[l.PortfolioID]; done {
 			continue
