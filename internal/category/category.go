@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	// maxCategories and maxRules keep a sort short. Categories that move in with an account do not
-	// count against the limit.
+	// maxCategories and maxRules keep a sort short. Moving an account or adding defaults
+	// during an upgrade can put a space above the creation limit.
 	maxCategories = 200
 	maxRules      = 200
 	// ownPosition orders the categories a person adds after the starting set.
@@ -394,6 +394,34 @@ func Label(name, key *string) string {
 		return strings.ReplaceAll((*key)[strings.LastIndex(*key, ".")+1:], "_", " ")
 	}
 	return ""
+}
+
+// Labels keeps a renamed default distinct from an explicit sibling name in model choices.
+func Labels(rows []sqlcgen.ListCategoriesOfSpaceRow) map[uuid.UUID]string {
+	labels := make(map[uuid.UUID]string, len(rows))
+	for _, c := range rows {
+		labels[c.ID] = modelLabel(c, rows)
+	}
+	return labels
+}
+
+func modelLabel(c sqlcgen.ListCategoriesOfSpaceRow, rows []sqlcgen.ListCategoriesOfSpaceRow) string {
+	label := Label(c.Name, c.Key)
+	if c.Name != nil || c.Key == nil || (*c.Key != "gifts" && *c.Key != "leisure.subscriptions") {
+		return label
+	}
+	for _, other := range rows {
+		if other.Name == nil || other.Kind != c.Kind || other.SpaceID != c.SpaceID || !strings.EqualFold(strings.TrimSpace(*other.Name), label) {
+			continue
+		}
+		if c.ParentID == nil && other.ParentID == nil {
+			return "gifts and donations"
+		}
+		if c.ParentID != nil && other.ParentID != nil && *c.ParentID == *other.ParentID {
+			return "subscriptions"
+		}
+	}
+	return label
 }
 
 // Review returns the visible categories with bookings from before the upgrade.

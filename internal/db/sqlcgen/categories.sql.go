@@ -299,7 +299,7 @@ type ListCategoriesOfSpaceRow struct {
 	Position int32
 }
 
-// Oldest first. A space holds at most 200, and more only after accounts moved into it.
+// Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
 func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) ([]ListCategoriesOfSpaceRow, error) {
 	rows, err := q.db.Query(ctx, listCategoriesOfSpace, spaceID)
 	if err != nil {

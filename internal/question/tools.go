@@ -169,18 +169,14 @@ func readCategories(ctx context.Context, q *sqlcgen.Queries, spaces []uuid.UUID,
 		slices.SortFunc(rows, func(a, b sqlcgen.ListCategoriesOfSpaceRow) int {
 			return cmp.Or(cmp.Compare(a.Position, b.Position), bytes.Compare(a.ID[:], b.ID[:]))
 		})
-		byID := map[uuid.UUID]sqlcgen.ListCategoriesOfSpaceRow{}
-		for _, c := range rows {
-			byID[c.ID] = c
-		}
+		names := category.Labels(rows)
 		for _, c := range rows {
 			if c.Kind == "transfer" || c.Kind == "contribution" {
 				continue
 			}
-			label := category.Label(c.Name, c.Key)
+			label := names[c.ID]
 			if c.ParentID != nil {
-				parent := byID[*c.ParentID]
-				label = category.Label(parent.Name, parent.Key) + " / " + label
+				label = names[*c.ParentID] + " / " + label
 			}
 			runes := []rune(redactor.Clean(label))
 			label = string(runes[:min(len(runes), maxText)])

@@ -73,7 +73,7 @@ ORDER BY s.kind DESC, c.position, c.name, c.id
 LIMIT 2000;
 
 -- name: ListCategoriesOfSpace :many
--- Oldest first. A space holds at most 200, and more only after accounts moved into it.
+-- Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
 SELECT id, space_id, parent_id, key, name, kind, position FROM categories
 WHERE space_id = @space_id
 ORDER BY created_at, id

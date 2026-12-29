@@ -686,7 +686,7 @@ func prepareReview(t *testing.T, conn *sql.DB) {
 	_, err := conn.ExecContext(t.Context(), `
 UPDATE categories SET name='Daily' WHERE key='living';
 INSERT INTO categories(id,space_id,parent_id,kind,name)
- SELECT uuidv7(),space_id,id,'spending',' pArKeN ' FROM categories WHERE key='mobility';
+ SELECT uuidv7(),space_id,id,'spending',E'\tpArKeN ' FROM categories WHERE key='mobility';
 INSERT INTO categories(id,space_id,kind,name)
  SELECT uuidv7(),id,'spending','Digitales' FROM spaces;
 INSERT INTO categories(id,space_id,parent_id,kind,name)
@@ -704,6 +704,8 @@ INSERT INTO category_rules(id,space_id,category_id,priority,purpose)
  SELECT uuidv7(),space_id,id,2,'gift' FROM categories WHERE key='gifts';
 CREATE TEMP TABLE previous_categories AS SELECT c.* FROM categories c;
 INSERT INTO spaces(id,kind,name) VALUES(uuidv7(),'household','old');
+INSERT INTO categories(id,space_id,kind,name,position)
+ SELECT uuidv7(),id,'spending','MOBILITÄT',44 FROM spaces WHERE kind='household';
 `)
 	if err != nil {
 		t.Fatal(err)
@@ -720,9 +722,11 @@ SELECT NOT EXISTS (TABLE previous_categories EXCEPT TABLE categories)
  JOIN spaces s ON s.id=t.space_id WHERE t.category_source='manual' AND c.key='gifts' AND s.category_review_before IS NOT NULL)
  AND EXISTS (SELECT FROM categories c JOIN categories p ON c.parent_id=p.id WHERE p.name='Digitales' AND c.key='digital.apps_and_software')
  AND EXISTS (SELECT FROM categories c JOIN categories p ON c.parent_id=p.id WHERE p.name='Daily' AND c.key='living.food_delivery')
- AND (SELECT count(*) FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='household')=5
+ AND (SELECT count(*) FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='household')=9
+ AND EXISTS (SELECT FROM categories c JOIN categories p ON c.parent_id=p.id WHERE p.name='MOBILITÄT' AND c.key='mobility.parking' AND c.position<>44)
+ AND NOT EXISTS (SELECT FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='household' AND c.key LIKE 'living%')
  AND (SELECT count(*) FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='personal')=(SELECT count(*)+6 FROM previous_categories)
- AND NOT EXISTS (SELECT FROM categories WHERE key='mobility.parking')`).Scan(&ok)
+ AND NOT EXISTS (SELECT FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='personal' AND c.key='mobility.parking')`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatal("category upgrade", err)
 	}

@@ -37,7 +37,7 @@ BEGIN
         LEFT JOIN LATERAL (
             SELECT c.id FROM public.categories c
             WHERE c.space_id = s.id AND c.kind = 'spending' AND c.parent_id IS NULL
-              AND (c.key = p.key OR lower(btrim(c.name)) IN (p.key, lower(p.de)))
+              AND (c.key = p.key OR lower(regexp_replace(c.name, '^\s+|\s+$', '', 'g')) IN (p.key, lower(p.de)))
             ORDER BY (c.key = p.key) DESC NULLS LAST, c.created_at, c.id LIMIT 1
         ) parent ON true
         WHERE (p_space IS NULL OR s.id = p_space)
@@ -45,7 +45,7 @@ BEGIN
           AND NOT EXISTS (
               SELECT 1 FROM public.categories c WHERE c.space_id = s.id
               AND (c.key = a.key OR (c.kind = 'spending' AND c.parent_id IS NOT DISTINCT FROM parent.id
-                  AND lower(btrim(c.name)) IN (lower(a.en), lower(a.de))))
+                  AND lower(regexp_replace(c.name, '^\s+|\s+$', '', 'g')) IN (lower(a.en), lower(a.de))))
           );
     END LOOP;
 END

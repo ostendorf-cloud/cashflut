@@ -920,7 +920,7 @@ export interface paths {
         put?: never;
         /**
          * Add a category
-         * @description A main category needs a kind, a subcategory a parent. A space holds at most 200.
+         * @description A main category needs a kind, a subcategory a parent. You can add a category when the space has fewer than 200.
          */
         post: operations["createCategory"];
         delete?: never;
