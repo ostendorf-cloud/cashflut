@@ -322,3 +322,29 @@ func TestForecastWithInterestAndDeposits(t *testing.T) {
 		t.Errorf("goals_per_month = %v, want nil when goal needs 0.00", *withGoal.GoalsPerMonth)
 	}
 }
+
+func TestForecastKeepsInterestInOtherCurrencies(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	current := p.manualAccount("Current", "current", "1000")
+	deposit := p.manualAccount("Deposit", "fixed_term", "10000")
+	p.history(current.Id, 4, map[string]string{"Euro interest": "25", "Dollar interest": "40"}, p.category(p.me.PersonalSpaceId, "income.interest").Id)
+	f.exec(t, `UPDATE accounts SET currency = 'XXX' WHERE id = $1`, current.Id)
+	f.exec(t, `UPDATE transactions SET currency = 'USD' WHERE account_id = $1 AND amount = 40`, current.Id)
+	f.exec(t, `INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency)
+		VALUES (gen_random_uuid(), $1, $2, $3, 500, 'USD')`, p.me.PersonalSpaceId, current.Id, monthStart(0))
+
+	p.do(http.MethodPost, "/v1/accounts/"+deposit.Id.String()+"/interest-terms", map[string]any{
+		"valid_from": monthStart(-3), "rate": "3", "payout": "at_end", "ends_on": monthStart(3),
+	}, http.StatusCreated, nil)
+	got := map[string]string{}
+	for _, c := range p.forecast("person") {
+		if c.Usual != nil {
+			got[c.Currency] = c.Usual.Income
+		}
+	}
+	if diff := cmp.Diff(map[string]string{"EUR": "0.00", "USD": "40.00"}, got); diff != "" {
+		t.Errorf("usual income (-want +got):\n%s", diff)
+	}
+}

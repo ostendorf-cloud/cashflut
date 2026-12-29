@@ -269,6 +269,10 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 				return fmt.Errorf("read the interest bookings: %w", err)
 			}
 			for _, b := range bookings {
+				account := all[goal.AccountKey{ID: b.AccountID, Currency: b.Currency}]
+				if account.Kind == "current" && !depositCurrencies[b.Currency] {
+					continue
+				}
 				excludedIDs = append(excludedIDs, b.ID)
 			}
 		}
