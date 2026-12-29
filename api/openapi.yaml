@@ -1815,6 +1815,7 @@ paths:
       summary: "Save or remove a recipient rule"
       description: "Checks the current bookings and permissions of the selected space."
       requestBody:
+        description: "The recipient and expected payer, or null to remove the rule."
         required: true
         content:
           "application/json":
@@ -1843,6 +1844,7 @@ paths:
       summary: "Preview a recipient rule"
       description: "Checks the current bookings and permissions of the selected space."
       requestBody:
+        description: "The recipient and area to check before applying the rule."
         required: true
         content:
           "application/json":
@@ -1875,6 +1877,7 @@ paths:
       summary: "Change automatic matching for a payer"
       description: "Checks the current bookings and permissions of the selected space."
       requestBody:
+        description: "The identity from repayment settings and the choice for future payments."
         required: true
         content:
           "application/json":
@@ -1903,6 +1906,7 @@ paths:
       summary: "Confirm a proposed allocation"
       description: "Checks the current bookings and permissions of the selected space."
       requestBody:
+        description: "The exact allocation shown in the proposal. Changes require a new review."
         required: true
         content:
           "application/json":
@@ -1931,6 +1935,7 @@ paths:
       summary: "Split a payment between purchases"
       description: "Saves all amounts together. A private split can only use your own share."
       requestBody:
+        description: "The incoming booking and the amounts assigned to each purchase."
         required: true
         content:
           "application/json":
@@ -1999,6 +2004,7 @@ paths:
             format: "uuid"
           example: "01970000-0000-7000-8000-000000000001"
       requestBody:
+        description: "The purchase area and the expected payer, or null to clear the expectation."
         required: true
         content:
           "application/json":
@@ -9319,6 +9325,7 @@ components:
         items:
           description: "Items."
           type: "array"
+          examples: [[]]
           items:
             $ref: "#/components/schemas/OpenPurchase"
         next_cursor:
@@ -9328,6 +9335,7 @@ components:
         totals:
           description: "Totals."
           type: "array"
+          examples: [[]]
           items:
             $ref: "#/components/schemas/RepaymentTotal"
     RepaymentProposalList:
@@ -9338,6 +9346,7 @@ components:
         items:
           description: "Items."
           type: "array"
+          examples: [[]]
           items:
             $ref: "#/components/schemas/RepaymentProposal"
         next_cursor:
@@ -9352,6 +9361,7 @@ components:
         items:
           description: "Items."
           type: "array"
+          examples: [[]]
           items:
             $ref: "#/components/schemas/RepaymentSetting"
         next_cursor:
@@ -9400,6 +9410,7 @@ components:
           examples: ["01970000-0000-7000-8000-000000000001"]
         parts:
           description: "The purchases covered by the payment."
+          examples: [[{"purchase_id": "01970000-0000-7000-8000-000000000003", "amount": "40.00"}]]
           type: "array"
           items:
             $ref: "#/components/schemas/RepaymentPart"
@@ -13023,6 +13034,21 @@ components:
           description: "Negative is spent."
           pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
           examples: ["-12.34"]
+        personal:
+          type: "string"
+          description: "The original purchase share as a positive magnitude or zero. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["6.17"]
+        repaid:
+          type: "string"
+          description: "How much of that share was paid back. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["2.00"]
+        remaining:
+          type: "string"
+          description: "The purchase share still borne by the person. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["4.17"]
         currency:
           type: "string"
           description: "ISO 4217."

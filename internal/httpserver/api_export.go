@@ -154,6 +154,9 @@ func toDataExport(data export.Data) gen.DataExport {
 			CounterpartyName: m.CounterpartyName, KindKey: (*gen.TaxKindKey)(m.KindKey), KindName: m.KindName, Note: m.Note,
 			TaxYear: exportNumber(m.TaxYear), Year: int(m.Year), Receipts: []gen.ExportTaxReceipt{},
 		}
+		if m.Personal != "" {
+			mark.Personal, mark.Repaid, mark.Remaining = &m.Personal, &m.Repaid, &m.Remaining
+		}
 		for _, r := range m.Receipts {
 			mark.Receipts = append(mark.Receipts, gen.ExportTaxReceipt{
 				Name: r.Name, ContentType: r.ContentType, SizeBytes: int(r.SizeBytes), CreatedAt: r.CreatedAt,

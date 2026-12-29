@@ -76,6 +76,15 @@ func TestPrivateRepayment(t *testing.T) {
 	if m := b.marks(2026); len(m) != 1 || m[0].Remaining == nil || *m[0].Remaining != "0.0000" {
 		t.Fatal("mark did not reflect the private link")
 	}
+	var manager, owner gen.DataExport
+	a.get("/v1/exports/data", &manager)
+	b.get("/v1/exports/data", &owner)
+	if len(manager.Repayments) != 0 || len(manager.TaxMarks) != 0 || len(owner.Repayments) != 0 {
+		t.Fatal("export included a link spanning accounts of different managers")
+	}
+	if len(owner.TaxMarks) != 1 || text(owner.TaxMarks[0].Repaid) != "50.0000" || text(owner.TaxMarks[0].Remaining) != "0.0000" {
+		t.Fatal("private mark omitted the repayment breakdown")
+	}
 	for _, tc := range []struct {
 		who        *person
 		view, want string

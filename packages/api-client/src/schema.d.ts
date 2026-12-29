@@ -5115,19 +5115,28 @@ export interface components {
         };
         /** @description List purchases awaiting repayment. */
         OpenPurchaseList: {
-            /** @description Items. */
+            /**
+             * @description Items.
+             * @example []
+             */
             items: components["schemas"]["OpenPurchase"][];
             /**
              * @description Next cursor.
              * @example abc
              */
             next_cursor: string | null;
-            /** @description Totals. */
+            /**
+             * @description Totals.
+             * @example []
+             */
             totals: components["schemas"]["RepaymentTotal"][];
         };
         /** @description List exact payment matches. */
         RepaymentProposalList: {
-            /** @description Items. */
+            /**
+             * @description Items.
+             * @example []
+             */
             items: components["schemas"]["RepaymentProposal"][];
             /**
              * @description Next cursor.
@@ -5137,7 +5146,10 @@ export interface components {
         };
         /** @description List recipient rules and payer switches. */
         RepaymentSettingList: {
-            /** @description Items. */
+            /**
+             * @description Items.
+             * @example []
+             */
             items: components["schemas"]["RepaymentSetting"][];
             /**
              * @description Next cursor.
@@ -5183,7 +5195,15 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             space_id: string;
-            /** @description The purchases covered by the payment. */
+            /**
+             * @description The purchases covered by the payment.
+             * @example [
+             *       {
+             *         "purchase_id": "01970000-0000-7000-8000-000000000003",
+             *         "amount": "40.00"
+             *       }
+             *     ]
+             */
             parts: components["schemas"]["RepaymentPart"][];
         };
         /** @description A manual expectation. */
@@ -8564,6 +8584,21 @@ export interface components {
              */
             amount: string;
             /**
+             * @description The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+             * @example 6.17
+             */
+            personal?: string;
+            /**
+             * @description How much of that share was paid back. Omitted for incoming money.
+             * @example 2.00
+             */
+            repaid?: string;
+            /**
+             * @description The purchase share still borne by the person. Omitted for incoming money.
+             * @example 4.17
+             */
+            remaining?: string;
+            /**
              * @description ISO 4217.
              * @example EUR
              */
@@ -11910,6 +11945,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The recipient and expected payer, or null to remove the rule. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentRule"];
@@ -11937,6 +11973,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The recipient and area to check before applying the rule. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentRule"];
@@ -11966,6 +12003,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The identity from repayment settings and the choice for future payments. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentPayer"];
@@ -11993,6 +12031,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The exact allocation shown in the proposal. Changes require a new review. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentInput"];
@@ -12020,6 +12059,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The incoming booking and the amounts assigned to each purchase. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentInput"];
@@ -12082,6 +12122,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description The purchase area and the expected payer, or null to clear the expectation. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RepaymentExpectationInput"];

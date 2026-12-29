@@ -4585,8 +4585,23 @@ type ExportTaxMark struct {
 	// Examples: Laptop
 	Note string `json:"note"`
 
+	// Personal The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+	//
+	// Examples: 6.17
+	Personal *string `json:"personal,omitempty"`
+
 	// Receipts The receipts.
 	Receipts []ExportTaxReceipt `json:"receipts"`
+
+	// Remaining The purchase share still borne by the person. Omitted for incoming money.
+	//
+	// Examples: 4.17
+	Remaining *string `json:"remaining,omitempty"`
+
+	// Repaid How much of that share was paid back. Omitted for incoming money.
+	//
+	// Examples: 2.00
+	Repaid *string `json:"repaid,omitempty"`
 
 	// TaxYear The year the person set, or null.
 	//
@@ -5943,6 +5958,8 @@ type OpenPurchase struct {
 // OpenPurchaseList List purchases awaiting repayment.
 type OpenPurchaseList struct {
 	// Items Items.
+	//
+	// Examples: []
 	Items []OpenPurchase `json:"items"`
 
 	// NextCursor Next cursor.
@@ -5951,6 +5968,8 @@ type OpenPurchaseList struct {
 	NextCursor *string `json:"next_cursor"`
 
 	// Totals Totals.
+	//
+	// Examples: []
 	Totals []RepaymentTotal `json:"totals"`
 }
 
@@ -7023,6 +7042,8 @@ type RepaymentExpectationInput struct {
 // RepaymentInput One incoming payment.
 type RepaymentInput struct {
 	// Parts The purchases covered by the payment.
+	//
+	// Examples: [{"amount":"40.00","purchase_id":"01970000-0000-7000-8000-000000000003"}]
 	Parts []RepaymentPart `json:"parts"`
 
 	// PaymentId The incoming booking.
@@ -7152,6 +7173,8 @@ type RepaymentProposal struct {
 // RepaymentProposalList List exact payment matches.
 type RepaymentProposalList struct {
 	// Items Items.
+	//
+	// Examples: []
 	Items []RepaymentProposal `json:"items"`
 
 	// NextCursor Next cursor.
@@ -7214,6 +7237,8 @@ type RepaymentSetting struct {
 // RepaymentSettingList List recipient rules and payer switches.
 type RepaymentSettingList struct {
 	// Items Items.
+	//
+	// Examples: []
 	Items []RepaymentSetting `json:"items"`
 
 	// NextCursor Next cursor.
