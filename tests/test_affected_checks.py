@@ -44,6 +44,10 @@ class Glob(unittest.TestCase):
 
 
 class Affected(unittest.TestCase):
+    def test_guide_alone_selects_script_tests(self) -> None:
+        jobs = affected_checks.affected(affected_checks.load_map(ROOT), ["CONTRIBUTING.md"])
+        self.assertIn("scripts-test", jobs)
+
     def test_compose_inputs_select_both_fixtures(self) -> None:
         checks = affected_checks.load_map(ROOT)
         for path in ("compose.yaml", "scripts/compose_images.py"):
