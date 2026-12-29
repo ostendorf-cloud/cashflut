@@ -809,19 +809,28 @@
     "insurance": "Insurance and provision",
     "health": "Health",
     "leisure": "Leisure",
-    "leisure_subscriptions": "Subscriptions",
+    "leisure_subscriptions": "Streaming and media",
     "leisure_sport": "Sport",
     "leisure_travel": "Travel",
     "leisure_hobbies": "Hobbies",
     "shopping": "Shopping",
     "shopping_clothing": "Clothing",
     "shopping_electronics": "Electronics",
-    "gifts": "Gifts and donations",
+    "gifts": "Gifts",
     "taxes": "Taxes and fees",
     "savings": "Savings and investments",
     "transfers": "Transfers between own accounts",
     "transfers_household": "Transfers between household accounts",
-    "contributions": "Contributions of members"
+    "contributions": "Contributions of members",
+    "living_food_delivery": "Food delivery",
+    "mobility_parking": "Parking",
+    "mobility_car_sharing_and_rental": "Car sharing and rental",
+    "mobility_repairs_and_maintenance": "Repairs and maintenance",
+    "digital": "Digital",
+    "digital_apps_and_software": "Apps and software",
+    "digital_servers_and_domains": "Servers and domains",
+    "digital_ai_services": "AI services",
+    "donations": "Donations"
   },
   "categoryKind": {
     "income": "Income",
@@ -1967,5 +1976,32 @@
     "gain": "Gain or loss",
     "unknown": "Not known",
     "converted": "Parqet converted the price from {currency}."
+  },
+  "categoryReview": {
+    "oldGifts": "Gifts and donations",
+    "oldSubscriptions": "Subscriptions",
+    "title": "New spending categories",
+    "text": "Subscriptions is now Streaming and media. Gifts and donations is now Gifts. Your transactions stayed in their categories. You can review them and move individual payments.",
+    "start": "Review transactions",
+    "dismiss": "Dismiss",
+    "finish": "Finish review",
+    "link": "{space} › {category}"
+  },
+  "starter": {
+    "title": "Rule examples",
+    "description": "Edit an example and preview the matches. Saving can change earlier automatic assignments. Categories you set by hand stay in place.",
+    "open": "Try example",
+    "examples": {
+      "living_food_delivery": "DoorDash",
+      "mobility_parking": "EasyPark",
+      "mobility_car_sharing_and_rental": "SIXT rent",
+      "mobility_repairs_and_maintenance": "Auto repair",
+      "digital_apps_and_software": "Software license",
+      "digital_servers_and_domains": "Domain renewal",
+      "digital_ai_services": "AI subscription",
+      "donations": "Charitable donation",
+      "gifts": "Gift voucher",
+      "leisure_subscriptions": "Netflix"
+    }
   }
 }

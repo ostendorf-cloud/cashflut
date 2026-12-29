@@ -2,11 +2,22 @@
 <script setup lang="ts">
 import type { CategoryRule } from '@cashflut/api-client'
 
-const { t } = useI18n()
+const { t, loadLocaleMessages, locale } = useI18n()
+const languages = ['en-US', 'de-DE'] as const
+const loaded = ref(false)
+onMounted(async () => {
+  await loadLocaleMessages(locale.value === 'en-US' ? 'de-DE' : 'en-US')
+  loaded.value = true
+})
+function names(key: string) {
+  return loaded.value ? languages.map((lang) => t(key, {}, { locale: lang })) : []
+}
 const notify = useNotify()
 const { decimal } = useFormat()
-const { name } = useCategories()
+const { name, inSpace } = useCategories()
+const starter = ref<ReturnType<typeof starterRules>[number]>()
 const { spaceId, options: spaces } = useSpaceChoice()
+const examples = computed(() => starterRules(inSpace(spaceId.value), t, names))
 const { deleteRule } = useMutations()
 useHead({ title: () => t('rules.title') })
 
@@ -32,7 +43,8 @@ function conditions(rule: CategoryRule): string[] {
 
 const editOpen = ref(false)
 const editing = ref<CategoryRule | null>(null)
-function edit(rule: CategoryRule | null) {
+function edit(rule: CategoryRule | null, example?: typeof starter.value) {
+  starter.value = example
   editing.value = rule
   editOpen.value = true
 }
@@ -70,8 +82,39 @@ async function remove() {
         {{ t('rule.create') }}
       </UiButton>
     </template>
-    <template v-if="spaces.length > 1" #filters>
-      <SelectField v-model="spaceId" class="max-w-xs" :label="t('categories.space')" :options="spaces" />
+    <template #filters>
+      <SelectField
+        v-if="spaces.length > 1"
+        v-model="spaceId"
+        class="max-w-xs"
+        :label="t('categories.space')"
+        :options="spaces"
+      />
+      <details v-if="examples.length" class="rounded-lg border p-4">
+        <summary class="cursor-pointer py-3 font-semibold">{{ t('starter.title') }}</summary>
+        <p>{{ t('starter.description') }}</p>
+        <ul class="divide-y">
+          <li
+            v-for="example in examples"
+            :key="example.category_id"
+            class="flex flex-wrap items-center justify-between gap-2 py-3"
+          >
+            <div class="min-w-0 break-words">
+              <h2 class="font-semibold">{{ name(example.category_id) }}</h2>
+              <p>
+                {{
+                  example.counterparty
+                    ? t('rules.condition.counterparty', { value: example.counterparty })
+                    : t('rules.condition.purpose', { value: example.purpose })
+                }}
+              </p>
+            </div>
+            <UiButton variant="outline" class="max-md:h-11" @click="edit(null, example)"
+              >{{ t('starter.open') }}<span class="sr-only">{{ name(example.category_id) }}</span></UiButton
+            >
+          </li>
+        </ul>
+      </details>
     </template>
     <template #empty-action>
       <UiButton class="max-md:h-11" @click="edit(null)">{{ t('rule.create') }}</UiButton>
@@ -100,7 +143,13 @@ async function remove() {
     </ol>
 
     <template #dialogs>
-      <RuleDialog v-model:open="editOpen" :space-id="spaceId" :rule="editing" />
+      <RuleDialog
+        v-model:open="editOpen"
+        :space-id="spaceId"
+        :rule="editing"
+        :draft="starter"
+        :require-preview="!!starter"
+      />
       <ConfirmDialog
         v-model:open="deleteOpen"
         :title="t('rules.delete.title', { name: deleting ? name(deleting.category_id) : '' })"

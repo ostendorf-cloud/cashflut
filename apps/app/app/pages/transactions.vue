@@ -66,7 +66,26 @@ const spaceOptions = computed(() => [
   ...(session.me?.household ? [{ value: session.me.household.id, label: session.me.household.name }] : []),
 ])
 
-const { items: categories, inSpace, label } = useCategories()
+const { items: categories, inSpace, label, path } = useCategories()
+const review = useCategoryReviewQuery()
+const { acknowledgeReview } = useMutations()
+const notify = useNotify()
+const active = ref<string[]>([])
+const affected = computed(() => categories.value.filter((c) => active.value.includes(c.id)))
+async function acknowledge(start: boolean) {
+  const ids = review.data.value?.category_ids ?? []
+  try {
+    await acknowledgeReview.mutateAsync()
+    if (start) active.value = ids
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+function reviewCategory(space_id: string, category_id: string) {
+  clearTimeout(timer)
+  search.value = ''
+  void router.replace({ query: { space_id, category_id } })
+}
 // A category belongs to one area, so its filter does not survive a change to another one.
 const space = computed({
   get: () => filters.value.space_id,
@@ -153,6 +172,49 @@ function reset() {
     :empty-text="filtered ? t('transactions.empty.filtered.text') : t('transactions.empty.none.text')"
     @retry="retry"
   >
+    <template #banner>
+      <section
+        v-if="affected.length || review.data.value?.category_ids.length"
+        class="grid gap-3 rounded-lg border p-4"
+      >
+        <h2 class="font-semibold">{{ t('categoryReview.title') }}</h2>
+        <p>{{ t('categoryReview.text') }}</p>
+        <div class="flex flex-wrap gap-2">
+          <template v-if="active.length">
+            <UiButton
+              v-for="item in affected"
+              :key="item.id"
+              variant="outline"
+              class="h-auto min-h-11 whitespace-normal break-all"
+              @click="reviewCategory(item.space_id, item.id)"
+            >
+              {{
+                t('categoryReview.link', {
+                  space: spaceOptions.find((s) => s.value === item.space_id)?.label,
+                  category: path(item),
+                })
+              }}
+            </UiButton>
+            <UiButton class="max-md:h-11" @click="active = []">{{ t('categoryReview.finish') }}</UiButton>
+          </template>
+          <template v-else>
+            <UiButton
+              class="max-md:h-11"
+              :disabled="acknowledgeReview.isLoading.value"
+              @click="acknowledge(true)"
+              >{{ t('categoryReview.start') }}</UiButton
+            >
+            <UiButton
+              variant="outline"
+              class="max-md:h-11"
+              :disabled="acknowledgeReview.isLoading.value"
+              @click="acknowledge(false)"
+              >{{ t('categoryReview.dismiss') }}</UiButton
+            >
+          </template>
+        </div>
+      </section>
+    </template>
     <template #filters>
       <form
         role="search"

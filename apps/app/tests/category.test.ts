@@ -6,7 +6,13 @@ import { describe, expect, it } from 'vitest'
 import type { Category, Transaction } from '@cashflut/api-client'
 import de from '../i18n/locales/de-DE.json'
 import en from '../i18n/locales/en-US.json'
-import { categoryLabel, categoryNameKey, categoryOptions, draftRule } from '../app/utils/category'
+import {
+  categoryLabel,
+  categoryNameKey,
+  categoryOptions,
+  draftRule,
+  starterRules,
+} from '../app/utils/category'
 import { emptyRule, ruleInput } from '../app/utils/rule'
 
 const t = (key: string) => key
@@ -19,11 +25,9 @@ function category(id: string, key: string | null, rest: Partial<Category> = {}):
 function startingKeys(): string[] {
   const folder = fileURLToPath(new URL('../../../internal/db/migrations/', import.meta.url))
   return readdirSync(folder).flatMap((file) =>
-    [
-      ...readFileSync(folder + file, 'utf8').matchAll(
-        /\(\d+, '([a-z_.]+)', '(?:income|spending|saving|transfer|contribution)'\)/g,
-      ),
-    ].map((match) => match[1]!),
+    [...readFileSync(folder + file, 'utf8').matchAll(/\(\d+, '([a-z_.]+)', '[^']+'(?:, '[^']+')?\)/g)].map(
+      (match) => match[1]!,
+    ),
   )
 }
 
@@ -108,5 +112,44 @@ describe('a rule', () => {
     // Compared exactly, beyond what a float holds.
     const range = { amount_min: '900000000000000.0002', amount_max: '900000000000000.0001' }
     expect(ruleInput({ ...emptyRule, category_id: 'c', ...range }).errors).toHaveProperty('amount_max')
+  })
+})
+
+describe('starter rules', () => {
+  const names = (key: string) =>
+    [en, de].map((messages) => messages.categoryName[key.slice(13) as keyof typeof en.categoryName])
+  it('resolves a unique custom target in either language', () => {
+    const parent = category('p', null, { name: ' Digitales ' })
+    const child = category('c', null, { name: 'AI services', parent_id: 'p' })
+    const rows = [parent, child, category('x', null, { name: 'KI-Dienste', kind: 'income' })]
+    expect(starterRules(rows, t, names)).toEqual([
+      { category_id: 'c', purpose: 'starter.examples.digital_ai_services' },
+    ])
+    expect(starterRules([...rows, { ...child, id: 'other' }], t, names)).toEqual([])
+    expect(
+      starterRules(
+        [...rows, category('k', 'digital.ai_services', { parent_id: 'p', name: 'Custom' })],
+        t,
+        names,
+      )[0]?.category_id,
+    ).toBe('k')
+  })
+  it('offers ten editable conditions', () => {
+    const rows = Array.from(new Set(startingKeys())).map((key) =>
+      category(key, key, { parent_id: key.includes('.') ? key.split('.')[0]! : null }),
+    )
+    const drafts = starterRules(rows, t, names)
+    expect(drafts).toHaveLength(10)
+    for (const draft of drafts) {
+      expect(ruleInput({ ...emptyRule, ...draft }).input).toBeTruthy()
+    }
+  })
+  it('keeps the previous label only in a conflicting locale and area', () => {
+    const gifts = category('g', 'gifts')
+    const other = category('o', null, { name: ' GIFTs ' })
+    const translate = (key: string) => (key === 'categoryName.gifts' ? 'Gifts' : key)
+    expect(categoryLabel(translate, gifts, undefined, [other])).toBe('categoryReview.oldGifts')
+    expect(categoryLabel(translate, gifts, undefined, [{ ...other, space_id: 'other' }])).toBe('Gifts')
+    expect(categoryLabel(() => 'Geschenke', gifts, undefined, [other])).toBe('Geschenke')
   })
 })

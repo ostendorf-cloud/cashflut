@@ -1001,6 +1001,7 @@ createServer(async (request, response) => {
     return send(response, 204)
   }
 
+  if (resource === 'category-review') return send(response, 200, { category_ids: [] })
   if (resource === 'categories') {
     if (!item) {
       if (method === 'GET') return send(response, 200, page(state.categories))

@@ -613,3 +613,11 @@ export function useDocumentCountQuery(target: MaybeRefOrGetter<DocumentCountTarg
       ),
   })
 }
+
+export function useCategoryReviewQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: ['category-review'],
+    query: async ({ signal }) => body(await $api.GET('/v1/category-review', { signal })),
+  })
+}

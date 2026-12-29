@@ -874,7 +874,7 @@ export interface paths {
         };
         /**
          * Categories to review
-         * @description Returns categories with older bookings in your current spaces. The list is empty after acknowledgement.
+         * @description Returns categories with older bookings in your current spaces. The list is empty after you close the offer.
          */
         get: operations["getCategoryReview"];
         put?: never;

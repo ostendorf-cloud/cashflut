@@ -1933,7 +1933,7 @@ paths:
       operationId: "getCategoryReview"
       tags: ["categories"]
       summary: "Categories to review"
-      description: "Returns categories with older bookings in your current spaces. The list is empty after acknowledgement."
+      description: "Returns categories with older bookings in your current spaces. The list is empty after you close the offer."
       responses:
         "200":
           description: "Up to five categories per space."
