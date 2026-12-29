@@ -9740,7 +9740,7 @@ components:
           examples: ["Bakery"]
         counterparty_iban:
           type: "string"
-          description: "Its IBAN."
+          description: "The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member."
           examples: ["DE02120300000000202051"]
         purpose:
           type: "string"

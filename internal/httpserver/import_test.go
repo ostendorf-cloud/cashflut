@@ -803,3 +803,20 @@ func TestManualBalanceConflictWithAdditionalSnapshot(t *testing.T) {
 		t.Fatal("conflicting write changed balance history")
 	}
 }
+
+func TestHouseholdImportNeedsBankConfirmation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	manager, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, manager, member)
+	member.currentAccount()
+	a := manager.manualAccount("Joint", "current", "0")
+	manager.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	file := upload{file: "Date,Amount,Purpose,IBAN\n" + today() + ",300,Deposit," + bankstub.CurrentIBAN + "\n"}
+	manager.importFile(a.Id.String(), file)
+	row := manager.entries(a.Id, "Deposit")[0]
+	if row.CounterpartyIban != bankstub.CurrentIBAN {
+		t.Fatal("missing imported counterparty")
+	}
+	manager.sorted(row.Id, nil, "")
+}

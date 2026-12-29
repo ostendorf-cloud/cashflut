@@ -5433,7 +5433,7 @@ export interface components {
              */
             counterparty_name: string;
             /**
-             * @description Its IBAN.
+             * @description The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member.
              * @example DE02120300000000202051
              */
             counterparty_iban: string;

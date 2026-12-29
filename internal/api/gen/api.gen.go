@@ -8204,7 +8204,7 @@ type Transaction struct {
 	// CategorySource How the category came about, or null when nothing sorted it.
 	CategorySource *CategorySource `json:"category_source"`
 
-	// CounterpartyIban Its IBAN.
+	// CounterpartyIban The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member.
 	//
 	// Examples: DE02120300000000202051
 	CounterpartyIban string `json:"counterparty_iban"`
