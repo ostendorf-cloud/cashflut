@@ -579,9 +579,11 @@ def main(argv: list[str]) -> int:
         return 1
     engine = engine_of(argv[1])
 
-    def run(command: Sequence[str]) -> int:
+    def run(command: Sequence[str], *, timeout: int | None = None) -> int:
         print("+", " ".join(command), flush=True)
-        return subprocess.run(list(command), cwd=ROOT, check=False).returncode  # noqa: S603
+        return subprocess.run(  # noqa: S603
+            list(command), cwd=ROOT, check=False, timeout=timeout
+        ).returncode
 
     def capture(command: Sequence[str]) -> tuple[int, str]:
         result = subprocess.run(  # noqa: S603
@@ -603,7 +605,15 @@ def main(argv: list[str]) -> int:
         "landing",
         "oidc-stub",
     ]
-    if run(build):
+    try:
+        build_status = run(build, timeout=10 * 60)
+    except OSError:
+        print("chart_install: could not start Compose build", file=sys.stderr)
+        return 1
+    except subprocess.TimeoutExpired:
+        print("chart_install: Compose build timed out", file=sys.stderr)
+        return 1
+    if build_status:
         print("chart_install: failed to build images", file=sys.stderr)
         return 1
 

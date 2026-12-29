@@ -79,11 +79,22 @@ class Recorder:
 
 class EngineTest(unittest.TestCase):
     def test_build_failure_stops_before_setup(self) -> None:
-        with patch("subprocess.run") as run:
-            run.return_value.returncode = 1
-            self.assertEqual(chart_install.main(["chart_install.py", "docker compose"]), 1)
-            run.assert_called_once()
-            self.assertIn("build", run.call_args.args[0])
+        for error, message in (
+            (None, "failed to build images"),
+            (FileNotFoundError(), "could not start Compose build"),
+            (subprocess.TimeoutExpired("docker", 600), "Compose build timed out"),
+        ):
+            with (
+                self.subTest(error=error),
+                patch("subprocess.run", side_effect=error) as run,
+                contextlib.redirect_stderr(io.StringIO()) as stderr,
+            ):
+                run.return_value.returncode = 1
+                self.assertEqual(chart_install.main(["chart_install.py", "docker compose"]), 1)
+                self.assertEqual(stderr.getvalue(), f"chart_install: {message}\n")
+                run.assert_called_once()
+                self.assertIn("build", run.call_args.args[0])
+                self.assertGreater(run.call_args.kwargs["timeout"], 0)
 
     def test_build_and_load_compose_pin(self) -> None:
         for engine in ("docker", "podman"):
