@@ -166,9 +166,9 @@
       "description": "The name and kind apply to everyone who sees this account. The kind also affects past figures.",
       "field": "Name",
       "saved": "Account updated.",
-      "bankName": "Bank name for this account · {name}",
+      "bankName": "Suggested name · {name}",
       "bankKind": "Kind reported by the bank · {kind}",
-      "resetName": "Use the bank’s name",
+      "resetName": "Use the suggested name",
       "resetKind": "Use the bank’s kind",
       "iban": "This account has an IBAN, so you cannot choose cash or a depot."
     },
@@ -217,7 +217,8 @@
     "setBalance": {
       "action": "Set balance",
       "description": "Enter what the account holds now. Entries you add afterwards with today's date or a later one change it. Earlier ones count as included. If a bank or a file already gave a balance for today, only entries from tomorrow on change it.",
-      "done": "The balance is saved."
+      "done": "The balance is saved.",
+      "missing": "The bank gives no balance in {currency} for this account. Enter what the account holds now. When the bank gives one, it replaces your entry."
     },
     "imports": {
       "title": "Imports",
@@ -230,12 +231,17 @@
       "confirmTitle": "Undo the import of {date}?",
       "confirmText": "{count} transaction of this import is deleted, and a balance from the file with it. A transaction that the bank has confirmed since then stays. | {count} transactions of this import are deleted, and a balance from the file with them. A transaction that the bank has confirmed since then stays.",
       "done": "The import is undone."
+    },
+    "kindPrompt": {
+      "section": "Check the kind of your accounts",
+      "title": "Confirm the kind of {name}",
+      "text": "The bank does not say clearly what kind of account this is. The kind affects your figures.",
+      "confirm": "Confirm kind"
     }
   },
   "transactions": {
     "title": "Transactions",
     "more": "Load more",
-    "noCounterparty": "Without a name",
     "failed": "The transactions did not load.",
     "filter": {
       "label": "Filter the transactions",
@@ -506,7 +512,7 @@
     },
     "ai": {
       "title": "AI suggestions and questions",
-      "text": "Suggestions send one payment with counterparty, purpose, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. You decide whether to accept a suggestion.",
+      "text": "Suggestions send one payment with counterparty and purpose or else its title, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. You decide whether to accept a suggestion.",
       "model": "Model: {model}",
       "unconfigured": "The operator of this installation has set up no model.",
       "personal": "Use AI for my personal area",
@@ -1587,5 +1593,25 @@
       "both": "Also deleted: {marks} and {receipts}.",
       "members": "The count may include marks of other members, also of former ones."
     }
+  },
+  "transactionTitle": {
+    "interest": "Interest",
+    "card_payment": "Card payment",
+    "transfer": "Transfer",
+    "buy": "Buy",
+    "sell": "Sell",
+    "income": "Income",
+    "expense": "Expense"
+  },
+  "balanceSource": {
+    "bank": "Reported by the bank",
+    "transaction": "Taken from the latest transaction",
+    "manual": "Entered by hand",
+    "import": "From an imported file"
+  },
+  "balanceState": {
+    "waiting": "The balance shows after the next sync.",
+    "failed": "The last sync did not finish. The next one tries again.",
+    "missing": "The bank gave no balance in {currency} in the last sync."
   }
 }

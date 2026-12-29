@@ -13,6 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +67,10 @@ type Options struct {
 }
 
 // Worker runs syncs.
-type Worker struct{ o Options }
+type Worker struct {
+	o      Options
+	titles titlePass
+}
 
 // New builds a Worker.
 func New(o Options) *Worker {
@@ -78,8 +83,8 @@ func New(o Options) *Worker {
 	return &Worker{o: o}
 }
 
-// Run queues the due scheduled syncs and works on the queue until ctx ends. A run that is cut off
-// stays claimed until its lease ends, then it starts its window again.
+// Run queues the due scheduled syncs, works on the queue and gives stored bookings their titles until
+// ctx ends. A run that is cut off stays claimed until its lease ends, then it starts its window again.
 func (w *Worker) Run(ctx context.Context) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -100,6 +105,10 @@ func (w *Worker) Run(ctx context.Context) {
 				break
 			}
 		}
+		// One batch a turn, so that a long history holds up no sync.
+		if err := w.EnrichOnce(ctx); err != nil && ctx.Err() == nil {
+			w.o.Logger.ErrorContext(ctx, "adding titles to stored entries failed", "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -110,6 +119,9 @@ func (w *Worker) Run(ctx context.Context) {
 
 type run struct {
 	id, userID, connectionID uuid.UUID
+	bankName, bankCountry    string
+	// read are the accounts that were read to the end.
+	read []uuid.UUID
 }
 
 // Once claims and runs one sync. It reports whether there was one.
@@ -125,7 +137,7 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("claim a sync: %w", err)
 	}
-	r := run{id: claimed.ID, userID: claimed.UserID}
+	r := run{id: claimed.ID, userID: claimed.UserID, read: []uuid.UUID{}}
 	err = w.sync(ctx, &r)
 	if ctx.Err() != nil {
 		return true, ctx.Err()
@@ -191,6 +203,11 @@ func (w *Worker) finish(ctx context.Context, r run, code, connectionState string
 			return nil
 		}
 		w.o.Metrics.Run(ctx, result)
+		if code != "" {
+			if err := q.SetLinksFailed(ctx, sqlcgen.SetLinksFailedParams{UserID: r.userID, BankConnectionID: r.connectionID, ReadAccountIds: r.read}); err != nil {
+				return fmt.Errorf("set the state of the accounts: %w", err)
+			}
+		}
 		if connectionState != "" {
 			// The consent has ended, so no sync replaces the pending rows.
 			if err := q.DeletePendingOfConnection(ctx, sqlcgen.DeletePendingOfConnectionParams{UserID: r.userID, BankConnectionID: r.connectionID, KeptAccountIds: []uuid.UUID{}}); err != nil {
@@ -235,6 +252,7 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 		if err != nil {
 			return fmt.Errorf("lock the connection: %w", err)
 		}
+		r.bankName, r.bankCountry = conn.BankName, conn.BankCountry
 		if conn.State != "active" || conn.KeyID == nil {
 			return errGone
 		}
@@ -269,13 +287,41 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 		if err := w.account(ctx, client, *r, link); err != nil {
 			return err
 		}
+		r.read = append(r.read, link.AccountID)
 	}
 	return nil
+}
+
+// fetch is what one read of an account brought, for the one log line about it.
+type fetch struct {
+	balances   bank.BalanceShape
+	entries    bank.EntryShape
+	pages      int
+	unreadable int32
+	complete   bool
+}
+
+// report logs the shape of what a bank sent. The bank is the public name from the list of the
+// provider. Every other value is a count under a fixed name.
+func (w *Worker) report(ctx context.Context, r run, f *fetch) {
+	counts := func(values map[string]int) slog.Value {
+		attrs := make([]slog.Attr, 0, len(values))
+		for _, key := range slices.Sorted(maps.Keys(values)) {
+			attrs = append(attrs, slog.Int(key, values[key]))
+		}
+		return slog.GroupValue(attrs...)
+	}
+	w.o.Logger.InfoContext(ctx, "read a bank account", "bank", r.bankName, "bank_country", r.bankCountry,
+		"complete", f.complete, "balances", f.balances.Count, "balance_types", counts(f.balances.Types),
+		"pages", f.pages, "entries", f.entries.Count, "booked", f.entries.Booked, "pending", f.entries.Pending,
+		"unreadable", f.unreadable, "fields", counts(f.entries.Fields))
 }
 
 // account reads the balance and the transactions of one account. The first read asks for the
 // longest history, a later one starts 7 days before the last.
 func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sqlcgen.ListLinksRow) error {
+	var f fetch
+	defer w.report(ctx, r, &f)
 	today := w.o.Now().UTC().Format(time.DateOnly)
 	from := ""
 	if link.SyncedUntil != "" {
@@ -288,50 +334,40 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if link.NeedsKind {
 		// Only accounts created by the bank before defaults were stored need this read.
 		// An unavailable description must not prevent a balance or booking update.
-		kind, err := client.AccountKind(ctx, link.ProviderUid)
+		kind, uncertain, err := client.AccountKind(ctx, link.ProviderUid)
 		if errors.Is(err, bank.ErrRequestData) || errors.Is(err, bank.ErrRateLimited) {
 			return fromBank(err)
 		}
 		if err == nil {
 			if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, _ uuid.UUID) (int, error) {
-				return 0, q.SetMissingBankKind(ctx, sqlcgen.SetMissingBankKindParams{ID: link.AccountID, ManagedBy: r.userID, Kind: &kind})
+				return 0, q.SetMissingBankKind(ctx, sqlcgen.SetMissingBankKindParams{ID: link.AccountID, ManagedBy: r.userID, Kind: &kind, KindUncertain: uncertain})
 			}); err != nil {
 				return err
 			}
 		}
 	}
-	balances, err := client.Balances(ctx, link.ProviderUid, link.Currency)
+	balances, shape, err := client.Balances(ctx, link.ProviderUid, link.Currency)
+	f.balances = shape
 	if err != nil {
 		return fromBank(err)
-	}
-	if len(balances) > 0 {
-		if err := w.write(ctx, r, link.AccountID, 0, func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
-			for _, balance := range balances {
-				if err := q.UpsertBalance(ctx, sqlcgen.UpsertBalanceParams{
-					ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: link.AccountID,
-					AsOf: balance.Date, Amount: balance.Amount, Currency: balance.Currency,
-				}); err != nil {
-					return 0, err
-				}
-			}
-			return 0, nil
-		}); err != nil {
-			return err
-		}
 	}
 	// How often each tuple came in this run, so that equal entries stay apart.
 	seen := map[string]int{}
 	var stored error
 	// The pending entries of all pages. They replace the stored ones only after the last page.
 	var pending []bank.Transaction
-	var unreadable int32
-	err = client.Transactions(ctx, link.ProviderUid, from, link.Currency, func(batch []bank.Transaction, refused []bank.Refusal) error {
-		for _, shape := range refused {
-			unreadable++
+	latest := newEvidence(link.Currency)
+	err = client.Transactions(ctx, link.ProviderUid, from, link.Currency, func(page bank.Page) error {
+		f.pages++
+		f.entries.Add(page.Shape)
+		for _, shape := range page.Refused {
+			f.unreadable++
 			w.o.Logger.WarnContext(ctx, "skipped an unreadable bank entry", "json_type", shape.JSONType, "sign", shape.Sign,
 				"whole_digits", shape.WholeDigits, "fraction_digits", shape.FractionDigits, "currency_empty", shape.CurrencyEmpty)
 		}
+		batch := page.Entries
 		for _, t := range batch {
+			latest.add(t)
 			if !t.Booked {
 				pending = append(pending, t)
 			}
@@ -347,12 +383,66 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if err != nil {
 		return fromBank(err)
 	}
-	return w.write(ctx, r, link.AccountID, len(pending), func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
+	err = w.write(ctx, r, link.AccountID, len(pending), func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
 		if err := replacePending(ctx, q, spaceID, link.AccountID, pending); err != nil {
 			return 0, err
 		}
-		return 0, q.SetSyncedUntil(ctx, sqlcgen.SetSyncedUntilParams{UserID: r.userID, ID: link.ID, SyncedUntil: today, UnreadableEntries: unreadable})
+		// A failed page must leave the previous balances intact.
+		supplied := map[string]bool{}
+		for _, balance := range balances {
+			if err := storeBalance(ctx, q, spaceID, link.AccountID, balance, "bank"); err != nil {
+				return 0, err
+			}
+			supplied[balance.Currency] = true
+		}
+		// An entry that could not be read may be the latest one.
+		if f.unreadable == 0 {
+			for _, balance := range latest.balances(supplied) {
+				stored, err := fillBalance(ctx, q, spaceID, link.AccountID, balance)
+				if err != nil {
+					return 0, err
+				}
+				// When a better one stays, the manager can still correct it.
+				if stored {
+					supplied[balance.Currency] = true
+				}
+			}
+		}
+		return 0, q.SetSyncedUntil(ctx, sqlcgen.SetSyncedUntilParams{
+			UserID: r.userID, ID: link.ID, SyncedUntil: today, UnreadableEntries: f.unreadable,
+			// An empty list and never NULL.
+			BalanceCurrencies: slices.AppendSeq([]string{}, maps.Keys(supplied)),
+		})
 	})
+	f.complete = err == nil
+	return err
+}
+
+// storeBalance stores a balance of the bank. What the manager entered for a later day, while the bank
+// gave none, goes.
+func storeBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, b bank.Balance, source string) error {
+	if source == "bank" {
+		if err := q.DropEnteredBalances(ctx, sqlcgen.DropEnteredBalancesParams{AccountID: accountID, Currency: b.Currency, AsOf: b.Date}); err != nil {
+			return fmt.Errorf("replace an entered balance: %w", err)
+		}
+	}
+	return q.UpsertBalance(ctx, sqlcgen.UpsertBalanceParams{
+		ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: accountID,
+		AsOf: b.Date, Amount: b.Amount, Currency: b.Currency, Source: source,
+	})
+}
+
+// fillBalance stores the balance after the latest booking, unless a newer one or one that the bank
+// reported for that day is there. It returns whether it stored one.
+func fillBalance(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID uuid.UUID, b bank.Balance) (bool, error) {
+	better, err := q.HasBetterBalance(ctx, sqlcgen.HasBetterBalanceParams{AccountID: accountID, Currency: b.Currency, AsOf: b.Date})
+	if err != nil {
+		return false, fmt.Errorf("look for a newer balance: %w", err)
+	}
+	if better {
+		return false, nil
+	}
+	return true, storeBalance(ctx, q, spaceID, accountID, b, "transaction")
 }
 
 // replacePending stores what the bank has announced and not booked. These entries are never matched
@@ -366,6 +456,7 @@ func replacePending(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID 
 			ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, AccountID: accountID,
 			EntryDate: t.BookingDate, Amount: t.Amount, Currency: t.Currency,
 			CounterpartyName: clean(t.CounterpartyName), CounterpartyIban: clean(t.CounterpartyIBAN), Purpose: clean(t.Purpose),
+			TitleFallback: fallback(t.TitleText), TitleKind: titleKind(t.TitleKind, t.Amount),
 		}); err != nil {
 			return fmt.Errorf("insert a pending entry: %w", err)
 		}
@@ -441,7 +532,7 @@ func (w *Worker) insert(ctx context.Context, q *sqlcgen.Queries, spaceID, accoun
 			BookingDate: t.BookingDate, ValueDate: valueDate(t), Amount: t.Amount, Currency: t.Currency,
 			CounterpartyName: clean(t.CounterpartyName), CounterpartyIban: clean(t.CounterpartyIBAN), Purpose: clean(t.Purpose),
 			BankCode: clean(t.BankCode), MerchantCategoryCode: clean(t.MerchantCategoryCode),
-			RawPayload: sealed, KeyID: keyID,
+			RawPayload: sealed, KeyID: keyID, TitleFallback: fallback(t.TitleText), TitleKind: titleKind(t.TitleKind, t.Amount),
 		})
 		if err != nil {
 			return 0, fmt.Errorf("insert an entry: %w", err)
@@ -478,7 +569,7 @@ func (w *Worker) match(ctx context.Context, q *sqlcgen.Queries, accountID uuid.U
 		AccountID: accountID, ID: id, MatchedKey: key, ValueDate: valueDate(t),
 		CounterpartyName: clean(t.CounterpartyName), CounterpartyIban: clean(t.CounterpartyIBAN), Purpose: clean(t.Purpose),
 		BankCode: clean(t.BankCode), MerchantCategoryCode: clean(t.MerchantCategoryCode),
-		RawPayload: sealed, KeyID: keyID,
+		RawPayload: sealed, KeyID: keyID, TitleFallback: fallback(t.TitleText), TitleKind: titleKind(t.TitleKind, t.Amount),
 	}); err != nil {
 		return false, fmt.Errorf("match an imported row: %w", err)
 	}
@@ -508,15 +599,19 @@ func valueDate(t bank.Transaction) *string {
 // clean removes the zero byte, which PostgreSQL does not store in text.
 func clean(s string) string { return strings.ReplaceAll(s, "\x00", "") }
 
+// canonical drops the zeros that end a decimal, so that equal amounts are equal texts.
+func canonical(amount string) string {
+	if strings.Contains(amount, ".") {
+		return strings.TrimRight(strings.TrimRight(amount, "0"), ".")
+	}
+	return amount
+}
+
 // Tuple is what makes two entries of a bank look the same: the reference, the booking date, the
 // amount and the currency. Without a reference, the counterparty and the purpose take its place.
 // The transaction id of Enable Banking may change with each call, so it is never part of it.
 func Tuple(t bank.Transaction) string {
-	amount := t.Amount
-	if strings.Contains(amount, ".") {
-		amount = strings.TrimRight(strings.TrimRight(amount, "0"), ".")
-	}
-	parts := []string{t.Reference, t.BookingDate, amount, t.Currency}
+	parts := []string{t.Reference, t.BookingDate, canonical(t.Amount), t.Currency}
 	if t.Reference == "" {
 		parts = append(parts, t.CounterpartyName, t.Purpose)
 	}

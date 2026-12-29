@@ -65,12 +65,15 @@ describe('the names of categories', () => {
 describe('a rule', () => {
   const transaction = { counterparty_iban: 'DE1', counterparty_name: 'Shop', purpose: 'Card' } as Transaction
 
-  it('starts from the IBAN, else the name, else the purpose', () => {
-    expect(draftRule(transaction)).toEqual({ counterparty_iban: 'DE1' })
-    expect(draftRule({ ...transaction, counterparty_iban: '' })).toEqual({ counterparty: 'Shop' })
-    expect(draftRule({ ...transaction, counterparty_iban: '', counterparty_name: '' })).toEqual({
-      purpose: 'Card',
-    })
+  it('starts from the IBAN, else the name, else the purpose, else the title', () => {
+    expect(draftRule(transaction, 'Shop')).toEqual({ counterparty_iban: 'DE1' })
+    expect(draftRule({ ...transaction, counterparty_iban: '' }, 'Shop')).toEqual({ counterparty: 'Shop' })
+    const unnamed = { ...transaction, counterparty_iban: '', counterparty_name: '' }
+    const blank = { ...unnamed, counterparty_name: '  ', purpose: ' Card ' }
+    expect(draftRule(blank, 'Card')).toEqual({ purpose: 'Card' })
+    expect(draftRule({ ...blank, purpose: ' ' }, ' Bank note ')).toEqual({ counterparty: 'Bank note' })
+    expect(draftRule(unnamed, 'Card')).toEqual({ purpose: 'Card' })
+    expect(draftRule({ ...unnamed, purpose: ' ' }, 'Zinsen')).toEqual({ counterparty: 'Zinsen' })
   })
 
   it('reads a comma as a decimal point and cleans the IBAN', () => {

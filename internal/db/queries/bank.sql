@@ -59,7 +59,8 @@ RETURNING b.id, found.auth_state_expires_at;
 
 -- name: ActivateConnection :execrows
 UPDATE bank_connections
-SET state = 'active', session_id = @session_id, key_id = @key_id, consent_expires_at = @consent_expires_at, updated_at = now()
+SET state = 'active', session_id = @session_id, key_id = @key_id, consent_expires_at = @consent_expires_at,
+    locale = COALESCE(sqlc.narg('locale'), locale), updated_at = now()
 WHERE user_id = @user_id AND id = @id AND deleted_at IS NULL;
 
 -- name: SetConnectionState :exec
@@ -95,14 +96,15 @@ WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id
 ORDER BY l.account_id
 LIMIT 200;
 
--- name: LockAccountsOfConnection :many
--- Held while a connection loses accounts or its session. A batch of a running sync locks its account
--- first, so an open one has committed once this returns. By id, so that two holders cannot deadlock.
+-- name: LockLinkedAccounts :many
+-- Held while a connection loses accounts or its session, and while the suggested names change, which
+-- depend on each other. A batch of a running sync locks its account first, so an open one has
+-- committed once this returns. By id, so that two holders cannot deadlock.
 SELECT a.id FROM accounts a
 JOIN account_links l ON l.account_id = a.id
-WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id
+WHERE l.user_id = @user_id
 ORDER BY a.id
-LIMIT 200
+LIMIT 4000
 FOR UPDATE OF a;
 
 -- name: FindOwnAccountByExternalID :one
@@ -122,19 +124,19 @@ VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_i
 
 -- name: InsertBankAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
-    bank_name, bank_kind, name_overridden, kind_overridden)
+    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed)
 VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @iban, @external_id,
-    @name, @kind, false, false);
+    @name, @kind, false, false, @kind_uncertain);
 
 -- name: SetMissingBankKind :exec
-UPDATE accounts SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END, updated_at = now()
+UPDATE accounts SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
+    kind_confirmation_needed = @kind_uncertain::boolean AND NOT kind_overridden, updated_at = now()
 WHERE id = @id AND managed_by = @managed_by AND bank_kind IS NULL;
 
 -- name: UpdateBankAccount :exec
 UPDATE accounts
-SET bank_name = @name, bank_kind = @kind,
-    name = CASE WHEN name_overridden THEN name ELSE @name END,
-    kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
+SET bank_kind = @kind, kind = CASE WHEN kind_overridden THEN kind ELSE @kind END,
+    kind_confirmation_needed = @kind_uncertain::boolean AND NOT kind_overridden,
     iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
                 ELSE COALESCE(sqlc.narg('iban'), iban) END,
     external_id = COALESCE(sqlc.narg('external_id'), external_id), updated_at = now()
@@ -142,47 +144,85 @@ WHERE id = sqlc.arg(id) AND managed_by = sqlc.arg(managed_by);
 
 -- name: SetBankLabels :exec
 UPDATE accounts AS a
-SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END
+SET bank_name = l.label, name = CASE WHEN a.name_overridden THEN a.name ELSE l.label END, updated_at = now()
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@labels::text[]) AS label) AS l
 WHERE a.id = l.id AND a.managed_by = @managed_by;
+
+-- name: ListLinkedAccounts :many
+-- What the suggested names of all connected accounts of a person are made of.
+SELECT a.id, a.kind, COALESCE(a.iban, '')::text AS iban, COALESCE(a.bank_name, '')::text AS label,
+       c.bank_name, c.bank_country, COALESCE(c.locale, '')::text AS locale
+FROM account_links l
+JOIN accounts a ON a.id = l.account_id
+JOIN bank_connections c ON c.id = l.bank_connection_id
+WHERE l.user_id = @user_id AND a.managed_by = @user_id
+ORDER BY a.id
+LIMIT 4000;
 
 -- name: UpsertLink :exec
 INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
 VALUES (@id, @user_id, @bank_connection_id, @account_id, @provider_uid)
 ON CONFLICT (account_id) DO UPDATE
-SET bank_connection_id = excluded.bank_connection_id, provider_uid = excluded.provider_uid, updated_at = now()
+SET bank_connection_id = excluded.bank_connection_id, provider_uid = excluded.provider_uid,
+    fetch_state = 'waiting', balance_currencies = '{}', updated_at = now()
 WHERE account_links.user_id = excluded.user_id;
 
 -- name: SetSyncedUntil :exec
-UPDATE account_links SET unreadable_entries = @unreadable_entries,
+UPDATE account_links SET unreadable_entries = @unreadable_entries, fetch_state = 'complete',
+    balance_currencies = @balance_currencies::text[],
     synced_until = CASE WHEN @unreadable_entries::integer = 0 THEN CAST(CAST(@synced_until AS text) AS date) ELSE synced_until END,
     updated_at = now()
 WHERE user_id = @user_id AND id = @id;
 
+-- name: SetLinksFailed :exec
+-- The accounts that a failed run did not read to the end.
+UPDATE account_links SET fetch_state = 'failed', updated_at = now()
+WHERE user_id = @user_id AND bank_connection_id = @bank_connection_id AND NOT (account_id = ANY(@read_account_ids::uuid[]));
+
+-- name: DropEnteredBalances :exec
+-- A balance of the bank takes the place of what a person entered for a later day while it gave none.
+WITH later AS (
+    DELETE FROM balances b
+    WHERE b.account_id = @account_id AND b.currency = @currency AND b.source = 'manual' AND b.as_of > CAST(CAST(@as_of AS text) AS date)
+)
+DELETE FROM additional_bank_balances b
+WHERE b.account_id = @account_id AND b.currency = @currency AND b.source = 'manual' AND b.as_of > CAST(CAST(@as_of AS text) AS date);
+
+-- name: HasBetterBalance :one
+-- Whether a balance is stored that one taken from a booking of this day must not replace.
+SELECT EXISTS (
+    SELECT 1 FROM balance_history h
+    WHERE h.account_id = @account_id AND h.currency = @currency
+      AND (h.as_of > CAST(CAST(@as_of AS text) AS date)
+           OR (h.as_of = CAST(CAST(@as_of AS text) AS date) AND COALESCE(h.source, 'bank') IN ('bank', 'import')))
+);
+
 -- name: UpsertBalance :exec
 WITH daily AS (
-    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
-    VALUES (@id, @space_id, @account_id, CAST(CAST(@as_of AS text) AS date), CAST(CAST(@amount AS text) AS numeric), @currency)
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
+    VALUES (@id, @space_id, @account_id, CAST(CAST(@as_of AS text) AS date), CAST(CAST(@amount AS text) AS numeric), @currency, @source::text)
     ON CONFLICT (account_id, as_of) DO UPDATE
-    SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now()
+    SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = now()
     WHERE balances.currency = excluded.currency
     RETURNING id
 )
-INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency)
+INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source)
 SELECT @id::uuid, @space_id::uuid, @account_id::uuid, CAST(CAST(@as_of AS text) AS date),
-       CAST(CAST(@amount AS text) AS numeric), @currency::text
+       CAST(CAST(@amount AS text) AS numeric), @currency::text, @source::text
 WHERE NOT EXISTS (SELECT 1 FROM daily)
-ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, updated_at = now();
+ON CONFLICT (account_id, as_of, currency) DO UPDATE SET amount = excluded.amount, source = excluded.source, updated_at = now();
 
 -- name: InsertTransaction :execrows
 -- A key that exists stays as it is, also as the key that an imported row stands for.
 INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, value_date, amount, currency,
-    counterparty_name, counterparty_iban, purpose, bank_code, merchant_category_code, raw_payload, key_id)
+    counterparty_name, counterparty_iban, purpose, bank_code, merchant_category_code, raw_payload, key_id,
+    title_fallback, title_kind)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, sqlc.arg(source_key)::text,
     CAST(CAST(sqlc.arg(booking_date) AS text) AS date), CAST(CAST(sqlc.narg('value_date') AS text) AS date),
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency)::text, sqlc.arg(counterparty_name)::text,
     sqlc.arg(counterparty_iban)::text, sqlc.arg(purpose)::text, sqlc.arg(bank_code)::text,
-    sqlc.arg(merchant_category_code)::text, sqlc.arg(raw_payload)::bytea, sqlc.arg(key_id)::text
+    sqlc.arg(merchant_category_code)::text, sqlc.arg(raw_payload)::bytea, sqlc.arg(key_id)::text,
+    sqlc.narg(title_fallback)::text, sqlc.arg(title_kind)::text
 WHERE NOT EXISTS (
     SELECT 1 FROM transactions t WHERE t.account_id = sqlc.arg(account_id) AND t.matched_key = sqlc.arg(source_key)::text
 )
@@ -254,10 +294,10 @@ DELETE FROM pending_transactions WHERE account_id = @account_id;
 
 -- name: InsertPendingTransaction :exec
 INSERT INTO pending_transactions (id, space_id, account_id, entry_date, amount, currency,
-    counterparty_name, counterparty_iban, purpose)
+    counterparty_name, counterparty_iban, purpose, title_fallback, title_kind)
 VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), CAST(CAST(sqlc.arg(entry_date) AS text) AS date),
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency), sqlc.arg(counterparty_name),
-    sqlc.arg(counterparty_iban), sqlc.arg(purpose));
+    sqlc.arg(counterparty_iban), sqlc.arg(purpose), sqlc.narg(title_fallback), sqlc.arg(title_kind)::text);
 
 -- name: DeletePendingOfConnection :exec
 -- The pending rows of the accounts a connection reads, except the kept ones. kept_account_ids is an
@@ -266,3 +306,24 @@ DELETE FROM pending_transactions p
 WHERE p.account_id IN (SELECT l.account_id FROM account_links l
                        WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id)
   AND NOT (p.account_id = ANY(@kept_account_ids::uuid[]));
+
+-- name: NextUser :one
+-- The people in a stable order, for work on the rows of each.
+SELECT id FROM users WHERE id > @after ORDER BY id LIMIT 1;
+
+-- name: ListUntitledTransactions :many
+-- The bookings of a bank that were stored before their title was, on the accounts a person manages.
+SELECT t.id, t.raw_payload, t.key_id, t.amount::text AS amount
+FROM transactions t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = @managed_by AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+  AND t.id > @after
+ORDER BY t.id
+LIMIT @max_rows;
+
+-- name: SetTitles :execrows
+-- An empty fallback means none. A row that got a title or another payload meanwhile keeps it.
+UPDATE transactions t
+SET title_fallback = NULLIF(n.fallback, ''), title_kind = n.kind, updated_at = now()
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@fallbacks::text[]) AS fallback, unnest(@kinds::text[]) AS kind) AS n
+WHERE t.id = n.id AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL);

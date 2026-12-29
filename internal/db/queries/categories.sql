@@ -18,7 +18,7 @@ WITH own AS (
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id
-          AND (cr.counterparty IS NULL OR strpos(lower(t.counterparty_name), lower(cr.counterparty)) > 0)
+          AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
           AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
           AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
           AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
@@ -147,7 +147,7 @@ SELECT t.id, count(*) OVER () AS matched
 FROM transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = @rule_id
 WHERE t.space_id = @space_id
-  AND (cr.counterparty IS NULL OR strpos(lower(t.counterparty_name), lower(cr.counterparty)) > 0)
+  AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
   AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
   AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)

@@ -192,7 +192,7 @@ func newFixture(t *testing.T) *fixture {
 		PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now,
 	})
 	f.connections = connections
-	f.worker = worker.New(worker.Options{Pool: f.pool, Cipher: f.cipher, Connections: connections, Logger: f.logger, Now: f.clock.Now})
+	f.restartWorker()
 	f.bus = events.NewBus(f.pool, f.logger)
 	f.push = push.New(push.Options{Pool: f.pool, Logger: f.logger, Now: f.clock.Now})
 	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Logger: f.logger, Now: f.clock.Now})
@@ -478,6 +478,10 @@ func (f *fixture) duringSync(t *testing.T, meanwhile func()) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (f *fixture) restartWorker() {
+	f.worker = worker.New(worker.Options{Pool: f.pool, Cipher: f.cipher, Connections: f.connections, Logger: f.logger, Now: f.clock.Now})
 }
 
 // run runs every queued sync.

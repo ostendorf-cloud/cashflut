@@ -5,7 +5,15 @@
   generic="
     Row extends Pick<
       Transaction,
-      'id' | 'account_name' | 'booking_date' | 'amount' | 'currency' | 'counterparty_name' | 'purpose'
+      | 'id'
+      | 'account_name'
+      | 'booking_date'
+      | 'amount'
+      | 'currency'
+      | 'counterparty_name'
+      | 'purpose'
+      | 'title'
+      | 'title_key'
     > & {
       source?: Transaction['source']
       category_id?: Transaction['category_id']
@@ -50,6 +58,7 @@ const emit = defineEmits<{
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
 const { t } = useI18n()
+const { titleOf, purposeOf } = useTitle()
 const { name } = useCategories()
 const { day, signedMoney } = useFormat()
 
@@ -120,7 +129,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           <span class="sr-only">
             {{
               t('projects.selection.row', {
-                name: item.counterparty_name || t('transactions.noCounterparty'),
+                name: titleOf(item),
                 date: day(item.booking_date),
               })
             }}
@@ -128,9 +137,11 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
         </label>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <p class="font-medium break-words">
-            {{ item.counterparty_name || t('transactions.noCounterparty') }}
+            {{ titleOf(item) }}
           </p>
-          <p v-if="item.purpose" class="text-sm break-words text-muted-foreground">{{ item.purpose }}</p>
+          <p v-if="purposeOf(item)" class="text-sm break-words text-muted-foreground">
+            {{ purposeOf(item) }}
+          </p>
           <p class="text-xs break-words text-muted-foreground">
             <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
             <template v-if="showAccount"> · {{ item.account_name }}</template>
@@ -145,9 +156,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           >
             <span class="sr-only">{{ t('category.of') }}</span>
             {{ name(item.category_id) }}
-            <span class="sr-only">
-              {{ item.counterparty_name || t('transactions.noCounterparty') }}, {{ day(item.booking_date) }}
-            </span>
+            <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
           </UiButton>
           <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
           <UiButton
@@ -159,9 +168,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           >
             <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
             {{ projectLabel(item) }}
-            <span class="sr-only">
-              {{ item.counterparty_name || t('transactions.noCounterparty') }}, {{ day(item.booking_date) }}
-            </span>
+            <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
           </UiButton>
           <p v-if="item.source && item.source !== 'bank'">
             <UiBadge variant="secondary">{{ t(`transactionSource.${item.source}`) }}</UiBadge>
@@ -178,17 +185,13 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
             >
               <ReceiptText aria-hidden="true" />
               {{ item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add') }}
-              <span class="sr-only">
-                {{ item.counterparty_name || t('transactions.noCounterparty') }}, {{ day(item.booking_date) }}
-              </span>
+              <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
             </UiButton>
           </div>
           <div v-if="takeOut">
             <UiButton variant="outline" size="sm" class="mt-1 max-md:h-11" @click="emit('takeOut', item.id)">
               {{ t('projects.takeOut') }}
-              <span class="sr-only">
-                {{ item.counterparty_name || t('transactions.noCounterparty') }}, {{ day(item.booking_date) }}
-              </span>
+              <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
             </UiButton>
           </div>
           <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
@@ -198,7 +201,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
               class="max-md:h-11"
               :aria-label="
                 t('transactions.editName', {
-                  name: item.counterparty_name || item.purpose,
+                  name: titleOf(item),
                   date: day(item.booking_date),
                 })
               "
@@ -212,7 +215,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
               class="max-md:h-11"
               :aria-label="
                 t('transactions.removeName', {
-                  name: item.counterparty_name || item.purpose,
+                  name: titleOf(item),
                   date: day(item.booking_date),
                 })
               "

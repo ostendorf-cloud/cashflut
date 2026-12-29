@@ -5,14 +5,16 @@ import type { Transaction } from '@cashflut/api-client'
 // The category that the model suggests for a transaction, with what a person can do with it. A row
 // without one shows nothing.
 const props = defineProps<{
-  transaction: Pick<Transaction, 'id' | 'booking_date' | 'counterparty_name'> & {
-    suggestion?: Transaction['suggestion']
-  }
+  transaction: Pick<Transaction, 'id' | 'booking_date'> &
+    Titled & {
+      suggestion?: Transaction['suggestion']
+    }
   // A prop, not an event: the choice can take the row off the list, and a component that is gone
   // emits nothing.
   done: () => void
 }>()
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const { name } = useCategories()
 const { day } = useFormat()
 const notify = useNotify()
@@ -20,7 +22,7 @@ const { acceptSuggestion, dismissSuggestion } = useMutations()
 
 const busy = computed(() => acceptSuggestion.isLoading.value || dismissSuggestion.isLoading.value)
 const which = computed(() => ({
-  name: props.transaction.counterparty_name || t('transactions.noCounterparty'),
+  name: titleOf(props.transaction),
   date: day(props.transaction.booking_date),
 }))
 

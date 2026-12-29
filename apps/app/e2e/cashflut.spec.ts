@@ -288,6 +288,115 @@ test.describe('signed in', () => {
       await expectNoSidewaysScroll(page)
     })
   }
+  for (const [locale, text] of Object.entries({
+    'en-US': {
+      expense: 'Expense',
+      income: 'Income',
+      pending: 'Card payment',
+      prompt: 'Confirm the kind of Everyday account',
+      kind: 'Kind',
+      confirm: 'Confirm kind',
+      missing: 'The bank gave no balance in EUR in the last sync.',
+      waiting: 'The balance shows after the next sync.',
+      failed: 'The last sync did not finish. The next one tries again.',
+      set: 'Set balance',
+      balance: 'Balance today',
+      save: 'Save',
+      amount: '1,200.50',
+      source: 'Entered by hand',
+    },
+    'de-DE': {
+      expense: 'Ausgabe',
+      income: 'Einnahme',
+      pending: 'Kartenzahlung',
+      prompt: 'Kontoart von Everyday account bestätigen',
+      kind: 'Art',
+      confirm: 'Kontoart bestätigen',
+      missing: 'Beim letzten Abruf hat die Bank keinen Kontostand in EUR gemeldet.',
+      waiting: 'Der Kontostand erscheint nach dem nächsten Abruf.',
+      failed: 'Der letzte Abruf wurde nicht abgeschlossen. Beim nächsten Abruf wird es erneut versucht.',
+      set: 'Kontostand setzen',
+      balance: 'Stand heute',
+      save: 'Speichern',
+      amount: '1.200,50',
+      source: 'Von Hand eingetragen',
+    },
+  })) {
+    test(`names bare transactions and takes a missing balance in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'sparse')
+      await page.goto(`/${locale}`)
+      await expect(page.getByRole('listitem').filter({ hasText: 'Everyday account' })).toContainText(
+        text.missing,
+      )
+      await page.getByRole('link', { name: 'Everyday account' }).click()
+      const main = page.getByRole('main')
+      for (const title of [text.expense, text.income, text.pending]) {
+        await expect(main.getByText(title, { exact: true }).first()).toBeVisible()
+      }
+      // A purpose that is the title stands there once.
+      const row = main.getByRole('listitem').filter({ hasText: 'Refund for a ticket' })
+      await expect(row.getByRole('paragraph').filter({ hasText: 'Refund for a ticket' })).toHaveCount(1)
+      await expectAccessible(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expectNoSidewaysScroll(page)
+
+      await main.getByRole('button', { name: text.set }).focus()
+      await page.keyboard.press('Enter')
+      const dialog = page.getByRole('dialog')
+      await dialog.getByLabel(text.balance).fill(text.amount)
+      await expectAccessible(page)
+      await page.keyboard.press('Enter')
+      await expect(dialog).toBeHidden()
+      expect(await sent(request)).toMatchObject({ amount: '1200.50', currency: 'EUR' })
+      await expect(main.getByText(text.source)).toBeVisible()
+      await expect(main.getByText(text.missing)).toBeVisible()
+    })
+
+    test(`asks for an open kind until it is confirmed in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'sparse')
+      await page.goto(`/${locale}/bank-access`)
+      const prompt = page.getByRole('region', { name: text.prompt })
+      await expect(prompt.getByLabel(text.kind)).toHaveValue('current')
+      await expectAccessible(page)
+      await prompt.getByRole('button', { name: text.confirm }).focus()
+      await page.keyboard.press('Enter')
+      await expect(prompt).toHaveCount(0)
+      expect(await sent(request)).toEqual({ kind: 'current' })
+
+      await mock(request, 'sparse')
+      await page.goto(`/${locale}`)
+      await page.getByRole('link', { name: 'Everyday account' }).click()
+      await prompt.getByLabel(text.kind).selectOption('savings')
+      await prompt.getByRole('button', { name: text.confirm }).click()
+      await expect(prompt).toHaveCount(0)
+      expect(await sent(request)).toEqual({ kind: 'savings' })
+    })
+
+    test(`tells a waiting from a failed balance in ${locale}`, async ({ page, request }) => {
+      for (const state of ['waiting', 'failed'] as const) {
+        await mock(request, `balance-${state}`)
+        await page.goto(`/${locale}`)
+        await page.getByRole('link', { name: 'Everyday account' }).click()
+        await expect(page.getByText(text[state])).toBeVisible()
+        await expect(page.getByRole('button', { name: text.set })).toHaveCount(0)
+      }
+    })
+  }
+
+  test('starts a rule from the title of a bare transaction', async ({ page, request }) => {
+    await mock(request, 'sparse')
+    await page.goto('/de-DE/transactions')
+    await page
+      .getByRole('button', { name: /Einnahme,/ })
+      .first()
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox').selectOption({ index: 1 })
+    await dialog.getByRole('button', { name: 'Kategorie speichern' }).click()
+    await page.getByRole('button', { name: 'Regel anlegen' }).click()
+    await expect(page.getByRole('dialog').getByLabel(/Name/).first()).toHaveValue('Einnahme')
+  })
+
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])

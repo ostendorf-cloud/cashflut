@@ -29,6 +29,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/redact"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
+	"github.com/ostendorf-cloud/cashflut/internal/title"
 )
 
 // The tools.
@@ -125,9 +126,12 @@ type Found struct {
 	ID               uuid.UUID `json:"id"`
 	BookingDate      string    `json:"booking_date"`
 	CounterpartyName string    `json:"counterparty_name"`
-	Purpose          string    `json:"purpose"`
-	Amount           string    `json:"amount"`
-	Currency         string    `json:"currency"`
+	// Title or TitleKey names the transaction. A conversation from before they were kept has neither.
+	Title    string `json:"title,omitempty"`
+	TitleKey string `json:"title_key,omitempty"`
+	Purpose  string `json:"purpose"`
+	Amount   string `json:"amount"`
+	Currency string `json:"currency"`
 }
 
 // SearchTotal is what all payments that match a search add up to in one currency.
@@ -613,8 +617,10 @@ type searchArguments struct {
 type foundResult struct {
 	Date         *named `json:"date"`
 	Counterparty string `json:"counterparty"`
-	Purpose      string `json:"purpose"`
-	Amount       *named `json:"amount"`
+	// Title is set only when neither the counterparty nor the purpose names the transaction.
+	Title   string `json:"title,omitempty"`
+	Purpose string `json:"purpose"`
+	Amount  *named `json:"amount"`
 }
 
 type searchTotalResult struct {
@@ -720,13 +726,16 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 	}
 	for _, t := range rows {
 		household = household || t.SpaceID != on.spaceID
+		entry := title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount}
+		name := title.Of(entry)
 		found := Found{
+			Title: name.Text, TitleKey: name.Key,
 			ID: t.ID, BookingDate: t.BookingDate, CounterpartyName: t.CounterpartyName, Purpose: t.Purpose,
 			Amount: importer.Normalize(t.Amount), Currency: t.Currency,
 		}
 		query.Transactions = append(query.Transactions, found)
 		out.Transactions = append(out.Transactions, foundResult{
-			Date: r.values.date(found.BookingDate), Counterparty: r.clean(found.CounterpartyName), Purpose: r.clean(found.Purpose),
+			Date: r.values.date(found.BookingDate), Counterparty: r.clean(found.CounterpartyName), Title: r.clean(title.Extra(entry)), Purpose: r.clean(found.Purpose),
 			Amount: r.values.add(Part{Kind: amountPart, Value: found.Amount, Currency: found.Currency}),
 		})
 	}

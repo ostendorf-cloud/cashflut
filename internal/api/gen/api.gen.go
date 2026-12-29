@@ -127,6 +127,54 @@ func (e AnswerPartKind) Valid() bool {
 	}
 }
 
+// Defines values for BalanceSource.
+const (
+	BalanceSourceBank        BalanceSource = "bank"
+	BalanceSourceImport      BalanceSource = "import"
+	BalanceSourceManual      BalanceSource = "manual"
+	BalanceSourceTransaction BalanceSource = "transaction"
+)
+
+// Valid indicates whether the value is a known member of the BalanceSource enum.
+func (e BalanceSource) Valid() bool {
+	switch e {
+	case BalanceSourceBank:
+		return true
+	case BalanceSourceImport:
+		return true
+	case BalanceSourceManual:
+		return true
+	case BalanceSourceTransaction:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BalanceState.
+const (
+	BalanceStateFailed   BalanceState = "failed"
+	BalanceStateMissing  BalanceState = "missing"
+	BalanceStateSupplied BalanceState = "supplied"
+	BalanceStateWaiting  BalanceState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the BalanceState enum.
+func (e BalanceState) Valid() bool {
+	switch e {
+	case BalanceStateFailed:
+		return true
+	case BalanceStateMissing:
+		return true
+	case BalanceStateSupplied:
+		return true
+	case BalanceStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BudgetPeriod.
 const (
 	BudgetPeriodMonthly BudgetPeriod = "monthly"
@@ -901,6 +949,39 @@ func (e TaxReceiptContentType) Valid() bool {
 	}
 }
 
+// Defines values for TitleKey.
+const (
+	TitleKeyBuy         TitleKey = "buy"
+	TitleKeyCardPayment TitleKey = "card_payment"
+	TitleKeyExpense     TitleKey = "expense"
+	TitleKeyIncome      TitleKey = "income"
+	TitleKeyInterest    TitleKey = "interest"
+	TitleKeySell        TitleKey = "sell"
+	TitleKeyTransfer    TitleKey = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the TitleKey enum.
+func (e TitleKey) Valid() bool {
+	switch e {
+	case TitleKeyBuy:
+		return true
+	case TitleKeyCardPayment:
+		return true
+	case TitleKeyExpense:
+		return true
+	case TitleKeyIncome:
+		return true
+	case TitleKeyInterest:
+		return true
+	case TitleKeySell:
+		return true
+	case TitleKeyTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TransactionSource.
 const (
 	TransactionSourceBank   TransactionSource = "bank"
@@ -935,9 +1016,9 @@ type Account struct {
 	// BankKind The bank default, shown only to the manager when available.
 	BankKind *AccountKind `json:"bank_kind,omitempty"`
 
-	// BankName The bank’s account label, shown only to the manager when available.
+	// BankName The suggested name made of the bank and the kind of account, shown only to the manager when available.
 	//
-	// Examples: Tagesgeld
+	// Examples: Example Bank, Savings account
 	BankName *string `json:"bank_name,omitempty"`
 
 	// Connected Whether the own bank connection reads this account. False for accounts of others.
@@ -970,6 +1051,11 @@ type Account struct {
 
 	// Kind The kind of an account.
 	Kind AccountKind `json:"kind"`
+
+	// KindConfirmationNeeded True when the bank does not say clearly which kind the account is. Setting kind, also to the shown value, or reset_kind confirms it. Only shown to the manager.
+	//
+	// Examples: true
+	KindConfirmationNeeded *bool `json:"kind_confirmation_needed,omitempty"`
 
 	// KindOverridden Whether the manager keeps a chosen kind. Only present with bank_kind.
 	//
@@ -1031,10 +1117,18 @@ type AccountBalance struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// EntryAllowed True when the manager of a connected account may enter this balance, because a complete read of the bank brought none.
+	//
+	// Examples: true
+	EntryAllowed *bool `json:"entry_allowed,omitempty"`
+
 	// MyBalance The own part of the balance, rounded to two digits.
 	//
 	// Examples: 617.28
 	MyBalance *string `json:"my_balance"`
+
+	// State Only shown to the manager of a connected account.
+	State *BalanceState `json:"state,omitempty"`
 }
 
 // AccountCreateInput A manual account to add.
@@ -1085,7 +1179,7 @@ type AccountInput struct {
 	// Examples: true
 	ResetKind *bool `json:"reset_kind,omitempty"`
 
-	// ResetName Follow the bank’s account label again.
+	// ResetName Follow the suggested name again.
 	//
 	// Examples: true
 	ResetName *bool `json:"reset_name,omitempty"`
@@ -1340,6 +1434,9 @@ type Balance struct {
 	//
 	// Examples: 2026-01-15
 	AsOf string `json:"as_of"`
+
+	// Source Left out for a balance stored before Cashflut kept its source.
+	Source *BalanceSource `json:"source,omitempty"`
 }
 
 // BalanceInput The balance as it is now.
@@ -1349,11 +1446,22 @@ type BalanceInput struct {
 	// Examples: 50.00
 	Amount string `json:"amount"`
 
+	// Currency ISO 4217. A currency of the account. Needed when the account holds several or none yet.
+	//
+	// Examples: EUR
+	Currency *string `json:"currency,omitempty"`
+
 	// Date Today where the person is.
 	//
 	// Examples: 2026-01-15
 	Date string `json:"date"`
 }
+
+// BalanceSource Where a balance comes from. bank: the bank reported it. transaction: the bank reported it with its latest booking. manual: the manager entered it. import: a file holds it.
+type BalanceSource string
+
+// BalanceState What the last read of the bank says about a balance. waiting: no read has ended yet. failed: the last read did not end. supplied: the bank gave it. missing: a complete read brought none.
+type BalanceState string
 
 // Bank A bank that can be connected.
 type Bank struct {
@@ -3791,6 +3899,14 @@ type ImportRow struct {
 	// Examples: 3
 	Row int `json:"row"`
 
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
+
 	// ValueDate The value date.
 	//
 	// Examples: 2026-01-15
@@ -3831,6 +3947,14 @@ type ImportStoredRow struct {
 
 	// Source Where a transaction comes from: the bank, an imported file or an entry by hand.
 	Source TransactionSource `json:"source"`
+
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
 }
 
 // ImportUnreadableRow A row that cannot be read. It is never stored.
@@ -4064,6 +4188,14 @@ type PendingTransaction struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SpaceId openapi_types.UUID `json:"space_id"`
+
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
 }
 
 // PendingTransactionList A page of PendingTransaction entries.
@@ -4660,6 +4792,14 @@ type QueryTransaction struct {
 	//
 	// Examples: Bread
 	Purpose string `json:"purpose"`
+
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
 }
 
 // QuestionError Why a question failed.
@@ -5105,6 +5245,14 @@ type TaxMark struct {
 	// Examples: 2025
 	TaxYear *int `json:"tax_year"`
 
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
+
 	// TransactionId The transaction.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -5260,6 +5408,9 @@ type TaxYearList struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// TitleKey A kind of booking that a client shows in its own language. income and expense say only the direction.
+type TitleKey string
+
 // Transaction A booked transaction.
 type Transaction struct {
 	// AccountId The account.
@@ -5343,6 +5494,14 @@ type Transaction struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	TaxMarkId *openapi_types.UUID `json:"tax_mark_id"`
+
+	// Title The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+	//
+	// Examples: Bakery
+	Title *string `json:"title,omitempty"`
+
+	// TitleKey The kind of booking when no text names it. Left out when title is present.
+	TitleKey *TitleKey `json:"title_key,omitempty"`
 
 	// ValueDate The value date.
 	//

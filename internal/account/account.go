@@ -48,6 +48,30 @@ type Account struct {
 	Connection *sqlcgen.ListAccountStatesRow
 }
 
+// The states of a balance of a connected account.
+const (
+	BalanceWaiting  = "waiting"
+	BalanceFailed   = "failed"
+	BalanceSupplied = "supplied"
+	BalanceMissing  = "missing"
+)
+
+// BalanceState says what the last read of the bank brought for a currency. It is empty for an account
+// that the own connections do not read.
+func (a Account) BalanceState(currency string) string {
+	switch {
+	case a.Connection == nil:
+		return ""
+	case a.Connection.FetchState == "waiting":
+		return BalanceWaiting
+	case a.Connection.FetchState == "failed":
+		return BalanceFailed
+	case slices.Contains(a.Connection.BalanceCurrencies, currency):
+		return BalanceSupplied
+	}
+	return BalanceMissing
+}
+
 // Service reads and changes accounts.
 type Service struct {
 	pool   *pgxpool.Pool
@@ -242,7 +266,8 @@ func validKind(kind string) bool {
 
 func allowsIBAN(kind string) bool { return kind != "cash" && kind != "depot" }
 
-// Edit selects a value or restores the latest bank default for each field.
+// Edit selects a value or restores the latest bank default for each field. A kind that is selected or
+// restored is confirmed.
 type Edit struct {
 	Name, Kind           *string
 	ResetName, ResetKind bool
@@ -251,6 +276,12 @@ type Edit struct {
 // Update applies both choices under the same lock as consent renewal.
 func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		// Another kind changes the suggested names, also those of other accounts.
+		if in.Kind != nil || in.ResetKind {
+			if err := LockLinked(ctx, q, userID); err != nil {
+				return err
+			}
+		}
 		row, err := LockManaged(ctx, q, userID, id)
 		if err != nil {
 			return err
@@ -259,6 +290,9 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 			in.ResetName && (in.Name != nil || row.BankName == nil) ||
 			in.ResetKind && (in.Kind != nil || row.BankKind == nil) {
 			return fault.Invalid
+		}
+		if in.ResetKind || in.Kind != nil {
+			row.KindConfirmationNeeded = false
 		}
 		if in.ResetName {
 			row.Name, row.NameOverridden = *row.BankName, false
@@ -280,8 +314,14 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 		if err := q.EditAccount(ctx, sqlcgen.EditAccountParams{
 			ID: id, ManagedBy: userID, Name: row.Name, Kind: row.Kind,
 			NameOverridden: row.NameOverridden, KindOverridden: row.KindOverridden,
+			KindConfirmationNeeded: row.KindConfirmationNeeded,
 		}); err != nil {
 			return fmt.Errorf("edit the account: %w", err)
+		}
+		if in.Kind != nil || in.ResetKind {
+			if _, err := SuggestNames(ctx, q, userID); err != nil {
+				return err
+			}
 		}
 		if a, err = one(ctx, q, userID, id); err != nil {
 			return err

@@ -234,6 +234,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_sparse_bank_data.sql") {
+			checkSparseBankData(t, conn, func() error {
+				_, err := provider.ApplyVersion(t.Context(), source.Version, false)
+				return err
+			})
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}
@@ -279,6 +285,50 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	}
 	// Migrate on a database that is up to date changes nothing.
 	if err := db.Migrate(t.Context(), url, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// checkSparseBankData expects the rows that a server before the migration writes, and that down keeps
+// a balance whose origin only the new columns tell.
+func checkSparseBankData(t *testing.T, conn *sql.DB, down func() error) {
+	t.Helper()
+	exec := func(stmt string) error {
+		_, err := conn.ExecContext(t.Context(), stmt)
+		return err
+	}
+	var old bool
+	err := conn.QueryRowContext(t.Context(), `SELECT (SELECT bool_and(title_kind IS NULL AND title_fallback IS NULL) FROM transactions)
+ AND (SELECT NOT bool_or(kind_confirmation_needed) FROM accounts) AND (SELECT bool_and(locale IS NULL) FROM bank_connections)
+ AND (SELECT count(*) > 0 AND bool_and(fetch_state='waiting' AND balance_currencies='{}') FROM account_links)`).Scan(&old)
+	if err != nil || !old {
+		t.Fatalf("old rows: %v", err)
+	}
+	const balance = `INSERT INTO balances (id,space_id,account_id,as_of,amount,currency) SELECT gen_random_uuid(),space_id,id,'2026-01-20',5,'EUR' FROM accounts`
+	if err := exec(balance); err != nil {
+		t.Fatalf("balance of an older server: %v", err)
+	}
+	for _, stmt := range []string{
+		"UPDATE transactions SET title_kind='gift'", "UPDATE bank_connections SET locale='fr-FR'",
+		"UPDATE account_links SET fetch_state='done'", "UPDATE account_links SET balance_currencies=NULL", "UPDATE balances SET source='guess'",
+	} {
+		if exec(stmt) == nil {
+			t.Errorf("accepted %s", stmt)
+		}
+	}
+	for _, source := range []string{"transaction", "manual"} {
+		if err := exec("UPDATE balances SET source='" + source + "'"); err != nil {
+			t.Fatal(err)
+		}
+		if err := down(); err == nil {
+			t.Fatalf("down lost a balance of the source %s", source)
+		}
+		var kept bool
+		if err := conn.QueryRowContext(t.Context(), "SELECT bool_and(source=$1) FROM balance_history", source).Scan(&kept); err != nil || !kept {
+			t.Fatalf("the refused down changed a balance: %v", err)
+		}
+	}
+	if err := exec("UPDATE balances SET source='bank'"); err != nil {
 		t.Fatal(err)
 	}
 }

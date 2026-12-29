@@ -18,7 +18,7 @@ SELECT id, source_key FROM transactions WHERE account_id = @account_id AND sourc
 
 -- name: ListComparableTransactions :many
 -- The stored rows that a row of a file can resemble.
-SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, source
+SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, title_fallback, title_kind, source
 FROM transactions
 WHERE account_id = sqlc.arg(account_id)
   AND booking_date BETWEEN CAST(CAST(sqlc.arg(from_date) AS text) AS date) AND CAST(CAST(sqlc.arg(to_date) AS text) AS date)
@@ -43,9 +43,9 @@ ON CONFLICT (account_id) DO UPDATE SET mapping = excluded.mapping, updated_at = 
 -- Keep an existing balance in this currency. A different currency alone cannot
 -- stand in for the closing, and only the original table supports undo.
 WITH stored AS (
-    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
+    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency, source)
     SELECT sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(import_id),
-        CAST(CAST(sqlc.arg(as_of) AS text) AS date), CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency)
+        CAST(CAST(sqlc.arg(as_of) AS text) AS date), CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency), 'import'
     WHERE NOT EXISTS (SELECT 1 FROM additional_bank_balances b WHERE b.account_id = sqlc.arg(account_id)
         AND b.as_of = CAST(CAST(sqlc.arg(as_of) AS text) AS date) AND b.currency = sqlc.arg(currency))
     ON CONFLICT (account_id, as_of) DO NOTHING
@@ -81,6 +81,7 @@ SET matched_key = sqlc.arg(matched_key)::text, value_date = CAST(CAST(sqlc.narg(
     counterparty_name = sqlc.arg(counterparty_name), counterparty_iban = sqlc.arg(counterparty_iban), purpose = sqlc.arg(purpose),
     bank_code = sqlc.arg(bank_code), merchant_category_code = sqlc.arg(merchant_category_code),
     raw_payload = sqlc.arg(raw_payload), key_id = sqlc.arg(key_id),
+    title_fallback = sqlc.narg(title_fallback), title_kind = sqlc.arg(title_kind)::text,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = sqlc.arg(account_id) AND id = sqlc.arg(id);
 

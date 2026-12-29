@@ -45,6 +45,12 @@ const broken = computed(
         <p v-else class="text-sm text-muted-foreground">
           {{ t('accounts.noBalance', { currency: entry.currency }) }}
         </p>
+        <p
+          v-if="entry.state && entry.state !== 'supplied' && (!entry.balance || entry.state === 'missing')"
+          class="text-xs text-muted-foreground"
+        >
+          {{ t(`balanceState.${entry.state}`, { currency: entry.currency }) }}
+        </p>
         <template v-if="shared">
           <p class="text-sm">
             {{ t('accounts.ownShare', { percent: percent(account.my_share_percent) }) }}

@@ -7,6 +7,7 @@ import { projectChoices, projectOfSpace } from '~/utils/project'
 // transaction of a household account. The page keeps it outside its list.
 const transaction = defineModel<Transaction | null>('transaction', { required: true })
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const notify = useNotify()
 const session = useSessionStore()
 const { day, signedMoney } = useFormat()
@@ -65,8 +66,7 @@ const fields = computed(() =>
 const description = computed(() => {
   const value = transaction.value
   if (!value) return ''
-  const name = value.counterparty_name || t('transactions.noCounterparty')
-  return `${name}, ${day(value.booking_date)}, ${signedMoney(value.amount, value.currency)}`
+  return `${titleOf(value)}, ${day(value.booking_date)}, ${signedMoney(value.amount, value.currency)}`
 })
 
 async function save() {

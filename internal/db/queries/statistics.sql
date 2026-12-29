@@ -268,7 +268,8 @@ WHERE v.user_id = @user_id AND v.view = @view::text
   AND v.transaction_id = ANY(ARRAY(
       SELECT t.id FROM transactions t
       WHERE t.space_id = sqlc.narg('space_id')::uuid
-        AND (t.counterparty_name ILIKE @search::text OR t.purpose ILIKE @search::text)))
+        AND (t.counterparty_name ILIKE @search::text OR t.purpose ILIKE @search::text
+             OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE @search::text)))
 GROUP BY v.currency
 ORDER BY v.currency
 LIMIT 200;

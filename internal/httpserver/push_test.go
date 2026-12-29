@@ -95,6 +95,8 @@ func TestAnEndingConsentIsAnnouncedOnceAndAgainAfterARenewal(t *testing.T) {
 	f := newFixture(t)
 	p := f.signIn(t, ada)
 	id := p.connect().Id.String()
+	// The line about the first sync names the bank.
+	synced := len(f.log.String())
 	server, options := f.withPush(t)
 	p.do(http.MethodPost, "/v1/push/subscriptions", subscription(server, "/a"), http.StatusCreated, nil)
 
@@ -126,7 +128,7 @@ func TestAnEndingConsentIsAnnouncedOnceAndAgainAfterARenewal(t *testing.T) {
 		t.Fatalf("received %v by a person who is not allowed", got)
 	}
 	for _, text := range []string{bankstub.BankName, server.URL, server.Auth()} {
-		if strings.Contains(f.log.String(), text) {
+		if strings.Contains(f.log.String()[synced:], text) {
 			t.Errorf("the log holds %q", text)
 		}
 		for _, m := range server.Received() {

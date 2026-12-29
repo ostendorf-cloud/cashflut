@@ -18,6 +18,8 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
            SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
        ))::boolean AS currency_defaulted,
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
+       COALESCE(own.kind_confirmation_needed, false)::boolean AS kind_confirmation_needed,
+       COALESCE(b.source, '')::text AS balance_source,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
@@ -29,7 +31,7 @@ JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(user_id)
 LEFT JOIN LATERAL (
-    SELECT amount, as_of FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
+    SELECT amount, as_of, source FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
 ) b ON true
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
@@ -47,7 +49,7 @@ ORDER BY sh.account_id, u.name, sh.user_id
 LIMIT 5000;
 
 -- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = @id AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
@@ -55,7 +57,7 @@ FOR UPDATE OF a;
 
 -- name: EditAccount :exec
 UPDATE accounts SET name = @name, kind = @kind, name_overridden = @name_overridden,
-    kind_overridden = @kind_overridden, updated_at = now()
+    kind_overridden = @kind_overridden, kind_confirmation_needed = @kind_confirmation_needed, updated_at = now()
 WHERE id = @id AND managed_by = @managed_by;
 
 -- name: MoveAccount :exec
@@ -94,7 +96,8 @@ DELETE FROM accounts WHERE managed_by = @managed_by;
 
 -- name: ListAccountStates :many
 -- Whether the own accounts are connected, and how the connection does.
-SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries
+SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries,
+       l.fetch_state, l.balance_currencies
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = @user_id
@@ -103,7 +106,7 @@ LIMIT 500;
 -- name: ListTransactions :many
 SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
-       t.counterparty_name, t.counterparty_iban, t.purpose, t.bank_code, t.merchant_category_code, t.source,
+       t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
        t.suggested_category_id, COALESCE(t.suggestion_source, '')::text AS suggestion_source,
        -- The projects of the own spaces that hold it, the personal one first. One of the household
@@ -126,7 +129,8 @@ WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
   AND (sqlc.narg('from_date')::text IS NULL OR t.booking_date >= CAST(CAST(sqlc.narg('from_date') AS text) AS date))
   AND (sqlc.narg('to_date')::text IS NULL OR t.booking_date <= CAST(CAST(sqlc.narg('to_date') AS text) AS date))
   AND (sqlc.narg('search')::text IS NULL
-       OR t.counterparty_name ILIKE sqlc.narg('search') OR t.purpose ILIKE sqlc.narg('search'))
+       OR t.counterparty_name ILIKE sqlc.narg('search') OR t.purpose ILIKE sqlc.narg('search')
+       OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE sqlc.narg('search'))
   AND (sqlc.narg('ids')::uuid[] IS NULL OR t.id = ANY(sqlc.narg('ids')::uuid[]))
   AND (sqlc.narg('category_id')::uuid IS NULL OR t.category_id IN (
        SELECT c.id FROM categories c WHERE c.id = sqlc.narg('category_id') OR c.parent_id = sqlc.narg('category_id')))
@@ -138,7 +142,8 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: ListPendingTransactions :many
 SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
-       p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose
+       p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
+       p.title_fallback, p.title_kind
 FROM pending_transactions p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
@@ -147,7 +152,8 @@ WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
   AND (sqlc.narg('from_date')::text IS NULL OR p.entry_date >= CAST(CAST(sqlc.narg('from_date') AS text) AS date))
   AND (sqlc.narg('to_date')::text IS NULL OR p.entry_date <= CAST(CAST(sqlc.narg('to_date') AS text) AS date))
   AND (sqlc.narg('search')::text IS NULL
-       OR p.counterparty_name ILIKE sqlc.narg('search') OR p.purpose ILIKE sqlc.narg('search'))
+       OR p.counterparty_name ILIKE sqlc.narg('search') OR p.purpose ILIKE sqlc.narg('search')
+       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE sqlc.narg('search'))
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500;
 
@@ -158,16 +164,50 @@ WITH day AS (
     SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date) - 1,
         (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text)) AS as_of
 )
-INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
+INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, day.as_of,
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric) - COALESCE((
         SELECT sum(t.amount) FROM transactions t
         WHERE t.account_id = sqlc.arg(account_id) AND t.booking_date > day.as_of
           AND t.currency = sqlc.arg(currency)::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0),
-    sqlc.arg(currency)::text
+    sqlc.arg(currency)::text, 'manual'
 FROM day
 ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency;
+SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency;
+
+-- name: SetMissingBalance :execrows
+-- The balance a person enters for a connected account whose bank gives none. It is stored for their
+-- day, because no booking of a bank changes it. Another currency of the day keeps its row. No row
+-- means that the last read did not end or did bring a balance in this currency.
+WITH eligible AS (
+    SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date),
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = l.account_id AND b.currency = sqlc.arg(currency)::text)) AS as_of
+    FROM account_links l
+    WHERE l.account_id = sqlc.arg(account_id) AND l.user_id = sqlc.arg(user_id)
+      AND l.fetch_state = 'complete' AND NOT (sqlc.arg(currency)::text = ANY(l.balance_currencies))
+), snapshot AS (
+    SELECT eligible.as_of, CAST(CAST(sqlc.arg(amount) AS text) AS numeric) - COALESCE((
+        SELECT sum(t.amount) FROM transactions t
+        WHERE t.account_id = sqlc.arg(account_id) AND t.booking_date > eligible.as_of
+          AND t.currency = sqlc.arg(currency)::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0) AS amount
+    FROM eligible
+), daily AS (
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
+    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual'
+    FROM snapshot
+    ON CONFLICT (account_id, as_of) DO UPDATE
+    SET amount = excluded.amount, source = excluded.source, import_id = NULL, updated_at = now()
+    WHERE balances.currency = excluded.currency
+    RETURNING id
+), additional AS (
+    INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source)
+    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual'
+    FROM snapshot WHERE NOT EXISTS (SELECT 1 FROM daily)
+    ON CONFLICT (account_id, as_of, currency) DO UPDATE
+    SET amount = excluded.amount, source = excluded.source, updated_at = now()
+    RETURNING id
+)
+SELECT id FROM daily UNION ALL SELECT id FROM additional;
 
 -- name: InsertManualTransaction :exec
 INSERT INTO transactions (id, space_id, account_id, source, source_key, booking_date, amount, currency,

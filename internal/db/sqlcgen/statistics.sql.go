@@ -645,7 +645,8 @@ WHERE v.user_id = $1 AND v.view = $2::text
   AND v.transaction_id = ANY(ARRAY(
       SELECT t.id FROM transactions t
       WHERE t.space_id = $3::uuid
-        AND (t.counterparty_name ILIKE $6::text OR t.purpose ILIKE $6::text)))
+        AND (t.counterparty_name ILIKE $6::text OR t.purpose ILIKE $6::text
+             OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $6::text)))
 GROUP BY v.currency
 ORDER BY v.currency
 LIMIT 200

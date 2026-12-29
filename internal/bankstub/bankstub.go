@@ -53,6 +53,8 @@ type Server struct {
 	mixed                      bool
 	untypedBalances            []stubBalance
 	omitSavingsIBAN            bool
+	sparse                     bool
+	reported                   [2][]Balance
 	codes                      map[string]consent
 	sessions                   map[string]*session
 	uids                       map[string]uid
@@ -425,6 +427,26 @@ func (s *Server) OmitSavingsIBAN(omit bool) {
 	s.omitSavingsIBAN = omit
 }
 
+// SetSparse lets the bank send accounts without a description and a product, and of each entry only the
+// amount, the direction, the state and the booking date.
+func (s *Server) SetSparse(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sparse = on
+}
+
+// SetBalances replaces the balances of an account. Nil brings back the calculated ones, and an empty
+// list means that the bank gives none.
+func (s *Server) SetBalances(accountIndex int, balances []Balance) error {
+	if accountIndex < 0 || accountIndex >= len(s.accounts) {
+		return errors.New("bankstub: unknown account")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reported[accountIndex] = balances
+	return nil
+}
+
 type stubBalance struct{ unit, value string }
 
 // MixCurrencies makes the current account report two balances without an account currency.
@@ -461,6 +483,10 @@ func (s *Server) accountJSON(id string, i int) map[string]any {
 		if s.savingsProduct != "" {
 			product, a.name = s.savingsProduct, s.savingsProduct
 		}
+	}
+
+	if s.sparse {
+		product, a.name = "", ""
 	}
 
 	return map[string]any{
@@ -587,6 +613,19 @@ func (s *Server) details(w http.ResponseWriter, r *http.Request, i int) {
 var openingCents = [2]int64{CurrentAccount: 150000, SavingsAccount: 800000}
 
 func (s *Server) balances(w http.ResponseWriter, _ *http.Request, i int) {
+	if s.reported[i] != nil {
+		list := []map[string]any{}
+		for _, b := range s.reported[i] {
+			list = append(list, map[string]any{
+				"name": b.Type, "balance_type": b.Type, "reference_date": s.day(b.DaysAgo),
+				"balance_amount": map[string]any{"currency": b.Currency, "amount": b.Amount},
+			})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"balances": list})
+
+		return
+	}
+
 	sum := openingCents[i]
 	for _, e := range s.accounts[i] {
 		if !e.Pending {
@@ -647,6 +686,7 @@ func (s *Server) transactions(w http.ResponseWriter, r *http.Request, i int) {
 
 	list := []map[string]any{}
 	for _, e := range rows {
+		e.Sparse = e.Sparse || s.sparse
 		list = append(list, transactionJSON(e))
 	}
 
@@ -664,16 +704,36 @@ func transactionJSON(e entry) map[string]any {
 		status = "PDNG"
 	}
 
+	if e.Currency == "" {
+		e.Currency = "EUR"
+	}
 	t := map[string]any{
-		// A bank may give the same entry a new id on every call.
-		"transaction_id":         rand.Text(),
-		"transaction_amount":     map[string]any{"currency": "EUR", "amount": formatCents(cents)},
+		"transaction_amount":     map[string]any{"currency": e.Currency, "amount": formatCents(cents)},
 		"credit_debit_indicator": indicator,
 		"status":                 status,
 		"booking_date":           e.date,
-		"value_date":             e.date,
-		"remittance_information": []string{e.Purpose},
-		"bank_transaction_code":  map[string]any{"code": "PMNT"},
+	}
+	if e.Note != "" {
+		t["note"] = e.Note
+	}
+	if e.CodeText+e.Code != "" {
+		t["bank_transaction_code"] = map[string]any{"description": e.CodeText, "code": e.Code, "sub_code": e.SubCode}
+	}
+	if e.BalanceAfter != "" {
+		t["balance_after_transaction"] = map[string]any{"currency": "EUR", "amount": e.BalanceAfter}
+	}
+	if e.Clock != "" {
+		t["booking_date"] = e.date + "T" + e.Clock + "Z"
+	}
+	if e.Sparse {
+		return t
+	}
+	// A bank may give the same entry a new id on every call.
+	t["transaction_id"] = rand.Text()
+	t["value_date"] = e.date
+	t["remittance_information"] = []string{e.Purpose}
+	if e.Code == "" {
+		t["bank_transaction_code"] = map[string]any{"code": "PMNT", "description": e.CodeText}
 	}
 	if e.Reference != "" {
 		t["entry_reference"] = e.Reference

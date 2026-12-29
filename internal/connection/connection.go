@@ -6,7 +6,6 @@
 package connection
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -353,14 +352,6 @@ func lockConnection(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUI
 	return row, nil
 }
 
-// lockAccounts locks the accounts a connection reads, before its running sync is ended.
-func lockAccounts(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error {
-	if _, err := q.LockAccountsOfConnection(ctx, sqlcgen.LockAccountsOfConnectionParams{UserID: userID, BankConnectionID: id}); err != nil {
-		return fmt.Errorf("lock the accounts: %w", err)
-	}
-	return nil
-}
-
 // Authorize starts the consent of a connection, also to renew an expired one. It returns the
 // address of the bank. The state carries the language to return to.
 func (s *Service) Authorize(ctx context.Context, userID, id uuid.UUID, locale string) (string, error) {
@@ -455,7 +446,7 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	}
 	var old secret.String
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		old, err = s.store(ctx, q, userID, id, session)
+		old, err = s.store(ctx, q, userID, id, state, session)
 		return err
 	})
 	if err != nil {
@@ -468,19 +459,30 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	return Connected, nil
 }
 
+// consentLocale returns the language that Authorize put into a state, or nil.
+func consentLocale(state string) *string {
+	locale, _, _ := strings.Cut(state, ".")
+	if locale != "de-DE" && locale != "en-US" {
+		return nil
+	}
+	return &locale
+}
+
+// StoredTitle reads the title of a stored entry as the provider sent it. It sends no request.
+func (s *Service) StoredTitle(raw json.RawMessage) (text, kind string, err error) {
+	return s.o.Provider.StoredTitle(raw)
+}
+
 // store keeps a new session and its accounts, and returns the session it replaces.
-func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID, session bank.Session) (secret.String, error) {
+func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID, state string, session bank.Session) (secret.String, error) {
 	row, err := lockConnection(ctx, q, userID, id)
 	if err != nil {
 		return "", err
 	}
 	// A new account of the consent waits for the personal space, which a change that sorts holds
-	// before it locks an account. So the spaces come first.
-	if err := account.LockSpaces(ctx, q, userID); err != nil {
-		return "", err
-	}
-	// Also the accounts the new consent does not name: their pending rows go below.
-	if err := lockAccounts(ctx, q, userID, id); err != nil {
+	// before it locks an account. So the spaces come first. The accounts are also those the new
+	// consent does not name: their pending rows go below.
+	if err := account.LockLinked(ctx, q, userID); err != nil {
 		return "", err
 	}
 	old := s.openSession(row.ID, row.SessionID, row.KeyID)
@@ -494,7 +496,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 		validUntil = &session.ValidUntil
 	}
 	if _, err := q.ActivateConnection(ctx, sqlcgen.ActivateConnectionParams{
-		UserID: userID, ID: id, SessionID: sealed, KeyID: &keyID, ConsentExpiresAt: validUntil,
+		UserID: userID, ID: id, SessionID: sealed, KeyID: &keyID, ConsentExpiresAt: validUntil, Locale: consentLocale(state),
 	}); err != nil {
 		return "", fmt.Errorf("activate the connection: %w", err)
 	}
@@ -502,30 +504,17 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	if err != nil {
 		return "", fmt.Errorf("find the personal space: %w", err)
 	}
-	labels := make([]accountLabel, 0, len(session.Accounts))
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
-		accountID, err := storeAccount(ctx, q, userID, personal.ID, row.BankName, a)
+		accountID, err := storeAccount(ctx, q, userID, personal.ID, a)
 		if err != nil {
 			return "", err
 		}
 		kept = append(kept, accountID)
-		labels = append(labels, accountLabel{id: accountID, name: a.Name})
 		if err := q.UpsertLink(ctx, sqlcgen.UpsertLinkParams{
 			ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id, AccountID: accountID, ProviderUid: a.UID,
 		}); err != nil {
 			return "", fmt.Errorf("link an account: %w", err)
-		}
-	}
-	// Match in consent order, then resolve duplicate and missing labels by local ID.
-	if resolved := suffixedLabels(row.BankName, labels); len(resolved) > 0 {
-		batch := sqlcgen.SetBankLabelsParams{ManagedBy: userID}
-		for _, label := range resolved {
-			batch.Ids = append(batch.Ids, label.id)
-			batch.Labels = append(batch.Labels, label.name)
-		}
-		if err := q.SetBankLabels(ctx, batch); err != nil {
-			return "", fmt.Errorf("set the bank labels: %w", err)
 		}
 	}
 	// A running sync reads with the replaced session, so it ends and a new one takes its place. This
@@ -541,6 +530,9 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	if err := q.DeleteStaleLinks(ctx, sqlcgen.DeleteStaleLinksParams{UserID: userID, BankConnectionID: id, AccountIds: kept}); err != nil {
 		return "", fmt.Errorf("remove old links: %w", err)
 	}
+	if _, err := account.SuggestNames(ctx, q, userID); err != nil {
+		return "", err
+	}
 	recent, err := recentRuns(ctx, q, userID, id)
 	if err != nil {
 		return "", err
@@ -555,58 +547,9 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	return old, events.Announce(ctx, q, userID)
 }
 
-type accountLabel struct {
-	id   uuid.UUID
-	name string
-}
-
-func shortLabel(s string, limit int) string {
-	r := []rune(strings.TrimSpace(strings.ReplaceAll(s, "\x00", "")))
-	if len(r) > limit {
-		r = r[:limit]
-	}
-	return strings.TrimSpace(string(r))
-}
-
-func suffixedLabels(bankName string, labels []accountLabel) []accountLabel {
-	counts := make(map[string]int)
-	for _, l := range labels {
-		counts[shortLabel(l.name, 100)]++
-	}
-	slices.SortFunc(labels, func(a, b accountLabel) int { return bytes.Compare(a.id[:], b.id[:]) })
-	var result []accountLabel
-	for _, l := range labels {
-		base := shortLabel(l.name, 100)
-		if base == "" {
-			base = shortLabel(bankName, 100)
-		} else if counts[base] == 1 {
-			continue
-		}
-		l.name = uniqueLabel(base, l.id, counts)
-		counts[l.name]++
-		result = append(result, l)
-	}
-	return result
-}
-
-func uniqueLabel(base string, id uuid.UUID, counts map[string]int) string {
-	// UUIDv7 ends in random digits. Keep the suffix short even on collision.
-	tail := id.String()[30:]
-	for n := 1; ; n++ {
-		suffix := tail
-		if n > 1 {
-			suffix = fmt.Sprintf("%s-%d", tail, n)
-		}
-		candidate := strings.TrimSpace(shortLabel(base, 99-len(suffix)) + " " + suffix)
-		if counts[candidate] == 0 {
-			return candidate
-		}
-	}
-}
-
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
 // or adds it to the personal space. The uid of a session never identifies an account.
-func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, bankName string, a bank.Account) (uuid.UUID, error) {
+func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, a bank.Account) (uuid.UUID, error) {
 	var hash, iban *string
 	if a.IdentificationHash != "" {
 		hash = &a.IdentificationHash
@@ -635,20 +578,17 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	if !found {
 		id = uuid.Must(uuid.NewV7())
 	}
-	name := shortLabel(a.Name, 100)
-	if name == "" {
-		name = shortLabel(bankName, 100)
-	}
 	if found {
 		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
-			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Name: &name, Kind: &a.Kind,
+			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Kind: &a.Kind, KindUncertain: a.KindUncertain,
 		}); err != nil {
 			return uuid.Nil, fmt.Errorf("update the account: %w", err)
 		}
 		return id, nil
 	}
+	// SuggestNames replaces the name in the same transaction, when all accounts are known.
 	if err := q.InsertBankAccount(ctx, sqlcgen.InsertBankAccountParams{
-		ID: id, SpaceID: personal, ManagedBy: userID, Name: name, Kind: a.Kind, Currency: a.Currency, Iban: iban, ExternalID: hash,
+		ID: id, SpaceID: personal, ManagedBy: userID, Name: a.Kind, Kind: a.Kind, KindUncertain: a.KindUncertain, Currency: a.Currency, Iban: iban, ExternalID: hash,
 	}); err != nil {
 		return uuid.Nil, fmt.Errorf("add the account: %w", err)
 	}
@@ -693,7 +633,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		if _, err := lockConnection(ctx, q, userID, id); err != nil {
 			return err
 		}
-		if err := lockAccounts(ctx, q, userID, id); err != nil {
+		if err := account.LockLinked(ctx, q, userID); err != nil {
 			return err
 		}
 		// A running sync writes nothing more. The accounts come first, as in a batch of that sync.

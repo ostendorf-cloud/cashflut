@@ -30,10 +30,12 @@ WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
-SELECT id, counterparty_name, purpose, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
 WHERE space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
-  AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> '')
+  AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
+       -- The direction alone says no more than the sign of the amount.
+       OR title_fallback IS NOT NULL OR title_kind NOT IN ('income', 'expense'))
   AND NOT (id = ANY(@skipped::uuid[]))
 ORDER BY booking_date DESC, id DESC
 LIMIT 1;

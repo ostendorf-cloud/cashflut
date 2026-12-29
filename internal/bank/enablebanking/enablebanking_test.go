@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -108,8 +109,8 @@ func connect(t *testing.T, c bank.Client, consent bank.ConsentRequest) bank.Sess
 }
 
 func read(ctx context.Context, c bank.Client, uid, from string) (pages [][]bank.Transaction, err error) {
-	err = c.Transactions(ctx, uid, from, "EUR", func(p []bank.Transaction, _ []bank.Refusal) error {
-		pages = append(pages, p)
+	err = c.Transactions(ctx, uid, from, "EUR", func(p bank.Page) error {
+		pages = append(pages, p.Entries)
 
 		return nil
 	})
@@ -199,7 +200,7 @@ func TestConnectAndRead(t *testing.T) {
 	current := session.Accounts[0]
 	want := bank.Account{
 		UID: current.UID, IdentificationHash: "stub-hash-current", IBAN: bankstub.CurrentIBAN,
-		Name: bankstub.CurrentName, Currency: "EUR", Kind: bank.KindCurrent,
+		Currency: "EUR", Kind: bank.KindCurrent,
 	}
 	if diff := cmp.Diff(want, current); diff != "" {
 		t.Error(diff)
@@ -210,7 +211,7 @@ func TestConnectAndRead(t *testing.T) {
 		t.Error("a new session needs a new uid and the same hash")
 	}
 
-	balances, err := c.Balances(t.Context(), current.UID, "EUR")
+	balances, _, err := c.Balances(t.Context(), current.UID, "EUR")
 	if err != nil || len(balances) != 1 {
 		t.Fatal("missing balance", err)
 	}
@@ -272,7 +273,7 @@ func TestConnectAndRead(t *testing.T) {
 	if err := c.EndSession(t.Context(), session.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Balances(t.Context(), current.UID, "EUR")
+	_, _, err = c.Balances(t.Context(), current.UID, "EUR")
 	if !errors.Is(err, bank.ErrConsentRevoked) {
 		t.Errorf("after the end: %v", err)
 	}
@@ -331,7 +332,7 @@ func TestYieldErrorEndsRead(t *testing.T) {
 	uid := connect(t, c, request).Accounts[0].UID
 	stop := errors.New("stop")
 	calls := 0
-	err := c.Transactions(t.Context(), uid, "", "EUR", func([]bank.Transaction, []bank.Refusal) error {
+	err := c.Transactions(t.Context(), uid, "", "EUR", func(bank.Page) error {
 		calls++
 
 		return stop
@@ -368,7 +369,8 @@ func TestMapping(t *testing.T) {
 
 			c := newClient(t, serve(t, answer(`{"transactions":[`+tc.entry+`]}`)), nil)
 			var got []string
-			err := c.Transactions(t.Context(), "uid", "", "EUR", func(rows []bank.Transaction, refused []bank.Refusal) error {
+			err := c.Transactions(t.Context(), "uid", "", "EUR", func(page bank.Page) error {
+				rows, refused := page.Entries, page.Refused
 				if (len(refused) == 1) != tc.invalid {
 					t.Errorf("refusals: %v", refused)
 				}
@@ -395,13 +397,13 @@ func TestBalanceOrder(t *testing.T) {
 	}
 	c := newClient(t, serve(t, answer(`{"balances":[`+balance("ITAV", "1")+`,`+balance("CLBD", "2")+`,`+balance("ITBD", "3")+`]}`)), nil)
 
-	got, err := c.Balances(t.Context(), "uid", "XXX")
+	got, _, err := c.Balances(t.Context(), "uid", "XXX")
 	if err != nil || len(got) != 1 || got[0].Amount != "3" {
 		t.Error("wrong balance priority")
 	}
 
 	c = newClient(t, serve(t, answer(`{"balances":[]}`)), nil)
-	if empty, err := c.Balances(t.Context(), "uid", "XXX"); len(empty) > 0 || err != nil {
+	if empty, _, err := c.Balances(t.Context(), "uid", "XXX"); len(empty) > 0 || err != nil {
 		t.Error("unexpected balance result")
 	}
 }
@@ -447,11 +449,11 @@ func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, balance := c.Balances(t.Context(), "account-uid-1", "EUR")
+	_, _, balance := c.Balances(t.Context(), "account-uid-1", "EUR")
 	for name, err := range map[string]error{
 		"end session": c.EndSession(t.Context(), "session-id-1"),
 		"balance":     balance,
-		"transactions": c.Transactions(t.Context(), "account-uid-1", "", "EUR", func([]bank.Transaction, []bank.Refusal) error {
+		"transactions": c.Transactions(t.Context(), "account-uid-1", "", "EUR", func(bank.Page) error {
 			return nil
 		}),
 	} {
@@ -463,27 +465,177 @@ func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 
 func TestAccountProducts(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ code, details, product, name, kind string }{
-		{"CACC", " Tagesgeldkonto ", "", "Tagesgeldkonto", "savings"},
-		{"CACC", "Reserve", "TAGESGELD", "Reserve", "savings"},
-		{"", "Sparkonto", "", "Sparkonto", "savings"},
-		{"CACC", " ", " Sparkonto ", "Sparkonto", "savings"},
-		{"SVGS", "Festgeldkonto", "", "Festgeldkonto", "fixed_term"},
-		{"CACC", "Reserve", "Festgeld", "Reserve", "fixed_term"},
-		{"CACC", "Kreditkarte", "", "Kreditkarte", "card"},
-		{"", "Gold", "Kreditkarte", "Gold", "card"},
-		{"CACC", "Festgeld", "Tagesgeld", "Festgeld", "current"},
-		{"CARD", "Sparkonto", "", "Sparkonto", "card"},
-		{"LOAN", "", "Festgeld", "Festgeld", "loan"},
-		{"SVGS", "", "", "", "savings"},
-		{"OTHR", "", "", "", "other"},
+	for _, tc := range []struct {
+		code, details, product, kind string
+		uncertain                    bool
+	}{
+		{"CACC", " Tagesgeldkonto ", "", "savings", false},
+		{"CACC", "Reserve", "TAGESGELD", "savings", false},
+		{"", "Sparkonto", "", "savings", false},
+		{"CACC", " ", " Sparkonto ", "savings", false},
+		{"SVGS", "Festgeldkonto", "", "fixed_term", false},
+		{"CACC", "Reserve", "Festgeld", "fixed_term", false},
+		{"CACC", "Kreditkarte", "", "card", false},
+		{"", "Gold", "Kreditkarte", "card", false},
+		{"CACC", "", "Girokonto", "current", false},
+		{"CACC", "Holder", "", "current", true},
+		{"CACC", "Festgeld", "Tagesgeld", "current", true},
+		{"CARD", "", "Kreditkarte", "card", false},
+		{"CARD", "Sparkonto", "", "card", true},
+		{"LOAN", "", "", "loan", false},
+		{"LOAN", "", "Festgeld", "loan", true},
+		{"SVGS", "", "", "savings", false},
+		{"SVGS", "Sparkonto", "", "savings", false},
+		{"SVGS", "Girokonto", "", "savings", true},
+		{"OTHR", "", "", "other", true},
+		{"NEW1", "", "", "other", true},
 	} {
-		body := `{"session_id":"stub","accounts":[{"uid":"stub","name":"Holder","details":"` + tc.details + `","product":"` + tc.product + `","cash_account_type":"` + tc.code + `"}]}`
-		c := newClient(t, serve(t, answer(body)), http.DefaultClient)
+		account := `{"uid":"stub","name":"Holder","details":"` + tc.details + `","product":"` + tc.product + `","cash_account_type":"` + tc.code + `"}`
+		c := newClient(t, serve(t, answer(`{"session_id":"stub","accounts":[`+account+`]}`)), http.DefaultClient)
 		session, err := c.CreateSession(t.Context(), "stub")
-		if err != nil || len(session.Accounts) != 1 || session.Accounts[0].Name != tc.name || session.Accounts[0].Kind != tc.kind {
-			t.Errorf("wrong account mapping for %s / %s: %v", tc.details, tc.product, err)
+		if err != nil || len(session.Accounts) != 1 || session.Accounts[0].Kind != tc.kind || session.Accounts[0].KindUncertain != tc.uncertain {
+			t.Errorf("wrong account mapping for %s / %s / %s: %v", tc.code, tc.details, tc.product, err)
 		}
+		c = newClient(t, serve(t, answer(account)), http.DefaultClient)
+		if kind, uncertain, err := c.AccountKind(t.Context(), "stub"); err != nil || kind != tc.kind || uncertain != tc.uncertain {
+			t.Errorf("wrong kind for %s / %s / %s: %v", tc.code, tc.details, tc.product, err)
+		}
+	}
+}
+
+func TestUnlistedBalances(t *testing.T) {
+	t.Parallel()
+	balance := func(kind, day, amount string) string {
+		return `{"balance_type":"` + kind + `","reference_date":"` + day + `","balance_amount":{"currency":"EUR","amount":"` + amount + `"}}`
+	}
+	for name, tc := range map[string]struct {
+		balances []string
+		want     string
+		types    map[string]int
+	}{
+		"newest":            {[]string{balance("OTHR", "2026-02-01", "1"), balance("Private text", "2026-02-02", "-2.5")}, "-2.5 2026-02-02", map[string]int{"OTHR": 1, "unknown": 1}},
+		"listed wins":       {[]string{balance("INFO", "2026-02-03", "1"), balance("XPCD", "2026-02-01", "2")}, "2 2026-02-01", map[string]int{"INFO": 1, "XPCD": 1}},
+		"listed unreadable": {[]string{balance("INFO", "2026-02-03", "1"), balance("ITBD", "2026-02-04", "x")}, "1 2026-02-03", map[string]int{"INFO": 1, "ITBD": 1}},
+		"without a type":    {[]string{balance(" ", "2026-02-03", "1"), balance("", "2026-02-03", "1")}, "", map[string]int{"missing": 2}},
+		"tie":               {[]string{balance("VALU", "2026-02-03", "1"), balance("INFO", "2026-02-03", "2"), balance("INFO", "2026-02-03", "3")}, "2 2026-02-03", map[string]int{"VALU": 1, "INFO": 2}},
+	} {
+		for range 2 {
+			c := newClient(t, serve(t, answer(`{"balances":[`+strings.Join(tc.balances, ",")+`]}`)), nil)
+			got, shape, err := c.Balances(t.Context(), "uid", "EUR")
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := ""
+			if len(got) == 1 {
+				text = got[0].Amount + " " + got[0].Date
+			}
+			if len(got) > 1 || text != tc.want {
+				t.Errorf("%s: %+v", name, got)
+			}
+			if diff := cmp.Diff(bank.BalanceShape{Count: len(tc.balances), Types: tc.types}, shape); diff != "" {
+				t.Errorf("%s: %s", name, diff)
+			}
+			slices.Reverse(tc.balances)
+		}
+	}
+}
+
+func TestTitles(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ direction, fields, text, kind string }{
+		"spent only":               {"DBIT", ``, "", "expense"},
+		"received only":            {"CRDT", ``, "", "income"},
+		"note first":               {"DBIT", `,"note":" Own note ","bank_transaction_code":{"description":"Booking text"}`, "Own note", "expense"},
+		"description":              {"DBIT", `,"note":" ","bank_transaction_code":{"description":" Booking text ","code":"CCRD","sub_code":"POSD"}`, "Booking text", "card_payment"},
+		"unknown family":           {"CRDT", `,"bank_transaction_code":{"code":"ZZZZ","sub_code":"INTR"}`, "", "income"},
+		"conflicting family":       {"DBIT", `,"bank_transaction_code":{"code":"RCDT-INTR"}`, "", "expense"},
+		"unknown domain":           {"CRDT", `,"bank_transaction_code":{"code":"ZZZZ-LDAS-INTR"}`, "", "income"},
+		"interest received":        {"CRDT", `,"bank_transaction_code":{"code":"MCOP","sub_code":"INTR"}`, "", "interest"},
+		"interest paid":            {"DBIT", `,"bank_transaction_code":{"code":"MDOP","sub_code":"INTR"}`, "", "interest"},
+		"interest of a deposit":    {"CRDT", `,"bank_transaction_code":{"code":"FTDP","sub_code":"INTR"}`, "", "interest"},
+		"ACMT-MCOP-INTR":           {"CRDT", `,"bank_transaction_code":{"code":"ACMT-MCOP-INTR"}`, "", "interest"},
+		"ACMT-MDOP-INTR":           {"DBIT", `,"bank_transaction_code":{"code":"ACMT-MDOP","sub_code":"INTR"}`, "", "interest"},
+		"LDAS-FTDP-INTR":           {"CRDT", `,"bank_transaction_code":{"code":"LDAS","sub_code":"FTDP-INTR"}`, "", "interest"},
+		"domain without family":    {"CRDT", `,"bank_transaction_code":{"code":"LDAS","sub_code":"INTR"}`, "", "income"},
+		"interest, unknown domain": {"CRDT", `,"bank_transaction_code":{"code":"ZZZZ-MCOP-INTR"}`, "", "income"},
+		"interest, other domain":   {"CRDT", `,"bank_transaction_code":{"code":"ACMT-FTDP-INTR"}`, "", "income"},
+		"interest family alone":    {"CRDT", `,"bank_transaction_code":{"code":"MCOP"}`, "", "income"},
+		"card":                     {"DBIT", `,"bank_transaction_code":{"code":"PMNT-CCRD-POSC"}`, "", "card_payment"},
+		"transfer":                 {"CRDT", `,"bank_transaction_code":{"code":"RCDT","sub_code":"ESCT"}`, "", "transfer"},
+		"buy":                      {"DBIT", `,"bank_transaction_code":{"code":"SETT","sub_code":"TRAD"}`, "", "buy"},
+		"sell":                     {"CRDT", `,"bank_transaction_code":{"code":"SECU","sub_code":"SETT-TRAD"}`, "", "sell"},
+		"cash at a card":           {"DBIT", `,"bank_transaction_code":{"code":"CCRD","sub_code":"CWDL"}`, "", "expense"},
+		"family alone":             {"DBIT", `,"bank_transaction_code":{"code":"PMNT"}`, "", "expense"},
+		"conflicting":              {"DBIT", `,"bank_transaction_code":{"code":"CCRD-RCDT","sub_code":"INTR-POSD"}`, "", "expense"},
+		"own numbers":              {"DBIT", `,"bank_transaction_code":{"code":"166","sub_code":"8501"}`, "", "expense"},
+		"identifiers only":         {"CRDT", `,"entry_reference":"R-1","reference_number":"RF07","debtor_agent":{"name":"Agent"},"transaction_id":"T"`, "", "income"},
+	} {
+		entry := `{"status":"BOOK","booking_date":"2026-01-02","credit_debit_indicator":"` + tc.direction + `","transaction_amount":{"currency":"EUR","amount":"1"}` + tc.fields + `}`
+		pages, err := read(t.Context(), newClient(t, serve(t, answer(`{"transactions":[`+entry+`]}`)), nil), "uid", "")
+		if err != nil || len(pages) != 1 || len(pages[0]) != 1 {
+			t.Fatal(name, err)
+		}
+		got := pages[0][0]
+		if got.TitleText != tc.text || got.TitleKind != tc.kind || got.CounterpartyName != "" || got.Purpose != "" {
+			t.Errorf("%s: %q, %q", name, got.TitleText, got.TitleKind)
+		}
+		// A stored entry gets the same title as a new one.
+		text, kind, err := enablebanking.New("", nil).StoredTitle(got.Raw)
+		if err != nil || text != tc.text || kind != tc.kind {
+			t.Errorf("%s stored: %q, %q, %v", name, text, kind, err)
+		}
+	}
+	for _, raw := range []string{"", "null", "[]", `{"note":`, `"secret"`} {
+		if _, _, err := enablebanking.New("", nil).StoredTitle(json.RawMessage(raw)); !errors.Is(err, bank.ErrUnreadable) {
+			t.Errorf("%q: %v", raw, err)
+		}
+	}
+	if text, kind, err := enablebanking.New("", nil).StoredTitle(json.RawMessage("{}")); text+kind != "" || err != nil {
+		t.Errorf("empty entry: %q, %q, %v", text, kind, err)
+	}
+}
+
+func TestBalanceAfterAndShape(t *testing.T) {
+	t.Parallel()
+	entry := func(date, after string) string {
+		return `{"status":"BOOK","booking_date":"` + date + `","credit_debit_indicator":"DBIT","transaction_amount":{"currency":"EUR","amount":"1"}` + after + `}`
+	}
+	list := []string{
+		entry("2026-01-02", `,"balance_after_transaction":{"currency":"EUR","amount":"-12.3400"}`),
+		entry("2026-01-02T08:30:00+01:00", `,"balance_after_transaction":{"currency":"USD","amount":7}`),
+		entry("2026-01-02", `,"balance_after_transaction":{"amount":"5"}`),
+		entry("2026-01-02", `,"balance_after_transaction":{"currency":"EUR","amount":"1,5"}`),
+		entry("2026-01-02", `,"note":"Private note","creditor":{"name":"Private name"},"remittance_information":["", "Private purpose"]`),
+		// Left out of the rows and still counted.
+		entry("2020-01-02", ""), `{"status":"RJCT","private_key_name":"Private"}`,
+	}
+	c := newClient(t, serve(t, answer(`{"transactions":[`+strings.Join(list, ",")+`]}`)), nil)
+	err := c.Transactions(t.Context(), "uid", "2026-01-01", "EUR", func(p bank.Page) error {
+		if len(p.Entries) != 5 {
+			t.Fatalf("%d entries", len(p.Entries))
+		}
+		var after []string
+		for i, e := range p.Entries {
+			if e.BalanceAfter != nil {
+				after = append(after, e.BalanceAfter.Amount+" "+e.BalanceAfter.Currency)
+			}
+			if e.BookedAt.IsZero() != (i != 1) {
+				t.Errorf("entry %d: time %v", i, e.BookedAt)
+			}
+		}
+		if diff := cmp.Diff([]string{"-12.3400 EUR", "7 USD"}, after); diff != "" {
+			t.Error(diff)
+		}
+		want := bank.EntryShape{Count: 7, Booked: 6, Fields: map[string]int{
+			"booking_date": 6, "booking_time": 1, "balance_after_transaction": 2, "note": 1, "counterparty_name": 1, "remittance_information": 1,
+		}}
+		if diff := cmp.Diff(want, p.Shape); diff != "" {
+			t.Error(diff)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -538,7 +690,8 @@ func TestExactAmounts(t *testing.T) {
 		body := `{"transactions":[{"status":"BOOK","booking_date":"2026-01-01","credit_debit_indicator":"CRDT","transaction_amount":{"amount":` + tc.amount + tc.unit + `}}]}`
 		c := newClient(t, serve(t, answer(body)), nil)
 		calls := 0
-		err := c.Transactions(t.Context(), "uid", "", tc.fallback, func(rows []bank.Transaction, refused []bank.Refusal) error {
+		err := c.Transactions(t.Context(), "uid", "", tc.fallback, func(page bank.Page) error {
+			rows, refused := page.Entries, page.Refused
 			calls++
 			if tc.want == "" {
 				if len(rows) != 0 || len(refused) != 1 {
@@ -560,7 +713,8 @@ func TestRowsAroundRefusal(t *testing.T) {
 	const good = `{"status":"BOOK","booking_date":"2026-01-03","value_date":"2026-01-02","transaction_date":"2026-01-01","credit_debit_indicator":"DBIT","transaction_amount":{"amount":1.25}}`
 	body := `{"transactions":[` + good + `,{"status":"BOOK","value_date":"2026-01-01"},{"status":"HOLD","transaction_amount":{"amount":-1234567890123456.123456}},{"status":"RJCT"},` + good + `]}`
 	c := newClient(t, serve(t, answer(body)), nil)
-	err := c.Transactions(t.Context(), "uid", "2026-01-03", "EUR", func(rows []bank.Transaction, refused []bank.Refusal) error {
+	err := c.Transactions(t.Context(), "uid", "2026-01-03", "EUR", func(page bank.Page) error {
+		rows, refused := page.Entries, page.Refused
 		if len(rows) != 2 || rows[0].Amount != "-1.25" || rows[1].BookingDate != "2026-01-03" {
 			t.Error("missing neighbors")
 		}
@@ -633,7 +787,7 @@ func TestAttendedRequirements(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manual.Balances(t.Context(), "uid", ""); !errors.Is(err, bank.ErrRequestData) {
+	if _, _, err := manual.Balances(t.Context(), "uid", ""); !errors.Is(err, bank.ErrRequestData) {
 		t.Errorf("missing header response: %v", err)
 	}
 }
@@ -645,7 +799,7 @@ func TestBalanceCurrencies(t *testing.T) {
 	for _, list := range []string{usd + "," + eur, eur + "," + usd} {
 		c := newClient(t, serve(t, answer(`{"balances":[`+list+`]}`)), nil)
 		for _, unit := range []string{"", "XXX", "USD", "CAD"} {
-			got, err := c.Balances(t.Context(), "uid", unit)
+			got, _, err := c.Balances(t.Context(), "uid", unit)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -667,12 +821,12 @@ func TestBalanceCurrencies(t *testing.T) {
 	}
 	for _, invalid := range []string{"XXX", "", "eu"} {
 		c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, "USD", invalid, 1)+`]}`)), nil)
-		if got, err := c.Balances(t.Context(), "uid", "XXX"); err != nil || len(got) != 0 {
+		if got, _, err := c.Balances(t.Context(), "uid", "XXX"); err != nil || len(got) != 0 {
 			t.Fatal("expected an untyped balance to be skipped")
 		}
 	}
 	c := newClient(t, serve(t, answer(`{"balances":[`+strings.Replace(usd, `"0"`, `"invalid"`, 1)+`]}`)), nil)
-	if _, err := c.Balances(t.Context(), "uid", "XXX"); err == nil || !strings.Contains(err.Error(), "invalid amount") {
+	if _, _, err := c.Balances(t.Context(), "uid", "XXX"); err == nil || !strings.Contains(err.Error(), "invalid amount") {
 		t.Fatal("expected an invalid amount error")
 	}
 }

@@ -3,6 +3,8 @@
 package enablebanking
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"strings"
 	"time"
@@ -11,6 +13,7 @@ import (
 	eb "github.com/ostendorf-cloud/enablebanking-go"
 
 	"github.com/ostendorf-cloud/cashflut/internal/bank"
+	"github.com/ostendorf-cloud/cashflut/internal/title"
 )
 
 var (
@@ -29,34 +32,33 @@ func signed(amount string, negative bool) string {
 }
 
 func mapAccount(a eb.AccountResource) bank.Account {
-	name := strings.TrimSpace(a.Details)
-	if name == "" {
-		name = strings.TrimSpace(a.Product)
-	}
-
 	// XXX is the code for no currency. Failing here would lose a session whose code is spent.
 	currency := strings.ToUpper(a.Currency)
 	if !currencyPattern.MatchString(currency) {
 		currency = "XXX"
 	}
 
+	kind, uncertain := accountKind(a.CashAccountType, a.Details, a.Product)
+
 	return bank.Account{
 		UID:                a.UID,
 		IdentificationHash: a.IdentificationHash,
 		IBAN:               a.AccountID.IBAN,
-		Name:               name,
 		Currency:           currency,
-		Kind:               accountKind(a.CashAccountType, a.Details, a.Product),
+		Kind:               kind,
+		KindUncertain:      uncertain,
 	}
 }
 
-func accountKind(code, details, product string) string {
+// accountKind reads the kind from the code and the words of the product, and reports whether that is
+// uncertain. CACC is the code of any account without a code of its own, so it needs a word to be sure.
+func accountKind(code, details, product string) (string, bool) {
 	fallback := bank.KindOther
 	switch code {
 	case "CARD":
-		return bank.KindCard
+		fallback = bank.KindCard
 	case "LOAN":
-		return bank.KindLoan
+		fallback = bank.KindLoan
 	case "CACC":
 		fallback = bank.KindCurrent
 	case "SVGS":
@@ -66,6 +68,8 @@ func accountKind(code, details, product string) string {
 	for _, word := range strings.FieldsFunc(strings.ToLower(details+" "+product), func(r rune) bool { return !unicode.IsLetter(r) }) {
 		var kind string
 		switch word {
+		case "girokonto", "giro":
+			kind = bank.KindCurrent
 		case "tagesgeld", "tagesgeldkonto", "sparkonto":
 			kind = bank.KindSavings
 		case "festgeld", "festgeldkonto":
@@ -76,17 +80,23 @@ func accountKind(code, details, product string) string {
 			continue
 		}
 		if hint != "" && hint != kind {
-			return fallback
+			return fallback, true
 		}
 		hint = kind
 	}
-	if hint == "" || code == "SVGS" && hint != bank.KindFixedTerm {
-		return fallback
+	if code == "CARD" || code == "LOAN" {
+		return fallback, hint != "" && hint != fallback
 	}
-	return hint
+	if hint == "" {
+		return fallback, code != "SVGS"
+	}
+	if code == "SVGS" && hint != bank.KindFixedTerm {
+		return fallback, hint != bank.KindSavings
+	}
+	return hint, false
 }
 
-func mapPage(in []eb.Transaction, from, currency string) ([]bank.Transaction, []bank.Refusal) {
+func mapPage(in []eb.Transaction, from, currency string) bank.Page {
 	rows := make([]bank.Transaction, 0, len(in))
 	var refused []bank.Refusal
 	for _, t := range in {
@@ -112,7 +122,98 @@ func mapPage(in []eb.Transaction, from, currency string) ([]bank.Transaction, []
 		}
 		rows = append(rows, mapTransaction(t, date, amount, unit))
 	}
-	return rows, refused
+	return bank.Page{Entries: rows, Refused: refused, Shape: entryShape(in)}
+}
+
+// entryShape counts the fields under names of its own, so no text of the bank reaches a log line.
+func entryShape(in []eb.Transaction) bank.EntryShape {
+	shape := bank.EntryShape{Count: len(in), Fields: map[string]int{}}
+	for _, t := range in {
+		if t.IsBooked() {
+			shape.Booked++
+		} else if t.IsPending() || t.Status == eb.TransactionStatusHold {
+			shape.Pending++
+		}
+		party, account := t.Debtor, t.DebtorAccount
+		if t.CreditDebitIndicator == eb.CreditDebitDebit {
+			party, account = t.Creditor, t.CreditorAccount
+		}
+		for name, present := range map[string]bool{
+			"entry_reference":           t.EntryReference != "",
+			"booking_date":              !t.BookingDate.IsZero(),
+			"booking_time":              !bookedAt(t).IsZero(),
+			"value_date":                !t.ValueDate.IsZero(),
+			"counterparty_name":         strings.TrimSpace(party.Name) != "",
+			"counterparty_iban":         account.IBAN != "",
+			"remittance_information":    strings.TrimSpace(strings.Join(t.RemittanceInformation, "")) != "",
+			"note":                      strings.TrimSpace(t.Note) != "",
+			"bank_code":                 t.BankTransactionCode.Code != "",
+			"bank_code_description":     strings.TrimSpace(t.BankTransactionCode.Description) != "",
+			"merchant_category_code":    t.MerchantCategoryCode != "",
+			"balance_after_transaction": balanceAfter(t.Raw) != nil,
+		} {
+			if present {
+				shape.Fields[name]++
+			}
+		}
+	}
+	return shape
+}
+
+// The codes of ISO 20022, as the API gives them: the family in code and the sub-family in sub_code,
+// or all of it in one of them. A bank may send a numbering of its own, which says nothing here.
+var (
+	// Miscellaneous credit and debit operations of an account, and fixed-term deposits.
+	interestCode = regexp.MustCompile(`^((ACMT-)?(MCOP|MDOP)|(LDAS-)?FTDP)-INTR$`)
+	cardCode     = regexp.MustCompile(`^(PMNT-)?CCRD-POS[CDP]$`)
+	transferCode = regexp.MustCompile(`^(PMNT-)?(ICDT|RCDT|IRCT|RRCT)(-ESCT)?$`)
+	tradeCode    = regexp.MustCompile(`^(SECU-)?SETT-TRAD$`)
+)
+
+func codeKind(c eb.BankTransactionCode, direction eb.CreditDebitIndicator) string {
+	code := strings.Join(strings.FieldsFunc(strings.ToUpper(c.Code+" "+c.SubCode), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}), "-")
+	switch {
+	case interestCode.MatchString(code):
+		return title.Interest
+	case cardCode.MatchString(code):
+		return title.CardPayment
+	case transferCode.MatchString(code):
+		return title.Transfer
+	case tradeCode.MatchString(code) && direction == eb.CreditDebitDebit:
+		return title.Buy
+	case tradeCode.MatchString(code) && direction == eb.CreditDebitCredit:
+		return title.Sell
+	}
+	return ""
+}
+
+// entryTitle returns what names an entry without a counterparty and a purpose. References, agents
+// and card numbers identify and do not name, so they are left out.
+func entryTitle(t eb.Transaction) (text, kind string) {
+	text = title.First(t.Note, t.BankTransactionCode.Description)
+	kind = codeKind(t.BankTransactionCode, t.CreditDebitIndicator)
+	switch {
+	case kind != "":
+	case t.CreditDebitIndicator == eb.CreditDebitDebit:
+		kind = title.Expense
+	case t.CreditDebitIndicator == eb.CreditDebitCredit:
+		kind = title.Income
+	}
+	return text, kind
+}
+
+// bookedAt returns the booking date when the bank gives a time with it, else zero. The library reads
+// a plain date as midnight, which orders nothing.
+func bookedAt(t eb.Transaction) time.Time {
+	var entry struct {
+		BookingDate jsontext.Value `json:"booking_date"`
+	}
+	if t.BookingDate.IsZero() || json.Unmarshal(t.Raw, &entry) != nil || len(entry.BookingDate) <= len(`"2006-01-02"`) {
+		return time.Time{}
+	}
+	return t.BookingDate
 }
 
 func formatDate(d time.Time) string {
@@ -134,7 +235,10 @@ func mapTransaction(t eb.Transaction, booking, amount, unit string) bank.Transac
 		BankCode:             t.BankTransactionCode.Code,
 		MerchantCategoryCode: t.MerchantCategoryCode,
 		Raw:                  t.Raw,
+		BookedAt:             bookedAt(t),
+		BalanceAfter:         balanceAfter(t.Raw),
 	}
+	row.TitleText, row.TitleKind = entryTitle(t)
 
 	// The indicator alone gives the direction.
 	if t.CreditDebitIndicator == eb.CreditDebitDebit {

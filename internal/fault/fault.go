@@ -31,6 +31,7 @@ var (
 	AccountAlreadyInHousehold = &Error{Status: 409, Code: "account_already_in_household", Detail: "This bank account is already in the household."}
 	BalanceConflict           = &Error{Status: 409, Code: "balance_conflict", Detail: "Another currency already has a balance for that day. Try again tomorrow."}
 	AccountConnected          = &Error{Status: 409, Code: "account_connected", Detail: "Remove the bank connection first."}
+	BalanceFromBank           = &Error{Status: 409, Code: "account_connected", Detail: "The bank gives this balance, or its last read did not end. Sync the bank again."}
 	NotManager                = &Error{Status: 403, Code: "not_manager", Detail: "Only the person who manages the account may do this."}
 	SharesExceed              = &Error{Status: 422, Code: "shares_exceed", Detail: "The shares add up to more than 100 percent."}
 	SharesInvalid             = &Error{Status: 422, Code: "invalid_request", Detail: "Each share is for one member of the household, from 0 to 100 percent."}

@@ -363,7 +363,7 @@ SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visibl
        COALESCE(t.amount, m.amount)::text AS amount,
        COALESCE(t.currency, m.currency)::text AS currency,
        COALESCE(t.counterparty_name, m.counterparty_name)::text AS counterparty_name,
-       a.name AS account_name, t.purpose,
+       a.name AS account_name, t.purpose, t.title_fallback, t.title_kind,
        m.kind_key, m.kind_id, k.name AS kind_name, m.note, m.tax_year,
        COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer)::integer AS year
 FROM tax_marks m
@@ -401,6 +401,8 @@ type ListTaxMarksRow struct {
 	CounterpartyName   string
 	AccountName        *string
 	Purpose            *string
+	TitleFallback      *string
+	TitleKind          *string
 	KindKey            *string
 	KindID             *uuid.UUID
 	KindName           *string
@@ -436,6 +438,8 @@ func (q *Queries) ListTaxMarks(ctx context.Context, arg ListTaxMarksParams) ([]L
 			&i.CounterpartyName,
 			&i.AccountName,
 			&i.Purpose,
+			&i.TitleFallback,
+			&i.TitleKind,
 			&i.KindKey,
 			&i.KindID,
 			&i.KindName,

@@ -7,6 +7,7 @@ import { emptyRule, ruleInput, type RuleErrors, type RuleForm } from '~/utils/ru
 const props = defineProps<{ spaceId: string; rule?: CategoryRule | null; draft?: Partial<RuleForm> }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
+const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney, decimal } = useFormat()
 const { options, name } = useCategories()
@@ -165,7 +166,7 @@ async function save() {
         <li v-for="item in preview.items" :key="item.transaction.id" class="flex flex-col gap-0.5 p-3">
           <p class="flex flex-wrap justify-between gap-x-3">
             <span class="min-w-0 font-medium break-words">
-              {{ item.transaction.counterparty_name || t('transactions.noCounterparty') }}
+              {{ titleOf(item.transaction) }}
             </span>
             <span class="tabular-nums">
               {{ signedMoney(item.transaction.amount, item.transaction.currency) }}

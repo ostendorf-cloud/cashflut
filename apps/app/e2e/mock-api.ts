@@ -3,7 +3,7 @@
 // A small stand-in for the Cashflut API, for the browser tests. It answers the calls of the web app
 // and keeps the changes in memory. It is not a server.
 // `POST /__mock/<action>` changes the data: reset, german, empty, no-household, invitation, limit, ending,
-// fail, new-transaction, suggest, no-model,
+// fail, new-transaction, suggest, no-model, sparse, balance-waiting, balance-failed,
 // ask-on, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
@@ -349,6 +349,34 @@ function act(action: string) {
     })
   }
   if (action === 'german') translateNames()
+  if (action === 'sparse') {
+    // The bank sends no name and no purpose, leaves the kind open and gives no balance.
+    const account = state.accounts[0]!
+    Object.assign(account, { kind_confirmation_needed: true, bank_name: 'Demo Bank, Current account' })
+    Object.assign(account, { bank_kind: 'current', kind_overridden: false, balance: null, my_balance: null })
+    account.balances = [
+      { currency: 'EUR', balance: null, my_balance: null, state: 'missing', entry_allowed: true },
+    ]
+    const bare = { counterparty_name: '', purpose: '', category_id: null, category_source: null }
+    const own = state.transactions.filter((entry) => entry.account_id === account.id)
+    Object.assign(own[0]!, bare, { title_key: 'expense' })
+    Object.assign(own[1]!, bare, { title_key: 'income', amount: '0.31' })
+    Object.assign(own[2]!, bare, { title: 'Refund for a ticket', purpose: 'Refund for a ticket' })
+    Object.assign(state.pending[0]!, { counterparty_name: '', purpose: '', title_key: 'card_payment' })
+  }
+  if (action === 'balance-waiting' || action === 'balance-failed') {
+    const account = state.accounts[0]!
+    account.balance = null
+    account.balances = [
+      {
+        currency: 'EUR',
+        balance: null,
+        my_balance: null,
+        state: action === 'balance-failed' ? 'failed' : 'waiting',
+        entry_allowed: false,
+      },
+    ]
+  }
   if (action === 'no-files') state.files = false
   // The contract with the document is paid from the savings account, whose page offers its deletion.
   if (action === 'savings-contract') {
@@ -593,10 +621,11 @@ createServer(async (request, response) => {
     const account = state.accounts.find((entry) => entry.id === item)
     if (!account) return problem(response, 404, 'not_found')
     if (action === 'balance') {
-      account.balance = { amount: String(body.amount), as_of: String(body.date) }
+      const [before] = account.balances
+      account.balance = { amount: String(body.amount), as_of: String(body.date), source: 'manual' }
       account.my_balance = String(body.amount)
       account.balances = [
-        { currency: account.currency, balance: account.balance, my_balance: account.my_balance },
+        { ...before, currency: account.currency, balance: account.balance, my_balance: account.my_balance },
       ]
       return send(response, 200, account)
     }
@@ -646,7 +675,10 @@ createServer(async (request, response) => {
     }
     if (method === 'PATCH') {
       if (body.name) account.name = String(body.name)
-      if (body.kind) account.kind = body.kind as typeof account.kind
+      if (body.kind) {
+        account.kind = body.kind as typeof account.kind
+        account.kind_confirmation_needed = false
+      }
       if (account.bank_name && (body.reset_name || body.name)) {
         account.name_overridden = !body.reset_name
         if (body.reset_name) account.name = account.bank_name

@@ -19,9 +19,9 @@ var (
 
 const insertImportBalance = `-- name: InsertImportBalance :batchone
 WITH stored AS (
-    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency)
+    INSERT INTO balances (id, space_id, account_id, import_id, as_of, amount, currency, source)
     SELECT $4, $5, $1, $6,
-        CAST(CAST($2 AS text) AS date), CAST(CAST($7 AS text) AS numeric), $3
+        CAST(CAST($2 AS text) AS date), CAST(CAST($7 AS text) AS numeric), $3, 'import'
     WHERE NOT EXISTS (SELECT 1 FROM additional_bank_balances b WHERE b.account_id = $1
         AND b.as_of = CAST(CAST($2 AS text) AS date) AND b.currency = $3)
     ON CONFLICT (account_id, as_of) DO NOTHING

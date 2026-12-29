@@ -4,7 +4,10 @@
 package enablebanking
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -102,6 +105,16 @@ func (p *Provider) Client(c bank.Credentials) (bank.Client, error) {
 	}
 
 	return &client{api: api, now: p.now}, nil
+}
+
+// StoredTitle implements bank.Provider.
+func (p *Provider) StoredTitle(raw json.RawMessage) (string, string, error) {
+	var t eb.Transaction
+	if raw = bytes.TrimSpace(raw); len(raw) == 0 || raw[0] != '{' || json.Unmarshal(raw, &t) != nil {
+		return "", "", bank.ErrUnreadable
+	}
+	text, kind := entryTitle(t)
+	return text, kind, nil
 }
 
 type client struct {
@@ -259,12 +272,13 @@ func (c *client) CreateSession(ctx context.Context, code string) (bank.Session, 
 }
 
 // AccountKind implements bank.Client.
-func (c *client) AccountKind(ctx context.Context, uid string) (string, error) {
+func (c *client) AccountKind(ctx context.Context, uid string) (string, bool, error) {
 	a, err := c.api.GetAccountDetailsWithPSU(ctx, uid, c.psu)
 	if err != nil {
-		return "", mapError(err)
+		return "", false, mapError(err)
 	}
-	return accountKind(a.CashAccountType, a.Details, a.Product), nil
+	kind, uncertain := accountKind(a.CashAccountType, a.Details, a.Product)
+	return kind, uncertain, nil
 }
 
 // EndSession implements bank.Client.
@@ -289,12 +303,33 @@ var balanceOrder = []eb.BalanceType{
 	eb.BalanceExpected,
 }
 
+// documentedBalances are the types that a log line may name.
+var documentedBalances = append([]eb.BalanceType{
+	eb.BalanceForwardAvailable, eb.BalanceInformation, eb.BalanceOpeningAvailable, eb.BalanceOther, eb.BalanceValueDated,
+}, balanceOrder...)
+
+func balanceShape(all []eb.Balance) bank.BalanceShape {
+	shape := bank.BalanceShape{Count: len(all), Types: map[string]int{}}
+	for _, b := range all {
+		name := "unknown"
+		switch {
+		case strings.TrimSpace(string(b.Type)) == "":
+			name = "missing"
+		case slices.Contains(documentedBalances, b.Type):
+			name = string(b.Type)
+		}
+		shape.Types[name]++
+	}
+	return shape
+}
+
 // Balances implements bank.Client. A balance without a date counts for today.
-func (c *client) Balances(ctx context.Context, uid, currency string) ([]bank.Balance, error) {
+func (c *client) Balances(ctx context.Context, uid, currency string) ([]bank.Balance, bank.BalanceShape, error) {
 	all, err := c.api.GetBalancesWithPSU(ctx, uid, c.psu)
 	if err != nil {
-		return nil, mapError(err)
+		return nil, bank.BalanceShape{}, mapError(err)
 	}
+	shape := balanceShape(all)
 
 	groups := map[string][]eb.Balance{}
 	for _, b := range all {
@@ -309,17 +344,52 @@ func (c *client) Balances(ctx context.Context, uid, currency string) ([]bank.Bal
 	}
 	var out []bank.Balance
 	for _, unit := range slices.Sorted(maps.Keys(groups)) {
-		b, ok := eb.PickBalance(groups[unit], balanceOrder...)
-		if !ok {
-			continue
-		}
-		balance, err := c.snapshot(b)
+		balance, ok, err := c.pick(groups[unit])
 		if err != nil {
-			return nil, err
+			return nil, shape, err
 		}
-		out = append(out, balance)
+		if ok {
+			out = append(out, balance)
+		}
 	}
-	return out, nil
+	return out, shape, nil
+}
+
+// pick returns the best balance of one currency: the first of balanceOrder with a readable amount,
+// else the newest one of another type. A balance without a type is never taken. It fails when only
+// balances with an unreadable amount are left.
+func (c *client) pick(group []eb.Balance) (bank.Balance, bool, error) {
+	valid := slices.DeleteFunc(slices.Clone(group), func(b eb.Balance) bool { return !amountPattern.MatchString(b.Amount.Value) })
+	if b, ok := eb.PickBalance(valid, balanceOrder...); ok {
+		balance, err := c.snapshot(b)
+		return balance, true, err
+	}
+	typed := func(b eb.Balance) bool { return strings.TrimSpace(string(b.Type)) != "" }
+	others := slices.DeleteFunc(valid, func(b eb.Balance) bool { return !typed(b) })
+	if len(others) == 0 {
+		if slices.ContainsFunc(group, typed) {
+			return bank.Balance{}, false, errors.New("enablebanking: get balances: invalid amount")
+		}
+		return bank.Balance{}, false, nil
+	}
+	// The type and the amount only make the choice between equally new ones independent of the order.
+	newest := slices.MaxFunc(others, func(a, b eb.Balance) int {
+		return cmp.Or(strings.Compare(c.balanceDay(a), c.balanceDay(b)), a.LastChangeDateTime.Compare(b.LastChangeDateTime),
+			strings.Compare(string(b.Type), string(a.Type)), strings.Compare(b.Amount.Value, a.Amount.Value))
+	})
+	balance, err := c.snapshot(newest)
+	return balance, true, err
+}
+
+func (c *client) balanceDay(b eb.Balance) string {
+	day := b.ReferenceDate
+	if day.IsZero() {
+		day = b.LastChangeDateTime
+	}
+	if day.IsZero() {
+		day = c.now().UTC()
+	}
+	return day.Format(time.DateOnly)
 }
 
 func (c *client) snapshot(b eb.Balance) (bank.Balance, error) {
@@ -332,19 +402,11 @@ func (c *client) snapshot(b eb.Balance) (bank.Balance, error) {
 		amount = signed(amount, true)
 	}
 
-	day := b.ReferenceDate
-	if day.IsZero() {
-		day = b.LastChangeDateTime
-	}
-	if day.IsZero() {
-		day = c.now().UTC()
-	}
-
-	return bank.Balance{Amount: amount, Currency: b.Amount.Currency, Date: day.Format(time.DateOnly)}, nil
+	return bank.Balance{Amount: amount, Currency: b.Amount.Currency, Date: c.balanceDay(b)}, nil
 }
 
 // Transactions implements bank.Client.
-func (c *client) Transactions(ctx context.Context, uid, from, currency string, yield func([]bank.Transaction, []bank.Refusal) error) error {
+func (c *client) Transactions(ctx context.Context, uid, from, currency string, yield func(bank.Page) error) error {
 	req := eb.TransactionsRequest{AccountUID: uid, PSU: &c.psu}
 	if from == "" {
 		req.Strategy = eb.StrategyLongest
@@ -370,8 +432,7 @@ func (c *client) Transactions(ctx context.Context, uid, from, currency string, y
 		if seen[page.ContinuationKey] {
 			return bank.ErrUnreadable
 		}
-		rows, refused := mapPage(page.Transactions, from, currency)
-		if err := yield(rows, refused); err != nil {
+		if err := yield(mapPage(page.Transactions, from, currency)); err != nil {
 			return err
 		}
 

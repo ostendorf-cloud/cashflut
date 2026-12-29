@@ -829,7 +829,7 @@ paths:
       operationId: "setAccountBalance"
       tags: ["accounts"]
       summary: "Set the balance"
-      description: "The balance of an account without a bank connection, as it is now. Only the person who manages it. Returns balance_conflict if another currency occupies the storage day."
+      description: "The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any."
       parameters:
         - name: "id"
           in: "path"
@@ -4568,6 +4568,9 @@ components:
           description: "The day of the balance."
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           examples: ["2026-01-15"]
+        source:
+          $ref: "#/components/schemas/BalanceSource"
+          description: "Left out for a balance stored before Cashflut kept its source."
     ExportBalance:
       type: "object"
       description: "A dated balance in its stored currency."
@@ -4608,6 +4611,13 @@ components:
           description: "The own part of the balance, rounded to two digits."
           pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
           examples: ["617.28"]
+        state:
+          $ref: "#/components/schemas/BalanceState"
+          description: "Only shown to the manager of a connected account."
+        entry_allowed:
+          type: "boolean"
+          description: "True when the manager of a connected account may enter this balance, because a complete read of the bank brought none."
+          examples: [true]
     Account:
       type: "object"
       description: "A bank account."
@@ -4631,11 +4641,15 @@ components:
           examples: [2]
         bank_name:
           type: "string"
-          description: "The bank’s account label, shown only to the manager when available."
-          examples: ["Tagesgeld"]
+          description: "The suggested name made of the bank and the kind of account, shown only to the manager when available."
+          examples: ["Example Bank, Savings account"]
         bank_kind:
           $ref: "#/components/schemas/AccountKind"
           description: "The bank default, shown only to the manager when available."
+        kind_confirmation_needed:
+          type: "boolean"
+          description: "True when the bank does not say clearly which kind the account is. Setting kind, also to the shown value, or reset_kind confirms it. Only shown to the manager."
+          examples: [true]
         name_overridden:
           type: "boolean"
           description: "Whether the manager keeps a chosen name. Only present with bank_name."
@@ -4735,7 +4749,7 @@ components:
           $ref: "#/components/schemas/AccountKind"
         reset_name:
           type: "boolean"
-          description: "Follow the bank’s account label again."
+          description: "Follow the suggested name again."
           examples: [true]
         reset_kind:
           type: "boolean"
@@ -4826,6 +4840,13 @@ components:
           type: "string"
           description: "The purpose text."
           examples: ["Invoice 42"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
         bank_code:
           type: "string"
           description: "The code of the bank for the kind of booking."
@@ -5053,6 +5074,18 @@ components:
           type: ["string", "null"]
           description: "The cursor of the next page, or null on the last one."
           examples: ["01970000-0000-7000-8000-000000000001"]
+    TitleKey:
+      type: "string"
+      description: "A kind of booking that a client shows in its own language. income and expense say only the direction."
+      enum: ["interest", "card_payment", "transfer", "buy", "sell", "income", "expense"]
+    BalanceSource:
+      type: "string"
+      description: "Where a balance comes from. bank: the bank reported it. transaction: the bank reported it with its latest booking. manual: the manager entered it. import: a file holds it."
+      enum: ["bank", "transaction", "manual", "import"]
+    BalanceState:
+      type: "string"
+      description: "What the last read of the bank says about a balance. waiting: no read has ended yet. failed: the last read did not end. supplied: the bank gave it. missing: a complete read brought none."
+      enum: ["waiting", "failed", "supplied", "missing"]
     TransactionSource:
       type: "string"
       description: "Where a transaction comes from: the bank, an imported file or an entry by hand."
@@ -5105,6 +5138,11 @@ components:
           description: "Today where the person is."
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           examples: ["2026-01-15"]
+        currency:
+          type: "string"
+          description: "ISO 4217. A currency of the account. Needed when the account holds several or none yet."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
     TransactionInput:
       type: "object"
       description: "A transaction entered by hand. The currency is the one of the account."
@@ -5303,6 +5341,13 @@ components:
           type: "string"
           description: "The purpose text."
           examples: ["Invoice 42"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
     ImportStoredRow:
       type: "object"
       description: "A stored transaction that a row resembles."
@@ -5335,6 +5380,13 @@ components:
           type: "string"
           description: "The purpose text."
           examples: ["Invoice 42"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
         source:
           $ref: "#/components/schemas/TransactionSource"
     ImportDoubt:
@@ -7085,6 +7137,13 @@ components:
           type: ["string", "null"]
           description: "The purpose text, or null without sight."
           examples: ["Invoice 42"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
         kind_key:
           oneOf:
             - $ref: "#/components/schemas/TaxKindKey"
@@ -7698,6 +7757,13 @@ components:
           type: "string"
           description: "The purpose text."
           examples: ["Invoice 42"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
     PendingTransactionList:
       type: "object"
       description: "A page of PendingTransaction entries."
@@ -8794,6 +8860,13 @@ components:
           type: "string"
           description: "The purpose."
           examples: ["Bread"]
+        title:
+          type: "string"
+          description: "The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it."
+          examples: ["Bakery"]
+        title_key:
+          $ref: "#/components/schemas/TitleKey"
+          description: "The kind of booking when no text names it. Left out when title is present."
         amount:
           type: "string"
           description: "The full amount of the transaction."

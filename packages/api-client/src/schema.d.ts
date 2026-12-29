@@ -443,7 +443,7 @@ export interface paths {
         get?: never;
         /**
          * Set the balance
-         * @description The balance of an account without a bank connection, as it is now. Only the person who manages it. Returns balance_conflict if another currency occupies the storage day.
+         * @description The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any.
          */
         put: operations["setAccountBalance"];
         post?: never;
@@ -2471,6 +2471,8 @@ export interface components {
              * @example 2026-01-15
              */
             as_of: string;
+            /** @description Left out for a balance stored before Cashflut kept its source. */
+            source?: components["schemas"]["BalanceSource"];
         };
         /** @description A dated balance in its stored currency. */
         ExportBalance: {
@@ -2504,6 +2506,13 @@ export interface components {
              * @example 617.28
              */
             my_balance: string | null;
+            /** @description Only shown to the manager of a connected account. */
+            state?: components["schemas"]["BalanceState"];
+            /**
+             * @description True when the manager of a connected account may enter this balance, because a complete read of the bank brought none.
+             * @example true
+             */
+            entry_allowed?: boolean;
         };
         /** @description A bank account. */
         Account: {
@@ -2525,12 +2534,17 @@ export interface components {
              */
             unreadable_entries?: number;
             /**
-             * @description The bank’s account label, shown only to the manager when available.
-             * @example Tagesgeld
+             * @description The suggested name made of the bank and the kind of account, shown only to the manager when available.
+             * @example Example Bank, Savings account
              */
             bank_name?: string;
             /** @description The bank default, shown only to the manager when available. */
             bank_kind?: components["schemas"]["AccountKind"];
+            /**
+             * @description True when the bank does not say clearly which kind the account is. Setting kind, also to the shown value, or reset_kind confirms it. Only shown to the manager.
+             * @example true
+             */
+            kind_confirmation_needed?: boolean;
             /**
              * @description Whether the manager keeps a chosen name. Only present with bank_name.
              * @example true
@@ -2644,7 +2658,7 @@ export interface components {
             name?: string;
             kind?: components["schemas"]["AccountKind"];
             /**
-             * @description Follow the bank’s account label again.
+             * @description Follow the suggested name again.
              * @example true
              */
             reset_name?: boolean;
@@ -2739,6 +2753,13 @@ export interface components {
              * @example Invoice 42
              */
             purpose: string;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
             /**
              * @description The code of the bank for the kind of booking.
              * @example PMNT
@@ -2962,6 +2983,21 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * @description A kind of booking that a client shows in its own language. income and expense say only the direction.
+         * @enum {string}
+         */
+        TitleKey: "interest" | "card_payment" | "transfer" | "buy" | "sell" | "income" | "expense";
+        /**
+         * @description Where a balance comes from. bank: the bank reported it. transaction: the bank reported it with its latest booking. manual: the manager entered it. import: a file holds it.
+         * @enum {string}
+         */
+        BalanceSource: "bank" | "transaction" | "manual" | "import";
+        /**
+         * @description What the last read of the bank says about a balance. waiting: no read has ended yet. failed: the last read did not end. supplied: the bank gave it. missing: a complete read brought none.
+         * @enum {string}
+         */
+        BalanceState: "waiting" | "failed" | "supplied" | "missing";
+        /**
          * @description Where a transaction comes from: the bank, an imported file or an entry by hand.
          * @enum {string}
          */
@@ -3007,6 +3043,11 @@ export interface components {
              * @example 2026-01-15
              */
             date: string;
+            /**
+             * @description ISO 4217. A currency of the account. Needed when the account holds several or none yet.
+             * @example EUR
+             */
+            currency?: string;
         };
         /** @description A transaction entered by hand. The currency is the one of the account. */
         TransactionInput: {
@@ -3221,6 +3262,13 @@ export interface components {
              * @example Invoice 42
              */
             purpose: string;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
         };
         /** @description A stored transaction that a row resembles. */
         ImportStoredRow: {
@@ -3255,6 +3303,13 @@ export interface components {
              * @example Invoice 42
              */
             purpose: string;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
             source: components["schemas"]["TransactionSource"];
         };
         /** @description A row that may already be stored. */
@@ -4842,6 +4897,13 @@ export interface components {
              * @example Invoice 42
              */
             purpose: string | null;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
             /** @description The fixed kind, or null for an own one. */
             kind_key: components["schemas"]["TaxKindKey"] | null;
             /**
@@ -5362,6 +5424,13 @@ export interface components {
              * @example Invoice 42
              */
             purpose: string;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
         };
         /** @description A page of PendingTransaction entries. */
         PendingTransactionList: {
@@ -6365,6 +6434,13 @@ export interface components {
              * @example Bread
              */
             purpose: string;
+            /**
+             * @description The text that names the booking: the other side, else the purpose, else a text of the bank. Left out when title_key names it.
+             * @example Bakery
+             */
+            title?: string;
+            /** @description The kind of booking when no text names it. Left out when title is present. */
+            title_key?: components["schemas"]["TitleKey"];
             /**
              * @description The full amount of the transaction.
              * @example -12.34

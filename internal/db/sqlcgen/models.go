@@ -12,20 +12,21 @@ import (
 )
 
 type Account struct {
-	ID             uuid.UUID
-	SpaceID        uuid.UUID
-	ManagedBy      uuid.UUID
-	Name           string
-	Kind           string
-	Currency       string
-	Iban           *string
-	ExternalID     *string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	BankName       *string
-	BankKind       *string
-	NameOverridden bool
-	KindOverridden bool
+	ID                     uuid.UUID
+	SpaceID                uuid.UUID
+	ManagedBy              uuid.UUID
+	Name                   string
+	Kind                   string
+	Currency               string
+	Iban                   *string
+	ExternalID             *string
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	BankName               *string
+	BankKind               *string
+	NameOverridden         bool
+	KindOverridden         bool
+	KindConfirmationNeeded bool
 }
 
 type AccountCurrency struct {
@@ -43,6 +44,8 @@ type AccountLink struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	UnreadableEntries int32
+	FetchState        string
+	BalanceCurrencies []string
 }
 
 type AccountShare struct {
@@ -64,6 +67,7 @@ type AdditionalBankBalance struct {
 	Currency  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Source    *string
 }
 
 type AiSpace struct {
@@ -89,6 +93,7 @@ type Balance struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	ImportID  *uuid.UUID
+	Source    *string
 }
 
 type BalanceHistory struct {
@@ -96,6 +101,7 @@ type BalanceHistory struct {
 	AsOf      string
 	Currency  string
 	Amount    pgtype.Numeric
+	Source    *string
 }
 
 type BankApplication struct {
@@ -127,6 +133,7 @@ type BankConnection struct {
 	UpdatedAt          time.Time
 	ConsentNotifiedFor *time.Time
 	FailureNotifiedAt  *time.Time
+	Locale             *string
 }
 
 type Budget struct {
@@ -371,6 +378,8 @@ type PendingTransaction struct {
 	Purpose          string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	TitleFallback    *string
+	TitleKind        *string
 }
 
 type Project struct {
@@ -505,6 +514,8 @@ type Transaction struct {
 	CategorySource       *string
 	SuggestedCategoryID  *uuid.UUID
 	SuggestionSource     *string
+	TitleFallback        *string
+	TitleKind            *string
 }
 
 type User struct {

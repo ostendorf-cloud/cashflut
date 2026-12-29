@@ -166,9 +166,9 @@
       "description": "Alle, die das Konto sehen, sehen auch den neuen Namen und die Kontoart. Die Kontoart gilt auch für frühere Berechnungen.",
       "field": "Name",
       "saved": "Konto gespeichert.",
-      "bankName": "Kontoname laut Bank · {name}",
+      "bankName": "Vorgeschlagener Name · {name}",
       "bankKind": "Kontoart laut Bank · {kind}",
-      "resetName": "Namen der Bank übernehmen",
+      "resetName": "Vorgeschlagenen Namen übernehmen",
       "resetKind": "Kontoart der Bank übernehmen",
       "iban": "Dieses Konto hat eine IBAN. Deshalb kannst du weder Bargeld noch Depot wählen."
     },
@@ -217,7 +217,8 @@
     "setBalance": {
       "action": "Kontostand setzen",
       "description": "Gib ein, was jetzt auf dem Konto ist. Umsätze, die du danach mit dem heutigen oder einem späteren Datum einträgst, ändern den Stand. Frühere gelten als enthalten. Hat eine Bank oder eine Datei schon einen Stand für heute genannt, zählen erst Umsätze ab morgen.",
-      "done": "Der Kontostand ist gespeichert."
+      "done": "Der Kontostand ist gespeichert.",
+      "missing": "Die Bank meldet für dieses Konto keinen Kontostand in {currency}. Gib ein, was jetzt auf dem Konto ist. Sobald die Bank einen Kontostand meldet, ersetzt er deine Eingabe."
     },
     "imports": {
       "title": "Importe",
@@ -230,12 +231,17 @@
       "confirmTitle": "Import vom {date} zurücknehmen?",
       "confirmText": "{count} Umsatz dieses Imports wird gelöscht, ebenso ein Kontostand aus der Datei. Ein Umsatz, den die Bank inzwischen bestätigt hat, bleibt. | {count} Umsätze dieses Imports werden gelöscht, ebenso ein Kontostand aus der Datei. Umsätze, die die Bank inzwischen bestätigt hat, bleiben.",
       "done": "Der Import ist zurückgenommen."
+    },
+    "kindPrompt": {
+      "section": "Kontoart prüfen",
+      "title": "Kontoart von {name} bestätigen",
+      "text": "Die Angaben der Bank lassen offen, um welche Kontoart es sich handelt. Die Kontoart wirkt sich auf deine Berechnungen aus.",
+      "confirm": "Kontoart bestätigen"
     }
   },
   "transactions": {
     "title": "Umsätze",
     "more": "Mehr laden",
-    "noCounterparty": "Ohne Namen",
     "failed": "Die Umsätze wurden nicht geladen.",
     "filter": {
       "label": "Umsätze filtern",
@@ -506,7 +512,7 @@
     },
     "ai": {
       "title": "Vorschläge und Fragen mit KI",
-      "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei, Zweck, Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Du entscheidest, ob du einen Vorschlag annimmst.",
+      "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Du entscheidest, ob du einen Vorschlag annimmst.",
       "model": "Modell: {model}",
       "unconfigured": "Wer diese Installation betreibt, hat kein Modell eingerichtet.",
       "personal": "KI für meinen persönlichen Bereich nutzen",
@@ -1587,5 +1593,25 @@
       "both": "Außerdem gelöscht: {marks} und {receipts}.",
       "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."
     }
+  },
+  "transactionTitle": {
+    "interest": "Zinsen",
+    "card_payment": "Kartenzahlung",
+    "transfer": "Überweisung",
+    "buy": "Kauf",
+    "sell": "Verkauf",
+    "income": "Einnahme",
+    "expense": "Ausgabe"
+  },
+  "balanceSource": {
+    "bank": "Von der Bank gemeldet",
+    "transaction": "Aus dem letzten Umsatz übernommen",
+    "manual": "Von Hand eingetragen",
+    "import": "Aus einer importierten Datei"
+  },
+  "balanceState": {
+    "waiting": "Der Kontostand erscheint nach dem nächsten Abruf.",
+    "failed": "Der letzte Abruf wurde nicht abgeschlossen. Beim nächsten Abruf wird es erneut versucht.",
+    "missing": "Beim letzten Abruf hat die Bank keinen Kontostand in {currency} gemeldet."
   }
 }

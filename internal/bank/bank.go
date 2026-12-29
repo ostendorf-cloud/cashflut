@@ -44,6 +44,10 @@ type Credentials struct {
 type Provider interface {
 	// Client returns ErrRejected when the key cannot be read. It sends no request.
 	Client(Credentials) (Client, error)
+	// StoredTitle reads TitleText and TitleKind from the Raw of a transaction that was stored
+	// earlier. The kind is empty when Raw does not say it. It sends no request and returns
+	// ErrUnreadable for anything else than an entry.
+	StoredTitle(raw json.RawMessage) (text, kind string, err error)
 }
 
 // Bank is a bank that can be connected.
@@ -85,10 +89,11 @@ type Account struct {
 	// IdentificationHash stays the same across sessions. It can be empty.
 	IdentificationHash string
 	IBAN               string
-	Name               string
 	// Currency has three capital letters.
 	Currency string
 	Kind     string
+	// KindUncertain says that the bank gives no clear evidence for the kind.
+	KindUncertain bool
 }
 
 // Balance is the balance of an account at one day.
@@ -115,10 +120,52 @@ type Transaction struct {
 	Purpose              string
 	BankCode             string
 	MerchantCategoryCode string
+	// TitleText is a text of the bank besides the counterparty and the purpose, or empty. TitleKind
+	// is one of the kinds of package title, at least the direction.
+	TitleText, TitleKind string
+	// BookedAt is set only when the bank gives a time with the booking date.
+	BookedAt time.Time
+	// BalanceAfter is what the account held after the entry, or nil.
+	BalanceAfter *Money
 	// Booked is false for a pending entry.
 	Booked bool
 	// Raw is the entry as the provider sent it.
 	Raw json.RawMessage
+}
+
+// Money is a signed decimal in a currency.
+type Money struct{ Amount, Currency string }
+
+// Page is one page of transactions.
+type Page struct {
+	Entries []Transaction
+	Refused []Refusal
+	Shape   EntryShape
+}
+
+// BalanceShape counts the balances a bank sent, before any is left out. The keys of Types are the
+// documented types, "missing" and "unknown", never a text of the bank.
+type BalanceShape struct {
+	Count int
+	Types map[string]int
+}
+
+// EntryShape counts the entries a bank sent, before any is left out. Fields says how many had a
+// field, under fixed names.
+type EntryShape struct {
+	Count, Booked, Pending int
+	Fields                 map[string]int
+}
+
+// Add adds the counts of another page.
+func (s *EntryShape) Add(o EntryShape) {
+	s.Count, s.Booked, s.Pending = s.Count+o.Count, s.Booked+o.Booked, s.Pending+o.Pending
+	if s.Fields == nil {
+		s.Fields = map[string]int{}
+	}
+	for name, n := range o.Fields {
+		s.Fields[name] += n
+	}
 }
 
 // Client calls the provider with one application.
@@ -131,15 +178,16 @@ type Client interface {
 	Authorize(ctx context.Context, request ConsentRequest) (string, error)
 	// CreateSession trades the code of the redirect for a session.
 	CreateSession(ctx context.Context, code string) (Session, error)
-	// AccountKind reads the product of a legacy account without a stored default.
-	AccountKind(ctx context.Context, uid string) (string, error)
+	// AccountKind reads the product of a legacy account without a stored default, and whether it is
+	// uncertain.
+	AccountKind(ctx context.Context, uid string) (kind string, uncertain bool, err error)
 	// EndSession ends a consent.
 	EndSession(ctx context.Context, sessionID secret.String) error
 	// Balances returns the preferred snapshot for each applicable currency.
-	Balances(ctx context.Context, uid, currency string) ([]Balance, error)
+	Balances(ctx context.Context, uid, currency string) ([]Balance, BalanceShape, error)
 	// Transactions calls yield once per page. from is YYYY-MM-DD, or empty for the longest history
 	// the bank gives. An error of yield ends the read and is returned.
-	Transactions(ctx context.Context, uid, from, currency string, yield func([]Transaction, []Refusal) error) error
+	Transactions(ctx context.Context, uid, from, currency string, yield func(Page) error) error
 }
 
 // Refusal holds only bounded shape information. A negative digit count means unavailable.

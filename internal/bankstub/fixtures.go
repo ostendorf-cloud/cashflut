@@ -71,12 +71,27 @@ type Entry struct {
 	DaysAgo int
 	// Amount is a signed decimal with at most two places. Negative is spent.
 	Amount           string
+	Currency         string // Empty means EUR.
 	Counterparty     string
 	CounterpartyIBAN string
 	Purpose          string
 	// MerchantCode is the merchant category code of a card payment, or empty.
 	MerchantCode string
 	Pending      bool
+	// Sparse leaves out all but the amount, the direction, the state and the booking date, as Trade
+	// Republic does. The fields below are sent also then, each only when it is set.
+	Sparse bool
+	Note   string
+	// CodeText, Code and SubCode are the bank transaction code.
+	CodeText, Code, SubCode string
+	// BalanceAfter is the balance in EUR after the entry, and Clock the time of the booking as 15:04:05.
+	BalanceAfter, Clock string
+}
+
+// Balance is a balance that an account reports.
+type Balance struct {
+	Type, Currency, Amount string
+	DaysAgo                int
 }
 
 func history() [2][]Entry {
