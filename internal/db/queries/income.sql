@@ -73,5 +73,11 @@ ON CONFLICT (user_id) DO UPDATE SET horizon = excluded.horizon, salary_income_id
 -- name: ClearOverviewChoices :exec
 DELETE FROM overview_account_choices WHERE user_id = @user_id;
 
--- name: AddOverviewChoice :exec
-INSERT INTO overview_account_choices (id, user_id, account_id, included) VALUES (@id, @user_id, @account_id, @included);
+-- name: AddOverviewChoices :execrows
+-- Joining accounts checks membership under RLS. The caller rolls back the
+-- replacement if any requested account was missing.
+INSERT INTO overview_account_choices (id, user_id, account_id, included)
+SELECT input.id, @user_id, a.id, input.included
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@account_ids::uuid[]) AS account_id,
+             unnest(@included::boolean[]) AS included) AS input
+JOIN accounts a ON a.id = input.account_id;

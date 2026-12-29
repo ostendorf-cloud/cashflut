@@ -11,25 +11,34 @@ import (
 	"github.com/google/uuid"
 )
 
-const addOverviewChoice = `-- name: AddOverviewChoice :exec
-INSERT INTO overview_account_choices (id, user_id, account_id, included) VALUES ($1, $2, $3, $4)
+const addOverviewChoices = `-- name: AddOverviewChoices :execrows
+INSERT INTO overview_account_choices (id, user_id, account_id, included)
+SELECT input.id, $1, a.id, input.included
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::uuid[]) AS account_id,
+             unnest($4::boolean[]) AS included) AS input
+JOIN accounts a ON a.id = input.account_id
 `
 
-type AddOverviewChoiceParams struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	AccountID uuid.UUID
-	Included  bool
+type AddOverviewChoicesParams struct {
+	UserID     uuid.UUID
+	Ids        []uuid.UUID
+	AccountIds []uuid.UUID
+	Included   []bool
 }
 
-func (q *Queries) AddOverviewChoice(ctx context.Context, arg AddOverviewChoiceParams) error {
-	_, err := q.db.Exec(ctx, addOverviewChoice,
-		arg.ID,
+// Joining accounts checks membership under RLS. The caller rolls back the
+// replacement if any requested account was missing.
+func (q *Queries) AddOverviewChoices(ctx context.Context, arg AddOverviewChoicesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addOverviewChoices,
 		arg.UserID,
-		arg.AccountID,
+		arg.Ids,
+		arg.AccountIds,
 		arg.Included,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const clearOverviewChoices = `-- name: ClearOverviewChoices :exec

@@ -126,7 +126,15 @@ func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
 	if hidden.SalaryIncomeId != nil || len(hidden.Choices) > 0 {
 		t.Fatal("private account identifiers still visible")
 	}
-	member.do(http.MethodPut, "/v1/overview-settings", settings, 404, nil)
+	member.refused(http.MethodPut, "/v1/overview-settings", settings, 404, "not_found")
+	settings.Horizon = "month_end"
+	settings.SalaryIncomeId = nil
+	member.refused(http.MethodPut, "/v1/overview-settings", settings, 404, "not_found")
+	var kept gen.OverviewSettings
+	member.get("/v1/overview-settings", &kept)
+	if kept.Horizon != "salary" || len(kept.Choices) != 0 {
+		t.Fatal("failed account selection changed the settings")
+	}
 	owner.do(http.MethodDelete, "/v1/accounts/"+box.Id.String(), nil, 204, nil)
 	var after gen.RecurringReport
 	owner.get("/v1/recurring", &after)

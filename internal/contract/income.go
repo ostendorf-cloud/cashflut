@@ -65,18 +65,26 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 		if err := q.ClearOverviewChoices(ctx, user); err != nil {
 			return err
 		}
+		params := sqlcgen.AddOverviewChoicesParams{UserID: user}
 		seen := map[uuid.UUID]bool{}
 		for _, c := range p.Choices {
 			if seen[c.AccountID] {
 				return fault.Invalid
 			}
 			seen[c.AccountID] = true
-			if _, err := lockAccount(ctx, q, user, c.AccountID); err != nil {
-				return err
-			}
-			if err := q.AddOverviewChoice(ctx, sqlcgen.AddOverviewChoiceParams{ID: uuid.Must(uuid.NewV7()), UserID: user, AccountID: c.AccountID, Included: c.Included}); err != nil {
-				return err
-			}
+			params.Ids = append(params.Ids, uuid.Must(uuid.NewV7()))
+			params.AccountIds = append(params.AccountIds, c.AccountID)
+			params.Included = append(params.Included, c.Included)
+		}
+		if len(p.Choices) == 0 {
+			return nil
+		}
+		n, err := q.AddOverviewChoices(ctx, params)
+		if err != nil {
+			return err
+		}
+		if n != int64(len(p.Choices)) {
+			return fault.NotFound
 		}
 		return nil
 	})
