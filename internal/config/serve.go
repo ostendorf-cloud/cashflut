@@ -54,6 +54,7 @@ type Service struct {
 	EnableBankingURL string
 	// VAPID is empty while the server sends no notifications.
 	VAPID VAPID
+	SMTP  SMTP
 	// AI is empty while no model is set up.
 	AI AI
 	// Files says where files are kept. It is empty without a store.
@@ -172,6 +173,7 @@ func LoadService(getenv Getenv) (Service, error) {
 	s.Files = r.files()
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()
+	s.SMTP = r.smtp(s.AppURL)
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
 	local := public.Scheme == "http" && loopback(public.Hostname())
 	// The browser keeps the session and the passkeys for one origin.

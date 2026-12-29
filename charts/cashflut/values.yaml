@@ -51,6 +51,20 @@ api:
   oidcIssuer: ""
   # -- Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`.
   oidcClientId: ""
+  # -- SMTP server. Leave the mail settings empty to disable delivery.
+  smtpHost: ""
+  # -- SMTP port. Defaults to 587.
+  smtpPort: ""
+  # -- Sender address with optional display name.
+  smtpFrom: ""
+  # -- Use starttls (default) or tls for implicit TLS.
+  smtpTls: ""
+  # -- SMTP login. Requires a password.
+  smtpUser: ""
+  # -- Existing Secret holding the SMTP password.
+  smtpPasswordSecretName: ""
+  # -- Key of the SMTP password in that Secret.
+  smtpPasswordSecretKey: "password"
   # -- Label on the sign-in button. Defaults to the issuer host.
   oidcName: ""
   # -- Set to keycloak for a Keycloak issuer.

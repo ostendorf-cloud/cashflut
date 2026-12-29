@@ -27,8 +27,8 @@ x-api-environment: &api-environment
   CASHFLUT_LISTEN_ADDR: ":8080"
   CASHFLUT_METRICS_ADDR: ":9090"
   CASHFLUT_LOG_LEVEL: info
-  CASHFLUT_PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
-  CASHFLUT_APP_URL: http://localhost:${WEB_PORT:-3000}
+  CASHFLUT_PUBLIC_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
+  CASHFLUT_APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
   CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
   # The server reads this address, the browser is sent to STUB_BROWSER_URL.
   CASHFLUT_OIDC_ISSUER: http://oidc-stub:8090
@@ -40,6 +40,13 @@ x-api-environment: &api-environment
   # 32 zero bytes. A real installation makes its own with `openssl rand -base64 32`.
   CASHFLUT_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   CASHFLUT_ENABLEBANKING_URL: http://bank-stub:8091
+  CASHFLUT_SMTP_HOST: ${SMTP_HOST:-}
+  CASHFLUT_SMTP_PORT: ${SMTP_PORT:-}
+  CASHFLUT_SMTP_TLS: ${SMTP_TLS:-}
+  CASHFLUT_SMTP_FROM: ${SMTP_FROM:-}
+  CASHFLUT_SMTP_USER: ${SMTP_USER:-}
+  CASHFLUT_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  CASHFLUT_SMTP_PASSWORD_FILE: ${SMTP_PASSWORD_FILE:-}
   # Notifications are off unless the shell brings a VAPID pair. No key belongs in this file.
   CASHFLUT_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
   CASHFLUT_VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}

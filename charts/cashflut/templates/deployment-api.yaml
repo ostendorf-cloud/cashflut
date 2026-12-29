@@ -95,6 +95,33 @@ spec:
                 secretKeyRef:
                   name: {{ required "set api.encryptionKeySecretName" $values.encryptionKeySecretName | quote }}
                   key: {{ $values.encryptionKeySecretKey | quote }}
+            {{- with $values.smtpHost }}
+            - name: CASHFLUT_SMTP_HOST
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.smtpPort }}
+            - name: CASHFLUT_SMTP_PORT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.smtpFrom }}
+            - name: CASHFLUT_SMTP_FROM
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.smtpTls }}
+            - name: CASHFLUT_SMTP_TLS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.smtpUser }}
+            - name: CASHFLUT_SMTP_USER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.smtpPasswordSecretName }}
+            - name: CASHFLUT_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: {{ $values.smtpPasswordSecretKey | quote }}
+            {{- end }}
             {{- with $values.oidcName }}
             - name: CASHFLUT_OIDC_NAME
               value: {{ . | quote }}

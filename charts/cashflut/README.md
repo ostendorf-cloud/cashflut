@@ -111,6 +111,13 @@ Kubernetes: `>=1.30.0-0`
 | api.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | api.sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`CASHFLUT_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | api.shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`CASHFLUT_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| api.smtpFrom | string | `""` | Sender address with optional display name. |
+| api.smtpHost | string | `""` | SMTP server. Leave the mail settings empty to disable delivery. |
+| api.smtpPasswordSecretKey | string | `"password"` | Key of the SMTP password in that Secret. |
+| api.smtpPasswordSecretName | string | `""` | Existing Secret holding the SMTP password. |
+| api.smtpPort | string | `""` | SMTP port. Defaults to 587. |
+| api.smtpTls | string | `""` | Use starttls (default) or tls for implicit TLS. |
+| api.smtpUser | string | `""` | SMTP login. Requires a password. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
 | api.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | api.trustedProxyHeader | string | `""` | Header in which a trusted proxy sends the address of the client, for example `X-Forwarded-For` (`CASHFLUT_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |
