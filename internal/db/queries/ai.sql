@@ -30,7 +30,7 @@ WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
-SELECT id, counterparty_name, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
 WHERE space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
@@ -39,17 +39,6 @@ WHERE space_id = @space_id AND category_source IS NULL AND suggestion_source IS 
   AND NOT (id = ANY(@skipped::uuid[]))
 ORDER BY booking_date DESC, id DESC
 LIMIT 1;
-
--- name: SetSuggestion :execrows
--- Stores the answer about a transaction, only while it is as it was read and the space is on.
-UPDATE transactions t
-SET suggestion_source = 'ai', suggested_category_id = sqlc.narg('category_id'), updated_at = now()
-WHERE t.id = @id AND t.space_id = @space_id AND t.category_source IS NULL AND t.suggestion_source IS NULL
-  AND t.updated_at = sqlc.arg(read_at)::timestamptz
-  AND EXISTS (SELECT 1 FROM ai_spaces a WHERE a.space_id = t.space_id AND a.enabled)
-  -- A category that was deleted meanwhile leaves the transaction to be asked again.
-  AND (sqlc.narg('category_id')::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM categories c WHERE c.space_id = t.space_id AND c.id = sqlc.narg('category_id')));
 
 -- name: DismissSuggestion :execrows
 -- The source stays, so the model is not asked again.

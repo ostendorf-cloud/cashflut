@@ -36,11 +36,11 @@ The people the operator admits by email address: the operator, their partner, a 
 - The web app installs on a phone or computer.
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
 - A person switches each kind of message off for all their devices.
-- Every booked transaction has one category or is unsorted. Rules and the detection of transfers set it, and a value a person sets is never overwritten.
+- Every booked transaction has one category or is unsorted. Rules, transfer detection and confirmed automatic sorting can set it, and a value a person sets is never overwritten.
 - An account belongs to a person or to the household. A household account has a share in percent per member.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
 - A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
-- The model suggests categories for a person to accept. Each conversation uses one area. The server runs the queries and links the answers to transactions.
+- After all members confirm automatic sorting, the server can apply an existing category at or above the area’s adjusted score threshold. Other suggestions wait for a person. Each conversation uses one area. The server runs the queries and links the answers to transactions.
 - Monthly statistics show income, spending, categories, balances and counterparties for the household and the person including their shares.
 - People link repayments to purchases. Each purchase costs less in its original month. Links across spaces stay private. A payer can match automatically within one space after three confirmations and explicit consent.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.
@@ -59,7 +59,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - No refresh of a broker: the person starts it in Parqet.
 - No currency conversion: it needs historical exchange rates.
 - No combined answers across areas. Each area controls who receives its data.
-- A model never writes a figure or changes data.
+- A model never writes a figure. The only change its answer can trigger is a reversible assignment to an existing category.
 - No visitor statistics: nobody needs them for a private tool.
 - No invitations or password resets by email. Invitations appear after sign-in. The operator helps a person who lost every way to sign in.
 

@@ -272,7 +272,7 @@ func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, 
 }
 
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
-SELECT id, counterparty_name, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
 WHERE space_id = $1 AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
@@ -291,6 +291,7 @@ type NextUnaskedTransactionParams struct {
 type NextUnaskedTransactionRow struct {
 	ID                   uuid.UUID
 	CounterpartyName     string
+	CounterpartyIban     string
 	Purpose              string
 	TitleFallback        *string
 	TitleKind            *string
@@ -307,6 +308,7 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 	err := row.Scan(
 		&i.ID,
 		&i.CounterpartyName,
+		&i.CounterpartyIban,
 		&i.Purpose,
 		&i.TitleFallback,
 		&i.TitleKind,
@@ -415,36 +417,4 @@ type SetAutomationParams struct {
 func (q *Queries) SetAutomation(ctx context.Context, arg SetAutomationParams) error {
 	_, err := q.db.Exec(ctx, setAutomation, arg.Active, arg.Threshold, arg.SpaceID)
 	return err
-}
-
-const setSuggestion = `-- name: SetSuggestion :execrows
-UPDATE transactions t
-SET suggestion_source = 'ai', suggested_category_id = $1, updated_at = now()
-WHERE t.id = $2 AND t.space_id = $3 AND t.category_source IS NULL AND t.suggestion_source IS NULL
-  AND t.updated_at = $4::timestamptz
-  AND EXISTS (SELECT 1 FROM ai_spaces a WHERE a.space_id = t.space_id AND a.enabled)
-  -- A category that was deleted meanwhile leaves the transaction to be asked again.
-  AND ($1::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM categories c WHERE c.space_id = t.space_id AND c.id = $1))
-`
-
-type SetSuggestionParams struct {
-	CategoryID *uuid.UUID
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ReadAt     time.Time
-}
-
-// Stores the answer about a transaction, only while it is as it was read and the space is on.
-func (q *Queries) SetSuggestion(ctx context.Context, arg SetSuggestionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setSuggestion,
-		arg.CategoryID,
-		arg.ID,
-		arg.SpaceID,
-		arg.ReadAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

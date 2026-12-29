@@ -1,6 +1,6 @@
 ---
 status: superseded
-superseded_by: 0014-reversible-category-assignments
+superseded_by: 0015-reversible-category-assignments
 date: 2026-12-26
 ---
 

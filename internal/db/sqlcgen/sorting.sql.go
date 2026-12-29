@@ -5,9 +5,157 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const applyAnswer = `-- name: ApplyAnswer :execrows
+UPDATE transactions t SET suggestion_source = 'ai',
+    suggested_category_id = CASE WHEN NOT $1::boolean THEN $2::uuid END,
+    category_id = CASE WHEN $1::boolean THEN $2::uuid END,
+    category_source = CASE WHEN $1::boolean THEN 'ai' END,
+    ai_score = $3::smallint, ai_raw_score = $4::smallint,
+    ai_run_id = CASE WHEN $1::boolean THEN $5::uuid END,
+    ai_applied_at = CASE WHEN $1::boolean THEN clock_timestamp() END, updated_at = now()
+WHERE t.space_id = $6 AND t.id=ANY($7::uuid[]) AND t.category_source IS NULL AND t.suggestion_source IS NULL
+  AND ($2::uuid IS NULL OR EXISTS (SELECT FROM categories c
+    WHERE c.space_id=t.space_id AND c.id=$2 AND c.kind NOT IN ('transfer','contribution')))
+`
+
+type ApplyAnswerParams struct {
+	Automatic bool
+	Candidate *uuid.UUID
+	Score     *int16
+	Raw       *int16
+	RunID     uuid.UUID
+	SpaceID   uuid.UUID
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) ApplyAnswer(ctx context.Context, arg ApplyAnswerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, applyAnswer,
+		arg.Automatic,
+		arg.Candidate,
+		arg.Score,
+		arg.Raw,
+		arg.RunID,
+		arg.SpaceID,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const recipientPage = `-- name: RecipientPage :many
+SELECT t.id, t.updated_at,
+    (lower(btrim(t.counterparty_name)) = lower(btrim(r.counterparty_name))
+      AND sign(t.amount) = sign(r.amount) AND t.currency = r.currency
+      AND t.merchant_category_code = r.merchant_category_code
+      AND lower(btrim(t.purpose)) = lower(btrim(r.purpose)))::boolean AS compatible
+FROM transactions r JOIN transactions t ON t.space_id = r.space_id
+WHERE r.space_id = $1 AND r.id = $2
+  AND r.updated_at = $3::timestamptz AND r.category_source IS NULL AND r.suggestion_source IS NULL
+  AND t.category_source IS NULL AND t.suggestion_source IS NULL AND t.id > $4::uuid
+  AND NOT (t.id = ANY($5::uuid[]))
+  AND (t.id = r.id OR CASE WHEN cashflut_iban(r.counterparty_iban) <> ''
+       THEN cashflut_iban(t.counterparty_iban) = cashflut_iban(r.counterparty_iban)
+       ELSE cashflut_iban(t.counterparty_iban) = '' AND btrim(r.counterparty_name) <> ''
+         AND lower(btrim(t.counterparty_name)) = lower(btrim(r.counterparty_name)) END)
+ORDER BY t.id LIMIT 500
+`
+
+type RecipientPageParams struct {
+	SpaceID        uuid.UUID
+	Representative uuid.UUID
+	ReadAt         time.Time
+	AfterID        uuid.UUID
+	Skipped        []uuid.UUID
+}
+
+type RecipientPageRow struct {
+	ID         uuid.UUID
+	UpdatedAt  time.Time
+	Compatible bool
+}
+
+// Only the newest representative leaves the server. An empty identity matches just itself.
+func (q *Queries) RecipientPage(ctx context.Context, arg RecipientPageParams) ([]RecipientPageRow, error) {
+	rows, err := q.db.Query(ctx, recipientPage,
+		arg.SpaceID,
+		arg.Representative,
+		arg.ReadAt,
+		arg.AfterID,
+		arg.Skipped,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipientPageRow{}
+	for rows.Next() {
+		var i RecipientPageRow
+		if err := rows.Scan(&i.ID, &i.UpdatedAt, &i.Compatible); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sortingEvidence = `-- name: SortingEvidence :one
+WITH recipients AS (
+    SELECT t.category_id, t.ai_run_id, t.ai_corrected,
+        (t.category_source = 'manual' AND CASE WHEN cashflut_iban(r.counterparty_iban) <> ''
+       THEN cashflut_iban(t.counterparty_iban) = cashflut_iban(r.counterparty_iban)
+       ELSE cashflut_iban(t.counterparty_iban) = '' AND btrim(r.counterparty_name) <> ''
+         AND lower(btrim(t.counterparty_name)) = lower(btrim(r.counterparty_name)) END) AS is_manual
+    FROM transactions r JOIN transactions t ON t.space_id = r.space_id
+    WHERE r.id = $3 AND r.space_id = $4
+        AND (t.ai_run_id IS NOT NULL OR t.category_source = 'manual')
+)
+SELECT count(*) FILTER (WHERE is_manual) AS manual,
+       count(*) FILTER (WHERE is_manual AND category_id = $1::uuid) AS matching,
+       count(*) FILTER (WHERE ai_run_id <> $2::uuid) AS automatic,
+       count(*) FILTER (WHERE ai_run_id <> $2::uuid AND ai_corrected) AS corrected
+FROM recipients
+`
+
+type SortingEvidenceParams struct {
+	Candidate      uuid.UUID
+	RunID          uuid.UUID
+	Representative uuid.UUID
+	SpaceID        uuid.UUID
+}
+
+type SortingEvidenceRow struct {
+	Manual    int64
+	Matching  int64
+	Automatic int64
+	Corrected int64
+}
+
+func (q *Queries) SortingEvidence(ctx context.Context, arg SortingEvidenceParams) (SortingEvidenceRow, error) {
+	row := q.db.QueryRow(ctx, sortingEvidence,
+		arg.Candidate,
+		arg.RunID,
+		arg.Representative,
+		arg.SpaceID,
+	)
+	var i SortingEvidenceRow
+	err := row.Scan(
+		&i.Manual,
+		&i.Matching,
+		&i.Automatic,
+		&i.Corrected,
+	)
+	return i, err
+}
 
 const undoSorting = `-- name: UndoSorting :execrows
 

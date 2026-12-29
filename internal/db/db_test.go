@@ -192,11 +192,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		scores := strings.HasSuffix(source.Path, "_category_scores.sql")
 		if scores {
 			for _, change := range []string{
-				"ai_raw_score=101,ai_score=90", "ai_raw_score=90,ai_score=91",
-				"ai_score=-1,ai_raw_score=0", "ai_score=90", "ai_run_id=uuidv7()",
-				"category_source='ai'", "ai_corrected=true",
+				"UPDATE transactions SET ai_raw_score=101,ai_score=90", "UPDATE transactions SET ai_raw_score=90,ai_score=91",
+				"UPDATE transactions SET ai_score=-1,ai_raw_score=0", "UPDATE transactions SET ai_score=90", "UPDATE transactions SET ai_run_id=uuidv7()",
+				"UPDATE transactions SET category_source='ai'", "UPDATE transactions SET ai_corrected=true",
 			} {
-				if _, err := conn.ExecContext(t.Context(), "UPDATE transactions SET "+change); err == nil || !strings.Contains(err.Error(), "check constraint") {
+				if _, err := conn.ExecContext(t.Context(), change); err == nil || !strings.Contains(err.Error(), "check constraint") {
 					t.Fatalf("unprotected assignment %s: %v", change, err)
 				}
 			}
