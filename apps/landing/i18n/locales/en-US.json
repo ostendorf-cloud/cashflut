@@ -54,7 +54,7 @@
     },
     "household": {
       "title": "Household with shares",
-      "text": "Members see the accounts of the household, never the private ones of each other. Each household account has a share in percent per member."
+      "text": "Include people without giving them access. Compare contributions with each person’s share of costs and see which payments are overdue. Private accounts stay private."
     },
     "categories": {
       "title": "Categories and statistics",

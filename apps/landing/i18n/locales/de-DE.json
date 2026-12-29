@@ -54,7 +54,7 @@
     },
     "household": {
       "title": "Haushalt mit Anteilen",
-      "text": "Mitglieder sehen nur die Konten des Haushalts, nie die privaten der anderen. Jedes Konto im Haushalt hat einen Anteil in Prozent je Mitglied."
+      "text": "Auch Menschen ohne Zugang können sich an den Kosten beteiligen. Vergleiche Beiträge und Kostenanteile und sieh, welche Zahlungen überfällig sind. Private Konten bleiben privat."
     },
     "categories": {
       "title": "Kategorien und Auswertungen",
