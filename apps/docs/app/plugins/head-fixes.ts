@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-// Two corrections of the head that the duxt layer writes. They run on the server and in the browser,
-// so the head the crawler reads and the head the browser keeps agree. Both leave every other tag as
-// it is.
+// Three corrections of the head that the duxt layer writes. They run on the server and in the
+// browser, so the head the crawler reads and the head the browser keeps agree.
 //
 // 1. The layer writes the Markdown twin of a page (`rel="alternate" type="text/markdown"`) and the
 //    pointer to `llms.txt` (`rel="describedby"`) as root paths. Below a base path such as /docs they
@@ -11,6 +10,8 @@
 //    `noindex`. A page that points to a page that says `noindex` as its German version tells a
 //    search engine to prefer a page that it must not index, so the pages of the API reference have
 //    no alternate link to German. The sitemap has none either.
+// 3. Nuxt i18n adds the base path to the site URL for hreflang links. The site URL already has
+//    the path because canonical links need it, so remove the second copy from hreflang links.
 export default defineNuxtPlugin({
   name: 'head-fixes',
   setup() {
@@ -31,15 +32,14 @@ export default defineNuxtPlugin({
           tags.splice(index, 1)
           continue
         }
+        if (base === '' || typeof href !== 'string') continue
+        if (props.rel === 'alternate' && props.hreflang) {
+          props.href = href.replace(`${base}${base}/`, `${base}/`)
+          continue
+        }
         const twin = props.rel === 'alternate' && props.type === 'text/markdown'
         const pointer = props.rel === 'describedby'
-        if (
-          base !== '' &&
-          (twin || pointer) &&
-          typeof href === 'string' &&
-          href.startsWith('/') &&
-          !href.startsWith(`${base}/`)
-        ) {
+        if ((twin || pointer) && href.startsWith('/') && !href.startsWith(`${base}/`)) {
           props.href = `${base}${href}`
         }
       }

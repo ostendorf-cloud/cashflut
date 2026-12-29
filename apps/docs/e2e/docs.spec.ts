@@ -52,9 +52,53 @@ for (const [locale, scripts, root] of [
 
 // The static page shows both buttons before Vue has attached their handlers.
 async function openGuide(page: Page, language: typeof english) {
-  await page.goto('./' + language.code + '/guides/share-an-account/')
-  await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+  await openPage(page, language.code + '/guides/share-an-account/')
 }
+
+async function openPage(page: Page, path: string) {
+  const response = await page.goto('./' + path)
+  await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+  return response!
+}
+
+async function alternates(page: Page, html?: string) {
+  return page.evaluate((source) => {
+    const doc = source === undefined ? document : new DOMParser().parseFromString(source, 'text/html')
+    const links = doc.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]')
+    return Array.from(links, (link) => [link.hreflang, link.getAttribute('href')]).sort()
+  }, html)
+}
+
+function expectedAlternates(path: string) {
+  const en = site + '/en-US/' + path
+  const de = site + '/de-DE/' + path
+  const links = [
+    ['en', en],
+    ['en-US', en],
+    ['x-default', en],
+  ]
+  if (!path.startsWith('api/')) links.push(['de', de], ['de-DE', de])
+  return links.sort()
+}
+
+test('hreflang links include the base path once', async ({ page }) => {
+  for (const [locale, path] of [
+    ['en-US', 'guides/connect-a-bank'],
+    ['de-DE', 'api/account/getme'],
+    ['de-DE', 'guides/share-an-account'],
+  ] as const) {
+    const response = await openPage(page, locale + '/' + path + '/')
+    const expected = expectedAlternates(path)
+    expect(await alternates(page, await response.text())).toEqual(expected)
+    expect(await alternates(page)).toEqual(expected)
+  }
+
+  const original = await page.evaluateHandle(() => document)
+  await page.getByRole('navigation', { name: german.navigation }).locator('a').first().click()
+  await expect(page).toHaveURL(site + '/de-DE/guides/connect-a-bank')
+  expect(await original.evaluate((doc) => doc === document)).toBe(true)
+  await expect.poll(() => alternates(page)).toEqual(expectedAlternates('guides/connect-a-bank'))
+})
 
 async function checkGuide(page: Page, language: typeof english, initial = false) {
   const section = base + language.code + '/guides/'
