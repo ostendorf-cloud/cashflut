@@ -60,3 +60,11 @@ func TestClean(t *testing.T) {
 		}
 	}
 }
+
+func TestShortHouseholdNames(t *testing.T) {
+	t.Parallel()
+	r := redact.New([]redact.Person{{Name: "李"}, {Name: "47"}, {Name: "Jo\u200bel"}})
+	if r.Clean("李 47 Joel") != "[name] [name] [name]" {
+		t.Fatal("a short or formatted name reached the model")
+	}
+}

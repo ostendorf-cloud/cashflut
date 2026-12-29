@@ -42,7 +42,8 @@ type Person struct {
 
 // Redactor removes IBANs, card numbers, long numbers and the names of people from a text.
 type Redactor struct {
-	known map[string]bool
+	known   map[string]bool
+	symbols []string
 }
 
 // spellings are the two forms in which words are compared: without marks, and with umlauts written
@@ -73,9 +74,13 @@ func New(people []Person) *Redactor {
 		}
 	}
 	for _, p := range people {
-		words := word.FindAllString(norm.NFC.String(p.Name), -1)
+		name := normalize(p.Name)
+		words := word.FindAllString(name, -1)
+		if len(words) == 0 && strings.TrimSpace(name) != "" {
+			r.symbols = append(r.symbols, name)
+		}
 		for _, w := range words {
-			add(w, 2)
+			add(w, 1)
 		}
 		// Banks also write a name without spaces, sometimes with the last name first.
 		if n := len(words); n > 1 {
@@ -90,17 +95,21 @@ func New(people []Person) *Redactor {
 	return r
 }
 
+func normalize(text string) string {
+	text = hidden.ReplaceAllString(norm.NFC.String(text), "")
+	text = space.ReplaceAllString(text, " ")
+	return dash.ReplaceAllString(text, "-")
+}
+
 // Clean returns the text without IBANs, card numbers, long numbers and known names. Cut a text only
 // after Clean: a cut number would slip through.
 func (r *Redactor) Clean(text string) string {
-	text = norm.NFC.String(text)
-	// The expressions for numbers know only plain separators, so no other one may keep them apart.
-	text = hidden.ReplaceAllString(text, "")
-	text = space.ReplaceAllString(text, " ")
-	text = dash.ReplaceAllString(text, "-")
-	text = removeIBANs(text)
+	text = removeIBANs(normalize(text))
 	text = maskedCard.ReplaceAllString(text, numberPlaceholder)
 	text = longNumber.ReplaceAllString(text, numberPlaceholder)
+	for _, name := range r.symbols {
+		text = strings.ReplaceAll(text, name, namePlaceholder)
+	}
 	return word.ReplaceAllStringFunc(text, func(w string) string {
 		for _, s := range spellings(w) {
 			if r.known[s] {
