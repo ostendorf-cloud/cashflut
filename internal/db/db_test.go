@@ -435,6 +435,29 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatalf("lost repayment rule: %v", err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_household_people.sql") {
+			var space string
+			if err := conn.QueryRowContext(t.Context(), `INSERT INTO spaces(id,kind,name)
+				VALUES(uuidv7(),'household','test') RETURNING id`).Scan(&space); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(t.Context(), `WITH person AS (
+				INSERT INTO household_people(space_id,name) VALUES($1,'test') RETURNING id,space_id)
+				INSERT INTO household_person_pictures(space_id,person_id,object_key,key_id,content_type,size_bytes)
+				SELECT space_id,id,'files/' || space_id,'test','image/png',1 FROM person`, space); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "downgrade would remove household entries") {
+				t.Fatalf("populated household rollback: %v", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM spaces WHERE id=$1", space); err != nil {
+				t.Fatal(err)
+			}
+			var queued bool
+			if err := conn.QueryRowContext(t.Context(), "DELETE FROM file_deletions WHERE object_key=$1 RETURNING true", "files/"+space).Scan(&queued); err != nil || !queued {
+				t.Fatalf("missing picture cleanup: %v", err)
+			}
+		}
 		if purchaseShares {
 			for _, values := range [][2]any{{nil, 1}, {1, nil}, {1, 2}, {1, -1}, {"NaN", 0}} {
 				if _, err := conn.ExecContext(t.Context(), "UPDATE tax_marks SET personal=$1, repaid=$2", values[0], values[1]); err == nil {
