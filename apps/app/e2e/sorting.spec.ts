@@ -73,3 +73,47 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     })
   })
 }
+
+test('reviews a proposal and refreshes the open payment badge', async ({ page, context }) => {
+  await signIn(context)
+  const proposal = categoryId(personalSpace.id, 4)
+  let pending = true
+  const through = '2026-01-02T00:00:00Z'
+  await page.route('**/v1/spaces/*/sorting**', async (route) => {
+    const req = route.request()
+    if (req.method() === 'POST') {
+      const body = req.postDataJSON()
+      if (body.id === proposal && body.action === 'approve' && body.version === 'a'.repeat(64))
+        pending = false
+      return route.fulfill({ status: 204 })
+    }
+    const url = new URL(req.url())
+    const active = pending && url.pathname.includes(personalSpace.id)
+    const groups =
+      active && url.searchParams.get('section') === 'proposals'
+        ? [{ id: proposal, kind: 'category', label: 'Archery', count: 2, version: 'a'.repeat(64) }]
+        : []
+    return route.fulfill({
+      json: {
+        since: '1970-01-01T00:00:00Z',
+        through,
+        unsorted: 0,
+        suggested: active ? 2 : 0,
+        recent: 0,
+        proposals: active ? 1 : 0,
+        items: [],
+        groups,
+      },
+    })
+  })
+  await page.goto('/en-US/sorting?section=proposals')
+  const link = page.getByRole('link', { name: /Sort transactions/ })
+  await expect(link).toContainText('2')
+  await expect(page.getByRole('heading', { name: /Archery/ })).toBeVisible()
+  const approve = page.getByRole('button', { name: 'Accept proposal' })
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => pending).toBe(false)
+  await expect(link).not.toContainText('2')
+  await expect(approve).toBeHidden()
+})

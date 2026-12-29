@@ -199,3 +199,81 @@ func TestSortingPages(t *testing.T) {
 		}
 	}
 }
+
+func TestSortingThresholdAndConsent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	a := p.manualAccount("Cash", "cash", "100")
+	model := f.withModel(t)
+	path := "/v1/spaces/" + space.String() + "/ai"
+	p.switchAI(space, true)
+	food := p.category(space, "living.groceries").Id
+	answer := func(score string) {
+		model.answer(func(int) reply {
+			return reply{status: 200, content: `{"category":"living / groceries","confidence":` + score + `,"kind":"","name":"","rule":false,"parent":""}`}
+		})
+	}
+	answer("100")
+	old := p.enter(a.Id, "-1", "Old consent", "weekly")
+	f.sweep(t)
+	p.open(old.Id, &food)
+	for _, s := range p.aiStatus().Spaces {
+		if s.SpaceId == space {
+			p.do(http.MethodPut, path+"/confirmation", map[string]any{"revision": s.Revision, "acknowledge_automation": true}, 200, nil)
+		}
+	}
+	configure := func(enabled bool, threshold int) {
+		p.do(http.MethodPut, path, map[string]any{"enabled": true, "auto_apply": enabled, "auto_apply_threshold": threshold}, 200, nil)
+	}
+	configure(false, 0)
+	disabled := p.enter(a.Id, "-1", "Disabled", "weekly")
+	f.sweep(t)
+	p.open(disabled.Id, &food)
+	configure(true, 100)
+	perfect := p.enter(a.Id, "-1", "Perfect", "weekly")
+	f.sweep(t)
+	p.sorted(perfect.Id, &food, "ai")
+	answer("99")
+	below := p.enter(a.Id, "-1", "Below", "weekly")
+	f.sweep(t)
+	p.open(below.Id, &food)
+	answer("101")
+	invalid := p.enter(a.Id, "-1", "Invalid", "weekly")
+	f.sweep(t)
+	p.open(invalid.Id, &food)
+	answer("100")
+	mixed := p.enter(a.Id, "-1", "Mixed", "weekly")
+	refund := p.enter(a.Id, "1", "Mixed", "weekly")
+	f.sweep(t)
+	p.open(mixed.Id, nil)
+	p.open(refund.Id, &food)
+	if len(model.requests()) != 6 {
+		t.Fatal("mixed group caused an extra call")
+	}
+}
+
+func TestSortingProposalOff(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	a := p.manualAccount("Cash", "cash", "100")
+	model := f.withModel(t)
+	p.switchAI(space, true)
+	model.answer(func(int) reply {
+		return reply{status: 200, content: `{"category":"-","confidence":0,"kind":"spending","name":"Archery","rule":false,"parent":""}`}
+	})
+	p.enter(a.Id, "-1", "Shop", "weekly")
+	f.sweep(t)
+	p.switchAI(space, false)
+	var page gen.SortingPage
+	p.get("/v1/spaces/"+space.String()+"/sorting", &page)
+	if page.Proposals != 0 || page.Unsorted != 1 || page.Suggested != 0 {
+		t.Fatal("stale proposal after disablement")
+	}
+	if n := f.count(t, "SELECT count(*) FROM transactions WHERE proposal_id IS NOT NULL"); n != 0 {
+		t.Fatal("stale proposal link")
+	}
+}
