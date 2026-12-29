@@ -90,7 +90,9 @@ function back() {
     <article v-if="row" class="grid min-w-0 max-w-3xl gap-5">
       <header class="flex flex-wrap items-baseline justify-between gap-2">
         <h2 class="min-w-0 text-xl font-semibold break-words">{{ titleOf(row) }}</h2>
-        <p class="text-xl font-semibold tabular-nums">{{ signedMoney(row.amount, row.currency) }}</p>
+        <p class="text-xl font-semibold tabular-nums">
+          <SignedAmount :amount="row.amount" :currency="row.currency" :transfer="row.own_transfer" />
+        </p>
       </header>
       <p v-if="pending">{{ t('transactions.pending.text') }}</p>
       <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />

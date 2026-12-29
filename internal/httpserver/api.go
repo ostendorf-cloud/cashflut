@@ -523,7 +523,7 @@ func titleOf(e title.Entry) (text *string, key *gen.TitleKey) {
 func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	out := gen.Transaction{
-		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban),
+		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban), OwnTransfer: &t.OwnTransfer,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,
@@ -590,7 +590,7 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 func toPending(t sqlcgen.ListPendingTransactionsRow) gen.PendingTransaction {
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	return gen.PendingTransaction{
-		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban),
+		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban), OwnTransfer: &t.OwnTransfer,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		Date: t.EntryDate, Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,

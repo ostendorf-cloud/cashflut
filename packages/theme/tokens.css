@@ -4,6 +4,8 @@
  * apps/app/tests/theme-contrast.test.ts checks the pairs and their sRGB equivalents.
  */
 :root {
+  --payment-out: oklch(0.48 0.16 27);
+  --payment-in: oklch(0.43 0.1 155);
   --radius: 0.5rem;
 
   --background: oklch(1 0 0);
@@ -42,6 +44,8 @@
 }
 
 .dark {
+  --payment-out: oklch(0.78 0.13 27);
+  --payment-in: oklch(0.8 0.12 155);
   --background: oklch(0.17 0.005 250);
   --foreground: oklch(0.96 0.003 250);
   --card: oklch(0.2 0.005 250);

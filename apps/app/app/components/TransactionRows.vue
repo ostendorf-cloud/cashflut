@@ -19,6 +19,7 @@
       matched_person_id?: string
       contribution_conflict?: boolean
       counterparty_iban?: string
+      own_transfer?: boolean
       source?: Transaction['source']
       category_id?: Transaction['category_id']
       category_source?: Transaction['category_source']
@@ -316,7 +317,11 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
             t('repayment.settled')
           }}</UiBadge>
           <p class="font-semibold tabular-nums">
-            {{ signedMoney(item.counted_amount ?? item.amount, item.currency) }}
+            <SignedAmount
+              :amount="item.counted_amount ?? item.amount"
+              :currency="item.currency"
+              :transfer="item.own_transfer"
+            />
           </p>
           <p
             v-if="

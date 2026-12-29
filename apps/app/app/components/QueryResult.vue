@@ -218,7 +218,9 @@ const nothing = computed(() => {
               {{ day(item.booking_date) }}<template v-if="purposeOf(item)"> · {{ purposeOf(item) }}</template>
             </p>
           </div>
-          <span class="shrink-0 tabular-nums">{{ signedMoney(item.amount, item.currency) }}</span>
+          <span class="shrink-0 tabular-nums"
+            ><SignedAmount :amount="item.amount" :currency="item.currency"
+          /></span>
         </li>
       </ul>
       <p>

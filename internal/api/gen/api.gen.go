@@ -6567,6 +6567,11 @@ type PendingTransaction struct {
 	// Examples: DE89370400440532013000
 	OwnIban *string `json:"own_iban,omitempty"`
 
+	// OwnTransfer Whether the payment moves money between own accounts, independently of manual categorization.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
+
 	// Purpose The purpose text.
 	//
 	// Examples: Invoice 42
@@ -8658,6 +8663,11 @@ type Transaction struct {
 	//
 	// Examples: DE89370400440532013000
 	OwnIban *string `json:"own_iban,omitempty"`
+
+	// OwnTransfer Whether the payment moves money between own accounts, independently of manual categorization.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
 
 	// ProjectIds The projects of the own spaces that hold it, the personal one first.
 	ProjectIds []openapi_types.UUID `json:"project_ids"`

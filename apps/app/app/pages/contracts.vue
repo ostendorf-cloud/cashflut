@@ -249,7 +249,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           </div>
           <div class="flex items-center gap-2">
             <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
-            <span class="tabular-nums">{{ money(item.amount, item.currency) }}</span>
+            <span class="tabular-nums"
+              ><SignedAmount :amount="item.amount" :currency="item.currency" expense
+            /></span>
           </div>
         </li>
       </ul>
@@ -271,7 +273,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="flex min-w-0 flex-col gap-1">
             <h3 class="font-medium break-words">{{ item.name }}</h3>
             <p class="text-sm tabular-nums">
-              {{ money(item.amount, item.currency) }} ·
+              <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
               {{ schedule(item) }}
             </p>
             <p class="text-sm text-muted-foreground">
@@ -319,7 +321,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             <div class="flex min-w-0 flex-col gap-1">
               <h3 class="font-medium break-words">{{ item.name }}</h3>
               <p class="text-sm tabular-nums">
-                {{ money(item.amount, item.currency) }} ·
+                <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
                 {{ schedule(item) }}
               </p>
               <p
@@ -396,7 +398,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="min-w-0 text-sm">
             <p class="break-words">{{ partyName(item) }}</p>
             <p class="text-muted-foreground tabular-nums">
-              {{ money(item.amount, item.currency) }} ·
+              <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
               {{ schedule(item) }}
               ·
               {{ accountName(item.account_id) }}

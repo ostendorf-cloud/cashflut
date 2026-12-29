@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const notify = useNotify()
-const { day, signedMoney } = useFormat()
+const { day } = useFormat()
 const { titleOf } = useTitle()
 const { name, options } = useCategories()
 const { reviewSorting, undoSorting } = useMutations(returnToList)
@@ -243,7 +243,9 @@ function count(s: (typeof sections)[number]) {
         >
           <div class="min-w-0 break-words">
             <p>{{ titleOf(item) }} · {{ day(item.booking_date) }}</p>
-            <p>{{ signedMoney(item.amount, item.currency) }} · {{ name(item.category_id) }}</p>
+            <p>
+              <SignedAmount :amount="item.amount" :currency="item.currency" /> · {{ name(item.category_id) }}
+            </p>
             <p v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }} {{ item.ai_score }}</p>
             <p v-if="item.suggestion">
               {{ name(item.suggestion.category_id) }} {{ item.suggestion.ai_score }}

@@ -115,6 +115,14 @@ LIMIT 500;
 
 -- name: ListTransactions :many
 SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+       (cashflut_iban(t.counterparty_iban) <> ''
+        AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(t.counterparty_iban)
+              AND (own.space_id = t.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = t.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
@@ -157,6 +165,14 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: ListPendingTransactions :many
 SELECT p.id, p.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
+       (cashflut_iban(p.counterparty_iban) <> ''
+        AND cashflut_iban(p.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(p.counterparty_iban)
+              AND (own.space_id = p.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = p.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
        p.title_fallback, p.title_kind
 FROM pending_transactions p

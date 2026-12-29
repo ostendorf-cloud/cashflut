@@ -5788,6 +5788,11 @@ export interface components {
              */
             account_id: string;
             /**
+             * @description Whether the payment moves money between own accounts, independently of manual categorization.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
              * @description The IBAN of the account when known.
              * @example DE89370400440532013000
              */
@@ -9565,6 +9570,11 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             account_id: string;
+            /**
+             * @description Whether the payment moves money between own accounts, independently of manual categorization.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * @description The IBAN of the account when known.
              * @example DE89370400440532013000

@@ -10244,6 +10244,10 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_transfer:
+          type: "boolean"
+          description: "Whether the payment moves money between own accounts, independently of manual categorization."
+          examples: [false]
         own_iban:
           type: "string"
           description: "The IBAN of the account when known."
@@ -14339,6 +14343,10 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_transfer:
+          type: "boolean"
+          description: "Whether the payment moves money between own accounts, independently of manual categorization."
+          examples: [false]
         own_iban:
           type: "string"
           description: "The IBAN of the account when known."
