@@ -646,6 +646,32 @@ createServer(async (request, response) => {
       return send(response, 201, state.household)
     }
     if (!state.household || item !== state.household.id) return problem(response, 404, 'not_found')
+    if (action === 'comparison')
+      return send(
+        response,
+        200,
+        (state.household.people ?? []).map((p) => ({
+          person_id: p.id,
+          currency: 'EUR',
+          paid: '300',
+          cost: '400',
+          total_paid: '600',
+          total_cost: '800',
+        })),
+      )
+    if (action === 'people') {
+      const people = (state.household.people ??= [])
+      if (!sub)
+        people.push({
+          id: id(counter++),
+          name: String(body.name),
+          ibans: [],
+          updated_at: new Date().toISOString(),
+        })
+      else if (method === 'PUT') Object.assign(people.find((p) => p.id === sub) ?? {}, body)
+      else state.household.people = people.filter((p) => p.id !== sub)
+      return send(response, sub ? 200 : 201, state.household)
+    }
     if (action === 'leave') {
       state.household = null
       state.accounts = state.accounts.filter((account) => account.managed_by.user_id === alex.user_id)

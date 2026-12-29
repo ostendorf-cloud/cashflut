@@ -52,6 +52,7 @@ async function saveName() {
   }
 }
 
+const claim = ref('')
 const email = ref('')
 const emailError = ref<string>()
 const sent = ref('')
@@ -62,7 +63,8 @@ async function sendInvitation() {
   emailError.value = /^[^\s@]+@[^\s@]+$/.test(value) ? undefined : messageKey('household.invite.invalid')
   if (emailError.value || !session.household) return
   try {
-    await invite.mutateAsync({ id: session.household.id, email: value })
+    await invite.mutateAsync({ id: session.household.id, email: value, person_id: claim.value || undefined })
+    claim.value = ''
     sent.value = value
     email.value = ''
   } catch (error) {
@@ -154,6 +156,7 @@ async function leave() {
         </UiCardContent>
       </UiCard>
 
+      <HouseholdEntries :key="data.id" :household="data" />
       <UiCard>
         <UiCardHeader>
           <h2 class="leading-none font-semibold">{{ t('household.invite.title') }}</h2>
@@ -161,6 +164,15 @@ async function leave() {
         </UiCardHeader>
         <UiCardContent class="flex flex-col gap-3">
           <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">
+            <SelectField
+              v-if="data.people?.length"
+              v-model="claim"
+              :label="t('people.claim')"
+              :options="[
+                { value: '', label: t('people.newMember') },
+                ...data.people.map((p) => ({ value: p.id, label: p.name })),
+              ]"
+            />
             <TextField
               v-model="email"
               type="email"
@@ -224,7 +236,7 @@ async function leave() {
 
       <section aria-labelledby="leave-title" class="flex flex-col gap-2">
         <h2 id="leave-title" class="font-semibold">{{ t('household.leave.title') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ t('household.leave.text') }}</p>
+        <p class="text-sm text-muted-foreground">{{ t('household.leave.text') }} {{ t('people.privacy') }}</p>
         <div>
           <UiButton variant="destructive" class="max-md:h-11" @click="leaveOpen = true">
             {{ t('household.leave.action') }}

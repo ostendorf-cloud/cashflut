@@ -1,9 +1,14 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import type { Account, Person } from '@cashflut/api-client'
+import type { Account, Person, Schemas } from '@cashflut/api-client'
 
 // The shares of a household account: one field for each member, with the sum and what is left.
-const props = defineProps<{ account: Account; householdId: string; members: Person[] }>()
+const props = defineProps<{
+  account: Account
+  householdId: string
+  members: Person[]
+  people: Schemas['HouseholdPerson'][]
+}>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const { percent } = useFormat()
@@ -23,6 +28,9 @@ watch(open, (value) => {
       return [member.user_id, percentString(parsePercent(share?.percent ?? '0') ?? 0)]
     }),
   )
+  for (const p of props.people)
+    inputs.value['person:' + p.id] =
+      props.account.person_shares?.find((s) => s.person_id === p.id)?.percent ?? '0'
 })
 
 const check = computed(() => checkShares(inputs.value))
@@ -36,7 +44,7 @@ async function save() {
   try {
     await assignAccount.mutateAsync({
       id: props.account.id,
-      assignment: { household_id: props.householdId, shares },
+      assignment: { household_id: props.householdId, ...splitShares(shares) },
     })
     open.value = false
     notify.success(t('account.shares.saved'))
@@ -65,6 +73,16 @@ async function save() {
       :maxlength="6"
       :error="check.invalid.includes(member.user_id) ? messageKey('account.shares.invalid') : undefined"
       @update:model-value="inputs[member.user_id] = $event"
+    />
+    <TextField
+      v-for="p in people"
+      :key="p.id"
+      :model-value="inputs['person:' + p.id] ?? ''"
+      :label="t('people.entry', { name: p.name })"
+      inputmode="decimal"
+      :maxlength="6"
+      :error="check.invalid.includes('person:' + p.id) ? messageKey('account.shares.invalid') : undefined"
+      @update:model-value="inputs['person:' + p.id] = $event"
     />
     <p role="status" class="text-sm" :class="check.exceeds ? 'text-destructive' : 'text-muted-foreground'">
       {{

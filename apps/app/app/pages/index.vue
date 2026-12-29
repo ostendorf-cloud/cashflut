@@ -79,6 +79,7 @@ const status = useViewState(overview, () => overview.data.value?.defaults.length
                 >
                 <p class="text-sm text-muted-foreground">
                   {{ t(`overview.kind.${line.kind}`) }} {{ line.due && day(line.due) }}
+                  <strong v-if="line.late">{{ t('people.late') }}</strong>
                 </p>
               </div>
               <span v-if="line.amount" class="tabular-nums">{{ money(line.amount, group.currency) }}</span>

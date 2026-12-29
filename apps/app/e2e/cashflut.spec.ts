@@ -1186,6 +1186,19 @@ test.describe('signed in', () => {
     await expect(page.getByText('Noch keine Regeln')).toBeVisible()
   })
 
+  test('adds and removes a household entry without signing in another user', async ({ page }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Robin (without sign-in)', { exact: false })).toBeVisible()
+    await expectAccessible(page)
+    await page.getByRole('button', { name: 'Remove person' }).click()
+    await dialog.getByRole('button', { name: 'Remove person' }).click()
+    await expect(page.getByRole('button', { name: 'Remove person' })).toHaveCount(0)
+  })
+
   test('invites, withdraws and leaves the household', async ({ page }) => {
     await page.goto('/en-US/household')
     await page.getByLabel('Email address').fill('robin@example.com')

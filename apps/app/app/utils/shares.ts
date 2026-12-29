@@ -59,3 +59,18 @@ export function checkShares(inputs: Record<string, string>): ShareCheck {
   const exceeds = total > whole
   return { invalid, total, exceeds, shares: invalid.length === 0 && !exceeds ? shares : null }
 }
+
+/** Keep the two kinds of target distinct while validating their combined total. */
+export function splitShares(rows: NonNullable<ShareCheck['shares']>) {
+  return {
+    shares: rows.filter((s) => !s.user_id.startsWith('person:')),
+    person_shares: rows
+      .filter((s) => s.user_id.startsWith('person:'))
+      .map((s) => ({ person_id: s.user_id.slice(7), percent: s.percent })),
+  }
+}
+
+export function contributionTarget(value: string) {
+  if (!value) return {}
+  return value.startsWith('person:') ? { person_id: value.slice(7) } : { user_id: value }
+}
