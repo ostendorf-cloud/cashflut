@@ -172,6 +172,34 @@
       "resetKind": "Kontoart der Bank übernehmen",
       "iban": "Dieses Konto hat eine IBAN. Deshalb kannst du weder Bargeld noch Depot wählen."
     },
+    "logo": {
+      "action": "Logo wählen",
+      "description": "Wähle die Bank dieses Kontos oder lade ein Bild hoch. Alle, die das Konto sehen, sehen auch das Logo.",
+      "connected": "Das Logo kommt von der Bankverbindung. Solange du dein früher hochgeladenes Bild nicht entfernst, erscheint es stattdessen.",
+      "bank": {
+        "title": "Bank",
+        "save": "Diese Bank verwenden",
+        "saved": "Das Konto zeigt das Logo von {bank}, wenn es eines gibt.",
+        "remove": "Bank entfernen",
+        "removed": "Die Bank ist vom Konto entfernt.",
+        "noApplication": "Die Liste der Banken kommt von Enable Banking. Damit du daraus wählen kannst, trage auf der Seite Bankzugang deine eigene Anwendung ein."
+      },
+      "picture": {
+        "title": "Eigenes Bild",
+        "add": "Bild hochladen",
+        "hint": "PNG oder JPEG, höchstens 1 MB und 2000 Pixel pro Seite. Das Bild wird gespeichert, sobald du es wählst, und ersetzt das Logo der Bank.",
+        "uploading": "Das Bild wird hochgeladen.",
+        "saved": "Das Bild ist gespeichert.",
+        "tooLarge": "Das Bild ist größer als 1 MB. Wähle ein kleineres.",
+        "unsupported": "Diese Datei ist kein PNG oder JPEG mit höchstens 2000 Pixeln pro Seite. Wähle ein anderes Bild.",
+        "unavailable": "Der Dateispeicher antwortet nicht. Versuche es später noch einmal.",
+        "noStore": "Diese Installation hat keinen Dateispeicher. Deshalb kannst du kein Bild hochladen.",
+        "remove": "Bild entfernen",
+        "removed": "Das Bild ist gelöscht.",
+        "confirmTitle": "Bild entfernen?",
+        "confirmText": "Das Bild wird gelöscht. Danach zeigt das Konto das Logo seiner Bank oder ein Symbol."
+      }
+    },
     "delete": {
       "title": "Konto löschen",
       "text": "Entfernt dieses Konto mit Kontoständen und Umsätzen aus {product}. Ein Konto bei einer Bank bleibt unberührt.",

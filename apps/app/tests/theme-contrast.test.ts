@@ -98,6 +98,9 @@ describe.each([
   it('defines every token it checks', () => {
     for (const name of [...textPairs, ...controlPairs].flat()) expect(theme[name], name).toBeDefined()
   })
+  it('keeps the field behind a logo light', () => {
+    expect(luminance(theme.logo!)).toBeGreaterThan(0.9)
+  })
   it.each(surfaces)('keeps primary button text legible on hover over %s', (surface) => {
     // Shared buttons use hover:bg-primary/90, composited over the surrounding surface.
     const hover = theme.primary!.map((channel, i) => 0.9 * channel + 0.1 * theme[surface]![i]!) as Rgb

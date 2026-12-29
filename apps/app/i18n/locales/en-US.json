@@ -172,6 +172,34 @@
       "resetKind": "Use the bank’s kind",
       "iban": "This account has an IBAN, so you cannot choose cash or a depot."
     },
+    "logo": {
+      "action": "Choose logo",
+      "description": "Choose the bank of this account or upload a picture. Everyone who sees the account sees the logo.",
+      "connected": "The logo comes from the bank connection. A picture you uploaded before goes before it until you remove it.",
+      "bank": {
+        "title": "Bank",
+        "save": "Use this bank",
+        "saved": "The account shows the logo of {bank} if the bank has one.",
+        "remove": "Remove bank",
+        "removed": "The bank is removed from the account.",
+        "noApplication": "The list of banks comes from Enable Banking. To choose from it, add your own application on the page Bank access."
+      },
+      "picture": {
+        "title": "Own picture",
+        "add": "Upload a picture",
+        "hint": "PNG or JPEG, at most 1 MB and 2000 pixels per side. It shows in place of the logo of the bank and is stored as soon as you choose it.",
+        "uploading": "The picture is uploading.",
+        "saved": "The picture is stored.",
+        "tooLarge": "The picture is larger than 1 MB. Choose a smaller one.",
+        "unsupported": "This file is no PNG or JPEG with at most 2000 pixels per side. Choose another picture.",
+        "unavailable": "The file store does not answer. Try again later.",
+        "noStore": "This installation has no file store, so you cannot upload a picture.",
+        "remove": "Remove picture",
+        "removed": "The picture is deleted.",
+        "confirmTitle": "Remove the picture?",
+        "confirmText": "The picture is deleted. The account then shows the logo of its bank or an icon."
+      }
+    },
     "delete": {
       "title": "Delete the account",
       "text": "Removes this account with its balances and transactions from {product}. An account at a bank is not touched.",

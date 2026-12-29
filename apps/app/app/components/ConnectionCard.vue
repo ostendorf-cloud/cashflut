@@ -45,10 +45,13 @@ async function remove() {
 <template>
   <li class="flex flex-col gap-3 p-4" :aria-labelledby="`${id}-name`">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 :id="`${id}-name`" class="font-medium break-words">
-        {{ connection.bank_name }}
-        <span class="font-normal text-muted-foreground">{{ country(connection.bank_country) }}</span>
-      </h3>
+      <div class="flex min-w-0 items-center gap-3">
+        <BankLogo :bank="connection" />
+        <h3 :id="`${id}-name`" class="min-w-0 font-medium break-words">
+          {{ connection.bank_name }}
+          <span class="font-normal text-muted-foreground">{{ country(connection.bank_country) }}</span>
+        </h3>
+      </div>
       <p
         class="flex items-center gap-1.5 text-sm font-medium"
         :class="{ 'text-destructive': connection.state === 'expired' || connection.state === 'revoked' }"
