@@ -27,7 +27,7 @@ type sender struct {
 }
 
 // New bounds both the number of outstanding deliveries and their duration.
-func New(c config.SMTP, origin string, logger *slog.Logger) *accounts.MailConfig {
+func New(parent context.Context, c config.SMTP, origin string, logger *slog.Logger) *accounts.MailConfig {
 	if c.Host == "" {
 		return nil
 	}
@@ -37,7 +37,7 @@ func New(c config.SMTP, origin string, logger *slog.Logger) *accounts.MailConfig
 		case slots <- struct{}{}:
 			go func() {
 				defer func() { <-slots }()
-				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 				defer cancel()
 				run(ctx)
 			}()
@@ -57,9 +57,10 @@ func (s sender) content(m accounts.Message) string {
 		return "Review and confirm account deletion within 30 minutes.\r\nPrüfe und bestätige die Kontolöschung innerhalb von 30 Minuten.\r\n" + s.origin + "/en-US/account/delete#" + m.Token
 	case accounts.DeletionCompleted:
 		return "We deleted your account.\r\nWir haben dein Konto gelöscht."
-	default:
+	case accounts.InvitationMail, accounts.InvitationConfirmation, accounts.PasswordReset, accounts.EmailSignIn, accounts.NewSignIn:
 		return ""
 	}
+	return ""
 }
 
 var errDelivery = errors.New("account mail delivery failed")

@@ -225,7 +225,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	})
 	households := household.New(pool, nil)
 	signIn, err = auth.New(auth.Options{
-		Mail: delivery.New(service.SMTP, service.AppURL, logger),
+		Mail: delivery.New(ctx, service.SMTP, service.AppURL, logger),
 		Pool: pool, AccountPool: accountPool, Issuer: service.OIDCIssuer, ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
 		AllowedEmails: service.AllowedEmails, Origin: service.AppURL, EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
 		Erase: erasure.New(pool, connections, households), TrustedProxyHeader: service.TrustedProxyHeader, Logger: logger,

@@ -15,7 +15,7 @@ import (
 
 func TestAccountMail(t *testing.T) {
 	t.Parallel()
-	c := New(config.SMTP{Host: "smtp.example.com"}, "https://app.example.com", slog.Default())
+	c := New(t.Context(), config.SMTP{Host: "smtp.example.com"}, "https://app.example.com", slog.Default())
 	release := make(chan struct{})
 	defer close(release)
 	for range 8 {
