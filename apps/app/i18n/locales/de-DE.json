@@ -424,7 +424,7 @@
     },
     "invite": {
       "title": "Person einladen",
-      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. {product} verschickt keine E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
+      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. {product} verschickt Einladungen nicht per E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
       "field": "E-Mail-Adresse",
       "invalid": "Gib eine E-Mail-Adresse wie alex{'@'}example.com ein.",
       "action": "Einladen",
@@ -596,9 +596,11 @@
       "invalid": "Der Link ist ungültig oder abgelaufen. Fordere einen neuen an.",
       "dependencies": "Verschiebe zuerst die von dir verwalteten Konten aus dem Haushalt. Bleibt die Löschung gesperrt, bitte den Betreiber um Hilfe mit abhängigen Daten.",
       "taxes": "Jahresarchiv für die Steuer mit Belegen als ZIP herunterladen",
-      "loss": "Du verlierst dauerhaft deinen Zugang, deine Konten, Buchungen, Gespräche und privaten Dateien. Cashflut beendet Bankfreigaben, stoppt die Synchronisierung und entfernt gespeicherte Zugangsdaten. Entferne die private Integration selbst in Parqet. Dateien werden zur Löschung vorgemerkt. Andere Mitglieder behalten Dokumente, Regeln und Kategorien des Haushalts, weil sie diese weiter nutzen. Sie müssen deinen Modellschlüssel ersetzen. Die alte Konto-ID und Zeitangaben bleiben zur Kontrolle der Löschung erhalten. Sicherungen laufen nach dem Zeitplan des Betreibers ab."
+      "loss": "Du verlierst dauerhaft deinen Zugang, deine Konten, Buchungen, Gespräche und privaten Dateien. {product} beendet Bankfreigaben, stoppt die Synchronisierung und entfernt gespeicherte Zugangsdaten. Entferne die private Integration selbst in Parqet. Dateien werden zur Löschung vorgemerkt. Andere Mitglieder behalten Dokumente, Regeln und Kategorien des Haushalts, weil sie diese weiter nutzen. Sie müssen deinen Modellschlüssel ersetzen. Die alte Konto-ID und Zeitangaben bleiben zur Kontrolle der Löschung erhalten. Sicherungen laufen nach dem Zeitplan des Betreibers ab."
     },
     "export": {
+      "transactionsText": "Die Datei enthält die Umsätze der Konten, die du verwaltest.",
+      "dataText": "Die Datei enthält unter anderem dein Profil, deine Konten, Umsätze und Gespräche.",
       "text": "Lade die Konten herunter, die du verwaltest, mit ihren Umsätzen. Die Dateien enthalten IBANs und Umsätze, bewahre sie also sicher auf.",
       "accounts": "Konten herunterladen (CSV)",
       "transactions": "Umsätze herunterladen (CSV)",
@@ -1284,7 +1286,7 @@
       "deleted": "Das Dokument ist gelöscht.",
       "warning": {
         "loading": "{product} zählt die Vertragsdokumente, die gelöscht würden.",
-        "failed": "{product} konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+        "failed": "{product} konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Versuche es noch einmal.",
         "deleted": "Außerdem gelöscht: {count} Vertragsdokument. | Außerdem gelöscht: {count} Vertragsdokumente."
       }
     }
@@ -1807,7 +1809,7 @@
     },
     "warning": {
       "loading": "{product} zählt die Steuermarkierungen, die gelöscht würden.",
-      "failed": "{product} konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+      "failed": "{product} konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Versuche es noch einmal.",
       "marks": "Außerdem gelöscht: {marks}.",
       "both": "Außerdem gelöscht: {marks} und {receipts}.",
       "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."

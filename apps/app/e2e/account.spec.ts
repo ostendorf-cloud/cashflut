@@ -283,3 +283,49 @@ test('verifies the address and previews deletion without consuming the link', as
   await button(page, 'Delete account for good').click()
   await expect(page.getByText('Your account is closed.')).toBeVisible()
 })
+
+for (const kind of ['oidc', 'unknown']) {
+  test(`shows the neutral key for ${kind}`, async ({ page }) => {
+    await page.route('**/v1/auth/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.providers[0].kind = kind
+      await route.fulfill({ response, json })
+    })
+    await page.goto('/en-US/sign-in')
+    const provider = button(page, 'Sign in with Example ID')
+    await expect(provider.locator('svg')).toBeVisible()
+    await expect(provider.locator('img')).toHaveCount(0)
+  })
+}
+
+test.describe('account deletion errors', () => {
+  test.use({ allowStatuses: [401, 410, 503] })
+  test('retries verification after a temporary failure', async ({ page }) => {
+    await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 503, json: {} }), {
+      times: 1,
+    })
+    await page.goto('/en-US/account/verify#' + 'A'.repeat(43))
+    await button(page, 'Verify email address').click()
+    await expect(page.getByText('The request failed. Try again.')).toBeVisible()
+    await button(page, 'Try again').click()
+    await expect(page.getByText(/Address verified/)).toBeVisible()
+  })
+  test('discards an expired verification link', async ({ page }) => {
+    await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 410, json: {} }))
+    await page.goto('/en-US/account/verify#' + 'A'.repeat(43))
+    await button(page, 'Verify email address').click()
+    await expect(page.getByText(/This link is invalid or expired/)).toBeVisible()
+    await expect(button(page, 'Try again')).toHaveCount(0)
+  })
+  test('retries a failed count before offering deletion', async ({ page, context }) => {
+    await signIn(context)
+    await page.route('**/tax-mark-counts*', (route) => route.fulfill({ status: 503, json: {} }))
+    await page.goto('/en-US/settings?tab=data')
+    await expect(page.getByText(/could not count the tax marks/)).toBeVisible()
+    await expect(button(page, 'Delete account')).toHaveCount(0)
+    await page.unroute('**/tax-mark-counts*')
+    await button(page, 'Try again').click()
+    await expect(button(page, 'Delete account')).toBeVisible()
+  })
+})

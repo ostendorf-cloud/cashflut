@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/product'
 import { accountClient } from '#ui/accounts'
 import type { AccountPanel } from '../composables/useAccountPanel'
 
@@ -27,6 +28,11 @@ watch(
     if (!active && state.selected?.action === 'deletion') state.dismiss()
   },
 )
+
+function retryCounts() {
+  if (tax.failed.value) void tax.retry()
+  if (documents.failed.value) void documents.retry()
+}
 
 async function request() {
   if (sending.value) return
@@ -58,13 +64,17 @@ async function request() {
       t('settings.delete.refresh')
     }}</UiButton>
   </CustomSettingsCard>
+  <CustomSettingsCard v-else-if="tax.failed.value || documents.failed.value" :title="labels.deletion">
+    <p role="status">{{ note }}</p>
+    <UiButton @click="retryCounts">{{ labels.retry }}</UiButton>
+  </CustomSettingsCard>
   <CustomAccountDeletion
     v-else
     :state="state"
     :labels="labels"
     :locale="locale"
     :blocked="blocked"
-    :consequences="[t('settings.delete.loss'), note].join(' ')"
+    :consequences="[t('settings.delete.loss', { product }), note].join(' ')"
   >
     <template #export
       ><SettingsExport /><NuxtLink class="underline" :to="localePath('/taxes')">{{

@@ -20,5 +20,6 @@ export function useDocumentWarning(target: () => DocumentCountTarget | null) {
     return t('contracts.documents.warning.deleted', { count }, count)
   })
   const blocked = computed(() => state.value === 'loading' || state.value === 'failed')
-  return { note, blocked }
+  const failed = computed(() => target() !== null && state.value === 'failed')
+  return { note, blocked, failed, retry: query.refetch }
 }

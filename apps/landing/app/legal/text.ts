@@ -76,7 +76,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Haushalt',
       paragraphs: [
         'Wenn Sie einem Haushalt angehören, sehen die anderen Mitglieder Ihren Namen, Ihre E-Mail-Adresse und Ihre Anteile, aber nicht Ihr Bild. Sie sehen auch die Konten des Haushalts mit allen Salden, Umsätzen und Verträgen sowie seine Kategorien, Regeln, Budgets, Sparziele und Projekte. Ihre persönlichen Konten, Ihren Bankzugang und Ihre Steuermarkierungen sehen sie nicht.',
-        `Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, wer eingeladen hat, den Zustand und die Zeitpunkte. Eine E-Mail senden wir nicht: Die eingeladene Person sieht nach ihrer Anmeldung den Namen des Haushalts und Ihren Namen mit Ihrer E-Mail-Adresse. Eine Einladung gilt 14 Tage. Ihr Eintrag bleibt gespeichert, bis der Haushalt endet oder eine der beiden Personen ihr ${product}-Konto löscht.`,
+        `Zu einer Einladung speichern wir die eingeladene E-Mail-Adresse, wer eingeladen hat, den Zustand und die Zeitpunkte. Wir versenden Einladungen nicht per E-Mail. Die eingeladene Person sieht nach ihrer Anmeldung den Namen des Haushalts und Ihren Namen mit Ihrer E-Mail-Adresse. Eine Einladung gilt 14 Tage. Ihr Eintrag bleibt gespeichert, bis der Haushalt endet oder eine der beiden Personen ihr ${product}-Konto löscht.`,
         'Wenn Sie den Haushalt verlassen, werden die Konten, die Sie verwalten, wieder persönlich. Hat ein anderes Mitglied einen Umsatz davon für seine Steuer markiert, behält es die Kopie in seiner Markierung, bis diese oder der Umsatz gelöscht wird. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
@@ -204,7 +204,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Household',
       paragraphs: [
         'If you belong to a household, the other members see your name, your email address and your shares, but not your picture. They also see the accounts of the household with all balances, transactions and contracts, and its categories, rules, budgets, savings goals and projects. They do not see your personal accounts, your bank access and your tax marks.',
-        `For an invitation we store the invited email address, who sent the invitation, the state and the times. We send no email: after signing in, the invited person sees the name of the household and your name with your email address. An invitation is valid for 14 days. Its entry stays stored until the household ends or one of the two people deletes their ${product} account.`,
+        `For an invitation we store the invited email address, who sent the invitation, the state and the times. We do not email invitations. After signing in, the invited person sees the name of the household and your name with your email address. An invitation is valid for 14 days. Its entry stays stored until the household ends or one of the two people deletes their ${product} account.`,
         'If you leave the household, the accounts you manage become personal again. If another member marked one of their transactions for their taxes, that member keeps the copy in their mark until the mark or the transaction is deleted. The basis is Art. 6(1)(b) GDPR.',
       ],
     },

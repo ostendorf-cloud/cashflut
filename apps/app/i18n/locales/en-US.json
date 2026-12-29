@@ -424,7 +424,7 @@
     },
     "invite": {
       "title": "Invite a person",
-      "text": "Enter the address the person signs in with. {product} sends no email, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
+      "text": "Enter the address the person signs in with. {product} does not email invitations, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
       "field": "Email address",
       "invalid": "Enter an email address such as alex{'@'}example.com.",
       "action": "Invite",
@@ -596,9 +596,11 @@
       "invalid": "This link is invalid or expired. Request a new one.",
       "dependencies": "First move the accounts you manage out of the household. If the request is still blocked, ask the operator for help with dependent records.",
       "taxes": "Download the yearly tax ZIP with receipts",
-      "loss": "You permanently lose your sign-in, accounts, transactions, conversations and private files. Cashflut ends bank consents, stops syncing and removes saved credentials. Remove the private integration in Parqet yourself. Files enter the deletion queue. Other members keep household documents, rules and categories because they still use them. They must replace any model key you supplied. The old account ID and timestamps remain to track cleanup. Backups expire on the operator’s schedule."
+      "loss": "You permanently lose your sign-in, accounts, transactions, conversations and private files. {product} ends bank consents, stops syncing and removes saved credentials. Remove the private integration in Parqet yourself. Files enter the deletion queue. Other members keep household documents, rules and categories because they still use them. They must replace any model key you supplied. The old account ID and timestamps remain to track cleanup. Backups expire on the operator’s schedule."
     },
     "export": {
+      "transactionsText": "The file lists transactions from the accounts you manage.",
+      "dataText": "The file includes your profile, accounts, transactions and conversations.",
       "text": "Download the accounts you manage, with their transactions. The files hold IBANs and transactions, so keep them in a safe place.",
       "accounts": "Download accounts (CSV)",
       "transactions": "Download transactions (CSV)",
@@ -1284,7 +1286,7 @@
       "deleted": "The document is deleted.",
       "warning": {
         "loading": "{product} counts the contract documents that would be deleted.",
-        "failed": "{product} could not count the contract documents that this would delete. Close the dialog and try again.",
+        "failed": "{product} could not count the contract documents that this would delete. Try again.",
         "deleted": "Also deleted: {count} contract document. | Also deleted: {count} contract documents."
       }
     }
@@ -1807,7 +1809,7 @@
     },
     "warning": {
       "loading": "{product} counts the tax marks that would be deleted.",
-      "failed": "{product} could not count the tax marks that this would delete. Close the dialog and try again.",
+      "failed": "{product} could not count the tax marks that this would delete. Try again.",
       "marks": "Also deleted: {marks}.",
       "both": "Also deleted: {marks} and {receipts}.",
       "members": "The count may include marks of other members, also of former ones."

@@ -109,7 +109,7 @@
     "hosted": "Kein gehosteter Dienst: {product} betreibst du selbst.",
     "currency": "Keine Währungsumrechnung.",
     "securities": "Keine eigenen Kurse: Der Wert eines Depots kommt aus deinem Parqet-Konto oder du trägst ihn ein.",
-    "mail": "Keine E-Mails: Eine Einladung erscheint nach der Anmeldung.",
+    "mail": "Einladungen erscheinen nach der Anmeldung und kommen nicht per E-Mail.",
     "tested": "Das Lesen von der Bank und aus Parqet ist gegen Attrappen getestet, noch nicht gegen die echten Schnittstellen."
   },
   "hosting": {

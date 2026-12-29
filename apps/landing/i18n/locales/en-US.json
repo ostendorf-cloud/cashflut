@@ -109,7 +109,7 @@
     "hosted": "No hosted service: you run {product} yourself.",
     "currency": "No currency conversion.",
     "securities": "No prices of its own: the value of a depot comes from your Parqet account or from you.",
-    "mail": "No email: an invitation shows up after sign-in.",
+    "mail": "Invitations appear after sign-in. We do not email them.",
     "tested": "Reading from a bank and from Parqet is tested against stubs, not yet against the live APIs."
   },
   "hosting": {

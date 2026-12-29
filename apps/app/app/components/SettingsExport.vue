@@ -10,22 +10,33 @@ const notify = useNotify()
 const save = useSaveFile()
 
 const downloads = [
-  { path: '/v1/exports/accounts', file: 'accounts.csv', label: messageKey('settings.export.accounts') },
+  {
+    path: '/v1/exports/accounts',
+    file: 'accounts.csv',
+    description: messageKey('settings.export.text'),
+    label: messageKey('settings.export.accounts'),
+  },
   {
     path: '/v1/exports/transactions',
     file: 'transactions.csv',
+    description: messageKey('settings.export.transactionsText'),
     label: messageKey('settings.export.transactions'),
   },
-  { path: '/v1/exports/data', file: 'data.json', label: messageKey('settings.export.data') },
+  {
+    path: '/v1/exports/data',
+    file: 'data.json',
+    description: messageKey('settings.export.dataText'),
+    label: messageKey('settings.export.data'),
+  },
 ] as const
 
 const busy = ref(false)
 
 const actions = computed(() =>
-  downloads.map((item, index) => ({
+  downloads.map((item) => ({
     id: item.path,
     label: t(item.label),
-    description: index === 0 ? t('settings.export.text') : item.file,
+    description: t(item.description),
     pending: busy.value,
   })),
 )

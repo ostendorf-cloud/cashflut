@@ -24,5 +24,6 @@ export function useTaxWarning(target: () => TaxCountTarget | null) {
     return `${t(receipts > 0 ? 'tax.warning.both' : 'tax.warning.marks', names)} ${t('tax.warning.members')}`
   })
   const blocked = computed(() => state.value === 'loading' || state.value === 'failed')
-  return { note, blocked }
+  const failed = computed(() => target() !== null && state.value === 'failed')
+  return { note, blocked, failed, retry: query.refetch }
 }
