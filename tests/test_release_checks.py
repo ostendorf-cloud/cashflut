@@ -6,10 +6,8 @@ import io
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -18,6 +16,7 @@ from urllib.error import HTTPError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import affected_checks as ac  # noqa: E402
 import release_checks as rc  # noqa: E402
 
 SHA = "a" * 40
@@ -209,14 +208,22 @@ class Wiring(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && needs.affected.result != 'success' }}", job)
         self.assertIn("run: ${{ steps.decide.outputs.run }}", job)
         self.assertIn("id: decide", job)
-        self.assertIn("shell: python", job)
+        self.assertIn("uses: actions/checkout@", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn("install_args: python", job)
+        self.assertNotIn("needs.affected.outputs", job)
+        self.assertIn(
+            'python scripts/affected_checks.py --fallback --event "$EVENT" '
+            '--repository "$GITHUB_REPOSITORY" --head-ref="$HEAD_REF" '
+            '--head-repository="$HEAD_REPOSITORY" >> "$GITHUB_OUTPUT"',
+            " ".join(job.split()),
+        )
         for key, field in (
             ("EVENT", "event_name"),
             ("HEAD_REF", "event.pull_request.head.ref"),
             ("HEAD_REPOSITORY", "event.pull_request.head.repo.full_name"),
         ):
             self.assertIn(f"{key}: ${{{{ github.{field} }}}}", job)
-        script = textwrap.dedent(job.split("run: |\n")[1])
         for branch, repo, expected in (
             (rc.BRANCH, "o/r", "false"),
             ("Release-Me/main", "o/r", "true"),
@@ -224,16 +231,23 @@ class Wiring(unittest.TestCase):
             (rc.BRANCH, "", "true"),
         ):
             with self.subTest(branch=branch, repo=repo), tempfile.TemporaryDirectory() as tmp:
-                output = Path(tmp) / "output"
-                env = {
-                    "EVENT": "pull_request",
-                    "HEAD_REF": branch,
-                    "HEAD_REPOSITORY": repo,
-                    "GITHUB_REPOSITORY": "o/r",
-                    "GITHUB_OUTPUT": str(output),
-                }
-                subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=5)
-                self.assertEqual(output.read_text(encoding="utf-8"), f"run={expected}\n")
+                root = Path(tmp)
+                (root / ".github").mkdir()
+                (root / ".github/affected-checks.json").write_text("{", encoding="utf-8")
+                args = [
+                    "--event",
+                    "pull_request",
+                    "--repository",
+                    "o/r",
+                    f"--head-ref={branch}",
+                    f"--head-repository={repo}",
+                ]
+                with contextlib.redirect_stderr(io.StringIO()) as error:
+                    self.assertEqual(ac.main(args, root), 1)
+                self.assertIn("affected-checks.json", error.getvalue())
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(ac.main(["--fallback", *args], root), 0)
+                self.assertEqual(output.getvalue(), f"run={expected}\n")
 
     def test_every_check_guard(self) -> None:
         check = workflow("check")

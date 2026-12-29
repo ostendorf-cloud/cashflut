@@ -62,26 +62,24 @@ jobs:
     if: ${{ !cancelled() && needs.affected.result != 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python
       - id: decide
-        shell: python
         env:
           EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-        run: |
-          import os
-          release = (
-              os.environ["EVENT"] == "pull_request"
-              and os.environ["HEAD_REF"] == "release-me/main"
-              and os.environ["HEAD_REPOSITORY"] != ""
-              and os.environ["HEAD_REPOSITORY"] == os.environ["GITHUB_REPOSITORY"]
-          )
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print("run=false" if release else "run=true", file=output)
+        run: >-
+          python scripts/affected_checks.py --fallback --event "$EVENT"
+          --repository "$GITHUB_REPOSITORY" --head-ref="$HEAD_REF"
+          --head-repository="$HEAD_REPOSITORY" >> "$GITHUB_OUTPUT"
 
   actions-lint:
     needs: [affected, fallback]
