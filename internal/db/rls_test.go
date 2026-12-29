@@ -323,6 +323,14 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	inTx(t, app, anna.id, func(tx pgx.Tx) {
+		if _, err := tx.Exec(t.Context(), "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), `UPDATE transactions SET proposal_id=(SELECT id FROM category_proposals WHERE space_id=$1 LIMIT 1) WHERE id=$2`, household, anna.transaction); err == nil || !strings.Contains(err.Error(), "transactions_proposal_fk") {
+			t.Fatal("cross-space link", err)
+		}
+	})
 	exec(t, owner, "UPDATE spaces SET category_review_before=now() WHERE kind='personal'")
 	if n, err := as(t, app, anna.id, "UPDATE spaces SET category_review_before=NULL WHERE category_review_before IS NOT NULL"); err != nil || n != 1 {
 		t.Fatal("review isolation", err)
@@ -955,7 +963,12 @@ func TestHouseholdDisclosure(t *testing.T) {
 	check(true, true, true)
 	confirm(second.id, revision, true)
 	check(false, true, true)
+	exec(t, owner, `INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`, space, second.id)
 	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, second.id, space)
+	var visits int
+	if err := owner.QueryRow(t.Context(), "SELECT count(*) FROM sorting_visits WHERE user_id=$1 AND space_id=$2", second.id, space).Scan(&visits); err != nil || visits != 0 {
+		t.Fatal("visit survived membership", err)
+	}
 	join(second.id)
 	acknowledge(second.id, revision, false)
 	check(true, true, true)

@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
+-- +goose NO TRANSACTION
 -- +goose Up
+-- +goose StatementBegin
 CREATE TABLE sorting_visits (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     space_id uuid NOT NULL,
@@ -42,7 +44,6 @@ CREATE POLICY shared_proposals ON category_proposals
     WITH CHECK (space_id IN (SELECT cashflut_current_spaces()));
 GRANT SELECT, INSERT, UPDATE ON category_proposals TO cashflut_app;
 
--- +goose StatementBegin
 CREATE FUNCTION cashflut_close_proposal() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF OLD.target_category_id IS NOT NULL AND NEW.target_category_id IS NULL AND NEW.state = 'pending' THEN
@@ -52,17 +53,37 @@ BEGIN
     END IF;
     RETURN NEW;
 END $$;
--- +goose StatementEnd
 CREATE TRIGGER close_proposal BEFORE UPDATE OF target_category_id ON category_proposals
     FOR EACH ROW EXECUTE FUNCTION cashflut_close_proposal();
 
 ALTER TABLE transactions ADD COLUMN proposal_id uuid,
     ADD CONSTRAINT transactions_proposal_fk FOREIGN KEY(space_id, proposal_id)
     REFERENCES category_proposals(space_id,id) DEFERRABLE INITIALLY DEFERRED NOT VALID;
+
+CREATE FUNCTION cashflut_clear_pending_sorting() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE transactions SET proposal_id=NULL, updated_at=now()
+    WHERE space_id=NEW.space_id AND proposal_id IS NOT NULL;
+    UPDATE category_proposals SET state='closed', draft='{}', target_category_id=NULL, updated_at=now()
+    WHERE space_id=NEW.space_id AND state='pending';
+    UPDATE transactions SET suggested_category_id=NULL, suggestion_source=NULL,
+        ai_score=NULL, ai_raw_score=NULL, updated_at=now()
+    WHERE space_id=NEW.space_id AND suggested_category_id IS NOT NULL AND ai_run_id IS NULL;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER clear_pending_sorting AFTER UPDATE OF enabled, disclosure_revision ON ai_spaces
+    FOR EACH ROW WHEN (NOT NEW.enabled AND (OLD.enabled OR OLD.disclosure_revision IS DISTINCT FROM NEW.disclosure_revision))
+    EXECUTE FUNCTION cashflut_clear_pending_sorting();
+
+-- +goose StatementEnd
 ALTER TABLE transactions VALIDATE CONSTRAINT transactions_proposal_fk;
 
 -- +goose Down
+-- +goose StatementBegin
+DROP TRIGGER clear_pending_sorting ON ai_spaces;
+DROP FUNCTION cashflut_clear_pending_sorting();
 ALTER TABLE transactions DROP COLUMN proposal_id;
 DROP TABLE category_proposals;
 DROP FUNCTION cashflut_close_proposal();
 DROP TABLE sorting_visits;
+-- +goose StatementEnd

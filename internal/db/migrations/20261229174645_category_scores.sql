@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
+-- +goose NO TRANSACTION
 -- +goose Up
+-- +goose StatementBegin
 ALTER TABLE transactions
     ADD COLUMN ai_raw_score smallint,
     ADD COLUMN ai_score smallint,
@@ -18,10 +20,13 @@ ALTER TABLE transactions
         AND (NOT ai_corrected OR ai_run_id IS NOT NULL)
         AND (category_source IS DISTINCT FROM 'ai' OR (ai_run_id IS NOT NULL AND NOT ai_corrected))
     ) NOT VALID;
+
+-- +goose StatementEnd
 ALTER TABLE transactions VALIDATE CONSTRAINT transactions_category_source_check,
     VALIDATE CONSTRAINT transactions_scores_check;
 
 -- +goose Down
+-- +goose StatementBegin
 UPDATE transactions SET suggested_category_id = category_id, suggestion_source = 'ai',
     category_source = NULL, category_id = NULL, updated_at = now()
 WHERE category_source = 'ai';
@@ -31,3 +36,4 @@ ALTER TABLE transactions
     ADD CONSTRAINT transactions_category_source_check CHECK (category_source IN ('manual', 'rule', 'transfer')),
     DROP COLUMN ai_raw_score, DROP COLUMN ai_score, DROP COLUMN ai_run_id,
     DROP COLUMN ai_applied_at, DROP COLUMN ai_corrected;
+-- +goose StatementEnd

@@ -175,6 +175,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		// A validation scan must allow AccessShare and RowExclusive locks on bookings.
+		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql")
+		if validation {
+			if _, err := conn.ExecContext(t.Context(), `CREATE FUNCTION check_scan_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF current_query() LIKE '%VALIDATE CONSTRAINT transactions_%' AND EXISTS (
+            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation='transactions'::regclass
+              AND mode IN ('AccessExclusiveLock','ExclusiveLock','ShareRowExclusiveLock','ShareLock')
+          ) THEN RAISE EXCEPTION 'blocking validation lock'; END IF;
+        END $$;
+        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION check_scan_lock()`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		purchaseShares := strings.HasSuffix(source.Path, "_tax_purchase_shares.sql")
 		if purchaseShares {
@@ -189,6 +203,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if validation {
+			if _, err := conn.ExecContext(t.Context(), "DROP EVENT TRIGGER check_scan; DROP FUNCTION check_scan_lock()"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		scores := strings.HasSuffix(source.Path, "_category_scores.sql")
 		if scores {
 			for _, change := range []string{
