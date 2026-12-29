@@ -62,7 +62,9 @@ function discard(s: Schemas['RepaymentSetting']) {
           v-for="(part, i) in s.allocation.parts"
           :key="part.purchase_id"
           variant="ghost"
+          class="h-auto max-w-full whitespace-normal"
           @click="emit('show', part.purchase_id)"
+          ><span v-if="part.booking_date">{{ part.recipient }} · {{ day(part.booking_date) }}</span
           >{{ t('repayment.purchase', { index: i + 1, amount: money(part.amount, s.currency) }) }}</UiButton
         >
         <UiButton :disabled="busy" @click="save({ kind: 'confirm', input: s.allocation })">{{

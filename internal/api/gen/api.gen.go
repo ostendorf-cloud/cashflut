@@ -6991,6 +6991,11 @@ type RepaymentDetails struct {
 	// Links Active links visible to you.
 	Links []RepaymentLink `json:"links"`
 
+	// NeedsReview A private link ended because a booking, share or access changed.
+	//
+	// Examples: false
+	NeedsReview *bool `json:"needs_review,omitempty"`
+
 	// Payer Expected payer, or null when cleared.
 	//
 	// Examples: Employer
@@ -7071,10 +7076,20 @@ type RepaymentPart struct {
 	// Examples: 40.00
 	Amount string `json:"amount"`
 
+	// BookingDate Date of the proposed purchase.
+	//
+	// Examples: 2026-01-15
+	BookingDate *string `json:"booking_date,omitempty"`
+
 	// PurchaseId The purchase.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	PurchaseId openapi_types.UUID `json:"purchase_id"`
+
+	// Recipient Purchase recipient shown when reviewing a suggestion.
+	//
+	// Examples: Rail
+	Recipient *string `json:"recipient,omitempty"`
 }
 
 // RepaymentPayer Opt in only after confirming three different payments.

@@ -4,7 +4,10 @@ package httpserver_test
 
 import (
 	"net/http"
+	"slices"
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 )
@@ -85,7 +88,7 @@ func TestPrivateRepayment(t *testing.T) {
 	in.PaymentId = shared.Id
 	in.SpaceId = h.Id
 	a.do(http.MethodPost, "/v1/repayments", in, 204, nil)
-	if d := b.repayment(salary); len(d.Links) != 0 || d.Available != "100.0000" {
+	if d := b.repayment(salary); len(d.Links) != 0 || d.Available != "100.0000" || d.NeedsReview == nil || !*d.NeedsReview {
 		t.Fatal("private link survived reduced capacity")
 	}
 	private := b.pay(own.Id, "-50", "Shop", "2026-02-01")
@@ -159,5 +162,141 @@ func TestRepaymentRecognition(t *testing.T) {
 	p.get("/v1/exports/data", &data)
 	if len(data.Repayments) != 5 || len(data.RepaymentSettings) != 2 || len(data.RepaymentExpectations) != 7 {
 		t.Fatal("missing records from export")
+	}
+}
+
+func TestLateRepayment(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	own := p.me.PersonalSpaceId
+	a := p.manualAccount("Current", "current", "100")
+	category := p.category(own, "living.groceries").Id
+	ticket := p.book(a.Id, monthStart(-3), "-100", "Train", category)
+	first := p.pay(a.Id, "40", "Work", monthStart(-2))
+	salary := p.pay(a.Id, "2060", "Work", monthStart(-1))
+	budget := p.budgetOn(monthStart(-3), category, "monthly", "EUR", "100", true)
+	project := p.addProject(projectBody(own, "Trip", "100"))
+	p.addTo(project.Id, ticket)
+	p.mark(ticket.Id, map[string]any{"tax_year": thisYear()})
+	before := p.euros("person")
+	for _, tc := range []struct {
+		payment           gen.Transaction
+		amount, remaining string
+	}{{first, "40", "60.00"}, {salary, "60", "0.00"}} {
+		in := gen.RepaymentInput{SpaceId: own, PaymentId: tc.payment.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: tc.amount}}}
+		p.do(http.MethodPost, "/v1/repayments", in, 204, nil)
+		c := p.currency("person", monthStart(-3)[:7], "EUR")
+		if fixed(t, last(c.Months).Spending) != tc.remaining {
+			t.Fatal("spending in purchase month")
+		}
+		if fixed(t, spentOf(p.project(project.Id).Project)["EUR"]) != tc.remaining {
+			t.Fatal("project remaining")
+		}
+		if m := p.marks(thisYear()); len(m) != 1 || m[0].Remaining == nil || fixed(t, *m[0].Remaining) != tc.remaining {
+			t.Fatal("tax mark remaining")
+		}
+	}
+	if fixed(t, last(p.currency("person", monthStart(-1)[:7], "EUR").Months).Income) != "2000.00" {
+		t.Fatal("salary remainder")
+	}
+	if got := p.readBudget(monthStart(-2), budget.ID); fixed(t, got.Carried) != "100.00" {
+		t.Fatal("carryover did not follow repayment")
+	}
+	if !cmp.Equal(before, p.euros("person")) {
+		t.Fatal("repayment changed forecast")
+	}
+	d := p.repayment(salary)
+	p.do(http.MethodDelete, "/v1/repayments/"+d.Links[0].Id.String(), nil, 204, nil)
+	if fixed(t, p.readBudget(monthStart(-2), budget.ID).Carried) != "40.00" {
+		t.Fatal("undo did not restore carryover")
+	}
+	if !cmp.Equal(before, p.euros("person")) {
+		t.Fatal("undo changed forecast")
+	}
+}
+
+func TestCompetingRepayments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Current", "current", "100")
+	ticket := p.pay(a.Id, "-10", "Train", today())
+	payments := []gen.Transaction{p.pay(a.Id, "8", "Work", today()), p.pay(a.Id, "8", "Work", today())}
+	results := make(chan int, 2)
+	for _, payment := range payments {
+		caller := *p
+		caller.cookies = slices.Clone(p.cookies)
+		go func() {
+			in := gen.RepaymentInput{SpaceId: ticket.SpaceId, PaymentId: payment.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "8"}}}
+			results <- caller.send(http.MethodPost, "/v1/repayments", in).Code
+		}()
+	}
+	codes := []int{<-results, <-results}
+	slices.Sort(codes)
+	if !slices.Equal(codes, []int{204, 409}) || p.repayment(ticket).Available != "2.0000" {
+		t.Fatalf("concurrent requests: %v", codes)
+	}
+}
+
+func TestRepaymentEdits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	own := p.me.PersonalSpaceId
+	other := p.newAccount("Dollars", "USD", "")
+	ticket := p.pay(a.Id, "-10", "Shop", today())
+	foreign := p.pay(other.Id, "10", "Shop", today())
+	in := gen.RepaymentInput{SpaceId: own, PaymentId: foreign.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "5"}}}
+	p.refused(http.MethodPost, "/v1/repayments", in, 409, "preview_changed")
+	debit := p.pay(a.Id, "-10", "Other", today())
+	in.PaymentId = debit.Id
+	p.refused(http.MethodPost, "/v1/repayments", in, 409, "preview_changed")
+	id := p.importFile(a.Id.String(), csvFile([3]string{today(), "10", "Incoming"}))
+	entries := p.transactions("&account_id=" + a.Id.String())
+	i := slices.IndexFunc(entries, func(t gen.Transaction) bool { return t.Source == "import" })
+	if i < 0 {
+		t.Fatal("no imported payment")
+	}
+	in.PaymentId = entries[i].Id
+	in.Parts = append(in.Parts, in.Parts[0])
+	p.do(http.MethodPost, "/v1/repayments", in, 204, nil)
+	if d := p.repayment(ticket); len(d.Links) != 1 || d.Available != "0.0000" {
+		t.Fatal("duplicate parts not combined")
+	}
+	p.undo(a.Id.String(), id)
+	if d := p.repayment(ticket); len(d.Links) != 0 || d.Available != "10.0000" {
+		t.Fatal("import rollback left a link")
+	}
+	payment := p.pay(a.Id, "10", "Shop", today())
+	in.PaymentId = payment.Id
+	p.do(http.MethodPost, "/v1/repayments", in, 204, nil)
+	p.do(http.MethodPut, "/v1/transactions/"+ticket.Id.String(), change("-2", "Edited"), 200, nil)
+	if d := p.repayment(payment); len(d.Links) != 0 || d.Available != "10.0000" {
+		t.Fatal("edit left an oversized link")
+	}
+}
+
+func TestLeavingWithSharedRepayment(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	account := a.manualAccount("Purchases", "cash", "100")
+	receipts := b.manualAccount("Receipts", "cash", "100")
+	a.share(account.Id, h.Id, nil)
+	b.share(receipts.Id, h.Id, nil)
+	ticket := a.pay(account.Id, "-10.01", "Train", today())
+	b.mark(ticket.Id, nil)
+	payment := b.pay(receipts.Id, "10", "Work", today())
+	b.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: h.Id, PaymentId: payment.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "10"}}}, 204, nil)
+	b.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+	m := b.marks(thisYear())
+	if len(m) != 1 || m[0].TransactionVisible || text(m[0].Personal) != "5.0100" || text(m[0].Repaid) != "5.0000" || text(m[0].Remaining) != "0.0100" {
+		t.Fatal("the last rounded share must survive the move of the receipt")
+	}
+	if d := a.repayment(ticket); len(d.Links) != 0 || d.Available != "10.0100" {
+		t.Fatal("link followed a receipt into another space")
 	}
 }

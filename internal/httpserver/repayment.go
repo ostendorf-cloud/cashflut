@@ -11,12 +11,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/cashflut/internal/page"
-
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/repayment"
 )
 
@@ -46,7 +45,7 @@ func (a *api) repaymentDetails(ctx context.Context, t *gen.Transaction) error {
 		if err != nil {
 			return fmt.Errorf("read repayment balances: %w", err)
 		}
-		d := &gen.RepaymentDetails{Booked: b.Booked, Allocated: b.Allocated, Available: b.Available, PersonalAvailable: b.PersonalAvailable, Payer: b.Payer, Links: []gen.RepaymentLink{}}
+		d := &gen.RepaymentDetails{NeedsReview: &b.NeedsReview, Booked: b.Booked, Allocated: b.Allocated, Available: b.Available, PersonalAvailable: b.PersonalAvailable, Payer: b.Payer, Links: []gen.RepaymentLink{}}
 		links, err := q.RepaymentLinks(ctx, t.Id)
 		if err != nil {
 			return fmt.Errorf("read repayment links: %w", err)

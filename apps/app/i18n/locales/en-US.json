@@ -406,6 +406,7 @@
     "linked": "Parqet gives the value of this account, so you cannot set a balance or add transactions by hand."
   },
   "repayment": {
+    "review": "A private link ended after a change. Check your remaining share before linking this booking again.",
     "title": "Repayments",
     "balance": "Booked {booked} · Linked {allocated} · Available {available} · Your remaining share {personal}",
     "saved": "Repayments updated.",

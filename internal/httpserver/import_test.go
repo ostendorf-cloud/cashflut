@@ -246,7 +246,23 @@ func TestSyncAfterAnImportAddsNoDouble(t *testing.T) {
 	for _, r := range bankRows {
 		file = append(file, [3]string{r.BookingDate, r.Amount, "from the file"})
 	}
-	imported := p.importFile(id, csvFile(file...))
+	input := csvFile(file...)
+	input.file = strings.ReplaceAll(strings.ReplaceAll(input.file, "Amount,Purpose", "Amount,Name,Purpose"), ",from the file", ",Original payer,from the file")
+	imported := p.importFile(id, input)
+	original := p.transactions("&account_id=" + id)
+	i := slices.IndexFunc(original, func(r gen.Transaction) bool { return !strings.HasPrefix(r.Amount, "-") && r.Amount != "0.0000" })
+	if i < 0 {
+		t.Fatal("no incoming payment")
+	}
+	receipt := original[i]
+	cash := p.manualAccount("Cash", "cash", "1")
+	ticket := p.pay(cash.Id, "-1", "Rail", today())
+	p.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: receipt.SpaceId, PaymentId: receipt.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "0.01"}}}, 204, nil)
+	var history gen.RepaymentSettingList
+	p.get("/v1/repayment-settings", &history)
+	if len(history.Items) != 1 || history.Items[0].Confirmations != 1 {
+		t.Fatal("missing manual confirmation")
+	}
 	// One row the bank does not have.
 	p.importFile(id, csvFile([3]string{ago(300), "-4321.00", "only in the file"}))
 
@@ -268,6 +284,13 @@ func TestSyncAfterAnImportAddsNoDouble(t *testing.T) {
 
 	// The undo keeps what the bank has confirmed, and the next sync adds nothing.
 	p.undo(id, imported)
+	if got := p.repayment(ticket); len(got.Links) != 1 || got.Links[0].TransactionId != receipt.Id {
+		t.Fatal("bank takeover lost the manual link")
+	}
+	p.get("/v1/repayment-settings", &history)
+	if len(history.Items) != 0 {
+		t.Fatal("old confirmation transferred to the bank payer")
+	}
 	left := p.transactions("&account_id=" + id)
 	if len(left) != len(bankRows)+1 {
 		t.Fatalf("%d rows after the undo", len(left))

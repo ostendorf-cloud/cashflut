@@ -77,6 +77,7 @@ function findBookings() {
     <UiSkeleton v-else-if="!entry || !details" class="h-24" />
     <template v-else>
       <h3 class="font-semibold">{{ label(entry) }}</h3>
+      <p v-if="details.needs_review" role="status">{{ t('repayment.review') }}</p>
       <p>
         {{
           t('repayment.balance', {

@@ -49,7 +49,13 @@ SET payer = excluded.payer, cleared = excluded.cleared, source = 'manual', updat
 
 -- name: RepaymentDetails :one
 SELECT abs(b.amount)::text AS booked, (abs(b.amount)-b.available)::text AS allocated,
-       b.available::text AS available, b.personal_available::text AS personal_available, e.payer
+       b.available::text AS available, b.personal_available::text AS personal_available, e.payer,
+       EXISTS (SELECT 1 FROM repayment_allocations old
+               WHERE old.space_id = b.person_id AND old.mixed AND old.end_reason = 'invalid'
+                 AND b.id IN (old.payment_id,old.purchase_id)
+                 AND NOT EXISTS (SELECT 1 FROM repayment_allocations newer
+                   WHERE newer.space_id = old.space_id AND b.id IN (newer.payment_id,newer.purchase_id)
+                     AND newer.created_at > old.ended_at))::boolean AS needs_review
 FROM repayment_balances b
 LEFT JOIN repayment_expectations e ON e.purchase_id = b.id AND e.space_id = b.space_id
 WHERE b.id = @booking AND b.user_id = @person;
@@ -125,10 +131,12 @@ WITH receipts AS (
 )
 SELECT p.user_id,p.id AS payment_id,p.counterparty_name AS payer,p.booking_date::text AS booking_date,p.currency,
        p.space_id, p.person_id, p.available::text AS available,p.personal_available::text AS personal_available,
-       COALESCE(b.id,p.id)::uuid AS purchase_id,COALESCE(b.remaining,0)::text AS remaining,COALESCE(b.mixed,false)::boolean AS mixed
+       COALESCE(b.id,p.id)::uuid AS purchase_id,
+       COALESCE(b.purchase_date::text,'')::text AS purchase_date, COALESCE(b.recipient,'')::text AS recipient,
+       COALESCE(b.remaining,0)::text AS remaining,COALESCE(b.mixed,false)::boolean AS mixed
 FROM receipts p
 LEFT JOIN LATERAL (
-    SELECT t.id, (t.space_id <> p.space_id) AS mixed,
+    SELECT t.id,t.booking_date AS purchase_date,left(t.counterparty_name,200) AS recipient, (t.space_id <> p.space_id) AS mixed,
            CASE WHEN t.space_id = p.space_id THEN t.available ELSE t.personal_available END AS remaining
     FROM repayment_candidates t
     WHERE t.user_id = p.user_id AND t.amount < 0 AND t.currency = p.currency AND t.booking_date <= p.booking_date

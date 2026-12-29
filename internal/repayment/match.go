@@ -78,7 +78,7 @@ func proposal(rows []sqlcgen.RepaymentMatchesRow) *gen.RepaymentProposal {
 		var parts []gen.RepaymentPart
 		for _, b := range rows {
 			if b.Mixed == mixed && b.PurchaseID != r.PaymentID {
-				parts = append(parts, gen.RepaymentPart{PurchaseId: b.PurchaseID, Amount: b.Remaining})
+				parts = append(parts, gen.RepaymentPart{PurchaseId: b.PurchaseID, Amount: b.Remaining, Recipient: &b.Recipient, BookingDate: &b.PurchaseDate})
 			}
 		}
 		if found := exact(target, parts); len(found) > 0 {
@@ -131,10 +131,16 @@ func Confirm(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, in *gen.Re
 	if err != nil {
 		return err
 	}
-	if len(matches.Items) != 1 || matches.Items[0].Allocation.SpaceId != in.SpaceId || !slices.Equal(matches.Items[0].Allocation.Parts, in.Parts) {
+	if len(matches.Items) != 1 || matches.Items[0].Allocation.SpaceId != in.SpaceId || !slices.EqualFunc(matches.Items[0].Allocation.Parts, in.Parts, samePart) {
 		return fault.PreviewChanged
 	}
 	return Allocate(ctx, q, user, in, false)
+}
+
+func samePart(want, got gen.RepaymentPart) bool {
+	return want.PurchaseId == got.PurchaseId && want.Amount == got.Amount &&
+		(got.Recipient == nil || *got.Recipient == *want.Recipient) &&
+		(got.BookingDate == nil || *got.BookingDate == *want.BookingDate)
 }
 
 func validLabel(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 }

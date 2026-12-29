@@ -5148,6 +5148,16 @@ export interface components {
         /** @description One part of a payment. */
         RepaymentPart: {
             /**
+             * @description Purchase recipient shown when reviewing a suggestion.
+             * @example Rail
+             */
+            recipient?: string;
+            /**
+             * @description Date of the proposed purchase.
+             * @example 2026-01-15
+             */
+            booking_date?: string;
+            /**
              * Format: uuid
              * @description The purchase.
              * @example 01970000-0000-7000-8000-000000000001
@@ -5228,6 +5238,11 @@ export interface components {
         };
         /** @description Amounts as magnitudes in the booking currency. */
         RepaymentDetails: {
+            /**
+             * @description A private link ended because a booking, share or access changed.
+             * @example false
+             */
+            needs_review?: boolean;
             /**
              * @description Full booking.
              * @example 100.00

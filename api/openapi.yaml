@@ -9363,6 +9363,16 @@ components:
       description: "One part of a payment."
       required: ["purchase_id", "amount"]
       properties:
+        recipient:
+          type: "string"
+          maxLength: 200
+          description: "Purchase recipient shown when reviewing a suggestion."
+          examples: ["Rail"]
+        booking_date:
+          type: "string"
+          description: "Date of the proposed purchase."
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          examples: ["2026-01-15"]
         purchase_id:
           description: "The purchase."
           type: "string"
@@ -9448,6 +9458,10 @@ components:
       description: "Amounts as magnitudes in the booking currency."
       required: ["booked", "allocated", "available", "personal_available", "payer", "links"]
       properties:
+        needs_review:
+          type: "boolean"
+          description: "A private link ended because a booking, share or access changed."
+          examples: [false]
         booked:
           description: "Full booking."
           type: "string"
