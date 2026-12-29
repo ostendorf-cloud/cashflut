@@ -225,11 +225,10 @@ INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, kind_id, note, tax
                        counterparty_name, personal, repaid)
 SELECT $1::uuid, $2::uuid, t.id, $3::text, $4::uuid,
        $5::text, $6::integer, t.booking_date, t.amount, t.currency, t.counterparty_name,
-       cashflut_purchase_share(t.amount, CASE WHEN s.kind = 'personal' THEN 100 ELSE sh.percent END),
-       CASE WHEN t.amount < 0 THEN 0 END
+       CASE WHEN t.amount < 0 THEN b.personal END,
+       CASE WHEN t.amount < 0 THEN b.personal - b.personal_available END
 FROM transactions t JOIN accounts a ON a.id = t.account_id
-JOIN spaces s ON s.id = t.space_id
-LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $2
+JOIN repayment_balances b ON b.id = t.id AND b.user_id = $2
 WHERE t.id = $7
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2) FOR SHARE OF a
 `
@@ -374,14 +373,13 @@ FROM tax_marks m
 LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
 LEFT JOIN accounts a ON a.id = t.account_id
-LEFT JOIN spaces area ON area.id = t.space_id
-LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
+LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
 CROSS JOIN LATERAL (
     SELECT CASE WHEN COALESCE(t.amount, m.amount) >= 0 THEN NULL
                 WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
-                ELSE cashflut_purchase_share(t.amount, CASE WHEN area.kind = 'personal' THEN 100 ELSE sh.percent END)
+                ELSE b.personal
            END AS personal,
-           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE 0 END AS repaid
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE b.personal - b.personal_available END AS repaid
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1

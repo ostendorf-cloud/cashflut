@@ -5,7 +5,7 @@
 WITH chosen AS (
     SELECT CAST(CAST(@month AS text) AS date) AS month
 ), counted AS (
-    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.amount
+    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
 ), currencies AS (
@@ -40,7 +40,7 @@ LIMIT 1000;
 WITH chosen AS (
     SELECT CAST(CAST(@month AS text) AS date) AS month
 ), counted AS (
-    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.amount, v.main_id, v.sub_id,
+    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
@@ -76,7 +76,7 @@ LIMIT 5000;
 -- The 10 counterparties with the most spending in the chosen month, per currency. The case of a name does not
 -- count, and the newest spelling is shown.
 WITH named AS (
-    SELECT v.currency, lower(v.counterparty_name) AS key, -sum(v.amount) AS spent,
+    SELECT v.currency, lower(v.counterparty_name) AS key, -sum(v.adjusted) AS spent,
            (array_agg(v.counterparty_name ORDER BY v.booking_date DESC, v.transaction_id DESC))[1] AS name
     FROM counted_transactions v
     WHERE v.user_id = @user_id AND v.view = @view AND v.side = 'spending' AND v.counterparty_name <> ''
@@ -190,7 +190,7 @@ LIMIT 5000;
 
 -- name: ListCountedTransactions :many
 -- The transactions behind a figure, newest first, each with what it counts.
-SELECT v.transaction_id, v.amount::text AS counted_amount, v.booking_date::text AS booking_date
+SELECT v.transaction_id, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
 FROM counted_transactions v
 WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = ANY(@sides::text[])
   AND v.booking_date >= CAST(CAST(@from_month AS text) AS date)
@@ -214,7 +214,7 @@ WITH bounds AS (
            (CAST(CAST(sqlc.narg('compare_to') AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
     SELECT v.currency, v.side, COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub,
-           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN v.amount ELSE -v.amount END AS amount,
+           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) ELSE -(CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END AS amount,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM counted_transactions v CROSS JOIN bounds
@@ -247,7 +247,7 @@ WITH bounds AS (
            CAST(CAST(sqlc.narg('compare_from') AS text) AS date) AS c,
            (CAST(CAST(sqlc.narg('compare_to') AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
-    SELECT v.currency, v.side, v.amount, v.space_id,
+    SELECT v.currency, v.side, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) AS amount, v.space_id,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM counted_transactions v CROSS JOIN bounds
@@ -287,9 +287,9 @@ LIMIT 500;
 -- and without transfers. The matching IDs are read once: a join back to transactions would make the
 -- planner read them for each row.
 SELECT v.currency, count(*)::bigint AS payments,
-       COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
-       COALESCE(sum(v.amount) FILTER (WHERE v.side = 'income'), 0)::text AS received,
-       COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
+       COALESCE(-sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
+       COALESCE(sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
+       COALESCE(-sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
 FROM counted_transactions v
 WHERE v.user_id = @user_id AND v.view = @view::text

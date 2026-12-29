@@ -525,7 +525,11 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetTransaction200JSONResponse(toTransaction(t)), nil
+	out := toTransaction(t)
+	if err := a.repaymentDetails(ctx, &out); err != nil {
+		return nil, err
+	}
+	return gen.GetTransaction200JSONResponse(out), nil
 }
 
 func toPending(t sqlcgen.ListPendingTransactionsRow) gen.PendingTransaction {

@@ -295,7 +295,7 @@ type CountedTransaction struct {
 	TransactionID    uuid.UUID
 	BookingDate      string
 	Currency         string
-	Amount           interface{}
+	Amount           int32
 	Side             string
 	MainID           uuid.UUID
 	MainKey          *string
@@ -304,6 +304,8 @@ type CountedTransaction struct {
 	CounterpartyName string
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
+	Adjusted         int32
+	Scoped           int32
 }
 
 type CsvMapping struct {
@@ -625,6 +627,75 @@ type RecurringIncome struct {
 	CounterpartyIban string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+}
+
+type RepaymentAllocation struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	PaymentID  uuid.UUID
+	PurchaseID uuid.UUID
+	Amount     pgtype.Numeric
+	Source     string
+	Mixed      bool
+	Confirmed  bool
+	EndedAt    *time.Time
+	EndReason  *string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type RepaymentBalance struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	Currency          string
+	BookingDate       string
+	Amount            pgtype.Numeric
+	CategoryID        *uuid.UUID
+	CounterpartyName  string
+	UserID            uuid.UUID
+	Kind              string
+	PersonID          *uuid.UUID
+	Available         int32
+	Personal          pgtype.Numeric
+	PersonalAvailable int32
+	PrivateAmount     int64
+}
+
+type RepaymentExpectation struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	PurchaseID uuid.UUID
+	Payer      *string
+	Source     string
+	Cleared    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type RepaymentPayer struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Payer     string
+	Enabled   bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RepaymentRule struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Recipient string
+	Payer     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RepaymentTotal struct {
+	TransactionID uuid.UUID
+	SpaceID       uuid.UUID
+	Mixed         bool
+	Allocated     int64
 }
 
 type Space struct {

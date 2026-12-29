@@ -34,7 +34,7 @@ WITH chosen AS (
     FROM own o CROSS JOIN chosen
     GROUP BY o.view, o.currency
 ), counted AS MATERIALIZED (
-    SELECT n.view, n.currency, v.booking_date, v.main_id, v.sub_id, -v.amount AS spent
+    SELECT n.view, n.currency, v.booking_date, v.main_id, v.sub_id, -v.adjusted AS spent
     FROM bounds n
     JOIN counted_transactions v ON v.view = n.view AND v.currency = n.currency AND v.booking_date >= n.since
     WHERE v.user_id = @user_id AND v.side = 'spending'

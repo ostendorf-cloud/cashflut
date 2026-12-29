@@ -113,6 +113,11 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	var manual gen.Transaction
 	cash := anna.manualAccount("Cash", "cash", "1")
 	anna.do(http.MethodPost, "/v1/transactions", entry(cash.Id, "-1", "x"), http.StatusCreated, &manual)
+	receipt := anna.pay(cash.Id, "1", "Shop", today())
+	anna.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{
+		SpaceId: manual.SpaceId, PaymentId: receipt.Id, Parts: []gen.RepaymentPart{{PurchaseId: manual.Id, Amount: "1"}},
+	}, http.StatusNoContent, nil)
+	allocation := anna.repayment(manual).Links[0]
 	push, _ := f.withPush(t)
 	var device gen.PushSubscription
 	anna.do(http.MethodPost, "/v1/push/subscriptions", subscription(push, "/a"), http.StatusCreated, &device)
@@ -169,6 +174,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/projects/":           trip.Id.String(),
 		"/v1/contracts/":          owned.Id.String(), "/v1/contract-suggestions/": suggested[1].Id.String(),
 		"/v1/contract-rejections/": anna.rejections()[0].Id.String(),
+		"/v1/repayments/":          allocation.Id.String(),
 		"/v1/accounts/":            private.Id.String(), "/v1/transactions/": transaction, "/v1/bank-connections/": c.Id.String(),
 		"/v1/bank-applications/": applications.Items[0].Id.String(), "/v1/households/": h.Id.String(), "/v1/invitations/": invitation.Id.String(),
 		"/v1/push/subscriptions/": device.Id.String(),
@@ -219,6 +225,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {
 		bodies[op] = map[string]any{"revision": uuid.New(), "provider": "openai", "model": "small", "action": "keep", "endpoint": "https://ai.example.com"}
 	}
+	bodies["PUT /v1/transactions/{id}/repayment-expectation"] = map[string]any{"space_id": manual.SpaceId, "payer": "Shop"}
 	bodies["PUT /v1/spaces/{id}/ai/confirmation"] = map[string]any{"revision": uuid.New()}
 	for _, r := range routes(t) {
 		if !strings.Contains(r.path, "{id}") {

@@ -817,6 +817,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split a payment between purchases
+         * @description Saves all amounts together. A private split can only use your own share.
+         */
+        post: operations["allocateRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo one repayment
+         * @description Releases both amounts and prevents automatic matching of this pair.
+         */
+        delete: operations["undoRepayment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transactions/{id}/repayment-expectation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a purchase for repayment
+         * @description The payer helps find matching payments. A null payer clears the expectation and overrides rules.
+         */
+        put: operations["setRepaymentExpectation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transactions": {
         parameters: {
             query?: never;
@@ -4672,8 +4732,120 @@ export interface components {
             /** @description The shares. Left out on assignment, the members get equal parts. */
             shares?: components["schemas"]["ShareInput"][];
         };
+        /** @description One part of a payment. */
+        RepaymentPart: {
+            /**
+             * Format: uuid
+             * @description The purchase.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+        };
+        /** @description One incoming payment. */
+        RepaymentInput: {
+            /**
+             * Format: uuid
+             * @description The incoming booking.
+             * @example 01970000-0000-7000-8000-000000000002
+             */
+            payment_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /** @description The purchases covered by the payment. */
+            parts: components["schemas"]["RepaymentPart"][];
+        };
+        /** @description A manual expectation. */
+        RepaymentExpectationInput: {
+            /**
+             * @description Expected payer, or null when cleared.
+             * @example Employer
+             */
+            payer: string | null;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+        };
+        /** @description The other booking. */
+        RepaymentLink: {
+            /**
+             * Format: uuid
+             * @description Allocation to undo.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The linked booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+            /**
+             * @description Booking date.
+             * @example 2026-03-01
+             */
+            booking_date: string;
+            /**
+             * @description Manual or automatic.
+             * @example manual
+             */
+            source: string;
+        };
+        /** @description Amounts as magnitudes in the booking currency. */
+        RepaymentDetails: {
+            /**
+             * @description Full booking.
+             * @example 100.00
+             */
+            booked: string;
+            /**
+             * @description Linked in this space.
+             * @example 40.00
+             */
+            allocated: string;
+            /**
+             * @description Remaining in this space.
+             * @example 60.00
+             */
+            available: string;
+            /**
+             * @description Available for a private link.
+             * @example 30.00
+             */
+            personal_available: string;
+            /**
+             * @description Expected payer, or null when cleared.
+             * @example Employer
+             */
+            payer: string | null;
+            /** @description Active links visible to you. */
+            links: components["schemas"]["RepaymentLink"][];
+        };
         /** @description A booked transaction. */
         Transaction: {
+            repayment?: components["schemas"]["RepaymentDetails"];
             /**
              * Format: uuid
              * @description The id.
@@ -11187,6 +11359,95 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    allocateRepayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentInput"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    undoRepayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setRepaymentExpectation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentExpectationInput"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     listTransactions: {

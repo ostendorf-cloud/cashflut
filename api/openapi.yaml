@@ -1727,6 +1727,102 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/repayments":
+    post:
+      operationId: "allocateRepayment"
+      security:
+        - session: []
+          csrf: []
+      tags: ["transactions"]
+      summary: "Split a payment between purchases"
+      description: "Saves all amounts together. A private split can only use your own share."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RepaymentInput"
+      responses:
+        "204":
+          description: "The change was saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/repayments/{id}":
+    delete:
+      operationId: "undoRepayment"
+      security:
+        - session: []
+          csrf: []
+      tags: ["transactions"]
+      summary: "Undo one repayment"
+      description: "Releases both amounts and prevents automatic matching of this pair."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "The change was saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/transactions/{id}/repayment-expectation":
+    put:
+      operationId: "setRepaymentExpectation"
+      security:
+        - session: []
+          csrf: []
+      tags: ["transactions"]
+      summary: "Mark a purchase for repayment"
+      description: "The payer helps find matching payments. A null payer clears the expectation and overrides rules."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RepaymentExpectationInput"
+      responses:
+        "204":
+          description: "The change was saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   "/v1/transactions":
     get:
       operationId: "listTransactions"
@@ -8776,11 +8872,133 @@ components:
           description: "The shares. Left out on assignment, the members get equal parts."
           items:
             $ref: "#/components/schemas/ShareInput"
+    RepaymentPart:
+      type: "object"
+      description: "One part of a payment."
+      required: ["purchase_id", "amount"]
+      properties:
+        purchase_id:
+          description: "The purchase."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        amount:
+          description: "Positive amount paid back."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["40.00"]
+    RepaymentInput:
+      type: "object"
+      description: "One incoming payment."
+      required: ["payment_id", "space_id", "parts"]
+      properties:
+        payment_id:
+          description: "The incoming booking."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000002"]
+        space_id:
+          description: "Space where the link is visible."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        parts:
+          description: "The purchases covered by the payment."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RepaymentPart"
+          minItems: 1
+          maxItems: 50
+    RepaymentExpectationInput:
+      type: "object"
+      description: "A manual expectation."
+      required: ["payer", "space_id"]
+      properties:
+        payer:
+          description: "Expected payer, or null when cleared."
+          type: ["string", "null"]
+          maxLength: 200
+          examples: ["Employer"]
+        space_id:
+          description: "Space where the link is visible."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    RepaymentLink:
+      type: "object"
+      description: "The other booking."
+      required: ["id", "transaction_id", "space_id", "amount", "booking_date", "source"]
+      properties:
+        id:
+          description: "Allocation to undo."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        transaction_id:
+          description: "The linked booking."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        space_id:
+          description: "Space where the link is visible."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        amount:
+          description: "Positive amount paid back."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["40.00"]
+        booking_date:
+          description: "Booking date."
+          type: "string"
+          examples: ["2026-03-01"]
+        source:
+          description: "Manual or automatic."
+          type: "string"
+          examples: ["manual"]
+    RepaymentDetails:
+      type: "object"
+      description: "Amounts as magnitudes in the booking currency."
+      required: ["booked", "allocated", "available", "personal_available", "payer", "links"]
+      properties:
+        booked:
+          description: "Full booking."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["100.00"]
+        allocated:
+          description: "Linked in this space."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["40.00"]
+        available:
+          description: "Remaining in this space."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["60.00"]
+        personal_available:
+          description: "Available for a private link."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["30.00"]
+        payer:
+          description: "Expected payer, or null when cleared."
+          type: ["string", "null"]
+          maxLength: 200
+          examples: ["Employer"]
+        links:
+          description: "Active links visible to you."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RepaymentLink"
     Transaction:
       type: "object"
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        repayment:
+          $ref: "#/components/schemas/RepaymentDetails"
         id:
           type: "string"
           description: "The id."

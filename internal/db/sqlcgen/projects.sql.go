@@ -139,7 +139,7 @@ WITH links AS MATERIALIZED (
       AND ($4::uuid IS NULL OR x.space_id = $4)
       AND ($5::uuid IS NULL OR x.project_id = $5)
 ), counted AS (
-    SELECT l.project_id, v.currency, -v.amount AS spent, v.main_id, v.sub_id,
+    SELECT l.project_id, v.currency, -v.adjusted AS spent, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM links l
     JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $3
@@ -228,7 +228,7 @@ WITH links AS MATERIALIZED (
     ORDER BY t.booking_date DESC, t.id DESC
     LIMIT $5
 )
-SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.amount::text, '')::text AS counted_amount
+SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.adjusted::text, '')::text AS counted_amount
 FROM links l
 LEFT JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $1 AND v.side = 'spending'
 ORDER BY l.booking_date DESC, l.transaction_id DESC
@@ -288,7 +288,7 @@ WITH links AS MATERIALIZED (
 ), held AS (
     SELECT l.project_id, count(*) AS transactions FROM links l GROUP BY l.project_id
 ), spent AS (
-    SELECT l.project_id, v.currency, -sum(v.amount) AS amount
+    SELECT l.project_id, v.currency, -sum(v.adjusted) AS amount
     FROM links l
     JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $1
     WHERE v.side = 'spending'
