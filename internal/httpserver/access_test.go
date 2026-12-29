@@ -166,9 +166,15 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		// The logos of the banks are for everybody who is signed in, so only a missing one is not found.
 		"/v1/bank-logos/": uuid.NewString(),
 	}
+	savings := anna.manualAccount("Private savings", "savings", "100")
+	rate := map[string]any{"valid_from": today(), "rate": "2", "payout": "monthly"}
+	var rates gen.AccountInterest
+	anna.do(http.MethodPost, "/v1/accounts/"+savings.Id.String()+"/interest-terms", rate, http.StatusCreated, &rates)
 	bodies := map[string]any{
 		"POST /v1/depot-connections/{id}/authorize":         map[string]any{"locale": "en-US"},
 		"PUT /v1/depot-connections/{id}/links/{account_id}": map[string]any{"portfolio_id": "p1", "part_id": "securities", "kind": "securities"},
+		"POST /v1/accounts/{id}/interest-terms":             rate,
+		"PUT /v1/accounts/{id}/interest-terms/{term_id}":    rate,
 		"PATCH /v1/accounts/{id}":                           map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
 		"POST /v1/bank-connections/{id}/authorize": map[string]any{"locale": "en-US"}, "PATCH /v1/households/{id}": map[string]any{"name": "x"},
 		"POST /v1/households/{id}/invitations":       map[string]any{"email": "y@example.org"},
@@ -208,7 +214,10 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		if !ok {
 			t.Fatalf("no object for %s", r.path)
 		}
-		path := strings.NewReplacer("{id}", id, "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
+		if strings.HasPrefix(r.path, "/v1/accounts/{id}/interest") {
+			id = savings.Id.String()
+		}
+		path := strings.NewReplacer("{id}", id, "{term_id}", rates.Terms[0].Id.String(), "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
 		if r.method == "DELETE" && strings.HasSuffix(path, "/ai/model") {
 			path += "?revision=" + uuid.NewString()
 		}
