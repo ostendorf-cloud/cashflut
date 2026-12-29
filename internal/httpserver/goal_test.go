@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
@@ -199,12 +200,17 @@ func TestGoalWhoseAccountIsGone(t *testing.T) {
 func TestGoalSharesAllowanceWithUnlinkedSavings(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	beforePayout := time.Date(2026, time.December, 30, 23, 55, 0, 0, time.UTC)
+	f.clock.Advance(beforePayout.Sub(f.clock.Now()))
 	a := f.signIn(t, ada)
 	year := f.clock.Now().UTC().Format("2006")
 	mine := a.me.PersonalSpaceId
 	var first uuid.UUID
 	for _, amount := range []string{"6000", "4000"} {
-		acc := a.manualAccount("Savings", "savings", amount)
+		var acc gen.Account
+		a.do(http.MethodPost, "/v1/accounts", map[string]any{
+			"name": "Savings", "kind": "savings", "currency": "EUR", "balance": amount, "date": beforePayout.Format(time.DateOnly),
+		}, http.StatusCreated, &acc)
 		if first == uuid.Nil {
 			first = acc.Id
 		}
@@ -222,5 +228,16 @@ func TestGoalSharesAllowanceWithUnlinkedSavings(t *testing.T) {
 	a.get("/v1/accounts/"+first.String()+"/interest", &view)
 	if len(view.Payouts) != 1 || view.Payouts[0].Net != text(goal.Interest) || view.Payouts[0].Gross != "60.00" {
 		t.Fatal("account and goal disagree")
+	}
+
+	f.clock.Advance(10 * time.Minute)
+	goal = a.goals("")[0]
+	if !goal.AfterTax || text(goal.Interest) != "0.00" || goal.EstimatedTax != "0.00" {
+		t.Fatal("expected no future goal payments on December 31")
+	}
+	var end gen.AccountInterest
+	a.get("/v1/accounts/"+first.String()+"/interest", &end)
+	if len(end.Payouts) != 1 || end.Payouts[0].Net != "0.00" || end.Payouts[0].Gross != "0.00" {
+		t.Fatal("expected no future account payments on December 31")
 	}
 }
