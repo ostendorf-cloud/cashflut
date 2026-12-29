@@ -104,7 +104,7 @@ services:
     environment:
       STUB_ISSUER: ${STUB_ISSUER:-http://oidc-stub:8090}
       STUB_BROWSER_URL: http://localhost:${STUB_PORT:-8090}
-      STUB_REDIRECT_URLS: http://localhost:${WEB_PORT:-3000}/v1/auth/callback
+      STUB_REDIRECT_URLS: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}/v1/auth/callback
       STUB_EMAIL: ${STUB_EMAIL:-user@example.com}
       STUB_NAME: ${STUB_NAME:-Local User}
     ports:
@@ -166,7 +166,7 @@ services:
       dockerfile: build/app/Containerfile
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
-      STATIC_SERVER_VAR_API_URL: http://localhost:${WEB_PORT:-3000}
+      STATIC_SERVER_VAR_API_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-https://simon-ostendorf.de/imprint}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
     healthcheck:
@@ -223,7 +223,7 @@ services:
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
-      STATIC_SERVER_VAR_APP_URL: http://localhost:${WEB_PORT:-3000}
+      STATIC_SERVER_VAR_APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
       STATIC_SERVER_VAR_DOCS_URL: http://localhost:${DOCS_PORT:-3100}
       # The page has an imprint and a privacy page of its own, here for an invented operator.
       STATIC_SERVER_VAR_IMPRINT_URL: http://localhost:${LANDING_PORT:-3200}/imprint
