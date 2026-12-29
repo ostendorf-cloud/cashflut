@@ -697,6 +697,42 @@ func (e ImportFormat) Valid() bool {
 	}
 }
 
+// Defines values for IncomeInputIntervalUnit.
+const (
+	IncomeInputIntervalUnitMonth IncomeInputIntervalUnit = "month"
+	IncomeInputIntervalUnitWeek  IncomeInputIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the IncomeInputIntervalUnit enum.
+func (e IncomeInputIntervalUnit) Valid() bool {
+	switch e {
+	case IncomeInputIntervalUnitMonth:
+		return true
+	case IncomeInputIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IncomeMatchIntervalUnit.
+const (
+	IncomeMatchIntervalUnitMonth IncomeMatchIntervalUnit = "month"
+	IncomeMatchIntervalUnitWeek  IncomeMatchIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the IncomeMatchIntervalUnit enum.
+func (e IncomeMatchIntervalUnit) Valid() bool {
+	switch e {
+	case IncomeMatchIntervalUnitMonth:
+		return true
+	case IncomeMatchIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InterestKind.
 const (
 	InterestKindFixedTerm InterestKind = "fixed_term"
@@ -847,6 +883,24 @@ func (e OverviewLineKind) Valid() bool {
 	case OverviewLineKindStale:
 		return true
 	case OverviewLineKindUnknownSource:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OverviewSettingsHorizon.
+const (
+	MonthEnd OverviewSettingsHorizon = "month_end"
+	Salary   OverviewSettingsHorizon = "salary"
+)
+
+// Valid indicates whether the value is a known member of the OverviewSettingsHorizon enum.
+func (e OverviewSettingsHorizon) Valid() bool {
+	switch e {
+	case MonthEnd:
+		return true
+	case Salary:
 		return true
 	default:
 		return false
@@ -1153,6 +1207,78 @@ func (e QuestionState) Valid() bool {
 	}
 }
 
+// Defines values for RecurringGroupDirection.
+const (
+	RecurringGroupDirectionCost   RecurringGroupDirection = "cost"
+	RecurringGroupDirectionIncome RecurringGroupDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the RecurringGroupDirection enum.
+func (e RecurringGroupDirection) Valid() bool {
+	switch e {
+	case RecurringGroupDirectionCost:
+		return true
+	case RecurringGroupDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurringGroupIntervalUnit.
+const (
+	RecurringGroupIntervalUnitMonth RecurringGroupIntervalUnit = "month"
+	RecurringGroupIntervalUnitWeek  RecurringGroupIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the RecurringGroupIntervalUnit enum.
+func (e RecurringGroupIntervalUnit) Valid() bool {
+	switch e {
+	case RecurringGroupIntervalUnitMonth:
+		return true
+	case RecurringGroupIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurringRowIntervalUnit.
+const (
+	RecurringRowIntervalUnitMonth RecurringRowIntervalUnit = "month"
+	RecurringRowIntervalUnitWeek  RecurringRowIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the RecurringRowIntervalUnit enum.
+func (e RecurringRowIntervalUnit) Valid() bool {
+	switch e {
+	case RecurringRowIntervalUnitMonth:
+		return true
+	case RecurringRowIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SavedIncomeIntervalUnit.
+const (
+	SavedIncomeIntervalUnitMonth SavedIncomeIntervalUnit = "month"
+	SavedIncomeIntervalUnitWeek  SavedIncomeIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the SavedIncomeIntervalUnit enum.
+func (e SavedIncomeIntervalUnit) Valid() bool {
+	switch e {
+	case SavedIncomeIntervalUnitMonth:
+		return true
+	case SavedIncomeIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SpaceKind.
 const (
 	SpaceKindHousehold SpaceKind = "household"
@@ -1423,6 +1549,126 @@ func (e ValuationSource) Valid() bool {
 	}
 }
 
+// Defines values for ExportRecurringParamsView.
+const (
+	ExportRecurringParamsViewHousehold ExportRecurringParamsView = "household"
+	ExportRecurringParamsViewPerson    ExportRecurringParamsView = "person"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsView enum.
+func (e ExportRecurringParamsView) Valid() bool {
+	switch e {
+	case ExportRecurringParamsViewHousehold:
+		return true
+	case ExportRecurringParamsViewPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRecurringParamsSort.
+const (
+	ExportRecurringParamsSortAmount   ExportRecurringParamsSort = "amount"
+	ExportRecurringParamsSortCategory ExportRecurringParamsSort = "category"
+	ExportRecurringParamsSortName     ExportRecurringParamsSort = "name"
+	ExportRecurringParamsSortNext     ExportRecurringParamsSort = "next"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsSort enum.
+func (e ExportRecurringParamsSort) Valid() bool {
+	switch e {
+	case ExportRecurringParamsSortAmount:
+		return true
+	case ExportRecurringParamsSortCategory:
+		return true
+	case ExportRecurringParamsSortName:
+		return true
+	case ExportRecurringParamsSortNext:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRecurringParamsOrder.
+const (
+	ExportRecurringParamsOrderAsc  ExportRecurringParamsOrder = "asc"
+	ExportRecurringParamsOrderDesc ExportRecurringParamsOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsOrder enum.
+func (e ExportRecurringParamsOrder) Valid() bool {
+	switch e {
+	case ExportRecurringParamsOrderAsc:
+		return true
+	case ExportRecurringParamsOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsView.
+const (
+	GetRecurringParamsViewHousehold GetRecurringParamsView = "household"
+	GetRecurringParamsViewPerson    GetRecurringParamsView = "person"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsView enum.
+func (e GetRecurringParamsView) Valid() bool {
+	switch e {
+	case GetRecurringParamsViewHousehold:
+		return true
+	case GetRecurringParamsViewPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsSort.
+const (
+	GetRecurringParamsSortAmount   GetRecurringParamsSort = "amount"
+	GetRecurringParamsSortCategory GetRecurringParamsSort = "category"
+	GetRecurringParamsSortName     GetRecurringParamsSort = "name"
+	GetRecurringParamsSortNext     GetRecurringParamsSort = "next"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsSort enum.
+func (e GetRecurringParamsSort) Valid() bool {
+	switch e {
+	case GetRecurringParamsSortAmount:
+		return true
+	case GetRecurringParamsSortCategory:
+		return true
+	case GetRecurringParamsSortName:
+		return true
+	case GetRecurringParamsSortNext:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsOrder.
+const (
+	GetRecurringParamsOrderAsc  GetRecurringParamsOrder = "asc"
+	GetRecurringParamsOrderDesc GetRecurringParamsOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsOrder enum.
+func (e GetRecurringParamsOrder) Valid() bool {
+	switch e {
+	case GetRecurringParamsOrderAsc:
+		return true
+	case GetRecurringParamsOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account A bank account.
 type Account struct {
 	// Balance Null before a balance is known.
@@ -1565,6 +1811,19 @@ type AccountBalance struct {
 
 	// State Only shown to the manager of a connected account.
 	State *BalanceState `json:"state,omitempty"`
+}
+
+// AccountChoice An explicit choice replaces the account default.
+type AccountChoice struct {
+	// AccountId A visible account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Included Count this account.
+	//
+	// Examples: true
+	Included bool `json:"included"`
 }
 
 // AccountCreateInput A manual account to add.
@@ -3309,6 +3568,9 @@ type DataExport struct {
 	// NotificationSettings What a person hears about.
 	NotificationSettings PushSettings `json:"notification_settings"`
 
+	// OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+	OverviewSettings *OverviewSettings `json:"overview_settings,omitempty"`
+
 	// Person The person.
 	Person ExportPerson `json:"person"`
 
@@ -3661,6 +3923,9 @@ type ExportAccount struct {
 	// Imports Every import.
 	Imports []ExportImport `json:"imports"`
 
+	// IncomeRejections Dismissed income.
+	IncomeRejections *[]IncomeMatch `json:"income_rejections,omitempty"`
+
 	// Institution The bank or broker, or null.
 	Institution *Institution `json:"institution"`
 
@@ -3674,6 +3939,9 @@ type ExportAccount struct {
 	//
 	// Examples: Cash box
 	Name string `json:"name"`
+
+	// RecurringIncomes Saved income.
+	RecurringIncomes *[]SavedIncome `json:"recurring_incomes,omitempty"`
 
 	// Space A space.
 	Space SpaceRef `json:"space"`
@@ -4944,6 +5212,123 @@ type ImportUnreadableRow struct {
 	Line int `json:"line"`
 }
 
+// IncomeInput A positive receipt. Set suggestion_id on creation to confirm an estimate.
+type IncomeInput struct {
+	// AccountId The receiving account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// CounterpartyIban IBAN to match, if known.
+	//
+	// Examples:
+	CounterpartyIban string `json:"counterparty_iban"`
+
+	// CounterpartyName Name to match.
+	//
+	// Examples: Employer
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Required for custom intervals only.
+	//
+	// Examples: 6
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Required for custom intervals only.
+	//
+	// Examples: week
+	IntervalUnit *IncomeInputIntervalUnit `json:"interval_unit,omitempty"`
+
+	// Name Name of the income.
+	//
+	// Examples: Salary
+	Name string `json:"name"`
+
+	// NextDueOn UTC calendar date.
+	//
+	// Examples: 2026-06-30
+	NextDueOn string `json:"next_due_on"`
+
+	// SuggestionId Latest receipt of the estimate.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SuggestionId *openapi_types.UUID `json:"suggestion_id,omitempty"`
+}
+
+// IncomeInputIntervalUnit Required for custom intervals only.
+//
+// Examples: week
+type IncomeInputIntervalUnit string
+
+// IncomeMatch Original series kept for matching after edits.
+type IncomeMatch struct {
+	// AccountId The receiving account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// CounterpartyIban IBAN to match, if known.
+	//
+	// Examples:
+	CounterpartyIban string `json:"counterparty_iban"`
+
+	// CounterpartyName Name to match.
+	//
+	// Examples: Employer
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id Match identifier.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Required for custom intervals only.
+	//
+	// Examples: 6
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Required for custom intervals only.
+	//
+	// Examples: week
+	IntervalUnit *IncomeMatchIntervalUnit `json:"interval_unit,omitempty"`
+
+	// LastReceivedOn UTC calendar date.
+	//
+	// Examples: 2026-06-30
+	LastReceivedOn string `json:"last_received_on"`
+}
+
+// IncomeMatchIntervalUnit Required for custom intervals only.
+//
+// Examples: week
+type IncomeMatchIntervalUnit string
+
 // Institution The bank or broker that an account belongs to.
 type Institution struct {
 	// Country The country as two letters.
@@ -5187,7 +5572,7 @@ type Me struct {
 	PersonalSpaceId openapi_types.UUID `json:"personal_space_id"`
 }
 
-// MoneyOverview Money left at the end of the current UTC month.
+// MoneyOverview Money left through month end or the day before the next selected salary.
 type MoneyOverview struct {
 	// Currencies One breakdown per selected currency.
 	Currencies []OverviewCurrency `json:"currencies"`
@@ -5196,6 +5581,20 @@ type MoneyOverview struct {
 	//
 	// Examples: 2026-06-30
 	Cutoff string `json:"cutoff"`
+
+	// Defaults Default inclusion of each visible account before individual choices.
+	Defaults []AccountChoice `json:"defaults"`
+
+	// Fallback A selected salary was unavailable.
+	//
+	// Examples: true
+	Fallback bool `json:"fallback"`
+
+	// Settings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+	Settings OverviewSettings `json:"settings"`
+
+	// Upcoming Personal occurrences still due this UTC month regardless of the horizon and account choices.
+	Upcoming []OverviewLine `json:"upcoming"`
 }
 
 // NetWorth What is owned and owed, per currency.
@@ -5353,6 +5752,11 @@ type OverviewLine struct {
 	// Examples: -450.00
 	Amount *string `json:"amount,omitempty"`
 
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
 	// Due UTC due date of an occurrence.
 	//
 	// Examples: 2026-06-15
@@ -5369,6 +5773,27 @@ type OverviewLine struct {
 
 // OverviewLineKind Estimates are unconfirmed receipts.
 type OverviewLineKind string
+
+// OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+type OverviewSettings struct {
+	// Choices Only overrides.
+	Choices []AccountChoice `json:"choices"`
+
+	// Horizon Salary stops before the next future receipt, falling back to month end.
+	//
+	// Examples: month_end
+	Horizon OverviewSettingsHorizon `json:"horizon"`
+
+	// SalaryIncomeId Visible saved income.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SalaryIncomeId *openapi_types.UUID `json:"salary_income_id,omitempty"`
+}
+
+// OverviewSettingsHorizon Salary stops before the next future receipt, falling back to month end.
+//
+// Examples: month_end
+type OverviewSettingsHorizon string
 
 // PendingTransaction A transaction the bank has announced and not booked.
 type PendingTransaction struct {
@@ -6130,6 +6555,255 @@ type ReceivedInvitationList struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	NextCursor *string `json:"next_cursor"`
 }
+
+// RecurringGroup Occurrence and monthly totals in one currency for one cadence.
+type RecurringGroup struct {
+	// Amount Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Direction Costs precede income.
+	//
+	// Examples: cost
+	Direction RecurringGroupDirection `json:"direction"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Required for custom intervals only.
+	//
+	// Examples: 6
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Required for custom intervals only.
+	//
+	// Examples: week
+	IntervalUnit *RecurringGroupIntervalUnit `json:"interval_unit,omitempty"`
+
+	// Items Rows in the selected order.
+	Items []RecurringRow `json:"items"`
+
+	// Monthly Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Monthly string `json:"monthly"`
+}
+
+// RecurringGroupDirection Costs precede income.
+//
+// Examples: cost
+type RecurringGroupDirection string
+
+// RecurringGroupIntervalUnit Required for custom intervals only.
+//
+// Examples: week
+type RecurringGroupIntervalUnit string
+
+// RecurringReport Active schedules and dismissed receipts.
+type RecurringReport struct {
+	// Dismissed Suggestions available to restore.
+	Dismissed []IncomeMatch `json:"dismissed"`
+
+	// Groups Only populated groups.
+	Groups []RecurringGroup `json:"groups"`
+
+	// Totals Income less costs and savings by currency.
+	Totals []RecurringTotal `json:"totals"`
+}
+
+// RecurringRow An active cost or receipt. Amounts include the selected share.
+type RecurringRow struct {
+	// Account Account name.
+	//
+	// Examples: Cash
+	Account string `json:"account"`
+
+	// AccountId The receiving account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// Category Latest category name, empty if unsorted.
+	//
+	// Examples: Rent
+	Category string `json:"category"`
+
+	// CategoryId Latest booking category.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// CounterpartyIban IBAN to match, if known.
+	//
+	// Examples:
+	CounterpartyIban string `json:"counterparty_iban"`
+
+	// CounterpartyName Name to match.
+	//
+	// Examples: Employer
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Estimate Pending detection.
+	//
+	// Examples: true
+	Estimate bool `json:"estimate"`
+
+	// FullAmount Full amount before applying a share, for editing.
+	//
+	// Examples: 120.00
+	FullAmount string `json:"full_amount"`
+
+	// Id Contract, saved income or last receipt.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Required for custom intervals only.
+	//
+	// Examples: 6
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Required for custom intervals only.
+	//
+	// Examples: week
+	IntervalUnit *RecurringRowIntervalUnit `json:"interval_unit,omitempty"`
+
+	// Monthly Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Monthly string `json:"monthly"`
+
+	// Name Name of the income.
+	//
+	// Examples: Salary
+	Name string `json:"name"`
+
+	// NextDueOn UTC calendar date.
+	//
+	// Examples: 2026-06-30
+	NextDueOn string `json:"next_due_on"`
+
+	// Saving Saving within outflows.
+	//
+	// Examples: true
+	Saving bool `json:"saving"`
+}
+
+// RecurringRowIntervalUnit Required for custom intervals only.
+//
+// Examples: week
+type RecurringRowIntervalUnit string
+
+// RecurringTotal Monthly averages rounded half away from zero before summing. Weekly schedules use 52 weeks per year.
+type RecurringTotal struct {
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Fixed Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Fixed string `json:"fixed"`
+
+	// Income Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Income string `json:"income"`
+
+	// Remaining Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Remaining string `json:"remaining"`
+
+	// Savings Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Savings string `json:"savings"`
+}
+
+// SavedIncome Original entries before following bookings.
+type SavedIncome struct {
+	// AccountId The receiving account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Decimal amount in the currency of this row.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// CounterpartyIban IBAN to match, if known.
+	//
+	// Examples:
+	CounterpartyIban string `json:"counterparty_iban"`
+
+	// CounterpartyName Name to match.
+	//
+	// Examples: Employer
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id Saved income.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Required for custom intervals only.
+	//
+	// Examples: 6
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Required for custom intervals only.
+	//
+	// Examples: week
+	IntervalUnit *SavedIncomeIntervalUnit `json:"interval_unit,omitempty"`
+
+	// Name Name of the income.
+	//
+	// Examples: Salary
+	Name string `json:"name"`
+
+	// NextDueOn UTC calendar date.
+	//
+	// Examples: 2026-06-30
+	NextDueOn string `json:"next_due_on"`
+
+	// Original Original series kept for matching after edits.
+	Original *IncomeMatch `json:"original,omitempty"`
+}
+
+// SavedIncomeIntervalUnit Required for custom intervals only.
+//
+// Examples: week
+type SavedIncomeIntervalUnit string
 
 // Share The part of a household account that counts for a member.
 type Share struct {
@@ -7096,6 +7770,33 @@ type ListDepotPortfoliosParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ExportRecurringParams defines parameters for ExportRecurring.
+type ExportRecurringParams struct {
+	// View Personal shares or the full household.
+	View *ExportRecurringParamsView `form:"view,omitempty" json:"view,omitempty"`
+
+	// AccountId Only this account.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+
+	// Category A category UUID or unsorted.
+	Category *string `form:"category,omitempty" json:"category,omitempty"`
+
+	// Sort Order within each group. Ties use the identifier.
+	Sort *ExportRecurringParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Order Sort direction.
+	Order *ExportRecurringParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+}
+
+// ExportRecurringParamsView defines parameters for ExportRecurring.
+type ExportRecurringParamsView string
+
+// ExportRecurringParamsSort defines parameters for ExportRecurring.
+type ExportRecurringParamsSort string
+
+// ExportRecurringParamsOrder defines parameters for ExportRecurring.
+type ExportRecurringParamsOrder string
+
 // GetForecastParams defines parameters for GetForecast.
 type GetForecastParams struct {
 	// View person: the own accounts and the own part of the household ones. household: the household accounts in full.
@@ -7185,6 +7886,33 @@ type ListProjectTransactionsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// GetRecurringParams defines parameters for GetRecurring.
+type GetRecurringParams struct {
+	// View Personal shares or the full household.
+	View *GetRecurringParamsView `form:"view,omitempty" json:"view,omitempty"`
+
+	// AccountId Only this account.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+
+	// Category A category UUID or unsorted.
+	Category *string `form:"category,omitempty" json:"category,omitempty"`
+
+	// Sort Order within each group. Ties use the identifier.
+	Sort *GetRecurringParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Order Sort direction.
+	Order *GetRecurringParamsOrder `form:"order,omitempty" json:"order,omitempty"`
+}
+
+// GetRecurringParamsView defines parameters for GetRecurring.
+type GetRecurringParamsView string
+
+// GetRecurringParamsSort defines parameters for GetRecurring.
+type GetRecurringParamsSort string
+
+// GetRecurringParamsOrder defines parameters for GetRecurring.
+type GetRecurringParamsOrder string
 
 // RemoveAiModelParams defines parameters for RemoveAiModel.
 type RemoveAiModelParams struct {
@@ -7405,6 +8133,9 @@ type UpdateHouseholdJSONRequestBody = HouseholdInput
 // CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
 type CreateInvitationJSONRequestBody = InvitationInput
 
+// SetOverviewSettingsJSONRequestBody defines body for SetOverviewSettings for application/json ContentType.
+type SetOverviewSettingsJSONRequestBody = OverviewSettings
+
 // CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
 type CreateProjectJSONRequestBody = ProjectInput
 
@@ -7422,6 +8153,12 @@ type UpdatePushSettingsJSONRequestBody = PushSettingsInput
 
 // CreatePushSubscriptionJSONRequestBody defines body for CreatePushSubscription for application/json ContentType.
 type CreatePushSubscriptionJSONRequestBody = PushSubscriptionInput
+
+// CreateIncomeJSONRequestBody defines body for CreateIncome for application/json ContentType.
+type CreateIncomeJSONRequestBody = IncomeInput
+
+// UpdateIncomeJSONRequestBody defines body for UpdateIncome for application/json ContentType.
+type UpdateIncomeJSONRequestBody = IncomeInput
 
 // SetAiEnabledJSONRequestBody defines body for SetAiEnabled for application/json ContentType.
 type SetAiEnabledJSONRequestBody = AiSpaceInput
@@ -7689,6 +8426,9 @@ type ServerInterface interface {
 	// ExportData The own data as JSON
 	// (GET /v1/exports/data)
 	ExportData(w http.ResponseWriter, r *http.Request)
+	// ExportRecurring Download the same filtered rows as UTF-8 CSV
+	// (GET /v1/exports/recurring)
+	ExportRecurring(w http.ResponseWriter, r *http.Request, params ExportRecurringParams)
 	// ExportTaxYear The tax marks of a year as ZIP
 	// (GET /v1/exports/tax-years/{year})
 	ExportTaxYear(w http.ResponseWriter, r *http.Request, year int)
@@ -7734,6 +8474,12 @@ type ServerInterface interface {
 	// LeaveHousehold Leave a household
 	// (POST /v1/households/{id}/leave)
 	LeaveHousehold(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// RestoreIncome Allow a dismissed series to appear again
+	// (DELETE /v1/income-rejections/{id})
+	RestoreIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// DismissIncome Dismiss the series of a detected receipt
+	// (POST /v1/income-suggestions/{id}/dismiss)
+	DismissIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListReceivedInvitations Invitations to the own address
 	// (GET /v1/invitations)
 	ListReceivedInvitations(w http.ResponseWriter, r *http.Request, params ListReceivedInvitationsParams)
@@ -7752,6 +8498,12 @@ type ServerInterface interface {
 	// GetOverview Money left through the cutoff
 	// (GET /v1/overview)
 	GetOverview(w http.ResponseWriter, r *http.Request)
+	// GetOverviewSettings Read personal account choices and horizon
+	// (GET /v1/overview-settings)
+	GetOverviewSettings(w http.ResponseWriter, r *http.Request)
+	// SetOverviewSettings Replace personal account choices and horizon
+	// (PUT /v1/overview-settings)
+	SetOverviewSettings(w http.ResponseWriter, r *http.Request)
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(w http.ResponseWriter, r *http.Request, params ListPendingTransactionsParams)
@@ -7806,6 +8558,18 @@ type ServerInterface interface {
 	// DeletePushSubscription Switch notifications off for a device
 	// (DELETE /v1/push/subscriptions/{id})
 	DeletePushSubscription(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetRecurring Group active costs and income after filtering
+	// (GET /v1/recurring)
+	GetRecurring(w http.ResponseWriter, r *http.Request, params GetRecurringParams)
+	// CreateIncome Add or confirm a recurring receipt
+	// (POST /v1/recurring-incomes)
+	CreateIncome(w http.ResponseWriter, r *http.Request)
+	// DeleteIncome Delete a saved receipt and release its estimate
+	// (DELETE /v1/recurring-incomes/{id})
+	DeleteIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateIncome Correct a saved receipt on the same account
+	// (PUT /v1/recurring-incomes/{id})
+	UpdateIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -10255,6 +11019,91 @@ func (siw *ServerInterfaceWrapper) ExportData(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ExportRecurring operation middleware
+func (siw *ServerInterfaceWrapper) ExportRecurring(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportRecurringParams
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportRecurring(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportTaxYear operation middleware
 func (siw *ServerInterfaceWrapper) ExportTaxYear(w http.ResponseWriter, r *http.Request) {
 
@@ -10675,6 +11524,58 @@ func (siw *ServerInterfaceWrapper) LeaveHousehold(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreIncome operation middleware
+func (siw *ServerInterfaceWrapper) RestoreIncome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreIncome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissIncome operation middleware
+func (siw *ServerInterfaceWrapper) DismissIncome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissIncome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListReceivedInvitations operation middleware
 func (siw *ServerInterfaceWrapper) ListReceivedInvitations(w http.ResponseWriter, r *http.Request) {
 
@@ -10838,6 +11739,34 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOverviewSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetOverviewSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOverviewSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetOverviewSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetOverviewSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOverviewSettings(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11411,6 +12340,157 @@ func (siw *ServerInterfaceWrapper) DeletePushSubscription(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeletePushSubscription(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecurring operation middleware
+func (siw *ServerInterfaceWrapper) GetRecurring(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRecurringParams
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecurring(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIncome operation middleware
+func (siw *ServerInterfaceWrapper) CreateIncome(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIncome(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIncome operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIncome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIncome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIncome operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIncome(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIncome(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12724,6 +13804,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/ai/model/test", wrapper.TestAiModel)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/confirmation", wrapper.ConfirmAiModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview-settings", wrapper.GetOverviewSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/overview-settings", wrapper.SetOverviewSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recurring", wrapper.GetRecurring)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/exports/recurring", wrapper.ExportRecurring)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recurring-incomes", wrapper.CreateIncome)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/recurring-incomes/{id}", wrapper.DeleteIncome)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/recurring-incomes/{id}", wrapper.UpdateIncome)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/income-suggestions/{id}/dismiss", wrapper.DismissIncome)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/income-rejections/{id}", wrapper.RestoreIncome)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview", wrapper.GetOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contracts", wrapper.ListContracts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contracts", wrapper.CreateContract)
@@ -18974,6 +20063,134 @@ func (response ExportData429ApplicationProblemPlusJSONResponse) VisitExportDataR
 	return err
 }
 
+type ExportRecurringRequestObject struct {
+	Params ExportRecurringParams
+}
+
+type ExportRecurringResponseObject interface {
+	VisitExportRecurringResponse(w http.ResponseWriter) error
+}
+
+type ExportRecurring200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportRecurring200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportRecurring200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportRecurring200TextcsvResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportRecurring400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ExportRecurring400ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRecurring401ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportRecurring401ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRecurring403ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportRecurring403ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRecurring404ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportRecurring404ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRecurring409ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportRecurring409ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportRecurring429ApplicationProblemPlusJSONResponse Problem
+
+func (response ExportRecurring429ApplicationProblemPlusJSONResponse) VisitExportRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportTaxYearRequestObject struct {
 	Year int `json:"year"`
 }
@@ -20045,6 +21262,210 @@ func (response LeaveHousehold404ApplicationProblemPlusJSONResponse) VisitLeaveHo
 	return err
 }
 
+type RestoreIncomeRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type RestoreIncomeResponseObject interface {
+	VisitRestoreIncomeResponse(w http.ResponseWriter) error
+}
+
+type RestoreIncome204Response struct {
+}
+
+func (response RestoreIncome204Response) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RestoreIncome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreIncome400ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIncome401ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreIncome401ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIncome403ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreIncome403ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIncome404ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreIncome404ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIncome409ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreIncome409ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIncome429ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreIncome429ApplicationProblemPlusJSONResponse) VisitRestoreIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncomeRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DismissIncomeResponseObject interface {
+	VisitDismissIncomeResponse(w http.ResponseWriter) error
+}
+
+type DismissIncome204Response struct {
+}
+
+func (response DismissIncome204Response) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DismissIncome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DismissIncome400ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncome401ApplicationProblemPlusJSONResponse Problem
+
+func (response DismissIncome401ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncome403ApplicationProblemPlusJSONResponse Problem
+
+func (response DismissIncome403ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncome404ApplicationProblemPlusJSONResponse Problem
+
+func (response DismissIncome404ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncome409ApplicationProblemPlusJSONResponse Problem
+
+func (response DismissIncome409ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissIncome429ApplicationProblemPlusJSONResponse Problem
+
+func (response DismissIncome429ApplicationProblemPlusJSONResponse) VisitDismissIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListReceivedInvitationsRequestObject struct {
 	Params ListReceivedInvitationsParams
 }
@@ -20394,6 +21815,215 @@ func (response GetOverview401ApplicationProblemPlusJSONResponse) VisitGetOvervie
 type GetOverview429ApplicationProblemPlusJSONResponse Problem
 
 func (response GetOverview429ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettingsRequestObject struct {
+}
+
+type GetOverviewSettingsResponseObject interface {
+	VisitGetOverviewSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetOverviewSettings200JSONResponse OverviewSettings
+
+func (response GetOverviewSettings200JSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetOverviewSettings400ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverviewSettings401ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverviewSettings403ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverviewSettings404ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverviewSettings409ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverviewSettings429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverviewSettings429ApplicationProblemPlusJSONResponse) VisitGetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettingsRequestObject struct {
+	Body *SetOverviewSettingsJSONRequestBody
+}
+
+type SetOverviewSettingsResponseObject interface {
+	VisitSetOverviewSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetOverviewSettings204Response struct {
+}
+
+func (response SetOverviewSettings204Response) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetOverviewSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetOverviewSettings400ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOverviewSettings401ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOverviewSettings403ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOverviewSettings404ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettings409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOverviewSettings409ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOverviewSettings429ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOverviewSettings429ApplicationProblemPlusJSONResponse) VisitSetOverviewSettingsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -21729,6 +23359,421 @@ func (response DeletePushSubscription404ApplicationProblemPlusJSONResponse) Visi
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurringRequestObject struct {
+	Params GetRecurringParams
+}
+
+type GetRecurringResponseObject interface {
+	VisitGetRecurringResponse(w http.ResponseWriter) error
+}
+
+type GetRecurring200JSONResponse RecurringReport
+
+func (response GetRecurring200JSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetRecurring400ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecurring401ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecurring403ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecurring404ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecurring409ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecurring429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecurring429ApplicationProblemPlusJSONResponse) VisitGetRecurringResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncomeRequestObject struct {
+	Body *CreateIncomeJSONRequestBody
+}
+
+type CreateIncomeResponseObject interface {
+	VisitCreateIncomeResponse(w http.ResponseWriter) error
+}
+
+type CreateIncome204Response struct {
+}
+
+func (response CreateIncome204Response) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CreateIncome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateIncome400ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncome401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIncome401ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncome403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIncome403ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncome404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIncome404ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncome409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIncome409ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIncome429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIncome429ApplicationProblemPlusJSONResponse) VisitCreateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncomeRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteIncomeResponseObject interface {
+	VisitDeleteIncomeResponse(w http.ResponseWriter) error
+}
+
+type DeleteIncome204Response struct {
+}
+
+func (response DeleteIncome204Response) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIncome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteIncome400ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncome401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIncome401ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncome403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIncome403ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncome404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIncome404ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncome409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIncome409ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIncome429ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIncome429ApplicationProblemPlusJSONResponse) VisitDeleteIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncomeRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateIncomeJSONRequestBody
+}
+
+type UpdateIncomeResponseObject interface {
+	VisitUpdateIncomeResponse(w http.ResponseWriter) error
+}
+
+type UpdateIncome204Response struct {
+}
+
+func (response UpdateIncome204Response) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateIncome400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateIncome400ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncome401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIncome401ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncome403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIncome403ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncome404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIncome404ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncome409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIncome409ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIncome429ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIncome429ApplicationProblemPlusJSONResponse) VisitUpdateIncomeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -24357,6 +26402,9 @@ type StrictServerInterface interface {
 	// ExportData The own data as JSON
 	// (GET /v1/exports/data)
 	ExportData(ctx context.Context, request ExportDataRequestObject) (ExportDataResponseObject, error)
+	// ExportRecurring Download the same filtered rows as UTF-8 CSV
+	// (GET /v1/exports/recurring)
+	ExportRecurring(ctx context.Context, request ExportRecurringRequestObject) (ExportRecurringResponseObject, error)
 	// ExportTaxYear The tax marks of a year as ZIP
 	// (GET /v1/exports/tax-years/{year})
 	ExportTaxYear(ctx context.Context, request ExportTaxYearRequestObject) (ExportTaxYearResponseObject, error)
@@ -24402,6 +26450,12 @@ type StrictServerInterface interface {
 	// LeaveHousehold Leave a household
 	// (POST /v1/households/{id}/leave)
 	LeaveHousehold(ctx context.Context, request LeaveHouseholdRequestObject) (LeaveHouseholdResponseObject, error)
+	// RestoreIncome Allow a dismissed series to appear again
+	// (DELETE /v1/income-rejections/{id})
+	RestoreIncome(ctx context.Context, request RestoreIncomeRequestObject) (RestoreIncomeResponseObject, error)
+	// DismissIncome Dismiss the series of a detected receipt
+	// (POST /v1/income-suggestions/{id}/dismiss)
+	DismissIncome(ctx context.Context, request DismissIncomeRequestObject) (DismissIncomeResponseObject, error)
 	// ListReceivedInvitations Invitations to the own address
 	// (GET /v1/invitations)
 	ListReceivedInvitations(ctx context.Context, request ListReceivedInvitationsRequestObject) (ListReceivedInvitationsResponseObject, error)
@@ -24420,6 +26474,12 @@ type StrictServerInterface interface {
 	// GetOverview Money left through the cutoff
 	// (GET /v1/overview)
 	GetOverview(ctx context.Context, request GetOverviewRequestObject) (GetOverviewResponseObject, error)
+	// GetOverviewSettings Read personal account choices and horizon
+	// (GET /v1/overview-settings)
+	GetOverviewSettings(ctx context.Context, request GetOverviewSettingsRequestObject) (GetOverviewSettingsResponseObject, error)
+	// SetOverviewSettings Replace personal account choices and horizon
+	// (PUT /v1/overview-settings)
+	SetOverviewSettings(ctx context.Context, request SetOverviewSettingsRequestObject) (SetOverviewSettingsResponseObject, error)
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(ctx context.Context, request ListPendingTransactionsRequestObject) (ListPendingTransactionsResponseObject, error)
@@ -24474,6 +26534,18 @@ type StrictServerInterface interface {
 	// DeletePushSubscription Switch notifications off for a device
 	// (DELETE /v1/push/subscriptions/{id})
 	DeletePushSubscription(ctx context.Context, request DeletePushSubscriptionRequestObject) (DeletePushSubscriptionResponseObject, error)
+	// GetRecurring Group active costs and income after filtering
+	// (GET /v1/recurring)
+	GetRecurring(ctx context.Context, request GetRecurringRequestObject) (GetRecurringResponseObject, error)
+	// CreateIncome Add or confirm a recurring receipt
+	// (POST /v1/recurring-incomes)
+	CreateIncome(ctx context.Context, request CreateIncomeRequestObject) (CreateIncomeResponseObject, error)
+	// DeleteIncome Delete a saved receipt and release its estimate
+	// (DELETE /v1/recurring-incomes/{id})
+	DeleteIncome(ctx context.Context, request DeleteIncomeRequestObject) (DeleteIncomeResponseObject, error)
+	// UpdateIncome Correct a saved receipt on the same account
+	// (PUT /v1/recurring-incomes/{id})
+	UpdateIncome(ctx context.Context, request UpdateIncomeRequestObject) (UpdateIncomeResponseObject, error)
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(ctx context.Context, request SetAiEnabledRequestObject) (SetAiEnabledResponseObject, error)
@@ -26750,6 +28822,32 @@ func (sh *strictHandler) ExportData(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ExportRecurring operation middleware
+func (sh *strictHandler) ExportRecurring(w http.ResponseWriter, r *http.Request, params ExportRecurringParams) {
+	var request ExportRecurringRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportRecurring(ctx, request.(ExportRecurringRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportRecurring")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportRecurringResponseObject); ok {
+		if err := validResponse.VisitExportRecurringResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportTaxYear operation middleware
 func (sh *strictHandler) ExportTaxYear(w http.ResponseWriter, r *http.Request, year int) {
 	var request ExportTaxYearRequestObject
@@ -27169,6 +29267,58 @@ func (sh *strictHandler) LeaveHousehold(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// RestoreIncome operation middleware
+func (sh *strictHandler) RestoreIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RestoreIncomeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreIncome(ctx, request.(RestoreIncomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreIncome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreIncomeResponseObject); ok {
+		if err := validResponse.VisitRestoreIncomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissIncome operation middleware
+func (sh *strictHandler) DismissIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DismissIncomeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DismissIncome(ctx, request.(DismissIncomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissIncome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissIncomeResponseObject); ok {
+		if err := validResponse.VisitDismissIncomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListReceivedInvitations operation middleware
 func (sh *strictHandler) ListReceivedInvitations(w http.ResponseWriter, r *http.Request, params ListReceivedInvitationsParams) {
 	var request ListReceivedInvitationsRequestObject
@@ -27314,6 +29464,61 @@ func (sh *strictHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOverviewResponseObject); ok {
 		if err := validResponse.VisitGetOverviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOverviewSettings operation middleware
+func (sh *strictHandler) GetOverviewSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetOverviewSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOverviewSettings(ctx, request.(GetOverviewSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOverviewSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOverviewSettingsResponseObject); ok {
+		if err := validResponse.VisitGetOverviewSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetOverviewSettings operation middleware
+func (sh *strictHandler) SetOverviewSettings(w http.ResponseWriter, r *http.Request) {
+	var request SetOverviewSettingsRequestObject
+
+	var body SetOverviewSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetOverviewSettings(ctx, request.(SetOverviewSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetOverviewSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetOverviewSettingsResponseObject); ok {
+		if err := validResponse.VisitSetOverviewSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -27817,6 +30022,122 @@ func (sh *strictHandler) DeletePushSubscription(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeletePushSubscriptionResponseObject); ok {
 		if err := validResponse.VisitDeletePushSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecurring operation middleware
+func (sh *strictHandler) GetRecurring(w http.ResponseWriter, r *http.Request, params GetRecurringParams) {
+	var request GetRecurringRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRecurring(ctx, request.(GetRecurringRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecurring")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecurringResponseObject); ok {
+		if err := validResponse.VisitGetRecurringResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIncome operation middleware
+func (sh *strictHandler) CreateIncome(w http.ResponseWriter, r *http.Request) {
+	var request CreateIncomeRequestObject
+
+	var body CreateIncomeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateIncome(ctx, request.(CreateIncomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIncome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIncomeResponseObject); ok {
+		if err := validResponse.VisitCreateIncomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIncome operation middleware
+func (sh *strictHandler) DeleteIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteIncomeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteIncome(ctx, request.(DeleteIncomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIncome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIncomeResponseObject); ok {
+		if err := validResponse.VisitDeleteIncomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIncome operation middleware
+func (sh *strictHandler) UpdateIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateIncomeRequestObject
+
+	request.Id = id
+
+	var body UpdateIncomeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateIncome(ctx, request.(UpdateIncomeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIncome")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIncomeResponseObject); ok {
+		if err := validResponse.VisitUpdateIncomeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

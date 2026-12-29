@@ -1169,6 +1169,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/overview-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read personal account choices and horizon
+         * @description Read personal account choices and horizon.
+         */
+        get: operations["getOverviewSettings"];
+        /**
+         * Replace personal account choices and horizon
+         * @description Replace personal account choices and horizon.
+         */
+        put: operations["setOverviewSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Group active costs and income after filtering
+         * @description Group active costs and income after filtering.
+         */
+        get: operations["getRecurring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/exports/recurring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the same filtered rows as UTF-8 CSV
+         * @description Download the same filtered rows as UTF-8 CSV.
+         */
+        get: operations["exportRecurring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring-incomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add or confirm a recurring receipt
+         * @description Add or confirm a recurring receipt.
+         */
+        post: operations["createIncome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring-incomes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a saved receipt on the same account
+         * @description Correct a saved receipt on the same account.
+         */
+        put: operations["updateIncome"];
+        post?: never;
+        /**
+         * Delete a saved receipt and release its estimate
+         * @description Delete a saved receipt and release its estimate.
+         */
+        delete: operations["deleteIncome"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/income-suggestions/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss the series of a detected receipt
+         * @description Dismiss the series of a detected receipt.
+         */
+        post: operations["dismissIncome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/income-rejections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Allow a dismissed series to appear again
+         * @description Allow a dismissed series to appear again.
+         */
+        delete: operations["restoreIncome"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/overview": {
         parameters: {
             query?: never;
@@ -5434,8 +5582,389 @@ export interface components {
          * @enum {string}
          */
         ContractScope: "person" | "household";
-        /** @description Money left at the end of the current UTC month. */
+        /** @description A positive receipt. Set suggestion_id on creation to confirm an estimate. */
+        IncomeInput: {
+            /**
+             * Format: uuid
+             * @description The receiving account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Required for custom intervals only.
+             * @example 6
+             */
+            interval_count?: number;
+            /**
+             * @description Required for custom intervals only.
+             * @example week
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
+             * @description Name to match.
+             * @example Employer
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match, if known.
+             * @example
+             */
+            counterparty_iban: string;
+            /**
+             * @description Name of the income.
+             * @example Salary
+             */
+            name: string;
+            /**
+             * @description UTC calendar date.
+             * @example 2026-06-30
+             */
+            next_due_on: string;
+            /**
+             * Format: uuid
+             * @description Latest receipt of the estimate.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            suggestion_id?: string;
+        };
+        /** @description Original series kept for matching after edits. */
+        IncomeMatch: {
+            /**
+             * Format: uuid
+             * @description The receiving account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Required for custom intervals only.
+             * @example 6
+             */
+            interval_count?: number;
+            /**
+             * @description Required for custom intervals only.
+             * @example week
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
+             * @description Name to match.
+             * @example Employer
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match, if known.
+             * @example
+             */
+            counterparty_iban: string;
+            /**
+             * Format: uuid
+             * @description Match identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description UTC calendar date.
+             * @example 2026-06-30
+             */
+            last_received_on: string;
+        };
+        /** @description Original entries before following bookings. */
+        SavedIncome: {
+            /**
+             * Format: uuid
+             * @description The receiving account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Required for custom intervals only.
+             * @example 6
+             */
+            interval_count?: number;
+            /**
+             * @description Required for custom intervals only.
+             * @example week
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
+             * @description Name to match.
+             * @example Employer
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match, if known.
+             * @example
+             */
+            counterparty_iban: string;
+            /**
+             * @description Name of the income.
+             * @example Salary
+             */
+            name: string;
+            /**
+             * @description UTC calendar date.
+             * @example 2026-06-30
+             */
+            next_due_on: string;
+            /**
+             * Format: uuid
+             * @description Saved income.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            original?: components["schemas"]["IncomeMatch"];
+        };
+        /** @description An explicit choice replaces the account default. */
+        AccountChoice: {
+            /**
+             * Format: uuid
+             * @description A visible account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Count this account.
+             * @example true
+             */
+            included: boolean;
+        };
+        /** @description Personal horizon and overrides. New liquid accounts count unless linked to a goal. */
+        OverviewSettings: {
+            /**
+             * @description Salary stops before the next future receipt, falling back to month end.
+             * @example month_end
+             * @enum {string}
+             */
+            horizon: "month_end" | "salary";
+            /**
+             * Format: uuid
+             * @description Visible saved income.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            salary_income_id?: string;
+            /** @description Only overrides. */
+            choices: components["schemas"]["AccountChoice"][];
+        };
+        /** @description An active cost or receipt. Amounts include the selected share. */
+        RecurringRow: {
+            /**
+             * @description Full amount before applying a share, for editing.
+             * @example 120.00
+             */
+            full_amount: string;
+            /**
+             * Format: uuid
+             * @description The receiving account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Required for custom intervals only.
+             * @example 6
+             */
+            interval_count?: number;
+            /**
+             * @description Required for custom intervals only.
+             * @example week
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
+             * @description Name to match.
+             * @example Employer
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match, if known.
+             * @example
+             */
+            counterparty_iban: string;
+            /**
+             * @description Name of the income.
+             * @example Salary
+             */
+            name: string;
+            /**
+             * @description UTC calendar date.
+             * @example 2026-06-30
+             */
+            next_due_on: string;
+            /**
+             * Format: uuid
+             * @description Contract, saved income or last receipt.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Account name.
+             * @example Cash
+             */
+            account: string;
+            /**
+             * Format: uuid
+             * @description Latest booking category.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * @description Latest category name, empty if unsorted.
+             * @example Rent
+             */
+            category: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            monthly: string;
+            /**
+             * @description Pending detection.
+             * @example true
+             */
+            estimate: boolean;
+            /**
+             * @description Saving within outflows.
+             * @example true
+             */
+            saving: boolean;
+        };
+        /** @description Occurrence and monthly totals in one currency for one cadence. */
+        RecurringGroup: {
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Required for custom intervals only.
+             * @example 6
+             */
+            interval_count?: number;
+            /**
+             * @description Required for custom intervals only.
+             * @example week
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Costs precede income.
+             * @example cost
+             * @enum {string}
+             */
+            direction: "cost" | "income";
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            monthly: string;
+            /** @description Rows in the selected order. */
+            items: components["schemas"]["RecurringRow"][];
+        };
+        /** @description Monthly averages rounded half away from zero before summing. Weekly schedules use 52 weeks per year. */
+        RecurringTotal: {
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            income: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            fixed: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            savings: string;
+            /**
+             * @description Decimal amount in the currency of this row.
+             * @example 120.00
+             */
+            remaining: string;
+        };
+        /** @description Active schedules and dismissed receipts. */
+        RecurringReport: {
+            /** @description Only populated groups. */
+            groups: components["schemas"]["RecurringGroup"][];
+            /** @description Income less costs and savings by currency. */
+            totals: components["schemas"]["RecurringTotal"][];
+            /** @description Suggestions available to restore. */
+            dismissed: components["schemas"]["IncomeMatch"][];
+        };
+        /** @description Money left through month end or the day before the next selected salary. */
         MoneyOverview: {
+            /** @description Default inclusion of each visible account before individual choices. */
+            defaults: components["schemas"]["AccountChoice"][];
+            /** @description Personal occurrences still due this UTC month regardless of the horizon and account choices. */
+            upcoming: components["schemas"]["OverviewLine"][];
+            /**
+             * @description A selected salary was unavailable.
+             * @example true
+             */
+            fallback: boolean;
+            settings: components["schemas"]["OverviewSettings"];
             /**
              * @description Last day included.
              * @example 2026-06-30
@@ -5461,6 +5990,11 @@ export interface components {
         };
         /** @description A balance, occurrence or excluded account. */
         OverviewLine: {
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
             /**
              * Format: uuid
              * @description Visible account.
@@ -6191,6 +6725,10 @@ export interface components {
         };
         /** @description A managed account with its rows. */
         ExportAccount: {
+            /** @description Saved income. */
+            recurring_incomes?: components["schemas"]["SavedIncome"][];
+            /** @description Dismissed income. */
+            income_rejections?: components["schemas"]["IncomeMatch"][];
             /**
              * Format: uuid
              * @description The id.
@@ -6933,6 +7471,7 @@ export interface components {
         };
         /** @description The own data. */
         DataExport: {
+            overview_settings?: components["schemas"]["OverviewSettings"];
             person: components["schemas"]["ExportPerson"];
             /** @description The household, or null. */
             household: components["schemas"]["ExportHousehold"] | null;
@@ -11335,6 +11874,321 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getOverviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    setOverviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverviewSettings"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    getRecurring: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Personal shares or the full household.
+                 * @example person
+                 */
+                view?: "person" | "household";
+                /**
+                 * @description Only this account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
+                /**
+                 * @description A category UUID or unsorted.
+                 * @example unsorted
+                 */
+                category?: string;
+                /**
+                 * @description Order within each group. Ties use the identifier.
+                 * @example amount
+                 */
+                sort?: "amount" | "name" | "next" | "category";
+                /**
+                 * @description Sort direction.
+                 * @example asc
+                 */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    exportRecurring: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Personal shares or the full household.
+                 * @example person
+                 */
+                view?: "person" | "household";
+                /**
+                 * @description Only this account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
+                /**
+                 * @description A category UUID or unsorted.
+                 * @example unsorted
+                 */
+                category?: string;
+                /**
+                 * @description Order within each group. Ties use the identifier.
+                 * @example amount
+                 */
+                sort?: "amount" | "name" | "next" | "category";
+                /**
+                 * @description Sort direction.
+                 * @example asc
+                 */
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    /**
+                     * @description File name.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    createIncome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    updateIncome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncomeInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    deleteIncome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    dismissIncome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    restoreIncome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     getOverview: {

@@ -148,13 +148,26 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 
 	depotID, _ := anna.connectDepot("anna-client", parqetstub.Portfolio{ID: "p1", Name: "Private", Currency: "EUR"})
 
+	anna.monthly(cash.Id, "125", "Income A")
+	anna.monthly(cash.Id, "225", "Income B")
+	var recurring gen.RecurringReport
+	anna.get("/v1/recurring?account_id="+cash.Id.String(), &recurring)
+	estimates := recurring.Groups[len(recurring.Groups)-1].Items
+	anna.do(http.MethodPost, "/v1/income-suggestions/"+estimates[0].Id.String()+"/dismiss", nil, http.StatusNoContent, nil)
+	income := incomeBody(cash.Id, "150", today())
+	anna.do(http.MethodPost, "/v1/recurring-incomes", income, http.StatusNoContent, nil)
+	var saved gen.RecurringReport
+	anna.get("/v1/recurring?account_id="+cash.Id.String(), &saved)
 	ids := map[string]string{
-		"/v1/depot-connections/": depotID,
-		"/v1/conversations/":     asked.String(),
-		"/v1/budgets/":           limit.Id.String(),
-		"/v1/goals/":             saving.Id.String(),
-		"/v1/projects/":          trip.Id.String(),
-		"/v1/contracts/":         owned.Id.String(), "/v1/contract-suggestions/": suggested[1].Id.String(),
+		"/v1/recurring-incomes/":  saved.Groups[len(saved.Groups)-1].Items[0].Id.String(),
+		"/v1/income-suggestions/": estimates[1].Id.String(),
+		"/v1/income-rejections/":  saved.Dismissed[0].Id.String(),
+		"/v1/depot-connections/":  depotID,
+		"/v1/conversations/":      asked.String(),
+		"/v1/budgets/":            limit.Id.String(),
+		"/v1/goals/":              saving.Id.String(),
+		"/v1/projects/":           trip.Id.String(),
+		"/v1/contracts/":          owned.Id.String(), "/v1/contract-suggestions/": suggested[1].Id.String(),
 		"/v1/contract-rejections/": anna.rejections()[0].Id.String(),
 		"/v1/accounts/":            private.Id.String(), "/v1/transactions/": transaction, "/v1/bank-connections/": c.Id.String(),
 		"/v1/bank-applications/": applications.Items[0].Id.String(), "/v1/households/": h.Id.String(), "/v1/invitations/": invitation.Id.String(),
@@ -186,6 +199,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PATCH /v1/categories/{id}":                  map[string]any{"name": "x"},
 		"PUT /v1/category-rules/{id}":                ruleBody(category, 1, map[string]any{"purpose": "y"}),
 		"PUT /v1/transactions/{id}/category":         map[string]any{"category_id": nil},
+		"PUT /v1/recurring-incomes/{id}":             income,
 		"PUT /v1/contracts/{id}":                     terms,
 		"PUT /v1/budgets/{id}":                       map[string]any{"amount": "1", "carry_over": false},
 		"PUT /v1/goals/{id}":                         map[string]any{"name": "x", "amount": "1", "due_on": nil, "account_id": nil, "saved": "0"},

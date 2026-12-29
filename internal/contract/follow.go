@@ -57,6 +57,7 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	Latest *Charge
 	Contract
 	// LastCharge is the zero time when no charge was recognized.
 	LastCharge time.Time
@@ -278,6 +279,7 @@ func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
 		)
 	})
 	f.claimed[best.ID] = true
+	s.Latest = best
 	return best
 }
 

@@ -42,8 +42,12 @@ func TestExpectedIncome(t *testing.T) {
 			today := date(t, tc.today)
 			until := date(t, today.Format("2006-01")+"-01").AddDate(0, 1, -1)
 			var got string
-			for _, p := range expectedIncome(incoming, shares, today, until) {
-				got += p.Due.Format("2006-01-02") + " " + p.Amount.FloatString(2)
+			for _, series := range pending(view{offered: Detect(incoming, today)}, today) {
+				last := series.last()
+				state := State{Contract: Contract{Terms: Terms{AccountID: last.AccountID, Amount: last.Text, Interval: series.Interval}, Share: shares[last.AccountID]}, anchor: suggestion(series).NextDue}
+				for _, p := range expectedPayments([]State{state}, Person, until) {
+					got += p.Due.Format("2006-01-02") + " " + p.Amount.FloatString(2)
+				}
 			}
 			if got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)

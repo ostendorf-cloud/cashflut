@@ -18,6 +18,7 @@ import (
 
 // Payment is one payment of a contract that is still expected.
 type Payment struct {
+	Estimate  bool
 	Name      string
 	AccountID uuid.UUID
 	Currency  string

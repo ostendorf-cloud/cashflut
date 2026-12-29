@@ -176,19 +176,16 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 			return nil, fmt.Errorf("read what the alerts need: %w", err)
 		}
 	}
-	needAccounts := wanted.LeftoverBelow != nil || wanted.DepositEnding || wanted.OfferEnding
+	if wanted.LeftoverBelow != nil {
+		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
+		in.Availability = overview.Status(in.Signals)
+	}
+	needAccounts := wanted.DepositEnding || wanted.OfferEnding
 	if needAccounts {
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 			rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
 			if err != nil {
 				return fmt.Errorf("list the accounts: %w", err)
-			}
-			if wanted.LeftoverBelow != nil {
-				in.Accounts = goal.IndexAccounts(rows)
-				in.Availability, err = overview.Load(ctx, q, userID)
-				if err != nil {
-					return err
-				}
 			}
 			if wanted.DepositEnding || wanted.OfferEnding {
 				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)

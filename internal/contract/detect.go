@@ -41,6 +41,8 @@ var intervalRules = map[Interval]intervalRule{
 
 // Charge is a booked outgoing payment.
 type Charge struct {
+	CategoryID             *uuid.UUID
+	Category               string
 	ID, AccountID, SpaceID uuid.UUID
 	Date                   time.Time
 	// Amount is above zero, and Text is the same as a decimal string.

@@ -6,9 +6,7 @@ package overview
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"math/big"
 	"slices"
@@ -23,19 +21,6 @@ import (
 
 // Availability records the status of each visible account and currency.
 type Availability map[goal.AccountKey]sqlcgen.ListOverviewAccountsRow
-
-// Load reads membership-checked freshness and goal links.
-func Load(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (Availability, error) {
-	rows, err := q.ListOverviewAccounts(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("read account availability: %w", err)
-	}
-	out := Availability{}
-	for _, row := range rows {
-		out[goal.AccountKey{ID: row.ID, Currency: row.Currency}] = row
-	}
-	return out, nil
-}
 
 // Line is a signed contribution or an explanation for a missing balance.
 type Line struct {
@@ -66,6 +51,10 @@ func (c *Currency) add(line Line, amount *big.Rat) {
 
 // Calculate counts only occurrences backed by a selected balance.
 func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Availability, signals contract.Signals) ([]Currency, error) {
+	choices := map[uuid.UUID]bool{}
+	for _, choice := range signals.Preferences.Choices {
+		choices[choice.AccountID] = choice.Included
+	}
 	totals := map[string]*Currency{}
 	counted := map[goal.AccountKey]string{}
 	keys := slices.SortedFunc(maps.Keys(accounts), func(a, b goal.AccountKey) int {
@@ -74,7 +63,11 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 	for _, key := range keys {
 		a := accounts[key]
 		state := status[key]
-		if state.Earmarked || !slices.Contains([]string{"current", "card", "cash"}, a.Kind) {
+		included, overridden := choices[key.ID]
+		if !overridden {
+			included = Default(a, state)
+		}
+		if !included {
 			continue
 		}
 		share, ok := new(big.Rat).SetString(a.MySharePercent)
@@ -120,7 +113,11 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 		totals[p.Currency].add(Line{AccountID: p.AccountID, Name: cmp.Or(p.Name, name), Kind: kind, Due: p.Due}, amount)
 	}
 	for _, p := range signals.Income {
-		add(p, "estimate", p.Amount)
+		kind := "income"
+		if p.Estimate {
+			kind = "estimate"
+		}
+		add(p, kind, p.Amount)
 	}
 	for _, p := range signals.Payments {
 		kind := "payment"
@@ -138,4 +135,18 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 		out = append(out, *c)
 	}
 	return out, nil
+}
+
+// Status indexes availability by account and currency.
+func Status(signals contract.Signals) Availability {
+	status := Availability{}
+	for _, r := range signals.Availability {
+		status[goal.AccountKey{ID: r.ID, Currency: r.Currency}] = r
+	}
+	return status
+}
+
+// Default keeps earmarked balances out of liquid money.
+func Default(a sqlcgen.ListAccountsRow, state sqlcgen.ListOverviewAccountsRow) bool {
+	return !state.Earmarked && slices.Contains([]string{"current", "card", "cash"}, a.Kind)
 }

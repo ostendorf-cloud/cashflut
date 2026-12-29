@@ -449,6 +449,23 @@ type Import struct {
 	UpdatedAt time.Time
 }
 
+type IncomeRejection struct {
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	AccountID        uuid.UUID
+	CounterpartyName string
+	CounterpartyIban string
+	Amount           pgtype.Numeric
+	Currency         string
+	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
+	IncomeID         *uuid.UUID
+	LastReceivedOn   string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type InterestTerm struct {
 	ID          uuid.UUID
 	SpaceID     uuid.UUID
@@ -502,6 +519,24 @@ type NotificationSetting struct {
 	OfferEnding        bool
 }
 
+type OverviewAccountChoice struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	AccountID uuid.UUID
+	Included  bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type OverviewSetting struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	Horizon        string
+	SalaryIncomeID *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type PendingTransaction struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
@@ -549,6 +584,23 @@ type PushSubscription struct {
 	Locale    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type RecurringIncome struct {
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	AccountID        uuid.UUID
+	Name             string
+	Amount           pgtype.Numeric
+	Currency         string
+	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
+	DueOn            string
+	CounterpartyName string
+	CounterpartyIban string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type Space struct {

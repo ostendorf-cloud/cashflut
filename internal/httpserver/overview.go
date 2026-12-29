@@ -6,9 +6,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
-	"github.com/ostendorf-cloud/cashflut/internal/db"
-	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
@@ -26,30 +27,40 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 	if err != nil {
 		return nil, err
 	}
-	var totals []overview.Currency
-	err = db.InUserTx(ctx, a.Pool, id, func(q *sqlcgen.Queries) error {
-		rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: id})
-		if err != nil {
-			return err
-		}
-		state, err := overview.Load(ctx, q, id)
-		if err != nil {
-			return err
-		}
-		totals, err = overview.Calculate(goal.IndexAccounts(rows), state, signals)
-		return err
-	})
+	totals, err := overview.Calculate(goal.IndexAccounts(signals.Accounts), overview.Status(signals), signals)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetOverview200JSONResponse{Cutoff: until.Format(time.DateOnly), Currencies: []gen.OverviewCurrency{}}
+	settings := toPreferences(signals.Preferences)
+	out := gen.GetOverview200JSONResponse{Settings: settings, Fallback: signals.Fallback, Defaults: []gen.AccountChoice{}, Upcoming: []gen.OverviewLine{}, Cutoff: signals.Cutoff.Format(time.DateOnly), Currencies: []gen.OverviewCurrency{}}
+	seen := map[uuid.UUID]bool{}
+	status := overview.Status(signals)
+	for _, account := range signals.Accounts {
+		if seen[account.ID] {
+			continue
+		}
+		seen[account.ID] = true
+		out.Defaults = append(out.Defaults, gen.AccountChoice{AccountId: account.ID, Included: overview.Default(account, status[goal.AccountKey{ID: account.ID, Currency: account.Currency}])})
+	}
+	for _, p := range signals.Upcoming(until) {
+		kind := gen.OverviewLineKind("income")
+		switch {
+		case p.Estimate:
+			kind = "estimate"
+		case p.Saving:
+			kind = "saving"
+		case p.Amount.Sign() < 0:
+			kind = "payment"
+		}
+		out.Upcoming = append(out.Upcoming, gen.OverviewLine{Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind, Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due)})
+	}
 	for _, c := range totals {
 		x := gen.OverviewCurrency{Currency: c.Code}
 		if c.Remaining != nil {
 			x.Remaining = optional(c.Remaining.FloatString(2))
 		}
 		for _, l := range c.Lines {
-			x.Lines = append(x.Lines, gen.OverviewLine{AccountId: l.AccountID, Name: l.Name, Kind: gen.OverviewLineKind(l.Kind), Amount: optional(l.Amount), Due: contractDay(l.Due)})
+			x.Lines = append(x.Lines, gen.OverviewLine{Currency: c.Code, AccountId: l.AccountID, Name: l.Name, Kind: gen.OverviewLineKind(l.Kind), Amount: optional(l.Amount), Due: contractDay(l.Due)})
 		}
 		out.Currencies = append(out.Currencies, x)
 	}

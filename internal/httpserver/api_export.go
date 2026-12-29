@@ -95,7 +95,9 @@ func exportNumber(n *int32) *int {
 }
 
 func toDataExport(data export.Data) gen.DataExport {
+	preferences := toPreferences(data.Preferences)
 	out := gen.DataExport{
+		OverviewSettings: &preferences,
 		BankApplications: []gen.BankApplication{}, BankConnections: []gen.ExportConnection{},
 		Accounts: []gen.ExportAccount{}, Shares: []gen.ExportShare{}, Budgets: []gen.ExportBudget{}, Goals: []gen.ExportGoal{},
 		Projects:             []gen.ExportProject{},
@@ -171,7 +173,9 @@ func toDataExport(data export.Data) gen.DataExport {
 		})
 	}
 	for _, x := range data.Accounts {
+		incomes, rejected := exportIncome(x)
 		acc := gen.ExportAccount{
+			RecurringIncomes: &incomes, IncomeRejections: &rejected,
 			Id: x.ID, Name: x.Name, Kind: gen.AccountKind(x.Kind), Currency: x.Currency, Iban: x.Iban,
 			Space:    gen.SpaceRef{Id: x.SpaceID, Kind: gen.SpaceKind(x.SpaceKind), Name: x.SpaceName},
 			Balances: []gen.ExportBalance{}, Transactions: []gen.ExportTransaction{}, Imports: []gen.ExportImport{},

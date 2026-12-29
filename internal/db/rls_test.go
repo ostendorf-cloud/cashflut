@@ -191,9 +191,13 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 			VALUES ($1, $2, 'g', 1, 'EUR', $3)`, goal, space, account)
 		exec(t, owner, `INSERT INTO contract_rejections (id, space_id, account_id, counterparty_name, amount, currency, billing_interval, last_charge_on)
 			VALUES (gen_random_uuid(), $1, $2, 'x', 1, 'EUR', 'monthly', current_date)`, space, account)
+		exec(t, owner, `INSERT INTO recurring_incomes (id,space_id,account_id,name,amount,currency,billing_interval,due_on) VALUES (gen_random_uuid(),$1,$2,'x',1,'EUR','monthly',current_date)`, space, account)
+		exec(t, owner, `INSERT INTO income_rejections (id,space_id,account_id,counterparty_name,amount,currency,billing_interval,last_received_on) VALUES (gen_random_uuid(),$1,$2,'x',1,'EUR','monthly',current_date)`, space, account)
 		// The household has one switch, whoever is seeded first.
 		exec(t, owner, `INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true) ON CONFLICT (space_id) DO NOTHING`, space)
 	}
+	exec(t, owner, `INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`, p.id)
+	exec(t, owner, `INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`, p.id, p.account)
 	exec(t, owner, `INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
 		VALUES (gen_random_uuid(), $1, $2, $3, 'uid')`, p.id, p.connection, p.account)
 	exec(t, owner, `INSERT INTO tax_kinds (id, user_id, name) VALUES ($1, $2, 'k')`, p.taxKind, p.id)
@@ -376,17 +380,21 @@ func TestPolicies(t *testing.T) {
 		"categories":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"category_rules": {anna.id: 3, ben.id: 3, stranger.id: 1},
 
-		"budgets":              {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"goals":                {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"budget_limits":        {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"projects":             {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"project_transactions": {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contracts":            {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_rejections":  {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_documents":   {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"tax_kinds":            {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_marks":            {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_receipts":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"budgets":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"goals":                    {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"budget_limits":            {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"projects":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"project_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"overview_settings":        {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"overview_account_choices": {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"recurring_incomes":        {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"income_rejections":        {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contracts":                {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_rejections":      {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_documents":       {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"tax_kinds":                {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_marks":                {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_receipts":             {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// Nobody reads it: the server reaches it through four functions.
 		"file_deletions": {},
 		// One per space.
@@ -452,6 +460,10 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, locale) VALUES (gen_random_uuid(), $1, 'https://push.example.com/x', 'k', 'a', 'en-US')`:                                                 {anna.id},
 			`INSERT INTO categories (id, space_id, name, kind) VALUES (gen_random_uuid(), $1, 'x', 'spending')`:                                                                                                            {anna.personal},
 			`INSERT INTO category_rules (id, space_id, category_id, priority, purpose) VALUES (gen_random_uuid(), $1, $2, 1, 'x')`:                                                                                         {anna.personal, anna.category},
+			`INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`:                                                                                                                                     {anna.id},
+			`INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`:                                                                                                  {anna.id, anna.account},
+			`INSERT INTO recurring_incomes (id,space_id,account_id,name,amount,currency,billing_interval,due_on) VALUES (gen_random_uuid(),$1,$2,'x',1,'EUR','monthly',current_date)`:                                      {anna.personal, anna.account},
+			`INSERT INTO income_rejections (id,space_id,account_id,counterparty_name,amount,currency,billing_interval,last_received_on) VALUES (gen_random_uuid(),$1,$2,'x',1,'EUR','monthly',current_date)`:               {anna.personal, anna.account},
 			`INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, due_on) VALUES (gen_random_uuid(), $1, $2, 'x', 1, 'EUR', 'monthly', current_date)`:                                {anna.personal, anna.account},
 			`INSERT INTO contract_rejections (id, space_id, account_id, counterparty_name, amount, currency, billing_interval, last_charge_on) VALUES (gen_random_uuid(), $1, $2, 'x', 1, 'EUR', 'monthly', current_date)`: {anna.personal, anna.account},
 			`INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true)`:                                                                                                                           {anna.personal},

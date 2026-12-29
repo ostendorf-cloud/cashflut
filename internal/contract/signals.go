@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,14 @@ const minIncomes = 3
 
 // Signals is what the notifications of a person are computed from.
 type Signals struct {
+	Preferences  Preferences
+	Cutoff       time.Time
+	Fallback     bool
+	Receipts     []State
+	Estimates    []State
+	Dismissed    []sqlcgen.ListIncomeRejectionsRow
+	Accounts     []sqlcgen.ListAccountsRow
+	Availability []sqlcgen.ListOverviewAccountsRow
 	// States are the contracts of the own spaces.
 	States []State
 	// Charges are the booked outgoing payments of the last three years, or longer for an old
@@ -32,41 +41,102 @@ type Signals struct {
 	Income []Payment
 }
 
-// Signals reads once and returns the contracts and charges of a person, and what is expected to go
-// out and to come in until a day. Nothing of the income is stored.
-func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time) (out Signals, err error) {
+// Signals computes both directions from the same clock and visible accounts.
+func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time) (Signals, error) {
+	return s.recurring(ctx, userID, Person, until)
+}
+
+func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until time.Time) (out Signals, err error) {
 	today := s.today()
-	var in input
-	var incoming []*Charge
-	shares := map[uuid.UUID]*big.Rat{}
+	fixed := New(s.pool, func() time.Time { return today })
+	var in, incoming input
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if in, err = s.fetch(ctx, q, userID); err != nil {
+		if err := needs(ctx, userID, scope)(q); err != nil {
 			return err
 		}
-		if incoming, err = incomes(ctx, q, userID, AddMonths(today, -12*historyYears)); err != nil {
+		if in, err = fixed.fetch(ctx, q, userID); err != nil {
 			return err
 		}
-		accounts, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
-		if err != nil {
-			return fmt.Errorf("list the accounts: %w", err)
+		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today); err != nil {
+			return err
 		}
-		for _, a := range accounts {
-			shares[a.ID] = new(big.Rat).Quo(rat(a.MySharePercent), big.NewRat(100, 1))
+		if out.Accounts, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
+			return err
 		}
-		return nil
+		if out.Availability, err = q.ListOverviewAccounts(ctx, userID); err != nil {
+			return err
+		}
+		out.Preferences, err = ReadPreferences(ctx, q, userID)
+		return err
 	})
 	if err != nil {
-		return out, fmt.Errorf("read the signals: %w", err)
+		return out, fmt.Errorf("read recurring payments: %w", err)
 	}
-	v, err := s.compute(ctx, in)
+	costs, err := fixed.compute(ctx, in)
 	if err != nil {
 		return out, err
 	}
-	return Signals{
-		States: v.states, Charges: v.charges,
-		Payments: expectedPayments(v.states, Person, until),
-		Income:   expectedIncome(incoming, shares, today, until),
-	}, nil
+	receipts, err := fixed.compute(ctx, incoming)
+	if err != nil {
+		return out, err
+	}
+	out.States, out.Charges, out.Receipts = costs.states, costs.charges, receipts.states
+	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
+	for _, a := range out.Accounts {
+		accounts[a.ID] = a
+	}
+	for _, x := range pending(receipts, today) {
+		last := x.last()
+		a, ok := accounts[last.AccountID]
+		if !ok {
+			continue
+		}
+		item := suggestion(x)
+		c := Contract{ID: item.ID, SpaceID: item.SpaceID, Household: a.SpaceKind == "household", Share: new(big.Rat).Quo(rat(a.MySharePercent), big.NewRat(100, 1)), Terms: Terms{AccountID: item.AccountID, Name: item.Name, Amount: item.Amount, Currency: item.Currency, Interval: item.Interval, Due: item.NextDue, Party: item.Party}}
+		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last})
+	}
+	if until.IsZero() {
+		return out, nil
+	}
+	out.Cutoff = until
+	if out.Preferences.Horizon == "salary" {
+		out.Fallback = true
+		for _, salary := range out.Receipts {
+			if salary.ID != value(out.Preferences.Salary) || salary.Share.Sign() == 0 {
+				continue
+			}
+			due := salary.NextDue()
+			for n := 1; !due.After(today); n++ {
+				due = salary.due(n)
+			}
+			out.Cutoff = due.AddDate(0, 0, -1)
+			out.Fallback = false
+			break
+		}
+	}
+	out.Payments = expectedPayments(out.States, Person, out.Cutoff)
+	out.Income = out.receiptsUntil(out.Cutoff)
+	return out, nil
+}
+
+func (in Signals) receiptsUntil(until time.Time) []Payment {
+	receipts := expectedPayments(in.Receipts, Person, until)
+	estimates := expectedPayments(in.Estimates, Person, until)
+	for i := range estimates {
+		estimates[i].Estimate = true
+	}
+	return append(receipts, estimates...)
+}
+
+// Upcoming lists signed occurrences through calendar month end, independent of preferences.
+func (in Signals) Upcoming(until time.Time) []Payment {
+	out := expectedPayments(in.States, Person, until)
+	for i := range out {
+		out[i].Amount = new(big.Rat).Neg(out[i].Amount)
+	}
+	out = append(out, in.receiptsUntil(until)...)
+	slices.SortStableFunc(out, func(a, b Payment) int { return a.Due.Compare(b.Due) })
+	return out
 }
 
 // incomes reads the incoming payments of the spaces of a person from a day on.
@@ -84,7 +154,7 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 				return nil, err
 			}
 			out = append(out, &Charge{
-				ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
+				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
 				Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
 			})
 		}
@@ -94,22 +164,4 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 		last := rows[len(rows)-1]
 		params.AfterDate, params.AfterID = &last.BookingDate, &last.ID
 	}
-}
-
-// expectedIncome finds the series among the incoming payments and returns the ones that are due
-// until a day, each once, also when it is overdue. A series is given up when a payment could no
-// longer extend it. shares are the own part of each account.
-func expectedIncome(incoming []*Charge, shares map[uuid.UUID]*big.Rat, today, until time.Time) (out []Payment) {
-	for _, series := range Detect(incoming, today) {
-		last, rule := series.last(), intervalRules[series.Interval]
-		share := shares[last.AccountID]
-		if len(series.Charges) < minIncomes || days(last.Date, today) > rule.maxDays || share == nil {
-			continue
-		}
-		due := AddMonths(last.Date, rule.months)
-		if amount := round2(new(big.Rat).Mul(last.Amount, share)); !due.After(until) && amount.Sign() > 0 {
-			out = append(out, Payment{Name: last.Party.Name, AccountID: last.AccountID, Currency: last.Currency, Due: due, Amount: amount})
-		}
-	}
-	return out
 }

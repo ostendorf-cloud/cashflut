@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package contract
+
+import (
+	"cmp"
+	"context"
+	"maps"
+	"math/big"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
+)
+
+// Filter selects a recurring report for the screen or download.
+type Filter struct {
+	Scope                 Scope
+	Account               *uuid.UUID
+	Category, Sort, Order string
+}
+
+// Entry is one recurring amount in the selected scope.
+type Entry struct {
+	State
+	Account, Category string
+	CategoryID        *uuid.UUID
+	Estimate          bool
+	Part, Monthly     *big.Rat
+}
+
+// Cadence separates currency and direction as well as the schedule.
+type Cadence struct {
+	Income   bool
+	Currency string
+	Interval Interval
+	Unit     string
+	Count    int32
+}
+
+// Group sums displayed amounts within a cadence.
+type Group struct {
+	Cadence
+	Items           []Entry
+	Amount, Monthly *big.Rat
+}
+
+// Average holds monthly sums in one currency.
+type Average struct {
+	Currency                          string
+	Income, Fixed, Savings, Remaining *big.Rat
+}
+
+// Report contains active groups and the suggestions that may be restored.
+type Report struct {
+	Groups    []*Group
+	Totals    []*Average
+	Dismissed []sqlcgen.ListIncomeRejectionsRow
+}
+
+func (c Cadence) rank() int {
+	switch c.Interval {
+	case Monthly:
+		return 1
+	case Quarterly:
+		return 2
+	case Yearly:
+		return 4
+	case Custom:
+		if c.Unit == "month" && c.Count == 6 {
+			return 3
+		}
+	}
+	return 5
+}
+
+func (f Filter) compare(a, b Entry) int {
+	n := a.Part.Cmp(b.Part)
+	switch f.Sort {
+	case "name":
+		n = cmp.Compare(a.Name, b.Name)
+	case "next":
+		n = a.NextDue().Compare(b.NextDue())
+	case "category":
+		n = cmp.Compare(a.Category, b.Category)
+	}
+	if f.Order == "desc" {
+		n = -n
+	}
+	return cmp.Or(n, slices.Compare(a.ID[:], b.ID[:]))
+}
+
+// Report applies filters before grouping, rounding and summing.
+func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report, error) {
+	if f.Scope == "" {
+		f.Scope = Person
+	}
+	if f.Scope != Person && f.Scope != Household || !slices.Contains([]string{"", "amount", "name", "next", "category"}, f.Sort) || !slices.Contains([]string{"", "asc", "desc"}, f.Order) {
+		return Report{}, fault.Invalid
+	}
+	if f.Category != "" && f.Category != "unsorted" {
+		if _, err := uuid.Parse(f.Category); err != nil {
+			return Report{}, fault.Invalid
+		}
+	}
+	in, err := s.recurring(ctx, user, f.Scope, time.Time{})
+	if err != nil {
+		return Report{}, err
+	}
+	return group(in, f), nil
+}
+
+func group(in Signals, f Filter) Report {
+	var out Report
+	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
+	for _, a := range in.Accounts {
+		accounts[a.ID] = a
+	}
+	groups := map[Cadence]*Group{}
+	totals := map[string]*Average{}
+	for _, r := range in.Dismissed {
+		if (f.Scope != Household || accounts[r.AccountID].SpaceKind == "household") && (f.Account == nil || *f.Account == r.AccountID) {
+			out.Dismissed = append(out.Dismissed, r)
+		}
+	}
+	add := func(state State, income, estimate bool) {
+		if state.Ended || state.final(state.NextDue()) || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
+			return
+		}
+		part := rat(state.Amount)
+		if f.Scope == Person {
+			part.Mul(part, state.Share)
+		}
+		part = round2(part)
+		if part.Sign() == 0 {
+			return
+		}
+		e := Entry{State: state, Account: accounts[state.AccountID].Name, Estimate: estimate, Part: part}
+		category := "unsorted"
+		if state.Latest != nil && state.Latest.CategoryID != nil {
+			e.CategoryID, e.Category = state.Latest.CategoryID, state.Latest.Category
+			category = e.CategoryID.String()
+		}
+		if f.Category != "" && f.Category != category {
+			return
+		}
+		e.Monthly = round2(new(big.Rat).Quo(new(big.Rat).Mul(part, state.perYear()), big.NewRat(12, 1)))
+		key := Cadence{income, state.Currency, state.Interval, state.IntervalUnit, state.IntervalCount}
+		g := groups[key]
+		if g == nil {
+			g = &Group{Cadence: key, Amount: new(big.Rat), Monthly: new(big.Rat)}
+			groups[key] = g
+			out.Groups = append(out.Groups, g)
+		}
+		g.Items = append(g.Items, e)
+		g.Amount.Add(g.Amount, part)
+		g.Monthly.Add(g.Monthly, e.Monthly)
+		t := totals[state.Currency]
+		if t == nil {
+			t = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
+			totals[state.Currency] = t
+		}
+		switch {
+		case income:
+			t.Income.Add(t.Income, e.Monthly)
+		case state.Saving:
+			t.Savings.Add(t.Savings, e.Monthly)
+		default:
+			t.Fixed.Add(t.Fixed, e.Monthly)
+		}
+	}
+	for _, x := range in.States {
+		add(x, false, false)
+	}
+	for _, x := range in.Receipts {
+		add(x, true, false)
+	}
+	for _, x := range in.Estimates {
+		add(x, true, true)
+	}
+	for _, code := range slices.Sorted(maps.Keys(totals)) {
+		t := totals[code]
+		t.Remaining.Sub(t.Income, t.Fixed).Sub(t.Remaining, t.Savings)
+		out.Totals = append(out.Totals, t)
+	}
+	slices.SortFunc(out.Groups, func(a, b *Group) int {
+		if a.Income != b.Income {
+			if a.Income {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.Unit, b.Unit), cmp.Compare(a.Count, b.Count), cmp.Compare(a.Currency, b.Currency))
+	})
+	for _, g := range out.Groups {
+		slices.SortFunc(g.Items, f.compare)
+	}
+	return out
+}
