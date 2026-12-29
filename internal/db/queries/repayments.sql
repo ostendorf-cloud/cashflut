@@ -60,3 +60,85 @@ FROM repayment_allocations r
 JOIN transactions t ON t.id = CASE WHEN r.payment_id = @booking THEN r.purchase_id ELSE r.payment_id END
 WHERE @booking IN (r.payment_id,r.purchase_id) AND r.ended_at IS NULL
 ORDER BY t.booking_date, r.id LIMIT 1000;
+
+-- name: ListOpenPurchases :many
+SELECT o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
+       o.counterparty_name AS recipient,o.currency,o.booked::text AS booked,o.available::text AS remaining,o.payer::text AS payer
+FROM open_purchases o WHERE o.user_id = @person
+AND (o.booking_date,o.id) > (CAST(@day::text AS date),@after_id::uuid)
+ORDER BY o.booking_date,o.id LIMIT sqlc.arg(max_rows);
+
+-- name: OutstandingTotals :many
+SELECT o.currency,sum(o.available)::text AS amount FROM open_purchases o
+WHERE o.user_id = @person GROUP BY o.currency ORDER BY o.currency LIMIT 17576;
+
+-- name: RepaymentSettings :many
+SELECT id,space_id,payer::text AS payer,enabled::boolean AS enabled,confirmations::integer AS confirmations,
+       COALESCE(recipient,'')::text AS recipient
+FROM repayment_settings WHERE id > @after_id::uuid ORDER BY id LIMIT sqlc.arg(max_rows);
+
+-- name: ChangeRepaymentPayer :execrows
+INSERT INTO repayment_payers(space_id,payer,enabled)
+SELECT s.space_id,s.payer,@enabled::boolean FROM repayment_settings s
+WHERE s.space_id = @area AND s.payer = @payer::text AND s.recipient IS NULL
+  AND (NOT @enabled::boolean OR s.confirmations >= 3)
+ON CONFLICT (space_id,payer) DO UPDATE SET enabled = excluded.enabled, updated_at = now();
+
+-- name: PreviewRepaymentRule :one
+SELECT count(*) FROM transactions t WHERE t.space_id = @area AND t.amount < 0
+AND lower(btrim(t.counterparty_name)) = lower(btrim(@recipient::text))
+AND NOT EXISTS (SELECT 1 FROM repayment_expectations e WHERE e.purchase_id = t.id AND e.source = 'manual');
+
+-- name: PutRepaymentRule :exec
+INSERT INTO repayment_rules(space_id,recipient,payer) VALUES (@area,lower(btrim(@recipient::text)),@payer)
+ON CONFLICT (space_id,recipient) DO UPDATE SET payer = excluded.payer, updated_at = now();
+
+-- name: DeleteRepaymentRule :exec
+DELETE FROM repayment_rules WHERE space_id = @area AND recipient = lower(btrim(@recipient::text));
+
+-- name: RemoveOldExpectations :exec
+DELETE FROM repayment_expectations e WHERE e.space_id = @area AND e.source = 'rule'
+AND NOT EXISTS (
+    SELECT 1 FROM transactions t JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
+    WHERE t.id = e.purchase_id AND t.amount < 0 AND r.payer = e.payer);
+
+-- name: ApplyRepaymentRules :exec
+INSERT INTO repayment_expectations(space_id,purchase_id,payer,source)
+SELECT t.space_id,t.id,r.payer,'rule' FROM transactions t
+JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
+WHERE t.space_id = @area AND t.amount < 0
+ON CONFLICT (space_id,purchase_id) DO NOTHING;
+
+-- name: RepaymentMatches :many
+-- One extra candidate per area marks an incomplete search. History is always local.
+WITH receipts AS (
+    SELECT p.id,p.currency,p.space_id,p.available,p.personal_available,p.person_id,p.user_id,
+           p.label,p.identity,p.purpose,p.counterparty_name,p.booking_date
+    FROM repayment_candidates p
+    WHERE p.user_id = cashflut_current_user() AND p.amount > 0
+      AND p.id > @after_id::uuid AND (sqlc.narg(payment)::uuid IS NULL OR p.id = sqlc.narg(payment))
+      AND (sqlc.narg(area)::uuid IS NULL OR (p.space_id = sqlc.narg(area) AND p.created_at = now()
+          AND p.available = p.amount AND EXISTS (
+              SELECT 1 FROM repayment_settings s WHERE s.space_id = p.space_id AND s.payer = p.identity
+              AND s.recipient IS NULL AND s.enabled AND s.confirmations >= 3)))
+    ORDER BY p.id LIMIT sqlc.arg(max_rows)
+)
+SELECT p.user_id,p.id AS payment_id,p.counterparty_name AS payer,p.booking_date::text AS booking_date,p.currency,
+       p.space_id, p.person_id, p.available::text AS available,p.personal_available::text AS personal_available,
+       COALESCE(b.id,p.id)::uuid AS purchase_id,COALESCE(b.remaining,0)::text AS remaining,COALESCE(b.mixed,false)::boolean AS mixed
+FROM receipts p
+LEFT JOIN LATERAL (
+    SELECT t.id, (t.space_id <> p.space_id) AS mixed,
+           CASE WHEN t.space_id = p.space_id THEN t.available ELSE t.personal_available END AS remaining
+    FROM repayment_candidates t
+    WHERE t.user_id = p.user_id AND t.amount < 0 AND t.currency = p.currency AND t.booking_date <= p.booking_date
+      AND (t.space_id = p.space_id OR sqlc.narg(area)::uuid IS NULL)
+      AND (t.expected IN (p.label,p.identity)
+        OR (t.expected IS NULL AND t.label <> '' AND t.label = p.label)
+        OR (t.expected IS NOT NULL AND char_length(t.label) >= 4 AND strpos(lower(p.purpose),t.label) > 0)
+        OR (t.expected IS NOT NULL AND t.space_id = p.space_id AND p.identity <> '' AND EXISTS (
+            SELECT 1 FROM repayment_history h WHERE h.space_id = p.space_id AND h.payer = p.identity AND h.recipient = t.label)))
+      AND NOT EXISTS (SELECT 1 FROM repayment_allocations r WHERE r.payment_id = p.id AND r.purchase_id = t.id)
+    ORDER BY (t.space_id <> p.space_id),t.booking_date,t.id LIMIT 15
+) b ON true
+ORDER BY p.id,b.mixed,b.id LIMIT 3015;

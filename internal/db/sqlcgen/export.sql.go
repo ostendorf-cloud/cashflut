@@ -414,6 +414,44 @@ func (q *Queries) ExportDepotValuations(ctx context.Context, managedBy uuid.UUID
 	return items, nil
 }
 
+const exportExpectations = `-- name: ExportExpectations :many
+SELECT e.space_id,e.purchase_id,e.payer,e.source
+FROM repayment_expectations e JOIN transactions t ON t.id = e.purchase_id JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = $1 ORDER BY e.id LIMIT 1000000
+`
+
+type ExportExpectationsRow struct {
+	SpaceID    uuid.UUID
+	PurchaseID uuid.UUID
+	Payer      *string
+	Source     string
+}
+
+func (q *Queries) ExportExpectations(ctx context.Context, person uuid.UUID) ([]ExportExpectationsRow, error) {
+	rows, err := q.db.Query(ctx, exportExpectations, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportExpectationsRow{}
+	for rows.Next() {
+		var i ExportExpectationsRow
+		if err := rows.Scan(
+			&i.SpaceID,
+			&i.PurchaseID,
+			&i.Payer,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportImports = `-- name: ExportImports :many
 SELECT i.id, i.account_id, i.format, i.inserted, COALESCE(i.first_date::text, '')::text AS first_date,
        COALESCE(i.last_date::text, '')::text AS last_date, i.created_at, i.undone_at
@@ -590,6 +628,53 @@ func (q *Queries) ExportProjectTransactions(ctx context.Context, userID uuid.UUI
 	for rows.Next() {
 		var i ExportProjectTransactionsRow
 		if err := rows.Scan(&i.ProjectID, &i.TransactionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportRepayments = `-- name: ExportRepayments :many
+SELECT r.id,r.space_id,r.payment_id,r.purchase_id,r.amount::text AS amount,r.source,r.end_reason
+FROM repayment_allocations r
+JOIN transactions p ON p.id = r.payment_id JOIN accounts pa ON pa.id = p.account_id
+JOIN transactions b ON b.id = r.purchase_id JOIN accounts ba ON ba.id = b.account_id
+WHERE pa.managed_by = $1 AND ba.managed_by = $1
+ORDER BY r.id LIMIT 1000000
+`
+
+type ExportRepaymentsRow struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	PaymentID  uuid.UUID
+	PurchaseID uuid.UUID
+	Amount     string
+	Source     string
+	EndReason  *string
+}
+
+func (q *Queries) ExportRepayments(ctx context.Context, person uuid.UUID) ([]ExportRepaymentsRow, error) {
+	rows, err := q.db.Query(ctx, exportRepayments, person)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportRepaymentsRow{}
+	for rows.Next() {
+		var i ExportRepaymentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SpaceID,
+			&i.PaymentID,
+			&i.PurchaseID,
+			&i.Amount,
+			&i.Source,
+			&i.EndReason,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

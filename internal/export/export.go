@@ -39,8 +39,11 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Data is everything of a person besides who they are.
 type Data struct {
-	TaxSettings []sqlcgen.ExportInterestTaxSettingsRow
-	Preferences contract.Preferences
+	TaxSettings       []sqlcgen.ExportInterestTaxSettingsRow
+	Repayments        []sqlcgen.ExportRepaymentsRow
+	Expectations      []sqlcgen.ExportExpectationsRow
+	RepaymentSettings []sqlcgen.RepaymentSettingsRow
+	Preferences       contract.Preferences
 	// Household is its name, empty without one.
 	Household    string
 	Applications []sqlcgen.ListBankApplicationsRow
@@ -284,6 +287,15 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		}
 		if out.TaxMarks, err = TaxMarks(ctx, q, userID, nil); err != nil {
 			return err
+		}
+		if out.Repayments, err = q.ExportRepayments(ctx, userID); err != nil {
+			return fmt.Errorf("export repayments: %w", err)
+		}
+		if out.Expectations, err = q.ExportExpectations(ctx, userID); err != nil {
+			return fmt.Errorf("export expectations: %w", err)
+		}
+		if out.RepaymentSettings, err = q.RepaymentSettings(ctx, sqlcgen.RepaymentSettingsParams{MaxRows: 1000000}); err != nil {
+			return fmt.Errorf("export settings: %w", err)
 		}
 		out.Accounts, err = accounts(ctx, q, userID)
 		return err

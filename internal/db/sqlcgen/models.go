@@ -531,6 +531,18 @@ type NotificationSetting struct {
 	OfferEnding        bool
 }
 
+type OpenPurchase struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	SpaceID          uuid.UUID
+	BookingDate      string
+	CounterpartyName string
+	Currency         string
+	Booked           int32
+	Available        int32
+	Payer            *string
+}
+
 type OverviewAccountChoice struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -662,6 +674,24 @@ type RepaymentBalance struct {
 	PrivateAmount     int64
 }
 
+type RepaymentCandidate struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	Amount            pgtype.Numeric
+	Currency          string
+	BookingDate       string
+	CounterpartyName  string
+	Purpose           string
+	CreatedAt         time.Time
+	Identity          string
+	Label             string
+	Available         int32
+	PersonalAvailable int32
+	PersonID          *uuid.UUID
+	UserID            uuid.UUID
+	Expected          string
+}
+
 type RepaymentExpectation struct {
 	ID         uuid.UUID
 	SpaceID    uuid.UUID
@@ -671,6 +701,13 @@ type RepaymentExpectation struct {
 	Cleared    bool
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+type RepaymentHistory struct {
+	SpaceID   uuid.UUID
+	Payer     string
+	Recipient string
+	PaymentID uuid.UUID
 }
 
 type RepaymentPayer struct {
@@ -689,6 +726,15 @@ type RepaymentRule struct {
 	Payer     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type RepaymentSetting struct {
+	ID            uuid.UUID
+	SpaceID       uuid.UUID
+	Payer         string
+	Enabled       bool
+	Confirmations int32
+	Recipient     *string
 }
 
 type RepaymentTotal struct {

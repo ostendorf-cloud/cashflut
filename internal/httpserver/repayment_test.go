@@ -102,3 +102,62 @@ func TestPrivateRepayment(t *testing.T) {
 		t.Fatal("leaving did not release private purchase")
 	}
 }
+
+func TestRepaymentRecognition(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	rule := gen.RepaymentRule{SpaceId: p.me.PersonalSpaceId, Recipient: "Train", Payer: optionalText("Work")}
+	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
+	enable := gen.RepaymentPayer{SpaceId: rule.SpaceId, Payer: "work", Enabled: true}
+	for i := range 3 {
+		ticket := p.pay(a.Id, "-10", "Train", "2026-01-11")
+		payment := p.pay(a.Id, "10", "Work", "2026-02-11")
+		var list gen.RepaymentProposalList
+		p.get("/v1/repayment-suggestions", &list)
+		if len(list.Items) != 1 || list.Items[0].Allocation.PaymentId != payment.Id || list.Items[0].Allocation.Parts[0].PurchaseId != ticket.Id {
+			t.Fatalf("proposal %d: %+v", i, list)
+		}
+		p.do(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 204, nil)
+		p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+		if i < 2 {
+			p.refused(http.MethodPut, "/v1/repayment-payers", enable, 409, "preview_changed")
+		}
+	}
+	p.do(http.MethodPut, "/v1/repayment-payers", enable, 204, nil)
+	p.pay(a.Id, "-6", "Train", "2026-01-02")
+	p.pay(a.Id, "-4", "Train", "2026-01-01")
+	var open gen.OpenPurchaseList
+	p.get("/v1/open-purchases?limit=1", &open)
+	if len(open.Items) != 1 || open.Items[0].BookingDate != "2026-01-01" || open.NextCursor == nil || len(open.Totals) != 1 || open.Totals[0].Amount != "10.0000" {
+		t.Fatalf("page %+v", open)
+	}
+	paid := p.pay(a.Id, "10", "Work", "2026-02-01")
+	d := p.repayment(paid)
+	if len(d.Links) != 2 || d.Links[0].Source != "automatic" {
+		t.Fatalf("automatic split %+v", d)
+	}
+	p.do(http.MethodDelete, "/v1/repayments/"+d.Links[0].Id.String(), nil, 204, nil)
+	p.resort(rule.SpaceId)
+	if len(p.repayment(paid).Links) != 1 {
+		t.Fatal("undone link returned")
+	}
+	p.pay(a.Id, "-4", "Train", "2026-01-03")
+	ambiguous := p.pay(a.Id, "4", "Work", "2026-02-01")
+	if len(p.repayment(ambiguous).Links) != 0 {
+		t.Fatal("ambiguous receipt linked")
+	}
+	enable.Enabled = false
+	p.do(http.MethodPut, "/v1/repayment-payers", enable, 204, nil)
+	p.pay(a.Id, "-7", "Train", "2026-01-03")
+	disabled := p.pay(a.Id, "7", "Work", "2026-02-01")
+	if len(p.repayment(disabled).Links) != 0 {
+		t.Fatal("disabled payer linked")
+	}
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	if len(data.Repayments) != 5 || len(data.RepaymentSettings) != 2 || len(data.RepaymentExpectations) != 7 {
+		t.Fatal("missing records from export")
+	}
+}

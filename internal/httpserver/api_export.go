@@ -136,6 +136,18 @@ func toDataExport(data export.Data) gen.DataExport {
 	for _, k := range data.TaxKinds {
 		out.TaxKinds = append(out.TaxKinds, toTaxKind(k.ID, k.Name, k.CreatedAt))
 	}
+	out.Repayments = []gen.ExportRepayment{}
+	out.RepaymentExpectations = []gen.ExportExpectation{}
+	out.RepaymentSettings = []gen.RepaymentSetting{}
+	for _, r := range data.Repayments {
+		out.Repayments = append(out.Repayments, gen.ExportRepayment{Id: r.ID, SpaceId: r.SpaceID, PaymentId: r.PaymentID, PurchaseId: r.PurchaseID, Source: r.Source, Amount: r.Amount, EndReason: r.EndReason})
+	}
+	for _, e := range data.Expectations {
+		out.RepaymentExpectations = append(out.RepaymentExpectations, gen.ExportExpectation{SpaceId: e.SpaceID, PurchaseId: e.PurchaseID, Payer: e.Payer, Source: e.Source})
+	}
+	for _, r := range data.RepaymentSettings {
+		out.RepaymentSettings = append(out.RepaymentSettings, toRepaymentSetting(r))
+	}
 	for _, m := range data.TaxMarks {
 		mark := gen.ExportTaxMark{
 			Id: m.ID, TransactionId: m.TransactionID, BookingDate: m.BookingDate, Amount: m.Amount, Currency: m.Currency,
