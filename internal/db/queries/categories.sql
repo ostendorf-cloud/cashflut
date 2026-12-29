@@ -172,3 +172,19 @@ WHERE id = @id AND space_id = @space_id;
 -- name: ResetTransactionCategory :exec
 UPDATE transactions SET category_id = NULL, category_source = NULL, updated_at = now()
 WHERE id = @id AND space_id = @space_id AND category_source = 'manual';
+
+-- name: CategoryReview :many
+SELECT c.id FROM spaces s
+JOIN space_members own ON own.space_id = s.id
+JOIN space_members m ON m.user_id = own.user_id AND m.created_at < s.category_review_before
+JOIN categories c ON c.space_id = m.space_id
+WHERE s.kind = 'personal' AND own.user_id = @user_id
+  AND c.key IN ('living.eating_out', 'mobility.car', 'mobility.fuel', 'leisure.subscriptions', 'gifts')
+  AND EXISTS (SELECT 1 FROM transactions t WHERE t.space_id = c.space_id
+      AND t.category_id = c.id AND t.created_at < s.category_review_before)
+ORDER BY c.space_id, c.position, c.id LIMIT 10;
+
+-- name: AcknowledgeCategoryReview :exec
+UPDATE spaces SET category_review_before = NULL, updated_at = now()
+WHERE kind = 'personal' AND category_review_before IS NOT NULL
+  AND id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);

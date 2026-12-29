@@ -548,11 +548,12 @@ type PushSubscription struct {
 }
 
 type Space struct {
-	ID        uuid.UUID
-	Kind      string
-	Name      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID                   uuid.UUID
+	Kind                 string
+	Name                 string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	CategoryReviewBefore *time.Time
 }
 
 type SpaceMember struct {

@@ -535,3 +535,35 @@ func TestStatisticsRequestsOfAPersonDoNotAllRunAtOnce(t *testing.T) {
 		t.Errorf("the contracts: %d", code)
 	}
 }
+
+func TestDeliveryAndEatingOut(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	giro := a.newAccount("Giro", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	space := a.me.PersonalSpaceId
+	delivery := a.category(space, "living.food_delivery").Id
+	shared := a.category(h.Id, "living.food_delivery").Id
+	out := a.category(space, "living.eating_out").Id
+	a.book(giro.Id, "2025-06-03", "-10.01", "Delivery", delivery)
+	a.book(joint.Id, "2025-06-04", "-4.00", "Delivery", shared)
+	a.book(giro.Id, "2025-06-05", "-7.03", "Cafe", out)
+	budget := a.budgetOn("2025-06-10", delivery, "monthly", "EUR", "100", false)
+	equalAmounts(t, budget.Spent, "12.01")
+	main := categoryWith(t, a.currency("person", chosen, "EUR"), a.category(space, "living").Id)
+	if len(main.Subcategories) != 2 {
+		t.Fatal("expected separate categories")
+	}
+	for _, sub := range main.Subcategories {
+		if slices.Contains(sub.CategoryIds, delivery) {
+			if !slices.Contains(sub.CategoryIds, shared) || fixed(t, sub.Spent) != "12.01" {
+				t.Fatal("delivery total")
+			}
+		} else if !slices.Contains(sub.CategoryIds, out) || fixed(t, sub.Spent) != "7.03" {
+			t.Fatal("eating out total")
+		}
+	}
+}

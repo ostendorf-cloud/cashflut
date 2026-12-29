@@ -11,6 +11,49 @@ import (
 	"github.com/google/uuid"
 )
 
+const acknowledgeCategoryReview = `-- name: AcknowledgeCategoryReview :exec
+UPDATE spaces SET category_review_before = NULL, updated_at = now()
+WHERE kind = 'personal' AND category_review_before IS NOT NULL
+  AND id IN (SELECT space_id FROM space_members WHERE user_id = $1)
+`
+
+func (q *Queries) AcknowledgeCategoryReview(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, acknowledgeCategoryReview, userID)
+	return err
+}
+
+const categoryReview = `-- name: CategoryReview :many
+SELECT c.id FROM spaces s
+JOIN space_members own ON own.space_id = s.id
+JOIN space_members m ON m.user_id = own.user_id AND m.created_at < s.category_review_before
+JOIN categories c ON c.space_id = m.space_id
+WHERE s.kind = 'personal' AND own.user_id = $1
+  AND c.key IN ('living.eating_out', 'mobility.car', 'mobility.fuel', 'leisure.subscriptions', 'gifts')
+  AND EXISTS (SELECT 1 FROM transactions t WHERE t.space_id = c.space_id
+      AND t.category_id = c.id AND t.created_at < s.category_review_before)
+ORDER BY c.space_id, c.position, c.id LIMIT 10
+`
+
+func (q *Queries) CategoryReview(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, categoryReview, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countCategories = `-- name: CountCategories :one
 SELECT count(*) FROM categories WHERE space_id = $1
 `

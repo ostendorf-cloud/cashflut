@@ -386,8 +386,35 @@ func Label(name, key *string) string {
 	switch {
 	case name != nil:
 		return *name
+	case key != nil && *key == "leisure.subscriptions":
+		return "streaming and media"
+	case key != nil && *key == "digital.ai_services":
+		return "AI services"
 	case key != nil:
 		return strings.ReplaceAll((*key)[strings.LastIndex(*key, ".")+1:], "_", " ")
 	}
 	return ""
+}
+
+// Review returns the visible categories with bookings from before the upgrade.
+func (s *Service) Review(ctx context.Context, userID uuid.UUID) (ids []uuid.UUID, err error) {
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		ids, err = q.CategoryReview(ctx, userID)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read category review: %w", err)
+	}
+	return ids, nil
+}
+
+// Acknowledge clears only this person's offer.
+func (s *Service) Acknowledge(ctx context.Context, userID uuid.UUID) error {
+	err := db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		return q.AcknowledgeCategoryReview(ctx, userID)
+	})
+	if err != nil {
+		return fmt.Errorf("acknowledge category review: %w", err)
+	}
+	return nil
 }

@@ -308,6 +308,16 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	exec(t, owner, "UPDATE spaces SET category_review_before=now() WHERE kind='personal'")
+	if n, err := as(t, app, anna.id, "UPDATE spaces SET category_review_before=NULL WHERE category_review_before IS NOT NULL"); err != nil || n != 1 {
+		t.Fatal("review isolation", err)
+	}
+	if _, err := as(t, app, anna.id, "UPDATE spaces SET category_review_before=now() WHERE kind='household'"); err == nil {
+		t.Fatal("household review accepted")
+	}
+	if _, err := as(t, app, anna.id, "SELECT cashflut_add_spending_categories(NULL)"); !denied(err) {
+		t.Fatal("app may seed categories", err)
+	}
 
 	for _, statement := range []string{"SELECT 1 FROM ai_go_version", "DELETE FROM ai_operator_totals", "DELETE FROM bank_logos", "DELETE FROM ai_subject_totals", "DELETE FROM ai_reservations"} {
 		if _, err := as(t, app, anna.id, statement); !denied(err) {

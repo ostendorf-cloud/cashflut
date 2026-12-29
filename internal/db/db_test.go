@@ -134,6 +134,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, source := range provider.ListSources() {
+		review := strings.HasSuffix(source.Path, "_category_review.sql")
+		if review {
+			prepareReview(t, conn)
+		}
 		defaults := strings.HasSuffix(source.Path, "_account_defaults.sql")
 		if defaults {
 			if _, err := conn.ExecContext(t.Context(), `INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid,created_at)
@@ -292,6 +296,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				return err
 			})
 		}
+		if review {
+			checkReview(t, conn)
+			if _, err := conn.ExecContext(t.Context(), "INSERT INTO category_rules(id,space_id,category_id,priority,purpose) SELECT uuidv7(),space_id,id,1,'test' FROM categories WHERE key='donations'"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
 		}
@@ -301,11 +311,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if usage {
 			checkSpaceUsageDeletion(t, conn, false)
 		}
+		if review {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), "SELECT EXISTS(SELECT FROM category_rules r JOIN categories c ON c.id=r.category_id WHERE c.key='donations')").Scan(&kept); err != nil || !kept {
+				t.Fatal("lost new reference", err)
+			}
+		}
 		if diff := cmp.Diff(before, schema(t, conn)); diff != "" {
 			t.Errorf("down %d does not restore the schema:\n%s", source.Version, diff)
 		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up again %d: %v", source.Version, err)
+		}
+		if review {
+			checkReview(t, conn)
 		}
 		if storage {
 			checkModelUsage(t, conn, 456)
@@ -659,5 +678,52 @@ func checkSpaceUsageDeletion(t *testing.T, conn *sql.DB, removed bool) {
  NOT has_function_privilege('cashflut_app','cashflut_remove_model()','EXECUTE')`, removed).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("space usage cleanup or privileges, expected removal %t: %v", removed, err)
+	}
+}
+
+func prepareReview(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	_, err := conn.ExecContext(t.Context(), `
+UPDATE categories SET name='Daily' WHERE key='living';
+INSERT INTO categories(id,space_id,parent_id,kind,name)
+ SELECT uuidv7(),space_id,id,'spending',' pArKeN ' FROM categories WHERE key='mobility';
+INSERT INTO categories(id,space_id,kind,name)
+ SELECT uuidv7(),id,'spending','Digitales' FROM spaces;
+INSERT INTO categories(id,space_id,parent_id,kind,name)
+ SELECT uuidv7(),space_id,id,'spending','AI SERVICES' FROM categories WHERE name='Digitales';
+INSERT INTO categories(id,space_id,kind,name)
+ SELECT uuidv7(),id,'income','Donations' FROM spaces;
+INSERT INTO categories(id,space_id,kind,name)
+ SELECT uuidv7(),id,'spending','Food delivery' FROM spaces;
+INSERT INTO categories(id,space_id,kind,name)
+ SELECT uuidv7(),s.id,'spending','extra' FROM spaces s, generate_series(1,200);
+UPDATE transactions t SET category_id=c.id,category_source='manual' FROM categories c WHERE c.space_id=t.space_id AND c.key='gifts';
+INSERT INTO budgets(id,space_id,category_id,period,currency)
+ SELECT uuidv7(),space_id,id,'monthly','EUR' FROM categories WHERE key='gifts';
+INSERT INTO category_rules(id,space_id,category_id,priority,purpose)
+ SELECT uuidv7(),space_id,id,2,'gift' FROM categories WHERE key='gifts';
+CREATE TEMP TABLE previous_categories AS SELECT c.* FROM categories c;
+INSERT INTO spaces(id,kind,name) VALUES(uuidv7(),'household','old');
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkReview(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	var ok bool
+	err := conn.QueryRowContext(t.Context(), `
+SELECT NOT EXISTS (TABLE previous_categories EXCEPT TABLE categories)
+ AND EXISTS (SELECT FROM transactions t JOIN previous_categories c ON c.id=t.category_id
+ JOIN budgets b ON b.category_id=c.id JOIN category_rules r ON r.category_id=c.id
+ JOIN spaces s ON s.id=t.space_id WHERE t.category_source='manual' AND c.key='gifts' AND s.category_review_before IS NOT NULL)
+ AND EXISTS (SELECT FROM categories c JOIN categories p ON c.parent_id=p.id WHERE p.name='Digitales' AND c.key='digital.apps_and_software')
+ AND EXISTS (SELECT FROM categories c JOIN categories p ON c.parent_id=p.id WHERE p.name='Daily' AND c.key='living.food_delivery')
+ AND (SELECT count(*) FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='household')=5
+ AND (SELECT count(*) FROM categories c JOIN spaces s ON s.id=c.space_id WHERE s.kind='personal')=(SELECT count(*)+6 FROM previous_categories)
+ AND NOT EXISTS (SELECT FROM categories WHERE key='mobility.parking')`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("category upgrade", err)
 	}
 }

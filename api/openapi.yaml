@@ -1928,6 +1928,47 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+  "/v1/category-review":
+    get:
+      operationId: "getCategoryReview"
+      tags: ["categories"]
+      summary: "Categories to review"
+      description: "Returns categories with older bookings in your current spaces. The list is empty after acknowledgement."
+      responses:
+        "200":
+          description: "Up to five categories per space."
+          content:
+            "application/json":
+              schema:
+                type: object
+                required: [category_ids]
+                properties:
+                  category_ids:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: string
+                      format: uuid
+              example:
+                category_ids: ["01970000-0000-7000-8000-000000000001"]
+        "401":
+          $ref: "#/components/responses/Problem"
+  "/v1/category-review/acknowledge":
+    post:
+      operationId: "acknowledgeCategoryReview"
+      security:
+        - session: []
+          csrf: []
+      tags: ["categories"]
+      summary: "Dismiss the category review"
+      description: "Clears your offer on all devices. Repeating the request has no effect."
+      responses:
+        "204":
+          description: "The offer is closed."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
   "/v1/categories":
     get:
       operationId: "listCategories"
