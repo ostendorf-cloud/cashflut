@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,6 +41,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/depot"
 	"github.com/ostendorf-cloud/cashflut/internal/depot/parqet"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
+	"github.com/ostendorf-cloud/cashflut/internal/erasure"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
@@ -66,7 +68,6 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 const (
-	apiURL = "https://api.example.com"
 	appURL = "https://app.example.com"
 	ada    = "ada@example.com"
 	grace  = "grace@example.com"
@@ -114,6 +115,9 @@ type fixture struct {
 	handler http.Handler
 	// owner bypasses row-level security, for what a test looks at or changes behind the server.
 	owner, pool *pgxpool.Pool
+	// accountPool has the role of the sign-in.
+	accountPool *pgxpool.Pool
+	auth        *auth.Service
 	stub        *oidcstub.Stub
 	stubURL     string
 	bank        *bankstub.Server
@@ -143,20 +147,52 @@ type fixture struct {
 	transactionPage atomic.Pointer[http.HandlerFunc]
 }
 
+func TestFixtureConnectionLimits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	for _, tc := range []struct {
+		role string
+		pool *pgxpool.Pool
+		max  int32
+	}{
+		{"owner", f.owner, 2},
+		{"finance", f.pool, 4},
+		{"accounts", f.accountPool, 1},
+	} {
+		if got := tc.pool.Stat().MaxConns(); got > tc.max {
+			t.Errorf("%s pool allows %d connections, want at most %d", tc.role, got, tc.max)
+		}
+	}
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
-	connect := func(u string) *pgxpool.Pool {
-		pool, err := pgxpool.New(t.Context(), u)
+	// Parallel fixtures share one PostgreSQL server. The default pool limit grows with CPU count.
+	connect := func(u string, maxConns int32) *pgxpool.Pool {
+		config, err := pgxpool.ParseConfig(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config.MaxConns = maxConns
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(pool.Close)
 		return pool
 	}
-	f := &fixture{owner: connect(url), pool: connect(dbtest.AppURL(t, url)), clock: &clock{}, log: &lockedBuffer{}}
+	// The owner can inspect a lock it holds. Finance needs room for two blocked
+	// requests, another person and the event listener.
+	f := &fixture{
+		owner:       connect(url, 2),
+		pool:        connect(dbtest.AppURL(t, url), 4),
+		accountPool: connect(dbtest.AccountsURL(t, url), 1),
+		clock:       &clock{},
+		log:         &lockedBuffer{},
+	}
 
-	stub, err := oidcstub.New(oidcstub.Options{ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{apiURL + auth.CallbackPath}})
+	stub, err := oidcstub.New(oidcstub.Options{ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{appURL + auth.CallbackPath}, Now: f.clock.Now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +235,7 @@ func newFixture(t *testing.T) *fixture {
 	f.provider = enablebanking.New(bankServer.URL, nil)
 	connections := connection.New(connection.Options{
 		Pool: f.pool, Cipher: f.cipher, Provider: f.provider, Logos: f.logos(),
-		PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now,
+		PublicURL: appURL, Logger: f.logger, Now: f.clock.Now,
 	})
 	f.connections = connections
 	f.restartWorker()
@@ -208,7 +244,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(parqetServer.Close)
 	f.depots = depot.New(depot.Options{
 		Pool: f.pool, Cipher: f.cipher, Provider: parqet.New(parqetServer.URL, nil, f.clock.Now),
-		PublicURL: apiURL, Logger: f.logger, Now: f.clock.Now, Patience: time.Millisecond,
+		PublicURL: appURL, Logger: f.logger, Now: f.clock.Now, Patience: time.Millisecond,
 	})
 	f.bus = events.NewBus(f.pool, f.logger)
 	f.push = push.New(push.Options{Pool: f.pool, Logger: f.logger, Now: f.clock.Now})
@@ -226,7 +262,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.questions = f.newQuestions(nil)
-	f.handler = f.build(connections, ada, grace, eve)
+	f.handler = f.build(t, connections, ada, grace, eve)
 	return f
 }
 
@@ -251,17 +287,25 @@ func (f *fixture) newQuestions(models *model.Service) *question.Service {
 	return s
 }
 
-func (f *fixture) build(connections *connection.Service, allowed ...string) http.Handler {
+func (f *fixture) build(t *testing.T, connections *connection.Service, allowed ...string) http.Handler {
+	t.Helper()
+	households := household.New(f.pool, f.clock.Now)
+	var err error
+	f.auth, err = auth.New(auth.Options{
+		Pool: f.pool, AccountPool: f.accountPool, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", AllowedEmails: allowed,
+		Origin: appURL, EncryptionKey: bytes.Repeat([]byte{1}, seal.KeySize), SessionTTL: 24 * time.Hour, Now: f.clock.Now,
+		Erase: erasure.New(f.pool, connections, households), Logger: f.logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return httpserver.New(httpserver.Options{
 		Logger: f.logger, Pool: f.pool,
-		Auth: auth.New(auth.Options{
-			Pool: f.pool, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", AllowedEmails: allowed,
-			PublicURL: apiURL, SessionTTL: 24 * time.Hour, Now: f.clock.Now,
-		}),
-		Households: household.New(f.pool, f.clock.Now), Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
+		Auth:       f.auth,
+		Households: households, Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
 		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Models: f.models, Suggestions: f.suggestions, Questions: f.questions,
 		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Logos: f.logos(), Files: f.files,
-		Events: f.bus, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
+		Events: f.bus, KeepAlive: 20 * time.Millisecond, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"app.example.com"},
 	})
 }
 
@@ -270,6 +314,8 @@ type call struct {
 	body         any
 	cookie       []*http.Cookie
 	origin       string
+	// csrf is the value of the header, which a signed-in person takes from the cookie.
+	csrf string
 }
 
 func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
@@ -289,7 +335,7 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 		}
 		body = bytes.NewReader(raw)
 	}
-	req := httptest.NewRequestWithContext(t.Context(), c.method, apiURL+c.path, body)
+	req := httptest.NewRequestWithContext(t.Context(), c.method, appURL+c.path, body)
 	req.Header.Set("User-Agent", "CashflutTestBrowser")
 	req.Header.Set("X-Forwarded-For", "192.0.2.55")
 	if body != nil {
@@ -300,6 +346,9 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 	}
 	if c.origin != "" {
 		req.Header.Set("Origin", c.origin)
+	}
+	if c.csrf != "" {
+		req.Header.Set(auth.CSRFHeader, c.csrf)
 	}
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)
@@ -363,28 +412,91 @@ type person struct {
 	me      gen.Me
 }
 
+// claims makes the provider answer with this address for the next visits.
+func (f *fixture) claims(email string) {
+	f.stub.SetClaims(map[string]any{
+		"sub": "sub-" + email, "email": email, "email_verified": true, "name": strings.Split(email, "@")[0],
+	})
+}
+
 func (f *fixture) signIn(t *testing.T, email string) *person {
 	t.Helper()
-	f.stub.SetClaims(map[string]any{"sub": "sub-" + email, "email": email, "email_verified": true, "name": strings.Split(email, "@")[0]})
-	start := f.send(t, call{method: http.MethodGet, path: "/v1/auth/login"})
-	back := redirect(t, start.Header().Get("Location"))
-	rec := f.send(t, call{method: http.MethodGet, path: back.RequestURI(), cookie: start.Result().Cookies()})
+	f.claims(email)
 	p := &person{f: f, t: t}
-	for _, c := range rec.Result().Cookies() {
-		if c.Value != "" {
-			p.cookies = append(p.cookies, c)
-		}
-	}
-	if len(p.cookies) != 1 {
-		t.Fatalf("sign in of %s: %d to %s", email, rec.Code, rec.Header().Get("Location"))
+	if rec := p.visit("/v1/sessions/oidc/start", map[string]any{}); rec.Code != http.StatusOK {
+		t.Fatalf("sign in of %s: %d %s", email, rec.Code, rec.Body)
 	}
 	p.get("/v1/me", &p.me)
 	return p
 }
 
+// visit goes to the provider and back, and redeems the result.
+func (p *person) visit(path string, body map[string]any) *httptest.ResponseRecorder {
+	p.t.Helper()
+	body["provider"], body["redirect"] = "oidc", true
+	var started struct {
+		URL     string `json:"authorization_url"`
+		Attempt string `json:"attempt_id"`
+	}
+	p.do(http.MethodPost, auth.Mount+path, body, http.StatusOK, &started)
+	back := redirect(p.t, started.URL)
+	rec := p.send(http.MethodGet, back.RequestURI(), nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != appURL+"/account/return" {
+		p.t.Fatalf("callback = %d to %s", rec.Code, rec.Header().Get("Location"))
+	}
+	return p.send(http.MethodPost, auth.Mount+"/v1/oidc/results", map[string]any{"attempt_id": started.Attempt})
+}
+
+func (p *person) cookie(name string) string {
+	for _, c := range p.cookies {
+		if c.Name == name {
+			return c.Value
+		}
+	}
+	return ""
+}
+
+// keep takes over the cookies of an answer like a browser.
+func (p *person) keep(set []*http.Cookie) {
+	for _, c := range set {
+		p.cookies = slices.DeleteFunc(p.cookies, func(old *http.Cookie) bool { return old.Name == c.Name })
+		if c.Value != "" {
+			p.cookies = append(p.cookies, c)
+		}
+	}
+}
+
+// deleteAccount proves to the provider who the person is and gives up the account.
+func (p *person) deleteAccount() {
+	p.t.Helper()
+	p.requestDeletion()
+	if err := p.f.auth.Maintain(p.t.Context()); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *person) requestDeletion() {
+	p.t.Helper()
+	p.f.claims(p.me.Email)
+	var proof struct {
+		Challenge string `json:"challenge"`
+	}
+	rec := p.visit("/v1/accounts/current/deletion/oidc/start", map[string]any{})
+	if err := json.Unmarshal(rec.Body.Bytes(), &proof); err != nil || rec.Code != http.StatusAccepted {
+		p.t.Fatalf("proof of the deletion = %d: %s", rec.Code, rec.Body)
+	}
+	p.do(http.MethodPost, auth.Mount+"/v1/accounts/current/deletion", map[string]any{"challenge": proof.Challenge}, http.StatusAccepted, nil)
+}
+
 func (p *person) send(method, path string, body any) *httptest.ResponseRecorder {
 	p.t.Helper()
-	return p.f.send(p.t, call{method: method, path: path, body: body, cookie: p.cookies, origin: appURL})
+	c := call{method: method, path: path, body: body, cookie: p.cookies, csrf: p.cookie("__Host-cashflut_csrf")}
+	if method != http.MethodGet {
+		c.origin = appURL
+	}
+	rec := p.f.send(p.t, c)
+	p.keep(rec.Result().Cookies())
+	return rec
 }
 
 // do sends a request, expects a status and decodes the answer into out.

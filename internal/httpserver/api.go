@@ -38,8 +38,12 @@ func optional(s string) *string {
 
 func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
 	u := userFrom(ctx)
-	me := gen.Me{Id: u.ID, Email: u.Email, Name: u.Name}
+	me := gen.Me{Id: u.ID, Email: u.Email}
 	err := db.InUserTx(ctx, a.Pool, u.ID, func(q *sqlcgen.Queries) error {
+		var err error
+		if me.Name, err = q.GetUserName(ctx, u.ID); err != nil {
+			return fmt.Errorf("find the name: %w", err)
+		}
 		personal, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: u.ID, Kind: "personal"})
 		if err != nil {
 			return fmt.Errorf("find the personal space: %w", err)
@@ -59,17 +63,6 @@ func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeRes
 		return nil, err
 	}
 	return gen.GetMe200JSONResponse(me), nil
-}
-
-func (a *api) DeleteMe(ctx context.Context, _ gen.DeleteMeRequestObject) (gen.DeleteMeResponseObject, error) {
-	id := userFrom(ctx).ID
-	if err := a.Connections.EndAll(ctx, id); err != nil {
-		return nil, err
-	}
-	if err := a.Households.DeletePerson(ctx, id); err != nil {
-		return nil, err
-	}
-	return gen.DeleteMe204Response{}, nil
 }
 
 func toHousehold(h household.Household) gen.Household {
@@ -146,11 +139,15 @@ func (a *api) CreateInvitation(ctx context.Context, r gen.CreateInvitationReques
 		return nil, fault.Invalid
 	}
 	u := userFrom(ctx)
+	name, err := sqlcgen.New(a.Pool).GetUserName(ctx, u.ID)
+	if err != nil {
+		return nil, fmt.Errorf("find the name: %w", err)
+	}
 	i, err := a.Households.Invite(ctx, u.ID, r.Id, r.Body.Email)
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateInvitation201JSONResponse{Id: i.ID, Email: i.Email, State: gen.InvitationState(i.State), InvitedByName: u.Name, ExpiresAt: i.ExpiresAt}, nil
+	return gen.CreateInvitation201JSONResponse{Id: i.ID, Email: i.Email, State: gen.InvitationState(i.State), InvitedByName: name, ExpiresAt: i.ExpiresAt}, nil
 }
 
 func (a *api) WithdrawInvitation(ctx context.Context, r gen.WithdrawInvitationRequestObject) (gen.WithdrawInvitationResponseObject, error) {

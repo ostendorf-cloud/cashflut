@@ -2,11 +2,17 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
+import { csrfValue } from './mock-accounts'
 
+/** The mock API itself, for what the tests change in it. The browser reaches it through the app. */
 export const apiOrigin = process.env.E2E_API_URL ?? ''
+export const appOrigin = process.env.E2E_APP_ORIGIN ?? ''
 
-export function signIn(context: BrowserContext) {
-  return context.addCookies([{ name: 'mock_session', value: '1', url: apiOrigin }])
+export function signIn(context: BrowserContext, url = appOrigin) {
+  return context.addCookies([
+    { name: 'cashflut_account', value: '1', url, httpOnly: true },
+    { name: 'cashflut_csrf', value: csrfValue, url },
+  ])
 }
 
 // Every test starts from the same data, and fails on a console error or an error of the page. A
@@ -35,6 +41,8 @@ export { expect }
 
 /** The view has no finding of axe, in light and in dark. */
 export async function expectAccessible(page: Page) {
+  // The app sets the title after it renders.
+  await expect(page).toHaveTitle(/.+/)
   for (const mode of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
     await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)

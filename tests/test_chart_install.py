@@ -302,14 +302,16 @@ class AddressesTest(unittest.TestCase):
 
 
 class BackingTest(unittest.TestCase):
-    def test_creates_four_secrets_with_one_role_each(self) -> None:
+    def test_creates_five_secrets_with_one_role_each(self) -> None:
         run = Recorder()
         run.go()
         secrets = [c for c in run.flat() if "create secret generic" in c]
-        self.assertEqual(len(secrets), 4)
+        self.assertEqual(len(secrets), 5)
         server = next(c for c in secrets if "generic cashflut-database " in c)
         owner = next(c for c in secrets if "generic cashflut-database-owner " in c)
+        accounts = next(c for c in secrets if "generic cashflut-database-accounts " in c)
         self.assertIn("//cashflut_app:", server)
+        self.assertIn("//cashflut_accounts:", accounts)
         self.assertIn("//cashflut:", owner)
 
     def test_the_roles_exist_before_the_database_starts(self) -> None:

@@ -33,7 +33,7 @@ tests:
   - it: refuses the host of the API
     template: templates/deployment-landing.yaml
     set:
-      publicUrl: https://api.example.com
+      api.ingressHost: api.example.com
       landing.enabled: true
       landing.ingressHost: api.example.com
     asserts:

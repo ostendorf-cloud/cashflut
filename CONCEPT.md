@@ -8,11 +8,12 @@ The name plays with the ebb and flow of money on an account and with cash flow.
 
 ## Users
 
-The people the operator admits by email address: the operator, their partner, a few others. Each has an own sign-in at an OpenID Connect provider.
+The people the operator admits by email address: the operator, their partner, a few others. Each signs in through an OpenID Connect provider the first time.
 
 ## What it does
 
 - A person signs in and gets a personal space.
+- A person adds a passkey, a password or an authenticator app to their account, and sets a display name and a picture. Every way to sign in works only while the operator admits the address.
 - People form a household. A member invites another by address. A person is in at most one household.
 - Each person registers an own application at Enable Banking and connects their banks with it.
 - Cashflut reads accounts, balances, and booked and pending transactions.
@@ -55,12 +56,13 @@ The people the operator admits by email address: the operator, their partner, a 
 - No combined answers across areas. Each area controls who receives its data.
 - A model never writes a figure or changes data.
 - No visitor statistics: nobody needs them for a private tool.
-- No email: an invitation shows up after sign-in.
+- No email: an invitation shows up after sign-in, and the operator helps a person who lost every way to sign in.
 
 ## Basics
 
 - A space holds accounts. Every person has one personal space. A household is a space with several members. Every account is in exactly one space.
 - Every space has its own categories and rules.
+- The sign-in data are in a schema of their own, which a database role without access to the finances reaches.
 - PostgreSQL row-level security enforces who sees which row, behind the filters of the queries.
 - Banks and depots are reached through two separate provider interfaces. Enable Banking is the first for banks, Parqet the first for depots.
 - An account has one source of its value at a time. A linked depot value counts once, and the months before the link stay.
@@ -68,4 +70,4 @@ The people the operator admits by email address: the operator, their partner, a 
 - A bank entry stands for an imported row with the same day, amount and currency, so the booking is stored once. A row of a file that only resembles a stored one is imported when the person selects it.
 - An imported file is read and not kept.
 - A push names no amount, bank or counterparty, and the app keeps no bank data on the device.
-- Bank keys, session ids, tokens of Parqet, raw bank answers, receipts, contract documents and account pictures are sealed with the key of the installation.
+- Bank keys, session ids, tokens of Parqet, raw bank answers, secrets of authenticator apps, receipts, contract documents and account pictures are sealed with the key of the installation.

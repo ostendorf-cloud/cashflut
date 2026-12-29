@@ -24,7 +24,7 @@ func (f *fixture) withAlerts(t *testing.T) (*pushtest.Server, *push.Service) {
 	server, options := f.withPush(t)
 	options.Alerts = alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	f.push = push.New(options)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	return server, f.push
 }
 
@@ -69,7 +69,7 @@ func TestPushSettingsRoutes(t *testing.T) {
 	}
 
 	f.exec(t, `INSERT INTO notification_marks (id, user_id, kind, subject) VALUES (gen_random_uuid(), $1, 'notice_date', 'x')`, p.me.Id)
-	p.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	p.deleteAccount()
 	for _, table := range []string{"notification_settings", "notification_marks"} {
 		if n := f.count(t, "SELECT count(*) FROM "+table+" WHERE user_id = $1", p.me.Id); n != 0 {
 			t.Errorf("%d rows of %s after the deletion", n, table)

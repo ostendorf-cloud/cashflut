@@ -80,3 +80,12 @@ WHERE r.rolname = current_user`).Scan(&super, &bypass, &owns)
 	}
 	return nil
 }
+
+// withoutDetail keeps the code of a database error and drops its detail, which holds values of the row.
+func withoutDetail(what string, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return fmt.Errorf("%s: SQLSTATE %s", what, pgErr.Code)
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}

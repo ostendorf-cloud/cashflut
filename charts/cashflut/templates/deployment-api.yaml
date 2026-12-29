@@ -66,6 +66,11 @@ spec:
                 secretKeyRef:
                   name: {{ required "set api.databaseUrlSecretName" $values.databaseUrlSecretName | quote }}
                   key: {{ $values.databaseUrlSecretKey | quote }}
+            - name: CASHFLUT_ACCOUNTS_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set api.accountsDatabaseUrlSecretName" $values.accountsDatabaseUrlSecretName | quote }}
+                  key: {{ $values.accountsDatabaseUrlSecretKey | quote }}
             - name: CASHFLUT_PUBLIC_URL
               value: {{ include "cashflut.publicUrl" . | quote }}
             - name: CASHFLUT_APP_URL

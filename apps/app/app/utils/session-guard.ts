@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+/** The page that a sign-in provider leads back to. The server knows this address, so it has no language. */
+export const returnPage = '/account/return'
+
+/** The value of a cookie in `document.cookie`. */
+export function cookieValue(cookies: string, name: string): string | undefined {
+  const entry = cookies.split('; ').find((part) => part.startsWith(`${name}=`))
+  return entry?.slice(name.length + 1)
+}
+
 /** Where a navigation goes, for a person with or without a session. Null lets it pass. */
 export function guardTarget(path: string, locale: string, signedIn: boolean): string | null {
   const signIn = `/${locale}/sign-in`

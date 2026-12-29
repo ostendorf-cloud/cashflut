@@ -4,13 +4,15 @@ The Cashflut API server and web app with an optional landing page and documentat
 
 **Homepage:** <https://github.com/ostendorf-cloud/cashflut>
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the two roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
+The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the three roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
 
-Create the four Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, the migration as the owner of the database:
+Create the five Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, its sign-in as the role `cashflut_accounts`, the migration as the owner of the database:
 
 ```sh
 kubectl --namespace cashflut create secret generic cashflut-database \
   --from-literal=url='postgres://cashflut_app:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
+kubectl --namespace cashflut create secret generic cashflut-database-accounts \
+  --from-literal=url='postgres://cashflut_accounts:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
 kubectl --namespace cashflut create secret generic cashflut-database-owner \
   --from-literal=url='postgres://cashflut:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
 kubectl --namespace cashflut create secret generic cashflut-oidc --from-literal=clientSecret=CLIENT_SECRET
@@ -29,7 +31,7 @@ The file `ci/minimal-values.yaml` shows the values an install needs. The API ans
 
 An Ingress, gateway or proxy in front of the API has to let request bodies of 11 MiB through. Many controllers have a lower limit by default.
 
-The addresses `publicUrl` and `appUrl` must be on the same site, such as `api.example.com` and `app.example.com`: the browser does not send the session cookie to a server on another site. Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
+The web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. The cookies of the sign-in belong to that host. An upgrade from a version with a host for the API, or without the accounts of accounts-go, follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md). Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
 
 ## Source Code
 
@@ -45,6 +47,8 @@ Kubernetes: `>=1.30.0-0`
 |-----|------|---------|-------------|
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
+| api.accountsDatabaseUrlSecretKey | string | `"url"` | Key in that Secret. |
+| api.accountsDatabaseUrlSecretName | string | `""` | Name of the existing Secret that holds the connection string of the role `cashflut_accounts`, which the sign-in uses (`CASHFLUT_ACCOUNTS_DATABASE_URL`). Required. |
 | api.affinity | object | `{}` | Affinity of the pod. |
 | api.aiAllowOwn | bool | `true` | Allow people and households to set their own model (`CASHFLUT_AI_ALLOW_OWN`). |
 | api.aiDailyTokens | string | `""` | Tokens a day for the whole installation, 10000 to 1000000000 (`CASHFLUT_AI_DAILY_TOKENS`). Required with `api.aiUrl`. |
@@ -60,7 +64,7 @@ Kubernetes: `>=1.30.0-0`
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | api.databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the connection string of the role `cashflut_app` (`CASHFLUT_DATABASE_URL`). Required. |
 | api.encryptionKeySecretKey | string | `"key"` | Key in that Secret. |
-| api.encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the encryption key (`CASHFLUT_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. |
+| api.encryptionKeySecretName | string | `""` | Name of the existing Secret that holds the encryption key (`CASHFLUT_SECRETS_ENCRYPTION_KEY`), 32 random bytes in base64. Required. A new key makes every authenticator app and every stored bank key useless. |
 | api.extraEnv | list | `[]` | More environment variables of the server, in the form of a container `env` list. An entry may use `valueFrom`. Settings without a value of their own go here, such as `CASHFLUT_ENABLEBANKING_URL`, `CASHFLUT_DB_WAIT` and the `OTEL_*` variables of OpenTelemetry. |
 | api.extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
 | api.extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
@@ -76,7 +80,7 @@ Kubernetes: `>=1.30.0-0`
 | api.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
 | api.ingressEnabled | bool | `false` | Create an Ingress. It needs `api.ingressHost`. |
 | api.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
-| api.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, so with `/v1` the API and the web app can share one host. |
+| api.ingressPath | string | `"/v1"` | Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, and the host is the one of the web app. |
 | api.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`CASHFLUT_LOG_LEVEL`). The migration uses it too. |
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
@@ -86,7 +90,7 @@ Kubernetes: `>=1.30.0-0`
 | api.objectStoreRegion | string | `""` | Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`. |
 | api.objectStoreSecretKeySecretKey | string | `"secretKey"` | Key of the secret key in that Secret. |
 | api.objectStoreSecretName | string | `""` | Name of the existing Secret that holds the access key and the secret key of the store (`CASHFLUT_OBJECT_STORE_ACCESS_KEY`, `CASHFLUT_OBJECT_STORE_SECRET_KEY`). Required with `api.objectStoreEndpoint`. |
-| api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. |
+| api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required. |
 | api.oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`CASHFLUT_OIDC_ISSUER`). Required. |
@@ -149,7 +153,7 @@ Kubernetes: `>=1.30.0-0`
 | app.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | app.tolerations | list | `[]` | Tolerations of the pod. |
 | app.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
-| appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. It must be on the same site as `publicUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |
+| appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. The API answers on it below `/v1`. Passkeys are bound to its host name. |
 | docs.affinity | object | `{}` | Affinity of the pod. |
 | docs.behindTlsProxy | bool | `true` | A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | docs.enabled | bool | `false` | Install the documentation site. It needs `docs.publicUrl` or `docs.ingressHost`. |
@@ -260,9 +264,10 @@ Kubernetes: `>=1.30.0-0`
 | migrate.databaseUrlSecretName | string | `""` | Name of the existing Secret that holds the connection string of the owner of the database (`CASHFLUT_MIGRATE_DATABASE_URL`). Required. |
 | migrate.deadlineSeconds | int | `240` | Seconds the Job may run. Keep it below the timeout of Helm, which is 5 minutes by default. |
 | migrate.extraEnv | list | `[]` | More environment variables of the migration, in the form of a container `env` list, for example `CASHFLUT_DB_WAIT`. |
+| migrate.importAccounts | bool | `false` | Import the people of a version before the accounts of accounts-go, after the migration (`cashflut import-accounts`). Switch it on for the one upgrade that has people to import, with the old server stopped. |
 | migrate.resources | object | `{}` | Resource requests and limits of the container of the Job. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, the web app and each enabled site (landing page and documentation). The policies limit ingress only. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
-| publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), with `https` and without a path. Empty means `https://` plus `api.ingressHost`. It must be on the same site as `appUrl`, because the session cookie is a `__Host-` cookie with `SameSite=Lax`. |
+| publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`). It must be `appUrl`, because the cookies of the sign-in belong to one host. Empty means `appUrl`. |

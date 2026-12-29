@@ -2,7 +2,7 @@
 mode: spa
 
 variables:
-  # The origin of the API, which the browser calls. The app loads it from /config.json.
+  # The origin of the app, where the API answers below /v1. The app loads it from /config.json.
   api_url: {type: url, required: true}
   # The legal pages of the operator. Without an address the app shows no link.
   imprint_url: {type: url}

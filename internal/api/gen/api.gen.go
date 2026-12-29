@@ -3786,15 +3786,25 @@ type ExportImport struct {
 
 // ExportPerson The person.
 type ExportPerson struct {
+	// DisplayName The display name of the profile, null without one.
+	//
+	// Examples: Alex
+	DisplayName *string `json:"display_name"`
+
 	// Email The address.
 	//
 	// Examples: user@example.com
 	Email string `json:"email"`
 
-	// Name The name.
+	// Name The name the household sees.
 	//
 	// Examples: Alex
 	Name string `json:"name"`
+
+	// Picture The profile picture as a JPEG in base64, null without one.
+	//
+	// Examples: /9j/4AAQ
+	Picture *string `json:"picture"`
 }
 
 // ExportProject A project.
@@ -4660,7 +4670,7 @@ type Me struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Name The name, empty when the provider sends none.
+	// Name The name the household sees, empty without one.
 	//
 	// Examples: Alex
 	Name string `json:"name"`
@@ -7118,9 +7128,6 @@ type ServerInterface interface {
 	// DeclineInvitation Decline an invitation
 	// (POST /v1/invitations/{id}/decline)
 	DeclineInvitation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-	// DeleteMe Delete the own account
-	// (DELETE /v1/me)
-	DeleteMe(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -9998,20 +10005,6 @@ func (siw *ServerInterfaceWrapper) DeclineInvitation(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
-// DeleteMe operation middleware
-func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteMe(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -11873,7 +11866,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households", wrapper.CreateHousehold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/households/{id}", wrapper.GetHousehold)
@@ -19068,51 +19060,6 @@ func (response DeclineInvitation404ApplicationProblemPlusJSONResponse) VisitDecl
 	return err
 }
 
-type DeleteMeRequestObject struct {
-}
-
-type DeleteMeResponseObject interface {
-	VisitDeleteMeResponse(w http.ResponseWriter) error
-}
-
-type DeleteMe204Response struct {
-}
-
-func (response DeleteMe204Response) VisitDeleteMeResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeleteMe401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response DeleteMe401ApplicationProblemPlusJSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type DeleteMe403ApplicationProblemPlusJSONResponse Problem
-
-func (response DeleteMe403ApplicationProblemPlusJSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetMeRequestObject struct {
 }
 
@@ -23218,9 +23165,6 @@ type StrictServerInterface interface {
 	// DeclineInvitation Decline an invitation
 	// (POST /v1/invitations/{id}/decline)
 	DeclineInvitation(ctx context.Context, request DeclineInvitationRequestObject) (DeclineInvitationResponseObject, error)
-	// DeleteMe Delete the own account
-	// (DELETE /v1/me)
-	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -25879,30 +25823,6 @@ func (sh *strictHandler) DeclineInvitation(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeclineInvitationResponseObject); ok {
 		if err := validResponse.VisitDeclineInvitationResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// DeleteMe operation middleware
-func (sh *strictHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
-	var request DeleteMeRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.DeleteMe(ctx, request.(DeleteMeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteMe")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteMeResponseObject); ok {
-		if err := validResponse.VisitDeleteMeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -34,6 +34,7 @@ tests:
     template: templates/deployment-docs.yaml
     set:
       docs.enabled: true
+      api.ingressHost: api.example.com
       docs.ingressHost: api.example.com
     asserts:
       - failedTemplate: { errorMessage: "docs.ingressHost must differ from the host of the API, the web app and the landing page, or docs.ingressPath must be a path of its own" }

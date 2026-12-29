@@ -403,7 +403,7 @@ func TestBankApplicationsAndRemoval(t *testing.T) {
 
 	var applications gen.BankApplicationList
 	p.get("/v1/bank-applications", &applications)
-	if applications.RedirectUrl != apiURL+"/v1/bank-callback" || len(applications.Items) != 1 {
+	if applications.RedirectUrl != appURL+"/v1/bank-callback" || len(applications.Items) != 1 {
 		t.Fatalf("%+v", applications)
 	}
 	app := applications.Items[0].Id.String()

@@ -270,7 +270,7 @@ func TestAccountPictures(t *testing.T) {
 	}
 
 	f.useStore(nil)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	anna.refused(http.MethodPut, path, upload{file: small}, 503, "file_storage_unavailable")
 	anna.refused(http.MethodGet, pictureContent(second), nil, 503, "file_storage_unavailable")
 	anna.do(http.MethodDelete, path, nil, http.StatusNoContent, nil)

@@ -5,9 +5,12 @@ package httpserver
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"fmt"
 	"mime"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 )
 
@@ -65,7 +68,19 @@ func (a *api) ExportData(ctx context.Context, _ gen.ExportDataRequestObject) (ge
 		}
 		out.Conversations = append(out.Conversations, conversation)
 	}
-	out.Person = gen.ExportPerson{Email: u.Email, Name: u.Name}
+	profile, err := a.Auth.ExportProfile(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	name, err := sqlcgen.New(a.Pool).GetUserName(ctx, u.ID)
+	if err != nil {
+		return nil, fmt.Errorf("find the name: %w", err)
+	}
+	out.Person = gen.ExportPerson{Email: u.Email, Name: name, DisplayName: profile.DisplayName}
+	if profile.Picture != nil {
+		picture := base64.StdEncoding.EncodeToString(profile.Picture)
+		out.Person.Picture = &picture
+	}
 	return gen.ExportData200JSONResponse{
 		Body: out, Headers: gen.ExportData200ResponseHeaders{ContentDisposition: attachment("data.json")},
 	}, nil

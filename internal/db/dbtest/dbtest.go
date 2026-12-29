@@ -407,6 +407,17 @@ func AppURL(t *testing.T, raw string) string {
 	return u.String()
 }
 
+// AccountsURL turns the URL of a test database into the one of the role of the sign-in.
+func AccountsURL(t *testing.T, raw string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse the database URL: %v", err)
+	}
+	u.User = url.UserPassword("cashflut_accounts", "cashflut_accounts")
+	return u.String()
+}
+
 func randomHex(n int) (string, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {

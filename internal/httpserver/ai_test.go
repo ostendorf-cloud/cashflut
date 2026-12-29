@@ -129,7 +129,7 @@ func (f *fixture) useModel(t *testing.T, url string, budget int64, allowed func(
 		Allowed: allowed, Logger: f.logger, Now: f.clock.Now,
 	})
 	f.questions = f.newQuestions(f.models)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 }
 
 func (f *fixture) withModel(t *testing.T) *fakeModel {
@@ -283,7 +283,7 @@ func TestNothingIsSentWithoutNeed(t *testing.T) {
 	f.sweep(t)
 	anna.switchAI(space, true)
 	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Logger: f.logger})
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	f.sweep(t)
 	anna.switchAI(space, false)
 	_, url := newModel(t)
@@ -650,7 +650,7 @@ func TestSuggestionsDoNotBlockOtherChanges(t *testing.T) {
 	anna.open(x.Id, nil)
 	f.sweep(t)
 	anna.open(x.Id, &health)
-	ben.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	ben.deleteAccount()
 }
 
 func TestOwnHouseholdModel(t *testing.T) {
@@ -667,7 +667,7 @@ func TestOwnHouseholdModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	path := "/v1/spaces/" + h.Id.String() + "/ai"
 	var rev *uuid.UUID
 	for _, s := range a.aiStatus().Spaces {
@@ -743,7 +743,7 @@ func TestDistinctSpaceRecipients(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.questions = f.newQuestions(f.models)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	save := func(id uuid.UUID, endpoint string) {
 		t.Helper()
 		for _, s := range a.aiStatus().Spaces {
@@ -807,7 +807,7 @@ func TestOperatorFallbackRequiresConfirmation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.handler = f.build(f.connections, ada, grace, eve)
+		f.handler = f.build(t, f.connections, ada, grace, eve)
 		return a.aiStatus().Spaces[0]
 	}
 	denied := apply()
@@ -881,7 +881,7 @@ func (f *fixture) ownModels(t *testing.T, key []byte, fake upstream.Executor) {
 	}
 	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Models: f.models, Logger: f.logger, Now: f.clock.Now})
 	f.questions = f.newQuestions(f.models)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 }
 
 func (p *person) savePersonalModel(endpoint string) {

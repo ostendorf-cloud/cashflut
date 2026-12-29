@@ -48,14 +48,17 @@ DATABASE_IMAGE = (
     "docker.io/library/postgres:18.7-alpine3.25@sha256:"
     "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
 )
-# Creates the role of the server when the database is new.
+# Creates the roles of the server when the database is new.
 ROLES = ROOT / "build" / "postgres" / "roles.sql"
 # The settings the server needs to start. The values are made up: the check signs nobody in.
 SETTINGS = {
     "CASHFLUT_DATABASE_URL": f"postgres://cashflut_app:cashflut_app@{DATABASE}:5432/cashflut?sslmode=disable",
+    "CASHFLUT_ACCOUNTS_DATABASE_URL": (
+        f"postgres://cashflut_accounts:cashflut_accounts@{DATABASE}:5432/cashflut?sslmode=disable"
+    ),
     "CASHFLUT_MIGRATE_DATABASE_URL": f"postgres://cashflut:cashflut@{DATABASE}:5432/cashflut?sslmode=disable",
     "CASHFLUT_PUBLIC_URL": "http://localhost:8080",
-    "CASHFLUT_APP_URL": "http://localhost:3000",
+    "CASHFLUT_APP_URL": "http://localhost:8080",
     "CASHFLUT_ALLOWED_HOSTS": "127.0.0.1",
     "CASHFLUT_OIDC_ISSUER": "http://localhost:1",
     "CASHFLUT_OIDC_CLIENT_ID": "check",

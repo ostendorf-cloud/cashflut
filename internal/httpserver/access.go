@@ -20,12 +20,19 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/depot"
 )
 
+const (
+	accountRoutes = auth.Mount + "/v1/"
+	pictureRoute  = "PUT " + auth.Mount + "/v1/accounts/current/profile/picture"
+)
+
 // publicRoutes need no session before they run. Every route that is not listed here needs one.
 var publicRoutes = []string{
 	"GET /healthz",
 	"GET /readyz",
-	"GET /v1/auth/login",
-	"GET /v1/auth/callback",
+	// accounts-go and internal/auth check the session, the origin and the CSRF value themselves.
+	"GET " + auth.CallbackPath,
+	accountRoutes,
+	pictureRoute,
 	// The browser comes from the bank or the depot provider. The handler checks the session and redirects without one.
 	"GET " + connection.CallbackPath,
 	"GET " + depot.CallbackPath,
@@ -106,12 +113,7 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 			writeForbidden(w, "This origin is not allowed.")
 			return
 		}
-		cookie, err := r.Cookie(s.Auth.SessionCookieName())
-		if err != nil {
-			writeUnauthenticated(w)
-			return
-		}
-		user, err := s.Auth.Authenticate(r.Context(), cookie.Value)
+		user, err := s.Auth.Authenticate(r.Context(), r)
 		if errors.Is(err, auth.ErrUnauthenticated) {
 			writeUnauthenticated(w)
 			return
@@ -123,6 +125,10 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 		// A browser names the origin of every writing request, so one without it is not the app.
 		if writing(r.Method) && origin == "" {
 			writeForbidden(w, "The Origin header is missing.")
+			return
+		}
+		if writing(r.Method) && !s.Auth.CheckCSRF(r, user) {
+			writeForbidden(w, "The "+auth.CSRFHeader+" header does not match the session.")
 			return
 		}
 		if slices.Contains(uploadRoutes, pattern) {
@@ -171,7 +177,7 @@ const (
 
 // limits are the rate limits of the process.
 type limits struct {
-	signIn, consent, application, upload, export *auth.Limiter
+	consent, application, upload, export *auth.Limiter
 	// question holds the questions to the own data: each asks the model several times.
 	question *auth.Limiter
 	// contract holds the requests that compute from all transactions of a person, the forecast too. The page of the
@@ -191,7 +197,6 @@ type limits struct {
 
 func newLimits(now func() time.Time) limits {
 	return limits{
-		signIn:      auth.NewLimiter(20, time.Minute, now),
 		consent:     auth.NewLimiter(20, time.Minute, now),
 		application: auth.NewLimiter(10, time.Minute, now),
 		upload:      auth.NewLimiter(30, time.Minute, now),
@@ -245,24 +250,12 @@ func hostAllowed(allowed []string, host string) bool {
 	})
 }
 
-// corsMiddleware lets the web app, which has an origin of its own, call the API with the session.
-func corsMiddleware(origin string) Middleware {
+// oldCookieMiddleware removes the cookies of the sign-in before accounts-go.
+func oldCookieMiddleware(a *auth.Service) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if origin == "" || r.Header.Get("Origin") != origin {
-				next.ServeHTTP(w, r)
-				return
-			}
-			h := w.Header()
-			h.Add("Vary", "Origin")
-			h.Set("Access-Control-Allow-Origin", origin)
-			h.Set("Access-Control-Allow-Credentials", "true")
-			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-				h.Set("Access-Control-Allow-Headers", "Content-Type")
-				h.Set("Access-Control-Max-Age", "600")
-				w.WriteHeader(http.StatusNoContent)
-				return
+			if a != nil {
+				a.ExpireOldCookies(w, r)
 			}
 			next.ServeHTTP(w, r)
 		})

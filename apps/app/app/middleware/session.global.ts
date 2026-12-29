@@ -18,6 +18,8 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   // that succeeds, for example the one of a language switch. The first navigation, which comes from
   // `/`, has to succeed, so that the page gets the language of the person.
   if (!nuxtApp.$api) return from.path === '/' ? undefined : abortNavigation()
+  // It ends the sign-in, with or without a session, and then leads on.
+  if (to.path === returnPage) return
   const session = useSessionStore()
   let signedIn: boolean
   try {

@@ -15,7 +15,6 @@ networkPolicyMetricsFrom:
   - namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: monitoring
-publicUrl: "https://api.example.com"
 appUrl: "https://app.example.com"
 api:
   imageTag: "1.2.3"
@@ -68,9 +67,9 @@ api:
     example.com/role: "api"
   ingressEnabled: true
   ingressClassName: "nginx"
-  ingressHost: "api.example.com"
-  ingressPath: "/"
-  ingressTlsSecret: "api-tls"
+  ingressHost: "app.example.com"
+  ingressPath: "/v1"
+  ingressTlsSecret: "app-tls"
   ingressAnnotations:
     example.com/issuer: "letsencrypt"
   httpRouteEnabled: true
@@ -90,6 +89,8 @@ api:
   oidcClientId: "cashflut"
   databaseUrlSecretName: "cashflut-database"
   databaseUrlSecretKey: "url"
+  accountsDatabaseUrlSecretName: "cashflut-database-accounts"
+  accountsDatabaseUrlSecretKey: "url"
   oidcClientSecretName: "cashflut-oidc"
   oidcClientSecretKey: "clientSecret"
   encryptionKeySecretName: "cashflut-key"
@@ -351,6 +352,7 @@ docs:
 migrate:
   databaseUrlSecretName: "cashflut-database-owner"
   databaseUrlSecretKey: "url"
+  importAccounts: true
   deadlineSeconds: 200
   resources:
     limits:

@@ -75,18 +75,18 @@ tests:
       - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 40 }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_SHUTDOWN_DRAIN_DELAY, value: 10s } }
 
-  - it: takes the addresses from the hosts
+  - it: takes both addresses from the host of the web app
     template: templates/deployment-api.yaml
-    set: { publicUrl: "", appUrl: "", api.ingressHost: api.example.com, app.ingressHost: app.example.com }
+    set: { publicUrl: "", appUrl: "", app.ingressHost: app.example.com }
     asserts:
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_PUBLIC_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_PUBLIC_URL, value: "https://app.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_APP_URL, value: "https://app.example.com" } }
 
-  - it: gives the web app its own address and the one of the API
+  - it: gives the web app its own address, which is the one of the API
     template: templates/deployment-app.yaml
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://app.example.com" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://app.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_BEHIND_TLS_PROXY, value: "true" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL }, any: true }

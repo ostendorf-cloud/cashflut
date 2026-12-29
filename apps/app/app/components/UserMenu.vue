@@ -28,11 +28,13 @@ async function signOut() {
       <UiDropdownMenu>
         <UiDropdownMenuTrigger as-child>
           <UiSidebarMenuButton size="lg">
-            <span
-              class="flex size-8 shrink-0 items-center justify-center rounded-md border uppercase"
-              aria-hidden="true"
-              >{{ name.slice(0, 1) }}</span
-            >
+            <CustomAvatar
+              v-if="session.me"
+              :account-id="session.me.id"
+              :identity="name"
+              :picture-url="session.pictureUrl"
+              decorative
+            />
             <span class="truncate">{{ name }}</span>
             <span class="sr-only">{{ t('userMenu.label') }}</span>
             <ChevronsUpDown class="ml-auto" />

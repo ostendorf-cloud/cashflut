@@ -328,13 +328,17 @@ jobs:
         run: docker compose --profile app up --build --detach
       - name: Check the web app and API
         run: |
-          for url in http://localhost:3000/ http://localhost:8080/healthz http://localhost:8080/readyz; do
+          for url in http://localhost:3000/ http://localhost:3000/v1/auth/v1/sign-in-methods; do
             echo "Checking $url"
             status=$(curl --silent --show-error --fail --max-time 5 --retry 20 --retry-delay 2 \
-              --retry-all-errors --output /dev/null --write-out '%{http_code}' "$url")
+              --retry-all-errors --output "$RUNNER_TEMP/response" --write-out '%{http_code}' "$url")
             if [[ $status != 2?? ]]; then
               echo "Unexpected HTTP status $status for $url"
               exit 1
+            fi
+            if [[ $url == */v1/auth/v1/sign-in-methods ]]; then
+              # A misrouted request can return the web app with status 200.
+              python3 -c 'import json, sys; sys.exit(not json.load(sys.stdin)["providers"])' < "$RUNNER_TEMP/response"
             fi
           done
       - name: Remove the local stack and its volumes

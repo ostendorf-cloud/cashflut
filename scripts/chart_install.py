@@ -8,8 +8,8 @@ all, so a start-up that fails in that gap passes on kind and fails in production
 
 The check loads the images that the task built, and starts a PostgreSQL and the sign-in stub from
 `ci/backing-fixture.yaml` in a namespace of their own, behind a NetworkPolicy that admits the
-namespace of the chart only. PostgreSQL creates the role of the server from
-`build/postgres/roles.sql` at its first start. The check then creates the four Secrets and installs
+namespace of the chart only. PostgreSQL creates the roles of the server from
+`build/postgres/roles.sql` at its first start. The check then creates the five Secrets and installs
 the chart with the NetworkPolicies and the Ingresses on. The install runs with `--wait`,
 `--wait-for-jobs` and `--rollback-on-failure` (the new name of `--atomic` in Helm 4).
 
@@ -83,12 +83,15 @@ CURL_IMAGE = f"localhost/{PROJECT}-ci-curl:local"
 # The database as the pods of the chart reach it.
 DATABASE_HOST = f"postgres.{BACKING_NAMESPACE}"
 DATABASE = f"{DATABASE_HOST}:5432/cashflut?sslmode=disable"
-# The script that creates the role of the server, with the password of a throwaway setup.
+# The script that creates the roles of the server, with the passwords of a throwaway setup.
 ROLES_FILE = ROOT / "build" / "postgres" / "roles.sql"
 # Made up values of the throwaway installation. The server connects as the role that row-level
-# security binds, the migration as the owner.
+# security binds, its sign-in as the role of the accounts, the migration as the owner.
 SECRETS = {
     f"{PROJECT}-database": f"url=postgres://cashflut_app:cashflut_app@{DATABASE}",
+    f"{PROJECT}-database-accounts": (
+        f"url=postgres://cashflut_accounts:cashflut_accounts@{DATABASE}"
+    ),
     f"{PROJECT}-database-owner": f"url=postgres://cashflut:cashflut@{DATABASE}",
     f"{PROJECT}-oidc": "clientSecret=cashflut-local-secret",
     f"{PROJECT}-key": "key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -105,7 +108,8 @@ OPERATOR = {
 # How long a pod of a policy proof tries, allowed and blocked alike.
 PROBE_SECONDS = 20
 
-# The public address of the API in this installation. The server answers requests for its host only.
+# The public address of the web app and the API in this installation. The server answers requests
+# for its host only.
 PUBLIC_HOST = "localhost:8080"
 
 Runner = Callable[[Sequence[str]], int]
@@ -198,16 +202,17 @@ def install_arguments() -> list[str]:
         "networkPolicyEnabled": "true",
         # The stub has no TLS, which the server accepts with a public address on loopback only.
         "publicUrl": f"http://{PUBLIC_HOST}",
-        "appUrl": "http://localhost:3000",
+        "appUrl": f"http://{PUBLIC_HOST}",
         "api.imageRepository": IMAGE.rsplit(":", 1)[0],
         "api.imageTag": "local",
         "api.imagePullPolicy": "Never",
         "api.ingressEnabled": "true",
-        "api.ingressHost": "api.example.test",
+        "api.ingressHost": "app.example.test",
         "api.oidcIssuer": f"http://oidc-stub.{BACKING_NAMESPACE}:8090",
         "api.oidcClientId": "cashflut-local",
         "api.allowedEmails[0]": "user@example.com",
         "api.databaseUrlSecretName": f"{PROJECT}-database",
+        "api.accountsDatabaseUrlSecretName": f"{PROJECT}-database-accounts",
         "api.oidcClientSecretName": f"{PROJECT}-oidc",
         "api.encryptionKeySecretName": f"{PROJECT}-key",
         "app.imageRepository": APP_IMAGE.rsplit(":", 1)[0],
@@ -376,8 +381,9 @@ def sign_in_step(kubeconfig: str) -> Step:
             "--rm", "--stdin", "--restart=Never", "--image", CURL_IMAGE,
             "--image-pull-policy=Never", "--command", "--", "curl", "--silent", "--show-error",
             "--retry", "10", "--retry-all-errors", "--header", f"Host: {PUBLIC_HOST}",
-            "--output", "/dev/null", "--write-out", "%{redirect_url}",
-            f"http://{API}:8080/v1/auth/login",
+            "--header", f"Origin: http://{PUBLIC_HOST}",
+            "--json", '{"provider":"oidc","redirect":true}',
+            f"http://{API}:8080/v1/auth/v1/sessions/oidc/start",
         ],
         contains="http://oidc-stub.test/authorize",
     )  # fmt: skip

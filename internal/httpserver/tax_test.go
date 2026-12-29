@@ -332,7 +332,7 @@ func TestWithoutAStoreMarksAndTheExportWork(t *testing.T) {
 	receipt := p.attach(mark.Id, pdf)
 
 	f.useStore(nil)
-	f.handler = f.build(f.connections, ada)
+	f.handler = f.build(t, f.connections, ada)
 	var storage gen.FileStorage
 	p.get("/v1/file-storage", &storage)
 	if storage.State != gen.StoreNotConfigured {
@@ -410,7 +410,7 @@ func TestAStoreThatFailsDuringAnExport(t *testing.T) {
 	p.attach(mark.Id, pdf)
 	store := &failing{Folder: filestore.NewFolder(f.folder)}
 	f.useStore(store)
-	f.handler = f.build(f.connections, ada)
+	f.handler = f.build(t, f.connections, ada)
 
 	// Before the first byte it is a problem.
 	p.refused(http.MethodGet, "/v1/exports/tax-years/"+strconv.Itoa(thisYear()), nil, 503, "file_storage_unavailable")
@@ -423,7 +423,7 @@ func TestAStoreThatFailsDuringAnExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Host = "api.example.com"
+	req.Host = "app.example.com"
 	for _, c := range p.cookies {
 		req.AddCookie(c)
 	}
@@ -479,9 +479,9 @@ func TestAnExportHasItsTimeWhenItReadsTheStore(t *testing.T) {
 			left.Store(int64(time.Until(*at)))
 		}
 	}})
-	f.handler = f.build(f.connections, ada)
+	f.handler = f.build(t, f.connections, ada)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/exports/tax-years/"+strconv.Itoa(thisYear()), nil)
-	req.Host = "api.example.com"
+	req.Host = "app.example.com"
 	for _, c := range p.cookies {
 		req.AddCookie(c)
 	}
@@ -523,7 +523,11 @@ func TestADeletionTakesWhatWasCounted(t *testing.T) {
 			t.Errorf("count of %s = %+v, want %+v", query, got, want)
 		}
 		before := len(f.stored(t))
-		p.do(method, path, body, http.StatusNoContent, nil)
+		if path == "/v1/me" {
+			p.deleteAccount()
+		} else {
+			p.do(method, path, body, http.StatusNoContent, nil)
+		}
 		f.deleteDue(t)
 		if got := before - len(f.stored(t)); got != want.Receipts {
 			t.Errorf("%s: %d files gone, want %d", path, got, want.Receipts)

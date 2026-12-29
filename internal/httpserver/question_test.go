@@ -518,7 +518,7 @@ func TestSwitchesOfQuestions(t *testing.T) {
 
 	f.useModel(t, "http://127.0.0.1:1", largeBudget, nil, "")
 	f.questions = f.newQuestions(nil)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	anna.refused(http.MethodPost, "/v1/conversations", map[string]any{"question": "q"}, http.StatusConflict, "ai_unavailable")
 }
 
@@ -652,7 +652,7 @@ func TestARemovedConversationAsksTheModelNoMore(t *testing.T) {
 		anna.do(http.MethodPost, "/v1/households/"+household.Id.String()+"/leave", nil, http.StatusNoContent, nil)
 	}
 	gone := func(anna *person, _ gen.Household, _ uuid.UUID) {
-		anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+		anna.deleteAccount()
 	}
 	search := tool("search_transactions", `{"text":"Shop"}`)
 	for name, c := range map[string]struct {
@@ -816,15 +816,17 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
 		lock(t, tx, space, anna.me.PersonalSpaceId)
-		status := make(chan int, 1)
-		go func() { status <- anna.send(http.MethodDelete, "/v1/me", nil).Code }()
+		anna.requestDeletion()
+		done := make(chan error, 1)
+		ctx := t.Context()
+		go func() { done <- f.auth.Maintain(ctx) }()
 		until(t, f.waitingForLocks(t, 1))
 		lock(t, tx, "UPDATE conversation_questions SET updated_at = now() WHERE conversation_id = $1", id)
 		if err := tx.Commit(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if code := <-status; code != http.StatusNoContent {
-			t.Errorf("%d", code)
+		if err := <-done; err != nil {
+			t.Error(err)
 		}
 	})
 }
@@ -892,7 +894,7 @@ func TestLeavingAndDeletionRemoveConversations(t *testing.T) {
 
 	anna.do(http.MethodDelete, "/v1/conversations/"+running.Id.String(), nil, http.StatusNoContent, nil)
 	exists(anna, running.Id, http.StatusNotFound)
-	anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	anna.deleteAccount()
 	for _, table := range []string{"conversations", "conversation_questions"} {
 		if n := f.count(t, "SELECT count(*) FROM "+table+" WHERE user_id = $1", anna.me.Id); n != 0 {
 			t.Errorf("%d rows left in %s", n, table)

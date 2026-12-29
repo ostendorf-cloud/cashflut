@@ -28,7 +28,7 @@ func (f *fixture) withPush(t *testing.T) (*pushtest.Server, push.Options) {
 		Logger: f.logger, Now: f.clock.Now, Client: server.Client(),
 	}
 	f.push = push.New(options)
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	return server, options
 }
 
@@ -79,14 +79,14 @@ func TestPushRoutes(t *testing.T) {
 
 	p.do(http.MethodPost, "/v1/push/subscriptions", subscription(server, "/a"), http.StatusCreated, nil)
 	other.do(http.MethodPost, "/v1/push/subscriptions", subscription(server, "/other"), http.StatusCreated, nil)
-	p.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	p.deleteAccount()
 	if n := f.count(t, "SELECT count(*) FROM push_subscriptions"); n != 1 {
 		t.Errorf("%d devices after one person deleted the account", n)
 	}
 	p = other
 
 	f.push = push.New(push.Options{Pool: f.pool, Logger: f.logger})
-	f.handler = f.build(f.connections, ada, grace, eve)
+	f.handler = f.build(t, f.connections, ada, grace, eve)
 	p.refused(http.MethodPost, "/v1/push/subscriptions", subscription(server, "/a"), http.StatusBadRequest, "invalid_request")
 }
 

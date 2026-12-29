@@ -269,7 +269,7 @@ func TestContractsOfAHousehold(t *testing.T) {
 	if len(anna.contracts("")) != 1 || len(anna.rejections()) != 0 {
 		t.Error("the deleted account left rows")
 	}
-	anna.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	anna.deleteAccount()
 	if n := f.count(t, "SELECT (SELECT count(*) FROM contracts) + (SELECT count(*) FROM contract_rejections)"); n != 0 {
 		t.Errorf("%d rows of a deleted person", n)
 	}

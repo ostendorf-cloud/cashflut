@@ -116,7 +116,7 @@
     "eyebrow": "Self-hosting and license",
     "title": "You run {product} yourself",
     "intro": "Compose runs {product} on your machine to try it. The Helm chart installs it on Kubernetes with a PostgreSQL database that you provide.",
-    "security": "Sign-in goes through your own OpenID Connect provider with a list of allowed addresses, and row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, raw bank answers, receipts and contract documents are encrypted, while transactions are readable in the database.",
+    "security": "You sign in with your own OpenID Connect provider, a passkey or a password, and only addresses on your list get in. Row-level security in PostgreSQL separates the spaces. Bank keys, session IDs, secrets of authenticator apps, raw bank answers, receipts and contract documents are encrypted, while transactions are readable in the database.",
     "license": "Source available under the Elastic License 2.0"
   },
   "cta": {

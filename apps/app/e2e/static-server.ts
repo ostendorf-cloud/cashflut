@@ -5,7 +5,7 @@
 // /config.json and a Content-Security-Policy that allows inline scripts and style elements only by
 // their hash. So a test fails on what the policy of the image would block.
 import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request as forward } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,8 +41,7 @@ async function find(pathname: string): Promise<string | null> {
 const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
 
 /**
- * The policy of a page: the hashes of its inline scripts and styles, and the API as the only other
- * origin.
+ * The policy of a page: the hashes of its inline scripts and styles, and no other origin.
  */
 function policy(html: string): string {
   const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
@@ -53,19 +52,34 @@ function policy(html: string): string {
     "default-src 'self'",
     `script-src 'self' ${scripts.join(' ')}`,
     `style-src 'self' ${styles.join(' ')}`,
-    `img-src 'self' data: ${apiUrl}`,
-    `connect-src 'self' ${apiUrl}`,
+    "img-src 'self' data:",
+    "connect-src 'self'",
     "frame-ancestors 'none'",
   ].join('; ')
 }
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
+  // The API answers on the origin of the app, as behind the ingress of an installation.
+  if (url.pathname.startsWith('/v1/')) {
+    const upstream = forward(
+      apiUrl + request.url,
+      { method: request.method, headers: request.headers },
+      (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers)
+        answer.pipe(response)
+      },
+    )
+    upstream.on('error', () => (response.headersSent ? response.destroy() : response.writeHead(502).end()))
+    response.on('close', () => upstream.destroy())
+    request.pipe(upstream)
+    return
+  }
   if (url.pathname === '/config.json') {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     response.end(
       JSON.stringify({
-        api_url: apiUrl,
+        api_url: `http://${request.headers.host}`,
         imprint_url: 'https://example.com/imprint',
         privacy_url: 'https://example.com/privacy',
       }),

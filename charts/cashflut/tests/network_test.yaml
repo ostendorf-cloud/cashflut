@@ -12,15 +12,15 @@ tests:
     template: templates/ingress-api.yaml
     set:
       api.ingressEnabled: true
-      api.ingressHost: api.example.com
-      api.ingressTlsSecret: api-tls
+      api.ingressHost: app.example.com
+      api.ingressTlsSecret: app-tls
       api.ingressClassName: nginx
     asserts:
       - equal: { path: spec.ingressClassName, value: nginx }
-      - equal: { path: 'spec.rules[0].host', value: api.example.com }
-      - equal: { path: 'spec.rules[0].http.paths[0].path', value: / }
+      - equal: { path: 'spec.rules[0].host', value: app.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /v1 }
       - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: wk-cashflut-api }
-      - equal: { path: spec.tls, value: [{ hosts: [api.example.com], secretName: api-tls }] }
+      - equal: { path: spec.tls, value: [{ hosts: [app.example.com], secretName: app-tls }] }
 
   - it: fails an Ingress of api without a host
     template: templates/ingress-api.yaml
@@ -32,12 +32,12 @@ tests:
     template: templates/httproute-api.yaml
     set:
       api.httpRouteEnabled: true
-      api.ingressHost: api.example.com
+      api.ingressHost: app.example.com
       api.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
     asserts:
-      - equal: { path: spec.hostnames, value: [api.example.com] }
+      - equal: { path: spec.hostnames, value: [app.example.com] }
       - equal: { path: spec.parentRefs, value: [{ name: gateway, namespace: infra }] }
-      - equal: { path: 'spec.rules[0].matches[0].path.value', value: / }
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /v1 }
       - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: wk-cashflut-api, port: 8080 } }
 
   - it: exposes the HTTP port of api only
@@ -244,7 +244,7 @@ tests:
     template: templates/httproute-api.yaml
     set:
       api.httpRouteEnabled: true
-      api.ingressHost: api.example.com
+      api.ingressHost: app.example.com
     asserts:
       - failedTemplate: { errorMessage: "api.httpRouteEnabled needs api.httpRouteParentRefs" }
 

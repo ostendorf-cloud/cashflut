@@ -294,7 +294,11 @@ func (s *Service) Decline(ctx context.Context, userID, invitationID uuid.UUID) e
 // asks for it.
 func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 	return db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if _, err := q.LockUser(ctx, userID); err != nil {
+		_, err := q.LockUser(ctx, userID)
+		if db.IsNoRows(err) {
+			return nil
+		}
+		if err != nil {
 			return fmt.Errorf("lock the account: %w", err)
 		}
 		for _, step := range []func(context.Context, uuid.UUID) error{

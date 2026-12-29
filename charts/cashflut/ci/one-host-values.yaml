@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
 # The API and the web app on one host: the Ingress of the API takes `/v1`.
-publicUrl: "https://cashflut.example.com"
 appUrl: "https://cashflut.example.com"
 api:
   ingressEnabled: true
@@ -12,6 +11,7 @@ api:
   allowedEmails:
     - user@example.com
   databaseUrlSecretName: "cashflut-database"
+  accountsDatabaseUrlSecretName: "cashflut-database-accounts"
   oidcClientSecretName: "cashflut-oidc"
   encryptionKeySecretName: "cashflut-key"
 migrate:
