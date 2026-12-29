@@ -130,8 +130,10 @@ ON CONFLICT(space_id,kind,fingerprint) DO UPDATE SET state='pending',draft=exclu
 WHERE category_proposals.state IN ('closed','pending')
 RETURNING id;
 
+-- now() follows transaction start order. Include each visible row version
+-- so a late commit cannot hide behind a newer timestamp.
 -- name: PreviewEvidence :one
-SELECT (SELECT count(*) FROM transactions t WHERE t.space_id = @space_id)::bigint AS bookings,
-       (SELECT COALESCE(max(t.updated_at),'epoch') FROM transactions t WHERE t.space_id = @space_id)::timestamptz AS booked,
-       (SELECT count(*) FROM category_rules r WHERE r.space_id = @space_id)::bigint AS rules,
-       (SELECT COALESCE(max(r.updated_at),'epoch') FROM category_rules r WHERE r.space_id = @space_id)::timestamptz AS changed;
+SELECT (SELECT sha256(convert_to(COALESCE(string_agg(t.id::text || ':' || t.xmin::text, ',' ORDER BY t.id), ''), 'UTF8'))
+        FROM transactions t WHERE t.space_id = @space_id)::bytea AS bookings,
+       (SELECT sha256(convert_to(COALESCE(string_agg(r.id::text || ':' || r.xmin::text, ',' ORDER BY r.id), ''), 'UTF8'))
+        FROM category_rules r WHERE r.space_id = @space_id)::bytea AS rules;

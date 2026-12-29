@@ -243,7 +243,7 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UU
 		if e != nil {
 			return e
 		}
-		out.Version, e = previewVersion(ctx, q, target.SpaceID, in)
+		out.Version, e = previewVersion(ctx, q, target.SpaceID, ruleID, in)
 		if e != nil {
 			return e
 		}

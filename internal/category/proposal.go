@@ -164,12 +164,12 @@ func (d Proposal) Propose(ctx context.Context, q *sqlcgen.Queries, space uuid.UU
 	return &id, nil
 }
 
-func previewVersion(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, in RuleInput) (string, error) {
+func previewVersion(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, ruleID *uuid.UUID, in RuleInput) (string, error) {
 	state, err := q.PreviewEvidence(ctx, space)
 	if err != nil {
 		return "", fmt.Errorf("check rule preview: %w", err)
 	}
-	data, err := json.Marshal([]any{space, in, state})
+	data, err := json.Marshal([]any{space, ruleID, in, state})
 	if err != nil {
 		return "", fmt.Errorf("encode rule preview: %w", err)
 	}
@@ -196,7 +196,7 @@ func (d Proposal) Approve(ctx context.Context, q *sqlcgen.Queries, user, space, 
 		} else if duplicate {
 			return nil, fault.PreviewChanged
 		}
-		actual, err := previewVersion(ctx, q, space, in)
+		actual, err := previewVersion(ctx, q, space, nil, in)
 		if err != nil {
 			return nil, err
 		}

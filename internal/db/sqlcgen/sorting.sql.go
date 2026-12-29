@@ -124,28 +124,23 @@ func (q *Queries) PendingProposals(ctx context.Context, arg PendingProposalsPara
 }
 
 const previewEvidence = `-- name: PreviewEvidence :one
-SELECT (SELECT count(*) FROM transactions t WHERE t.space_id = $1)::bigint AS bookings,
-       (SELECT COALESCE(max(t.updated_at),'epoch') FROM transactions t WHERE t.space_id = $1)::timestamptz AS booked,
-       (SELECT count(*) FROM category_rules r WHERE r.space_id = $1)::bigint AS rules,
-       (SELECT COALESCE(max(r.updated_at),'epoch') FROM category_rules r WHERE r.space_id = $1)::timestamptz AS changed
+SELECT (SELECT sha256(convert_to(COALESCE(string_agg(t.id::text || ':' || t.xmin::text, ',' ORDER BY t.id), ''), 'UTF8'))
+        FROM transactions t WHERE t.space_id = $1)::bytea AS bookings,
+       (SELECT sha256(convert_to(COALESCE(string_agg(r.id::text || ':' || r.xmin::text, ',' ORDER BY r.id), ''), 'UTF8'))
+        FROM category_rules r WHERE r.space_id = $1)::bytea AS rules
 `
 
 type PreviewEvidenceRow struct {
-	Bookings int64
-	Booked   time.Time
-	Rules    int64
-	Changed  time.Time
+	Bookings []byte
+	Rules    []byte
 }
 
+// now() follows transaction start order. Include each visible row version
+// so a late commit cannot hide behind a newer timestamp.
 func (q *Queries) PreviewEvidence(ctx context.Context, spaceID uuid.UUID) (PreviewEvidenceRow, error) {
 	row := q.db.QueryRow(ctx, previewEvidence, spaceID)
 	var i PreviewEvidenceRow
-	err := row.Scan(
-		&i.Bookings,
-		&i.Booked,
-		&i.Rules,
-		&i.Changed,
-	)
+	err := row.Scan(&i.Bookings, &i.Rules)
 	return i, err
 }
 

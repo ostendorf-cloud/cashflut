@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 )
 
@@ -155,9 +157,40 @@ func TestRuleProposal(t *testing.T) {
 	rule["priority"] = 101
 	p.do(http.MethodPost, path, body, 409, nil)
 	p.open(first.Id, &food)
+	other := p.enter(a.Id, "-3", "Other Shop", "weekly")
+	commit := f.pendingManual(t, space, other.Id)
+	p.enter(a.Id, "-4", "Elsewhere", "later")
+	body["preview_version"] = p.previewRule(rule).Version
+	commit()
+	p.do(http.MethodPost, path, body, 409, nil)
+	p.open(first.Id, &food)
 	body["preview_version"] = p.previewRule(rule).Version
 	p.do(http.MethodPost, path, body, 204, nil)
 	p.sorted(first.Id, &food, "rule")
+}
+
+// Start before a later writer but take the space lock only after preview.
+// PostgreSQL now() in this edit will precede the latest committed update.
+func (f *fixture) pendingManual(t *testing.T, space, id uuid.UUID) func() {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := f.owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	return func() {
+		t.Helper()
+		if _, err := tx.Exec(ctx, "SELECT id FROM spaces WHERE id=$1 FOR UPDATE", space); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "UPDATE transactions SET category_source='manual', category_id=NULL, updated_at=now() WHERE id=$1", id); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func TestSortingPages(t *testing.T) {
@@ -204,6 +237,17 @@ func TestSortingPages(t *testing.T) {
 			r := p.addRule(food, 100, map[string]any{"counterparty": "Shop"})
 			in["rule_id"] = r.Id
 		}
+		older := p.enter(a.Id, "-1", "Shop", "weekly")
+		commit := f.pendingManual(t, space, older.Id)
+		p.enter(a.Id, "-1", "Other", "later")
+		before := p.previewRule(in)
+		commit()
+		in["cursor"] = before.NextCursor
+		after := p.previewRule(in)
+		if *before.Version == *after.Version {
+			t.Fatalf("missed earlier transaction committing late, existing=%t", existing)
+		}
+		delete(in, "cursor")
 		start := p.previewRule(in)
 		p.enter(a.Id, "-2", "Shop", "weekly")
 		in["cursor"] = start.NextCursor
