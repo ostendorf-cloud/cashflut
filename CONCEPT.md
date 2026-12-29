@@ -26,6 +26,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
+- A person can close their account after a fresh proof. With mail enabled they first verify their address and confirm deletion by email. Another person’s shared accounts and tax records must survive.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
 - A person marks booked transactions for their tax return, with a kind, a year, a note and receipts, and downloads the marks of a year as a ZIP with a CSV file and the receipts. Nobody else sees the marks, also not in the household.
 - A person keeps documents at a contract, and every member of the household sees those of its contracts.
@@ -57,7 +58,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - No combined answers across areas. Each area controls who receives its data.
 - A model never writes a figure or changes data.
 - No visitor statistics: nobody needs them for a private tool.
-- No email: an invitation shows up after sign-in, and the operator helps a person who lost every way to sign in.
+- No invitations or password resets by email. Invitations appear after sign-in. The operator helps a person who lost every way to sign in.
 
 ## Basics
 
