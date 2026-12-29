@@ -81,18 +81,34 @@ function expectedAlternates(path: string) {
   return links.sort()
 }
 
-test('hreflang links include the base path once', async ({ page }) => {
-  for (const [locale, path] of [
-    ['en-US', 'guides/connect-a-bank'],
-    ['de-DE', 'api/account/getme'],
-    ['de-DE', 'guides/share-an-account'],
-  ] as const) {
+for (const [locale, path] of [
+  ['en-US', 'guides/connect-a-bank'],
+  ['de-DE', 'api/account/getme'],
+  ['de-DE', 'guides/share-an-account'],
+] as const) {
+  test(`hreflang links include the base path once on ${locale}/${path}`, async ({ page }) => {
+    // The served links can still be present when Vue mounts. Unhead writes the title
+    // and the alternate links together, even when the title text stays the same.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver((changes) => {
+        const app = document.querySelector('#__nuxt')
+        if (!app || !('__vue_app__' in app)) return
+        if (!changes.some((change) => change.target === document.querySelector('title'))) return
+        observer.disconnect()
+        document.documentElement.dataset.headUpdated = 'true'
+      })
+      observer.observe(document, { childList: true, subtree: true })
+    })
     const response = await openPage(page, locale + '/' + path + '/')
     const expected = expectedAlternates(path)
     expect(await alternates(page, await response.text())).toEqual(expected)
+    await expect(page.locator('html')).toHaveAttribute('data-head-updated', 'true')
     expect(await alternates(page)).toEqual(expected)
-  }
+  })
+}
 
+test('hreflang links include the base path once after client navigation', async ({ page }) => {
+  await openGuide(page, german)
   const original = await page.evaluateHandle(() => document)
   await page.getByRole('navigation', { name: german.navigation }).locator('a').first().click()
   await expect(page).toHaveURL(site + '/de-DE/guides/connect-a-bank')
