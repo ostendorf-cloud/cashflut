@@ -195,11 +195,7 @@ def reconcile(pr: PullRequest, workflow: str) -> None:
 
 
 def rerun(pr: PullRequest) -> None:
-    if (
-        os.getenv("LABEL_NAME") != LABEL
-        or os.getenv("HEAD_REF") != BRANCH
-        or (os.getenv("HEAD_REPOSITORY") != pr.repo)
-    ):
+    if os.getenv("LABEL_NAME") != LABEL:
         return
     if pr.enabled() is None:
         return
@@ -223,10 +219,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             ensure_label(repo)
         else:
             pr = PullRequest(repo, os.environ["HEAD_SHA"])
+            # Actions compares strings without regard to case. Git branch names are exact.
+            release = os.environ["HEAD_REF"] == BRANCH and os.environ["HEAD_REPOSITORY"] == repo
             if args.command == "rerun":
-                rerun(pr)
+                if release:
+                    rerun(pr)
             else:
-                pr.require_label()
+                if release:
+                    pr.require_label()
                 with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
                     output.write("run=true\n")
     except ReleaseError as error:

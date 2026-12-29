@@ -72,6 +72,14 @@ class Requests(unittest.TestCase):
             with self.assertRaises(rc.ReleaseError):
                 rc.ensure_label("o/r")
 
+    def test_case_variant_keeps_ordinary_scans(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "out"
+            os.environ.update(HEAD_REF="Release-Me/main", GITHUB_OUTPUT=str(output))
+            self.assertEqual(rc.main(["require-label"]), 0)
+            self.open.assert_not_called()
+            self.assertEqual(output.read_text(encoding="utf-8"), "run=true\n")
+
     def test_read_retries_and_codeql_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "out"
