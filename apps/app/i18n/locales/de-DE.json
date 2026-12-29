@@ -961,6 +961,8 @@
       "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Versuche es später.",
       "accountExists": "Du hast schon ein Konto mit dieser IBAN und Währung.",
       "transactionNotManual": "Ändern und löschen lassen sich nur Umsätze, die von Hand eingetragen wurden.",
+      "documentManager": "Nur wer das bisherige Konto verwaltet, darf den Vertrag mit Dokumenten an jemand anderen übertragen.",
+      "documentTransfer": "Bestätige die Übergabe der Dokumente vor dem Speichern.",
       "documentsChanged": "Die Dokumente haben sich geändert. Öffne den Dialog zum Löschen erneut und prüfe den Hinweis.",
       "balanceConflict": "Für diesen Tag gibt es bereits einen Kontostand in einer anderen Währung. Versuche es morgen erneut.",
       "importBalanceConflict": "Für denselben Tag liegen Kontostände in verschiedenen Währungen vor. Importiere die Umsätze als CSV-Datei.",
@@ -1382,6 +1384,7 @@
     "booked": "Gebucht: {amount}"
   },
   "contracts": {
+    "transferWarning": "Ich übergebe die Dokumente an {manager}. Diese Person kann die Dateien in einen anderen Haushalt mitnehmen und dort teilen. Ich kann den Zugriff verlieren.",
     "title": "Verträge",
     "description": "Wiederkehrende Zahlungen: was diesen Monat fällig ist und was sie pro Monat und Jahr kosten.",
     "add": "Vertrag anlegen",

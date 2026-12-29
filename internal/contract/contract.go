@@ -514,8 +514,43 @@ func find(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sqlcge
 	return rows[i], err
 }
 
+// checkDocumentMove holds the contract until the move commits. Uploads take the same lock.
+func checkDocumentMove(ctx context.Context, q *sqlcgen.Queries, userID, id, from, to uuid.UUID, recipient *uuid.UUID) error {
+	if from == to {
+		return nil
+	}
+	source, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: from, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("lock source account: %w", err)
+	}
+	destination, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: to, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("lock destination account: %w", err)
+	}
+	if source.ManagedBy == destination.ManagedBy {
+		return nil
+	}
+	if _, err = q.LockContract(ctx, sqlcgen.LockContractParams{ID: id, UserID: userID}); err != nil {
+		return fmt.Errorf("lock contract: %w", err)
+	}
+	count, err := q.CountContractDocuments(ctx, sqlcgen.CountContractDocumentsParams{UserID: userID, ContractID: id})
+	if err != nil {
+		return fmt.Errorf("check contract documents: %w", err)
+	}
+	if count == 0 {
+		return nil
+	}
+	if userID != source.ManagedBy {
+		return fault.DocumentManagerRequired
+	}
+	if recipient == nil || *recipient != destination.ManagedBy {
+		return fault.ConfirmDocumentTransfer
+	}
+	return nil
+}
+
 // Update replaces the values of a contract.
-func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms) (out State, err error) {
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms, recipient *uuid.UUID) (out State, err error) {
 	if in, err = in.check(s.today()); err != nil {
 		return out, err
 	}
@@ -527,6 +562,9 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms) (o
 		}
 		spaceID, err := lockAccount(ctx, q, userID, in.AccountID)
 		if err != nil {
+			return err
+		}
+		if err := checkDocumentMove(ctx, q, userID, id, old.AccountID, in.AccountID, recipient); err != nil {
 			return err
 		}
 		if spaceID != old.SpaceID {

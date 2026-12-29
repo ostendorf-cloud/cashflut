@@ -160,7 +160,7 @@ func (a *api) UpdateContract(ctx context.Context, r gen.UpdateContractRequestObj
 	if err != nil {
 		return nil, err
 	}
-	x, err := a.Contracts.Update(ctx, userFrom(ctx).ID, r.Id, terms)
+	x, err := a.Contracts.Update(ctx, userFrom(ctx).ID, r.Id, terms, r.Body.DocumentRecipientId)
 	if err != nil {
 		return nil, err
 	}

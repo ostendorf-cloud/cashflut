@@ -61,6 +61,25 @@ watch(open, (value) => {
   failure.value = null
 })
 
+const transferId = useId()
+const accepted = ref(false)
+const source = computed(() => props.accounts.find((a) => a.id === props.contract?.account_id)?.managed_by)
+const destination = computed(() => props.accounts.find((a) => a.id === form.value.account_id)?.managed_by)
+const documents = useDocumentCountQuery(() =>
+  open.value && props.contract && source.value?.user_id !== destination.value?.user_id
+    ? { contract_id: props.contract.id }
+    : null,
+)
+const transfer = computed(
+  () =>
+    !!props.contract &&
+    !!destination.value &&
+    source.value?.user_id !== destination.value.user_id &&
+    !!documents.data.value?.documents,
+)
+watch([open, () => form.value.account_id, () => destination.value?.user_id], () => {
+  accepted.value = false
+})
 const accountOptions = computed(() => [
   { value: '', label: t('contracts.dialog.chooseAccount') },
   ...props.accounts.map((account) => ({ value: account.id, label: account.name })),
@@ -141,7 +160,13 @@ async function save() {
         },
       })
     } else if (props.contract) {
-      await updateContract.mutateAsync({ id: props.contract.id, contract: result.input })
+      await updateContract.mutateAsync({
+        id: props.contract.id,
+        contract: {
+          ...result.input,
+          document_recipient_id: transfer.value && accepted.value ? destination.value?.user_id : undefined,
+        },
+      })
     } else await createContract.mutateAsync(result.input)
     open.value = false
     notify.success(props.income !== undefined ? t('recurring.saved') : t('contracts.dialog.saved'))
@@ -177,6 +202,15 @@ async function save() {
       :disabled="!!income"
       :error="errors.account_id"
     />
+    <template v-if="transfer && destination">
+      <p v-if="source?.user_id !== session.me?.id" role="alert">{{ t('errors.code.documentManager') }}</p>
+      <UiField v-else orientation="horizontal">
+        <UiCheckbox :id="transferId" v-model="accepted" />
+        <UiFieldLabel :for="transferId">{{
+          t('contracts.transferWarning', { manager: destination.name || destination.email })
+        }}</UiFieldLabel>
+      </UiField>
+    </template>
     <SelectField
       v-if="balanceUnits.length > 1"
       v-model="form.currency"

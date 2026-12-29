@@ -980,6 +980,7 @@ const (
 	BudgetExists              ProblemCode = "budget_exists"
 	CategoryFixed             ProblemCode = "category_fixed"
 	CategoryInUse             ProblemCode = "category_in_use"
+	ConfirmDocumentTransfer   ProblemCode = "confirm_document_transfer"
 	ConnectionNotActive       ProblemCode = "connection_not_active"
 	DepotAccountUnavailable   ProblemCode = "depot_account_unavailable"
 	DepotBusy                 ProblemCode = "depot_busy"
@@ -989,6 +990,7 @@ const (
 	DepotPartUnavailable      ProblemCode = "depot_part_unavailable"
 	DepotRateLimited          ProblemCode = "depot_rate_limited"
 	DepotUnavailable          ProblemCode = "depot_unavailable"
+	DocumentManagerRequired   ProblemCode = "document_manager_required"
 	DocumentsChanged          ProblemCode = "documents_changed"
 	FileStorageUnavailable    ProblemCode = "file_storage_unavailable"
 	FileTypeUnsupported       ProblemCode = "file_type_unsupported"
@@ -1064,6 +1066,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case CategoryInUse:
 		return true
+	case ConfirmDocumentTransfer:
+		return true
 	case ConnectionNotActive:
 		return true
 	case DepotAccountUnavailable:
@@ -1081,6 +1085,8 @@ func (e ProblemCode) Valid() bool {
 	case DepotRateLimited:
 		return true
 	case DepotUnavailable:
+		return true
+	case DocumentManagerRequired:
 		return true
 	case DocumentsChanged:
 		return true
@@ -3334,6 +3340,11 @@ type ContractInput struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// DocumentRecipientId On an edit moving a contract with documents to another manager, the current manager must confirm the new manager after reviewing the disclosure warning.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	DocumentRecipientId *openapi_types.UUID `json:"document_recipient_id,omitempty"`
 
 	// EndsOn The end of the contract, or of its current term when it renews by itself, or null.
 	//

@@ -25,6 +25,8 @@ func (e *Error) Is(target error) bool {
 
 // The refusals.
 var (
+	DocumentManagerRequired   = &Error{Status: 403, Code: "document_manager_required", Detail: "Only the current account manager can transfer these documents to another manager."}
+	ConfirmDocumentTransfer   = &Error{Status: 409, Code: "confirm_document_transfer", Detail: "Confirm that the new manager can share the documents with another household."}
 	DocumentsChanged          = &Error{Status: 409, Code: "documents_changed", Detail: "The documents have changed. Review them before deleting."}
 	NotFound                  = &Error{Status: 404, Code: "not_found"}
 	Invalid                   = &Error{Status: 400, Code: "invalid_request"}

@@ -961,6 +961,8 @@
       "bankRateLimited": "The bank refuses more requests for now. Try again later.",
       "accountExists": "You already have an account with this IBAN and currency.",
       "transactionNotManual": "Only a transaction entered by hand can be changed or deleted.",
+      "documentManager": "Only the current account manager can move a contract with documents to another manager.",
+      "documentTransfer": "Confirm the transfer of the documents before saving.",
       "documentsChanged": "The documents have changed. Reopen the deletion dialog and review the warning.",
       "balanceConflict": "Another currency already has a balance for that day. Try again tomorrow.",
       "importBalanceConflict": "Two currencies need a closing balance on the same day. Import the transactions as CSV instead.",
@@ -1382,6 +1384,7 @@
     "booked": "Booked: {amount}"
   },
   "contracts": {
+    "transferWarning": "I agree to transfer the documents to {manager}. They can take the files to another household and share them there. I may lose access.",
     "title": "Contracts",
     "description": "Payments that come back: what is due this month, and what they cost per month and year.",
     "add": "Add contract",

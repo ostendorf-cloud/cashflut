@@ -317,3 +317,30 @@ func TestNoLogLineHoldsTheNameOfADocument(t *testing.T) {
 		t.Error("the lost file is not logged")
 	}
 }
+
+func TestDocumentTransferRequiresCurrentManager(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	home := makeHousehold(t, a, b)
+	source := a.manualAccount("Source", "cash", "10")
+	target := b.manualAccount("Destination", "cash", "10")
+	a.share(source.Id, home.Id, nil)
+	b.share(target.Id, home.Id, nil)
+	c := a.contract(source.Id, "Lease")
+	doc := b.addDocument(c.Id)
+	path := "/v1/contracts/" + c.Id.String()
+	change := contractBody(target.Id, "Lease", "10", "monthly", today())
+	a.refused(http.MethodPut, path, change, 409, "confirm_document_transfer")
+	change["document_recipient_id"] = a.me.Id
+	a.refused(http.MethodPut, path, change, 409, "confirm_document_transfer")
+	change["document_recipient_id"] = b.me.Id
+	b.refused(http.MethodPut, path, change, 403, "document_manager_required")
+	if a.documentCount("?account_id="+source.Id.String()) != 1 {
+		t.Fatal("refusal moved the contract")
+	}
+	a.do(http.MethodPut, path, change, 200, nil)
+	if b.documentCount("?account_id="+target.Id.String()) != 1 || b.documents(c.Id)[0].Id != doc.Id {
+		t.Fatal("document did not follow authorized transfer")
+	}
+}
