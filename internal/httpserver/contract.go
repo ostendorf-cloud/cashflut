@@ -58,8 +58,9 @@ func toContract(s contract.State) gen.Contract {
 	if s.IntervalCount != 0 {
 		count = &s.IntervalCount
 	}
-	return gen.Contract{IntervalCount: count,
-		Id: s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
+	return gen.Contract{
+		IntervalCount: count,
+		Id:            s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
 		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), IntervalUnit: (*gen.ContractIntervalUnit)(optional(s.IntervalUnit)), NextDueOn: s.NextDue().Format(time.DateOnly),
 		NoticeCount: optionalNumber(s.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(optional(string(s.NoticeUnit))),
 		EndsOn: contractDay(s.Ends), RenewalMonths: optionalNumber(s.RenewalMonths), PriceNote: s.PriceNote,

@@ -9,7 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
 const session = useSessionStore()
-const { money, day } = useFormat()
+const { schedule, money, day } = useFormat()
 const { deleteContract, rejectSuggestion, restoreSuggestion } = useMutations()
 useHead({ title: () => t('contracts.title') })
 
@@ -226,13 +226,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             <h3 class="font-medium break-words">{{ item.name }}</h3>
             <p class="text-sm tabular-nums">
               {{ money(item.amount, item.currency) }} ·
-              {{
-                item.interval_count
-                  ? t(item.interval_unit === 'week' ? 'contracts.weekInterval' : 'contracts.monthInterval', {
-                      n: item.interval_count,
-                    })
-                  : t(`contracts.interval.${item.interval}`)
-              }}
+              {{ schedule(item) }}
             </p>
             <p class="text-sm text-muted-foreground">
               {{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
@@ -278,14 +272,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
               <h3 class="font-medium break-words">{{ item.name }}</h3>
               <p class="text-sm tabular-nums">
                 {{ money(item.amount, item.currency) }} ·
-                {{
-                  item.interval_count
-                    ? t(
-                        item.interval_unit === 'week' ? 'contracts.weekInterval' : 'contracts.monthInterval',
-                        { n: item.interval_count },
-                      )
-                    : t(`contracts.interval.${item.interval}`)
-                }}
+                {{ schedule(item) }}
               </p>
               <p
                 v-if="view === 'person' && item.space_id === session.household?.id"
@@ -362,13 +349,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             <p class="break-words">{{ partyName(item) }}</p>
             <p class="text-muted-foreground tabular-nums">
               {{ money(item.amount, item.currency) }} ·
-              {{
-                item.interval_count
-                  ? t(item.interval_unit === 'week' ? 'contracts.weekInterval' : 'contracts.monthInterval', {
-                      n: item.interval_count,
-                    })
-                  : t(`contracts.interval.${item.interval}`)
-              }}
+              {{ schedule(item) }}
               ·
               {{ accountName(item.account_id) }}
             </p>

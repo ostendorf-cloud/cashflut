@@ -2,7 +2,7 @@
 
 /** Amounts, percentages, days and times through `Intl` with the active locale. */
 export function useFormat() {
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
 
   const money = (value: string, currency: string) => formatAmount(locale.value, value, currency)
   const signedMoney = (value: string, currency: string) =>
@@ -47,7 +47,29 @@ export function useFormat() {
   /** A whole number, such as a count of tokens. */
   const count = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 
-  return { count, money, signedMoney, percent, shares, decimal, day, dateTime, country, monthName, tick }
+  function schedule(
+    item: Pick<import('@cashflut/api-client').Contract, 'interval' | 'interval_count' | 'interval_unit'>,
+  ) {
+    if (!item.interval_count) return t(`contracts.interval.${item.interval}`)
+    const n = count(item.interval_count)
+    return item.interval_unit === 'week'
+      ? t('contracts.weekInterval', { n })
+      : t('contracts.monthInterval', { n })
+  }
+  return {
+    schedule,
+    count,
+    money,
+    signedMoney,
+    percent,
+    shares,
+    decimal,
+    day,
+    dateTime,
+    country,
+    monthName,
+    tick,
+  }
 }
 
 /** The current time, renewed every 15 seconds, so that a limit ends on the screen too. */

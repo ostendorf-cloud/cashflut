@@ -2084,14 +2084,26 @@ test.describe('signed in', () => {
     await dialog.getByLabel('Name', { exact: true }).fill('Zeitung')
     await dialog.getByLabel('Bezahlt von').selectOption({ label: 'Everyday account' })
     await dialog.getByLabel('Betrag einer Zahlung').fill('24,50')
+    await dialog.getByLabel('Abstand', { exact: true }).selectOption('custom')
+    await dialog.getByLabel('Wiederholen alle').fill('2')
+    await dialog.getByLabel('Einheit', { exact: true }).selectOption('week')
     await dialog.getByLabel('Nächste Fälligkeit').fill('2027-01-15')
     await dialog.getByLabel('Verlängert sich nach dem Enddatum von selbst').check()
     await dialog.getByLabel('Enddatum', { exact: true }).fill('2027-12-31')
     await dialog.getByRole('button', { name: 'Vertrag anlegen' }).click()
     await expect(dialog).toBeHidden()
-    expect(await sent(request)).toMatchObject({ amount: '24.50', currency: 'EUR', renewal_months: 12 })
+    expect(await sent(request)).toMatchObject({
+      amount: '24.50',
+      currency: 'EUR',
+      renewal_months: 12,
+      interval: 'custom',
+      interval_count: 2,
+      interval_unit: 'week',
+    })
+    await expect(page.getByText('Alle 2 Wochen', { exact: false })).toBeVisible()
 
     await page.getByRole('button', { name: 'Bearbeiten Zeitung' }).click()
+    await expect(dialog.getByLabel('Wiederholen alle')).toHaveValue('2')
     await dialog.getByLabel('Name', { exact: true }).fill('Wochenzeitung')
     await dialog.getByRole('button', { name: 'Speichern' }).click()
     await expect(dialog).toBeHidden()
