@@ -27,6 +27,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/accounts-go"
+
 	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
@@ -119,6 +121,7 @@ type fixture struct {
 	// accountPool has the role of the sign-in.
 	accountPool *pgxpool.Pool
 	auth        *auth.Service
+	mail        *accounts.MailConfig
 	stub        *oidcstub.Stub
 	stubURL     string
 	bank        *bankstub.Server
@@ -293,6 +296,7 @@ func (f *fixture) build(t *testing.T, connections *connection.Service, allowed .
 	households := household.New(f.pool, f.clock.Now)
 	var err error
 	f.auth, err = auth.New(auth.Options{
+		Mail: f.mail,
 		Pool: f.pool, AccountPool: f.accountPool, Issuer: f.stubURL, ClientID: "client", ClientSecret: "client-secret", AllowedEmails: allowed,
 		Origin: appURL, EncryptionKey: bytes.Repeat([]byte{1}, seal.KeySize), SessionTTL: 24 * time.Hour, Now: f.clock.Now,
 		Erase: erasure.New(f.pool, connections, households), Logger: f.logger,
@@ -478,6 +482,11 @@ func (p *person) deleteAccount() {
 
 func (p *person) requestDeletion() {
 	p.t.Helper()
+	p.do(http.MethodPost, auth.Mount+"/v1/accounts/current/deletion", p.deletionProof(), http.StatusAccepted, nil)
+}
+
+func (p *person) deletionProof() map[string]any {
+	p.t.Helper()
 	p.f.claims(p.me.Email)
 	var proof struct {
 		Challenge string `json:"challenge"`
@@ -486,7 +495,7 @@ func (p *person) requestDeletion() {
 	if err := json.Unmarshal(rec.Body.Bytes(), &proof); err != nil || rec.Code != http.StatusAccepted {
 		p.t.Fatalf("proof of the deletion = %d: %s", rec.Code, rec.Body)
 	}
-	p.do(http.MethodPost, auth.Mount+"/v1/accounts/current/deletion", map[string]any{"challenge": proof.Challenge}, http.StatusAccepted, nil)
+	return map[string]any{"challenge": proof.Challenge}
 }
 
 func (p *person) send(method, path string, body any) *httptest.ResponseRecorder {

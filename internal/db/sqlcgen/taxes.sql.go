@@ -227,9 +227,9 @@ INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, kind_id, note, tax
                        counterparty_name)
 SELECT $1::uuid, $2::uuid, t.id, $3::text, $4::uuid,
        $5::text, $6::integer, t.booking_date, t.amount, t.currency, t.counterparty_name
-FROM transactions t
+FROM transactions t JOIN accounts a ON a.id = t.account_id
 WHERE t.id = $7
-  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2) FOR SHARE OF a
 `
 
 type InsertTaxMarkParams struct {

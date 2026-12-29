@@ -1340,6 +1340,37 @@ func (q *Queries) SetTitles(ctx context.Context, arg SetTitlesParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const storedBankSessions = `-- name: StoredBankSessions :many
+SELECT id, session_id, key_id FROM bank_connections
+WHERE user_id = $1 AND session_id IS NOT NULL ORDER BY id
+`
+
+type StoredBankSessionsRow struct {
+	ID        uuid.UUID
+	SessionID []byte
+	KeyID     *string
+}
+
+func (q *Queries) StoredBankSessions(ctx context.Context, userID uuid.UUID) ([]StoredBankSessionsRow, error) {
+	rows, err := q.db.Query(ctx, storedBankSessions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StoredBankSessionsRow{}
+	for rows.Next() {
+		var i StoredBankSessionsRow
+		if err := rows.Scan(&i.ID, &i.SessionID, &i.KeyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const takeAuthState = `-- name: TakeAuthState :one
 WITH found AS (
     SELECT c.id, c.auth_state_expires_at FROM bank_connections c

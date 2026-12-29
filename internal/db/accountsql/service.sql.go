@@ -148,3 +148,15 @@ func (q *Queries) PruneThrottles(ctx context.Context, now time.Time) error {
 	_, err := q.db.Exec(ctx, pruneThrottles, now)
 	return err
 }
+
+const verifiedForDeletion = `-- name: VerifiedForDeletion :one
+SELECT count(*) FROM accounts_go.accounts
+WHERE id = $1 AND deleted_at IS NULL AND email_verified_at IS NOT NULL
+`
+
+func (q *Queries) VerifiedForDeletion(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, verifiedForDeletion, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}

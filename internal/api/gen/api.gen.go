@@ -4927,6 +4927,11 @@ type Language string
 
 // Me The signed-in person.
 type Me struct {
+	// DeletionMail Whether deleting this account requires email confirmation.
+	//
+	// Examples: true
+	DeletionMail *bool `json:"deletion_mail,omitempty"`
+
 	// Email The address.
 	//
 	// Examples: user@example.com

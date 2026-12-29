@@ -7264,6 +7264,10 @@ components:
       description: "The signed-in person."
       required: ["id", "email", "name", "personal_space_id", "household"]
       properties:
+        deletion_mail:
+          type: "boolean"
+          description: "Whether deleting this account requires email confirmation."
+          examples: [true]
         id:
           type: "string"
           description: "The id of the person."

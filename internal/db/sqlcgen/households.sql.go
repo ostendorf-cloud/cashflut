@@ -73,6 +73,22 @@ func (q *Queries) DeclineInvitation(ctx context.Context, invitationID uuid.UUID)
 	return declined, err
 }
 
+const deletionWouldAffectOthers = `-- name: DeletionWouldAffectOthers :one
+SELECT EXISTS (
+    SELECT 1 FROM accounts a JOIN space_members m ON m.space_id = a.space_id
+    WHERE a.managed_by = $1 AND m.user_id <> $1
+) OR (SELECT marks FROM cashflut_count_tax_marks(NULL, NULL, NULL))
+    <> (SELECT count(*) FROM tax_marks WHERE user_id = $1) AS affected
+`
+
+// Compare both mark counts in one snapshot. The function includes marks of former members.
+func (q *Queries) DeletionWouldAffectOthers(ctx context.Context, userID uuid.UUID) (*bool, error) {
+	row := q.db.QueryRow(ctx, deletionWouldAffectOthers, userID)
+	var affected *bool
+	err := row.Scan(&affected)
+	return affected, err
+}
+
 const forgetInvitations = `-- name: ForgetInvitations :exec
 SELECT cashflut_forget_invitations()
 `
@@ -316,6 +332,26 @@ func (q *Queries) ListReceivedInvitations(ctx context.Context) ([]ListReceivedIn
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockActivePerson = `-- name: LockActivePerson :one
+SELECT id FROM users WHERE id = $1 AND email <> '' FOR SHARE
+`
+
+func (q *Queries) LockActivePerson(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActivePerson, userID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockManagedForDeletion = `-- name: LockManagedForDeletion :exec
+SELECT id FROM accounts WHERE managed_by = $1 ORDER BY id FOR UPDATE
+`
+
+func (q *Queries) LockManagedForDeletion(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockManagedForDeletion, userID)
+	return err
 }
 
 const lockSpace = `-- name: LockSpace :one

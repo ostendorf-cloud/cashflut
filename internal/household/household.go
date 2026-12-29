@@ -5,6 +5,7 @@ package household
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/mail"
 	"strings"
@@ -289,6 +290,44 @@ func (s *Service) Decline(ctx context.Context, userID, invitationID uuid.UUID) e
 	})
 }
 
+// ErrDependentRecords means that the deletion could remove another person's records.
+var ErrDependentRecords = errors.New("shared accounts or dependent tax records prevent deletion")
+
+func checkDeletion(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error {
+	affected, err := q.DeletionWouldAffectOthers(ctx, id)
+	if err != nil {
+		return fmt.Errorf("check dependencies: %w", err)
+	}
+	if affected == nil || *affected {
+		return ErrDependentRecords
+	}
+	return nil
+}
+
+// CheckDeletion reads only. DeletePerson repeats the decision under the write locks.
+func CheckDeletion(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) error {
+	return db.InUserTx(ctx, pool, id, func(q *sqlcgen.Queries) error { return checkDeletion(ctx, q, id) })
+}
+
+func lockDeletion(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error {
+	for _, kind := range []string{"household", "personal"} {
+		row, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: id, Kind: kind})
+		if kind == "household" && db.IsNoRows(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("find space: %w", err)
+		}
+		if _, err = q.LockSpace(ctx, row.ID); err != nil {
+			return fmt.Errorf("lock space: %w", err)
+		}
+	}
+	if err := q.LockManagedForDeletion(ctx, id); err != nil {
+		return fmt.Errorf("lock managed accounts: %w", err)
+	}
+	return checkDeletion(ctx, q, id)
+}
+
 // DeletePerson leaves the household as above and deletes every row of the person. The caller ends
 // the bank consents first. This deletes rows with history: they are personal data, and the person
 // asks for it.
@@ -300,6 +339,9 @@ func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 		}
 		if err != nil {
 			return fmt.Errorf("lock the account: %w", err)
+		}
+		if err := lockDeletion(ctx, q, userID); err != nil {
+			return err
 		}
 		for _, step := range []func(context.Context, uuid.UUID) error{
 			q.DeleteSyncRunsOfUser, q.DeleteConnectionsOfUser, q.DeleteBankApplicationsOfUser, q.DeleteDepotConnectionsOfUser, q.DeletePushSubscriptionsOfUser,

@@ -23,7 +23,7 @@ func (s *Service) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		if err := s.Maintain(ctx); err != nil && ctx.Err() == nil {
-			s.o.Logger.ErrorContext(ctx, "maintaining the accounts failed", "error", err)
+			s.o.Logger.ErrorContext(ctx, "account maintenance incomplete, retry scheduled")
 		}
 		select {
 		case <-ctx.Done():

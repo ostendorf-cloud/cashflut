@@ -17,13 +17,13 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
-// backend is the part of the storage of accounts-go that Cashflut uses. API keys, invitations and
-// mail are not in it.
+// backend is the part of the storage of accounts-go that Cashflut uses. API keys and invitations are not in it.
 type backend interface {
 	accounts.TOTPStore
 	accounts.PasskeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.MailStore
 	accounts.ProfileStore
 	accounts.ProfileIdentityStore
 }
@@ -84,16 +84,30 @@ func (s *store) SaveDisplayName(ctx context.Context, c accounts.Credential, sess
 	return p, nil
 }
 
-// AcceptDeletion wakes the job that deletes the data. The person is out from here on.
-func (s *store) AcceptDeletion(ctx context.Context, c accounts.Credential, session [32]byte, now accounts.Clock, challenge *[32]byte, f accounts.FactorVerifier) error {
-	if err := s.backend.AcceptDeletion(ctx, c, session, now, challenge, f); err != nil {
+func (s *store) RequestDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, v accounts.DeletionIntent) (bool, error) {
+	pending, err := s.backend.RequestDeletion(ctx, c, h, clock, v)
+	if err == nil && !pending {
+		s.wake(ctx, c.ID)
+	}
+	return pending, err
+}
+
+func (s *store) ConfirmDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, check accounts.DeletionCheck) error {
+	if err := s.backend.ConfirmDeletion(ctx, c, h, clock, check); err != nil {
 		return err
+	}
+	s.wake(ctx, c.ID)
+	return nil
+}
+
+func (s *store) wake(ctx context.Context, id uuid.UUID) {
+	if err := sqlcgen.New(s.service.o.Pool).SuspendUser(ctx, id); err != nil {
+		s.service.o.Logger.WarnContext(ctx, "stopping jobs deferred to cleanup")
 	}
 	select {
 	case s.service.due <- struct{}{}:
 	default:
 	}
-	return nil
 }
 
 type proofKey struct{}

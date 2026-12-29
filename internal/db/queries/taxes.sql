@@ -40,9 +40,9 @@ INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, kind_id, note, tax
                        counterparty_name)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(user_id)::uuid, t.id, sqlc.narg(kind_key)::text, sqlc.narg(kind_id)::uuid,
        sqlc.arg(note)::text, sqlc.narg(tax_year)::integer, t.booking_date, t.amount, t.currency, t.counterparty_name
-FROM transactions t
+FROM transactions t JOIN accounts a ON a.id = t.account_id
 WHERE t.id = sqlc.arg(transaction_id)
-  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id));
+  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id)) FOR SHARE OF a;
 
 -- name: ListTaxMarks :many
 -- A transaction that the person sees gives its current values, else the copy of the mark counts.
