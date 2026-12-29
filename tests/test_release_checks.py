@@ -6,6 +6,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,8 +18,8 @@ from urllib.error import HTTPError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import affected_checks as ac  # noqa: E402
-import release_checks as rc  # noqa: E402
+import affected_checks as ac  # noqa: E402 - Add scripts to sys.path before importing local modules.
+import release_checks as rc  # noqa: E402 - Add scripts to sys.path before importing local modules.
 
 SHA = "a" * 40
 ENV = {
@@ -213,7 +215,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("install_args: python", job)
         self.assertNotIn("needs.affected.outputs", job)
         self.assertIn(
-            'python scripts/affected_checks.py --fallback --event "$EVENT" '
+            'python scripts/check_fallback.py --event "$EVENT" '
             '--repository "$GITHUB_REPOSITORY" --head-ref="$HEAD_REF" '
             '--head-repository="$HEAD_REPOSITORY" >> "$GITHUB_OUTPUT"',
             " ".join(job.split()),
@@ -226,6 +228,7 @@ class Wiring(unittest.TestCase):
             self.assertIn(f"{key}: ${{{{ github.{field} }}}}", job)
         for branch, repo, expected in (
             (rc.BRANCH, "o/r", "false"),
+            ("feature", "o/r", "true"),
             ("Release-Me/main", "o/r", "true"),
             (rc.BRANCH, "fork/r", "true"),
             (rc.BRANCH, "", "true"),
@@ -245,9 +248,27 @@ class Wiring(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()) as error:
                     self.assertEqual(ac.main(args, root), 1)
                 self.assertIn("affected-checks.json", error.getvalue())
-                with contextlib.redirect_stdout(io.StringIO()) as output:
-                    self.assertEqual(ac.main(["--fallback", *args], root), 0)
-                self.assertEqual(output.getvalue(), f"run={expected}\n")
+                for script in ("affected_checks.py", "check_fallback.py"):
+                    shutil.copy(ROOT / "scripts" / script, root)
+                (root / "release_checks.py").write_text("if", encoding="utf-8")
+                failed = subprocess.run(
+                    [sys.executable, "affected_checks.py", *args],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertIn("SyntaxError", failed.stderr)
+                self.assertIn("release_checks.py", failed.stderr)
+                fallback = subprocess.run(
+                    [sys.executable, "check_fallback.py", *args],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                self.assertEqual(fallback.stdout, f"run={expected}\n")
 
     def test_every_check_guard(self) -> None:
         check = workflow("check")

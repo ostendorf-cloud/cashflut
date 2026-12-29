@@ -5,9 +5,6 @@ Usage:
     python scripts/affected_checks.py --base <sha> --head <sha> --event <name>
         [--repository <owner/name>] [--head-ref <branch>] [--head-repository <owner/name>]
 
-With --fallback, print run=true for ordinary events and run=false for release pull requests
-without reading the map or contacting GitHub.
-
 The map from a check to the paths that affect it is in the files .github/affected-checks*.json:
 an object whose keys are check names and whose values are lists of path globs. `**` matches
 across directories, `*` within one. A glob that starts with `!` takes files out again, so
@@ -131,7 +128,6 @@ def is_release_pull_request(
 
 def main(argv: Sequence[str], root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(prog="affected_checks.py", exit_on_error=False)
-    parser.add_argument("--fallback", action="store_true")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--event", default="pull_request")
@@ -145,9 +141,6 @@ def main(argv: Sequence[str], root: Path = ROOT) -> int:
     release = is_release_pull_request(
         args.event, args.head_ref, args.head_repository, args.repository
     )
-    if args.fallback:
-        print("run=false" if release else "run=true")
-        return 0
     try:
         checks = load_map(root)
     except MapError as error:

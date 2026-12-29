@@ -77,7 +77,7 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: >-
-          python scripts/affected_checks.py --fallback --event "$EVENT"
+          python scripts/check_fallback.py --event "$EVENT"
           --repository "$GITHUB_REPOSITORY" --head-ref="$HEAD_REF"
           --head-repository="$HEAD_REPOSITORY" >> "$GITHUB_OUTPUT"
 
