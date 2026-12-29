@@ -6,6 +6,7 @@ package delivery
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -75,14 +76,14 @@ func (s sender) Send(ctx context.Context, m accounts.Message) error {
 		return errDelivery
 	}
 	data := fmt.Sprintf("From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: Cashflut account / Cashflut-Konto\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s\r\n", s.From.String(), recipient.String(), time.Now().Format(time.RFC1123Z), body)
-	if err := s.deliver(ctx, recipient.Address, data); err != nil {
+	if err := s.deliver(ctx, recipient.Address, data, nil); err != nil {
 		s.logger.WarnContext(ctx, "account mail delivery failed")
 		return errDelivery
 	}
 	return nil
 }
 
-func (s sender) deliver(ctx context.Context, to, data string) error {
+func (s sender) deliver(ctx context.Context, to, data string, roots *x509.CertPool) error {
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(s.Host, s.Port))
 	if err != nil {
 		return errDelivery
@@ -90,7 +91,7 @@ func (s sender) deliver(ctx context.Context, to, data string) error {
 	defer func() { _ = raw.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
-	cfg := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12}
+	cfg := &tls.Config{RootCAs: roots, ServerName: s.Host, MinVersion: tls.VersionTLS12}
 	conn := raw
 	if s.TLS == "tls" {
 		conn = tls.Client(raw, cfg)
