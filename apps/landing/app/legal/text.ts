@@ -45,6 +45,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
         `Wenn Sie eine Bank verbinden, liest ${product} Ihre Konten über den Dienst der Enable Banking Oy. Dafür registrieren Sie dort eine eigene Anwendung und stimmen dem Zugriff bei Ihrer Bank zu. ${product} liest nur und löst keine Zahlung aus.`,
         'Wir speichern die Kennung Ihrer Anwendung und ihren privaten Schlüssel, zu jeder Verbindung den Namen und das Land der Bank, die Kennung der Sitzung, den Zustand und das Ende Ihrer Zustimmung sowie zu jedem Abruf die Zeitpunkte, die Zahl der neuen Umsätze und einen Fehlercode. Den privaten Schlüssel und die Kennung der Sitzung verschlüsseln wir.',
         `An Enable Banking senden wir die Bank, die Sprache der App, die Adresse, zu der Sie zurückkehren, die Kennungen Ihrer Anwendung, der Sitzung und der Konten und den Zeitraum des Abrufs. Von dort erhalten wir Ihre Konten, Salden sowie gebuchte und vorgemerkte Umsätze. Nach Ihrer Zustimmung und nach Zeitplan ruft ${product} diese Daten insgesamt höchstens viermal in 24 Stunden je Verbindung ab.`,
+        'Die Logos der Banken holt unser Server von Enable Banking und liefert sie selbst aus. Ihr Browser ruft dafür keine Adresse von Enable Banking auf, sodass Enable Banking aus dem Anzeigen eines Logos weder Ihre IP-Adresse noch Browserinformationen erhält.',
         `Wenn Sie „Jetzt abrufen“ wählen, übermittelt ${product} Ihre IP-Adresse und Browserinformationen an Enable Banking und Ihre Bank. So kann die Bank erkennen, dass Sie den Abruf selbst angefordert haben. ${product} speichert diese Angaben verschlüsselt in der Warteschlange und löscht sie, sobald der Abruf endet oder abbricht.`,
         `Wenn Sie die Verbindung entfernen, beendet ${product} die Zustimmung bei der Bank. Antwortet deren Schnittstelle nicht, läuft die Zustimmung von selbst ab. Die Konten und Umsätze bleiben gespeichert, bis Sie das Konto in ${product} löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
@@ -63,7 +64,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'finances',
       title: 'Konten, Umsätze und Ihre Eingaben',
       paragraphs: [
-        'Zu einem Konto speichern wir Name, Art, Währung, IBAN und Salden. Zu einem Umsatz speichern wir die Daten der Buchung und der Wertstellung, Betrag, Währung, Name und IBAN der Gegenseite, Verwendungszweck, den Buchungscode der Bank und die Händlerkategorie, bei gebuchten Umsätzen außerdem die Rohantwort der Bank.',
+        'Zu einem Konto speichern wir Name, Art, Währung, IBAN und Salden sowie Name und Land der Bank. Die Bank stammt aus der Verbindung, oder Sie wählen sie bei einem Konto ohne Verbindung selbst. Zu einem Umsatz speichern wir die Daten der Buchung und der Wertstellung, Betrag, Währung, Name und IBAN der Gegenseite, Verwendungszweck, den Buchungscode der Bank und die Händlerkategorie, bei gebuchten Umsätzen außerdem die Rohantwort der Bank.',
         `Wenn Sie eine Datei importieren (CAMT.053 oder CSV), liest ${product} sie und bewahrt die Datei nicht auf. Gespeichert werden die Umsätze und Salden daraus, zu jeder Zeile ihr ursprünglicher Inhalt, der Zeitpunkt und der Zeitraum des Imports und Ihre Zuordnung der Spalten.`,
         'Außerdem speichern wir, was Sie selbst anlegen: Konten und Depots von Hand, Kategorien und Regeln, Verträge mit Notizen, Budgets, Sparziele, Projekte und Steuermarkierungen mit Notizen. Eine Steuermarkierung enthält eine Kopie von Buchungstag, Betrag, Währung und Name der Gegenseite.',
         `Die Rohantworten der Bank und den ursprünglichen Inhalt importierter Zeilen verschlüsseln wir mit AES-256-GCM. Die übrigen Angaben stehen lesbar in der Datenbank, damit ${product} darin suchen und rechnen kann. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
@@ -81,10 +82,10 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
     {
       id: 'files',
       feature: 'files',
-      title: 'Belege und Vertragsdokumente',
+      title: 'Belege, Vertragsdokumente und Kontobilder',
       paragraphs: [
-        'Sie können Belege zu Steuermarkierungen und Dokumente zu Verträgen hochladen. Unser Server verschlüsselt jede Datei mit AES-256-GCM, bevor er sie im Dateispeicher ablegt. Name, Typ und Größe der Datei stehen lesbar in der Datenbank.',
-        'Belege sehen nur Sie. Dokumente zu einem Vertrag des Haushalts sehen alle Mitglieder, und jedes Mitglied kann sie löschen. Wird eine Datei gelöscht, auch zusammen mit ihrer Markierung, ihrem Vertrag oder dem Konto, entfernt der Server sie innerhalb weniger Minuten aus dem Dateispeicher, sobald dieser erreichbar ist. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        'Sie können Belege zu Steuermarkierungen, Dokumente zu Verträgen und ein Bild zu einem Konto ohne Bankverbindung hochladen. Unser Server verschlüsselt jede Datei mit AES-256-GCM, bevor er sie im Dateispeicher ablegt. Typ und Größe der Datei stehen lesbar in der Datenbank, bei Belegen und Dokumenten auch der Name.',
+        'Belege sehen nur Sie. Dokumente zu einem Vertrag des Haushalts sehen alle Mitglieder, und jedes Mitglied kann sie löschen. Das Bild eines Kontos sehen alle, die das Konto sehen. Löschen kann es nur, wer das Konto verwaltet. Wird eine Datei gelöscht, auch zusammen mit ihrer Markierung, ihrem Vertrag oder dem Konto, entfernt der Server sie innerhalb weniger Minuten aus dem Dateispeicher, sobald dieser erreichbar ist. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
     {
@@ -170,6 +171,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
         `If you connect a bank, ${product} reads your accounts through the service of Enable Banking Oy. For this you register an application of your own there and consent to the access at your bank. ${product} only reads and makes no payment.`,
         'We store the ID of your application and its private key, for each connection the name and the country of the bank, the ID of the session, the state and the end of your consent, and for each sync the times, the number of new transactions and an error code. We encrypt the private key and the ID of the session.',
         `We send Enable Banking the bank, the app language, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. ${product} reads these data after consent and on a schedule, up to four times in total per connection in 24 hours.`,
+        'Our server fetches the logos of the banks from Enable Banking and serves them itself. Your browser calls no address of Enable Banking for them, so Enable Banking receives neither your IP address nor browser information when a logo is shown.',
         `When you choose “Sync now”, ${product} sends your IP address and browser information to Enable Banking and your bank so the bank can tell that you requested the sync yourself. ${product} encrypts these details in the queue and deletes them when the sync finishes, fails or stops.`,
         `If you remove the connection, ${product} ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in ${product}. The basis is Art. 6(1)(b) GDPR.`,
       ],
@@ -188,7 +190,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       id: 'finances',
       title: 'Accounts, transactions and your entries',
       paragraphs: [
-        'For an account we store the name, kind, currency, IBAN and balances. For a transaction we store the booking date and the value date, amount, currency, name and IBAN of the other side, purpose, the booking code of the bank and the merchant category, and for a booked transaction also the raw answer of the bank.',
+        'For an account we store the name, kind, currency, IBAN and balances, and the name and country of the bank. The bank comes from the connection, or you choose it for an account without one. For a transaction we store the booking date and the value date, amount, currency, name and IBAN of the other side, purpose, the booking code of the bank and the merchant category, and for a booked transaction also the raw answer of the bank.',
         `If you import a file (CAMT.053 or CSV), ${product} reads it and does not keep the file. Stored are the transactions and balances in it, the original content of each row, the time and the period of the import and your assignment of the columns.`,
         'We also store what you create yourself: accounts and depots kept by hand, categories and rules, contracts with notes, budgets, savings goals, projects and tax marks with notes. A tax mark holds a copy of the booking date, the amount, the currency and the name of the other side.',
         `We encrypt the raw answers of the bank and the original content of imported rows with AES-256-GCM. The other data is readable in the database, so that ${product} can search it and calculate with it. The basis is Art. 6(1)(b) GDPR.`,
@@ -206,10 +208,10 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
     {
       id: 'files',
       feature: 'files',
-      title: 'Receipts and contract documents',
+      title: 'Receipts, contract documents and account pictures',
       paragraphs: [
-        'You can upload receipts for tax marks and documents for contracts. Our server encrypts each file with AES-256-GCM before it puts it into the file store. The name, type and size of the file are readable in the database.',
-        'Only you see receipts. All members see the documents of a contract of the household, and each member can delete them. If a file is deleted, also together with its mark, its contract or the account, the server removes it from the file store within a few minutes, as soon as the store can be reached. The basis is Art. 6(1)(b) GDPR.',
+        'You can upload receipts for tax marks, documents for contracts and a picture for an account without a bank connection. Our server encrypts each file with AES-256-GCM before it puts it into the file store. The type and size of the file are readable in the database, for receipts and documents also the name.',
+        'Only you see receipts. All members see the documents of a contract of the household, and each member can delete them. Everyone who sees an account sees its picture. Only the manager of the account can delete it. If a file is deleted, also together with its mark, its contract or the account, the server removes it from the file store within a few minutes, as soon as the store can be reached. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
     {
