@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/households/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare contributions and costs
+         * @description Only members see signed contributions and costs for the selected month and all time in each currency. Shared repayments reduce both sides. Invalid months return invalid_request.
+         */
+        get: operations["compareHousehold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/households/{id}": {
         parameters: {
             query?: never;
@@ -4075,6 +4095,46 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000003
              */
             person_id?: string;
+        };
+        /** @description Amounts for one user or one entry, at current shares rounded per booking. */
+        HouseholdComparison: {
+            /**
+             * Format: uuid
+             * @description A member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
+             * @description An entry without sign-in.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * @description The currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Contributions in the month.
+             * @example 300.00
+             */
+            paid: string;
+            /**
+             * @description Costs in the month.
+             * @example 400.00
+             */
+            cost: string;
+            /**
+             * @description All contributions.
+             * @example 900.00
+             */
+            total_paid: string;
+            /**
+             * @description All costs.
+             * @example 1200.00
+             */
+            total_cost: string;
         };
         /** @description The name of a household. */
         HouseholdInput: {
@@ -10624,6 +10684,41 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    compareHousehold: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The booking month. Defaults to this month in UTC.
+                 * @example 2026-06
+                 */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdComparison"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getHousehold: {

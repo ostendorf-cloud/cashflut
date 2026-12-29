@@ -71,6 +71,80 @@ func (q *Queries) ClearHouseholdIBANs(ctx context.Context, arg ClearHouseholdIBA
 	return err
 }
 
+const compareHousehold = `-- name: CompareHousehold :many
+WITH people AS (
+    SELECT m.user_id AS target, true AS signed_in FROM space_members m WHERE m.space_id = $1::uuid
+    UNION ALL SELECT p.id, false FROM household_people p WHERE p.space_id = $1::uuid AND p.user_id IS NULL
+), shares AS (
+    SELECT a.account_id, a.user_id AS target, a.percent FROM account_shares a WHERE a.space_id = $1::uuid
+    UNION ALL SELECT s.account_id, s.person_id, s.percent FROM household_person_shares s WHERE s.space_id = $1::uuid
+), bookings AS (
+    SELECT v.transaction_id, v.currency, v.account_id, v.main_key, v.side, v.adjusted,
+        date_trunc('month',v.booking_date)::date = CAST($2::text AS date) AS chosen
+    FROM counted_transactions v
+    WHERE v.space_id = $1::uuid AND v.user_id = $3::uuid AND v.view='household'
+), units AS (
+    SELECT u.currency FROM account_currencies u JOIN accounts a ON a.id=u.account_id WHERE a.space_id = $1::uuid
+    UNION SELECT b.currency FROM bookings b
+), items AS (
+    SELECT b.currency, b.chosen, COALESCE(m.user_id,m.person_id) AS target, b.adjusted AS paid, 0::numeric AS cost
+    FROM bookings b JOIN contribution_matches m ON m.transaction_id=b.transaction_id WHERE b.main_key='contributions'
+    UNION ALL
+    SELECT b.currency, b.chosen, s.target, 0::numeric, -round(b.adjusted*s.percent/100,2)
+    FROM bookings b JOIN shares s ON s.account_id=b.account_id WHERE b.side='spending'
+)
+SELECT p.target::uuid AS target, p.signed_in::boolean AS signed_in, u.currency::text AS currency,
+    COALESCE(sum(i.paid) FILTER (WHERE i.chosen),0)::text AS paid,
+    COALESCE(sum(i.cost) FILTER (WHERE i.chosen),0)::text AS cost,
+    COALESCE(sum(i.paid),0)::text AS total_paid, COALESCE(sum(i.cost),0)::text AS total_cost
+FROM people p CROSS JOIN units u LEFT JOIN items i ON i.target=p.target AND i.currency=u.currency
+GROUP BY p.target,p.signed_in,u.currency ORDER BY u.currency,p.target LIMIT 100000
+`
+
+type CompareHouseholdParams struct {
+	SpaceID uuid.UUID
+	Month   string
+	UserID  uuid.UUID
+}
+
+type CompareHouseholdRow struct {
+	Target    uuid.UUID
+	SignedIn  bool
+	Currency  string
+	Paid      string
+	Cost      string
+	TotalPaid string
+	TotalCost string
+}
+
+func (q *Queries) CompareHousehold(ctx context.Context, arg CompareHouseholdParams) ([]CompareHouseholdRow, error) {
+	rows, err := q.db.Query(ctx, compareHousehold, arg.SpaceID, arg.Month, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CompareHouseholdRow{}
+	for rows.Next() {
+		var i CompareHouseholdRow
+		if err := rows.Scan(
+			&i.Target,
+			&i.SignedIn,
+			&i.Currency,
+			&i.Paid,
+			&i.Cost,
+			&i.TotalPaid,
+			&i.TotalCost,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countOpenInvitations = `-- name: CountOpenInvitations :one
 SELECT count(*) FROM household_invitations WHERE space_id = $1 AND state = 'open' AND expires_at > now()
 `

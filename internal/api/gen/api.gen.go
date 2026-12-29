@@ -5272,6 +5272,44 @@ type Household struct {
 	People *[]HouseholdPerson `json:"people,omitempty"`
 }
 
+// HouseholdComparison Amounts for one user or one entry, at current shares rounded per booking.
+type HouseholdComparison struct {
+	// Cost Costs in the month.
+	//
+	// Examples: 400.00
+	Cost string `json:"cost"`
+
+	// Currency The currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Paid Contributions in the month.
+	//
+	// Examples: 300.00
+	Paid string `json:"paid"`
+
+	// PersonId An entry without sign-in.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
+	// TotalCost All costs.
+	//
+	// Examples: 1200.00
+	TotalCost string `json:"total_cost"`
+
+	// TotalPaid All contributions.
+	//
+	// Examples: 900.00
+	TotalPaid string `json:"total_paid"`
+
+	// UserId A member.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
+}
+
 // HouseholdInput The name of a household.
 type HouseholdInput struct {
 	// Name A name of 1 to 100 characters.
@@ -8810,6 +8848,12 @@ type ListGoalsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CompareHouseholdParams defines parameters for CompareHousehold.
+type CompareHouseholdParams struct {
+	// Month The booking month. Defaults to this month in UTC.
+	Month *string `form:"month,omitempty" json:"month,omitempty"`
+}
+
 // ListInvitationsParams defines parameters for ListInvitations.
 type ListInvitationsParams struct {
 	// Limit The most entries of a page.
@@ -9562,6 +9606,9 @@ type ServerInterface interface {
 	// UpdateHousehold Rename a household
 	// (PATCH /v1/households/{id})
 	UpdateHousehold(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// CompareHousehold Compare contributions and costs
+	// (GET /v1/households/{id}/comparison)
+	CompareHousehold(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params CompareHouseholdParams)
 	// ListInvitations The invitations of a household
 	// (GET /v1/households/{id}/invitations)
 	ListInvitations(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListInvitationsParams)
@@ -12536,6 +12583,48 @@ func (siw *ServerInterfaceWrapper) UpdateHousehold(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// CompareHousehold operation middleware
+func (siw *ServerInterfaceWrapper) CompareHousehold(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompareHouseholdParams
+
+	// ------------- Optional query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompareHousehold(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListInvitations operation middleware
 func (siw *ServerInterfaceWrapper) ListInvitations(w http.ResponseWriter, r *http.Request) {
 
@@ -15451,6 +15540,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households", wrapper.CreateHousehold)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/households/{id}/comparison", wrapper.CompareHousehold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/households/{id}", wrapper.GetHousehold)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/households/{id}", wrapper.UpdateHousehold)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households/{id}/people", wrapper.AddHouseholdPerson)
@@ -22732,6 +22822,73 @@ func (response UpdateHousehold404ApplicationProblemPlusJSONResponse) VisitUpdate
 	return err
 }
 
+type CompareHouseholdRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params CompareHouseholdParams
+}
+
+type CompareHouseholdResponseObject interface {
+	VisitCompareHouseholdResponse(w http.ResponseWriter) error
+}
+
+type CompareHousehold200JSONResponse []HouseholdComparison
+
+func (response CompareHousehold200JSONResponse) VisitCompareHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareHousehold400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CompareHousehold400ApplicationProblemPlusJSONResponse) VisitCompareHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareHousehold401ApplicationProblemPlusJSONResponse Problem
+
+func (response CompareHousehold401ApplicationProblemPlusJSONResponse) VisitCompareHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompareHousehold404ApplicationProblemPlusJSONResponse Problem
+
+func (response CompareHousehold404ApplicationProblemPlusJSONResponse) VisitCompareHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListInvitationsRequestObject struct {
 	Id     openapi_types.UUID `json:"id"`
 	Params ListInvitationsParams
@@ -29719,6 +29876,9 @@ type StrictServerInterface interface {
 	// UpdateHousehold Rename a household
 	// (PATCH /v1/households/{id})
 	UpdateHousehold(ctx context.Context, request UpdateHouseholdRequestObject) (UpdateHouseholdResponseObject, error)
+	// CompareHousehold Compare contributions and costs
+	// (GET /v1/households/{id}/comparison)
+	CompareHousehold(ctx context.Context, request CompareHouseholdRequestObject) (CompareHouseholdResponseObject, error)
 	// ListInvitations The invitations of a household
 	// (GET /v1/households/{id}/invitations)
 	ListInvitations(ctx context.Context, request ListInvitationsRequestObject) (ListInvitationsResponseObject, error)
@@ -32482,6 +32642,33 @@ func (sh *strictHandler) UpdateHousehold(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateHouseholdResponseObject); ok {
 		if err := validResponse.VisitUpdateHouseholdResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompareHousehold operation middleware
+func (sh *strictHandler) CompareHousehold(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params CompareHouseholdParams) {
+	var request CompareHouseholdRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CompareHousehold(ctx, request.(CompareHouseholdRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompareHousehold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompareHouseholdResponseObject); ok {
+		if err := validResponse.VisitCompareHouseholdResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

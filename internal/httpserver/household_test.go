@@ -337,9 +337,29 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 	if got.MatchedPersonId == nil || *got.MatchedPersonId != person.Id || got.CategoryId == nil {
 		t.Fatal("missing match")
 	}
+	allocation := assign(&h.Id, share{owner.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": person.Id, "percent": "40"}}
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", allocation, http.StatusOK, nil)
+	owner.book(a.Id, today(), "-1000", "Rent")
+	owner.book(a.Id, "2020-01-03", "-0.04", "Shop")
+	var comparison []gen.HouseholdComparison
+	owner.get("/v1/households/"+h.Id.String()+"/comparison?month="+today()[:7], &comparison)
+	if len(comparison) != 2 {
+		t.Fatal("missing comparison")
+	}
+	for _, line := range comparison {
+		if line.PersonId != nil {
+			equalAmounts(t, line.Paid, "300")
+			equalAmounts(t, line.Cost, "400")
+			equalAmounts(t, line.TotalCost, "400.02")
+		} else {
+			equalAmounts(t, line.Cost, "600")
+			equalAmounts(t, line.Paid, "0")
+		}
+	}
 	remove := map[string]any{"updated_at": (*h.People)[0].UpdatedAt, "allocations": []any{}}
 	owner.refused(http.MethodPost, path+"/remove", remove, 400, "invalid_request")
-	remove["allocations"] = []map[string]any{{"account_id": a.Id, "percent": "50.00", "user_id": owner.me.Id}}
+	remove["allocations"] = []map[string]any{{"account_id": a.Id, "percent": "40.00", "user_id": owner.me.Id}}
 	owner.do(http.MethodPost, path+"/remove", remove, http.StatusOK, &h)
 	got = owner.transaction(row.Id)
 	if got.MatchedPersonId != nil || got.CategoryId != nil {

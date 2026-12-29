@@ -640,3 +640,21 @@ func (a *api) RemoveHouseholdPerson(ctx context.Context, r gen.RemoveHouseholdPe
 	}
 	return gen.RemoveHouseholdPerson200JSONResponse(toHousehold(h)), nil
 }
+
+func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdRequestObject) (gen.CompareHouseholdResponseObject, error) {
+	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.CompareHousehold200JSONResponse{}
+	for _, row := range rows {
+		item := gen.HouseholdComparison{Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost}
+		if row.SignedIn {
+			item.UserId = &row.Target
+		} else {
+			item.PersonId = &row.Target
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
