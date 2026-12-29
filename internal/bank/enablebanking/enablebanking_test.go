@@ -440,15 +440,17 @@ func TestServiceNameOverHTTP(t *testing.T) {
 	}
 }
 
+// unreachable fails every request without a network. Its error names the address, as a proxy may.
+type unreachable struct{}
+
+func (unreachable) RoundTrip(r *http.Request) (*http.Response, error) {
+	return nil, &net.OpError{Op: "dial", Net: "tcp", Err: fmt.Errorf("no route to %s", r.URL)}
+}
+
 // The text of a transport error names the address, which holds the id of a session or an account.
 func TestNetworkErrorsHoldNoIdentifier(t *testing.T) {
 	t.Parallel()
-	server := httptest.NewServer(http.NotFoundHandler())
-	server.Close()
-	c, err := enablebanking.New(server.URL, nil).Client(bank.Credentials{ApplicationID: "app", PrivateKey: testKey()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := newClient(t, "https://bank.example.com", &http.Client{Transport: unreachable{}})
 	_, _, balance := c.Balances(t.Context(), "account-uid-1", "EUR")
 	for name, err := range map[string]error{
 		"end session": c.EndSession(t.Context(), "session-id-1"),
