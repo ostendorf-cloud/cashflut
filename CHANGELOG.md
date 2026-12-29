@@ -1,5 +1,38 @@
 # Changelog
 
+## [v0.6.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+### Breaking Changes
+
+- apply confident model categories and add sorting page ([#80](https://github.com/ostendorf-cloud/cashflut/pull/80))
+- **repayments:** count repayments against purchases ([#79](https://github.com/ostendorf-cloud/cashflut/pull/79))
+- add overview page, recurring income and custom schedules ([#70](https://github.com/ostendorf-cloud/cashflut/pull/70))
+- **auth:** move sign-in and account management to accounts-go ([#59](https://github.com/ostendorf-cloud/cashflut/pull/59))
+- **ai:** add personal and household model settings ([#49](https://github.com/ostendorf-cloud/cashflut/pull/49))
+
+### Features
+
+- estimate tax on future interest payouts ([#76](https://github.com/ostendorf-cloud/cashflut/pull/76))
+- add finer spending categories and booking review ([#67](https://github.com/ostendorf-cloud/cashflut/pull/67))
+- share settings, user menu, sign-in buttons and email deletion ([#65](https://github.com/ostendorf-cloud/cashflut/pull/65))
+- add interest rates for savings and fixed-term deposits ([#58](https://github.com/ostendorf-cloud/cashflut/pull/58))
+- show logos of banks beside accounts ([#56](https://github.com/ostendorf-cloud/cashflut/pull/56))
+- read Trade Republic and Scalable Capital depots through Parqet ([#54](https://github.com/ostendorf-cloud/cashflut/pull/54))
+- **landing:** localize model provider countries on the privacy page ([#46](https://github.com/ostendorf-cloud/cashflut/pull/46))
+
+### Bug Fixes
+
+- **deps:** update vue-router to v5.7.7 ([#77](https://github.com/ostendorf-cloud/cashflut/pull/77))
+- **ci:** track Compose PostgreSQL fixtures and omit sqlc version headers ([#75](https://github.com/ostendorf-cloud/cashflut/pull/75))
+- **bank:** retry termination of displaced bank sessions ([#73](https://github.com/ostendorf-cloud/cashflut/pull/73))
+- **deps:** update @pinia/colada to v2.0.4 ([#72](https://github.com/ostendorf-cloud/cashflut/pull/72))
+- **deps:** update minor and patch updates ([#63](https://github.com/ostendorf-cloud/cashflut/pull/63))
+- **docs:** keep the base path once in hreflang links ([#57](https://github.com/ostendorf-cloud/cashflut/pull/57))
+- **server:** keep address and key out of file store errors ([#53](https://github.com/ostendorf-cloud/cashflut/pull/53))
+- **bank:** handle banks that send sparse account data ([#51](https://github.com/ostendorf-cloud/cashflut/pull/51))
+- **docs:** open on the setup guide in the selected language ([#50](https://github.com/ostendorf-cloud/cashflut/pull/50))
+- **web:** standardize Cashflut branding and simplify landing trial guidance ([#48](https://github.com/ostendorf-cloud/cashflut/pull/48))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Features
