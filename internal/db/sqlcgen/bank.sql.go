@@ -43,6 +43,51 @@ func (q *Queries) ActivateConnection(ctx context.Context, arg ActivateConnection
 	return result.RowsAffected(), nil
 }
 
+const claimBankSession = `-- name: ClaimBankSession :one
+UPDATE pending_bank_sessions SET claimed = true, due_at = now() + interval '2 minutes', updated_at = now()
+WHERE id = $1 AND ((NOT claimed AND session_id IS NOT NULL) OR due_at <= now())
+RETURNING due_at
+`
+
+func (q *Queries) ClaimBankSession(ctx context.Context, id uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, claimBankSession, id)
+	var due_at time.Time
+	err := row.Scan(&due_at)
+	return due_at, err
+}
+
+const claimBankSessions = `-- name: ClaimBankSessions :many
+SELECT c.id::uuid AS id, c.user_id::uuid AS user_id, c.due_at::timestamptz AS due_at
+FROM cashflut_claim_bank_sessions($1::integer) AS c
+ORDER BY c.id LIMIT 10
+`
+
+type ClaimBankSessionsRow struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+	DueAt  time.Time
+}
+
+func (q *Queries) ClaimBankSessions(ctx context.Context, maxRows int32) ([]ClaimBankSessionsRow, error) {
+	rows, err := q.db.Query(ctx, claimBankSessions, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimBankSessionsRow{}
+	for rows.Next() {
+		var i ClaimBankSessionsRow
+		if err := rows.Scan(&i.ID, &i.UserID, &i.DueAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimSyncRun = `-- name: ClaimSyncRun :one
 SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run($1::integer, true)
 `
@@ -56,6 +101,31 @@ func (q *Queries) ClaimSyncRun(ctx context.Context, leaseSeconds int32) (ClaimSy
 	row := q.db.QueryRow(ctx, claimSyncRun, leaseSeconds)
 	var i ClaimSyncRunRow
 	err := row.Scan(&i.ID, &i.UserID)
+	return i, err
+}
+
+const consumeBankSession = `-- name: ConsumeBankSession :one
+DELETE FROM pending_bank_sessions
+WHERE id = $1 AND NOT claimed AND NOT superseded AND due_at > clock_timestamp() AND session_id IS NOT NULL
+RETURNING bank_connection_id, bank_application_id, session_id, key_id
+`
+
+type ConsumeBankSessionRow struct {
+	BankConnectionID  uuid.UUID
+	BankApplicationID uuid.UUID
+	SessionID         []byte
+	KeyID             *string
+}
+
+func (q *Queries) ConsumeBankSession(ctx context.Context, id uuid.UUID) (ConsumeBankSessionRow, error) {
+	row := q.db.QueryRow(ctx, consumeBankSession, id)
+	var i ConsumeBankSessionRow
+	err := row.Scan(
+		&i.BankConnectionID,
+		&i.BankApplicationID,
+		&i.SessionID,
+		&i.KeyID,
+	)
 	return i, err
 }
 
@@ -310,6 +380,23 @@ func (q *Queries) FindOwnAccountByIBAN(ctx context.Context, arg FindOwnAccountBy
 	return i, err
 }
 
+const finishBankClaim = `-- name: FinishBankClaim :execrows
+DELETE FROM pending_bank_sessions WHERE id = $1 AND claimed AND due_at = $2 AND due_at > clock_timestamp()
+`
+
+type FinishBankClaimParams struct {
+	ID    uuid.UUID
+	DueAt time.Time
+}
+
+func (q *Queries) FinishBankClaim(ctx context.Context, arg FinishBankClaimParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishBankClaim, arg.ID, arg.DueAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const finishSyncRun = `-- name: FinishSyncRun :execrows
 UPDATE sync_runs
 SET state = $1, retry_at = $2, error_code = $3, request_data = NULL, request_key_id = NULL, lease_expires_at = NULL, finished_at = now(), updated_at = now()
@@ -414,6 +501,23 @@ type HasBetterBalanceParams struct {
 // Whether a balance is stored that one taken from a booking of this day must not replace.
 func (q *Queries) HasBetterBalance(ctx context.Context, arg HasBetterBalanceParams) (bool, error) {
 	row := q.db.QueryRow(ctx, hasBetterBalance, arg.AccountID, arg.Currency, arg.AsOf)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasPendingBankSessions = `-- name: HasPendingBankSessions :one
+SELECT EXISTS (SELECT FROM pending_bank_sessions WHERE user_id = $1
+    AND ($2::uuid IS NULL OR bank_application_id = $2))
+`
+
+type HasPendingBankSessionsParams struct {
+	UserID      uuid.UUID
+	Application *uuid.UUID
+}
+
+func (q *Queries) HasPendingBankSessions(ctx context.Context, arg HasPendingBankSessionsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPendingBankSessions, arg.UserID, arg.Application)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -1078,6 +1182,36 @@ func (q *Queries) LockAccountSpace(ctx context.Context, id uuid.UUID) (uuid.UUID
 	return space_id, err
 }
 
+const lockClaimedBankSession = `-- name: LockClaimedBankSession :one
+SELECT bank_connection_id, bank_application_id, session_id, key_id
+FROM pending_bank_sessions WHERE id = $1 AND claimed AND due_at = $2 AND due_at > clock_timestamp()
+FOR UPDATE
+`
+
+type LockClaimedBankSessionParams struct {
+	ID    uuid.UUID
+	DueAt time.Time
+}
+
+type LockClaimedBankSessionRow struct {
+	BankConnectionID  uuid.UUID
+	BankApplicationID uuid.UUID
+	SessionID         []byte
+	KeyID             *string
+}
+
+func (q *Queries) LockClaimedBankSession(ctx context.Context, arg LockClaimedBankSessionParams) (LockClaimedBankSessionRow, error) {
+	row := q.db.QueryRow(ctx, lockClaimedBankSession, arg.ID, arg.DueAt)
+	var i LockClaimedBankSessionRow
+	err := row.Scan(
+		&i.BankConnectionID,
+		&i.BankApplicationID,
+		&i.SessionID,
+		&i.KeyID,
+	)
+	return i, err
+}
+
 const lockConnection = `-- name: LockConnection :one
 SELECT id, bank_application_id, bank_name, bank_country, state, session_id, key_id, consent_expires_at, last_synced_at
 FROM bank_connections
@@ -1163,6 +1297,44 @@ func (q *Queries) NextUser(ctx context.Context, after uuid.UUID) (uuid.UUID, err
 	return id, err
 }
 
+const pendingBankSessions = `-- name: PendingBankSessions :many
+SELECT id FROM pending_bank_sessions WHERE user_id = $1 AND id > $2 ORDER BY id LIMIT 50
+`
+
+type PendingBankSessionsParams struct {
+	UserID  uuid.UUID
+	AfterID uuid.UUID
+}
+
+func (q *Queries) PendingBankSessions(ctx context.Context, arg PendingBankSessionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, pendingBankSessions, arg.UserID, arg.AfterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseBankReservation = `-- name: ReleaseBankReservation :exec
+DELETE FROM pending_bank_sessions WHERE id = $1 AND session_id IS NULL AND NOT claimed
+`
+
+func (q *Queries) ReleaseBankReservation(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseBankReservation, id)
+	return err
+}
+
 const removeConnection = `-- name: RemoveConnection :exec
 UPDATE bank_connections
 SET state = 'revoked', session_id = NULL, key_id = NULL, auth_state_hash = NULL, auth_state_expires_at = NULL,
@@ -1177,6 +1349,72 @@ type RemoveConnectionParams struct {
 
 func (q *Queries) RemoveConnection(ctx context.Context, arg RemoveConnectionParams) error {
 	_, err := q.db.Exec(ctx, removeConnection, arg.UserID, arg.ID)
+	return err
+}
+
+const reserveBankSession = `-- name: ReserveBankSession :one
+INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, due_at)
+SELECT $1, $2, $3, clock_timestamp() + interval '2 minutes'
+WHERE NOT EXISTS (
+    SELECT FROM pending_bank_sessions
+    WHERE bank_connection_id = $3 AND due_at > clock_timestamp()
+      AND (claimed OR (superseded AND session_id IS NULL))
+)
+RETURNING id
+`
+
+type ReserveBankSessionParams struct {
+	UserID            uuid.UUID
+	BankApplicationID uuid.UUID
+	BankConnectionID  uuid.UUID
+}
+
+func (q *Queries) ReserveBankSession(ctx context.Context, arg ReserveBankSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, reserveBankSession, arg.UserID, arg.BankApplicationID, arg.BankConnectionID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const retireBankSession = `-- name: RetireBankSession :one
+INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, session_id, key_id)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type RetireBankSessionParams struct {
+	UserID            uuid.UUID
+	BankApplicationID uuid.UUID
+	BankConnectionID  uuid.UUID
+	SessionID         []byte
+	KeyID             *string
+}
+
+func (q *Queries) RetireBankSession(ctx context.Context, arg RetireBankSessionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, retireBankSession,
+		arg.UserID,
+		arg.BankApplicationID,
+		arg.BankConnectionID,
+		arg.SessionID,
+		arg.KeyID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const retryBankClaim = `-- name: RetryBankClaim :exec
+UPDATE pending_bank_sessions SET due_at = now(), updated_at = now()
+WHERE id = $1 AND claimed AND due_at = $2 AND due_at > clock_timestamp()
+`
+
+type RetryBankClaimParams struct {
+	ID    uuid.UUID
+	DueAt time.Time
+}
+
+func (q *Queries) RetryBankClaim(ctx context.Context, arg RetryBankClaimParams) error {
+	_, err := q.db.Exec(ctx, retryBankClaim, arg.ID, arg.DueAt)
 	return err
 }
 
@@ -1340,19 +1578,44 @@ func (q *Queries) SetTitles(ctx context.Context, arg SetTitlesParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
-const storedBankSessions = `-- name: StoredBankSessions :many
-SELECT id, session_id, key_id FROM bank_connections
-WHERE user_id = $1 AND session_id IS NOT NULL ORDER BY id
+const stageBankSession = `-- name: StageBankSession :execrows
+UPDATE pending_bank_sessions SET session_id = $1, key_id = $2, updated_at = now()
+WHERE id = $3 AND session_id IS NULL AND NOT claimed AND due_at > clock_timestamp()
 `
 
-type StoredBankSessionsRow struct {
-	ID        uuid.UUID
+type StageBankSessionParams struct {
 	SessionID []byte
 	KeyID     *string
+	ID        uuid.UUID
 }
 
-func (q *Queries) StoredBankSessions(ctx context.Context, userID uuid.UUID) ([]StoredBankSessionsRow, error) {
-	rows, err := q.db.Query(ctx, storedBankSessions, userID)
+func (q *Queries) StageBankSession(ctx context.Context, arg StageBankSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stageBankSession, arg.SessionID, arg.KeyID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const storedBankSessions = `-- name: StoredBankSessions :many
+SELECT id, bank_application_id, session_id, key_id FROM bank_connections
+WHERE user_id = $1 AND session_id IS NOT NULL AND id > $2 ORDER BY id LIMIT 50
+`
+
+type StoredBankSessionsParams struct {
+	UserID  uuid.UUID
+	AfterID uuid.UUID
+}
+
+type StoredBankSessionsRow struct {
+	ID                uuid.UUID
+	BankApplicationID *uuid.UUID
+	SessionID         []byte
+	KeyID             *string
+}
+
+func (q *Queries) StoredBankSessions(ctx context.Context, arg StoredBankSessionsParams) ([]StoredBankSessionsRow, error) {
+	rows, err := q.db.Query(ctx, storedBankSessions, arg.UserID, arg.AfterID)
 	if err != nil {
 		return nil, err
 	}
@@ -1360,7 +1623,12 @@ func (q *Queries) StoredBankSessions(ctx context.Context, userID uuid.UUID) ([]S
 	items := []StoredBankSessionsRow{}
 	for rows.Next() {
 		var i StoredBankSessionsRow
-		if err := rows.Scan(&i.ID, &i.SessionID, &i.KeyID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.BankApplicationID,
+			&i.SessionID,
+			&i.KeyID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1369,6 +1637,18 @@ func (q *Queries) StoredBankSessions(ctx context.Context, userID uuid.UUID) ([]S
 		return nil, err
 	}
 	return items, nil
+}
+
+const supersedeBankReservations = `-- name: SupersedeBankReservations :exec
+UPDATE pending_bank_sessions SET superseded = true, updated_at = now()
+WHERE bank_connection_id = $1 AND NOT claimed AND NOT superseded
+`
+
+// A response still in flight may name the session about to be ended.
+// It must still be staged for cleanup, but can no longer become active.
+func (q *Queries) SupersedeBankReservations(ctx context.Context, bankConnectionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, supersedeBankReservations, bankConnectionID)
+	return err
 }
 
 const takeAuthState = `-- name: TakeAuthState :one

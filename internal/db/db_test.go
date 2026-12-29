@@ -167,11 +167,33 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		pending := strings.HasSuffix(source.Path, "_pending_bank_sessions.sql")
+		if pending {
+			if _, err := conn.ExecContext(t.Context(), `WITH app AS (INSERT INTO bank_applications(id,user_id,provider,application_id,private_key,key_id)
+ SELECT uuidv7(),user_id,'enablebanking','stub','k','k' FROM bank_connections LIMIT 1 RETURNING id,user_id)
+ UPDATE bank_connections c SET bank_application_id=a.id, session_id='sealed',key_id='k' FROM app a WHERE c.user_id=a.user_id`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if pending {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id,session_id,key_id)
+ SELECT user_id,bank_application_id,id,session_id,key_id FROM bank_connections WHERE bank_application_id IS NOT NULL`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "cleanup is outstanding") {
+				t.Fatalf("unprotected rollback: %v", err)
+			}
+			if r, err := conn.ExecContext(t.Context(), "DELETE FROM pending_bank_sessions WHERE session_id='sealed'"); err != nil {
+				t.Fatal(err)
+			} else if n, err := r.RowsAffected(); err != nil || n == 0 {
+				t.Fatal("lost pending consent", err)
+			}
+		}
 		disclosure := strings.HasSuffix(source.Path, "_disclosures.sql")
 		if disclosure {
 			if _, err := conn.ExecContext(t.Context(), `UPDATE ai_spaces SET disclosure_revision=uuidv7(),disclosure_identity='example';
@@ -415,6 +437,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if usage {
 			checkSpaceUsageDeletion(t, conn, true)
+		}
+		if pending {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT FROM bank_connections c JOIN bank_applications a ON c.bank_application_id=a.id WHERE c.session_id='sealed' AND c.key_id='k' AND a.application_id='stub')`).Scan(&kept); err != nil || !kept {
+				t.Fatal("lost bank data", err)
+			}
 		}
 		if diff := cmp.Diff(up, schema(t, conn)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)

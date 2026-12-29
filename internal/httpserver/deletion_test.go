@@ -12,6 +12,7 @@ import (
 	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 type mailbox map[accounts.MailPurpose]string
@@ -198,5 +199,77 @@ func TestCleanupAcceptsConfirmedRevocation(t *testing.T) {
 	p.deleteAccount()
 	if f.count(t, "SELECT count(*) FROM users") != 0 {
 		t.Fatal("confirmed revocation blocked cleanup")
+	}
+}
+
+func TestDeletionWaitsForRetiredSession(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	down := refuseEnd
+	f.hold.Store(&down)
+	for range 2 {
+		if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+			t.Fatal(got)
+		}
+	}
+	f.exec(t, "UPDATE bank_connections SET consent_expires_at=now()-interval '1 day'")
+	p.requestDeletion()
+	if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 2 || f.bank.OpenSessions() != 3 {
+		t.Fatal("erasure lost pending work")
+	}
+
+	// One retirement belongs to a worker that stopped after claiming it.
+	claims, err := sqlcgen.New(f.pool).ClaimBankSessions(t.Context(), 1)
+	if err != nil || len(claims) != 1 {
+		t.Fatal("claim retirement", err)
+	}
+	f.hold.Store(nil)
+	if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 1 || f.bank.OpenSessions() != 1 {
+		t.Fatal("erasure must respect the lease and end every other session")
+	}
+	f.exec(t, "UPDATE pending_bank_sessions SET due_at=now() WHERE id=$1", claims[0].ID)
+	if err := f.auth.Maintain(t.Context()); err != nil || f.bank.OpenSessions() != 0 || f.count(t, "SELECT count(*) FROM bank_applications") != 0 {
+		t.Fatal("retired consent blocked erasure", err)
+	}
+}
+
+func TestDeletionDuringSessionCreation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	q := p.authorize(c.Id.String()).Query()
+	started, release := make(chan struct{}), make(chan struct{})
+	hold := func(r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/sessions" {
+			close(started)
+			<-release
+		}
+	}
+	f.hold.Store(&hold)
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.connections.Finish(t.Context(), p.me.Id, q.Get("state"), q.Get("code"))
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatal("creation failed early", err)
+	}
+	func() {
+		defer close(release)
+		p.requestDeletion()
+		if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NULL") != 1 || f.bank.OpenSessions() != 0 {
+			t.Fatal("erasure ignored reservation")
+		}
+	}()
+	if err := <-done; err == nil || f.bank.OpenSessions() != 0 || f.bank.EndedSessions() != 2 {
+		t.Fatal("late consent activated or left open")
+	}
+	if err := f.auth.Maintain(t.Context()); err != nil || f.count(t, "SELECT count(*) FROM users") != 0 {
+		t.Fatal("already closed consent blocked erasure", err)
 	}
 }

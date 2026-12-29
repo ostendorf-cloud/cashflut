@@ -183,10 +183,17 @@ func (s *Service) DeleteApplication(ctx context.Context, userID, id uuid.UUID) e
 		if err != nil {
 			return fmt.Errorf("count the connections: %w", err)
 		}
-		if live > 0 {
+		pending, err := q.HasPendingBankSessions(ctx, sqlcgen.HasPendingBankSessionsParams{UserID: userID, Application: &id})
+		if err != nil {
+			return fmt.Errorf("check outstanding consents: %w", err)
+		}
+		if live > 0 || pending {
 			return fault.ApplicationInUse
 		}
 		n, err := q.DeleteBankApplication(ctx, sqlcgen.DeleteBankApplicationParams{ID: id, UserID: userID})
+		if db.IsForeignKeyViolation(err) {
+			return fault.ApplicationInUse
+		}
 		if err == nil && n == 0 {
 			return fault.NotFound
 		}
@@ -452,9 +459,10 @@ const (
 	DepotLinked = "depot_linked"
 )
 
-// Finish completes a consent: it takes the open state of the person, creates the session, stores
-// the accounts and queues the first sync at once, because many banks give old history only right
-// after the consent.
+// Finish reserves work before contacting the bank so erasure keeps the credentials.
+// Stage the response independently of the browser. Activation consumes that row
+// and retires the previous session atomically. After either commit or rollback
+// only the remaining row needs cleanup, even if the commit response was lost.
 func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code string) (string, error) {
 	var id uuid.UUID
 	err := s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
@@ -477,31 +485,56 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	if code == "" {
 		return Refused, nil
 	}
-	client, _, err := s.Client(ctx, userID)
+	client, app, err := s.Client(ctx, userID)
 	if err != nil {
 		return Failed, err
 	}
-	session, err := client.CreateSession(ctx, code)
+	work, err := s.reserve(ctx, userID, id, app)
 	if err != nil {
+		return Failed, err
+	}
+	// A one-use authorization code cannot safely be retried.
+	create, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	session, err := client.CreateSession(create, code)
+	cancel()
+	if err != nil {
+		s.release(ctx, userID, work)
 		return Failed, s.bankError(ctx, "creating a bank session failed", err)
 	}
-	var old secret.String
+	if err := s.stage(ctx, userID, id, work, session.ID); err != nil {
+		s.discardUnstaged(ctx, userID, id, client, session.ID)
+		s.release(ctx, userID, work)
+		return Failed, err
+	}
+	var retired uuid.UUID
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		if _, err := q.LockActivePerson(ctx, userID); err != nil {
 			return fmt.Errorf("check active person: %w", err)
 		}
-		old, err = s.store(ctx, q, userID, id, state, session)
+		// Lock before consuming work so cleanup can fence all outstanding
+		// reservations for this connection without reversing the lock order.
+		row, err := lockConnection(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		staged, err := q.ConsumeBankSession(ctx, work)
+		if err != nil {
+			return fmt.Errorf("take staged consent: %w", err)
+		}
+		retired, err = s.store(ctx, q, userID, row, staged, state, session)
 		return err
 	})
 	if err != nil {
-		s.end(ctx, client, session.ID)
+		s.cleanupNow(ctx, userID, work)
+	}
+	if retired != uuid.Nil {
+		s.cleanupNow(ctx, userID, retired)
+	}
+	if err != nil {
 		if errors.Is(err, fault.AccountDepotLinked) {
 			return DepotLinked, nil
 		}
 		return Failed, err
-	}
-	if old != "" && old != session.ID {
-		s.end(ctx, client, old)
 	}
 	return Connected, nil
 }
@@ -520,22 +553,34 @@ func (s *Service) StoredTitle(raw json.RawMessage) (text, kind string, err error
 	return s.o.Provider.StoredTitle(raw)
 }
 
-// store keeps a new session and its accounts, and returns the session it replaces.
-func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID, state string, session bank.Session) (secret.String, error) {
-	row, err := lockConnection(ctx, q, userID, id)
-	if err != nil {
-		return "", err
+// store keeps a new session and its accounts, and returns the retirement row for its predecessor.
+func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockConnectionRow, staged sqlcgen.ConsumeBankSessionRow, state string, session bank.Session) (uuid.UUID, error) {
+	id := staged.BankConnectionID
+	if row.ID != id {
+		return uuid.Nil, fault.NotFound
 	}
 	// A new account of the consent waits for the personal space, which a change that sorts holds
 	// before it locks an account. So the spaces come first. The accounts are also those the new
 	// consent does not name: their pending rows go below.
 	if err := account.LockLinked(ctx, q, userID); err != nil {
-		return "", err
+		return uuid.Nil, err
 	}
-	old := s.openSession(row.ID, row.SessionID, row.KeyID)
-	sealed, keyID, err := s.o.Cipher.Seal(session.ID, SessionContext(id))
-	if err != nil {
-		return "", fmt.Errorf("seal the session: %w", err)
+	if row.BankApplicationID == nil || *row.BankApplicationID != staged.BankApplicationID {
+		return uuid.Nil, fault.ApplicationMissing
+	}
+	var retired uuid.UUID
+	if row.SessionID != nil {
+		old := s.openSession(id, row.SessionID, row.KeyID)
+		if old == "" {
+			return uuid.Nil, ErrConsentUnreadable
+		}
+		if old != session.ID {
+			var err error
+			retired, err = q.RetireBankSession(ctx, sqlcgen.RetireBankSessionParams{UserID: userID, BankApplicationID: staged.BankApplicationID, BankConnectionID: id, SessionID: row.SessionID, KeyID: row.KeyID})
+			if err != nil {
+				return uuid.Nil, fmt.Errorf("retire replaced consent: %w", err)
+			}
+		}
 	}
 	// Without an end date from the bank, the end of the consent is not known.
 	var validUntil *time.Time
@@ -543,55 +588,55 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 		validUntil = &session.ValidUntil
 	}
 	if _, err := q.ActivateConnection(ctx, sqlcgen.ActivateConnectionParams{
-		UserID: userID, ID: id, SessionID: sealed, KeyID: &keyID, ConsentExpiresAt: validUntil, Locale: consentLocale(state),
+		UserID: userID, ID: id, SessionID: staged.SessionID, KeyID: staged.KeyID, ConsentExpiresAt: validUntil, Locale: consentLocale(state),
 	}); err != nil {
-		return "", fmt.Errorf("activate the connection: %w", err)
+		return uuid.Nil, fmt.Errorf("activate the connection: %w", err)
 	}
 	personal, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: userID, Kind: "personal"})
 	if err != nil {
-		return "", fmt.Errorf("find the personal space: %w", err)
+		return uuid.Nil, fmt.Errorf("find the personal space: %w", err)
 	}
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
 		accountID, err := storeAccount(ctx, q, userID, personal.ID, bank.Bank{Name: row.BankName, Country: row.BankCountry}, a)
 		if err != nil {
-			return "", err
+			return uuid.Nil, err
 		}
 		kept = append(kept, accountID)
 		if err := q.UpsertLink(ctx, sqlcgen.UpsertLinkParams{
 			ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id, AccountID: accountID, ProviderUid: a.UID,
 		}); err != nil {
-			return "", fmt.Errorf("link an account: %w", err)
+			return uuid.Nil, fmt.Errorf("link an account: %w", err)
 		}
 	}
 	// A running sync reads with the replaced session, so it ends and a new one takes its place. This
 	// comes after the accounts: a batch of that sync locks its account first and its run second.
 	renewed := codeRenewed
 	if err := q.EndRunningSyncRun(ctx, sqlcgen.EndRunningSyncRunParams{UserID: userID, BankConnectionID: id, ErrorCode: &renewed}); err != nil {
-		return "", fmt.Errorf("end the running sync: %w", err)
+		return uuid.Nil, fmt.Errorf("end the running sync: %w", err)
 	}
 	// No sync replaces the pending rows of an account the new consent does not name.
 	if err := q.DeletePendingOfConnection(ctx, sqlcgen.DeletePendingOfConnectionParams{UserID: userID, BankConnectionID: id, KeptAccountIds: kept}); err != nil {
-		return "", fmt.Errorf("remove old pending entries: %w", err)
+		return uuid.Nil, fmt.Errorf("remove old pending entries: %w", err)
 	}
 	if err := q.DeleteStaleLinks(ctx, sqlcgen.DeleteStaleLinksParams{UserID: userID, BankConnectionID: id, AccountIds: kept}); err != nil {
-		return "", fmt.Errorf("remove old links: %w", err)
+		return uuid.Nil, fmt.Errorf("remove old links: %w", err)
 	}
 	if _, err := account.SuggestNames(ctx, q, userID); err != nil {
-		return "", err
+		return uuid.Nil, err
 	}
 	recent, err := recentRuns(ctx, q, userID, id)
 	if err != nil {
-		return "", err
+		return uuid.Nil, err
 	}
 	// Only the limit counts here, not the wait after a rate limit: many banks give old history only
 	// right after the consent.
 	if s.pending(limitFrees(recent)) == nil {
 		if _, err := q.InsertSyncRun(ctx, sqlcgen.InsertSyncRunParams{ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id}); err != nil {
-			return "", fmt.Errorf("queue the sync: %w", err)
+			return uuid.Nil, fmt.Errorf("queue the sync: %w", err)
 		}
 	}
-	return old, events.Announce(ctx, q, userID)
+	return retired, events.Announce(ctx, q, userID)
 }
 
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
@@ -714,46 +759,6 @@ var ErrConsentUnreadable = errors.New("cannot read stored consent")
 
 // ErrRevocation means the provider has not confirmed the end of a session.
 var ErrRevocation = errors.New("bank revocation unconfirmed")
-
-// EndAll requires confirmation for each stored consent, including those past their local expiry.
-func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
-	var open []secret.String
-	var failed []error
-	err := s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err := q.StoredBankSessions(ctx, userID)
-		if err != nil {
-			return fmt.Errorf("list consents: %w", err)
-		}
-		for _, c := range rows {
-			session := s.openSession(c.ID, c.SessionID, c.KeyID)
-			if session == "" {
-				failed = append(failed, ErrConsentUnreadable)
-				continue
-			}
-			open = append(open, session)
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if len(open) == 0 {
-		return errors.Join(failed...)
-	}
-	client, _, err := s.Client(ctx, userID)
-	if err != nil {
-		return fmt.Errorf("open the bank application: %w", err)
-	}
-	for _, session := range open {
-		err := client.EndSession(ctx, session)
-		switch {
-		case err == nil, errors.Is(err, bank.ErrConsentExpired), errors.Is(err, bank.ErrConsentRevoked):
-		default:
-			failed = append(failed, fmt.Errorf("%w: %w", ErrRevocation, err))
-		}
-	}
-	return errors.Join(failed...)
-}
 
 // RequestContext binds the sealed browser data to one run.
 func RequestContext(id uuid.UUID) string { return "sync_run:" + id.String() }

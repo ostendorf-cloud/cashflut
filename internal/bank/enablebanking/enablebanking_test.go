@@ -838,3 +838,43 @@ func TestBalanceCurrencies(t *testing.T) {
 		t.Fatal("expected an invalid amount error")
 	}
 }
+
+func TestEndSessionConfirmation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		code   string
+		status int
+		want   error
+	}{
+		{"SESSION_DOES_NOT_EXIST", 404, nil},
+		{"CLOSED_SESSION", 401, bank.ErrConsentRevoked},
+		{"REVOKED_SESSION", 401, bank.ErrConsentRevoked},
+		{"EXPIRED_SESSION", 401, bank.ErrConsentExpired},
+		{"", 404, nil},
+		{"TEMPORARY", 503, nil},
+	} {
+		t.Run(http.StatusText(tc.status)+tc.code, func(t *testing.T) {
+			c := newClient(t, serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = fmt.Fprintf(w, `{"code":%d,"error":%q,"message":"private-detail"}`, tc.status, tc.code)
+			})), &http.Client{})
+			err := c.EndSession(t.Context(), "private-session")
+			if tc.code == "" || tc.status == 503 {
+				if err == nil || errors.Is(err, bank.ErrConsentRevoked) || errors.Is(err, bank.ErrConsentExpired) {
+					t.Fatal("ambiguous response confirmed deletion")
+				}
+			} else if !errors.Is(err, tc.want) {
+				t.Fatalf("unexpected result %v", err)
+			}
+			if err != nil {
+				checkClean(t, err, "private-detail", "private-session")
+			}
+			if tc.code == "SESSION_DOES_NOT_EXIST" {
+				if _, err := c.CreateSession(t.Context(), "private-code"); err == nil || errors.Is(err, bank.ErrConsentRevoked) {
+					t.Fatal("absence changed session creation")
+				}
+			}
+		})
+	}
+}

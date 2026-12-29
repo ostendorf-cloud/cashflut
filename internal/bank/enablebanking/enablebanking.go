@@ -294,6 +294,10 @@ func (c *client) AccountKind(ctx context.Context, uid string) (string, bool, err
 // EndSession implements bank.Client.
 func (c *client) EndSession(ctx context.Context, sessionID secret.String) error {
 	if err := c.api.DeleteSession(ctx, sessionID.Reveal()); err != nil {
+		var api *eb.APIError
+		if errors.As(err, &api) && api.Code == "SESSION_DOES_NOT_EXIST" {
+			return nil
+		}
 		return mapError(err)
 	}
 

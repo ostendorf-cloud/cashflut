@@ -148,6 +148,7 @@ type fixture struct {
 	folder string
 	// hold sees every request to the bank before the stub answers it.
 	hold            atomic.Pointer[func(*http.Request)]
+	sessionResponse atomic.Pointer[http.HandlerFunc]
 	transactionPage atomic.Pointer[http.HandlerFunc]
 }
 
@@ -210,6 +211,10 @@ func newFixture(t *testing.T) *fixture {
 	bankServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if hold := f.hold.Load(); hold != nil {
 			(*hold)(r)
+		}
+		if respond := f.sessionResponse.Load(); respond != nil && r.Method == http.MethodPost && r.URL.Path == "/sessions" {
+			(*respond)(w, r)
+			return
 		}
 		if page := f.transactionPage.Load(); page != nil && strings.HasSuffix(r.URL.Path, "/transactions") {
 			(*page)(w, r)
