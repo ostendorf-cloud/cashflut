@@ -71,7 +71,10 @@ const review = useCategoryReviewQuery()
 const { acknowledgeReview } = useMutations()
 const notify = useNotify()
 const active = ref<string[]>([])
-const affected = computed(() => categories.value.filter((c) => active.value.includes(c.id)))
+const affected = computed(() => {
+  const ids = active.value.length ? active.value : (review.data.value?.category_ids ?? [])
+  return categories.value.filter((c) => ids.includes(c.id))
+})
 async function acknowledge(start: boolean) {
   const ids = review.data.value?.category_ids ?? []
   try {
@@ -173,10 +176,15 @@ function reset() {
     @retry="retry"
   >
     <template #banner>
-      <section
-        v-if="affected.length || review.data.value?.category_ids.length"
-        class="grid gap-3 rounded-lg border p-4"
-      >
+      <UiAlert v-if="review.error.value && !active.length" variant="destructive" role="alert">
+        <UiAlertDescription>
+          <p>{{ t('categoryReview.failed') }}</p>
+          <UiButton variant="outline" class="mt-3 max-md:h-11" @click="review.refetch()">
+            {{ t('states.error.retry') }}
+          </UiButton>
+        </UiAlertDescription>
+      </UiAlert>
+      <section v-else-if="affected.length" class="grid gap-3 rounded-lg border p-4">
         <h2 class="font-semibold">{{ t('categoryReview.title') }}</h2>
         <p>{{ t('categoryReview.text') }}</p>
         <div class="flex flex-wrap gap-2">

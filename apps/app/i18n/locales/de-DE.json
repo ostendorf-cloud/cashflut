@@ -1978,6 +1978,7 @@
     "converted": "Parqet hat den Kurs aus {currency} umgerechnet."
   },
   "categoryReview": {
+    "failed": "Cashflut konnte nicht prüfen, ob ältere Umsätze für die Durchsicht vorliegen.",
     "oldGifts": "Geschenke und Spenden",
     "oldSubscriptions": "Abonnements",
     "title": "Neue Ausgabenkategorien",

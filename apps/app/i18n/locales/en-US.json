@@ -1978,6 +1978,7 @@
     "converted": "Parqet converted the price from {currency}."
   },
   "categoryReview": {
+    "failed": "Cashflut could not check for older transactions to review.",
     "oldGifts": "Gifts and donations",
     "oldSubscriptions": "Subscriptions",
     "title": "New spending categories",

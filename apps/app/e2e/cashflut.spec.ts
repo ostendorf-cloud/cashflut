@@ -598,8 +598,27 @@ test.describe('signed in', () => {
     await expect(page.getByText('Flower Stall', { exact: true })).toBeVisible()
   })
 
-  test.describe('when acknowledgment fails once', () => {
+  test.describe('when a category review request fails once', () => {
     test.use({ allowStatuses: [401, 500] })
+    test('retries a failed read without offering review on an empty result', async ({ page }) => {
+      let fail = true
+      await page.route('**/v1/category-review', (route) =>
+        fail
+          ? route.fulfill({
+              status: 500,
+              contentType: 'application/problem+json',
+              json: { status: 500, code: 'internal', title: 'Error' },
+            })
+          : route.fulfill({ json: { category_ids: [] } }),
+      )
+      await page.goto('/en-US/transactions')
+      const retry = page.getByRole('button', { name: 'Try again' })
+      await expect(retry).toBeVisible()
+      fail = false
+      await retry.click()
+      await expect(retry).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Review transactions' })).toBeHidden()
+    })
     test('reviews older bookings and moves only a chosen gift', async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 800 })
       let offer = true
@@ -667,6 +686,27 @@ test.describe('signed in', () => {
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Transactions', exact: true })).toBeVisible()
     await expect(dismiss).toBeHidden()
+  })
+
+  test('offers a starter rule for an English custom category in German with no rules', async ({ page }) => {
+    const item = {
+      id: categoryId(personalSpace.id, 9),
+      space_id: personalSpace.id,
+      kind: 'spending',
+      parent_id: null,
+      key: null,
+      name: 'Donations',
+    }
+    await page.route('**/v1/categories?*', (route) =>
+      route.fulfill({ json: { items: [item], next_cursor: null } }),
+    )
+    await page.route('**/v1/category-rules?*', (route) =>
+      route.fulfill({ json: { items: [], next_cursor: null } }),
+    )
+    await page.goto('/de-DE/rules')
+    await page.getByText('Beispielregeln', { exact: true }).click()
+    await expect(page.getByRole('button', { name: /Beispiel öffnen.*Donations/ })).toBeVisible()
+    await expect(page.getByText(/Spendenquittung/)).toBeVisible()
   })
 
   test('previews a starter rule before activation', async ({ page, request }) => {
