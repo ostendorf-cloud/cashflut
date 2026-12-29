@@ -464,6 +464,18 @@ type IncomeRejection struct {
 	UpdatedAt        time.Time
 }
 
+type InterestTaxSetting struct {
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	Enabled            bool
+	Rate               pgtype.Numeric
+	AnnualAllowance    pgtype.Numeric
+	RemainingAllowance pgtype.Numeric
+	RemainingYear      int32
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
 type InterestTerm struct {
 	ID          uuid.UUID
 	SpaceID     uuid.UUID

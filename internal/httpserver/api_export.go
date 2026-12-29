@@ -97,14 +97,18 @@ func exportNumber(n *int32) *int {
 func toDataExport(data export.Data) gen.DataExport {
 	preferences := toPreferences(data.Preferences)
 	out := gen.DataExport{
-		OverviewSettings: &preferences,
-		BankApplications: []gen.BankApplication{}, BankConnections: []gen.ExportConnection{},
+		InterestTaxSettings: []gen.ExportInterestTaxSettings{},
+		OverviewSettings:    &preferences,
+		BankApplications:    []gen.BankApplication{}, BankConnections: []gen.ExportConnection{},
 		Accounts: []gen.ExportAccount{}, Shares: []gen.ExportShare{}, Budgets: []gen.ExportBudget{}, Goals: []gen.ExportGoal{},
 		Projects:             []gen.ExportProject{},
 		Conversations:        []gen.ConversationDetail{},
 		TaxKinds:             []gen.TaxKind{},
 		TaxMarks:             []gen.ExportTaxMark{},
 		NotificationSettings: toPushSettings(data.Notifications),
+	}
+	for _, v := range data.TaxSettings {
+		out.InterestTaxSettings = append(out.InterestTaxSettings, gen.ExportInterestTaxSettings{SpaceId: v.SpaceID.String(), Settings: gen.InterestTaxSettings{Enabled: v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: int(v.RemainingYear)}})
 	}
 	if data.Household != "" {
 		out.Household = &gen.ExportHousehold{Name: data.Household}

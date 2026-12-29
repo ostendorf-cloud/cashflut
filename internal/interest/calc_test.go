@@ -452,3 +452,61 @@ func TestSuggest(t *testing.T) {
 		}
 	})
 }
+
+func TestScopedPayouts(t *testing.T) {
+	t.Parallel()
+	today := mustDay(t, "2026-01-01")
+	end := endOfYear(today)
+	a, b := uuid.New(), uuid.New()
+	for _, tc := range []struct{ rate, left, net, tax, other string }{
+		{"25", "20", "48.00", "12.00", "32.00"}, {"0", "0", "60.00", "0.00", "40.00"}, {"100", "100", "60.00", "0.00", "40.00"}, {"100", "0", "0.00", "60.00", "0.00"},
+	} {
+		t.Run(tc.rate+"-"+tc.left, func(t *testing.T) {
+			t.Parallel()
+			l := FromSnapshots(nil, today)
+			l.settings = map[string]TaxSettings{"personal": {Enabled: true, Rate: tc.rate, RemainingAllowance: tc.left, AnnualAllowance: "1000"}}
+			for id, amount := range map[uuid.UUID]int64{a: 6000, b: 4000, uuid.New(): 5000, uuid.New(): 8000} {
+				bal := big.NewRat(amount, 1)
+				e := &accountEntry{balance: bal, terms: []Term{{Kind: KindSavings, ValidFrom: today, Rate: big.NewRat(1, 1), Payout: PayoutYearly}}, daily: constBalances(today, today, bal)}
+				e.row.Kind, e.row.Currency, e.row.MySharePercent = KindSavings, "EUR", "100"
+				if amount == 5000 {
+					e.row.MySharePercent = "0"
+				}
+				if amount == 8000 {
+					e.row.Currency = "USD"
+				}
+				l.accounts[id] = e
+			}
+			p, ok := l.NetPayments("personal", a, end)
+			if !ok || len(p) != 1 || p[0].Interest.FloatString(2) != tc.net || p[0].Tax.FloatString(2) != tc.tax {
+				t.Fatal("wrong personal deduction")
+			}
+			other, _ := l.NetPayments("personal", b, end.AddDate(1, 0, 0))
+			if len(other) != 2 || other[0].Interest.FloatString(2) != tc.other || other[1].Tax.Sign() != 0 {
+				t.Fatal("wrong allocation or reset")
+			}
+			again, _ := l.NetPayments("personal", a, end)
+			if len(again) != 1 || again[0].Interest.Cmp(p[0].Interest) != 0 {
+				t.Fatal("later horizon changed earlier estimate")
+			}
+			if _, ok := l.NetPayments("household", a, end); ok {
+				t.Fatal("disabled scope")
+			}
+		})
+	}
+}
+
+func TestNetCompounding(t *testing.T) {
+	t.Parallel()
+	today := mustDay(t, "2026-01-01")
+	id := uuid.New()
+	bal := big.NewRat(10000, 1)
+	l := FromSnapshots([]AccountSnapshot{{AccountID: id, Kind: KindSavings, Balance: bal, Daily: constBalances(today, today, bal), Terms: []Term{{Kind: KindSavings, ValidFrom: today, Rate: big.NewRat(365, 10), Payout: PayoutMonthly, AmountLimit: big.NewRat(10100, 1), BaseRate: big.NewRat(1, 1)}}}}, today)
+	e := l.accounts[id]
+	e.row.Currency, e.row.MySharePercent, e.row.SpaceKind = "EUR", "50", "household"
+	l.settings = map[string]TaxSettings{"personal": {Enabled: true, Rate: "100", AnnualAllowance: "0", RemainingAllowance: "0"}}
+	payments, _ := l.NetPayments("personal", id, endOfYear(today))
+	if len(payments) != 12 || payments[0].Tax.FloatString(2) != "155.00" || payments[1].Tax.FloatString(2) != "140.00" {
+		t.Fatal("tax was reinvested")
+	}
+}

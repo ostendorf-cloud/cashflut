@@ -1893,6 +1893,9 @@ type AccountInterest struct {
 	// Current The rate in force today, or null.
 	Current *InterestCurrent `json:"current"`
 
+	// Payouts One entry per applicable space.
+	Payouts []InterestPayoutEstimate `json:"payouts"`
+
 	// Suggestion Suggested rate for a savings account, or null.
 	Suggestion *InterestSuggestion `json:"suggestion"`
 
@@ -3565,6 +3568,9 @@ type DataExport struct {
 	// Household The household, or null.
 	Household *ExportHousehold `json:"household"`
 
+	// InterestTaxSettings One entry per applicable space.
+	InterestTaxSettings []ExportInterestTaxSettings `json:"interest_tax_settings"`
+
 	// NotificationSettings What a person hears about.
 	NotificationSettings PushSettings `json:"notification_settings"`
 
@@ -4346,6 +4352,17 @@ type ExportImport struct {
 	UndoneAt *time.Time `json:"undone_at"`
 }
 
+// ExportInterestTaxSettings Stored values without a year reset.
+type ExportInterestTaxSettings struct {
+	// Settings Estimate for EUR payments. Enter the unused allowance manually for the current year.
+	Settings InterestTaxSettings `json:"settings"`
+
+	// SpaceId Space identifier.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId string `json:"space_id"`
+}
+
 // ExportInterestTerm A stored interest term in the export.
 type ExportInterestTerm struct {
 	// AmountLimit Amount up to which the rate applies, or null.
@@ -4656,6 +4673,11 @@ type ForecastCurrency struct {
 	// Examples: 0
 	AccountsMissing int `json:"accounts_missing"`
 
+	// AfterTax Whether interest includes the estimated deduction.
+	//
+	// Examples: false
+	AfterTax bool `json:"after_tax"`
+
 	// Balance The balance of today of the counted accounts. Null when none of them has a known balance.
 	//
 	// Examples: 1000.00
@@ -4665,6 +4687,11 @@ type ForecastCurrency struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// EstimatedTax Estimated deduction from interest, zero before tax.
+	//
+	// Examples: 0.00
+	EstimatedTax string `json:"estimated_tax"`
 
 	// FullMonths The full months of history the averages cover, at most 12.
 	//
@@ -4679,7 +4706,7 @@ type ForecastCurrency struct {
 	// GoalsState Whether what is left is enough for the goals. Null with goals_per_month.
 	GoalsState *GoalsState `json:"goals_state"`
 
-	// Interest Sum of expected interest over the shown months, before tax. Null when no counted account has a rate.
+	// Interest Sum of expected interest over the shown months, after estimated tax when enabled. Null when no counted account has a rate.
 	//
 	// Examples: 200.00
 	Interest *string `json:"interest"`
@@ -4698,6 +4725,11 @@ type ForecastCurrency struct {
 
 // ForecastMonth The balance expected at the end of a month.
 type ForecastMonth struct {
+	// AfterTax Whether interest includes the estimated deduction.
+	//
+	// Examples: false
+	AfterTax bool `json:"after_tax"`
+
 	// Amount The expected balance.
 	//
 	// Examples: 1030.00
@@ -4713,12 +4745,17 @@ type ForecastMonth struct {
 	// Examples: 10000.00
 	Deposits string `json:"deposits"`
 
+	// EstimatedTax Estimated deduction from interest, zero before tax.
+	//
+	// Examples: 0.00
+	EstimatedTax string `json:"estimated_tax"`
+
 	// High The upper end of the range.
 	//
 	// Examples: 1100.71
 	High string `json:"high"`
 
-	// Interest Expected interest due in this month, before tax.
+	// Interest Expected interest due in this month, after estimated tax when enabled.
 	//
 	// Examples: 16.99
 	Interest string `json:"interest"`
@@ -4769,6 +4806,11 @@ type Goal struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	AccountId *openapi_types.UUID `json:"account_id"`
 
+	// AfterTax Whether interest includes the estimated deduction.
+	//
+	// Examples: false
+	AfterTax bool `json:"after_tax"`
+
 	// Amount The amount to reach.
 	//
 	// Examples: 1500.00
@@ -4784,12 +4826,17 @@ type Goal struct {
 	// Examples: 2027-06-01
 	DueOn *string `json:"due_on"`
 
+	// EstimatedTax Estimated deduction from interest, zero before tax.
+	//
+	// Examples: 0.00
+	EstimatedTax string `json:"estimated_tax"`
+
 	// Id The id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interest Expected interest up to the target date, before tax. Null without a date or a rate.
+	// Interest Expected interest up to the target date, after estimated tax when enabled. Null without a date or a rate.
 	//
 	// Examples: 99.59
 	Interest *string `json:"interest"`
@@ -5384,6 +5431,29 @@ type InterestKind string
 // InterestPayout When interest is paid.
 type InterestPayout string
 
+// InterestPayoutEstimate EUR payments from tomorrow through 31 December.
+type InterestPayoutEstimate struct {
+	// Gross Gross interest.
+	//
+	// Examples: 60.00
+	Gross string `json:"gross"`
+
+	// Net Interest after estimated tax.
+	//
+	// Examples: 48.00
+	Net string `json:"net"`
+
+	// Scope Personal share or whole household.
+	//
+	// Examples: personal
+	Scope string `json:"scope"`
+
+	// Tax Estimated tax.
+	//
+	// Examples: 12.00
+	Tax string `json:"tax"`
+}
+
 // InterestSuggestion A rate derived from booked interest and daily balances of a savings account.
 type InterestSuggestion struct {
 	// Payments Number of interest payments the suggestion rests on.
@@ -5403,6 +5473,34 @@ type InterestSuggestion struct {
 	//
 	// Examples: 2027-01-01
 	ValidFrom string `json:"valid_from"`
+}
+
+// InterestTaxSettings Estimate for EUR payments. Enter the unused allowance manually for the current year.
+type InterestTaxSettings struct {
+	// AnnualAllowance Annual EUR allowance to the cent.
+	//
+	// Examples: 1000
+	AnnualAllowance string `json:"annual_allowance"`
+
+	// Enabled Estimate tax on future payments.
+	//
+	// Examples: false
+	Enabled bool `json:"enabled"`
+
+	// Rate Combined percentage from 0 to 100 with up to four decimal places.
+	//
+	// Examples: 26.375
+	Rate string `json:"rate"`
+
+	// RemainingAllowance Unused EUR allowance to the cent, at most the annual allowance.
+	//
+	// Examples: 100
+	RemainingAllowance string `json:"remaining_allowance"`
+
+	// RemainingYear Calendar year of the remainder. Writes require the current year.
+	//
+	// Examples: 2026
+	RemainingYear int `json:"remaining_year"`
 }
 
 // InterestTerm One stored interest rate term.
@@ -8172,6 +8270,9 @@ type SaveAiModelJSONRequestBody = AiDraft
 // TestAiModelJSONRequestBody defines body for TestAiModel for application/json ContentType.
 type TestAiModelJSONRequestBody = AiDraft
 
+// PutInterestTaxSettingsJSONRequestBody defines body for PutInterestTaxSettings for application/json ContentType.
+type PutInterestTaxSettingsJSONRequestBody = InterestTaxSettings
+
 // CreateTaxKindJSONRequestBody defines body for CreateTaxKind for application/json ContentType.
 type CreateTaxKindJSONRequestBody = TaxKindInput
 
@@ -8585,6 +8686,12 @@ type ServerInterface interface {
 	// TestAiModel Test an unsaved model
 	// (POST /v1/spaces/{id}/ai/model/test)
 	TestAiModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetInterestTaxSettings Get interest tax settings
+	// (GET /v1/spaces/{id}/interest-tax-settings)
+	GetInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// PutInterestTaxSettings Put interest tax settings
+	// (PUT /v1/spaces/{id}/interest-tax-settings)
+	PutInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(w http.ResponseWriter, r *http.Request, params GetStatisticsParams)
@@ -12646,6 +12753,58 @@ func (siw *ServerInterfaceWrapper) TestAiModel(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetInterestTaxSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetInterestTaxSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInterestTaxSettings(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutInterestTaxSettings operation middleware
+func (siw *ServerInterfaceWrapper) PutInterestTaxSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutInterestTaxSettings(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatistics operation middleware
 func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.Request) {
 
@@ -13770,6 +13929,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.DeleteAccountPicture)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.UploadAccountPicture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-pictures/{id}/content", wrapper.GetAccountPictureContent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/interest-tax-settings", wrapper.GetInterestTaxSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/interest-tax-settings", wrapper.PutInterestTaxSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/interest", wrapper.GetAccountInterest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/interest-terms", wrapper.CreateInterestTerm)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/interest-terms/{term_id}", wrapper.DeleteInterestTerm)
@@ -24309,6 +24470,125 @@ func (response TestAiModel429ApplicationProblemPlusJSONResponse) VisitTestAiMode
 	return err
 }
 
+type GetInterestTaxSettingsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetInterestTaxSettingsResponseObject interface {
+	VisitGetInterestTaxSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetInterestTaxSettings200JSONResponse InterestTaxSettings
+
+func (response GetInterestTaxSettings200JSONResponse) VisitGetInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInterestTaxSettings401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInterestTaxSettings401ApplicationProblemPlusJSONResponse) VisitGetInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInterestTaxSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetInterestTaxSettings404ApplicationProblemPlusJSONResponse) VisitGetInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutInterestTaxSettingsRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *PutInterestTaxSettingsJSONRequestBody
+}
+
+type PutInterestTaxSettingsResponseObject interface {
+	VisitPutInterestTaxSettingsResponse(w http.ResponseWriter) error
+}
+
+type PutInterestTaxSettings200JSONResponse InterestTaxSettings
+
+func (response PutInterestTaxSettings200JSONResponse) VisitPutInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutInterestTaxSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutInterestTaxSettings400ApplicationProblemPlusJSONResponse) VisitPutInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutInterestTaxSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutInterestTaxSettings401ApplicationProblemPlusJSONResponse) VisitPutInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutInterestTaxSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response PutInterestTaxSettings404ApplicationProblemPlusJSONResponse) VisitPutInterestTaxSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetStatisticsRequestObject struct {
 	Params GetStatisticsParams
 }
@@ -26561,6 +26841,12 @@ type StrictServerInterface interface {
 	// TestAiModel Test an unsaved model
 	// (POST /v1/spaces/{id}/ai/model/test)
 	TestAiModel(ctx context.Context, request TestAiModelRequestObject) (TestAiModelResponseObject, error)
+	// GetInterestTaxSettings Get interest tax settings
+	// (GET /v1/spaces/{id}/interest-tax-settings)
+	GetInterestTaxSettings(ctx context.Context, request GetInterestTaxSettingsRequestObject) (GetInterestTaxSettingsResponseObject, error)
+	// PutInterestTaxSettings Put interest tax settings
+	// (PUT /v1/spaces/{id}/interest-tax-settings)
+	PutInterestTaxSettings(ctx context.Context, request PutInterestTaxSettingsRequestObject) (PutInterestTaxSettingsResponseObject, error)
 	// GetStatistics The statistics of a month
 	// (GET /v1/statistics)
 	GetStatistics(ctx context.Context, request GetStatisticsRequestObject) (GetStatisticsResponseObject, error)
@@ -30297,6 +30583,65 @@ func (sh *strictHandler) TestAiModel(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestAiModelResponseObject); ok {
 		if err := validResponse.VisitTestAiModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetInterestTaxSettings operation middleware
+func (sh *strictHandler) GetInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetInterestTaxSettingsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInterestTaxSettings(ctx, request.(GetInterestTaxSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInterestTaxSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInterestTaxSettingsResponseObject); ok {
+		if err := validResponse.VisitGetInterestTaxSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutInterestTaxSettings operation middleware
+func (sh *strictHandler) PutInterestTaxSettings(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request PutInterestTaxSettingsRequestObject
+
+	request.Id = id
+
+	var body PutInterestTaxSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutInterestTaxSettings(ctx, request.(PutInterestTaxSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutInterestTaxSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutInterestTaxSettingsResponseObject); ok {
+		if err := validResponse.VisitPutInterestTaxSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

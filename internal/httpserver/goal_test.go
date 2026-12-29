@@ -195,3 +195,32 @@ func TestGoalWhoseAccountIsGone(t *testing.T) {
 		}
 	}
 }
+
+func TestGoalSharesAllowanceWithUnlinkedSavings(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.signIn(t, ada)
+	year := f.clock.Now().UTC().Format("2006")
+	mine := a.me.PersonalSpaceId
+	var first uuid.UUID
+	for _, amount := range []string{"6000", "4000"} {
+		acc := a.manualAccount("Savings", "savings", amount)
+		if first == uuid.Nil {
+			first = acc.Id
+		}
+		f.exec(t, `INSERT INTO balances(id,space_id,account_id,as_of,amount,currency) VALUES(gen_random_uuid(),$1,$2,$3::date,$4::numeric,'EUR') ON CONFLICT(account_id,as_of) DO UPDATE SET amount=excluded.amount`, mine, acc.Id, year+"-01-01", amount)
+		a.do(http.MethodPost, "/v1/accounts/"+acc.Id.String()+"/interest-terms", map[string]any{"valid_from": year + "-01-01", "rate": "1", "payout": "yearly"}, 201, nil)
+	}
+	a.do(http.MethodPut, "/v1/spaces/"+mine.String()+"/interest-tax-settings", gen.InterestTaxSettings{Enabled: true, Rate: "25", RemainingAllowance: "20", AnnualAllowance: "1000", RemainingYear: f.clock.Now().UTC().Year()}, 200, nil)
+	body := goalBody(mine, "Trip", "7000", &first, "")
+	body["due_on"] = year + "-12-31"
+	goal := a.addGoal(body)
+	if !goal.AfterTax || text(goal.Interest) != "48.00" || goal.EstimatedTax != "12.00" {
+		t.Fatalf("goal net %s tax %s", text(goal.Interest), goal.EstimatedTax)
+	}
+	var view gen.AccountInterest
+	a.get("/v1/accounts/"+first.String()+"/interest", &view)
+	if len(view.Payouts) != 1 || view.Payouts[0].Net != text(goal.Interest) || view.Payouts[0].Gross != "60.00" {
+		t.Fatal("account and goal disagree")
+	}
+}

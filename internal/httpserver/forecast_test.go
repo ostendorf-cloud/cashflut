@@ -82,9 +82,9 @@ func TestForecastOfAPersonAndAHousehold(t *testing.T) {
 	}
 	// Nothing varies, so there is no range.
 	for i, want := range map[int]gen.ForecastMonth{
-		0:  {Month: monthStart(0)[:7], Amount: "1200.00", Low: "1200.00", High: "1200.00", Contracts: "0.00", Interest: "0.00", Deposits: "0.00"},
-		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00", Interest: "0.00", Deposits: "0.00"},
-		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00", Interest: "0.00", Deposits: "0.00"},
+		0:  {Month: monthStart(0)[:7], Amount: "1200.00", Low: "1200.00", High: "1200.00", Contracts: "0.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
+		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
+		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
 	} {
 		if diff := cmp.Diff(want, got.Months[i]); diff != "" {
 			t.Errorf("month %d: %s", i, diff)
@@ -302,6 +302,23 @@ func TestForecastWithInterestAndDeposits(t *testing.T) {
 		t.Errorf("household forecast = %+v", home)
 	}
 
+	settings := gen.InterestTaxSettings{Enabled: true, Rate: "100", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: today.Year()}
+	path := "/v1/spaces/" + anna.me.PersonalSpaceId.String() + "/interest-tax-settings"
+	anna.do(http.MethodPut, path, settings, 200, nil)
+	net := anna.euros("person")
+	if !net.AfterTax || text(net.Interest) != "0.00" || net.EstimatedTax == "0.00" || net.Months[3].Deposits != "10000.00" || text(net.LeftPerMonth) != text(got.LeftPerMonth) {
+		t.Fatal("tax affected principal or usual income")
+	}
+	if ben.euros("household").AfterTax {
+		t.Fatal("personal settings leaked")
+	}
+	var account gen.AccountInterest
+	anna.get("/v1/accounts/"+savings.Id.String()+"/interest", &account)
+	if len(account.Payouts) != 1 || account.Payouts[0].Net != "0.00" || account.Year == nil || account.Year.Expected == "0.00" {
+		t.Fatal("missing gross or net estimate")
+	}
+	settings.Enabled = false
+	anna.do(http.MethodPut, path, settings, 200, nil)
 	// Renewing the deposit keeps its principal out of month 3 while still paying its interest.
 	anna.do(http.MethodPost, "/v1/accounts/"+deposit.Id.String()+"/interest-terms", map[string]any{
 		"valid_from": depositEnd.Format(time.DateOnly), "rate": "2.5", "payout": "at_end", "ends_on": renewEnd.Format(time.DateOnly),

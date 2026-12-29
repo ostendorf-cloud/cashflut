@@ -665,6 +665,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/interest-tax-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get interest tax settings
+         * @description Current members can read and replace the space estimate. Missing settings are off. Reads reset a previous year's remainder to the annual allowance.
+         */
+        get: operations["getInterestTaxSettings"];
+        /**
+         * Put interest tax settings
+         * @description Current members can read and replace the space estimate. Missing settings are off. Reads reset a previous year's remainder to the annual allowance.
+         */
+        put: operations["putInterestTaxSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts/{id}/interest": {
         parameters: {
             query?: never;
@@ -6771,6 +6795,66 @@ export interface components {
             /** @description The stored interest terms of every kind. */
             interest_terms: components["schemas"]["ExportInterestTerm"][];
         };
+        /** @description Estimate for EUR payments. Enter the unused allowance manually for the current year. */
+        InterestTaxSettings: {
+            /**
+             * @description Estimate tax on future payments.
+             * @example false
+             */
+            enabled: boolean;
+            /**
+             * @description Combined percentage from 0 to 100 with up to four decimal places.
+             * @example 26.375
+             */
+            rate: string;
+            /**
+             * @description Annual EUR allowance to the cent.
+             * @example 1000
+             */
+            annual_allowance: string;
+            /**
+             * @description Unused EUR allowance to the cent, at most the annual allowance.
+             * @example 100
+             */
+            remaining_allowance: string;
+            /**
+             * @description Calendar year of the remainder. Writes require the current year.
+             * @example 2026
+             */
+            remaining_year: number;
+        };
+        /** @description Stored values without a year reset. */
+        ExportInterestTaxSettings: {
+            /**
+             * @description Space identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            settings: components["schemas"]["InterestTaxSettings"];
+        };
+        /** @description EUR payments from tomorrow through 31 December. */
+        InterestPayoutEstimate: {
+            /**
+             * @description Personal share or whole household.
+             * @example personal
+             */
+            scope: string;
+            /**
+             * @description Gross interest.
+             * @example 60.00
+             */
+            gross: string;
+            /**
+             * @description Estimated tax.
+             * @example 12.00
+             */
+            tax: string;
+            /**
+             * @description Interest after estimated tax.
+             * @example 48.00
+             */
+            net: string;
+        };
         /**
          * @description The account kind of a stored interest term.
          * @enum {string}
@@ -6919,6 +7003,8 @@ export interface components {
         };
         /** @description Interest terms, yearly estimate and suggestion for an account. */
         AccountInterest: {
+            /** @description One entry per applicable space. */
+            payouts: components["schemas"]["InterestPayoutEstimate"][];
             /** @description Stored terms for the current kind of the account, newest first. */
             terms: components["schemas"]["InterestTerm"][];
             /** @description The rate in force today, or null. */
@@ -7239,6 +7325,16 @@ export interface components {
         /** @description A savings goal with what of it is saved. */
         Goal: {
             /**
+             * @description Whether interest includes the estimated deduction.
+             * @example false
+             */
+            after_tax: boolean;
+            /**
+             * @description Estimated deduction from interest, zero before tax.
+             * @example 0.00
+             */
+            estimated_tax: string;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -7292,7 +7388,7 @@ export interface components {
              */
             per_month: string | null;
             /**
-             * @description Expected interest up to the target date, before tax. Null without a date or a rate.
+             * @description Expected interest up to the target date, after estimated tax when enabled. Null without a date or a rate.
              * @example 99.59
              */
             interest: string | null;
@@ -7322,6 +7418,16 @@ export interface components {
         /** @description The forecast of one currency. */
         ForecastCurrency: {
             /**
+             * @description Whether interest includes the estimated deduction.
+             * @example false
+             */
+            after_tax: boolean;
+            /**
+             * @description Estimated deduction from interest, zero before tax.
+             * @example 0.00
+             */
+            estimated_tax: string;
+            /**
              * @description ISO 4217.
              * @example EUR
              */
@@ -7346,7 +7452,7 @@ export interface components {
             /** @description The end of the running month and of the 12 months after it. Empty without enough history. */
             months: components["schemas"]["ForecastMonth"][];
             /**
-             * @description Sum of expected interest over the shown months, before tax. Null when no counted account has a rate.
+             * @description Sum of expected interest over the shown months, after estimated tax when enabled. Null when no counted account has a rate.
              * @example 200.00
              */
             interest: string | null;
@@ -7394,6 +7500,16 @@ export interface components {
         /** @description The balance expected at the end of a month. */
         ForecastMonth: {
             /**
+             * @description Whether interest includes the estimated deduction.
+             * @example false
+             */
+            after_tax: boolean;
+            /**
+             * @description Estimated deduction from interest, zero before tax.
+             * @example 0.00
+             */
+            estimated_tax: string;
+            /**
              * @description The month.
              * @example 2026-06
              */
@@ -7419,7 +7535,7 @@ export interface components {
              */
             contracts: string;
             /**
-             * @description Expected interest due in this month, before tax.
+             * @description Expected interest due in this month, after estimated tax when enabled.
              * @example 16.99
              */
             interest: string;
@@ -7471,6 +7587,8 @@ export interface components {
         };
         /** @description The own data. */
         DataExport: {
+            /** @description One entry per applicable space. */
+            interest_tax_settings: components["schemas"]["ExportInterestTaxSettings"][];
             overview_settings?: components["schemas"]["OverviewSettings"];
             person: components["schemas"]["ExportPerson"];
             /** @description The household, or null. */
@@ -10710,6 +10828,67 @@ export interface operations {
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getInterestTaxSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterestTaxSettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    putInterestTaxSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterestTaxSettings"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InterestTaxSettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getAccountInterest: {

@@ -65,7 +65,9 @@ type Forecast struct {
 
 // Currency is the forecast of one currency.
 type Currency struct {
-	Currency string
+	AfterTax     bool
+	EstimatedTax string
+	Currency     string
 	// Balance is empty when no account has a known balance.
 	Balance                     string
 	AccountsMissing, FullMonths int
@@ -83,7 +85,10 @@ type Currency struct {
 type Usual struct{ Income, Spending, Saved, Moved, Contracts string }
 
 // Month is the balance expected at the end of a month, as "2006-01".
-type Month struct{ Month, Amount, Low, High, Contracts, Interest, Deposits string }
+type Month struct {
+	EstimatedTax                                            string
+	Month, Amount, Low, High, Contracts, Interest, Deposits string
+}
 
 // counted are the accounts of one currency.
 type counted struct {
@@ -93,6 +98,7 @@ type counted struct {
 
 // data is what one read of the database returns.
 type data struct {
+	afterTax   bool
 	currencies map[string]*counted
 	// eligible holds the accounts with known balances for each currency.
 	eligible map[goal.AccountKey]bool
@@ -233,10 +239,23 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 				continue
 			}
 			out.hasRate[a.Currency] = true
-			for _, p := range rates.Payments(a.ID, until) {
+			scope := "personal"
+			if view == Household {
+				scope = Household
+			}
+			scoped, enabled := rates.NetPayments(scope, a.ID, until)
+			if enabled {
+				out.afterTax = true
+			} else {
+				for _, p := range rates.Payments(a.ID, until) {
+					p.Interest = interest.Round2(new(big.Rat).Quo(new(big.Rat).Mul(p.Interest, share), hundred))
+					scoped = append(scoped, interest.ScopedPayment{Payment: p})
+				}
+			}
+			for _, p := range scoped {
 				ev := interestEvent{
 					day:      p.Day,
-					interest: interest.Round2(new(big.Rat).Quo(new(big.Rat).Mul(p.Interest, share), hundred)),
+					interest: p.Interest, tax: p.Tax,
 				}
 				if p.Principal != nil {
 					ev.deposit = interest.Round2(new(big.Rat).Quo(new(big.Rat).Mul(p.Principal, share), hundred))
@@ -319,7 +338,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 // currency puts the forecast of one currency together.
 func (d data) currency(code string, today time.Time, payments []contract.Payment) (Currency, error) {
 	c := d.currencies[code]
-	out := Currency{Currency: code, AccountsMissing: c.missing, Months: []Month{}}
+	out := Currency{EstimatedTax: "0.00", Currency: code, AccountsMissing: c.missing, Months: []Month{}}
 	if c.balance == nil {
 		return out, nil
 	}
@@ -341,19 +360,23 @@ func (d data) currency(code string, today time.Time, payments []contract.Payment
 		Income: income.FloatString(2), Spending: spending.FloatString(2), Saved: saved.FloatString(2),
 		Moved: moved.FloatString(2), Contracts: perMonth(payments, today, true).FloatString(2),
 	}
+	totalTax := new(big.Rat)
 	totalInterest := new(big.Rat)
 	for _, p := range (course{
 		today: today, balance: c.balance, net: net, rest: rest, variance: variance,
 		payments: payments, interest: d.interestEvents[code],
 	}).points() {
+		totalTax.Add(totalTax, p.tax)
 		totalInterest.Add(totalInterest, p.interest)
 		out.Months = append(out.Months, Month{
 			Month: p.month.Format("2006-01"), Amount: p.amount.FloatString(2), Low: p.low.FloatString(2),
 			High: p.high.FloatString(2), Contracts: p.contracts.FloatString(2),
-			Interest: p.interest.FloatString(2), Deposits: p.deposits.FloatString(2),
+			EstimatedTax: p.tax.FloatString(2), Interest: p.interest.FloatString(2), Deposits: p.deposits.FloatString(2),
 		})
 	}
 	if d.hasRate[code] {
+		out.AfterTax = code == "EUR" && d.afterTax
+		out.EstimatedTax = totalTax.FloatString(2)
 		out.Interest = totalInterest.FloatString(2)
 	}
 	remains := left(income, spending, moved, perMonth(payments, today, false))

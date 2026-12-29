@@ -304,6 +304,56 @@ func (q *Queries) ListInterestBookings(ctx context.Context, arg ListInterestBook
 	return items, nil
 }
 
+const listInterestTaxSettings = `-- name: ListInterestTaxSettings :many
+SELECT s.id AS space_id, s.kind, COALESCE(t.enabled, false)::boolean AS enabled,
+       COALESCE(trim_scale(t.rate)::text, '26.375')::text AS rate,
+       COALESCE(trim_scale(t.annual_allowance)::text, '1000')::text AS annual_allowance,
+       COALESCE(trim_scale(t.remaining_allowance)::text, '1000')::text AS remaining_allowance,
+       COALESCE(t.remaining_year, 0)::integer AS remaining_year
+FROM spaces s JOIN space_members m ON m.space_id = s.id
+LEFT JOIN interest_tax_settings t ON t.space_id = s.id
+WHERE m.user_id = $1
+ORDER BY s.id LIMIT 2
+`
+
+type ListInterestTaxSettingsRow struct {
+	SpaceID            uuid.UUID
+	Kind               string
+	Enabled            bool
+	Rate               string
+	AnnualAllowance    string
+	RemainingAllowance string
+	RemainingYear      int32
+}
+
+func (q *Queries) ListInterestTaxSettings(ctx context.Context, userID uuid.UUID) ([]ListInterestTaxSettingsRow, error) {
+	rows, err := q.db.Query(ctx, listInterestTaxSettings, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInterestTaxSettingsRow{}
+	for rows.Next() {
+		var i ListInterestTaxSettingsRow
+		if err := rows.Scan(
+			&i.SpaceID,
+			&i.Kind,
+			&i.Enabled,
+			&i.Rate,
+			&i.AnnualAllowance,
+			&i.RemainingAllowance,
+			&i.RemainingYear,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInterestTerms = `-- name: ListInterestTerms :many
 
 SELECT t.id, t.space_id, t.account_id, t.kind, t.valid_from::text AS valid_from,
@@ -369,6 +419,38 @@ func (q *Queries) ListInterestTerms(ctx context.Context, arg ListInterestTermsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setInterestTaxSettings = `-- name: SetInterestTaxSettings :exec
+INSERT INTO interest_tax_settings (id, space_id, enabled, rate, annual_allowance, remaining_allowance, remaining_year)
+VALUES ($1, $2, $3, CAST(CAST($4 AS text) AS numeric), CAST(CAST($5 AS text) AS numeric),
+        CAST(CAST($6 AS text) AS numeric), $7)
+ON CONFLICT (space_id) DO UPDATE SET enabled = excluded.enabled, rate = excluded.rate,
+    annual_allowance = excluded.annual_allowance, remaining_allowance = excluded.remaining_allowance,
+    remaining_year = excluded.remaining_year, updated_at = now()
+`
+
+type SetInterestTaxSettingsParams struct {
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	Enabled            bool
+	Rate               string
+	AnnualAllowance    string
+	RemainingAllowance string
+	RemainingYear      int32
+}
+
+func (q *Queries) SetInterestTaxSettings(ctx context.Context, arg SetInterestTaxSettingsParams) error {
+	_, err := q.db.Exec(ctx, setInterestTaxSettings,
+		arg.ID,
+		arg.SpaceID,
+		arg.Enabled,
+		arg.Rate,
+		arg.AnnualAllowance,
+		arg.RemainingAllowance,
+		arg.RemainingYear,
+	)
+	return err
 }
 
 const updateInterestTerm = `-- name: UpdateInterestTerm :execrows

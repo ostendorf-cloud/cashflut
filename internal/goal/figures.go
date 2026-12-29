@@ -25,6 +25,8 @@ const personal = "personal"
 
 // Goal is a goal with what of it is saved.
 type Goal struct {
+	AfterTax                      bool
+	EstimatedTax                  string
 	ID, SpaceID                   uuid.UUID
 	SpaceKind                     string
 	Name, Amount, Currency, DueOn string
@@ -49,7 +51,8 @@ func counts(spaceKind string, spaceID uuid.UUID, currency string, a sqlcgen.List
 // Figures computes a goal from its row, the accounts that the person sees and any interest rates.
 func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccountsRow, rates *interest.Loaded, today time.Time) Goal {
 	g := Goal{
-		ID: row.ID, SpaceID: row.SpaceID, SpaceKind: row.SpaceKind, Name: row.Name, Amount: row.Amount,
+		EstimatedTax: "0.00",
+		ID:           row.ID, SpaceID: row.SpaceID, SpaceKind: row.SpaceKind, Name: row.Name, Amount: row.Amount,
 		Currency: row.Currency, DueOn: row.DueOn,
 	}
 	saved := row.SavedAmount
@@ -101,6 +104,18 @@ func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccou
 				}
 			}
 			if expected, ok := rates.GoalInterest(*g.AccountID, due, share); ok {
+				if payments, enabled := rates.NetPayments(row.SpaceKind, *g.AccountID, due); enabled {
+					g.AfterTax = true
+					expected = new(big.Rat)
+					tax := new(big.Rat)
+					for _, p := range payments {
+						if p.StaysOnAccount {
+							expected.Add(expected, p.Interest)
+							tax.Add(tax, p.Tax)
+						}
+					}
+					g.EstimatedTax = tax.FloatString(2)
+				}
 				g.Interest = expected.FloatString(2)
 				need = new(big.Rat).Sub(missing, expected)
 				if need.Sign() < 0 {

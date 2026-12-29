@@ -96,11 +96,15 @@ type ViewSuggestion struct {
 
 // AccountView is the response of GET /v1/accounts/{id}/interest and of Create/Update.
 type AccountView struct {
+	Payouts    []PayoutEstimate
 	Terms      []StoredTerm
 	Current    *ViewCurrent
 	Year       *ViewYear
 	Suggestion *ViewSuggestion
 }
+
+// PayoutEstimate totals future payments through December for one scope.
+type PayoutEstimate struct{ Scope, Gross, Tax, Net string }
 
 type parsedInput struct {
 	validFrom  time.Time
@@ -492,6 +496,26 @@ func (s *Service) read(ctx context.Context, q *sqlcgen.Queries, userID, accountI
 		}
 	}
 
+	if acct.Currency == "EUR" && len(terms) > 0 && todayBalance != nil {
+		rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+		if err != nil {
+			return AccountView{}, fmt.Errorf("read accounts for interest: %w", err)
+		}
+		loaded, err := Load(ctx, q, userID, rows, today)
+		if err != nil {
+			return AccountView{}, err
+		}
+		for _, scope := range []string{"personal", "household"} {
+			if payments, ok := loaded.NetPayments(scope, accountID, endOfYear(today)); ok {
+				net, tax := new(big.Rat), new(big.Rat)
+				for _, p := range payments {
+					net.Add(net, p.Interest)
+					tax.Add(tax, p.Tax)
+				}
+				out.Payouts = append(out.Payouts, PayoutEstimate{scope, new(big.Rat).Add(net, tax).FloatString(2), tax.FloatString(2), net.FloatString(2)})
+			}
+		}
+	}
 	if yr := YearEstimate(acct.Kind, terms, dailyBalances, todayBalance, today); yr != nil {
 		out.Year = &ViewYear{
 			From:     yr.From.Format(time.DateOnly),
@@ -567,4 +591,66 @@ func trimDecimal(r *big.Rat) string {
 		i--
 	}
 	return s[:i]
+}
+
+// TaxSettings contains the values a member can change for one space.
+type TaxSettings struct {
+	Enabled                                   bool
+	Rate, AnnualAllowance, RemainingAllowance string
+	RemainingYear                             int
+}
+
+var (
+	taxRate   = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,4})?$`)
+	allowance = regexp.MustCompile(`^[0-9]{1,17}(\.[0-9]{1,2})?$`)
+)
+
+func decimal(s string) *big.Rat {
+	r, _ := new(big.Rat).SetString(s)
+	return r
+}
+
+func (v TaxSettings) valid(year int) bool {
+	return v.RemainingYear == year && taxRate.MatchString(v.Rate) && decimal(v.Rate).Cmp(big.NewRat(100, 1)) <= 0 &&
+		allowance.MatchString(v.AnnualAllowance) && allowance.MatchString(v.RemainingAllowance) &&
+		decimal(v.RemainingAllowance).Cmp(decimal(v.AnnualAllowance)) <= 0
+}
+
+func effective(row sqlcgen.ListInterestTaxSettingsRow, year int) TaxSettings {
+	if int(row.RemainingYear) != year {
+		row.RemainingAllowance = row.AnnualAllowance
+	}
+	return TaxSettings{row.Enabled, row.Rate, row.AnnualAllowance, row.RemainingAllowance, year}
+}
+
+// Tax reads or replaces a member's settings. The membership query includes spaces with no saved settings.
+func (s *Service) Tax(ctx context.Context, userID, spaceID uuid.UUID, input *TaxSettings) (out TaxSettings, err error) {
+	year := s.today().Year()
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		rows, err := q.ListInterestTaxSettings(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("read interest tax settings: %w", err)
+		}
+		for _, row := range rows {
+			if row.SpaceID != spaceID {
+				continue
+			}
+			out = effective(row, year)
+			if input == nil {
+				return nil
+			}
+			if year < 1 || year > 9999 || !input.valid(year) {
+				return fault.Invalid
+			}
+			out = *input
+			if err := q.SetInterestTaxSettings(ctx, sqlcgen.SetInterestTaxSettingsParams{
+				ID: uuid.Must(uuid.NewV7()), SpaceID: spaceID, Enabled: out.Enabled, Rate: out.Rate, AnnualAllowance: out.AnnualAllowance, RemainingAllowance: out.RemainingAllowance, RemainingYear: int32(year),
+			}); err != nil {
+				return fmt.Errorf("save interest tax settings: %w", err)
+			}
+			return nil
+		}
+		return fault.NotFound
+	})
+	return out, err
 }

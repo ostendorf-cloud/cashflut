@@ -847,7 +847,7 @@ createServer(async (request, response) => {
         const rawSuggestion = state.interestSuggestions[account.id] ?? null
         const suggestion =
           rawSuggestion && (!current || !sameAmount(current.rate, rawSuggestion.rate)) ? rawSuggestion : null
-        return { terms, current, year, suggestion }
+        return { terms, current, year, suggestion, payouts: [] }
       }
       if (action === 'interest') {
         if (failing) return problem(response, 500, 'internal')
@@ -1246,6 +1246,8 @@ createServer(async (request, response) => {
       saved,
       missing: saved === null ? null : Math.max(Number(input.amount) - Number(saved), 0).toFixed(2),
       per_month: null,
+      after_tax: false,
+      estimated_tax: '0.00',
       interest: null,
       state: 'open',
     }

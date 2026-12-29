@@ -317,3 +317,53 @@ func TestDailyBalancesWithLongHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInterestTaxSettings(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b, c := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	h := makeHousehold(t, a, b)
+	path := "/v1/spaces/" + h.Id.String() + "/interest-tax-settings"
+	private := "/v1/spaces/" + a.me.PersonalSpaceId.String() + "/interest-tax-settings"
+	var v gen.InterestTaxSettings
+	a.get(path, &v)
+	if v.Enabled || v.RemainingYear != f.clock.Now().UTC().Year() {
+		t.Fatal("expected default off")
+	}
+	c.do(http.MethodGet, path, nil, 404, nil)
+	v.Enabled = true
+	v.Rate = "25"
+	v.RemainingAllowance = "20"
+	c.do(http.MethodPut, path, v, 404, nil)
+	a.do(http.MethodPut, path, v, 200, nil)
+	var got gen.InterestTaxSettings
+	b.get(path, &got)
+	if got != v {
+		t.Fatal("household settings differ")
+	}
+	for _, rate := range []string{"-1", "100.0001", "2.34567", "1e1"} {
+		got.Rate = rate
+		b.do(http.MethodPut, path, got, 400, nil)
+	}
+	got = v
+	got.RemainingYear--
+	b.do(http.MethodPut, path, got, 400, nil)
+	got = v
+	for _, amount := range []string{"1001", "0.001", "-1"} {
+		got.RemainingAllowance = amount
+		b.do(http.MethodPut, path, got, 400, nil)
+	}
+	v.Rate = "0"
+	a.do(http.MethodPut, private, v, 200, nil)
+	b.do(http.MethodGet, private, nil, 404, nil)
+	f.exec(t, "UPDATE interest_tax_settings SET remaining_year=remaining_year-1 WHERE space_id=$1", h.Id)
+	b.get(path, &got)
+	if got.RemainingAllowance != v.AnnualAllowance || got.Rate != "25" {
+		t.Fatal("invalid rollover")
+	}
+	var data gen.DataExport
+	b.get("/v1/exports/data", &data)
+	if len(data.InterestTaxSettings) != 1 || data.InterestTaxSettings[0].Settings.RemainingAllowance != "20" {
+		t.Fatal("expected only stored household settings")
+	}
+}

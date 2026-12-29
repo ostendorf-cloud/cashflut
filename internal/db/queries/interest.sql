@@ -187,3 +187,22 @@ FROM points
 WHERE balance IS NOT NULL
 ORDER BY account_id, currency, day
 LIMIT 100000;
+
+-- name: ListInterestTaxSettings :many
+SELECT s.id AS space_id, s.kind, COALESCE(t.enabled, false)::boolean AS enabled,
+       COALESCE(trim_scale(t.rate)::text, '26.375')::text AS rate,
+       COALESCE(trim_scale(t.annual_allowance)::text, '1000')::text AS annual_allowance,
+       COALESCE(trim_scale(t.remaining_allowance)::text, '1000')::text AS remaining_allowance,
+       COALESCE(t.remaining_year, 0)::integer AS remaining_year
+FROM spaces s JOIN space_members m ON m.space_id = s.id
+LEFT JOIN interest_tax_settings t ON t.space_id = s.id
+WHERE m.user_id = @user_id
+ORDER BY s.id LIMIT 2;
+
+-- name: SetInterestTaxSettings :exec
+INSERT INTO interest_tax_settings (id, space_id, enabled, rate, annual_allowance, remaining_allowance, remaining_year)
+VALUES (@id, @space_id, @enabled, CAST(CAST(@rate AS text) AS numeric), CAST(CAST(@annual_allowance AS text) AS numeric),
+        CAST(CAST(@remaining_allowance AS text) AS numeric), @remaining_year)
+ON CONFLICT (space_id) DO UPDATE SET enabled = excluded.enabled, rate = excluded.rate,
+    annual_allowance = excluded.annual_allowance, remaining_allowance = excluded.remaining_allowance,
+    remaining_year = excluded.remaining_year, updated_at = now();
