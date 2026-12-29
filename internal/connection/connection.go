@@ -709,6 +709,12 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	})
 }
 
+// ErrConsentUnreadable means a stored session cannot be decrypted.
+var ErrConsentUnreadable = errors.New("cannot read stored consent")
+
+// ErrRevocation means the provider has not confirmed the end of a session.
+var ErrRevocation = errors.New("bank revocation unconfirmed")
+
 // EndAll requires confirmation for each stored consent, including those past their local expiry.
 func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
 	var open []secret.String
@@ -721,7 +727,7 @@ func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
 		for _, c := range rows {
 			session := s.openSession(c.ID, c.SessionID, c.KeyID)
 			if session == "" {
-				failed = append(failed, errors.New("cannot read stored consent"))
+				failed = append(failed, ErrConsentUnreadable)
 				continue
 			}
 			open = append(open, session)
@@ -743,7 +749,7 @@ func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
 		switch {
 		case err == nil, errors.Is(err, bank.ErrConsentExpired), errors.Is(err, bank.ErrConsentRevoked):
 		default:
-			failed = append(failed, fmt.Errorf("end a consent: %w", err))
+			failed = append(failed, fmt.Errorf("%w: %w", ErrRevocation, err))
 		}
 	}
 	return errors.Join(failed...)

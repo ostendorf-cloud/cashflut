@@ -69,7 +69,7 @@ func TestDeletionByMail(t *testing.T) {
 	}
 }
 
-func TestCleanupRechecksFormerMemberMarks(t *testing.T) {
+func TestDeletionRefusesFormerMemberMarks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
@@ -99,6 +99,7 @@ func TestSharingBetweenAcceptanceAndCleanup(t *testing.T) {
 		var h gen.Household
 		p.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, 201, &h)
 		a := p.manualAccount("Cash", "cash", "10")
+		tx := p.pay(a.Id, "-1", "Test", today())
 		p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), 200, nil)
 		p.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/invitations", map[string]string{"email": grace}, 201, nil)
 		var received gen.ReceivedInvitationList
@@ -110,13 +111,20 @@ func TestSharingBetweenAcceptanceAndCleanup(t *testing.T) {
 			if f.auth.Maintain(t.Context()) == nil || len(other.accounts()) != 1 {
 				t.Fatal("cleanup failed to preserve the shared account")
 			}
+			mark := other.mark(tx.Id, nil)
+			other.attach(mark.Id, pdf)
 			other.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+			if f.auth.Maintain(t.Context()) == nil || len(f.stored(t)) != 1 || other.taxCount("").Marks != 1 {
+				t.Fatal("cleanup failed to preserve the former member's mark and receipt")
+			}
+			other.do(http.MethodDelete, "/v1/tax-marks/"+mark.Id.String(), nil, 204, nil)
 		}
 		if err := f.auth.Maintain(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		if !joinFirst {
 			other.do(http.MethodPost, path, nil, 404, nil)
+			other.refused(http.MethodPost, "/v1/tax-marks", map[string]any{"transaction_id": tx.Id, "kind_key": "work"}, 404, "not_found")
 		}
 		other.do(http.MethodGet, "/v1/me", nil, 200, nil)
 	}

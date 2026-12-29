@@ -22,9 +22,7 @@ func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(maintenanceInterval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if err := s.Maintain(ctx); err != nil && ctx.Err() == nil {
-			s.o.Logger.ErrorContext(ctx, "account maintenance incomplete, retry scheduled")
-		}
+		_ = s.Maintain(ctx)
 		select {
 		case <-ctx.Done():
 		case <-s.due:
@@ -35,7 +33,15 @@ func (s *Service) Run(ctx context.Context) {
 
 // Maintain does the work of Run once.
 func (s *Service) Maintain(ctx context.Context) error {
-	return errors.Join(s.accounts.RunPendingDeletions(ctx), s.prune(ctx, s.o.Now()))
+	pending := s.accounts.RunPendingDeletions(ctx)
+	if pending != nil && ctx.Err() == nil {
+		s.o.Logger.ErrorContext(ctx, "pending account deletions incomplete, retry scheduled")
+	}
+	prune := s.prune(ctx, s.o.Now())
+	if prune != nil && ctx.Err() == nil {
+		s.o.Logger.ErrorContext(ctx, "database pruning of expired account data failed, retry scheduled")
+	}
+	return errors.Join(pending, prune)
 }
 
 func (s *Service) prune(ctx context.Context, now time.Time) error {

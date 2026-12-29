@@ -27,8 +27,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
+	"github.com/ostendorf-cloud/cashflut/internal/connection"
 	"github.com/ostendorf-cloud/cashflut/internal/db/accountsql"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
+	"github.com/ostendorf-cloud/cashflut/internal/seal"
 
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -201,11 +205,7 @@ func (s *Service) configure(origin *url.URL) error {
 	}
 	if service, err = service.WithDeletion(accounts.DeletionConfig{Check: s.checkDeletion, Cleanup: func(ctx context.Context, id uuid.UUID, _ time.Time) (bool, error) {
 		if err := s.o.Erase(ctx, id); err != nil {
-			if errors.Is(err, household.ErrDependentRecords) {
-				s.o.Logger.WarnContext(ctx, "account cleanup waiting for shared accounts or dependent tax records")
-			} else {
-				s.o.Logger.WarnContext(ctx, "account cleanup waiting for revocation or erasure")
-			}
+			s.o.Logger.WarnContext(ctx, "account cleanup pending", "reason", cleanupReason(err))
 			return false, err
 		}
 		return true, nil
@@ -427,4 +427,23 @@ func spaceName(name, email string) string {
 	}
 	local, _, _ := strings.Cut(email, "@")
 	return local
+}
+
+func cleanupReason(err error) string {
+	switch {
+	case errors.Is(err, household.ErrDependentRecords):
+		return "shared accounts or dependent tax records"
+	case errors.Is(err, connection.ErrConsentUnreadable):
+		return "stored consent unreadable"
+	case errors.Is(err, seal.ErrKeyID), errors.Is(err, seal.ErrDecrypt):
+		return "bank credentials unreadable"
+	case errors.Is(err, fault.ApplicationMissing):
+		return "bank application missing"
+	case errors.Is(err, bank.ErrRejected), errors.Is(err, fault.ApplicationRejected):
+		return "bank application rejected"
+	case errors.Is(err, connection.ErrRevocation), errors.Is(err, fault.BankUnavailable):
+		return "bank revocation unconfirmed"
+	default:
+		return "database erasure failed"
+	}
 }
