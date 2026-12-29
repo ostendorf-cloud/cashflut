@@ -145,6 +145,9 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 	}
 	// Also after a failed sync: some batches may be stored.
 	sortErr := db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, r.userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
 		return category.SortPerson(ctx, q, r.userID)
 	})
 	if sortErr != nil {
@@ -199,6 +202,9 @@ func (w *Worker) finish(ctx context.Context, r run, code, connectionState string
 		result, state, errorCode = code, "failed", &code
 	}
 	return db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, r.userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
 		// The lock orders this with a renewal, which ends a running sync as it stores the new session.
 		// A removed connection has no row to lock.
 		if _, err := q.LockConnection(ctx, sqlcgen.LockConnectionParams{UserID: r.userID, ID: r.connectionID}); err != nil && !db.IsNoRows(err) {
@@ -247,6 +253,9 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 	var job sqlcgen.GetSyncRunRow
 	var links []sqlcgen.ListLinksRow
 	err := db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, r.userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
 		var err error
 		if job, err = q.GetSyncRun(ctx, sqlcgen.GetSyncRunParams{UserID: r.userID, ID: r.id}); db.IsNoRows(err) {
 			return errGone
@@ -480,6 +489,9 @@ func replacePending(ctx context.Context, q *sqlcgen.Queries, spaceID, accountID 
 func (w *Worker) write(ctx context.Context, r run, accountID uuid.UUID, rows int, fn func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error)) error {
 	inserted := 0
 	err := db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, r.userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
 		if err := account.LockSpaces(ctx, q, r.userID); err != nil {
 			return err
 		}

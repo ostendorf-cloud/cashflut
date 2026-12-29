@@ -27,11 +27,12 @@ x-api-environment: &api-environment
   CASHFLUT_LISTEN_ADDR: ":8080"
   CASHFLUT_METRICS_ADDR: ":9090"
   CASHFLUT_LOG_LEVEL: info
-  CASHFLUT_PUBLIC_URL: http://localhost:${WEB_PORT:-3000}
-  CASHFLUT_APP_URL: http://localhost:${WEB_PORT:-3000}
+  CASHFLUT_PUBLIC_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
+  CASHFLUT_APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
   CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
   # The server reads this address, the browser is sent to STUB_BROWSER_URL.
   CASHFLUT_OIDC_ISSUER: http://oidc-stub:8090
+  CASHFLUT_OIDC_NAME: Stub
   CASHFLUT_OIDC_CLIENT_ID: cashflut-local
   CASHFLUT_OIDC_CLIENT_SECRET: cashflut-local-secret
   # The stub signs in the first address. Set STUB_EMAIL to sign in as the second person.
@@ -39,6 +40,13 @@ x-api-environment: &api-environment
   # 32 zero bytes. A real installation makes its own with `openssl rand -base64 32`.
   CASHFLUT_SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
   CASHFLUT_ENABLEBANKING_URL: http://bank-stub:8091
+  CASHFLUT_SMTP_HOST: ${SMTP_HOST:-}
+  CASHFLUT_SMTP_PORT: ${SMTP_PORT:-}
+  CASHFLUT_SMTP_TLS: ${SMTP_TLS:-}
+  CASHFLUT_SMTP_FROM: ${SMTP_FROM:-}
+  CASHFLUT_SMTP_USER: ${SMTP_USER:-}
+  CASHFLUT_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  CASHFLUT_SMTP_PASSWORD_FILE: ${SMTP_PASSWORD_FILE:-}
   # Notifications are off unless the shell brings a VAPID pair. No key belongs in this file.
   CASHFLUT_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
   CASHFLUT_VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
@@ -96,7 +104,7 @@ services:
     environment:
       STUB_ISSUER: ${STUB_ISSUER:-http://oidc-stub:8090}
       STUB_BROWSER_URL: http://localhost:${STUB_PORT:-8090}
-      STUB_REDIRECT_URLS: http://localhost:${WEB_PORT:-3000}/v1/auth/callback
+      STUB_REDIRECT_URLS: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}/v1/auth/callback
       STUB_EMAIL: ${STUB_EMAIL:-user@example.com}
       STUB_NAME: ${STUB_NAME:-Local User}
     ports:
@@ -158,7 +166,7 @@ services:
       dockerfile: build/app/Containerfile
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
-      STATIC_SERVER_VAR_API_URL: http://localhost:${WEB_PORT:-3000}
+      STATIC_SERVER_VAR_API_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-https://simon-ostendorf.de/imprint}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
     healthcheck:
@@ -215,7 +223,7 @@ services:
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
-      STATIC_SERVER_VAR_APP_URL: http://localhost:${WEB_PORT:-3000}
+      STATIC_SERVER_VAR_APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
       STATIC_SERVER_VAR_DOCS_URL: http://localhost:${DOCS_PORT:-3100}
       # The page has an imprint and a privacy page of its own, here for an invented operator.
       STATIC_SERVER_VAR_IMPRINT_URL: http://localhost:${LANDING_PORT:-3200}/imprint

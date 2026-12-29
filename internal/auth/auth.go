@@ -23,8 +23,16 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
+
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
+	"github.com/ostendorf-cloud/cashflut/internal/connection"
+	"github.com/ostendorf-cloud/cashflut/internal/db/accountsql"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/household"
+	"github.com/ostendorf-cloud/cashflut/internal/seal"
 
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -54,10 +62,11 @@ var ErrUnauthenticated = errors.New("not signed in")
 // Options are the inputs of a Service.
 type Options struct {
 	// Pool reaches the finances, AccountPool only the tables of accounts-go.
-	Pool, AccountPool *pgxpool.Pool
-	Issuer            string
-	ClientID          string
-	ClientSecret      secret.String
+	Pool, AccountPool          *pgxpool.Pool
+	Issuer                     string
+	ProviderName, ProviderKind string
+	ClientID                   string
+	ClientSecret               secret.String
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
 	// Origin is the address of the web app and of the API.
@@ -65,6 +74,7 @@ type Options struct {
 	// EncryptionKey is the key of the installation. The key of the second factors comes from it.
 	EncryptionKey []byte
 	SessionTTL    time.Duration
+	Mail          *accounts.MailConfig
 	// Erase ends the bank access of a person and deletes their data. It runs again until it succeeds.
 	Erase func(ctx context.Context, userID uuid.UUID) error
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
@@ -185,8 +195,17 @@ func (s *Service) configure(origin *url.URL) error {
 	if service, err = service.WithProfiles(func(_ context.Context, a accounts.Account, target uuid.UUID) bool { return a.ID == target }); err != nil {
 		return fmt.Errorf("set up the profiles: %w", err)
 	}
-	if service, err = service.WithDeletion(accounts.DeletionConfig{Cleanup: func(ctx context.Context, id uuid.UUID, _ time.Time) (bool, error) {
+	if s.o.Mail != nil {
+		if !s.secure {
+			return errors.New("mail needs an HTTPS origin")
+		}
+		if service, err = service.WithMail(*s.o.Mail); err != nil {
+			return fmt.Errorf("configure mail: %w", err)
+		}
+	}
+	if service, err = service.WithDeletion(accounts.DeletionConfig{Check: s.checkDeletion, Cleanup: func(ctx context.Context, id uuid.UUID, _ time.Time) (bool, error) {
 		if err := s.o.Erase(ctx, id); err != nil {
+			s.o.Logger.WarnContext(ctx, "account cleanup pending", "reason", cleanupReason(err))
 			return false, err
 		}
 		return true, nil
@@ -200,6 +219,26 @@ func (s *Service) configure(origin *url.URL) error {
 	}
 	s.handler = s.routes(routes)
 	return nil
+}
+
+// MailEnabled reports whether the installation requires confirmation by mail.
+func (s *Service) MailEnabled() bool { return s.o.Mail != nil }
+
+func (s *Service) checkDeletion(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if s.MailEnabled() {
+		n, err := accountsql.New(tx).VerifiedForDeletion(ctx, id)
+		if err != nil {
+			return fmt.Errorf("read verification: %w", err)
+		}
+		if n != 1 {
+			return accounts.DeletionRefusal("verify_address")
+		}
+	}
+	err := household.CheckDeletion(ctx, s.o.Pool, id)
+	if errors.Is(err, household.ErrDependentRecords) {
+		return accounts.DeletionRefusal("dependent_records")
+	}
+	return err
 }
 
 // Allowed reports whether an address is on the list.
@@ -388,4 +427,23 @@ func spaceName(name, email string) string {
 	}
 	local, _, _ := strings.Cut(email, "@")
 	return local
+}
+
+func cleanupReason(err error) string {
+	switch {
+	case errors.Is(err, household.ErrDependentRecords):
+		return "shared accounts or dependent tax records"
+	case errors.Is(err, connection.ErrConsentUnreadable):
+		return "stored consent unreadable"
+	case errors.Is(err, seal.ErrKeyID), errors.Is(err, seal.ErrDecrypt):
+		return "bank credentials unreadable"
+	case errors.Is(err, fault.ApplicationMissing):
+		return "bank application missing"
+	case errors.Is(err, bank.ErrRejected), errors.Is(err, fault.ApplicationRejected):
+		return "bank application rejected"
+	case errors.Is(err, connection.ErrRevocation), errors.Is(err, fault.BankUnavailable):
+		return "bank revocation unconfirmed"
+	default:
+		return "database erasure failed"
+	}
 }

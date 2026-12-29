@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { KeyRound, LogIn } from '@lucide/vue'
+import { KeyRound } from '@lucide/vue'
 import type { Command } from '#ui/accounts'
 
 definePageMeta({ layout: 'blank' })
@@ -16,6 +16,14 @@ watch(locale, keepReturnLocale, { immediate: true })
 
 const byAction = (action: Command['action']) => state.choices.filter((command) => command.action === action)
 const providers = computed(() => byAction('provider'))
+const providerLabel = computed(() => t('signIn.provider', { provider: '{provider}' }))
+const buttons = computed(() =>
+  providers.value.map((c) => ({ id: c.target ?? 'oidc', name: c.detail || 'OpenID Connect', kind: c.kind })),
+)
+function choose(id: string) {
+  const command = providers.value.find((c) => c.target === id)
+  if (command) start(command)
+}
 const passkey = computed(() => byAction('passkey'))
 const password = computed(() => byAction('login'))
 
@@ -41,21 +49,21 @@ watch(
     <p class="text-muted-foreground">{{ t('signIn.text') }}</p>
     <p role="status" class="text-sm empty:hidden">{{ state.selected ? '' : state.message }}</p>
     <div>
-      <UiButton v-if="!state.snapshot && !state.pending" class="max-md:h-11" @click="state.reload">
+      <UiSkeleton v-if="!state.snapshot && state.pending" class="h-11" /><UiButton
+        v-if="!state.snapshot && !state.pending"
+        class="max-md:h-11"
+        @click="state.reload"
+      >
         {{ labels.retry }}
       </UiButton>
     </div>
     <div v-if="state.snapshot" class="flex flex-col gap-3">
-      <UiButton
-        v-for="command in providers"
-        :key="command.target"
-        class="h-auto min-h-11 whitespace-normal md:min-h-9"
+      <CustomSignInButtons
+        :providers="buttons"
+        :label="providerLabel"
         :disabled="state.pending"
-        @click="start(command)"
-      >
-        <LogIn aria-hidden="true" />
-        {{ t('signIn.provider', { name: command.detail ?? '' }) }}
-      </UiButton>
+        @choose="choose"
+      />
       <UiButton
         v-for="command in passkey"
         :key="command.action"

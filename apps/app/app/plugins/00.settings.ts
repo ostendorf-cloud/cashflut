@@ -36,7 +36,6 @@ export default defineNuxtPlugin({
       mount: '/v1/auth',
       csrfCookie: location.protocol === 'https:' ? '__Host-cashflut_csrf' : 'cashflut_csrf',
       providerReturnPath: returnPage,
-      fetch: localProviderFetch(new URL(location.href)),
     }
     const api = createApiClient(settings.api_url, {
       csrfToken: () => cookieValue(document.cookie, accounts.csrfCookie),

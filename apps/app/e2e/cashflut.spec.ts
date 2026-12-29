@@ -44,8 +44,8 @@ async function expectVersion(page: Page, locale: string) {
 
 test.describe('sign-in', () => {
   for (const [locale, button] of [
-    ['en-US', 'Sign in with id.example.com'],
-    ['de-DE', 'Anmelden mit id.example.com'],
+    ['en-US', 'Sign in with Example ID'],
+    ['de-DE', 'Mit Example ID anmelden'],
   ] as const) {
     test(`leads to the provider and back in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/accounts/${joint}`)
@@ -55,6 +55,7 @@ test.describe('sign-in', () => {
       await expectVersion(page, locale)
       const link = page.getByRole('button', { name: button })
       await expect(link).toBeEnabled()
+      await expect(link.locator('img')).toHaveJSProperty('complete', true)
       await expectAccessible(page)
       await link.click()
       await expect(page).toHaveURL(`/${locale}`)
@@ -201,6 +202,49 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
+  test('keeps the settings link when switching language by keyboard', async ({ page }) => {
+    await page.goto('/en-US/settings?tab=ai#ai')
+    await page.getByRole('button', { name: /Open your menu/ }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Language' }).press('ArrowRight')
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).press('Enter')
+    await expect(page).toHaveURL('/de-DE/settings?tab=ai#ai')
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'KI', exact: true })).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('leaves the deletion dialog behind when going back', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Parqet')
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+  for (const [language, groups] of [
+    ['en-US', ['General', 'AI', 'Data']],
+    ['de-DE', ['Allgemein', 'KI', 'Daten']],
+  ] as const) {
+    test('settings groups in ' + language, async ({ page }) => {
+      await page.goto('/' + language + '/settings?tab=unknown')
+      const links = page.getByRole('main').getByRole('navigation').getByRole('link')
+      await expect(links).toHaveText([...groups])
+      await expect(links.first()).toHaveAttribute('aria-current', 'page')
+      await expectAccessible(page)
+      await links.nth(1).press('Enter')
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await page.reload()
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await expectAccessible(page)
+      await links.last().click()
+      await expectAccessible(page)
+      await page.goBack()
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await page.goForward()
+      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await page.goto('/' + language + '/settings#export')
+      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+    })
+  }
 
   for (const [locale, one, many, unreadable, unavailable] of [
     [
@@ -672,7 +716,7 @@ test.describe('signed in', () => {
       'discloses a private provider without an operator model in ' + language,
       async ({ page, request }) => {
         await mock(request, 'own-models')
-        await page.goto('/' + language + '/settings')
+        await page.goto('/' + language + '/settings?tab=ai')
         await expect(page.getByText(waiting).first()).toBeVisible()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
@@ -683,7 +727,7 @@ test.describe('signed in', () => {
   }
   test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
     await mock(request, 'unreadable-key')
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     const warning = page.getByText('Cashflut cannot read the saved key.', { exact: false })
     await expect(warning).toBeVisible()
     await warning.locator('..').getByRole('button', { name: 'Remove model' }).click()
@@ -706,7 +750,7 @@ test.describe('signed in', () => {
   })
 
   test('switches the suggestions on for both areas and shows the use', async ({ page, request }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
     await expect(page.getByText('Model: example-model')).toBeVisible()
@@ -724,7 +768,7 @@ test.describe('signed in', () => {
 
   test('says that no model is set up and lets a switch be switched off', async ({ page, request }) => {
     await mock(request, 'no-model')
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     await expect(page.getByText('The operator of this installation has set up no model.')).toBeVisible()
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
@@ -792,7 +836,7 @@ test.describe('signed in', () => {
     await expect(page.getByLabel('Your question')).toBeDisabled()
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Open the settings' }).click()
-    await expect(page).toHaveURL(/\/settings$/)
+    await expect(page).toHaveURL(/\/settings\?tab=ai$/)
   })
 
   test('takes a manual value back', async ({ page }) => {
@@ -1488,7 +1532,12 @@ test.describe('signed in', () => {
   })
 
   test('downloads the three exports', async ({ page }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=data')
+    await expect(page.getByText(/including balances and IBANs/)).toBeVisible()
+    await expect(page.getByText(/lists transactions from the accounts you manage/)).toBeVisible()
+    await expect(
+      page.getByText(/includes your profile, accounts, transactions and conversations/),
+    ).toBeVisible()
     for (const [button, name] of [
       ['Download accounts (CSV)', 'accounts.csv'],
       ['Download transactions (CSV)', 'transactions.csv'],
@@ -1604,12 +1653,9 @@ test.describe('signed in', () => {
       /^\?import_id=[\w-]+$/,
       'Also deleted: 1 tax mark.',
     )
-    await page.goto('/en-US/settings')
-    await counted(
-      () => page.getByRole('button', { name: 'Delete account' }).click(),
-      /^$/,
-      'Also deleted: 3 tax marks and 1 receipt.',
-    )
+    await page.goto('/en-US/settings?tab=data')
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Also deleted: 3 tax marks and 1 receipt.')
   })
 
   test.describe('when the marks cannot be counted', () => {
@@ -1627,11 +1673,9 @@ test.describe('signed in', () => {
           body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
         }),
       )
-      await page.goto('/en-US/settings')
-      await page.getByRole('button', { name: 'Delete account' }).click()
-      const confirm = page.getByRole('alertdialog')
-      await expect(confirm).toContainText('Cashflut could not count the tax marks')
-      await expect(confirm.getByRole('button', { name: 'Continue' })).toBeDisabled()
+      await page.goto('/en-US/settings?tab=data')
+      await expect(page.getByText('Cashflut could not count the tax marks', { exact: false })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
     })
   })
 
@@ -1651,14 +1695,13 @@ test.describe('signed in', () => {
   })
 
   test('deletes the own account after a confirmation', async ({ page }) => {
-    await page.goto('/de-DE/settings')
+    await page.goto('/de-DE/settings?tab=data')
     await expect(page).toHaveTitle('Einstellungen - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Weiter' }).click()
     const proof = page.getByRole('dialog')
-    await expect(proof).toContainText('Du verlierst sofort den Zugang')
-    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'id.example.com' })
+    await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
+    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'Example ID' })
     await proof.getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/account/return')
     await page.getByRole('dialog').getByRole('button', { name: 'Konto löschen' }).click()
@@ -1958,8 +2001,9 @@ test.describe('signed in', () => {
     await counted(() => page.getByRole('button', { name: 'Delete Phone plan' }).click())
     await page.goto(`/en-US/accounts/${savings}`)
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
-    await page.goto('/en-US/settings')
-    await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
+    await page.goto('/en-US/settings?tab=data')
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Also deleted: 1 contract document.')
   })
 
   test.describe('when the documents cannot be counted', () => {
@@ -2486,6 +2530,8 @@ test.describe('signed in', () => {
           '/household',
           '/bank-access',
           '/settings',
+          '/settings?tab=ai',
+          '/settings?tab=data',
         ]) {
           await page.goto(`/${locale}${path}`)
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -2667,6 +2713,9 @@ test.describe('notifications', () => {
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
+    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await expect(amount).toHaveValue('250.50')
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(page.getByText('The amount is saved.')).toBeVisible()
     await page.reload()

@@ -19,7 +19,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     accounts_go.totp_recovery_codes, accounts_go.totp_challenges,
     accounts_go.passkey_credentials, accounts_go.account_mail_tokens,
     accounts_go.api_keys, accounts_go.deletion_challenges,
-    accounts_go.credential_authorizations, accounts_go.oidc_returns
+    accounts_go.credential_authorizations, accounts_go.oidc_returns, accounts_go.apple_refresh_tokens
     TO cashflut_accounts;
 GRANT SELECT, INSERT, DELETE ON accounts_go.passkey_ceremonies,
     accounts_go.oidc_identities, accounts_go.oidc_attempts TO cashflut_accounts;

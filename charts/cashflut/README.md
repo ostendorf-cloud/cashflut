@@ -93,7 +93,9 @@ Kubernetes: `>=1.30.0-0`
 | api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required. |
+| api.oidcIcon | string | `""` | Set to keycloak for a Keycloak issuer. |
 | api.oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`CASHFLUT_OIDC_ISSUER`). Required. |
+| api.oidcName | string | `""` | Label on the sign-in button. Defaults to the issuer host. |
 | api.podAnnotations | object | `{}` | Annotations of the pod. |
 | api.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | api.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
@@ -109,6 +111,13 @@ Kubernetes: `>=1.30.0-0`
 | api.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | api.sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`CASHFLUT_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | api.shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`CASHFLUT_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| api.smtpFrom | string | `""` | Sender address with optional display name. |
+| api.smtpHost | string | `""` | SMTP server. Leave the mail settings empty to disable delivery. |
+| api.smtpPasswordSecretKey | string | `"password"` | Key of the SMTP password in that Secret. |
+| api.smtpPasswordSecretName | string | `""` | Existing Secret holding the SMTP password. |
+| api.smtpPort | string | `""` | SMTP port. Defaults to 587. |
+| api.smtpTls | string | `""` | Use starttls (default) or tls for implicit TLS. |
+| api.smtpUser | string | `""` | SMTP login. Requires a password. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
 | api.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
 | api.trustedProxyHeader | string | `""` | Header in which a trusted proxy sends the address of the client, for example `X-Forwarded-For` (`CASHFLUT_TRUSTED_PROXY_HEADER`). Empty uses the address of the connection. |

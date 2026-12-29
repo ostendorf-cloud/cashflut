@@ -9,7 +9,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
-import { accounts, displayName, resetAccount, setProvider, signedIn, trusted } from './mock-accounts.ts'
+import {
+  accounts,
+  mailMode,
+  displayName,
+  resetAccount,
+  setProvider,
+  signedIn,
+  trusted,
+} from './mock-accounts.ts'
 import {
   alex,
   brokenLogo,
@@ -194,6 +202,7 @@ function me() {
     id: alex.user_id,
     email: alex.email,
     name: displayName(),
+    deletion_mail: mailMode(),
     personal_space_id: personalSpace.id,
     household,
   }

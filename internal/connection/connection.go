@@ -487,6 +487,9 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	}
 	var old secret.String
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
 		old, err = s.store(ctx, q, userID, id, state, session)
 		return err
 	})
@@ -706,44 +709,47 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 	})
 }
 
-// EndAll ends every consent of a person before the person is deleted. It returns an error while a
-// consent may still be open, so the caller keeps the sessions and tries again. A consent that has
-// ended counts as done, and so does one that no request could end: its time is over, or the
-// provider or the key of the installation no longer opens it.
+// ErrConsentUnreadable means a stored session cannot be decrypted.
+var ErrConsentUnreadable = errors.New("cannot read stored consent")
+
+// ErrRevocation means the provider has not confirmed the end of a session.
+var ErrRevocation = errors.New("bank revocation unconfirmed")
+
+// EndAll requires confirmation for each stored consent, including those past their local expiry.
 func (s *Service) EndAll(ctx context.Context, userID uuid.UUID) error {
-	connections, err := s.Connections(ctx, userID)
+	var open []secret.String
+	var failed []error
+	err := s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
+		rows, err := q.StoredBankSessions(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("list consents: %w", err)
+		}
+		for _, c := range rows {
+			session := s.openSession(c.ID, c.SessionID, c.KeyID)
+			if session == "" {
+				failed = append(failed, ErrConsentUnreadable)
+				continue
+			}
+			open = append(open, session)
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	var open []secret.String
-	for _, c := range connections {
-		if c.ConsentExpiresAt != nil && !s.o.Now().Before(*c.ConsentExpiresAt) {
-			continue
-		}
-		if session := s.openSession(c.ID, c.SessionID, c.KeyID); session != "" {
-			open = append(open, session)
-		}
-	}
 	if len(open) == 0 {
-		return nil
+		return errors.Join(failed...)
 	}
 	client, _, err := s.Client(ctx, userID)
-	if errors.Is(err, fault.ApplicationMissing) || errors.Is(err, fault.ApplicationRejected) {
-		// Without a valid application there is nothing that could end a consent.
-		return nil
-	}
 	if err != nil {
 		return fmt.Errorf("open the bank application: %w", err)
 	}
-	var failed []error
 	for _, session := range open {
 		err := client.EndSession(ctx, session)
 		switch {
 		case err == nil, errors.Is(err, bank.ErrConsentExpired), errors.Is(err, bank.ErrConsentRevoked):
-		case errors.Is(err, bank.ErrRejected):
-			s.o.Logger.WarnContext(ctx, "ending a consent failed", "error", err)
 		default:
-			failed = append(failed, fmt.Errorf("end a consent: %w", err))
+			failed = append(failed, fmt.Errorf("%w: %w", ErrRevocation, err))
 		}
 	}
 	return errors.Join(failed...)

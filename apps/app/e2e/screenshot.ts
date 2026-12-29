@@ -37,6 +37,16 @@ async function ready(url: string) {
 }
 
 const shots = [
+  ...['general', 'ai', 'data'].flatMap((tab) =>
+    [360, 1280].map((width) => ({
+      name: 'settings-' + tab + '-' + width,
+      max: 5000,
+      locale: 'en-US',
+      mode: 'light' as const,
+      path: '/settings?tab=' + tab,
+      width,
+    })),
+  ),
   { name: 'accounts-en-light', max: 2000, locale: 'en-US', mode: 'light', path: '', width: 1280 },
   {
     name: 'account-de-dark',
@@ -62,7 +72,7 @@ try {
       viewport: { width: shot.width, height: 800 },
       reducedMotion: 'reduce',
     })
-    await context.addCookies([{ name: 'mock_session', value: '1', url: api }])
+    await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
     const page = await context.newPage()
     await page.goto(`${app}/${shot.locale}${shot.path}`)
     await page.getByRole('main').getByRole('heading', { level: 2 }).first().waitFor()

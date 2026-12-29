@@ -13,7 +13,7 @@ import {
   type AiTest,
 } from '#ui/ai-settings'
 
-const props = defineProps<{ space: Schemas['AiSpace']; label: string }>()
+const props = defineProps<{ active: boolean; space: Schemas['AiSpace']; label: string }>()
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const household = useHouseholdQuery()
@@ -21,6 +21,12 @@ const notify = useNotify()
 const { writeModel, setAiEnabled } = useMutations()
 const status = ref<AiStatus>()
 const removeOpen = ref(false)
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) removeOpen.value = false
+  },
+)
 const draft = ref<AiModel>()
 const supplier = computed(() =>
   props.space.supplier_id === session.me?.id

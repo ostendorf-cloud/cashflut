@@ -104,7 +104,12 @@ func (s *Service) RedirectURL() string { return s.o.PublicURL + CallbackPath }
 func (s *Service) now() time.Time { return s.o.Now().UTC() }
 
 func (s *Service) tx(ctx context.Context, userID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
-	return db.InUserTx(ctx, s.o.Pool, userID, fn)
+	return db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActivePerson(ctx, userID); err != nil {
+			return fmt.Errorf("check active person: %w", err)
+		}
+		return fn(q)
+	})
 }
 
 func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {

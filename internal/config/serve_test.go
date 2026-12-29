@@ -123,3 +123,44 @@ func TestWebPushSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderLabel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ host, name, icon, label, kind string }{
+		{"id.example.com:8443/realms/main", "  ", "", "id.example.com", "oidc"},
+		{"id.example.com", " Example ID ", "keycloak", "Example ID", "keycloak"},
+		{"accounts.google.com", "", "", "accounts.google.com", "google"},
+		{"login.microsoftonline.com", "", "", "login.microsoftonline.com", "microsoft"},
+		{"appleid.apple.com", "", "", "appleid.apple.com", "apple"},
+		{"accounts.google.com", "", "keycloak", "", ""},
+		{"id.example.com", "", "Keycloak", "", ""},
+		{"id.example.com", "", "other", "", ""},
+	} {
+		s, err := config.LoadService(environment(map[string]string{"CASHFLUT_OIDC_ISSUER": "https://" + tc.host, "CASHFLUT_OIDC_NAME": tc.name, "CASHFLUT_OIDC_ICON": tc.icon}))
+		if tc.kind == "" {
+			if err == nil || !strings.Contains(err.Error(), "CASHFLUT_OIDC_ICON") {
+				t.Error("expected an icon error")
+			}
+			continue
+		}
+		if err != nil || s.OIDCName != tc.label || s.OIDCKind != tc.kind {
+			t.Errorf("wrong provider for %s", tc.host)
+		}
+	}
+}
+
+func TestSMTP(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"CASHFLUT_SMTP_HOST": "smtp.example.com", "CASHFLUT_SMTP_FROM": "Cashflut <mail@example.com>"}
+	s, err := config.LoadService(environment(env))
+	if err != nil || s.SMTP.Port != "587" || s.SMTP.TLS != "starttls" {
+		t.Fatal("missing SMTP defaults")
+	}
+	for k, v := range map[string]string{"HOST": "", "PORT": "65536", "USER": "mailer", "PASSWORD": "sample", "TLS": "off", "FROM": "a@example.com\r\nBcc: b@example.com"} {
+		bad := maps.Clone(env)
+		bad["CASHFLUT_SMTP_"+k] = v
+		if _, err := config.LoadService(environment(bad)); err == nil || !strings.Contains(err.Error(), "SMTP") {
+			t.Errorf("accepted invalid %s", k)
+		}
+	}
+}

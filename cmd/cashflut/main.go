@@ -28,6 +28,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/dbwait"
+	"github.com/ostendorf-cloud/cashflut/internal/delivery"
 	"github.com/ostendorf-cloud/cashflut/internal/depot"
 	"github.com/ostendorf-cloud/cashflut/internal/depot/parqet"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
@@ -224,7 +225,8 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	})
 	households := household.New(pool, nil)
 	signIn, err = auth.New(auth.Options{
-		Pool: pool, AccountPool: accountPool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
+		Mail: delivery.New(ctx, service.SMTP, service.AppURL, logger),
+		Pool: pool, AccountPool: accountPool, Issuer: service.OIDCIssuer, ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
 		AllowedEmails: service.AllowedEmails, Origin: service.AppURL, EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
 		Erase: erasure.New(pool, connections, households), TrustedProxyHeader: service.TrustedProxyHeader, Logger: logger,
 	})

@@ -14,7 +14,7 @@ const { state, householdOff } = useQuestionAccess()
     <UiAlertDescription>
       <p>{{ t('questions.off') }}</p>
       <NuxtLink
-        :to="localePath('/settings')"
+        :to="localePath({ path: '/settings', query: { tab: 'ai' } })"
         class="inline-flex min-h-6 items-center underline max-md:min-h-11"
       >
         {{ t('questions.toSettings') }}

@@ -79,7 +79,7 @@ async function take(browser: Browser, picture: Picture) {
     // A service worker would answer requests past the route below.
     serviceWorkers: 'block',
   })
-  await context.addCookies([{ name: 'mock_session', value: '1', url: api }])
+  await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
   const page = await context.newPage()
   // The demo data has a bank whose consent has ended, which the tests of the app need. The pictures
   // show an installation in order, without that warning.

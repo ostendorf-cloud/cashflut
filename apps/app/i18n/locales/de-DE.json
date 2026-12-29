@@ -67,7 +67,7 @@
   "signIn": {
     "title": "Anmelden",
     "text": "Nur E-Mail-Adressen, die der Betreiber erlaubt, kommen hinein.",
-    "provider": "Anmelden mit {name}",
+    "provider": "Mit {provider} anmelden",
     "first": "Nimm beim ersten Mal den Anbieter. Danach kannst du in den Einstellungen ein Passwort oder einen Passkey hinzufügen."
   },
   "accountReturn": {
@@ -424,7 +424,7 @@
     },
     "invite": {
       "title": "Person einladen",
-      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. {product} verschickt keine E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
+      "text": "Gib die Adresse ein, mit der sich die Person anmeldet. {product} verschickt Einladungen nicht per E-Mail, sag ihr also selbst Bescheid. Sie sieht die Einladung nach der Anmeldung. Die Einladung gilt 14 Tage.",
       "field": "E-Mail-Adresse",
       "invalid": "Gib eine E-Mail-Adresse wie alex{'@'}example.com ein.",
       "action": "Einladen",
@@ -584,28 +584,29 @@
       "totp": "Authenticator-App",
       "noTotp": "Ist sie eingerichtet, fragt jede Anmeldung auch nach einem Code aus der App."
     },
-    "appearance": {
-      "title": "Darstellung",
-      "text": "Wähle Sprache und Farbmodus für diesen Browser."
-    },
     "delete": {
-      "title": "Dein Konto löschen",
-      "text": "Löscht alles, was {product} über dich speichert.",
       "action": "Konto löschen",
-      "confirmTitle": "Dein Konto löschen?",
-      "confirmText": "Das Konto {email} wird mit seinen Bankverbindungen, Konten und Umsätzen gelöscht. Die Zustimmungen bei den Banken enden, und du verlässt deinen Haushalt. Das lässt sich nicht rückgängig machen. Auch deine Gespräche werden gelöscht.",
-      "next": "Weiter",
-      "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen."
+      "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen.",
+      "verify": "Bestätige vor der Löschanfrage deine E-Mail-Adresse. Die Bestätigung allein löscht nichts.",
+      "send": "Bestätigungslink senden",
+      "sent": "Prüfe dein Postfach und aktualisiere danach den Status.",
+      "refresh": "Status aktualisieren",
+      "confirm": "E-Mail-Adresse bestätigen",
+      "verified": "Adresse bestätigt. Beantrage die Löschung separat in den Einstellungen.",
+      "invalid": "Der Link ist ungültig oder abgelaufen. Fordere einen neuen an.",
+      "dependencies": "Verschiebe zuerst die von dir verwalteten Konten aus dem Haushalt. Bleibt die Löschung gesperrt, bitte den Betreiber um Hilfe mit abhängigen Daten.",
+      "taxes": "Jahresarchiv für die Steuer mit Belegen als ZIP herunterladen",
+      "loss": "Du verlierst dauerhaft deinen Zugang, deine Konten, Buchungen, Gespräche und privaten Dateien. {product} beendet Bankfreigaben, stoppt die Synchronisierung und entfernt gespeicherte Zugangsdaten. Entferne die private Integration selbst in Parqet. Dateien werden zur Löschung vorgemerkt. Andere Mitglieder behalten Dokumente, Regeln und Kategorien des Haushalts, weil sie diese weiter nutzen. Sie müssen deinen Modellschlüssel ersetzen. Die alte Konto-ID und Zeitangaben bleiben zur Kontrolle der Löschung erhalten. Sicherungen laufen nach dem Zeitplan des Betreibers ab."
     },
     "export": {
-      "title": "Daten exportieren",
-      "text": "Lade die Konten herunter, die du verwaltest, mit ihren Umsätzen. Die Dateien enthalten IBANs und Umsätze, bewahre sie also sicher auf.",
+      "transactionsText": "Die Datei enthält die Umsätze der Konten, die du verwaltest.",
+      "dataText": "Die Datei enthält unter anderem dein Profil, deine Konten, Umsätze und Gespräche.",
+      "text": "Die Datei enthält die Konten, die du verwaltest, mit Kontoständen und IBANs. Bewahre die Dateien sicher auf.",
       "accounts": "Konten herunterladen (CSV)",
       "transactions": "Umsätze herunterladen (CSV)",
       "data": "Alle Daten herunterladen (JSON)"
     },
     "notifications": {
-      "title": "Mitteilungen",
       "label": "Auf diesem Gerät benachrichtigen",
       "text": "Zeigt die unten gewählten Mitteilungen auf diesem Gerät. Sie nennen weder Bank noch Konto oder Betrag.",
       "install": "Füge {product} auf dem iPhone oder iPad zum Home-Bildschirm hinzu und öffne es von dort. Danach kannst du das hier einschalten.",
@@ -1285,7 +1286,7 @@
       "deleted": "Das Dokument ist gelöscht.",
       "warning": {
         "loading": "{product} zählt die Vertragsdokumente, die gelöscht würden.",
-        "failed": "{product} konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+        "failed": "{product} konnte die Vertragsdokumente nicht zählen, die damit gelöscht würden. Versuche es noch einmal.",
         "deleted": "Außerdem gelöscht: {count} Vertragsdokument. | Außerdem gelöscht: {count} Vertragsdokumente."
       }
     }
@@ -1808,7 +1809,7 @@
     },
     "warning": {
       "loading": "{product} zählt die Steuermarkierungen, die gelöscht würden.",
-      "failed": "{product} konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Schließe den Dialog und versuche es noch einmal.",
+      "failed": "{product} konnte die Steuermarkierungen nicht zählen, die damit gelöscht würden. Versuche es noch einmal.",
       "marks": "Außerdem gelöscht: {marks}.",
       "both": "Außerdem gelöscht: {marks} und {receipts}.",
       "members": "Mitgezählt sein können Markierungen anderer Mitglieder, auch ehemaliger."

@@ -17,6 +17,6 @@ allowBuilds:
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
   # and pnpm refuses the install when a build script is not allowed.
   vue-demi: true
-# The components of the accounts ship in this release.
+# Shared settings and account deletion ship in this release.
 minimumReleaseAgeExclude:
-  - '@ostendorf-cloud/ui@0.13.0'
+  - '@ostendorf-cloud/ui@0.14.0'

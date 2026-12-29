@@ -62,3 +62,7 @@ WHERE s.expires_at <= @now
   AND NOT EXISTS (SELECT 1 FROM accounts_go.oidc_attempts o WHERE o.session_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM accounts_go.oidc_returns r WHERE r.session_id = s.id)
   AND NOT EXISTS (SELECT 1 FROM accounts_go.passkey_ceremonies p WHERE p.session_id = s.id);
+
+-- name: VerifiedForDeletion :one
+SELECT count(*) FROM accounts_go.accounts
+WHERE id = @id AND deleted_at IS NULL AND email_verified_at IS NOT NULL;

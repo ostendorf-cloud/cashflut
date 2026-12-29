@@ -69,3 +69,17 @@ SELECT cashflut_decline_invitation(@invitation_id::uuid) AS declined;
 
 -- name: ForgetInvitations :exec
 SELECT cashflut_forget_invitations();
+
+-- name: LockManagedForDeletion :exec
+SELECT id FROM accounts WHERE managed_by = @user_id ORDER BY id FOR UPDATE;
+
+-- name: DeletionWouldAffectOthers :one
+-- Compare both mark counts in one snapshot. The function includes marks of former members.
+SELECT EXISTS (
+    SELECT 1 FROM accounts a JOIN space_members m ON m.space_id = a.space_id
+    WHERE a.managed_by = @user_id AND m.user_id <> @user_id
+) OR (SELECT marks FROM cashflut_count_tax_marks(NULL, NULL, NULL))
+    <> (SELECT count(*) FROM tax_marks WHERE user_id = @user_id) AS affected;
+
+-- name: LockActivePerson :one
+SELECT id FROM users WHERE id = @user_id AND email <> '' FOR SHARE;

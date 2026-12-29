@@ -19,7 +19,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 
 /** Confirms a change with a sign-in at the provider. The page comes back with the dialog open. */
 async function proveAtProvider(page: Page, action: string) {
-  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
   await dialog(page).getByRole('button', { name: action, exact: true }).click()
   await expect(page).toHaveURL(/\/account\/return$/)
   await expect(dialog(page)).toBeVisible()
@@ -60,7 +60,7 @@ test.describe('a sign-in at the provider', () => {
     test(`says that it was ${answer} and leads back`, async ({ page, request }) => {
       await request.post(`${apiOrigin}/__mock/provider?${answer}`)
       await page.goto('/en-US/sign-in')
-      await button(page, 'Sign in with id.example.com').click()
+      await button(page, 'Sign in with Example ID').click()
       await expect(page).toHaveURL('/account/return')
       await expect(page.getByRole('main').getByRole('status')).toContainText(text)
       await expectAccessible(page)
@@ -76,7 +76,7 @@ test.describe('a sign-in at the provider', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await request.post(`${apiOrigin}/__mock/provider?factor`)
     await page.goto('/de-DE/sign-in')
-    await button(page, 'Anmelden mit id.example.com').click()
+    await button(page, 'Mit Example ID anmelden').click()
     await expect(page).toHaveURL('/account/return')
     await expect(dialog(page)).toContainText('Gib den Code aus deiner Authenticator-App ein')
     await expectAccessible(page)
@@ -152,7 +152,7 @@ test.describe('the own account', () => {
 
     await unlink.last().click()
     await request.post(`${apiOrigin}/__mock/provider?refused`)
-    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
     await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
     await expect(page).toHaveURL('/account/return')
     await button(page, 'Back').click()
@@ -239,7 +239,7 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
   await request.post(`${apiOrigin}/__mock/reset`)
   await secureApp(async (page, origin) => {
     await page.goto('/en-US/sign-in')
-    await button(page, 'Sign in with id.example.com').click()
+    await button(page, 'Sign in with Example ID').click()
     await expect(home(page)).toBeVisible()
     const cookies = await page.context().cookies(origin)
     expect(cookies.map(({ name, secure, httpOnly }) => ({ name, secure, httpOnly }))).toEqual([
@@ -250,5 +250,82 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
     expect(await page.context().cookies(origin)).toEqual([])
+  })
+})
+
+test('verifies the address and previews deletion without consuming the link', async ({
+  page,
+  context,
+  request,
+}) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/provider?mail`)
+  await page.goto('/en-US/settings?tab=data')
+  await button(page, 'Send verification link').click()
+  await expect(page.getByText('Check your inbox, then refresh here.')).toBeVisible()
+  const fragment = '#' + 'A'.repeat(43)
+  await page.goto('/en-US/account/verify' + fragment)
+  await expect(page).toHaveURL('/en-US/account/verify')
+  await button(page, 'Verify email address').click()
+  await expect(page.getByText(/Address verified/)).toBeVisible()
+  await page.goto('/en-US/settings?tab=data')
+  await button(page, 'Delete account').click()
+  await proveAtProvider(page, 'Send link')
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(dialog(page)).toBeHidden()
+  await page.goto('/en-US/settings?tab=data')
+  await expect(button(page, 'Withdraw request')).toBeVisible()
+  await context.clearCookies()
+  await page.goto('/de-DE/account/delete' + fragment)
+  await expect(page).toHaveURL('/de-DE/account/delete')
+  await expect(page.getByText('alex@example.com')).toBeVisible()
+  await page.goto('/en-US/account/delete' + fragment)
+  await button(page, 'Delete account for good').click()
+  await expect(page.getByText('Your account is closed.')).toBeVisible()
+})
+
+for (const kind of ['oidc', 'unknown']) {
+  test(`shows the neutral key for ${kind}`, async ({ page }) => {
+    await page.route('**/v1/auth/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.providers[0].kind = kind
+      await route.fulfill({ response, json })
+    })
+    await page.goto('/en-US/sign-in')
+    const provider = button(page, 'Sign in with Example ID')
+    await expect(provider.locator('svg')).toBeVisible()
+    await expect(provider.locator('img')).toHaveCount(0)
+  })
+}
+
+test.describe('account deletion errors', () => {
+  test.use({ allowStatuses: [401, 410, 503] })
+  test('retries verification after a temporary failure', async ({ page }) => {
+    await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 503, json: {} }), {
+      times: 1,
+    })
+    await page.goto('/en-US/account/verify#' + 'A'.repeat(43))
+    await button(page, 'Verify email address').click()
+    await expect(page.getByText('The request failed. Try again.')).toBeVisible()
+    await button(page, 'Try again').click()
+    await expect(page.getByText(/Address verified/)).toBeVisible()
+  })
+  test('discards an expired verification link', async ({ page }) => {
+    await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 410, json: {} }))
+    await page.goto('/en-US/account/verify#' + 'A'.repeat(43))
+    await button(page, 'Verify email address').click()
+    await expect(page.getByText(/This link is invalid or expired/)).toBeVisible()
+    await expect(button(page, 'Try again')).toHaveCount(0)
+  })
+  test('retries a failed count before offering deletion', async ({ page, context }) => {
+    await signIn(context)
+    await page.route('**/tax-mark-counts*', (route) => route.fulfill({ status: 503, json: {} }))
+    await page.goto('/en-US/settings?tab=data')
+    await expect(page.getByText(/could not count the tax marks/)).toBeVisible()
+    await expect(button(page, 'Delete account')).toHaveCount(0)
+    await page.unroute('**/tax-mark-counts*')
+    await button(page, 'Try again').click()
+    await expect(button(page, 'Delete account')).toBeVisible()
   })
 })

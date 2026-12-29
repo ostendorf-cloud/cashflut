@@ -254,6 +254,15 @@
           "type": "string",
           "pattern": "^(https?://.+)?$"
         },
+        "smtpHost": {"type": "string"},
+        "smtpPort": {"type": "string"},
+        "smtpFrom": {"type": "string"},
+        "smtpTls": {"type": "string", "enum": ["", "starttls", "tls"]},
+        "smtpUser": {"type": "string"},
+        "smtpPasswordSecretName": {"type": "string"},
+        "smtpPasswordSecretKey": {"type": "string"},
+        "oidcName": { "type": "string" },
+        "oidcIcon": { "type": "string", "enum": ["", "keycloak"] },
         "oidcClientId": {
           "type": "string"
         },

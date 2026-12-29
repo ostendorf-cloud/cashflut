@@ -38,7 +38,8 @@ func optional(s string) *string {
 
 func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeResponseObject, error) {
 	u := userFrom(ctx)
-	me := gen.Me{Id: u.ID, Email: u.Email}
+	mail := a.Auth.MailEnabled()
+	me := gen.Me{Id: u.ID, Email: u.Email, DeletionMail: &mail}
 	err := db.InUserTx(ctx, a.Pool, u.ID, func(q *sqlcgen.Queries) error {
 		var err error
 		if me.Name, err = q.GetUserName(ctx, u.ID); err != nil {

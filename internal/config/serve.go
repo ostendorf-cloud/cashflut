@@ -40,19 +40,21 @@ type Service struct {
 	// AppURL is the address of the web app, which is also the allowed origin.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered.
-	AllowedHosts     []string
-	OIDCIssuer       string
-	OIDCClientID     string
-	OIDCClientSecret secret.String
-	AllowedEmails    []string
-	EncryptionKey    []byte
-	SessionTTL       time.Duration
+	AllowedHosts       []string
+	OIDCName, OIDCKind string
+	OIDCIssuer         string
+	OIDCClientID       string
+	OIDCClientSecret   secret.String
+	AllowedEmails      []string
+	EncryptionKey      []byte
+	SessionTTL         time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
 	// EnableBankingURL is the address of the API of Enable Banking.
 	EnableBankingURL string
 	// VAPID is empty while the server sends no notifications.
 	VAPID VAPID
+	SMTP  SMTP
 	// AI is empty while no model is set up.
 	AI AI
 	// Files says where files are kept. It is empty without a store.
@@ -171,6 +173,7 @@ func LoadService(getenv Getenv) (Service, error) {
 	s.Files = r.files()
 	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
 	s.PublicURL, s.AppURL = public.String(), app.String()
+	s.SMTP = r.smtp(s.AppURL)
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
 	local := public.Scheme == "http" && loopback(public.Hostname())
 	// The browser keeps the session and the passkeys for one origin.
@@ -184,6 +187,21 @@ func LoadService(getenv Getenv) (Service, error) {
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
 		r.fail("OIDC_ISSUER", "needs https, except while %sPUBLIC_URL is a loopback address", Prefix)
+	} else if issuer != nil {
+		s.OIDCName = strings.TrimSpace(r.value("OIDC_NAME"))
+		if s.OIDCName == "" {
+			s.OIDCName = issuer.Hostname()
+		}
+		s.OIDCKind = map[string]string{"accounts.google.com": "google", "login.microsoftonline.com": "microsoft", "appleid.apple.com": "apple"}[strings.ToLower(issuer.Hostname())]
+		icon := r.value("OIDC_ICON")
+		switch {
+		case icon != "" && (icon != "keycloak" || s.OIDCKind != ""):
+			r.fail("OIDC_ICON", "use keycloak only for an unrecognized provider or leave empty")
+		case icon != "":
+			s.OIDCKind = icon
+		case s.OIDCKind == "":
+			s.OIDCKind = "oidc"
+		}
 	}
 	if s.EnableBankingURL == "" {
 		s.EnableBankingURL = DefaultEnableBankingURL

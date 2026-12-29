@@ -222,6 +222,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		usage := strings.HasSuffix(source.Path, "_remove_space_usage.sql")
+		if usage {
+			checkSpaceUsageDeletion(t, conn, true)
+		}
 		if !strings.Contains(string(sql), "-- +goose Down") {
 			continue
 		}
@@ -294,6 +298,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}
+		if usage {
+			checkSpaceUsageDeletion(t, conn, false)
+		}
 		if diff := cmp.Diff(before, schema(t, conn)); diff != "" {
 			t.Errorf("down %d does not restore the schema:\n%s", source.Version, diff)
 		}
@@ -332,6 +339,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			if err := conn.QueryRowContext(t.Context(), "SELECT count(*) FROM sync_runs WHERE NOT attended AND request_data IS NULL").Scan(&n); err != nil || n != 2 {
 				t.Fatalf("lost run: %v", err)
 			}
+		}
+		if usage {
+			checkSpaceUsageDeletion(t, conn, true)
 		}
 		if diff := cmp.Diff(up, schema(t, conn)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)
@@ -619,5 +629,35 @@ func checkInterestTermsMigration(t *testing.T, conn *sql.DB, provider *goose.Pro
 	}
 	if _, err := conn.ExecContext(t.Context(), "DELETE FROM interest_terms"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func checkSpaceUsageDeletion(t *testing.T, conn *sql.DB, removed bool) {
+	t.Helper()
+	ctx := t.Context()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `
+ INSERT INTO spaces(id,name,kind) VALUES ('01999999-0000-7000-8000-000000000099','test','household');
+ INSERT INTO ai_subject_totals(subject_id,source,day,tokens) VALUES
+ ('01999999-0000-7000-8000-000000000099','own',current_date,5),('survivor','own',current_date,6);
+ INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES
+ ('01999999-0000-7000-8000-000000000099','own',current_date,5),('survivor','own',current_date,6);
+ DELETE FROM spaces WHERE id='01999999-0000-7000-8000-000000000099'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	err = tx.QueryRowContext(ctx, `SELECT
+ (NOT EXISTS(SELECT FROM ai_subject_totals WHERE subject_id='01999999-0000-7000-8000-000000000099'))=$1 AND
+ (NOT EXISTS(SELECT FROM ai_reservations WHERE subject_id='01999999-0000-7000-8000-000000000099'))=$1 AND
+ EXISTS(SELECT FROM ai_subject_totals WHERE subject_id='survivor' AND tokens=6) AND
+ EXISTS(SELECT FROM ai_reservations WHERE subject_id='survivor' AND estimate=6) AND
+ NOT has_function_privilege('cashflut_app','cashflut_remove_model()','EXECUTE')`, removed).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("space usage cleanup or privileges, expected removal %t: %v", removed, err)
 	}
 }

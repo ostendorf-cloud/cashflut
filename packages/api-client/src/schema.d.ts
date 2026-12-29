@@ -3383,6 +3383,11 @@ export interface components {
         /** @description The signed-in person. */
         Me: {
             /**
+             * @description Whether deleting this account requires email confirmation.
+             * @example true
+             */
+            deletion_mail?: boolean;
+            /**
              * Format: uuid
              * @description The id of the person.
              * @example 01970000-0000-7000-8000-000000000001

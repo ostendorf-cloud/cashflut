@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"net/http"
 	"sync"
 	"testing"
@@ -167,6 +168,14 @@ func TestDeleteWithAnAccountInTheHousehold(t *testing.T) {
 	mine := anna.account(bankstub.CurrentIBAN)
 	anna.do(http.MethodPut, "/v1/accounts/"+mine.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
 	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/invitations", map[string]any{"email": eve}, http.StatusCreated, nil)
+	rec := anna.send(http.MethodPost, "/v1/auth/v1/accounts/current/deletion", anna.deletionProof())
+	if rec.Code != http.StatusConflict || !bytes.Contains(rec.Body.Bytes(), []byte("dependent_records")) {
+		t.Fatalf("expected refusal, got %d", rec.Code)
+	}
+	if len(ben.accounts()) != 1 || f.bank.EndedSessions() != 0 {
+		t.Fatal("refusal changed the household")
+	}
+	anna.do(http.MethodPut, "/v1/accounts/"+mine.Id.String()+"/assignment", assign(nil), http.StatusOK, nil)
 	anna.deleteAccount()
 	if len(ben.accounts()) != 0 || f.count(t, "SELECT count(*) FROM transactions") != 0 {
 		t.Error("rows of the deleted person stay")

@@ -330,3 +330,7 @@ UPDATE transactions t
 SET title_fallback = NULLIF(n.fallback, ''), title_kind = n.kind, updated_at = now()
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@fallbacks::text[]) AS fallback, unnest(@kinds::text[]) AS kind) AS n
 WHERE t.id = n.id AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL);
+
+-- name: StoredBankSessions :many
+SELECT id, session_id, key_id FROM bank_connections
+WHERE user_id = @user_id AND session_id IS NOT NULL ORDER BY id;

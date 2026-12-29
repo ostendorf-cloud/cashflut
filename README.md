@@ -40,7 +40,7 @@ cd cashflut
 docker compose --profile app up --build --detach
 ```
 
-Open <http://localhost:3000> and choose **Sign in with oidc-stub**. The stub signs you in as `user@example.com`. You can read the documentation at <http://localhost:3100> and visit the landing page at <http://localhost:3200>.
+Open <http://localhost:3000> and choose **Sign in with Stub**. The stub signs you in as `user@example.com`. You can read the documentation at <http://localhost:3100> and visit the landing page at <http://localhost:3200>.
 
 [Getting started](docs/01.getting-started/1.run-cashflut.md) explains how to connect the stub bank and sign in as a second person.
 

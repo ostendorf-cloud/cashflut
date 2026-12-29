@@ -452,6 +452,7 @@ func (s *Service) unlink(w http.ResponseWriter, r *http.Request, in input) {
 }
 
 type providerLabel struct {
+	Kind        string `json:"kind,omitempty"`
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
 }
@@ -460,7 +461,7 @@ func (s *Service) offeredMethods(w http.ResponseWriter, _ *http.Request) {
 	respond(w, http.StatusOK, struct {
 		accounts.OfferedMethods
 		Providers []providerLabel `json:"providers"`
-	}{s.accounts.SignInMethods(), []providerLabel{{providerID, s.providerName()}}})
+	}{s.accounts.SignInMethods(), []providerLabel{{s.o.ProviderKind, providerID, s.providerName()}}})
 }
 
 // accountMethods lists the credentials and one page of the linked identities.
@@ -496,7 +497,7 @@ func (s *Service) accountMethods(w http.ResponseWriter, r *http.Request) {
 	for _, l := range m.Links {
 		item := linked{Subject: l.Subject, Email: l.Email, LinkedAt: l.LinkedAt.UTC()}
 		if l.Issuer == s.o.Issuer {
-			item.Provider = &providerLabel{providerID, s.providerName()}
+			item.Provider = &providerLabel{s.o.ProviderKind, providerID, s.providerName()}
 			item.Removable = m.Remains(true)
 		}
 		items = append(items, item)

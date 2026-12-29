@@ -67,7 +67,7 @@
   "signIn": {
     "title": "Sign in",
     "text": "Only email addresses that the operator allows can get in.",
-    "provider": "Sign in with {name}",
+    "provider": "Sign in with {provider}",
     "first": "Use the provider the first time. You can add a password or a passkey in the settings afterwards."
   },
   "accountReturn": {
@@ -424,7 +424,7 @@
     },
     "invite": {
       "title": "Invite a person",
-      "text": "Enter the address the person signs in with. {product} sends no email, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
+      "text": "Enter the address the person signs in with. {product} does not email invitations, so tell them yourself. They see the invitation after signing in. It is valid for 14 days.",
       "field": "Email address",
       "invalid": "Enter an email address such as alex{'@'}example.com.",
       "action": "Invite",
@@ -584,28 +584,29 @@
       "totp": "Authenticator app",
       "noTotp": "After it is set up, each sign-in also asks for a code from the app."
     },
-    "appearance": {
-      "title": "Appearance",
-      "text": "Choose the language and the color mode of this browser."
-    },
     "delete": {
-      "title": "Delete your account",
-      "text": "Deletes everything {product} holds about you.",
       "action": "Delete account",
-      "confirmTitle": "Delete your account?",
-      "confirmText": "The account {email} is deleted with its bank connections, accounts and transactions. Bank consents end and you leave your household. This cannot be undone. Your conversations are deleted too.",
-      "next": "Continue",
-      "warning": "You lose access at once. Everything is deleted in the background, and this cannot be undone."
+      "warning": "You lose access at once. Everything is deleted in the background, and this cannot be undone.",
+      "verify": "Verify your email address before requesting deletion. Verification alone does not delete anything.",
+      "send": "Send verification link",
+      "sent": "Check your inbox, then refresh here.",
+      "refresh": "Refresh verification",
+      "confirm": "Verify email address",
+      "verified": "Address verified. Request deletion separately in Settings.",
+      "invalid": "This link is invalid or expired. Request a new one.",
+      "dependencies": "First move the accounts you manage out of the household. If the request is still blocked, ask the operator for help with dependent records.",
+      "taxes": "Download the yearly tax ZIP with receipts",
+      "loss": "You permanently lose your sign-in, accounts, transactions, conversations and private files. {product} ends bank consents, stops syncing and removes saved credentials. Remove the private integration in Parqet yourself. Files enter the deletion queue. Other members keep household documents, rules and categories because they still use them. They must replace any model key you supplied. The old account ID and timestamps remain to track cleanup. Backups expire on the operator’s schedule."
     },
     "export": {
-      "title": "Export your data",
-      "text": "Download the accounts you manage, with their transactions. The files hold IBANs and transactions, so keep them in a safe place.",
+      "transactionsText": "The file lists transactions from the accounts you manage.",
+      "dataText": "The file includes your profile, accounts, transactions and conversations.",
+      "text": "The file lists the accounts you manage, including balances and IBANs. Keep your downloads in a safe place.",
       "accounts": "Download accounts (CSV)",
       "transactions": "Download transactions (CSV)",
       "data": "Download all data (JSON)"
     },
     "notifications": {
-      "title": "Notifications",
       "label": "Notify me on this device",
       "text": "Shows the messages chosen below on this device. They name no bank, account or amount.",
       "install": "On an iPhone or iPad, add {product} to the Home Screen and open it from there. Then you can switch this on.",
@@ -1285,7 +1286,7 @@
       "deleted": "The document is deleted.",
       "warning": {
         "loading": "{product} counts the contract documents that would be deleted.",
-        "failed": "{product} could not count the contract documents that this would delete. Close the dialog and try again.",
+        "failed": "{product} could not count the contract documents that this would delete. Try again.",
         "deleted": "Also deleted: {count} contract document. | Also deleted: {count} contract documents."
       }
     }
@@ -1808,7 +1809,7 @@
     },
     "warning": {
       "loading": "{product} counts the tax marks that would be deleted.",
-      "failed": "{product} could not count the tax marks that this would delete. Close the dialog and try again.",
+      "failed": "{product} could not count the tax marks that this would delete. Try again.",
       "marks": "Also deleted: {marks}.",
       "both": "Also deleted: {marks} and {receipts}.",
       "members": "The count may include marks of other members, also of former ones."
