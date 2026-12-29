@@ -16,23 +16,26 @@ const broken = computed(
 
 <template>
   <li class="relative flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4 hover:bg-accent/50">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h3 class="font-medium break-words">
-        <!-- The link covers the row. -->
-        <NuxtLink
-          :to="to"
-          class="rounded-sm outline-none after:absolute after:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >{{ account.name }}</NuxtLink
-        >
-      </h3>
-      <p class="text-sm text-muted-foreground">
-        {{ t(`accountKind.${account.kind}`) }}
-        <template v-if="manager"> · {{ t('accounts.managedBy', { name: manager }) }}</template>
-      </p>
-      <p v-if="broken" class="flex items-center gap-1.5 text-sm text-destructive">
-        <TriangleAlert class="size-4" aria-hidden="true" />
-        {{ t('accounts.consentEnded') }}
-      </p>
+    <div class="flex min-w-0 items-start gap-3">
+      <BankLogo :account="account" />
+      <div class="flex min-w-0 flex-col gap-1">
+        <h3 class="font-medium break-words">
+          <!-- The link covers the row. -->
+          <NuxtLink
+            :to="to"
+            class="rounded-sm outline-none after:absolute after:inset-0 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >{{ account.name }}</NuxtLink
+          >
+        </h3>
+        <p class="text-sm text-muted-foreground">
+          {{ t(`accountKind.${account.kind}`) }}
+          <template v-if="manager"> · {{ t('accounts.managedBy', { name: manager }) }}</template>
+        </p>
+        <p v-if="broken" class="flex items-center gap-1.5 text-sm text-destructive">
+          <TriangleAlert class="size-4" aria-hidden="true" />
+          {{ t('accounts.consentEnded') }}
+        </p>
+      </div>
     </div>
     <div class="flex flex-col items-end gap-1 text-right tabular-nums">
       <template v-for="entry in account.balances" :key="entry.currency">

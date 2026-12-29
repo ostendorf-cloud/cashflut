@@ -75,6 +75,45 @@ func schema(t *testing.T, conn *sql.DB) []string {
 	return out
 }
 
+// checkLogos looks at what the migration of the logos fills in and refuses, and leaves a row in each
+// new table for the way down.
+func checkLogos(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	const account = "01999999-0000-7000-8000-000000000004"
+	var kept bool
+	if err := conn.QueryRowContext(t.Context(), `SELECT institution_name = 'Bank' AND institution_country = 'DE' FROM accounts WHERE id = $1`, account).Scan(&kept); err != nil || !kept {
+		t.Fatalf("the bank of a connected account: %v", err)
+	}
+	const logo = `INSERT INTO bank_logos (id, bank_country, bank_name, listed_at, content, content_type, fetched_at) VALUES (gen_random_uuid(), `
+	for _, statement := range []string{
+		"UPDATE accounts SET institution_name = NULL", "UPDATE accounts SET institution_country = NULL",
+		"UPDATE accounts SET institution_name = ''", "UPDATE accounts SET institution_name = repeat('a', 201)",
+		"UPDATE accounts SET institution_country = 'de'",
+		logo + `'de', 'x', now(), NULL, NULL, NULL)`,
+		logo + `'DE', 'x', now(), 'x', 'image/png', NULL)`,
+		logo + `'DE', 'x', now(), 'x', 'image/svg+xml', now())`,
+		logo + `'DE', 'x', now(), convert_to(repeat('x', 262145), 'UTF8'), 'image/png', now())`,
+		`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
+			SELECT gen_random_uuid(), space_id, id, 'files/pdf', 'k', 'application/pdf', 1 FROM accounts`,
+		`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
+			SELECT gen_random_uuid(), space_id, id, 'files/large', 'k', 'image/png', 1048577 FROM accounts`,
+	} {
+		if _, err := conn.ExecContext(t.Context(), statement); err == nil {
+			t.Errorf("accepted: %s", statement)
+		}
+	}
+	for _, statement := range []string{
+		"UPDATE accounts SET institution_name = NULL, institution_country = NULL",
+		logo + `'DE', 'x', now(), convert_to(repeat('x', 262144), 'UTF8'), 'image/png', now())`,
+		`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
+			SELECT gen_random_uuid(), space_id, id, 'files/' || id, 'k', 'image/png', 1048576 FROM accounts`,
+	} {
+		if _, err := conn.ExecContext(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+}
+
 // Every migration goes up, down and up again, with rows in the tables of the ones before it.
 func TestMigrationsUpDownUp(t *testing.T) {
 	t.Parallel()
@@ -203,6 +242,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_logos.sql") {
+			checkLogos(t, conn)
+		}
 		if strings.HasSuffix(source.Path, "_additional_bank_balances.sql") {
 			const add = "INSERT INTO additional_bank_balances (id,space_id,account_id,as_of,amount,currency) SELECT gen_random_uuid(),space_id,id,current_date,40,'USD' FROM accounts"
 			if _, err := conn.ExecContext(t.Context(), add); err != nil {
@@ -269,6 +311,14 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			var kept bool
 			if err := conn.QueryRowContext(t.Context(), `SELECT name='Edited' AND kind='other' AND bank_name IS NULL AND bank_kind IS NULL FROM accounts`).Scan(&kept); err != nil || !kept {
 				t.Fatalf("downgrade: %v", err)
+			}
+		}
+		if strings.HasSuffix(source.Path, "_logos.sql") {
+			// The way down lists the objects of the pictures, and the way up fills the bank in again.
+			var due, filled int
+			if err := conn.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM file_deletions d JOIN accounts a ON d.object_key = 'files/' || a.id),
+				(SELECT count(*) FROM accounts WHERE institution_name = 'Bank')`).Scan(&due, &filled); err != nil || due == 0 || filled == 0 {
+				t.Fatalf("%d objects due, %d banks: %v", due, filled, err)
 			}
 		}
 		if unreadable {

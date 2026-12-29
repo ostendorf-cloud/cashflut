@@ -6,6 +6,9 @@ package bankstub
 const (
 	BankName    = "Stub Bank"
 	BankCountry = "DE"
+	// PlainBankName has no logo, and the logo of BrokenBankName is no picture.
+	PlainBankName  = "Stub Bank without a logo"
+	BrokenBankName = "Stub Bank with a broken logo"
 )
 
 // The accounts by index, as AddTransaction takes them.

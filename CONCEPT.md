@@ -17,6 +17,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Each person registers an own application at Enable Banking and connects their banks with it.
 - Cashflut reads accounts, balances, and booked and pending transactions.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
+- An account shows the logo of its bank. The manager of an account without a bank connection chooses the bank or uploads a picture.
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
@@ -26,7 +27,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person downloads their accounts and transactions as CSV and their data as JSON.
 - A person marks booked transactions for their tax return, with a kind, a year, a note and receipts, and downloads the marks of a year as a ZIP with a CSV file and the receipts. Nobody else sees the marks, also not in the household.
 - A person keeps documents at a contract, and every member of the household sees those of its contracts.
-- Receipts and contract documents are kept in an S3 store the operator sets, sealed before they reach it. Without a store, Cashflut takes no file.
+- Receipts, contract documents and account pictures are kept in an S3 store the operator sets, sealed before they reach it. Without a store, Cashflut takes no file.
 - The web app installs on a phone or computer.
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, and when the last day to cancel a contract is at most 14 days away.
 - A person switches each kind of message off for all their devices. Cashflut detects regular income only to compute what is left for the month.
@@ -67,4 +68,4 @@ The people the operator admits by email address: the operator, their partner, a 
 - A bank entry stands for an imported row with the same day, amount and currency, so the booking is stored once. A row of a file that only resembles a stored one is imported when the person selects it.
 - An imported file is read and not kept.
 - A push names no amount, bank or counterparty, and the app keeps no bank data on the device.
-- Bank keys, session ids, tokens of Parqet, raw bank answers, receipts and contract documents are sealed with the key of the installation.
+- Bank keys, session ids, tokens of Parqet, raw bank answers, receipts, contract documents and account pictures are sealed with the key of the installation.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { householdSpace } from './data'
-import type { APIRequestContext, Page, Route } from '@playwright/test'
+import { brokenLogo, householdSpace } from './data'
+import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures'
 
 const joint = '01970000-0000-7000-8000-000000000103'
@@ -2665,5 +2665,184 @@ test.describe('notifications', () => {
     await deleted
     await expect(page).toHaveURL(/sign-in/)
     expect(await device(page)).toBeNull()
+  })
+})
+
+test.describe('logos', () => {
+  test.beforeEach(({ context }) => signIn(context))
+
+  const logoOf = (row: Locator) => row.locator('[data-slot="bank-logo"]').first()
+  const size = async (field: Locator) => {
+    const box = await field.boundingBox()
+    return [box?.width, box?.height]
+  }
+  /** A field shows a picture that has loaded, or the icon. */
+  async function expectLogo(row: Locator, kind: 'picture' | 'icon') {
+    const field = logoOf(row)
+    await field.scrollIntoViewIfNeeded()
+    if (kind === 'picture') await expect(field.locator('img')).toHaveCSS('opacity', '1')
+    else await expect(field.locator('img')).toHaveCount(0)
+    await expect(field.locator('svg')).toHaveCount(kind === 'picture' ? 0 : 1)
+    expect(await size(field)).toEqual([80, 40])
+  }
+
+  for (const locale of ['en-US', 'de-DE'] as const) {
+    test(`show in the list with one height in ${locale}`, async ({ page, request }) => {
+      const origins = new Set<string>()
+      page.on('request', (sent) => origins.add(new URL(sent.url()).origin))
+      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.goto(`/${locale}`)
+      const row = (name: string) => page.getByRole('listitem').filter({ hasText: name })
+      // Without the line between two rows, which the last row does not have.
+      const height = (item: Locator) => item.evaluate((element) => element.clientHeight)
+      const [shown, other] = [row('Everyday account'), row('Holiday savings')]
+      await expectLogo(shown, 'picture')
+      const expected = await height(shown)
+      // Without a logo, and then with one that is no picture.
+      await expectLogo(other, 'icon')
+      expect(await height(other)).toBe(expected)
+      await mock(request, 'broken-logo')
+      const answered = page.waitForResponse(`**/v1/bank-logos/${brokenLogo}/content`)
+      await page.reload()
+      await answered
+      await expectLogo(other, 'icon')
+      expect(await height(other)).toBe(expected)
+      await expectAccessible(page)
+      await page.setViewportSize({ width: 360, height: 800 })
+      await expectNoSidewaysScroll(page)
+      // The page of the account and its connection show the same logo.
+      await page.getByRole('link', { name: 'Everyday account' }).click()
+      await expect(page.getByRole('heading', { level: 1, name: 'Everyday account' })).toBeVisible()
+      await expectLogo(page.getByRole('main'), 'picture')
+      await expectNoSidewaysScroll(page)
+      await page.goto(`/${locale}/bank-access`)
+      await expectLogo(page.getByRole('listitem').filter({ hasText: 'Demo Bank' }), 'picture')
+      await expectLogo(page.getByRole('listitem').filter({ hasText: 'Sample Savings Bank' }), 'icon')
+      await expectNoSidewaysScroll(page)
+      expect([...origins].sort()).toEqual([apiOrigin, new URL(page.url()).origin].sort())
+    })
+  }
+
+  for (const [locale, texts] of [
+    [
+      'en-US',
+      {
+        open: 'Choose logo',
+        bank: 'Bank',
+        missing: 'Choose a bank first.',
+        save: 'Use this bank',
+        removeBank: 'Remove bank',
+        upload: 'Upload a picture',
+        unsupported: /no PNG or JPEG/,
+        tooLarge: /larger than 1 MB/,
+        remove: 'Remove picture',
+        question: 'Remove the picture?',
+      },
+    ],
+    [
+      'de-DE',
+      {
+        open: 'Logo wählen',
+        bank: 'Bank',
+        missing: 'Wähle zuerst eine Bank.',
+        save: 'Diese Bank verwenden',
+        removeBank: 'Bank entfernen',
+        upload: 'Bild hochladen',
+        unsupported: /kein PNG oder JPEG/,
+        tooLarge: /größer als 1 MB/,
+        remove: 'Bild entfernen',
+        question: 'Bild entfernen?',
+      },
+    ],
+  ] as const) {
+    test.describe(`on an account without a connection in ${locale}`, () => {
+      test.use({ allowStatuses: [401, 422] })
+      test('come from a bank or a picture', async ({ page, request }) => {
+        await page.setViewportSize({ width: 360, height: 800 })
+        await page.goto(`/${locale}/accounts/${savings}`)
+        await expectLogo(page.getByRole('main'), 'icon')
+        await page.getByRole('button', { name: texts.open }).click()
+        const dialog = page.getByRole('dialog', { name: texts.open })
+        await dialog.getByRole('button', { name: texts.save }).click()
+        await expect(dialog.getByText(texts.missing)).toBeVisible()
+
+        const bank = dialog.getByRole('combobox', { name: texts.bank, exact: true })
+        await bank.fill('bank')
+        const list = page.getByRole('listbox')
+        await expectLogo(list.getByRole('option', { name: 'Regionalbank 0000' }), 'icon')
+        await bank.fill('sample')
+        await expectLogo(list.getByRole('option', { name: 'Sample Savings Bank' }), 'icon')
+        await bank.fill('demo')
+        await expectLogo(list.getByRole('option', { name: 'Demo Bank' }), 'picture')
+        await list.getByRole('option', { name: 'Demo Bank' }).click()
+        await expect(dialog.getByText(texts.missing)).toBeHidden()
+        await dialog.getByRole('button', { name: texts.save }).click()
+        await expect(dialog.getByRole('button', { name: texts.removeBank })).toBeVisible()
+        expect(await sent(request)).toEqual({ institution: { name: 'Demo Bank', country: 'DE' } })
+        await expectLogo(dialog, 'picture')
+
+        const file = dialog.getByLabel(texts.upload)
+        const give = (name: string, mimeType: string, buffer: Buffer) =>
+          file.setInputFiles({ name, mimeType, buffer })
+        await give('a.pdf', 'application/pdf', Buffer.from('%PDF-1.7'))
+        await expect(dialog.getByText(texts.unsupported)).toBeVisible()
+        await give('a.png', 'image/png', Buffer.alloc(1024 * 1024 + 1))
+        await expect(dialog.getByText(texts.tooLarge)).toBeVisible()
+        await give('a.png', 'image/png', Buffer.from('an invented picture'))
+        const removal = dialog.getByRole('button', { name: texts.remove })
+        await expect(removal).toBeVisible()
+        await expect(dialog.getByText(texts.tooLarge)).toBeHidden()
+        await expectAccessible(page)
+        await expectNoSidewaysScroll(page)
+
+        await removal.click()
+        const question = page.getByRole('alertdialog', { name: texts.question })
+        await question.getByRole('button', { name: texts.remove }).click()
+        await expect(removal).toBeHidden()
+        await dialog.getByRole('button', { name: texts.removeBank }).click()
+        await expect(dialog.getByRole('button', { name: texts.removeBank })).toBeHidden()
+        expect(await sent(request)).toEqual({ clear_institution: true })
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+        await expectLogo(page.getByRole('main'), 'icon')
+
+        await page.getByRole('button', { name: texts.open }).click()
+        await dialog.getByRole('button', { name: texts.save }).click()
+        await expect(dialog.getByText(texts.missing)).toBeVisible()
+        expect(await sent(request)).toEqual({ clear_institution: true })
+      })
+    })
+  }
+
+  test('say what is missing without an application and a file store', async ({ page, request }) => {
+    await mock(request, 'no-application')
+    await mock(request, 'no-files')
+    await page.goto(`/en-US/accounts/${savings}`)
+    await page.getByRole('button', { name: 'Choose logo' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Choose logo' })
+    await expect(dialog.getByText(/add your own application/)).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'Go to Bank access' })).toBeVisible()
+    await expect(dialog.getByText(/has no file store/)).toBeVisible()
+    await expect(dialog.getByRole('combobox')).toHaveCount(0)
+    await expect(dialog.getByLabel('Upload a picture')).toHaveCount(0)
+    await expectAccessible(page)
+  })
+
+  test('let a connected account only lose an old picture', async ({ page, request }) => {
+    const everyday = '01970000-0000-7000-8000-000000000101'
+    await page.goto(`/en-US/accounts/${everyday}`)
+    await expect(page.getByRole('button', { name: 'Edit account' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose logo' })).toHaveCount(0)
+    await mock(request, 'connected-picture')
+    await page.reload()
+    await page.getByRole('button', { name: 'Choose logo' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Choose logo' })
+    await expect(dialog.getByRole('combobox')).toHaveCount(0)
+    await expect(dialog.getByLabel('Upload a picture')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Remove picture' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove picture' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Choose logo' })).toHaveCount(0)
+    await expectLogo(page.getByRole('main'), 'picture')
   })
 })

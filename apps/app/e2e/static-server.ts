@@ -53,7 +53,7 @@ function policy(html: string): string {
     "default-src 'self'",
     `script-src 'self' ${scripts.join(' ')}`,
     `style-src 'self' ${styles.join(' ')}`,
-    "img-src 'self' data:",
+    `img-src 'self' data: ${apiUrl}`,
     `connect-src 'self' ${apiUrl}`,
     "frame-ancestors 'none'",
   ].join('; ')

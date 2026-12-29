@@ -121,7 +121,8 @@ type run struct {
 	id, userID, connectionID uuid.UUID
 	bankName, bankCountry    string
 	// read are the accounts that were read to the end.
-	read []uuid.UUID
+	read   []uuid.UUID
+	client bank.Client
 }
 
 // Once claims and runs one sync. It reports whether there was one.
@@ -179,7 +180,16 @@ func (w *Worker) Once(ctx context.Context) (bool, error) {
 	if code != "" {
 		w.o.Logger.WarnContext(ctx, "a sync ended with an error", "error", err)
 	}
-	return true, w.finish(ctx, r, code, state, retryAt)
+	if err := w.finish(ctx, r, code, state, retryAt); err != nil {
+		return true, err
+	}
+	if code == "" {
+		// The sync is done. Its result does not depend on a logo.
+		if err := w.o.Connections.RefreshBank(ctx, r.userID, r.client, r.bankCountry, r.bankName); err != nil && ctx.Err() == nil {
+			w.o.Logger.WarnContext(ctx, "listing the banks after a sync failed", "sync_run_id", r.id, "error", err)
+		}
+	}
+	return true, nil
 }
 
 func (w *Worker) finish(ctx context.Context, r run, code, connectionState string, retryAt *time.Time) error {
@@ -283,6 +293,7 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 			return fromBank(err)
 		}
 	}
+	r.client = client
 	for _, link := range links {
 		if err := w.account(ctx, client, *r, link); err != nil {
 			return err

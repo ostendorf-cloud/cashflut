@@ -48,6 +48,8 @@ type Provider interface {
 	// earlier. The kind is empty when Raw does not say it. It sends no request and returns
 	// ErrUnreadable for anything else than an entry.
 	StoredTitle(raw json.RawMessage) (text, kind string, err error)
+	// Logo reads the picture behind the LogoURL of a bank, which is a PNG. It needs no credentials.
+	Logo(ctx context.Context, address string) ([]byte, error)
 }
 
 // Bank is a bank that can be connected.
@@ -55,6 +57,8 @@ type Bank struct {
 	BIC     string
 	Name    string
 	Country string
+	// LogoURL is the address of its logo for Provider.Logo, or empty. No browser gets it.
+	LogoURL string
 }
 
 // ConsentRequest starts a consent.

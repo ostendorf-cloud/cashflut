@@ -13,6 +13,10 @@ export const householdSpace = { id: id(11), kind: 'household', name: 'Home' } as
 // A household has the id of its space.
 export const householdId = id(11)
 
+/** The invented logo of the demo bank, and one that the mock answers with bytes that are no picture. */
+export const demoLogo = id(900)
+export const brokenLogo = id(901)
+
 export interface State {
   household: Schemas['Household'] | null
   invitations: Schemas['Invitation'][]
@@ -158,6 +162,9 @@ function account(
     connected: true,
     connection_state: 'active',
     synced_at: days(now, 0),
+    institution: null,
+    logo_id: null,
+    picture_id: null,
     ...input,
   }
 }
@@ -231,6 +238,8 @@ export function seed(now: number): State {
         kind: 'current',
         bank_name: 'Reserve',
         bank_kind: 'savings',
+        institution: { name: 'Demo Bank', country: 'DE' },
+        logo_id: demoLogo,
         name_overridden: true,
         kind_overridden: true,
       },
@@ -549,6 +558,7 @@ export function seed(now: number): State {
         id: id(50),
         bank_name: 'Demo Bank',
         bank_country: 'DE',
+        logo_id: demoLogo,
         state: 'active',
         consent_expires_at: days(now, 80),
         last_synced_at: days(now, 0),
@@ -560,6 +570,7 @@ export function seed(now: number): State {
         id: id(51),
         bank_name: 'Sample Savings Bank',
         bank_country: 'DE',
+        logo_id: null,
         state: 'expired',
         consent_expires_at: days(now, -2),
         last_synced_at: days(now, -3),

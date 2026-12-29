@@ -26,6 +26,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/logo"
 	"github.com/ostendorf-cloud/cashflut/internal/seal"
 	"github.com/ostendorf-cloud/cashflut/internal/secret"
 	"github.com/ostendorf-cloud/cashflut/internal/token"
@@ -70,6 +71,8 @@ type Options struct {
 	Pool     *pgxpool.Pool
 	Cipher   *seal.Cipher
 	Provider bank.Provider
+	// Logos remembers the banks that the provider lists.
+	Logos *logo.Service
 	// PublicURL is the address of the API.
 	PublicURL string
 	Logger    *slog.Logger
@@ -247,8 +250,15 @@ func (s *Service) cachedCountries(key countryKey) []string {
 	return slices.Clone(s.countries[key].codes)
 }
 
+// Bank is a bank that can be connected.
+type Bank struct {
+	bank.Bank
+	// LogoID is nil for a bank without a logo.
+	LogoID *uuid.UUID
+}
+
 // Banks lists the banks of a country.
-func (s *Service) Banks(ctx context.Context, userID uuid.UUID, country string) ([]bank.Bank, error) {
+func (s *Service) Banks(ctx context.Context, userID uuid.UUID, country string) ([]Bank, error) {
 	client, _, err := s.Client(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -257,7 +267,36 @@ func (s *Service) Banks(ctx context.Context, userID uuid.UUID, country string) (
 	if err != nil {
 		return nil, s.bankError(ctx, "listing the banks failed", err)
 	}
-	return banks, nil
+	logos, err := s.o.Logos.Remember(ctx, banks)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Bank, 0, len(banks))
+	for _, b := range banks {
+		item := Bank{Bank: b}
+		if id, ok := logos[logo.Key{Country: b.Country, Name: b.Name}]; ok {
+			item.LogoID = &id
+		}
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+// RefreshBank lists the banks of a country when no list of the last 30 days named this one, so that
+// a connection from before the logos gets its own.
+func (s *Service) RefreshBank(ctx context.Context, userID uuid.UUID, client bank.Client, country, name string) error {
+	listed, err := s.o.Logos.Listed(ctx, logo.Key{Country: country, Name: name})
+	if err != nil || listed {
+		return err
+	}
+	banks, err := client.Banks(ctx, country)
+	if err != nil {
+		return fmt.Errorf("list the banks: %w", err)
+	}
+	if _, err := s.o.Logos.Remember(ctx, banks); err != nil {
+		return err
+	}
+	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error { return events.Announce(ctx, q, userID) })
 }
 
 func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {
@@ -511,7 +550,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 	}
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
-		accountID, err := storeAccount(ctx, q, userID, personal.ID, a)
+		accountID, err := storeAccount(ctx, q, userID, personal.ID, bank.Bank{Name: row.BankName, Country: row.BankCountry}, a)
 		if err != nil {
 			return "", err
 		}
@@ -553,8 +592,9 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID, id uuid
 }
 
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
-// or adds it to the personal space. The uid of a session never identifies an account.
-func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, a bank.Account) (uuid.UUID, error) {
+// or adds it to the personal space. The account keeps the bank of the connection.
+// The uid of a session never identifies an account.
+func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, institution bank.Bank, a bank.Account) (uuid.UUID, error) {
 	var hash, iban *string
 	if a.IdentificationHash != "" {
 		hash = &a.IdentificationHash
@@ -590,6 +630,7 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 		}
 		if err := q.UpdateBankAccount(ctx, sqlcgen.UpdateBankAccountParams{
 			ID: id, ManagedBy: userID, Iban: iban, ExternalID: hash, Kind: &a.Kind, KindUncertain: a.KindUncertain,
+			InstitutionName: &institution.Name, InstitutionCountry: &institution.Country,
 		}); err != nil {
 			return uuid.Nil, fmt.Errorf("update the account: %w", err)
 		}
@@ -598,6 +639,7 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	// SuggestNames replaces the name in the same transaction, when all accounts are known.
 	if err := q.InsertBankAccount(ctx, sqlcgen.InsertBankAccountParams{
 		ID: id, SpaceID: personal, ManagedBy: userID, Name: a.Kind, Kind: a.Kind, KindUncertain: a.KindUncertain, Currency: a.Currency, Iban: iban, ExternalID: hash,
+		InstitutionName: &institution.Name, InstitutionCountry: &institution.Country,
 	}); err != nil {
 		return uuid.Nil, fmt.Errorf("add the account: %w", err)
 	}

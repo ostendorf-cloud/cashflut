@@ -15,6 +15,8 @@ runtime_config:
 csp:
   # The calls of the app to the API.
   connect: ["${api_url}"]
+  # The logos of banks and the pictures of accounts, which the API serves.
+  img: ["${api_url}"]
 
 # No search engine may index the app.
 robots:

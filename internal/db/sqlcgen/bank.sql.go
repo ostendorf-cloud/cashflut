@@ -451,21 +451,23 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) er
 
 const insertBankAccount = `-- name: InsertBankAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, iban, external_id,
-    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed)
+    bank_name, bank_kind, name_overridden, kind_overridden, kind_confirmation_needed, institution_name, institution_country)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $4, $5, false, false, $9)
+    $4, $5, false, false, $9, $10, $11)
 `
 
 type InsertBankAccountParams struct {
-	ID            uuid.UUID
-	SpaceID       uuid.UUID
-	ManagedBy     uuid.UUID
-	Name          string
-	Kind          string
-	Currency      string
-	Iban          *string
-	ExternalID    *string
-	KindUncertain bool
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	ManagedBy          uuid.UUID
+	Name               string
+	Kind               string
+	Currency           string
+	Iban               *string
+	ExternalID         *string
+	KindUncertain      bool
+	InstitutionName    *string
+	InstitutionCountry *string
 }
 
 func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountParams) error {
@@ -479,6 +481,8 @@ func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountPa
 		arg.Iban,
 		arg.ExternalID,
 		arg.KindUncertain,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
 	)
 	return err
 }
@@ -721,11 +725,13 @@ func (q *Queries) ListBankApplications(ctx context.Context, userID uuid.UUID) ([
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT id, bank_application_id, bank_name, bank_country, state, session_id, key_id, consent_expires_at, last_synced_at
-FROM bank_connections
-WHERE user_id = $1 AND deleted_at IS NULL
-  AND ($2::uuid IS NULL OR id = $2)
-ORDER BY bank_name, id
+SELECT c.id, c.bank_application_id, c.bank_name, c.bank_country, c.state, c.session_id, c.key_id, c.consent_expires_at,
+       c.last_synced_at, logo.id AS logo_id
+FROM bank_connections c
+LEFT JOIN bank_logos logo ON logo.bank_country = c.bank_country AND logo.bank_name = c.bank_name AND logo.source_url IS NOT NULL
+WHERE c.user_id = $1 AND c.deleted_at IS NULL
+  AND ($2::uuid IS NULL OR c.id = $2)
+ORDER BY c.bank_name, c.id
 LIMIT 100
 `
 
@@ -744,6 +750,7 @@ type ListConnectionsRow struct {
 	KeyID             *string
 	ConsentExpiresAt  *time.Time
 	LastSyncedAt      *time.Time
+	LogoID            *uuid.UUID
 }
 
 func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams) ([]ListConnectionsRow, error) {
@@ -765,6 +772,7 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 			&i.KeyID,
 			&i.ConsentExpiresAt,
 			&i.LastSyncedAt,
+			&i.LogoID,
 		); err != nil {
 			return nil, err
 		}
@@ -1366,25 +1374,30 @@ const updateBankAccount = `-- name: UpdateBankAccount :exec
 UPDATE accounts
 SET bank_kind = $1, kind = CASE WHEN kind_overridden THEN kind ELSE $1 END,
     kind_confirmation_needed = $2::boolean AND NOT kind_overridden,
+    institution_name = $3, institution_country = $4,
     iban = CASE WHEN kind_overridden AND kind IN ('cash', 'depot') THEN iban
-                ELSE COALESCE($3, iban) END,
-    external_id = COALESCE($4, external_id), updated_at = now()
-WHERE id = $5 AND managed_by = $6
+                ELSE COALESCE($5, iban) END,
+    external_id = COALESCE($6, external_id), updated_at = now()
+WHERE id = $7 AND managed_by = $8
 `
 
 type UpdateBankAccountParams struct {
-	Kind          *string
-	KindUncertain bool
-	Iban          *string
-	ExternalID    *string
-	ID            uuid.UUID
-	ManagedBy     uuid.UUID
+	Kind               *string
+	KindUncertain      bool
+	InstitutionName    *string
+	InstitutionCountry *string
+	Iban               *string
+	ExternalID         *string
+	ID                 uuid.UUID
+	ManagedBy          uuid.UUID
 }
 
 func (q *Queries) UpdateBankAccount(ctx context.Context, arg UpdateBankAccountParams) error {
 	_, err := q.db.Exec(ctx, updateBankAccount,
 		arg.Kind,
 		arg.KindUncertain,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
 		arg.Iban,
 		arg.ExternalID,
 		arg.ID,

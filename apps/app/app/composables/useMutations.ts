@@ -107,6 +107,34 @@ export function useMutations() {
       ),
     onSettled: () => refresh('accounts', 'transactions', 'pending', 'statistics', 'contracts'),
   })
+  // The logo stands beside the account only, so no transaction or figure changes.
+  const chooseBank = useMutation({
+    mutation: async (input: { id: string; institution: Schemas['Institution'] | null }) =>
+      body(
+        await $api.PATCH('/v1/accounts/{id}', {
+          params: { path: { id: input.id } },
+          body: input.institution ? { institution: input.institution } : { clear_institution: true },
+        }),
+      ),
+    onSettled: () => refresh('accounts'),
+  })
+  const uploadPicture = useMutation({
+    mutation: async (input: { id: string; file: File }) =>
+      body(
+        await $api.PUT('/v1/accounts/{id}/picture', {
+          params: { path: { id: input.id } },
+          body: { file: '' },
+          bodySerializer: () => uploadForm(input.file, {}),
+        }),
+      ),
+    onSettled: () => refresh('accounts'),
+  })
+  const removePicture = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/accounts/{id}/picture', { params: { path: { id } } })
+    },
+    onSettled: () => refresh('accounts'),
+  })
   const deleteAccount = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/v1/accounts/{id}', { params: { path: { id } } })
@@ -667,6 +695,9 @@ export function useMutations() {
     acceptInvitation,
     declineInvitation,
     updateAccount,
+    chooseBank,
+    uploadPicture,
+    removePicture,
     deleteAccount,
     assignAccount,
     createAccount,

@@ -89,7 +89,7 @@ api:
   aiTokenSecretName: ""
   # -- Key in that Secret.
   aiTokenSecretKey: "token"
-  # -- Address of an S3 store for the receipts of the tax marks and the contract documents, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file.
+  # -- Address of an S3 store for the receipts of the tax marks, the contract documents and the account pictures, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file.
   objectStoreEndpoint: ""
   # -- Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`.
   objectStoreRegion: ""
@@ -280,7 +280,7 @@ landing:
   privacyHetznerFileBackupDays: 0
   # -- Days for which each copy of a receipt or contract document at Hetzner Online GmbH in Germany is locked, counted from the copy, when the copies stay until someone deletes them. The privacy page then names these copies. `0` means no such text.
   privacyHetznerFileLockDays: 0
-  # -- The privacy page describes receipts and contract documents. Set it when `api` has a file store.
+  # -- The privacy page describes receipts, contract documents and account pictures. Set it when `api` has a file store.
   privacyFileStore: false
   # -- The privacy page describes push notifications. Set it when `api` has a VAPID pair.
   privacyPush: false

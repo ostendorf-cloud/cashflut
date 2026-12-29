@@ -76,6 +76,8 @@ var (
 	TaxKindInUse              = &Error{Status: 409, Code: "tax_kind_in_use", Detail: "A tax mark has this kind."}
 	FileTypeUnsupported       = &Error{Status: 422, Code: "file_type_unsupported", Detail: "Only PDF, JPEG and PNG files can be stored."}
 	FileStorageUnavailable    = &Error{Status: 503, Code: "file_storage_unavailable", Detail: "The file store does not answer or is not set up."}
+	PictureTooLarge           = &Error{Status: 413, Code: "too_large", Detail: "The picture is larger than 1 MiB."}
+	PictureUnsupported        = &Error{Status: 422, Code: "file_type_unsupported", Detail: "A picture is a PNG or JPEG file with at most 2000 pixels per side."}
 	ImportTooManyRows         = &Error{Status: 422, Code: "import_too_many_rows", Detail: "A file has at most 10,000 rows."}
 )
 

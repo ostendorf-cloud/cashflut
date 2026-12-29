@@ -742,7 +742,7 @@ func TestBankCountries(t *testing.T) {
 
 	var banks gen.BankList
 	p.get("/v1/banks?country=DE", &banks)
-	if len(banks.Items) != 1 || banks.Items[0].Bic == nil || *banks.Items[0].Bic != "STUBDEFF" {
+	if len(banks.Items) != 3 || banks.Items[0].Bic == nil || *banks.Items[0].Bic != "STUBDEFF" {
 		t.Fatal("missing BIC")
 	}
 	var austrian gen.BankList

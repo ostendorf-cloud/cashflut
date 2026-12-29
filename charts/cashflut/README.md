@@ -82,7 +82,7 @@ Kubernetes: `>=1.30.0-0`
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
 | api.objectStoreAccessKeySecretKey | string | `"accessKey"` | Key of the access key in that Secret. |
 | api.objectStoreBucket | string | `""` | Name of an existing bucket without versioning (`CASHFLUT_OBJECT_STORE_BUCKET`). Required with `api.objectStoreEndpoint`. |
-| api.objectStoreEndpoint | string | `""` | Address of an S3 store for the receipts of the tax marks and the contract documents, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file. |
+| api.objectStoreEndpoint | string | `""` | Address of an S3 store for the receipts of the tax marks, the contract documents and the account pictures, such as `https://s3.example.com`, without a path (`CASHFLUT_OBJECT_STORE_ENDPOINT`). Empty stores no file. |
 | api.objectStoreRegion | string | `""` | Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`. |
 | api.objectStoreSecretKeySecretKey | string | `"secretKey"` | Key of the secret key in that Secret. |
 | api.objectStoreSecretName | string | `""` | Name of the existing Secret that holds the access key and the secret key of the store (`CASHFLUT_OBJECT_STORE_ACCESS_KEY`, `CASHFLUT_OBJECT_STORE_SECRET_KEY`). Required with `api.objectStoreEndpoint`. |
@@ -234,7 +234,7 @@ Kubernetes: `>=1.30.0-0`
 | landing.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
 | landing.priorityClassName | string | `""` | Name of the PriorityClass of the pod. Empty sets none. |
 | landing.privacyCloudflare | bool | `false` | The privacy page describes the proxy of Cloudflare. |
-| landing.privacyFileStore | bool | `false` | The privacy page describes receipts and contract documents. Set it when `api` has a file store. |
+| landing.privacyFileStore | bool | `false` | The privacy page describes receipts, contract documents and account pictures. Set it when `api` has a file store. |
 | landing.privacyHetznerDatabaseBackupDays | int | `0` | Longest time in days that a deleted record stays in the database backups at Hetzner Online GmbH in Germany. The privacy page then names these backups. `0` means no such text. |
 | landing.privacyHetznerFileBackupDays | int | `0` | Longest time in days that a deleted or replaced receipt or contract document stays in copies at Hetzner Online GmbH in Germany that expire by themselves. The privacy page then names these copies. `0` means no such text. |
 | landing.privacyHetznerFileLockDays | int | `0` | Days for which each copy of a receipt or contract document at Hetzner Online GmbH in Germany is locked, counted from the copy, when the copies stay until someone deletes them. The privacy page then names these copies. `0` means no such text. |

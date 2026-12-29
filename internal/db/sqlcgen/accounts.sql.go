@@ -74,8 +74,10 @@ func (q *Queries) DeleteSharesOfUser(ctx context.Context, arg DeleteSharesOfUser
 
 const editAccount = `-- name: EditAccount :exec
 UPDATE accounts SET name = $1, kind = $2, name_overridden = $3,
-    kind_overridden = $4, kind_confirmation_needed = $5, updated_at = now()
-WHERE id = $6 AND managed_by = $7
+    kind_overridden = $4, kind_confirmation_needed = $5,
+    institution_name = $6,
+    institution_country = $7, updated_at = now()
+WHERE id = $8 AND managed_by = $9
 `
 
 type EditAccountParams struct {
@@ -84,6 +86,8 @@ type EditAccountParams struct {
 	NameOverridden         bool
 	KindOverridden         bool
 	KindConfirmationNeeded bool
+	InstitutionName        *string
+	InstitutionCountry     *string
 	ID                     uuid.UUID
 	ManagedBy              uuid.UUID
 }
@@ -95,6 +99,8 @@ func (q *Queries) EditAccount(ctx context.Context, arg EditAccountParams) error 
 		arg.NameOverridden,
 		arg.KindOverridden,
 		arg.KindConfirmationNeeded,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
 		arg.ID,
 		arg.ManagedBy,
 	)
@@ -281,6 +287,7 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        own.bank_name, own.bank_kind, own.name_overridden, own.kind_overridden,
        COALESCE(own.kind_confirmation_needed, false)::boolean AS kind_confirmation_needed,
        COALESCE(b.source, '')::text AS balance_source,
+       a.institution_name, a.institution_country, logo.id AS logo_id, picture.id AS picture_id,
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
@@ -297,6 +304,8 @@ LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $1
 LEFT JOIN LATERAL cashflut_account_value(a.id, units.currency, 'infinity') AS b
     (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source) ON true
 LEFT JOIN depot_valuations val ON val.id = b.valuation_id
+LEFT JOIN bank_logos logo ON logo.bank_country = a.institution_country AND logo.bank_name = a.institution_name AND logo.source_url IS NOT NULL
+LEFT JOIN account_pictures picture ON picture.space_id = a.space_id AND picture.account_id = a.id
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
     WHERE t.account_id = a.id AND NOT b.covered AND t.booking_date > b.booked_until AND t.currency = units.currency
@@ -326,6 +335,10 @@ type ListAccountsRow struct {
 	KindOverridden         *bool
 	KindConfirmationNeeded bool
 	BalanceSource          string
+	InstitutionName        *string
+	InstitutionCountry     *string
+	LogoID                 *uuid.UUID
+	PictureID              *uuid.UUID
 	SpaceID                uuid.UUID
 	SpaceKind              string
 	SpaceName              string
@@ -375,6 +388,10 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.KindOverridden,
 			&i.KindConfirmationNeeded,
 			&i.BalanceSource,
+			&i.InstitutionName,
+			&i.InstitutionCountry,
+			&i.LogoID,
+			&i.PictureID,
 			&i.SpaceID,
 			&i.SpaceKind,
 			&i.SpaceName,
@@ -727,7 +744,8 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 }
 
 const lockAccount = `-- name: LockAccount :one
-SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency, s.kind AS space_kind
+SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency,
+       a.institution_name, a.institution_country, s.kind AS space_kind
 FROM accounts a
 JOIN spaces s ON s.id = a.space_id
 WHERE a.id = $1 AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
@@ -753,6 +771,8 @@ type LockAccountRow struct {
 	KindConfirmationNeeded bool
 	Iban                   *string
 	Currency               string
+	InstitutionName        *string
+	InstitutionCountry     *string
 	SpaceKind              string
 }
 
@@ -773,6 +793,8 @@ func (q *Queries) LockAccount(ctx context.Context, arg LockAccountParams) (LockA
 		&i.KindConfirmationNeeded,
 		&i.Iban,
 		&i.Currency,
+		&i.InstitutionName,
+		&i.InstitutionCountry,
 		&i.SpaceKind,
 	)
 	return i, err

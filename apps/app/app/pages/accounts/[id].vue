@@ -51,6 +51,7 @@ const nameError = ref<string>()
 const editFailure = ref<unknown>(null)
 const deleteOpen = ref(false)
 
+const logoOpen = ref(false)
 const balanceOpen = ref(false)
 // The currency the bank gives no balance for, while the dialog is about one.
 const missing = ref<string>()
@@ -190,6 +191,14 @@ async function remove() {
         <UiButton variant="outline" class="max-md:h-11" @click="startEdit">
           {{ t('account.edit.action') }}
         </UiButton>
+        <UiButton
+          v-if="!account.connected || account.picture_id"
+          variant="outline"
+          class="max-md:h-11"
+          @click="logoOpen = true"
+        >
+          {{ t('account.logo.action') }}
+        </UiButton>
       </template>
     </template>
 
@@ -203,8 +212,9 @@ async function remove() {
       </p>
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <UiCard>
-          <UiCardHeader>
+          <UiCardHeader class="flex items-center justify-between gap-4">
             <h2 class="leading-none font-semibold">{{ t('account.balance.title') }}</h2>
+            <BankLogo :account="account" />
           </UiCardHeader>
           <UiCardContent class="flex flex-col gap-4">
             <template v-for="unit in account.balances" :key="unit.currency">
@@ -346,6 +356,7 @@ async function remove() {
     <template #dialogs>
       <template v-if="account && manager">
         <BalanceDialog v-model:open="balanceOpen" :account="account" :missing="missing" />
+        <AccountLogoDialog v-model:open="logoOpen" :account="account" />
         <TransactionDialog v-model:open="entryOpen" :account-id="account.id" :transaction="entry" />
         <ConfirmDialog
           v-model:open="removeOpen"

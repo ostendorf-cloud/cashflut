@@ -161,6 +161,7 @@ func toDataExport(data export.Data) gen.DataExport {
 			Space:    gen.SpaceRef{Id: x.SpaceID, Kind: gen.SpaceKind(x.SpaceKind), Name: x.SpaceName},
 			Balances: []gen.ExportBalance{}, Transactions: []gen.ExportTransaction{}, Imports: []gen.ExportImport{},
 			DepotValuations: toExportValuations(x.Valuations),
+			Institution:     toInstitution(x.InstitutionName, x.InstitutionCountry),
 			CsvMapping:      toMapping(x.Mapping),
 			Contracts:       []gen.ExportContract{}, ContractRejections: []gen.ExportContractRejection{},
 		}

@@ -61,6 +61,7 @@ type Server struct {
 	rateLimited                bool
 	manualWait, backgroundWait time.Duration
 	rejected                   bool
+	listFails                  bool
 	failPage                   int
 	ended                      int
 	withheld                   [2]bool
@@ -109,6 +110,7 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	s.mux.HandleFunc("GET /authorize", s.authorize)
 	s.mux.HandleFunc("GET /aspsps", s.api(s.banks))
+	s.mux.HandleFunc("GET "+logoRoot+"{country}/{name}/{transformation...}", logo)
 	s.mux.HandleFunc("POST /auth", s.api(s.startAuth))
 	s.mux.HandleFunc("POST /sessions", s.api(s.createSession))
 	s.mux.HandleFunc("GET /sessions/{id}", s.api(s.getSession))
@@ -159,6 +161,13 @@ func (s *Server) SetRejectApplications(on bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rejected = on
+}
+
+// FailBankList lets the list of the banks answer 500.
+func (s *Server) FailBankList(on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.listFails = on
 }
 
 // FailPage lets the n-th and every later transaction page of an account answer 500. Zero ends it.
@@ -319,10 +328,21 @@ func catalog() []bankRef {
 	return []bankRef{
 		{Name: "Alpenbank", Country: "AT"},
 		{Name: BankName, Country: BankCountry},
+		{Name: PlainBankName, Country: BankCountry},
+		{Name: BrokenBankName, Country: BankCountry},
 	}
 }
 
 func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	fails := s.listFails
+	s.mu.Unlock()
+	if fails {
+		fail(w, http.StatusInternalServerError, codeServerError)
+
+		return
+	}
+
 	list := []map[string]any{}
 	c := r.URL.Query().Get("country")
 	for _, b := range catalog() {
@@ -331,8 +351,14 @@ func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
 		}
 		item := map[string]any{"name": b.Name, "country": b.Country, "psu_types": []string{"personal"}}
 		if b.Country == BankCountry {
-			item["bic"] = "STUBDEFF"
 			item["maximum_consent_validity"] = consentSeconds
+		}
+		if b.Name == BankName {
+			item["bic"] = "STUBDEFF"
+		}
+		if b.Name == BankName || b.Name == BrokenBankName {
+			// On the host of the request, which the server reaches. No browser asks for it.
+			item["logo"] = (&url.URL{Scheme: "http", Host: r.Host, Path: logoRoot + b.Country + "/" + b.Name + "/"}).String()
 		}
 		list = append(list, item)
 	}

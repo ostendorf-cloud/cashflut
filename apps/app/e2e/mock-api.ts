@@ -4,13 +4,16 @@
 // and keeps the changes in memory. It is not a server.
 // `POST /__mock/<action>` changes the data: reset, german, empty, no-household, invitation, limit, ending,
 // fail, new-transaction, suggest, no-model, sparse, balance-waiting, balance-failed,
-// ask-on, depots, depot-old, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
+// ask-on, depots, depot-old, no-application, connected-picture, broken-logo, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { deflateSync, crc32 } from 'node:zlib'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
   alex,
+  brokenLogo,
   answeredQuestion,
   categoryId,
+  demoLogo,
   depotAccounts,
   householdSpace,
   id,
@@ -30,8 +33,45 @@ const appOrigin = process.env.E2E_APP_ORIGIN ?? ''
 const self = `http://127.0.0.1:${port}`
 const cookie = 'mock_session'
 
+/** The logo of a bank in the list: only two banks have one, and one of them is broken. */
+function logoOf(name: unknown): { logo_id?: string } {
+  if (name === 'Demo Bank') return { logo_id: demoLogo }
+  return name === 'Sample Savings Bank' ? { logo_id: brokenLogo } : {}
+}
+
+/** An invented logo: a wide PNG with a dark block and a bar on a transparent ground. */
+function drawLogo(): Buffer {
+  const [width, height] = [240, 96]
+  const rows = Buffer.alloc((width * 4 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const block = x >= 8 && x < 80 && y >= 12 && y < 84
+      const bar = x >= 96 && x < 232 && y >= 36 && y < 60
+      if (block || bar) rows.set([30, 60, block ? 120 : 40, 255], y * (width * 4 + 1) + 1 + x * 4)
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const typed = Buffer.concat([Buffer.from(type), data])
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(typed))
+    return Buffer.concat([length, typed, sum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 6, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+const logo = drawLogo()
+
 // A deterministic permutation keeps the virtual window independent of provider order.
-const germanBanks = [
+const germanBanks: Schemas['Bank'][] = [
   ...Array.from({ length: 2200 }, (_, index) => ({
     name: 'Regionalbank ' + String((index * 37) % 2200).padStart(4, '0'),
     country: 'DE',
@@ -46,7 +86,7 @@ const germanBanks = [
     'Munchen Ost',
     'München Mitte',
     'München Süd',
-  ].map((name) => ({ name, country: 'DE' })),
+  ].map((name) => ({ name, country: 'DE', ...logoOf(name) })),
   { name: 'München Stadtbank', country: 'DE', bic: 'STDTDEMM' },
 ]
 
@@ -381,6 +421,9 @@ function act(action: string) {
     ]
   }
   if (action === 'no-files') state.files = false
+  if (action === 'no-application') state.applications = []
+  if (action === 'connected-picture') state.accounts[0]!.picture_id = id(counter++)
+  if (action === 'broken-logo') state.accounts[1]!.logo_id = brokenLogo
   // The contract with the document is paid from the savings account, whose page offers its deletion.
   if (action === 'savings-contract') {
     state.contracts.find((entry) => entry.id === id(400))!.account_id = id(102)
@@ -649,6 +692,16 @@ createServer(async (request, response) => {
       ]
       return send(response, 200, account)
     }
+    if (action === 'picture') {
+      if (method === 'PUT' && account.connected) return problem(response, 409, 'account_connected')
+      if (method === 'DELETE') {
+        account.picture_id = null
+        return send(response, 204)
+      }
+      if (String(body.file).includes('%PDF')) return problem(response, 422, 'file_type_unsupported')
+      account.picture_id = id(counter++)
+      return send(response, 200, account)
+    }
     if (action === 'import-preview') return send(response, 200, previewOf(body))
     if (action === 'imports') {
       if (method === 'GET') {
@@ -698,6 +751,10 @@ createServer(async (request, response) => {
       if (body.kind) {
         account.kind = body.kind as typeof account.kind
         account.kind_confirmation_needed = false
+      }
+      if (body.institution || body.clear_institution) {
+        account.institution = (body.institution as Schemas['Institution'] | undefined) ?? null
+        account.logo_id = logoOf(account.institution?.name).logo_id ?? null
       }
       if (account.bank_name && (body.reset_name || body.name)) {
         account.name_overridden = !body.reset_name
@@ -1449,6 +1506,10 @@ createServer(async (request, response) => {
     }
     return send(response, 204)
   }
+  if (resource === 'bank-logos' || resource === 'account-pictures') {
+    response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
+    return response.end(item === brokenLogo ? 'no picture' : logo)
+  }
 
   if (resource === 'bank-countries') return send(response, 200, page(['FR', 'AT', 'DE']))
 
@@ -1472,6 +1533,7 @@ createServer(async (request, response) => {
         id: id(counter++),
         bank_name: String(body.bank_name),
         bank_country: String(body.bank_country),
+        logo_id: logoOf(body.bank_name).logo_id ?? null,
         state: 'pending' as const,
         consent_expires_at: null,
         last_synced_at: null,
