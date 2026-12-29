@@ -23,6 +23,8 @@ Multiply confidence by the fraction of manual choices for that recipient that ag
 
 For a consistent group that rules and transfer detection leave unsorted, the server may set an existing category at or above the space threshold. Automatic use starts on at 95 and members can turn it off. Record both scores, source, run and time. Only people create categories and rules. The model cannot write financial figures or make other changes.
 
+Compare proposed names with existing and pending names, including close spellings. After rejection keep only the fingerprint of the normalized name. A different spelling can come back. Discard the draft.
+
 ## Consequences
 
 - Hostile text can affect other payments in the group. Mixed groups need review. The score cannot guarantee correctness.
