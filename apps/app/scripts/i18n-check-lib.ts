@@ -262,7 +262,10 @@ export function findFixedText(file: string, source: string): Finding[] {
 function prose(text: string): string {
   return text
     .replace(/(?:https?|oci):\/\/[^\s<>"'“”]+|[\w.+-]+@[\w.-]+\.[a-z]+/gi, ' ')
-    .replace(/\b(?:__Host-cashflut_\w+|cashflut-push-subscription|CASHFLUT_[A-Z0-9_]+)\b/g, ' ')
+    .replace(
+      /\b(?:__Host-cashflut_\w+|cashflut-(?:push-subscription|return-locale)|CASHFLUT_[A-Z0-9_]+)\b/g,
+      ' ',
+    )
     .replace(/@cashflut\/[\w-]+|\bcashflut\.de\b|\bostendorf-cloud\/cashflut\b/g, ' ')
     .replace(/\bhelm install cashflut\b|--namespace cashflut\b|`cashflut(?=\s|`)/g, ' ')
 }
