@@ -96,10 +96,12 @@ function sameName(name: string | null, label: string) {
 
 // Match only within the selected space. Multiple custom matches need a person's choice.
 type Names = (key: string) => string[]
-function target(categories: Category[], key: string, parent: string | null, names: Names) {
-  const candidates = categories.filter((c) => c.kind === 'spending' && c.parent_id === parent)
-  const keyed = candidates.find((c) => c.key === key)
+function target(categories: Category[], key: string, names: Names): Category | undefined {
+  const keyed = categories.find((c) => c.kind === 'spending' && c.key === key)
   if (keyed) return keyed
+  const parent = key.includes('.') ? target(categories, key.split('.')[0]!, names)?.id : null
+  if (parent === undefined) return undefined
+  const candidates = categories.filter((c) => c.kind === 'spending' && c.parent_id === parent)
   const labels = names(categoryNameKey(key))
   const matches = candidates.filter((c) => labels.some((label) => sameName(c.name, label)))
   return matches.length === 1 ? matches[0] : undefined
@@ -128,9 +130,7 @@ export function starterRules(categories: Category[], t: Translate, names: Names)
   ] as const
   const drafts: (RuleDraft & { category_id: string })[] = []
   for (const [key, field, value] of examples) {
-    const parent = key.includes('.') ? target(categories, key.split('.')[0]!, null, names)?.id : null
-    if (parent === undefined) continue
-    const category = target(categories, key, parent, names)
+    const category = target(categories, key, names)
     if (category) drafts.push({ category_id: category.id, [field]: value })
   }
   return drafts

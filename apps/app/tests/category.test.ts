@@ -134,6 +134,20 @@ describe('starter rules', () => {
       )[0]?.category_id,
     ).toBe('k')
   })
+  it.each([
+    ['renamed', [category('p', null, { name: 'Tech' })]],
+    ['ambiguous', [category('p', null, { name: 'Digital' }), category('q', null, { name: 'Digitales' })]],
+  ] as const)('uses keyed children when the custom parent is %s', (_, parents) => {
+    const rows = [
+      ...parents,
+      category('apps', 'digital.apps_and_software', { parent_id: 'p' }),
+      category('ai', 'digital.ai_services', { parent_id: 'p' }),
+    ]
+    expect(starterRules(rows, t, names)).toEqual([
+      { category_id: 'apps', purpose: 'starter.examples.digital_apps_and_software' },
+      { category_id: 'ai', purpose: 'starter.examples.digital_ai_services' },
+    ])
+  })
   it('offers ten editable conditions', () => {
     const rows = Array.from(new Set(startingKeys())).map((key) =>
       category(key, key, { parent_id: key.includes('.') ? key.split('.')[0]! : null }),
