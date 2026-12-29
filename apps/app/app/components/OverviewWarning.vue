@@ -10,15 +10,14 @@ const accounts = useAccountsQuery()
 const account = computed(() => accounts.data.value?.items.find((a) => a.id === props.line.account_id))
 const canSet = computed(() => {
   const a = account.value
-  return (
-    a &&
-    a.managed_by.user_id === session.me?.id &&
-    !a.connected &&
-    !a.valuation?.linked &&
-    a.balances.length === 1 &&
-    !a.currency_defaulted &&
-    ['unknown_source', 'missing'].includes(props.line.kind)
-  )
+  if (!a || a.managed_by.user_id !== session.me?.id || a.valuation?.linked) return false
+  if (a.connected) {
+    return (
+      props.line.kind === 'missing' &&
+      a.balances.some((unit) => unit.currency === props.line.currency && unit.entry_allowed)
+    )
+  }
+  return ['unknown_source', 'missing', 'disconnected'].includes(props.line.kind)
 })
 const open = ref(false)
 </script>
@@ -36,6 +35,6 @@ const open = ref(false)
         ><NuxtLink :to="localePath('/bank-access')">{{ t('nav.bankAccess') }}</NuxtLink></UiButton
       >
     </div>
-    <BalanceDialog v-if="canSet && account" v-model:open="open" :account="account" />
+    <BalanceDialog v-if="canSet && account" v-model:open="open" :account="account" :missing="line.currency" />
   </div>
 </template>
