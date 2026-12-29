@@ -7,7 +7,7 @@ useHead({ title: () => t('nav.overview') })
 const overview = useOverviewQuery()
 const options = ref(false)
 const currencies = computed(() => overview.data.value?.currencies ?? [])
-const status = useViewState(overview, () => currencies.value.length)
+const status = useViewState(overview, () => overview.data.value?.defaults.length ?? 0)
 </script>
 <template>
   <ViewFrame
@@ -41,8 +41,9 @@ const status = useViewState(overview, () => currencies.value.length)
     </template>
     <section v-if="overview.data.value" class="space-y-4">
       <h2 class="text-xl font-semibold">{{ t('overview.left') }}</h2>
-      <p>{{ t('overview.through', { date: day(overview.data.value.cutoff) }) }}</p>
-      <p v-if="overview.data.value.fallback">{{ t('overview.fallback') }}</p>
+      <p v-if="!currencies.length">{{ t('overview.noneSelected') }}</p>
+      <p v-else>{{ t('overview.through', { date: day(overview.data.value.cutoff) }) }}</p>
+      <p v-if="currencies.length && overview.data.value.fallback">{{ t('overview.fallback') }}</p>
       <div v-for="group in currencies" :key="group.currency" class="rounded-lg border bg-card p-4 space-y-3">
         <p class="text-3xl font-semibold tabular-nums wrap-anywhere">
           {{

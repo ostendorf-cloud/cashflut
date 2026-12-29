@@ -8,6 +8,7 @@
     "unavailable": "No total for {currency}",
     "breakdown": "How is this calculated?",
     "empty": "No accounts to show",
+    "noneSelected": "No accounts selected. Choose which accounts to include under Dates and accounts.",
     "choose": "Add an account with money available.",
     "kind": {
       "balance": "Balance",

@@ -8,6 +8,7 @@
     "unavailable": "Keine Summe für {currency}",
     "breakdown": "Wie setzt sich der Betrag zusammen?",
     "empty": "Keine Konten für die Übersicht",
+    "noneSelected": "Kein Konto ausgewählt. Lege fest, welche Konten zählen sollen.",
     "choose": "Füge ein Konto mit verfügbarem Geld hinzu.",
     "kind": {
       "balance": "Kontostand",

@@ -555,9 +555,31 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('keeps upcoming payments visible when no accounts are selected', async ({ page }) => {
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.upcoming = [data.currencies[0].lines[2]]
+      data.currencies = []
+      data.settings.choices = data.defaults.map(({ account_id }: { account_id: string }) => ({
+        account_id,
+        included: false,
+      }))
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText(/No accounts selected/)).toBeVisible()
+    await expect(page.getByRole('link', { name: /Still due this month.*Rent/ })).toBeVisible()
+    await expect(page.getByText('No accounts to show')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Dates and accounts' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  })
+
   test('leads from an empty start page to the bank access', async ({ page, request }) => {
     await mock(request, 'empty')
     await page.goto('/en-US')
+    await expect(page.getByText('No accounts to show')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Dates and accounts' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Connect a bank' }).click()
     await expect(page).toHaveURL('/en-US/bank-access')
     await expect(page.getByRole('heading', { level: 1, name: 'Bank access' })).toBeFocused()
