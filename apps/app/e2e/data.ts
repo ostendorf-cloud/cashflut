@@ -45,6 +45,7 @@ export interface State {
   /** False for an installation without a file store. */
   files: boolean
   documents: (Schemas['ContractDocument'] & { contract_id: string })[]
+  interestTax: Record<string, Schemas['InterestTaxSettings']>
   interestTerms: Record<string, Schemas['InterestTerm'][]>
   interestSuggestions: Record<string, Schemas['InterestSuggestion'] | null>
   /** Optional forecast interest and returning deposits for interest scenarios. */
@@ -544,6 +545,7 @@ export function seed(now: number): State {
       offer_ending: true,
       low_leftover_below: '0',
     },
+    interestTax: {},
     interestTerms: {},
     interestSuggestions: {},
     forecastInterest: false,

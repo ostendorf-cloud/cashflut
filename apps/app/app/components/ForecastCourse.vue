@@ -148,7 +148,13 @@ const tooltip = (point: Point, at: number | Date) =>
       </VisXYContainer>
     </ChartContainer>
     <p class="text-sm text-muted-foreground">
-      {{ showInterest ? t('forecast.course.noteWithInterest') : t('forecast.course.note') }}
+      {{
+        showInterest
+          ? months[0]?.after_tax
+            ? t('interestTax.course')
+            : t('forecast.course.noteWithInterest')
+          : t('forecast.course.note')
+      }}
     </p>
     <details>
       <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
@@ -183,6 +189,9 @@ const tooltip = (point: Point, at: number | Date) =>
               </td>
               <td v-if="showInterest" class="p-2 text-right whitespace-nowrap tabular-nums">
                 {{ money(item.interest, currency) }}
+                <div v-if="item.after_tax" class="text-xs text-muted-foreground">
+                  {{ t('interestTax.after', { tax: money(item.estimated_tax, currency) }) }}
+                </div>
               </td>
               <td v-if="showDeposits" class="p-2 text-right whitespace-nowrap tabular-nums">
                 {{ money(item.deposits, currency) }}

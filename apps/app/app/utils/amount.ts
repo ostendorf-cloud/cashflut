@@ -80,7 +80,7 @@ export function formatPercent(locale: string, value: string): string {
 export function parseEnteredAmount(
   locale: string,
   input: string,
-  options: { negative?: boolean } = {},
+  options: { negative?: boolean; wholeDigits?: number } = {},
 ): string | null {
   let text = input.replace(/\s/g, '')
   let sign = ''
@@ -108,7 +108,7 @@ export function parseEnteredAmount(
   if (decimalSeparator && whole.includes(decimalSeparator)) return null
 
   const digits = whole.replace(/[.,]/g, '').replace(/^0+(?=\d)/, '')
-  if (digits.length > 15 || fraction.length > 4) return null
+  if (digits.length > (options.wholeDigits ?? 15) || fraction.length > 4) return null
   const value = fraction ? `${digits}.${fraction}` : digits
   return /[1-9]/.test(value) ? sign + value : value
 }

@@ -604,6 +604,20 @@ createServer(async (request, response) => {
   const body = method === 'GET' ? {} : await read(request)
   if (method !== 'GET') sent = body
   const [, , resource, item, action, sub] = path.split('/')
+  if (resource === 'spaces' && item && action === 'interest-tax-settings') {
+    if (method === 'PUT') state.interestTax[item] = body as unknown as Schemas['InterestTaxSettings']
+    return send(
+      response,
+      200,
+      state.interestTax[item] ?? {
+        enabled: false,
+        rate: '26.375',
+        annual_allowance: '1000',
+        remaining_allowance: '1000',
+        remaining_year: 2026,
+      },
+    )
+  }
 
   if (resource === 'me') return send(response, 200, me())
   if (resource === 'events') {
@@ -1139,6 +1153,18 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     const forecast = forecastOf(view, today(), state.accounts, state.goals, state.forecastInterest)
+    if (state.interestTax[view === 'person' ? personalSpace.id : householdSpace.id]?.enabled) {
+      for (const c of forecast.currencies) {
+        if (c.currency === 'EUR') {
+          c.after_tax = true
+          c.estimated_tax = '52.00'
+          for (const m of c.months) {
+            m.after_tax = true
+            m.estimated_tax = '4.00'
+          }
+        }
+      }
+    }
     if (short) {
       for (const entry of forecast.currencies) {
         Object.assign(entry, { full_months: 1, usual: null, months: [], left_per_month: null })

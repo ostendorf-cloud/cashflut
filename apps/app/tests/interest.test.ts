@@ -10,6 +10,7 @@ import {
   interestInput,
   parseEnteredRate,
   rateInput,
+  taxInput,
 } from '../app/utils/interest'
 
 describe('parseEnteredRate', () => {
@@ -119,5 +120,28 @@ describe('endedTermWithoutNext and hasNonZeroAmount', () => {
     expect(hasNonZeroAmount(['0.00', '0'])).toBe(false)
     expect(hasNonZeroAmount(['0.00', '16.99'])).toBe(true)
     expect(hasNonZeroAmount(['-4.25'])).toBe(true)
+  })
+})
+
+describe('taxInput', () => {
+  it.each([
+    ['de-DE', '26,375', '1.000,00', '12,34'],
+    ['en-US', '26.375', '1,000.00', '12.34'],
+  ])('reads exact percentages and cents in %s', (locale, rate, annual, left) => {
+    const form = {
+      enabled: true,
+      rate,
+      annual_allowance: annual,
+      remaining_allowance: left,
+      remaining_year: 2026,
+    }
+    expect(taxInput(locale, form)).toEqual({
+      ...form,
+      rate: '26.375',
+      annual_allowance: '1000.00',
+      remaining_allowance: '12.34',
+    })
+    expect(taxInput(locale, { ...form, remaining_allowance: '1001' })).toBeNull()
+    expect(taxInput(locale, { ...form, rate: '101' })).toBeNull()
   })
 })
