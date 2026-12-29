@@ -1533,6 +1533,11 @@ test.describe('signed in', () => {
 
   test('downloads the three exports', async ({ page }) => {
     await page.goto('/en-US/settings?tab=data')
+    await expect(page.getByText(/including balances and IBANs/)).toBeVisible()
+    await expect(page.getByText(/lists transactions from the accounts you manage/)).toBeVisible()
+    await expect(
+      page.getByText(/includes your profile, accounts, transactions and conversations/),
+    ).toBeVisible()
     for (const [button, name] of [
       ['Download accounts (CSV)', 'accounts.csv'],
       ['Download transactions (CSV)', 'transactions.csv'],

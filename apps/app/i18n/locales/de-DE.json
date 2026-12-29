@@ -601,7 +601,7 @@
     "export": {
       "transactionsText": "Die Datei enthält die Umsätze der Konten, die du verwaltest.",
       "dataText": "Die Datei enthält unter anderem dein Profil, deine Konten, Umsätze und Gespräche.",
-      "text": "Lade die Konten herunter, die du verwaltest, mit ihren Umsätzen. Die Dateien enthalten IBANs und Umsätze, bewahre sie also sicher auf.",
+      "text": "Die Datei enthält die Konten, die du verwaltest, mit Kontoständen und IBANs. Bewahre die Dateien sicher auf.",
       "accounts": "Konten herunterladen (CSV)",
       "transactions": "Umsätze herunterladen (CSV)",
       "data": "Alle Daten herunterladen (JSON)"

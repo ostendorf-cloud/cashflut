@@ -601,7 +601,7 @@
     "export": {
       "transactionsText": "The file lists transactions from the accounts you manage.",
       "dataText": "The file includes your profile, accounts, transactions and conversations.",
-      "text": "Download the accounts you manage, with their transactions. The files hold IBANs and transactions, so keep them in a safe place.",
+      "text": "The file lists the accounts you manage, including balances and IBANs. Keep your downloads in a safe place.",
       "accounts": "Download accounts (CSV)",
       "transactions": "Download transactions (CSV)",
       "data": "Download all data (JSON)"
