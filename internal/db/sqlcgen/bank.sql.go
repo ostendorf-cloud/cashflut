@@ -106,7 +106,7 @@ func (q *Queries) ClaimSyncRun(ctx context.Context, leaseSeconds int32) (ClaimSy
 
 const consumeBankSession = `-- name: ConsumeBankSession :one
 DELETE FROM pending_bank_sessions
-WHERE id = $1 AND NOT claimed AND due_at > clock_timestamp() AND session_id IS NOT NULL
+WHERE id = $1 AND NOT claimed AND NOT superseded AND due_at > clock_timestamp() AND session_id IS NOT NULL
 RETURNING bank_connection_id, bank_application_id, session_id, key_id
 `
 
@@ -1354,7 +1354,12 @@ func (q *Queries) RemoveConnection(ctx context.Context, arg RemoveConnectionPara
 
 const reserveBankSession = `-- name: ReserveBankSession :one
 INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, due_at)
-VALUES ($1, $2, $3, clock_timestamp() + interval '2 minutes')
+SELECT $1, $2, $3, clock_timestamp() + interval '2 minutes'
+WHERE NOT EXISTS (
+    SELECT FROM pending_bank_sessions
+    WHERE bank_connection_id = $3 AND due_at > clock_timestamp()
+      AND (claimed OR (superseded AND session_id IS NULL))
+)
 RETURNING id
 `
 
@@ -1632,6 +1637,18 @@ func (q *Queries) StoredBankSessions(ctx context.Context, arg StoredBankSessions
 		return nil, err
 	}
 	return items, nil
+}
+
+const supersedeBankReservations = `-- name: SupersedeBankReservations :exec
+UPDATE pending_bank_sessions SET superseded = true, updated_at = now()
+WHERE bank_connection_id = $1 AND NOT claimed AND NOT superseded
+`
+
+// A response still in flight may name the session about to be ended.
+// It must still be staged for cleanup, but can no longer become active.
+func (q *Queries) SupersedeBankReservations(ctx context.Context, bankConnectionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, supersedeBankReservations, bankConnectionID)
+	return err
 }
 
 const takeAuthState = `-- name: TakeAuthState :one

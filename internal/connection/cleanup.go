@@ -31,6 +31,9 @@ func (s *Service) reserve(ctx context.Context, user, id, app uuid.UUID) (uuid.UU
 			return fault.ApplicationMissing
 		}
 		work, err = q.ReserveBankSession(ctx, sqlcgen.ReserveBankSessionParams{UserID: user, BankApplicationID: app, BankConnectionID: id})
+		if db.IsNoRows(err) {
+			return ErrRevocation
+		}
 		return err
 	})
 	return work, err
@@ -72,14 +75,21 @@ func (s *Service) safeToEnd(ctx context.Context, q *sqlcgen.Queries, user, id uu
 	if err != nil {
 		return false, err
 	}
-	if row.SessionID == nil {
-		return true, nil
+	if row.SessionID != nil {
+		active := s.openSession(id, row.SessionID, row.KeyID)
+		if active == "" {
+			return false, ErrConsentUnreadable
+		}
+		if active == session {
+			return false, nil
+		}
 	}
-	active := s.openSession(id, row.SessionID, row.KeyID)
-	if active == "" {
-		return false, ErrConsentUnreadable
+	// The connection lock orders this fence with both reservation and activation.
+	// The live claim prevents new exchanges until the bank has answered.
+	if err := q.SupersedeBankReservations(ctx, id); err != nil {
+		return false, fmt.Errorf("supersede bank reservations: %w", err)
 	}
-	return active != session, nil
+	return true, nil
 }
 
 // The provider may already have created a session even if its first durable write failed.

@@ -544,6 +544,7 @@ type PendingBankSession struct {
 	BankConnectionID  uuid.UUID
 	SessionID         []byte
 	KeyID             *string
+	Superseded        bool
 	Claimed           bool
 	DueAt             time.Time
 	CreatedAt         time.Time

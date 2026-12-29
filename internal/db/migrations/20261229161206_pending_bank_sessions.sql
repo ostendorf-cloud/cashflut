@@ -9,6 +9,7 @@ CREATE TABLE public.pending_bank_sessions (
     bank_connection_id uuid NOT NULL,
     session_id bytea,
     key_id text,
+    superseded boolean NOT NULL DEFAULT false,
     claimed boolean NOT NULL DEFAULT false,
     due_at timestamptz NOT NULL DEFAULT now(),
     created_at timestamptz NOT NULL DEFAULT now(),

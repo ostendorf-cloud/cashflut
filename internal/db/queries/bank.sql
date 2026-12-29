@@ -341,7 +341,12 @@ SELECT EXISTS (SELECT FROM pending_bank_sessions WHERE user_id = @user_id
 
 -- name: ReserveBankSession :one
 INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, due_at)
-VALUES (@user_id, @bank_application_id, @bank_connection_id, clock_timestamp() + interval '2 minutes')
+SELECT @user_id, @bank_application_id, @bank_connection_id, clock_timestamp() + interval '2 minutes'
+WHERE NOT EXISTS (
+    SELECT FROM pending_bank_sessions
+    WHERE bank_connection_id = @bank_connection_id AND due_at > clock_timestamp()
+      AND (claimed OR (superseded AND session_id IS NULL))
+)
 RETURNING id;
 
 -- name: ReleaseBankReservation :exec
@@ -351,9 +356,15 @@ DELETE FROM pending_bank_sessions WHERE id = @id AND session_id IS NULL AND NOT 
 UPDATE pending_bank_sessions SET session_id = @session_id, key_id = @key_id, updated_at = now()
 WHERE id = @id AND session_id IS NULL AND NOT claimed AND due_at > clock_timestamp();
 
+-- name: SupersedeBankReservations :exec
+-- A response still in flight may name the session about to be ended.
+-- It must still be staged for cleanup, but can no longer become active.
+UPDATE pending_bank_sessions SET superseded = true, updated_at = now()
+WHERE bank_connection_id = @bank_connection_id AND NOT claimed AND NOT superseded;
+
 -- name: ConsumeBankSession :one
 DELETE FROM pending_bank_sessions
-WHERE id = @id AND NOT claimed AND due_at > clock_timestamp() AND session_id IS NOT NULL
+WHERE id = @id AND NOT claimed AND NOT superseded AND due_at > clock_timestamp() AND session_id IS NOT NULL
 RETURNING bank_connection_id, bank_application_id, session_id, key_id;
 
 -- name: RetireBankSession :one

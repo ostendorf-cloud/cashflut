@@ -1306,16 +1306,7 @@ func TestCallbackReturnsSameSession(t *testing.T) {
 	f := newFixture(t)
 	p := f.signIn(t, ada)
 	c := p.connect()
-	var sealed []byte
-	var key string
-	if err := f.owner.QueryRow(t.Context(), "SELECT session_id,key_id FROM bank_connections").Scan(&sealed, &key); err != nil {
-		t.Fatal(err)
-	}
-	active, err := f.cipher.Open(sealed, key, connection.SessionContext(c.Id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	provider := callbackProvider{f.provider, func(context.Context, bank.Client, string) (bank.Session, error) { return bank.Session{ID: active}, nil }}
+	provider := returningActiveSession(t, f, c.Id, func() {})
 	service := connection.New(connection.Options{Provider: provider, Pool: f.pool, Cipher: f.cipher, Now: f.clock.Now})
 	for _, want := range []string{"connected", "failed"} {
 		if want == "failed" {
@@ -1326,6 +1317,88 @@ func TestCallbackReturnsSameSession(t *testing.T) {
 		if got != want || (err != nil) != (want == "failed") || f.bank.EndedSessions() != 0 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
 			t.Fatalf("same session: %s, %v", got, err)
 		}
+	}
+}
+
+func returningActiveSession(t *testing.T, f *fixture, id uuid.UUID, pause func()) callbackProvider {
+	t.Helper()
+	var sealed []byte
+	var key string
+	if err := f.owner.QueryRow(t.Context(), "SELECT session_id,key_id FROM bank_connections WHERE id=$1", id).Scan(&sealed, &key); err != nil {
+		t.Fatal(err)
+	}
+	active, err := f.cipher.Open(sealed, key, connection.SessionContext(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return callbackProvider{f.provider, func(context.Context, bank.Client, string) (bank.Session, error) {
+		pause()
+		return bank.Session{ID: active}, nil
+	}}
+}
+
+func TestOverlappingConsentCallbacks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	started, respond := make(chan struct{}), make(chan struct{})
+	provider := returningActiveSession(t, f, c.Id, func() {
+		close(started)
+		<-respond
+	})
+	service := connection.New(connection.Options{Provider: provider, Pool: f.pool, Cipher: f.cipher, Now: f.clock.Now})
+	first := p.authorize(c.Id.String()).Query()
+	late := make(chan error, 1)
+	go func() {
+		_, err := service.Finish(t.Context(), p.me.Id, first.Get("state"), first.Get("code"))
+		late <- err
+	}()
+	select {
+	case <-started:
+	case err := <-late:
+		t.Fatal("first exchange never started", err)
+	}
+
+	deleting, release := make(chan struct{}), make(chan struct{})
+	var paused atomic.Bool
+	hold := func(r *http.Request) {
+		if r.Method == http.MethodDelete && paused.CompareAndSwap(false, true) {
+			close(deleting)
+			<-release
+		}
+	}
+	f.hold.Store(&hold)
+	second := p.authorize(c.Id.String()).Query()
+	renewed := make(chan error, 1)
+	go func() {
+		_, err := f.connections.Finish(t.Context(), p.me.Id, second.Get("state"), second.Get("code"))
+		renewed <- err
+	}()
+	select {
+	case <-deleting:
+	case err := <-renewed:
+		close(respond)
+		t.Fatal("renewal never retired the first session", err)
+	}
+	third := p.authorize(c.Id.String()).Query()
+	_, blocked := f.connections.Finish(t.Context(), p.me.Id, third.Get("state"), third.Get("code"))
+	close(respond)
+	err := <-late
+	close(release)
+	if !errors.Is(blocked, connection.ErrRevocation) {
+		t.Error("exchange started during retirement", blocked)
+	}
+	if renewalErr := <-renewed; renewalErr != nil || err == nil {
+		t.Fatal("only the newer consent should activate", renewalErr, err)
+	}
+	if f.bank.OpenSessions() != 1 || f.bank.EndedSessions() != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
+		t.Fatal("overlapping callbacks lost a retirement")
+	}
+	f.run(t)
+	syncNow(p, c.Id.String())
+	if got := p.connection(); got.State != "active" || got.LastRun.State != "succeeded" {
+		t.Fatal("renewed consent cannot sync")
 	}
 }
 

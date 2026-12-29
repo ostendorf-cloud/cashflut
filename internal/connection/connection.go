@@ -511,11 +511,17 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		if _, err := q.LockActivePerson(ctx, userID); err != nil {
 			return fmt.Errorf("check active person: %w", err)
 		}
+		// Lock before consuming work so cleanup can fence all outstanding
+		// reservations for this connection without reversing the lock order.
+		row, err := lockConnection(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
 		staged, err := q.ConsumeBankSession(ctx, work)
 		if err != nil {
 			return fmt.Errorf("take staged consent: %w", err)
 		}
-		retired, err = s.store(ctx, q, userID, staged, state, session)
+		retired, err = s.store(ctx, q, userID, row, staged, state, session)
 		return err
 	})
 	if err != nil {
@@ -548,11 +554,10 @@ func (s *Service) StoredTitle(raw json.RawMessage) (text, kind string, err error
 }
 
 // store keeps a new session and its accounts, and returns the retirement row for its predecessor.
-func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, staged sqlcgen.ConsumeBankSessionRow, state string, session bank.Session) (uuid.UUID, error) {
+func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockConnectionRow, staged sqlcgen.ConsumeBankSessionRow, state string, session bank.Session) (uuid.UUID, error) {
 	id := staged.BankConnectionID
-	row, err := lockConnection(ctx, q, userID, id)
-	if err != nil {
-		return uuid.Nil, err
+	if row.ID != id {
+		return uuid.Nil, fault.NotFound
 	}
 	// A new account of the consent waits for the personal space, which a change that sorts holds
 	// before it locks an account. So the spaces come first. The accounts are also those the new
@@ -570,6 +575,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 			return uuid.Nil, ErrConsentUnreadable
 		}
 		if old != session.ID {
+			var err error
 			retired, err = q.RetireBankSession(ctx, sqlcgen.RetireBankSessionParams{UserID: userID, BankApplicationID: staged.BankApplicationID, BankConnectionID: id, SessionID: row.SessionID, KeyID: row.KeyID})
 			if err != nil {
 				return uuid.Nil, fmt.Errorf("retire replaced consent: %w", err)
