@@ -3,7 +3,7 @@ openapi: "3.1.0"
 info:
   title: "Cashflut API"
   version: "0.0.0"
-  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nEvery route except the sign-in needs the session cookie. A writing request also names the origin of the web app and sends the value of the CSRF cookie in the header X-CSRF-Token.\n\nThe operations below /v1/auth are those of accounts-go: sign-in, credentials, profile and the deletion of the account. Their problems have codes of their own. A bank account is below /v1/accounts. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
+  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nFinancial operations require the session cookie. For writes, set Origin to the web app origin and send the CSRF cookie value in X-CSRF-Token. Sign-in requests follow the requirements of each operation under /v1/auth. The bank and depot callbacks redirect browsers without a session to sign-in.\n\nThe operations below /v1/auth are those of accounts-go: sign-in, credentials, profile and the deletion of the account. Their problems have codes of their own. A bank account is below /v1/accounts. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
   license:
     name: "Elastic-2.0"
     identifier: "Elastic-2.0"
@@ -6206,7 +6206,7 @@ paths:
       operationId: "finishBankConsent"
       tags: ["bank-callback"]
       summary: "Return from the bank"
-      description: "The redirect address of the bank application. It needs the session of the person who started the consent, and redirects to the page Bank access."
+      description: "The redirect address of the bank application. It needs the session of the person who started the consent, and redirects to the page Bank access. Without a session it redirects to sign-in."
       security: []
       parameters:
         - name: "state"
@@ -6240,7 +6240,7 @@ paths:
       operationId: "finishDepotConsent"
       tags: ["depot-callback"]
       summary: "Return from Parqet"
-      description: "The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state."
+      description: "The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state. Without a session it redirects to sign-in."
       security: []
       parameters:
         - name: "state"

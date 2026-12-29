@@ -2,6 +2,8 @@
 
 ## Set up
 
+You need Git, mise and Task on your path.
+
 ```sh
 task setup
 ```
@@ -10,7 +12,7 @@ task setup
 
 ## Develop with reload
 
-Run `task dev` to start PostgreSQL and the stubs through Compose and the server on your machine. For Docker, use `COMPOSE="docker compose" task dev`. In another terminal, run `task dev:web` to start the web app. Both the server and the web app reload when you change a file.
+Run `task dev` to start PostgreSQL and the stubs through Compose and the server on your machine. For Docker, use `COMPOSE="docker compose" task dev`. In another terminal, run `task dev:web` to start the web app. Open <http://localhost:3000>. The web app forwards `/v1` to the server on `127.0.0.1:8080`. Both reload when you change a file.
 
 ## Checks
 
@@ -18,7 +20,7 @@ Run `task dev` to start PostgreSQL and the stubs through Compose and the server 
 task check
 ```
 
-`task --list` names every check. The Go tests start their own PostgreSQL from `mise.toml`, so they need no container engine. `image-build`, `image-run` and `chart-install` need one. CI runs one job per check, named like the check, and each job runs the task of that name. A job is skipped when no changed file can affect it: the map is in `.github/affected-checks.json`. The release pull request, from the branch `release-me/main` of this repository, runs every check, and so does every run in which the job `affected` fails.
+`task --list` names every check. The Go tests start their own PostgreSQL from `mise.toml`, so they need no container engine. `docs-e2e`, `image-build`, `image-run` and `chart-install` need one. CI runs one job per check, named like the check, and each job runs the task of that name. A job is skipped when no changed file can affect it: the map is in `.github/affected-checks.json`. The release pull request, from the branch `release-me/main` of this repository, runs every check, and so does every run in which the job `affected` fails.
 
 ## Commits and pull requests
 

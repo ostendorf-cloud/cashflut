@@ -8,9 +8,10 @@
 
 The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database and no sign-in provider: you need a PostgreSQL 18 database with the three roles of Cashflut and an OpenID Connect client. With `landing.enabled` it also installs the landing page, a static product page on a host of its own, which is off by default. Set `docs.enabled` to install the documentation site on its own host or under a path such as `/docs` on a shared host. It is off by default.
 
-Create the five Secrets first. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, its sign-in as the role `cashflut_accounts`, the migration as the owner of the database:
+Create the namespace and the five Secrets. The values name them, and the chart never holds their content. The server connects as the role `cashflut_app`, its sign-in as the role `cashflut_accounts`, the migration as the owner of the database:
 
 ```sh
+kubectl create namespace cashflut
 kubectl --namespace cashflut create secret generic cashflut-database \
   --from-literal=url='postgres://cashflut_app:PASSWORD@db.example.com:5432/cashflut?sslmode=verify-full'
 kubectl --namespace cashflut create secret generic cashflut-database-accounts \
@@ -21,15 +22,15 @@ kubectl --namespace cashflut create secret generic cashflut-oidc --from-literal=
 kubectl --namespace cashflut create secret generic cashflut-key --from-literal=key="$(openssl rand -base64 32)"
 ```
 
-Install it from the OCI registry. `<version>` is the number of a [release](https://github.com/ostendorf-cloud/cashflut/releases) without the `v`:
+Adapt [the example values](ci/minimal-values.yaml) to your host and provider and save them as `my-values.yaml`. Add your verified email address to `api.allowedEmails`. Choose a chart that supports `api.accountsDatabaseUrlSecretName`. Version 0.5.0 lacks this setting. `<version>` is the number of a [release](https://github.com/ostendorf-cloud/cashflut/releases) without the `v`:
 
 ```sh
 helm install cashflut oci://ghcr.io/ostendorf-cloud/charts/cashflut --version <version> \
-  --namespace cashflut --values my-values.yaml
+  --namespace cashflut --values my-values.yaml --wait
 helm test cashflut --namespace cashflut
 ```
 
-The file `ci/minimal-values.yaml` shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
+The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them.
 
 An Ingress, gateway or proxy in front of the API has to let request bodies of 11 MiB through. Many controllers have a lower limit by default.
 
