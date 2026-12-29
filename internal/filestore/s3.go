@@ -6,12 +6,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -58,18 +61,43 @@ func NewS3(o S3Options) (*S3, error) {
 		TrailingHeaders: true,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("make the client of the file store: %w", err)
+		// The error of the client holds the endpoint.
+		return nil, errors.New("the endpoint of the file store is no address")
 	}
 	return &S3{client: client, bucket: o.Bucket}, nil
 }
 
-// cause drops the address of a failed request, so that no log line holds the endpoint.
+// plainCode is the shape of an error code of S3. The code comes from the store, so another text is
+// dropped.
+var plainCode = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
+
+// cause words an error of the client anew, because its text can hold the address of the store, the
+// key of the object or a text of the store. Only an error of the context stays in the chain.
 func cause(err error) error {
-	var request *url.Error
-	if errors.As(err, &request) {
-		return request.Err
+	var (
+		answer      minio.ErrorResponse
+		name        *net.DNSError
+		certificate *tls.CertificateVerificationError
+		network     net.Error
+	)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.Is(err, context.DeadlineExceeded):
+		return context.DeadlineExceeded
+	case errors.As(err, &answer):
+		if plainCode.MatchString(answer.Code) {
+			return fmt.Errorf("the store answered %s with status %d", answer.Code, answer.StatusCode)
+		}
+		return fmt.Errorf("the store answered with status %d", answer.StatusCode)
+	case errors.As(err, &name):
+		return errors.New("the name of the store was not resolved")
+	case errors.As(err, &certificate):
+		return errors.New("the certificate of the store is not trusted")
+	case errors.As(err, &network) && network.Timeout():
+		return errors.New("the connection timed out")
 	}
-	return err
+	return errors.New("the connection failed")
 }
 
 // Put implements Store: one request with the checksum of the body.
