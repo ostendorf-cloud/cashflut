@@ -20,7 +20,7 @@ const account = computed(() => query.data.value)
 const manager = computed(() => account.value?.managed_by.user_id === session.me?.id)
 const canEnter = computed(() => {
   const a = account.value
-  return a && !a.connected && a.balances.length === 1 && !a.currency_defaulted
+  return a && !a.connected && !a.valuation?.linked && a.balances.length === 1 && !a.currency_defaulted
 })
 const notFound = computed(() => !account.value && isNotFound(query.error.value))
 const status = computed<ViewStatus>(() => {
@@ -195,7 +195,10 @@ async function remove() {
 
     <div v-if="account" class="flex flex-col gap-6">
       <KindPrompt v-if="manager && account.kind_confirmation_needed" :key="account.id" :account="account" />
-      <p v-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
+      <p v-if="account.valuation?.linked" class="text-sm text-muted-foreground">
+        {{ t('account.linked') }}
+      </p>
+      <p v-else-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
         {{ account.currency_defaulted ? t('account.defaultCurrency') : t('account.multipleCurrencies') }}
       </p>
       <div class="grid items-start gap-4 lg:grid-cols-2">
@@ -251,6 +254,7 @@ async function remove() {
                 <dd>{{ dateTime(account.synced_at) }}</dd>
               </template>
             </dl>
+            <ValuationDetails v-if="account.valuation?.source === 'depot'" :valuation="account.valuation" />
           </UiCardContent>
         </UiCard>
         <AccountHousehold :account="account" />
@@ -261,6 +265,11 @@ async function remove() {
           t('account.unreadableEntries', { product }, account.unreadable_entries)
         }}</UiAlertDescription>
       </UiAlert>
+
+      <DepotPositions
+        v-if="account.kind === 'depot' && account.valuation?.source === 'depot'"
+        :account-id="account.id"
+      />
 
       <PendingRows :items="pendingRows" :failed="!!pending.error.value" @retry="pending.refetch()" />
 
@@ -310,8 +319,10 @@ async function remove() {
 
       <section v-if="manager" aria-labelledby="account-delete" class="flex max-w-2xl flex-col gap-2">
         <h2 id="account-delete" class="font-semibold">{{ t('account.delete.title') }}</h2>
-        <template v-if="account.connected">
-          <p class="text-sm text-muted-foreground">{{ t('account.delete.connected') }}</p>
+        <template v-if="account.connected || account.valuation?.linked">
+          <p class="text-sm text-muted-foreground">
+            {{ account.connected ? t('account.delete.connected') : t('account.delete.linked') }}
+          </p>
           <p>
             <NuxtLink
               :to="localePath('/bank-access')"

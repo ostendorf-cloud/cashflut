@@ -180,7 +180,8 @@
       "action": "Konto löschen",
       "confirmTitle": "Konto {name} löschen?",
       "confirmText": "Kontostände und Umsätze werden gelöscht. Das lässt sich nicht rückgängig machen.",
-      "done": "Das Konto ist gelöscht."
+      "done": "Das Konto ist gelöscht.",
+      "linked": "Dieses Konto bekommt seinen Wert aus Parqet. Löse zuerst die Verknüpfung, dann kannst du das Konto löschen."
     },
     "household": {
       "title": "Haushalt",
@@ -237,7 +238,8 @@
       "title": "Kontoart von {name} bestätigen",
       "text": "Die Angaben der Bank lassen offen, um welche Kontoart es sich handelt. Die Kontoart wirkt sich auf deine Berechnungen aus.",
       "confirm": "Kontoart bestätigen"
-    }
+    },
+    "linked": "Der Wert dieses Kontos kommt aus Parqet. Deshalb kannst du weder Kontostände noch Umsätze von Hand eintragen."
   },
   "transactions": {
     "title": "Umsätze",
@@ -454,7 +456,11 @@
       "title": "Die Bank wurde nicht verbunden",
       "text": "Die Zustimmung wurde nicht abgeschlossen. Starte sie bei der Verbindung erneut."
     },
-    "dismiss": "Meldung ausblenden"
+    "dismiss": "Meldung ausblenden",
+    "depot_linked": {
+      "title": "Die Bank wurde nicht verbunden",
+      "text": "Eines der Konten bekommt seinen Wert aus Parqet. Löse die Verknüpfung unter „Depots über Parqet“ und gib deine Zustimmung dann erneut."
+    }
   },
   "settings": {
     "account": {
@@ -651,7 +657,16 @@
       "aiChanged": "Der Empfänger hat sich geändert. Prüfe die Einstellungen und beginne eine neue Unterhaltung.",
       "aiForbidden": "Prüfe die Freigabe oder gib deinen eigenen Schlüssel ein.",
       "aiUnconfirmed": "Alle Mitglieder müssen den Empfänger in den Einstellungen bestätigen.",
-      "aiLimit": "Versuche es nach Mitternacht UTC erneut."
+      "aiLimit": "Versuche es nach Mitternacht UTC erneut.",
+      "accountDepotLinked": "Der Wert dieses Kontos kommt aus Parqet. Löse zuerst die Verknüpfung auf der Seite Bankzugang.",
+      "depotBusy": "Parqet wird gerade abgerufen. Versuche es gleich erneut.",
+      "depotPartLinked": "Dieser Teil des Portfolios liefert schon den Wert eines anderen Kontos. Löse dort zuerst die Verknüpfung.",
+      "depotPartUnavailable": "Parqet liefert für diesen Teil gerade keinen vollständigen Wert. Prüfe das Portfolio in Parqet und versuche es dann erneut.",
+      "depotCurrencyMismatch": "Das Konto und dieser Teil des Portfolios haben verschiedene Währungen. Wähle ein Konto in derselben Währung.",
+      "depotKindMismatch": "Die Kontoart passt nicht zu diesem Teil des Portfolios. Wertpapiere brauchen ein Depot, ein Verrechnungskonto ein Girokonto und Erspartes ein Sparkonto.",
+      "depotAccountUnavailable": "Dein Konto bei Parqet ist nicht verfügbar. Prüfe es in Parqet. Die Verbindung bleibt bestehen.",
+      "depotUnavailable": "Parqet antwortet nicht. Versuche es später erneut.",
+      "depotRateLimited": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut."
     }
   },
   "categoryName": {
@@ -944,7 +959,11 @@
       "title": "Kein Vermögen in diesen Monaten",
       "text": "Hier steht dein Vermögen, sobald ein Konto einen bekannten Stand hat. Lege ein Konto von Hand an, zum Beispiel ein Depot oder einen Kredit, oder verbinde eine Bank.",
       "action": "Zu den Konten"
-    }
+    },
+    "missing": "Alle Konten zählen. | {count} Konto ohne bekannten Stand zählt nicht mit. | {count} Konten ohne bekannten Stand zählen nicht mit.",
+    "stale": "Kein Wert ist alt. | {count} Konto zählt mit einem alten Wert aus Parqet. | {count} Konten zählen mit einem alten Wert aus Parqet.",
+    "unknown": "{currency} ohne bekannten Stand",
+    "unknownText": "Für diese Konten ist kein Stand bekannt. Deshalb gibt es in dieser Währung keine Summe."
   },
   "statistics": {
     "title": "Auswertungen",
@@ -996,7 +1015,8 @@
       "missing": "Kein Konto fehlt. | {count} Konto ohne bekannten Stand fehlt. | {count} Konten ohne bekannten Stand fehlen.",
       "missingNote": "In manchen Punkten fehlen Konten, deren Stand nicht bekannt ist. Wie viele es sind, steht in der Tabelle.",
       "empty": "Es ist noch kein Kontostand bekannt.",
-      "details": "Hinweis"
+      "details": "Hinweis",
+      "stale": "Kein Wert ist alt. | {count} Konto hat einen alten Wert. | {count} Konten haben einen alten Wert."
     },
     "counterparties": {
       "title": "Größte Empfänger",
@@ -1613,5 +1633,138 @@
     "waiting": "Der Kontostand erscheint nach dem nächsten Abruf.",
     "failed": "Der letzte Abruf wurde nicht abgeschlossen. Beim nächsten Abruf wird es erneut versucht.",
     "missing": "Beim letzten Abruf hat die Bank keinen Kontostand in {currency} gemeldet."
+  },
+  "depots": {
+    "title": "Depots über Parqet",
+    "text": "Banken stellen Depots nicht über ihre Schnittstelle bereit. Deshalb liest {product} die Werte deiner Depots einmal am Tag aus Parqet. Es kann nur lesen und nie handeln.",
+    "setup": {
+      "title": "Parqet-Konto verbinden",
+      "another": "Weiteres Parqet-Konto verbinden",
+      "broker": "Lege ein Konto bei Parqet an und verbinde dort deinen Broker mit Autosync. Hast du für jeden Broker ein eigenes Parqet-Konto, gehst du diese Schritte für jedes durch.",
+      "integration": "Lege im selben Parqet-Konto eine private Integration mit genau dieser Weiterleitungsadresse an. Sie gilt nur für dieses Konto.",
+      "guide": "Anleitung von Parqet öffnen",
+      "redirect": "Weiterleitungsadresse für Parqet",
+      "enter": "Gib die Client-ID der Integration ein. Danach erlaubst du den Zugriff auf den Seiten von Parqet.",
+      "clientId": "Client-ID",
+      "clientIdInvalid": "Eine Client-ID hat keine Leerzeichen und höchstens 200 Zeichen. Kopiere sie noch einmal aus Parqet.",
+      "connect": "Parqet verbinden",
+      "noAddress": "Parqet hat keine nutzbare Adresse geschickt. Versuche es erneut."
+    },
+    "result": {
+      "connected": {
+        "title": "Parqet verbunden",
+        "text": "Wähle unten, welcher Teil des Portfolios den Wert welches Kontos liefert. Vorher zählt nichts davon."
+      },
+      "refused": {
+        "title": "Kein Zugriff erlaubt",
+        "text": "Du oder Parqet habt den Vorgang beendet. Wähle bei der Verbindung „Zugriff erlauben“, um es erneut zu versuchen."
+      },
+      "failed": {
+        "title": "Parqet wurde nicht verbunden",
+        "text": "Der Vorgang wurde nicht abgeschlossen oder hat länger als zehn Minuten gedauert. Prüfe Client-ID und Weiterleitungsadresse und starte ihn bei der Verbindung erneut."
+      }
+    },
+    "state": {
+      "pending": "Wartet auf deine Erlaubnis",
+      "active": "Verbunden",
+      "paused": "Von Parqet pausiert",
+      "reconnect": "Zugriff beendet"
+    },
+    "error": {
+      "providerUnavailable": "Parqet hat nicht geantwortet. {product} versucht es von selbst erneut.",
+      "providerRateLimited": "Parqet hat den Abruf wegen zu vieler Anfragen abgelehnt.",
+      "providerUnreadable": "Die Antwort von Parqet war nicht vollständig. {product} versucht es von selbst erneut.",
+      "accountUnavailable": "Dein Konto bei Parqet ist nicht verfügbar. Prüfe es in Parqet. {product} behält den Zugriff und fragt täglich erneut nach.",
+      "reconnectRequired": "Parqet nimmt den Zugriff nicht mehr an. Wähle „Zugriff erneuern“. Deine Verknüpfungen bleiben.",
+      "internal": "In {product} ist etwas schiefgegangen. {product} versucht es von selbst erneut."
+    },
+    "card": {
+      "name": "Parqet {id}",
+      "lastRead": "Letzter Abruf",
+      "never": "Noch nie",
+      "reading": "Wird gerade abgerufen",
+      "problem": "Problem",
+      "nextRead": "Nächster Abruf",
+      "soon": "Innerhalb einer Minute",
+      "links": "Verknüpfte Konten",
+      "noLinks": "Noch bekommt kein Konto seinen Wert aus dieser Verbindung.",
+      "incomplete": "Der letzte Abruf hat keinen vollständigen Wert geliefert. Der vorige bleibt stehen.",
+      "refresh": "Jetzt lesen",
+      "refreshStarted": "{product} liest Parqet jetzt aus.",
+      "limit": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut.",
+      "allow": "Zugriff erlauben",
+      "renew": "Zugriff erneuern",
+      "choose": "Konten zuordnen",
+      "hide": "Portfolios ausblenden",
+      "remove": "Verbindung entfernen",
+      "removeTitle": "Verbindung zu Parqet entfernen?",
+      "removeText": "{product} löscht seinen Zugriff und liest nichts Neues. Konten und bisherige Werte bleiben. Lösche auch die Integration in Parqet, wenn du sie nicht mehr brauchst.",
+      "removed": "Die Verbindung zu Parqet ist entfernt.",
+      "broker": "{product} liest, was in Parqet steht. Damit neue Käufe und Verkäufe deines Brokers dort ankommen, startest du den Abgleich in Parqet."
+    },
+    "kind": {
+      "securities": "Wertpapiere",
+      "clearing": "Verrechnungskonto",
+      "savings": "Erspartes"
+    },
+    "unlink": {
+      "action": "Verknüpfung lösen",
+      "title": "Verknüpfung von {name} lösen?",
+      "text": "Der letzte Wert bleibt mit seinem Datum stehen, bis du einen Kontostand von Hand setzt oder eine Bank einen liefert. Bisherige Werte bleiben.",
+      "done": "Die Verknüpfung von {name} ist gelöst."
+    },
+    "map": {
+      "title": "Portfolios in Parqet",
+      "text": "Wähle für jeden Teil, der zählen soll, ein Konto. Ein Teil ohne Konto zählt nicht.",
+      "savingsHint": "Verrechnungskonten und Tagesgeldkonten stehen als eigenes Guthaben in der Liste. Fehlt eines, kennt Parqet es nicht. Führe dieses Konto dann von Hand.",
+      "empty": "In diesem Parqet-Konto gibt es kein Portfolio. Lege in Parqet eines an und lade die Liste dann erneut.",
+      "unnamed": "Portfolio ohne Namen",
+      "cash": "Guthaben",
+      "positions": "Keine Position | {count} Position | {count} Positionen",
+      "noValue": "Kein vollständiger Wert",
+      "noValueText": "Parqet liefert für diesen Teil keinen vollständigen Wert. Deshalb kannst du ihn gerade nicht verknüpfen.",
+      "linked": "Liefert den Wert von {name}.",
+      "excluded": "Ausgelassen. Dieses Guthaben kommt oft schon über die Bankverbindung von Trade Republic und würde dann doppelt zählen.",
+      "include": "Trotzdem verknüpfen",
+      "account": "Konto für {part}",
+      "choose": "Konto wählen",
+      "missing": "Wähle zuerst ein Konto.",
+      "link": "Konto verknüpfen",
+      "done": "{name} bekommt seinen Wert jetzt aus Parqet.",
+      "noDepot": "Kein Depot in {currency} ist frei. Lege zuerst ein Konto der Art Depot an.",
+      "noCash": "Kein Konto in {currency} ist frei. Lege zuerst ein Giro- oder Sparkonto ohne Bankverbindung an.",
+      "toAccounts": "Zu den Konten"
+    }
+  },
+  "valuation": {
+    "stale": "Alter Wert",
+    "reason": {
+      "readFailed": "Der letzte Abruf aus Parqet hat keinen vollständigen Wert geliefert. Das ist der letzte vollständige.",
+      "readMissed": "{product} hat Parqet seit dem Tag dieses Werts nicht mehr gelesen.",
+      "quoteOld": "Ein Kurs in diesem Wert ist mehr als drei Tage alt.",
+      "brokerOld": "Parqet hat deinen Broker vor mehr als drei Tagen zuletzt abgerufen."
+    },
+    "fetched": "Aus Parqet gelesen",
+    "broker": "Broker von Parqet abgerufen",
+    "brokerUnknown": "Zeitpunkt nennt Parqet nicht",
+    "quoted": "Ältester Kurs",
+    "quotedUnknown": "Nicht für jede Position bekannt",
+    "refresh": "Fehlen Käufe oder Verkäufe? Aktualisiere den Broker in Parqet. {product} übernimmt das Ergebnis beim nächsten Abruf.",
+    "ended": "Das ist der letzte Wert aus Parqet. Die Verknüpfung ist gelöst. Der Wert ändert sich, sobald du einen Kontostand setzt."
+  },
+  "positions": {
+    "title": "Positionen",
+    "empty": "In diesem Depot liegen keine Wertpapiere.",
+    "failed": "Die Positionen wurden nicht geladen.",
+    "more": "Die Liste zeigt die ersten {count} Positionen.",
+    "unnamed": "Position ohne Namen",
+    "isin": "ISIN",
+    "shares": "Stück",
+    "price": "Kurs",
+    "purchase": "Kaufkurs",
+    "quoted": "Kurs vom",
+    "gain": "Gewinn oder Verlust",
+    "unknown": "Nicht bekannt",
+    "converted": "Parqet hat den Kurs aus {currency} umgerechnet."
   }
 }

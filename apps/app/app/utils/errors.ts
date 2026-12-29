@@ -53,19 +53,29 @@ const byCode: Record<ErrorCode, string> = {
   tax_kind_in_use: messageKey('errors.code.taxKindInUse'),
   file_type_unsupported: messageKey('errors.code.fileTypeUnsupported'),
   file_storage_unavailable: messageKey('errors.code.fileStorageUnavailable'),
+  account_depot_linked: messageKey('errors.code.accountDepotLinked'),
+  depot_busy: messageKey('errors.code.depotBusy'),
+  depot_part_linked: messageKey('errors.code.depotPartLinked'),
+  depot_part_unavailable: messageKey('errors.code.depotPartUnavailable'),
+  depot_currency_mismatch: messageKey('errors.code.depotCurrencyMismatch'),
+  depot_kind_mismatch: messageKey('errors.code.depotKindMismatch'),
+  depot_account_unavailable: messageKey('errors.code.depotAccountUnavailable'),
+  depot_unavailable: messageKey('errors.code.depotUnavailable'),
+  depot_rate_limited: messageKey('errors.code.depotRateLimited'),
 }
 
 export interface ErrorMessage {
   key: string
-  /** When the bank allows another manual read. Only set for `sync_limit_reached`. */
+  /** When another manual read is allowed. Only set for `sync_limit_reached` and `depot_rate_limited`. */
   retryAt: string | null
 }
 
 /** The message of a failed request: one text per error code, one for an unreachable API. */
 export function errorMessage(error: unknown): ErrorMessage {
   if (!(error instanceof ApiError)) return { key: messageKey('errors.network'), retryAt: null }
-  const retryAt = error.code === 'sync_limit_reached' ? (error.problem?.retry_at ?? null) : null
-  if (error.code === 'sync_limit_reached' && !retryAt) {
+  const limited = error.code === 'sync_limit_reached' || error.code === 'depot_rate_limited'
+  const retryAt = limited ? (error.problem?.retry_at ?? null) : null
+  if (limited && !retryAt) {
     return { key: messageKey('errors.code.rateLimited'), retryAt: null }
   }
   return { key: (error.code && byCode[error.code]) || messageKey('errors.code.server'), retryAt }

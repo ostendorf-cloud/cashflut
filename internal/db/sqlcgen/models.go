@@ -102,6 +102,7 @@ type BalanceHistory struct {
 	Currency  string
 	Amount    pgtype.Numeric
 	Source    *string
+	WrittenAt time.Time
 }
 
 type BankApplication struct {
@@ -282,6 +283,92 @@ type CsvMapping struct {
 	Mapping   []byte
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type DepotConnection struct {
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	Provider           string
+	ClientID           string
+	State              string
+	AuthStateHash      []byte
+	AuthStateExpiresAt *time.Time
+	Verifier           []byte
+	VerifierKeyID      *string
+	Tokens             []byte
+	TokensKeyID        *string
+	TokenExpiresAt     *time.Time
+	LastAttemptAt      *time.Time
+	LastSuccessAt      *time.Time
+	NextDueAt          *time.Time
+	RetryAt            *time.Time
+	Failures           int32
+	ErrorCode          *string
+	LeaseID            *uuid.UUID
+	LeaseExpiresAt     *time.Time
+	DeletedAt          *time.Time
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type DepotLink struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	Kind      string
+	Currency  string
+	StartedAt time.Time
+	EndedAt   *time.Time
+	FailedAt  *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type DepotMapping struct {
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	ConnectionID uuid.UUID
+	LinkID       uuid.UUID
+	Provider     string
+	PortfolioID  string
+	PartID       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type DepotPosition struct {
+	ID            uuid.UUID
+	SpaceID       uuid.UUID
+	ValuationID   uuid.UUID
+	HoldingID     string
+	Name          string
+	Isin          *string
+	Currency      string
+	QuoteCurrency *string
+	Shares        pgtype.Numeric
+	PurchasePrice pgtype.Numeric
+	CurrentPrice  pgtype.Numeric
+	Value         pgtype.Numeric
+	Gain          pgtype.Numeric
+	QuotedAt      *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DepotValuation struct {
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	AccountID    uuid.UUID
+	LinkID       uuid.UUID
+	AsOf         string
+	Currency     string
+	Availability string
+	Amount       pgtype.Numeric
+	FetchedAt    time.Time
+	BrokerAt     *time.Time
+	QuotedAt     *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type FileDeletion struct {

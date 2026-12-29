@@ -211,6 +211,54 @@ export function useConnectionsQuery() {
   })
 }
 
+/** The Parqet connections and the redirect address to register for one. */
+export function useDepotsQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['depots'],
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/depot-connections', { params: { query: { limit } }, signal })),
+  })
+}
+
+/**
+ * The portfolios behind a connection. The server asks Parqet for each of them, so no live event reads
+ * them again. What is linked is in the connection.
+ */
+export function useDepotPortfoliosQuery(id: string) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['depot-portfolios', id],
+    staleTime: 10 * 60_000,
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(
+          await $api.GET('/v1/depot-connections/{id}/portfolios', {
+            params: { path: { id }, query: { limit: 10, cursor } },
+            signal,
+          }),
+        ),
+      ),
+  })
+}
+
+/** The positions of a depot with a value from Parqet. The key starts like that of the account. */
+export function usePositionsQuery(id: MaybeRefOrGetter<string>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['accounts', 'positions', toValue(id)],
+    query: ({ signal }) =>
+      collect(async (cursor) =>
+        body(
+          await $api.GET('/v1/accounts/{id}/positions', {
+            params: { path: { id: toValue(id) }, query: { limit, cursor } },
+            signal,
+          }),
+        ),
+      ),
+  })
+}
+
 export function useBankCountriesQuery(registration: string) {
   const { $api } = useNuxtApp()
   return useQuery({

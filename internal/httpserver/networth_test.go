@@ -46,7 +46,7 @@ func listed(t *testing.T, c gen.NetWorthCurrency) map[string]string {
 }
 
 func worth(month, amount, assets, debts string, missing int) gen.NetWorthMonth {
-	return gen.NetWorthMonth{Month: month, Amount: amount, Assets: assets, Debts: debts, AccountsMissing: missing}
+	return gen.NetWorthMonth{Month: month, Amount: amount, Assets: assets, Debts: debts, AccountsMissing: missing, AccountsStale: new(0)}
 }
 
 func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {

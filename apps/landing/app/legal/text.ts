@@ -50,6 +50,16 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       ],
     },
     {
+      id: 'depots',
+      title: 'Depots über Parqet',
+      paragraphs: [
+        `Wenn Sie ein Depot über Parqet verbinden, liest ${product} Ihre Portfolios über die Schnittstelle dieses Dienstes. Dafür legen Sie in Ihrem Parqet-Konto eine eigene private Integration an und erlauben dort den Lesezugriff. ${product} handelt nicht und startet keinen Abruf bei Ihrem Broker.`,
+        'An Parqet senden wir die Kennung Ihrer Integration, die Adresse, zu der Sie zurückkehren, Prüfwerte der Anmeldung und danach das Zugriffstoken, die Kennungen Ihrer Portfolios und deren Währung. Von dort erhalten wir die Namen Ihrer Portfolios und Broker sowie zu jeder Position Name, ISIN, Stückzahl, Kaufkurs, Kurs, Wert, Gewinn oder Verlust und den Zeitpunkt des Kurses, außerdem Ihre Guthaben. Verknüpfte Konten ruft der Server einmal am Tag ab und wenn Sie „Jetzt lesen“ wählen.',
+        'Wir speichern die Kennung Ihrer Integration, die Kennungen der Portfolios und ihrer Teile, die Sie verknüpfen, die Zeitpunkte der Abrufe mit einem Fehlercode sowie zu jedem verknüpften Konto einen Wert je Tag mit seinen Positionen. Die Zugriffstoken verschlüsseln wir. Gehört ein verknüpftes Konto zum Haushalt, sehen dessen Mitglieder Wert und Positionen, aber weder die Verbindung noch das Portfolio.',
+        `Wenn Sie die Verbindung entfernen, löscht ${product} die Zugriffstoken. Die Integration löschen Sie selbst bei Parqet. Bereits gespeicherte Werte bleiben, bis Sie das Konto in ${product} löschen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
+      ],
+    },
+    {
       id: 'finances',
       title: 'Konten, Umsätze und Ihre Eingaben',
       paragraphs: [
@@ -112,7 +122,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Export und Löschen',
       paragraphs: [
         `Unter „Einstellungen“ laden Sie Ihre Konten und Umsätze als CSV und Ihre Daten als JSON herunter. Ihre Daten bleiben gespeichert, bis Sie sie löschen oder Ihr ${product}-Konto löschen.`,
-        `Wenn Sie Ihr ${product}-Konto löschen, beendet ${product} Ihre Zustimmungen bei den Banken, wie im Abschnitt „Bankzugang über Enable Banking“ beschrieben, und löscht Ihre Anmeldedaten, Ihren Bankzugang, die Konten, die Sie verwalten, mit ihren Umsätzen und Verträgen und alles in Ihrem persönlichen Bereich. Gelöscht werden auch Markierungen, die andere Mitglieder an diesen Umsätzen gesetzt haben. Was zum Haushalt gehört, zum Beispiel ein gemeinsames Budget, bleibt für die anderen Mitglieder erhalten.`,
+        `Wenn Sie Ihr ${product}-Konto löschen, beendet ${product} Ihre Zustimmungen bei den Banken, wie im Abschnitt „Bankzugang über Enable Banking“ beschrieben, und löscht Ihre Anmeldedaten, Ihren Bankzugang, Ihren Zugriff auf Parqet, die Konten, die Sie verwalten, mit ihren Umsätzen und Verträgen und alles in Ihrem persönlichen Bereich. Gelöscht werden auch Markierungen, die andere Mitglieder an diesen Umsätzen gesetzt haben. Was zum Haushalt gehört, zum Beispiel ein gemeinsames Budget, bleibt für die anderen Mitglieder erhalten.`,
         'Wenn Sie sich nicht mehr anmelden können, löschen wir Ihr Konto auf Anfrage. In Sicherungskopien der Datenbank sind gelöschte Daten noch enthalten, bis die Sicherungskopien ablaufen.',
       ],
     },
@@ -121,7 +131,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Protokoll der Web-App und IP-Adresse',
       paragraphs: [
         'Der Server der Web-App protokolliert zu jeder Anfrage Zeitpunkt, Methode, das Muster des Pfads, Status, Größe, Dauer und eine Kennung der Anfrage. Dieses Protokoll enthält keine IP-Adresse, keinen Namen, keine IBAN, keinen Verwendungszweck und keinen Betrag.',
-        'Um die Anmeldung und die Rückkehr von der Bank vor Missbrauch zu schützen, zählt der Server die Aufrufe je IPv4-Adresse oder je IPv6-Netz mit dem Präfix /64. Der Server speichert die Adresse oder das Netz dafür nur im Arbeitsspeicher. Grundlage ist unser berechtigtes Interesse an diesem Schutz nach Art. 6 Abs. 1 lit. f DSGVO.',
+        'Um die Anmeldung und die Rückkehr von der Bank oder von Parqet vor Missbrauch zu schützen, zählt der Server die Aufrufe je IPv4-Adresse oder je IPv6-Netz mit dem Präfix /64. Der Server speichert die Adresse oder das Netz dafür nur im Arbeitsspeicher. Grundlage ist unser berechtigtes Interesse an diesem Schutz nach Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
     {
@@ -162,6 +172,16 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
         `We send Enable Banking the bank, the app language, the address you return to, the IDs of your application, the session and the accounts, and the period to read. From there we receive your accounts, balances, and booked and pending transactions. ${product} reads these data after consent and on a schedule, up to four times in total per connection in 24 hours.`,
         `When you choose “Sync now”, ${product} sends your IP address and browser information to Enable Banking and your bank so the bank can tell that you requested the sync yourself. ${product} encrypts these details in the queue and deletes them when the sync finishes, fails or stops.`,
         `If you remove the connection, ${product} ends the consent at the bank. If the interface of the bank does not answer, the consent expires by itself. The accounts and transactions stay stored until you delete the account in ${product}. The basis is Art. 6(1)(b) GDPR.`,
+      ],
+    },
+    {
+      id: 'depots',
+      title: 'Depots through Parqet',
+      paragraphs: [
+        `If you connect a depot through Parqet, ${product} reads your portfolios through the interface of this service. For this you create a private integration of your own in your Parqet account and allow the read access there. ${product} does not trade and starts no sync with your broker.`,
+        'We send Parqet the ID of your integration, the address you return to, check values of the sign-in and then the access token, the IDs of your portfolios and their currency. From there we receive the names of your portfolios and brokers, for each position the name, the ISIN, the number of shares, the purchase price, the price, the value, the gain or loss and the time of the price, and your cash. The server reads linked accounts once a day and when you choose “Read now”.',
+        'We store the ID of your integration, the IDs of the portfolios and the parts that you link, the times of the reads with an error code, and for each linked account one value per day with its positions. We encrypt the access tokens. If a linked account belongs to the household, its members see the value and the positions, but neither the connection nor the portfolio.',
+        `If you remove the connection, ${product} deletes the access tokens. You delete the integration at Parqet yourself. Values that are already stored stay until you delete the account in ${product}. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },
     {
@@ -227,7 +247,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Export and deletion',
       paragraphs: [
         `Under "Settings" you download your accounts and transactions as CSV and your data as JSON. Your data stays stored until you delete it or delete your ${product} account.`,
-        `If you delete your ${product} account, ${product} ends your consents at the banks, as the section "Bank access through Enable Banking" describes, and deletes your sign-in data, your bank access, the accounts you manage with their transactions and contracts, and everything in your personal area. Marks that other members set on these transactions are deleted too. What belongs to the household, for example a shared budget, stays for the other members.`,
+        `If you delete your ${product} account, ${product} ends your consents at the banks, as the section "Bank access through Enable Banking" describes, and deletes your sign-in data, your bank access, your access to Parqet, the accounts you manage with their transactions and contracts, and everything in your personal area. Marks that other members set on these transactions are deleted too. What belongs to the household, for example a shared budget, stays for the other members.`,
         'If you can no longer sign in, we delete your account at your request. Backups of the database still hold deleted data until the backups expire.',
       ],
     },
@@ -236,7 +256,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       title: 'Log of the web app and IP address',
       paragraphs: [
         'For each request the server of the web app logs the time, the method, the pattern of the path, status, size, duration and an ID of the request. This log holds no IP address, no name, no IBAN, no purpose and no amount.',
-        'To protect the sign-in and the return from the bank against abuse, the server counts the requests per IPv4 address or per IPv6 network with a /64 prefix. For this purpose the server keeps the address or network only in memory. The basis is our legitimate interest in this protection under Art. 6(1)(f) GDPR.',
+        'To protect the sign-in and the return from the bank or from Parqet against abuse, the server counts the requests per IPv4 address or per IPv6 network with a /64 prefix. For this purpose the server keeps the address or network only in memory. The basis is our legitimate interest in this protection under Art. 6(1)(f) GDPR.',
       ],
     },
     {

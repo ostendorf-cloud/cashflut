@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { amountInput, formatAmount, formatPercent, isNegative, parseEnteredAmount } from '../app/utils/amount'
+import {
+  amountInput,
+  formatAmount,
+  formatPercent,
+  formatShares,
+  isNegative,
+  parseEnteredAmount,
+} from '../app/utils/amount'
 
 const plain = (text: string) => text.replace(/\s/g, ' ')
 
@@ -14,6 +21,10 @@ describe('formatAmount', () => {
   it('keeps every digit of a long amount', () => {
     expect(formatAmount('en-US', '123456789012345.6789', 'EUR')).toBe('€123,456,789,012,345.6789')
     expect(formatAmount('en-US', '9007199254740993.01', 'USD')).toBe('$9,007,199,254,740,993.01')
+    expect(formatAmount('en-US', '48.801012', 'EUR')).toBe('€48.801012')
+    expect(formatShares('de-DE', '1234.56789012345')).toBe('1.234,56789012345')
+    expect(formatShares('en-US', '2.5000')).toBe('2.5')
+    expect(formatShares('en-US', '1e3')).toBe('1e3')
   })
 
   it('marks money that came in, and no zero', () => {

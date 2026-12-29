@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -29,45 +30,75 @@ WITH chosen AS (
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
     WHERE $3::text = 'person' OR s.kind = 'household'
 ), points AS (
-    SELECT o.currency, o.id, o.name, o.kind, d.month, o.percent, d.day < o.first_stored AS computed,
-           CASE WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
+    SELECT o.currency, o.id, o.name, o.kind, d.month, o.percent,
+           d.day < o.first_stored AND NOT v.from_depot AS computed,
+           CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
+                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
+                      AND t.source <> 'bank' AND t.matched_key IS NULL) END
+                WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
                 WHEN n.as_of IS NOT NULL THEN n.amount - (
                     SELECT COALESCE(sum(t.amount), 0) FROM transactions t
                     WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
-                ELSE l.amount + (
+                ELSE v.amount + (
                     SELECT COALESCE(sum(t.amount), 0) FROM transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > l.as_of AND t.booking_date <= d.day
+                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
                       AND t.source <> 'bank' AND t.matched_key IS NULL)
-           END AS balance
-    FROM own o CROSS JOIN days d
+           END AS balance,
+           v.from_depot, v.covered, v.as_of, v.valuation_id,
+           (v.failed OR (v.failed_now AND d.day = chosen.today)) AS failed,
+           -- The limits of days are those of internal/account/valuation.go: keep both the same.
+           v.covered AND v.amount IS NOT NULL AND (v.failed OR (v.failed_now AND d.day = chosen.today) OR v.as_of < d.day - 1
+               OR COALESCE((v.quoted_at AT TIME ZONE 'UTC')::date < d.day - 3, false)
+               OR COALESCE((v.broker_at AT TIME ZONE 'UTC')::date < d.day - 3, false)) AS stale
+    FROM own o CROSS JOIN days d CROSS JOIN chosen
+    CROSS JOIN LATERAL cashflut_account_value(o.id, o.currency, d.day) AS v
+        (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source)
     LEFT JOIN LATERAL (
         SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
+          -- A balance from after the start of a later link says nothing about a day before it.
+          AND NOT EXISTS (
+              SELECT 1 FROM depot_links k
+              WHERE k.account_id = o.id AND k.currency = o.currency AND (k.started_at AT TIME ZONE 'UTC')::date > d.day
+                AND ((k.started_at AT TIME ZONE 'UTC')::date < b.as_of
+                     OR ((k.started_at AT TIME ZONE 'UTC')::date = b.as_of AND b.written_at >= k.started_at)))
         ORDER BY b.as_of LIMIT 1
-    ) n ON true
-    LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of < d.day ORDER BY b.as_of DESC LIMIT 1
-    ) l ON true
+    ) n ON NOT v.from_depot
     WHERE o.percent > 0
 ), parts AS (
-    SELECT currency, month, id, name, kind, computed,
+    SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part
     FROM points
 ), counted AS (
-    SELECT currency, month, id, name, kind, computed, part,
+    SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale, part,
            CASE WHEN kind = 'loan' THEN -abs(part) ELSE part END AS net
     FROM parts
+), sums AS (
+    SELECT currency, month, id, name, kind, GROUPING(id) = 1 AS is_total,
+           sum(part) AS balance, sum(net) AS net,
+           COALESCE(sum(net) FILTER (WHERE net > 0), 0) AS assets,
+           COALESCE(sum(net) FILTER (WHERE net < 0), 0) AS debts,
+           COALESCE(bool_or(computed) FILTER (WHERE part IS NOT NULL), false) AS computed,
+           count(*) FILTER (WHERE part IS NULL) AS accounts_missing,
+           count(*) FILTER (WHERE stale) AS accounts_stale,
+           COALESCE(bool_or(from_depot), false) AS from_depot, COALESCE(bool_or(covered), false) AS depot_linked,
+           COALESCE(bool_or(failed), false) AS depot_failed, max(as_of) AS valued_on,
+           -- One row per account and month, so this is its valuation.
+           (array_agg(valuation_id))[1] AS valuation_id
+    FROM counted
+    GROUP BY GROUPING SETS ((currency, month), (currency, month, id, name, kind))
 )
-SELECT currency, to_char(month, 'YYYY-MM')::text AS month, COALESCE(id::text, '')::text AS account_id,
-       COALESCE(name, '')::text AS account_name, COALESCE(kind, '')::text AS account_kind,
-       COALESCE(sum(part)::text, '')::text AS balance, COALESCE(sum(net)::text, '')::text AS net,
-       COALESCE(sum(net) FILTER (WHERE net > 0), 0)::text AS assets,
-       COALESCE(sum(net) FILTER (WHERE net < 0), 0)::text AS debts,
-       COALESCE(bool_or(computed) FILTER (WHERE part IS NOT NULL), false)::boolean AS computed,
-       (count(*) FILTER (WHERE part IS NULL))::int AS accounts_missing
-FROM counted
-GROUP BY GROUPING SETS ((currency, month), (currency, month, id, name, kind))
-HAVING GROUPING(id) = 1 OR month = CAST(CAST($1 AS text) AS date)
-ORDER BY currency, month, GROUPING(id) DESC, name, id
+SELECT s.currency, to_char(s.month, 'YYYY-MM')::text AS month, COALESCE(s.id::text, '')::text AS account_id,
+       COALESCE(s.name, '')::text AS account_name, COALESCE(s.kind, '')::text AS account_kind,
+       COALESCE(s.balance::text, '')::text AS balance, COALESCE(s.net::text, '')::text AS net,
+       s.assets::text AS assets, s.debts::text AS debts, s.computed::boolean AS computed,
+       s.accounts_missing::int AS accounts_missing, s.accounts_stale::int AS accounts_stale,
+       s.from_depot::boolean AS from_depot, s.depot_linked::boolean AS depot_linked, s.depot_failed::boolean AS depot_failed,
+       COALESCE(s.valued_on::text, '')::text AS valued_on, d.day::text AS day, val.fetched_at, val.broker_at, val.quoted_at
+FROM sums s JOIN days d ON d.month = s.month
+LEFT JOIN depot_valuations val ON val.id = s.valuation_id AND NOT s.is_total
+WHERE s.is_total OR s.month = CAST(CAST($1 AS text) AS date)
+ORDER BY s.currency, s.month, s.is_total DESC, s.name, s.id
 LIMIT 5000
 `
 
@@ -90,6 +121,15 @@ type ListBalanceCourseRow struct {
 	Debts           string
 	Computed        bool
 	AccountsMissing int32
+	AccountsStale   int32
+	FromDepot       bool
+	DepotLinked     bool
+	DepotFailed     bool
+	ValuedOn        string
+	Day             string
+	FetchedAt       *time.Time
+	BrokerAt        *time.Time
+	QuotedAt        *time.Time
 }
 
 // The balance at the end of the chosen month and of the 12 before it, today for the running month.
@@ -125,6 +165,15 @@ func (q *Queries) ListBalanceCourse(ctx context.Context, arg ListBalanceCoursePa
 			&i.Debts,
 			&i.Computed,
 			&i.AccountsMissing,
+			&i.AccountsStale,
+			&i.FromDepot,
+			&i.DepotLinked,
+			&i.DepotFailed,
+			&i.ValuedOn,
+			&i.Day,
+			&i.FetchedAt,
+			&i.BrokerAt,
+			&i.QuotedAt,
 		); err != nil {
 			return nil, err
 		}

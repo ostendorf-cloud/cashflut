@@ -180,7 +180,8 @@
       "action": "Delete account",
       "confirmTitle": "Delete the account {name}?",
       "confirmText": "Its balances and transactions are deleted. This cannot be undone.",
-      "done": "The account is deleted."
+      "done": "The account is deleted.",
+      "linked": "This account takes its value from Parqet. Unlink it first, then you can delete the account."
     },
     "household": {
       "title": "Household",
@@ -237,7 +238,8 @@
       "title": "Confirm the kind of {name}",
       "text": "The bank does not say clearly what kind of account this is. The kind affects your figures.",
       "confirm": "Confirm kind"
-    }
+    },
+    "linked": "Parqet gives the value of this account, so you cannot set a balance or add transactions by hand."
   },
   "transactions": {
     "title": "Transactions",
@@ -454,7 +456,11 @@
       "title": "The bank was not connected",
       "text": "The consent did not finish. Start it again at the connection."
     },
-    "dismiss": "Hide message"
+    "dismiss": "Hide message",
+    "depot_linked": {
+      "title": "The bank was not connected",
+      "text": "One of the accounts takes its value from Parqet. Unlink it under Depots through Parqet, then give your consent again."
+    }
   },
   "settings": {
     "account": {
@@ -651,7 +657,16 @@
       "aiChanged": "The recipient changed. Check settings and start a new conversation.",
       "aiForbidden": "Check the model policy or enter your own key.",
       "aiUnconfirmed": "Every member must confirm this recipient in settings.",
-      "aiLimit": "Try again after midnight UTC."
+      "aiLimit": "Try again after midnight UTC.",
+      "accountDepotLinked": "The value of this account comes from Parqet. Unlink it on the page Bank access first.",
+      "depotBusy": "Parqet is being read right now. Try again in a moment.",
+      "depotPartLinked": "This part of the portfolio already gives the value of another account. Unlink that account first.",
+      "depotPartUnavailable": "Parqet gives no complete value for this part right now. Check the portfolio in Parqet, then try again.",
+      "depotCurrencyMismatch": "The account and this part of the portfolio have different currencies. Choose an account in the same currency.",
+      "depotKindMismatch": "The kind of the account does not fit this part of the portfolio. Securities need a depot, a clearing account a current account and savings a savings account.",
+      "depotAccountUnavailable": "Your Parqet account is not available. Check it in Parqet. The connection stays.",
+      "depotUnavailable": "Parqet does not answer. Try again later.",
+      "depotRateLimited": "Parqet refuses more requests for now. Try again on {time}."
     }
   },
   "categoryName": {
@@ -944,7 +959,11 @@
       "title": "No net worth for these months",
       "text": "Net worth shows here once an account has a known balance. Add an account by hand, such as a depot or a loan, or connect a bank.",
       "action": "Open accounts"
-    }
+    },
+    "missing": "Every account counts. | {count} account without a known balance is left out. | {count} accounts without a known balance are left out.",
+    "stale": "No value is old. | {count} account counts with an old value from Parqet. | {count} accounts count with an old value from Parqet.",
+    "unknown": "{currency} without a known balance",
+    "unknownText": "These accounts have no known balance, so there is no sum in this currency."
   },
   "statistics": {
     "title": "Statistics",
@@ -996,7 +1015,8 @@
       "missing": "No account is missing. | {count} account without a known balance is missing. | {count} accounts without a known balance are missing.",
       "missingNote": "Some points leave out accounts without a known balance. The table says how many.",
       "empty": "No balance is known yet.",
-      "details": "Details"
+      "details": "Details",
+      "stale": "No value is old. | {count} account has an old value. | {count} accounts have an old value."
     },
     "counterparties": {
       "title": "Largest counterparties",
@@ -1613,5 +1633,138 @@
     "waiting": "The balance shows after the next sync.",
     "failed": "The last sync did not finish. The next one tries again.",
     "missing": "The bank gave no balance in {currency} in the last sync."
+  },
+  "depots": {
+    "title": "Depots through Parqet",
+    "text": "Banks do not offer depots through their interface. {product} reads the values of yours from Parqet once a day. It can only read, never trade.",
+    "setup": {
+      "title": "Connect a Parqet account",
+      "another": "Connect another Parqet account",
+      "broker": "Create a Parqet account and connect your broker with Autosync there. If you use one Parqet account per broker, repeat these steps for each.",
+      "integration": "Create a private integration in the same Parqet account with this exact redirect address. It works only for that account.",
+      "guide": "Open the guide of Parqet",
+      "redirect": "Redirect address for Parqet",
+      "enter": "Enter the client ID of the integration. You then allow the access on the pages of Parqet.",
+      "clientId": "Client ID",
+      "clientIdInvalid": "A client ID has no spaces and at most 200 characters. Copy it from Parqet again.",
+      "connect": "Connect Parqet",
+      "noAddress": "Parqet sent no address that can be opened. Try again."
+    },
+    "result": {
+      "connected": {
+        "title": "Parqet connected",
+        "text": "Choose below which part of the portfolio gives the value of which account. Nothing counts before that."
+      },
+      "refused": {
+        "title": "No access given",
+        "text": "You or Parqet ended the process. Choose \"Allow access\" at the connection to try again."
+      },
+      "failed": {
+        "title": "Parqet was not connected",
+        "text": "The process did not finish or took longer than ten minutes. Check the client ID and the redirect address, then start it again at the connection."
+      }
+    },
+    "state": {
+      "pending": "Waiting for your access",
+      "active": "Connected",
+      "paused": "Paused by Parqet",
+      "reconnect": "Access ended"
+    },
+    "error": {
+      "providerUnavailable": "Parqet did not answer. {product} tries again by itself.",
+      "providerRateLimited": "Parqet refused the read because it received too many requests.",
+      "providerUnreadable": "The answer of Parqet was not complete. {product} tries again by itself.",
+      "accountUnavailable": "Your Parqet account is not available. Check it in Parqet. {product} keeps the access and asks again every day.",
+      "reconnectRequired": "Parqet no longer accepts the access. Choose \"Renew access\". Your links stay.",
+      "internal": "Something went wrong in {product}. It tries again by itself."
+    },
+    "card": {
+      "name": "Parqet {id}",
+      "lastRead": "Last read",
+      "never": "Never",
+      "reading": "Being read now",
+      "problem": "Problem",
+      "nextRead": "Next read",
+      "soon": "Within a minute",
+      "links": "Linked accounts",
+      "noLinks": "No account takes its value from this connection yet.",
+      "incomplete": "The latest read gave no complete value. The last one stays.",
+      "refresh": "Read now",
+      "refreshStarted": "{product} reads Parqet now.",
+      "limit": "Parqet takes no more requests for now. Try again on {time}.",
+      "allow": "Allow access",
+      "renew": "Renew access",
+      "choose": "Choose accounts",
+      "hide": "Hide the portfolios",
+      "remove": "Remove connection",
+      "removeTitle": "Remove the connection to Parqet?",
+      "removeText": "{product} deletes its access and reads nothing new. Accounts and values so far stay. Delete the integration in Parqet too if you no longer need it.",
+      "removed": "The connection to Parqet is removed.",
+      "broker": "{product} reads what Parqet has. To bring new trades of your broker into Parqet, start the sync there."
+    },
+    "kind": {
+      "securities": "Securities",
+      "clearing": "Clearing account",
+      "savings": "Savings"
+    },
+    "unlink": {
+      "action": "Unlink",
+      "title": "Unlink {name}?",
+      "text": "The last value stays with its date until you set a balance by hand or a bank gives one. Values so far stay.",
+      "done": "{name} is unlinked."
+    },
+    "map": {
+      "title": "Portfolios in Parqet",
+      "text": "Choose an account for each part that should count. A part without an account does not count.",
+      "savingsHint": "Clearing accounts and savings accounts appear as separate cash. If one is missing here, Parqet does not have it. Keep that account by hand.",
+      "empty": "This Parqet account has no portfolio. Create one in Parqet, then load the list again.",
+      "unnamed": "Portfolio without a name",
+      "cash": "Cash",
+      "positions": "No position | {count} position | {count} positions",
+      "noValue": "No complete value",
+      "noValueText": "Parqet gives no complete value for this part, so it cannot be linked now.",
+      "linked": "Gives the value of {name}.",
+      "excluded": "Left out. This cash often already comes from the bank connection of Trade Republic and would then count twice.",
+      "include": "Link anyway",
+      "account": "Account for {part}",
+      "choose": "Choose an account",
+      "missing": "Choose an account first.",
+      "link": "Link account",
+      "done": "{name} now takes its value from Parqet.",
+      "noDepot": "No depot in {currency} is free. Add an account of the kind Depot first.",
+      "noCash": "No account in {currency} is free. Add a current account or a savings account without a bank connection first.",
+      "toAccounts": "Open accounts"
+    }
+  },
+  "valuation": {
+    "stale": "Old value",
+    "reason": {
+      "readFailed": "The latest read from Parqet gave no complete value. This is the last complete one.",
+      "readMissed": "{product} has not read Parqet since the day of this value.",
+      "quoteOld": "A price in this value is more than three days old.",
+      "brokerOld": "Parqet last read your broker more than three days ago."
+    },
+    "fetched": "Read from Parqet",
+    "broker": "Broker read by Parqet",
+    "brokerUnknown": "Parqet does not say when",
+    "quoted": "Oldest price",
+    "quotedUnknown": "Not known for every position",
+    "refresh": "Trades missing? Refresh the broker in Parqet. {product} reads the result with its next read.",
+    "ended": "This is the last value from Parqet. The link has ended, so the value changes when you set a balance."
+  },
+  "positions": {
+    "title": "Positions",
+    "empty": "No securities are held in this depot.",
+    "failed": "The positions did not load.",
+    "more": "The list shows the first {count} positions.",
+    "unnamed": "Position without a name",
+    "isin": "ISIN",
+    "shares": "Shares",
+    "price": "Price",
+    "purchase": "Purchase price",
+    "quoted": "Price from",
+    "gain": "Gain or loss",
+    "unknown": "Not known",
+    "converted": "Parqet converted the price from {currency}."
   }
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/connection"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/depot"
 	"github.com/ostendorf-cloud/cashflut/internal/document"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
@@ -78,6 +79,7 @@ type Options struct {
 	Households  *household.Service
 	Accounts    *account.Service
 	Connections *connection.Service
+	Depots      *depot.Service
 	Statements  *statement.Service
 	Exports     *export.Service
 	Push        *push.Service

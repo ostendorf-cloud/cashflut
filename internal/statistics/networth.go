@@ -5,9 +5,11 @@ package statistics
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
@@ -17,6 +19,7 @@ import (
 type NetWorthAccount struct {
 	ID uuid.UUID
 	sqlcgen.ListBalanceCourseRow
+	Valuation account.Valuation
 }
 
 // NetWorthCurrency holds what is owned and owed in one currency.
@@ -26,14 +29,17 @@ type NetWorthCurrency struct {
 	Months []sqlcgen.ListBalanceCourseRow
 	// Accounts are those of the chosen month.
 	Accounts []NetWorthAccount
+	// Missing and Stale count the accounts of the chosen month without a known balance and with an
+	// old one, also when the month has no sum.
+	Missing, Stale int32
 }
 
 // NetWorth returns the net worth of a month and of the 12 before it, ordered by currency. A currency
-// without any known balance in these months is left out.
-func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month string) ([]NetWorthCurrency, error) {
+// without any known balance in these months is in missing, without any figure.
+func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month string) (known, missing []NetWorthCurrency, err error) {
 	day, err := firstDay(month)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var rows []sqlcgen.ListBalanceCourseRow
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
@@ -44,19 +50,21 @@ func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month st
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return netWorth(rows)
+	return netWorth(rows, month)
 }
 
 // netWorth groups the rows by currency. They come ordered by currency and month, and the total of a
 // month before its accounts.
-func netWorth(rows []sqlcgen.ListBalanceCourseRow) ([]NetWorthCurrency, error) {
-	var out []NetWorthCurrency
+func netWorth(rows []sqlcgen.ListBalanceCourseRow, month string) (known, missing []NetWorthCurrency, err error) {
 	var current NetWorthCurrency
 	keep := func() {
-		if len(current.Months) > 0 {
-			out = append(out, current)
+		switch {
+		case len(current.Months) > 0:
+			known = append(known, current)
+		case current.Missing > 0:
+			missing = append(missing, current)
 		}
 	}
 	for _, row := range rows {
@@ -64,17 +72,28 @@ func netWorth(rows []sqlcgen.ListBalanceCourseRow) ([]NetWorthCurrency, error) {
 			keep()
 			current = NetWorthCurrency{Currency: row.Currency}
 		}
-		switch {
-		case row.AccountID != "":
+		if row.AccountID != "" {
 			id, err := uuid.Parse(row.AccountID)
 			if err != nil {
-				return nil, fmt.Errorf("read the ID of an account: %w", err)
+				return nil, nil, fmt.Errorf("read the ID of an account: %w", err)
 			}
-			current.Accounts = append(current.Accounts, NetWorthAccount{ID: id, ListBalanceCourseRow: row})
-		case row.Net != "":
+			day, err := time.Parse(time.DateOnly, row.Day)
+			if err != nil {
+				return nil, nil, fmt.Errorf("read the day of a balance: %w", err)
+			}
+			current.Accounts = append(current.Accounts, NetWorthAccount{ID: id, ListBalanceCourseRow: row, Valuation: account.Judge(account.ValuationInput{
+				Known: row.Net != "", FromDepot: row.FromDepot, Linked: row.DepotLinked, Failed: row.DepotFailed, ValuedOn: row.ValuedOn,
+				FetchedAt: row.FetchedAt, BrokerAt: row.BrokerAt, QuotedAt: row.QuotedAt,
+			}, day)})
+			continue
+		}
+		if row.Month == month {
+			current.Missing, current.Stale = row.AccountsMissing, row.AccountsStale
+		}
+		if row.Net != "" {
 			current.Months = append(current.Months, row)
 		}
 	}
 	keep()
-	return out, nil
+	return known, missing, nil
 }

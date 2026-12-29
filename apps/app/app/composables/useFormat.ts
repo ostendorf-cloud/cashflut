@@ -8,6 +8,7 @@ export function useFormat() {
   const signedMoney = (value: string, currency: string) =>
     formatAmount(locale.value, value, currency, { signed: true })
   const percent = (value: string) => formatPercent(locale.value, value)
+  const shares = (value: string) => formatShares(locale.value, value)
   const decimal = (value: string) => formatDecimal(locale.value, value)
 
   /** A day without a time, such as a booking date. It is the same day in every time zone. */
@@ -46,7 +47,7 @@ export function useFormat() {
   /** A whole number, such as a count of tokens. */
   const count = (value: number) => new Intl.NumberFormat(locale.value).format(value)
 
-  return { count, money, signedMoney, percent, decimal, day, dateTime, country, monthName, tick }
+  return { count, money, signedMoney, percent, shares, decimal, day, dateTime, country, monthName, tick }
 }
 
 /** The current time, renewed every 15 seconds, so that a limit ends on the screen too. */

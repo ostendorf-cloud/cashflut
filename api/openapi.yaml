@@ -56,6 +56,10 @@ tags:
     description: "Sign-in with OpenID Connect."
   - name: "bank-callback"
     description: "The return from a bank."
+  - name: "depots"
+    description: "Depots read through Parqet."
+  - name: "depot-callback"
+    description: "The return from Parqet."
   - name: "events"
     description: "Live updates."
   - name: "ai"
@@ -652,6 +656,291 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
+  "/v1/depot-connections":
+    get:
+      operationId: "listDepotConnections"
+      tags: ["depots"]
+      summary: "The own depot connections"
+      description: "They stay private also when an account is shared. Holds the redirect address to register at Parqet."
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotConnectionList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: "createDepotConnection"
+      tags: ["depots"]
+      summary: "Add a depot connection"
+      description: "The connection is pending until the consent is given. A person has at most 10."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/DepotConnectionInput"
+      responses:
+        "201":
+          description: "Created."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotConnection"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/depot-connections/{id}":
+    get:
+      operationId: "getDepotConnection"
+      tags: ["depots"]
+      summary: "A depot connection"
+      description: "A connection of another person answers 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotConnection"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "deleteDepotConnection"
+      tags: ["depots"]
+      summary: "Remove a depot connection"
+      description: "Deletes the stored access and ends its links. Accounts keep the values of the past and take values by hand again. The person removes the integration at Parqet."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/depot-connections/{id}/authorize":
+    post:
+      operationId: "authorizeDepotConnection"
+      tags: ["depots"]
+      summary: "Start the consent at Parqet"
+      description: "Asks for the right to read portfolios only. Also renews a refused access. The state is valid for 10 minutes and works once."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AuthorizeInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Authorization"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/depot-connections/{id}/sync":
+    post:
+      operationId: "syncDepotConnection"
+      tags: ["depots"]
+      summary: "Read Parqet now"
+      description: "Queues the daily read at once. It reads what Parqet holds and does not start a read of the broker. See last_attempt_at and error_code for its result."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "202":
+          description: "Queued or already active."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/depot-connections/{id}/portfolios":
+    get:
+      operationId: "listDepotPortfolios"
+      tags: ["depots"]
+      summary: "The portfolios and their parts"
+      description: "Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. No part is linked by itself."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "limit"
+          in: "query"
+          required: false
+          description: "The most portfolios of a page."
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 10
+            default: 10
+          example: 10
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotPortfolioList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+  "/v1/depot-connections/{id}/links/{account_id}":
+    put:
+      operationId: "linkDepotAccount"
+      tags: ["depots"]
+      summary: "Let a part of a depot give the value of an account"
+      description: "Reads the part from Parqet and stores its value for today. Only the person who manages the account. The account needs the currency and a kind of the part and no bank connection. The same part again changes nothing. Another part ends the link before."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "account_id"
+          in: "path"
+          required: true
+          description: "The account."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/DepotLinkInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotConnection"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "unlinkDepotAccount"
+      tags: ["depots"]
+      summary: "End the link of an account"
+      description: "The values of the past stay. The last one stands with its day until a new balance replaces it."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "account_id"
+          in: "path"
+          required: true
+          description: "The account."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/accounts":
     get:
       operationId: "listAccounts"
@@ -763,7 +1052,7 @@ paths:
       operationId: "deleteAccount"
       tags: ["accounts"]
       summary: "Delete an account"
-      description: "Deletes its balances and transactions. Refused while a bank connection reads it."
+      description: "Deletes its balances and transactions. Refused while a bank connection reads it or a depot link gives its value."
       parameters:
         - name: "id"
           in: "path"
@@ -783,6 +1072,36 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/accounts/{id}/positions":
+    get:
+      operationId: "listAccountPositions"
+      tags: ["accounts"]
+      summary: "The positions of a depot"
+      description: "The positions of the snapshot that the value of the account comes from, the largest first. Empty for an account whose value does not come from a depot."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/DepotPositionList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
   "/v1/accounts/{id}/assignment":
     put:
@@ -829,7 +1148,7 @@ paths:
       operationId: "setAccountBalance"
       tags: ["accounts"]
       summary: "Set the balance"
-      description: "The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any."
+      description: "The balance of an account as it is now. Only the person who manages it, else not_manager. An account with a bank connection takes a balance only in a currency whose state is missing, else account_connected. A balance the bank gives later takes its place. An account with a depot link takes none, else account_depot_linked. Without a connection, returns balance_conflict if another currency occupies the storage day. Returns invalid_request without a currency when the account does not hold exactly one, and for a currency other than those it holds. An account that holds none yet takes any."
       parameters:
         - name: "id"
           in: "path"
@@ -3566,6 +3885,40 @@ paths:
           description: "To the web app."
         "429":
           $ref: "#/components/responses/Problem"
+  "/v1/depot-callback":
+    get:
+      operationId: "finishDepotConsent"
+      tags: ["depot-callback"]
+      summary: "Return from Parqet"
+      description: "The redirect address to register at Parqet. It needs the session of the person who started the consent, and redirects to the page Bank access without the code and the state."
+      security: []
+      parameters:
+        - name: "state"
+          in: "query"
+          required: false
+          description: "The value the start sent."
+          schema:
+            type: "string"
+          example: "en-US.k3n9"
+        - name: "code"
+          in: "query"
+          required: false
+          description: "The code of Parqet."
+          schema:
+            type: "string"
+          example: "9d1f"
+        - name: "error"
+          in: "query"
+          required: false
+          description: "Set when the person refused."
+          schema:
+            type: "string"
+          example: "access_denied"
+      responses:
+        "302":
+          description: "To the web app."
+        "429":
+          $ref: "#/components/responses/Problem"
   "/v1/events":
     get:
       operationId: "streamEvents"
@@ -4059,7 +4412,7 @@ components:
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
-      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable"]
+      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable"]
     Problem:
       type: "object"
       description: "An error, as application/problem+json."
@@ -4081,7 +4434,7 @@ components:
           examples: ["The request could not be read."]
         retry_at:
           type: "string"
-          description: "UTC time when a manual read can start again after sync_limit_reached."
+          description: "UTC time when a manual read can start again after sync_limit_reached, or Parqet can be read again after depot_rate_limited."
           format: "date-time"
           examples: ["2026-01-15T08:00:00Z"]
     SpaceKind:
@@ -4526,6 +4879,380 @@ components:
           description: "The page of the bank."
           format: "uri"
           examples: ["https://bank.example.com/consent"]
+    DepotProvider:
+      type: "string"
+      description: "The service that reads the brokers."
+      enum: ["parqet"]
+      x-enum-varnames: ["Parqet"]
+    DepotConnectionState:
+      type: "string"
+      description: "pending: no consent yet. active: Cashflut can read. paused: Parqet has suspended the account, and Cashflut tries again each day. reconnect: Parqet refuses the access until the person consents again."
+      enum: ["pending", "active", "paused", "reconnect"]
+      x-enum-varnames: ["DepotPending", "DepotActive", "DepotPaused", "DepotReconnect"]
+    DepotReadError:
+      type: "string"
+      description: "Why the latest read failed. account_unavailable: Parqet has suspended the account. provider_unreadable: the answer has a form that Cashflut does not know. reconnect_required: the consent has ended or lacks a right."
+      enum: ["provider_unavailable", "provider_rate_limited", "provider_unreadable", "account_unavailable", "reconnect_required", "internal"]
+      x-enum-varnames: ["DepotReadProviderUnavailable", "DepotReadProviderRateLimited", "DepotReadProviderUnreadable", "DepotReadAccountUnavailable", "DepotReadReconnectRequired", "DepotReadInternal"]
+    DepotPartKind:
+      type: "string"
+      description: "What a part is for the person. securities: the priced positions. clearing: a clearing or reference account. savings: an instant-access savings account."
+      enum: ["securities", "clearing", "savings"]
+      x-enum-varnames: ["DepotPartSecurities", "DepotPartClearing", "DepotPartSavings"]
+    DepotPartType:
+      type: "string"
+      description: "securities: all open positions of a portfolio without cash. cash: one cash holding."
+      enum: ["securities", "cash"]
+      x-enum-varnames: ["DepotPartTypeSecurities", "DepotPartTypeCash"]
+    DepotLink:
+      type: "object"
+      description: "An account that takes its value from a part of a portfolio."
+      required: ["account_id", "account_name", "kind", "portfolio_id", "part_id", "currency", "started_at", "failed"]
+      properties:
+        account_id:
+          type: "string"
+          description: "The account."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        account_name:
+          type: "string"
+          description: "Its name."
+          examples: ["Depot"]
+        kind:
+          $ref: "#/components/schemas/DepotPartKind"
+        portfolio_id:
+          type: "string"
+          description: "The portfolio at Parqet."
+          examples: ["68dbc0b6cf3c111e1be1d411"]
+        part_id:
+          type: "string"
+          description: "The id of the part within its portfolio."
+          examples: ["securities"]
+        currency:
+          type: "string"
+          description: "The currency of the part."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        started_at:
+          type: "string"
+          description: "When the link began."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        failed:
+          type: "boolean"
+          description: "Whether the latest read gave no complete value for this part."
+          examples: [false]
+    DepotConnection:
+      type: "object"
+      description: "The access of a person to their portfolios at Parqet. It never holds a token."
+      required: ["id", "provider", "client_id", "state", "error_code", "reading", "last_attempt_at", "last_success_at", "next_read_at", "retry_at", "links"]
+      properties:
+        id:
+          type: "string"
+          description: "The id."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        provider:
+          $ref: "#/components/schemas/DepotProvider"
+        client_id:
+          type: "string"
+          description: "The client id of the integration of the person. It is no secret."
+          examples: ["0196f3c2"]
+        state:
+          $ref: "#/components/schemas/DepotConnectionState"
+        error_code:
+          oneOf:
+            - $ref: "#/components/schemas/DepotReadError"
+            - type: "null"
+          description: "Why the latest read failed, or null."
+        reading:
+          type: "boolean"
+          description: "Whether Cashflut reads Parqet now."
+          examples: [false]
+        last_attempt_at:
+          type: ["string", "null"]
+          description: "The latest read, whatever its result."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        last_success_at:
+          type: ["string", "null"]
+          description: "The latest read that Parqet answered in full."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        next_read_at:
+          type: ["string", "null"]
+          description: "When the next daily read is due. Null while none is planned."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        retry_at:
+          type: ["string", "null"]
+          description: "Parqet asked Cashflut to send nothing before this time. Null otherwise."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        links:
+          type: "array"
+          description: "The accounts that take their value from this connection."
+          items:
+            $ref: "#/components/schemas/DepotLink"
+    DepotConnectionList:
+      type: "object"
+      description: "A page of DepotConnection entries."
+      required: ["items", "next_cursor", "redirect_url"]
+      properties:
+        items:
+          type: "array"
+          description: "The entries of this page."
+          items:
+            $ref: "#/components/schemas/DepotConnection"
+        next_cursor:
+          type: ["string", "null"]
+          description: "The cursor of the next page, or null on the last one."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        redirect_url:
+          type: "string"
+          description: "The exact redirect address to register for the integration at Parqet."
+          examples: ["https://api.example.com/v1/depot-callback"]
+    DepotConnectionInput:
+      type: "object"
+      description: "The integration that the person created at Parqet."
+      required: ["client_id"]
+      properties:
+        client_id:
+          type: "string"
+          description: "Its client id."
+          minLength: 1
+          maxLength: 200
+          examples: ["0196f3c2"]
+    DepotLinkInput:
+      type: "object"
+      description: "The part that gives the value of the account."
+      required: ["portfolio_id", "part_id", "kind"]
+      properties:
+        portfolio_id:
+          type: "string"
+          description: "The portfolio at Parqet."
+          minLength: 1
+          maxLength: 200
+          examples: ["68dbc0b6cf3c111e1be1d411"]
+        part_id:
+          type: "string"
+          description: "The id of the part within its portfolio."
+          minLength: 1
+          maxLength: 300
+          examples: ["securities"]
+        kind:
+          $ref: "#/components/schemas/DepotPartKind"
+    DepotPart:
+      type: "object"
+      description: "A part of a portfolio that can give the value of one account."
+      required: ["id", "type", "name", "sub_account", "currency", "amount", "positions", "excluded_by_default", "linked_account_id"]
+      properties:
+        id:
+          type: "string"
+          description: "The id of the part within its portfolio."
+          examples: ["securities"]
+        type:
+          $ref: "#/components/schemas/DepotPartType"
+        name:
+          type: "string"
+          description: "What Parqet calls it. Empty for the securities and for a holding without a name."
+          examples: ["Tagesgeld"]
+        sub_account:
+          type: "string"
+          description: "The name of its sub-account at Parqet. Empty for the default one."
+          examples: ["Other Positions"]
+        currency:
+          type: "string"
+          description: "Its currency."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        amount:
+          type: ["string", "null"]
+          description: "Its value now. Null when Parqet gives no complete one, and then it cannot be linked."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["1234.56"]
+        positions:
+          type: "integer"
+          description: "The open positions in it."
+          examples: [12]
+        excluded_by_default:
+          type: "boolean"
+          description: "True for the cash of Trade Republic, which often already comes from the bank connection."
+          examples: [false]
+        linked_account_id:
+          type: ["string", "null"]
+          description: "The own account that this part gives the value of, or null."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    DepotPortfolio:
+      type: "object"
+      description: "A portfolio at Parqet."
+      required: ["id", "name", "currency", "brokers", "parts"]
+      properties:
+        id:
+          type: "string"
+          description: "Its id at Parqet."
+          examples: ["68dbc0b6cf3c111e1be1d411"]
+        name:
+          type: "string"
+          description: "Its name."
+          examples: ["Scalable Capital"]
+        currency:
+          type: "string"
+          description: "Its currency."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        brokers:
+          type: "array"
+          description: "The brokers in it, as Parqet names them."
+          items:
+            type: "string"
+          examples: [["scalablecapital"]]
+        parts:
+          type: "array"
+          description: "The securities first, then each cash holding."
+          items:
+            $ref: "#/components/schemas/DepotPart"
+    DepotPortfolioList:
+      type: "object"
+      description: "A page of DepotPortfolio entries."
+      required: ["items", "next_cursor"]
+      properties:
+        items:
+          type: "array"
+          description: "The entries of this page."
+          items:
+            $ref: "#/components/schemas/DepotPortfolio"
+        next_cursor:
+          type: ["string", "null"]
+          description: "The cursor of the next page, or null on the last one."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+    DepotPosition:
+      type: "object"
+      description: "An open position. A field that Parqet does not give is null."
+      required: ["id", "name", "isin", "currency", "quote_currency", "shares", "purchase_price", "current_price", "value", "gain", "quoted_at"]
+      properties:
+        id:
+          type: "string"
+          description: "The id."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        name:
+          type: "string"
+          description: "Its name."
+          examples: ["Example Corp"]
+        isin:
+          type: ["string", "null"]
+          description: "The ISIN."
+          examples: ["US0000000002"]
+        currency:
+          type: "string"
+          description: "The currency of the amounts."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        quote_currency:
+          type: ["string", "null"]
+          description: "The currency of the price before Parqet converted it. Null when it did not."
+          examples: ["USD"]
+        shares:
+          type: ["string", "null"]
+          description: "How many are held."
+          pattern: "^-?[0-9]{1,40}(\\.[0-9]{1,40})?$"
+          examples: ["1.234567"]
+        purchase_price:
+          type: ["string", "null"]
+          description: "What one cost."
+          pattern: "^-?[0-9]{1,40}(\\.[0-9]{1,40})?$"
+          examples: ["98.5"]
+        current_price:
+          type: ["string", "null"]
+          description: "What one is worth."
+          pattern: "^-?[0-9]{1,40}(\\.[0-9]{1,40})?$"
+          examples: ["101.25"]
+        value:
+          type: "string"
+          description: "What all are worth."
+          pattern: "^-?[0-9]{1,40}(\\.[0-9]{1,40})?$"
+          examples: ["125"]
+        gain:
+          type: ["string", "null"]
+          description: "The gain or loss that is not realized."
+          pattern: "^-?[0-9]{1,40}(\\.[0-9]{1,40})?$"
+          examples: ["3.4"]
+        quoted_at:
+          type: ["string", "null"]
+          description: "The time of the price."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+    DepotPositionList:
+      type: "object"
+      description: "A page of DepotPosition entries."
+      required: ["items", "next_cursor", "valuation"]
+      properties:
+        items:
+          type: "array"
+          description: "The entries of this page."
+          items:
+            $ref: "#/components/schemas/DepotPosition"
+        next_cursor:
+          type: ["string", "null"]
+          description: "The cursor of the next page, or null on the last one."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        valuation:
+          $ref: "#/components/schemas/Valuation"
+    ValuationSource:
+      type: "string"
+      description: "stored: a balance of a bank, of an import or entered by hand, with the bookings after it. depot: a snapshot of a depot connection."
+      enum: ["stored", "depot"]
+      x-enum-varnames: ["ValueSourceStored", "ValueSourceDepot"]
+    ValuationAvailability:
+      type: "string"
+      description: "available: the value is known. stale: the value is the last complete one and old. unavailable: no value is known, which is not zero."
+      enum: ["available", "stale", "unavailable"]
+      x-enum-varnames: ["ValueAvailable", "ValueStale", "ValueUnavailable"]
+    StaleReason:
+      type: "string"
+      description: "read_failed: the latest read gave no complete value. read_missed: no complete read since the day before. quote_old: a price is more than three days old. broker_old: Parqet read the broker more than three days ago."
+      enum: ["read_failed", "read_missed", "quote_old", "broker_old"]
+      x-enum-varnames: ["StaleReadFailed", "StaleReadMissed", "StaleQuoteOld", "StaleBrokerOld"]
+    Valuation:
+      type: "object"
+      description: "Where a value comes from and how old it is."
+      required: ["source", "availability", "linked", "as_of", "fetched_at", "broker_read_at", "quoted_at", "stale_reasons"]
+      properties:
+        source:
+          $ref: "#/components/schemas/ValuationSource"
+        availability:
+          $ref: "#/components/schemas/ValuationAvailability"
+        linked:
+          type: "boolean"
+          description: "Whether a depot link gives the value now. After the link ended, the last value stands with its day."
+          examples: [true]
+        as_of:
+          type: ["string", "null"]
+          description: "The day of the value. Null without one."
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          examples: ["2026-01-15"]
+        fetched_at:
+          type: ["string", "null"]
+          description: "When Cashflut read the value from Parqet. Null for a stored balance."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        broker_read_at:
+          type: ["string", "null"]
+          description: "When Parqet read the broker. Null when Parqet does not say."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        quoted_at:
+          type: ["string", "null"]
+          description: "The oldest price in the value. Null when one is not known."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        stale_reasons:
+          type: "array"
+          description: "Why the value is old. Empty unless stale."
+          items:
+            $ref: "#/components/schemas/StaleReason"
     AccountKind:
       type: "string"
       description: "The kind of an account."
@@ -4570,7 +5297,7 @@ components:
           examples: ["2026-01-15"]
         source:
           $ref: "#/components/schemas/BalanceSource"
-          description: "Left out for a balance stored before Cashflut kept its source."
+          description: "Left out for a balance stored before Cashflut kept its source, and for a value from a depot, which the valuation of the account names."
     ExportBalance:
       type: "object"
       description: "A dated balance in its stored currency."
@@ -4719,6 +5446,8 @@ components:
           description: "The last sync of the own connection."
           format: "date-time"
           examples: ["2026-01-15T08:00:00Z"]
+        valuation:
+          $ref: "#/components/schemas/Valuation"
     AccountList:
       type: "object"
       description: "A page of Account entries."
@@ -6333,6 +7062,74 @@ components:
           description: "The day of the latest payment when it was rejected."
           pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
           examples: ["2026-01-15"]
+    ExportDepotValuation:
+      type: "object"
+      description: "A complete value of a depot on a day."
+      required: ["as_of", "currency", "amount", "fetched_at", "broker_read_at", "quoted_at", "positions"]
+      properties:
+        as_of:
+          type: "string"
+          description: "The day."
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          examples: ["2026-01-15"]
+        currency:
+          type: "string"
+          description: "Its currency."
+          pattern: "^[A-Z]{3}$"
+          examples: ["EUR"]
+        amount:
+          type: "string"
+          description: "The value."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["1234.56"]
+        fetched_at:
+          type: "string"
+          description: "When Cashflut read it."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        broker_read_at:
+          type: ["string", "null"]
+          description: "When Parqet read the broker."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        quoted_at:
+          type: ["string", "null"]
+          description: "The oldest price in it."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        positions:
+          type: "array"
+          description: "The positions."
+          items:
+            $ref: "#/components/schemas/DepotPosition"
+    ExportDepotConnection:
+      type: "object"
+      description: "A depot connection without its access."
+      required: ["id", "provider", "client_id", "state", "last_success_at", "links"]
+      properties:
+        id:
+          type: "string"
+          description: "The id."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        provider:
+          $ref: "#/components/schemas/DepotProvider"
+        client_id:
+          type: "string"
+          description: "The client id."
+          examples: ["0196f3c2"]
+        state:
+          $ref: "#/components/schemas/DepotConnectionState"
+        last_success_at:
+          type: ["string", "null"]
+          description: "The latest complete read."
+          format: "date-time"
+          examples: ["2026-01-15T08:00:00Z"]
+        links:
+          type: "array"
+          description: "The accounts that take their value from it."
+          items:
+            $ref: "#/components/schemas/DepotLink"
     ExportAccount:
       type: "object"
       description: "A managed account with its rows."
@@ -6389,6 +7186,11 @@ components:
           description: "The rejected suggestions."
           items:
             $ref: "#/components/schemas/ExportContractRejection"
+        depot_valuations:
+          type: "array"
+          description: "Every complete value read from a depot."
+          items:
+            $ref: "#/components/schemas/ExportDepotValuation"
     ExportShare:
       type: "object"
       description: "The own share of a household account."
@@ -6939,6 +7741,11 @@ components:
           description: "The bank connections without the session."
           items:
             $ref: "#/components/schemas/ExportConnection"
+        depot_connections:
+          type: "array"
+          description: "The depot connections without their access."
+          items:
+            $ref: "#/components/schemas/ExportDepotConnection"
         accounts:
           type: "array"
           description: "The accounts the person manages."
@@ -8353,6 +9160,10 @@ components:
           type: "integer"
           description: "Accounts without a known balance, which the amount leaves out."
           examples: [0]
+        accounts_stale:
+          type: "integer"
+          description: "Accounts whose depot value is old. The amount holds them."
+          examples: [0]
     NetWorth:
       type: "object"
       description: "What is owned and owed, per currency."
@@ -8370,6 +9181,29 @@ components:
           description: "One entry per currency with a known balance in one of the months. Nothing is converted."
           items:
             $ref: "#/components/schemas/NetWorthCurrency"
+        missing_currencies:
+          type: "array"
+          description: "The currencies in which no balance is known in any of the months. They have no figure, not even zero."
+          items:
+            $ref: "#/components/schemas/NetWorthMissingCurrency"
+    NetWorthMissingCurrency:
+      type: "object"
+      description: "A currency without any known balance."
+      required: ["currency", "accounts_missing", "accounts"]
+      properties:
+        currency:
+          type: "string"
+          description: "ISO 4217."
+          examples: ["USD"]
+        accounts_missing:
+          type: "integer"
+          description: "The accounts of the chosen month without a known balance."
+          examples: [1]
+        accounts:
+          type: "array"
+          description: "These accounts, by name."
+          items:
+            $ref: "#/components/schemas/NetWorthAccount"
     NetWorthCurrency:
       type: "object"
       description: "The net worth in one currency."
@@ -8390,6 +9224,14 @@ components:
           description: "The accounts of the chosen month, by name."
           items:
             $ref: "#/components/schemas/NetWorthAccount"
+        accounts_missing:
+          type: "integer"
+          description: "Accounts of the chosen month without a known balance, also when the month has no amount."
+          examples: [0]
+        accounts_stale:
+          type: "integer"
+          description: "Accounts of the chosen month whose depot value is old."
+          examples: [0]
     NetWorthMonth:
       type: "object"
       description: "The net worth at the end of a month, or today for the running one."
@@ -8423,6 +9265,10 @@ components:
           type: "integer"
           description: "Accounts without a known balance, which the amount leaves out."
           examples: [0]
+        accounts_stale:
+          type: "integer"
+          description: "Accounts whose depot value is old. The amount holds them."
+          examples: [0]
     NetWorthAccount:
       type: "object"
       description: "What an account counts in the chosen month."
@@ -8448,6 +9294,8 @@ components:
           type: "boolean"
           description: "Whether a part is computed back from the transactions."
           examples: [false]
+        valuation:
+          $ref: "#/components/schemas/Valuation"
     StatisticsTransaction:
       type: "object"
       description: "A transaction behind a figure."

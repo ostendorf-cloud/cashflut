@@ -79,6 +79,7 @@ type person struct {
 	project, transaction, sharedTransaction                                                                  uuid.UUID
 	taxKind, taxMark                                                                                         uuid.UUID
 	contract, document                                                                                       uuid.UUID
+	depot, depotLink, sharedLink, valuation                                                                  uuid.UUID
 }
 
 func newPerson() person {
@@ -87,6 +88,7 @@ func newPerson() person {
 		account: uuid.New(), shared: uuid.New(), invitation: uuid.New(), category: uuid.New(), budget: uuid.New(), goal: uuid.New(),
 		conversation: uuid.New(), project: uuid.New(), transaction: uuid.New(), sharedTransaction: uuid.New(),
 		taxKind: uuid.New(), taxMark: uuid.New(), contract: uuid.New(), document: uuid.New(),
+		depot: uuid.New(), depotLink: uuid.New(), sharedLink: uuid.New(), valuation: uuid.New(),
 	}
 }
 
@@ -116,6 +118,7 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 	exec(t, owner, `INSERT INTO conversations (id, user_id) VALUES ($1, $2)`, p.conversation, p.id)
 	exec(t, owner, `INSERT INTO conversation_questions (id, user_id, conversation_id, question, state)
 		VALUES (gen_random_uuid(), $1, $2, 'q', 'answered')`, p.id, p.conversation)
+	exec(t, owner, `INSERT INTO depot_connections (id, user_id, provider, client_id) VALUES ($1, $2, 'parqet', 'c')`, p.depot, p.id)
 	spaces := map[uuid.UUID]uuid.UUID{p.account: p.personal}
 	if household != uuid.Nil {
 		exec(t, owner, `INSERT INTO space_members (id, space_id, kind, user_id) VALUES (gen_random_uuid(), $1, 'household', $2)`, household, p.id)
@@ -134,6 +137,16 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
 			VALUES ($3, $1, $2, 'k', current_date, 1, 'EUR', 'r', 'k')`, space, account, transaction)
+		link, valuation := p.sharedLink, uuid.New()
+		if space == p.personal {
+			link, valuation = p.depotLink, p.valuation
+		}
+		exec(t, owner, `INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at) VALUES ($1, $2, $3, 'clearing', 'EUR', now())`, link, space, account)
+		exec(t, owner, `INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
+			VALUES (gen_random_uuid(), $1, $2, $3, 'parqet', 'p', $4)`, p.id, p.depot, link, link.String())
+		exec(t, owner, `INSERT INTO depot_valuations (id, space_id, account_id, link_id, as_of, currency, availability, amount, fetched_at)
+			VALUES ($1, $2, $3, $4, current_date, 'EUR', 'complete', 1, now())`, valuation, space, account, link)
+		exec(t, owner, `INSERT INTO depot_positions (id, space_id, valuation_id, holding_id, currency, value) VALUES (gen_random_uuid(), $1, $2, 'h', 'EUR', 1)`, space, valuation)
 		project := uuid.New()
 		if space == p.personal {
 			project = p.project
@@ -332,8 +345,14 @@ func TestPolicies(t *testing.T) {
 		"additional_bank_balances": {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"transactions":             {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"pending_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"imports":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"csv_mappings":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"depot_links":              {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"depot_valuations":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"depot_positions":          {anna.id: 3, ben.id: 3, stranger.id: 1},
+		// Which part of which portfolio an account stands for is private, also in a household.
+		"depot_connections": {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"depot_mappings":    {anna.id: 2, ben.id: 2, stranger.id: 1},
+		"imports":           {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"csv_mappings":      {anna.id: 3, ben.id: 3, stranger.id: 1},
 		// One per account of the seed.
 		"categories":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"category_rules": {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -437,6 +456,13 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO tax_receipts (id, user_id, tax_mark_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/x', 'k', 'x', 'image/png', 1)`] = []any{anna.id, anna.taxMark}
 		statements[`INSERT INTO file_deletions (id, object_key, state, due_at) VALUES (gen_random_uuid(), 'files/y', 'due', now())`] = nil
+		statements[`INSERT INTO depot_connections (id, user_id, provider, client_id) VALUES (gen_random_uuid(), $1, 'parqet', 'x')`] = []any{anna.id}
+		statements[`INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at, ended_at) VALUES (gen_random_uuid(), $1, $2, 'savings', 'EUR', now(), now())`] = []any{anna.personal, anna.account}
+		statements[`INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
+			VALUES (gen_random_uuid(), $1, $2, $3, 'parqet', 'x', 'x')`] = []any{anna.id, anna.depot, anna.depotLink}
+		statements[`INSERT INTO depot_valuations (id, space_id, account_id, link_id, as_of, currency, availability, amount, fetched_at)
+			VALUES (gen_random_uuid(), $1, $2, $3, '2000-01-01', 'EUR', 'complete', 1, now())`] = []any{anna.personal, anna.account, anna.depotLink}
+		statements[`INSERT INTO depot_positions (id, space_id, valuation_id, holding_id, currency, value) VALUES (gen_random_uuid(), $1, $2, 'x', 'EUR', 1)`] = []any{anna.personal, anna.valuation}
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
@@ -463,6 +489,37 @@ func TestPolicies(t *testing.T) {
 		// Taking over an account of the household fails on the key of its manager.
 		if _, err := as(t, app, ben.id, `UPDATE accounts SET space_id = $1 WHERE id = $2`, ben.personal, anna.shared); err == nil {
 			t.Error("a member moved the account of another into the own space")
+		}
+	})
+
+	t.Run("depots", func(t *testing.T) {
+		// A member sees the value of a shared account and not where it comes from.
+		value := `SELECT 1 FROM cashflut_account_value($1, 'EUR', current_date) WHERE amount IS NOT NULL`
+		for user, want := range map[uuid.UUID]int64{anna.id: 1, ben.id: 1, stranger.id: 0, uuid.Nil: 0} {
+			if n, err := as(t, app, user, value, anna.shared); err != nil || n != want {
+				t.Errorf("value of a shared account: %d, want %d, %v", n, want, err)
+			}
+		}
+		if n, err := as(t, app, ben.id, value, anna.account); err != nil || n != 0 {
+			t.Errorf("value of a private account: %d, %v", n, err)
+		}
+		if n, err := as(t, app, ben.id, `SELECT 1 FROM depot_mappings WHERE link_id = $1`, anna.sharedLink); err != nil || n != 0 {
+			t.Errorf("the source of a shared account: %d, %v", n, err)
+		}
+		for _, sql := range []string{`DELETE FROM depot_links`, `DELETE FROM depot_valuations`} {
+			if _, err := as(t, app, anna.id, sql); !denied(err) {
+				t.Errorf("%s: got %v, want a refusal", sql, err)
+			}
+		}
+		// The worker learns who has work without being anybody, and nothing else.
+		exec(t, owner, `UPDATE depot_connections SET state = 'active', tokens = 't', tokens_key_id = 'k', next_due_at = now() WHERE id = $1`, anna.depot)
+		claim := `SELECT * FROM cashflut_claim_depot_connection(now(), 60, gen_random_uuid())`
+		if n, err := as(t, app, uuid.Nil, claim); err != nil || n != 1 {
+			t.Errorf("%d due connections, %v", n, err)
+		}
+		exec(t, owner, `UPDATE depot_connections SET retry_at = now() + interval '1 hour' WHERE id = $1`, anna.depot)
+		if n, err := as(t, app, uuid.Nil, claim); err != nil || n != 0 {
+			t.Errorf("%d connections before their time, %v", n, err)
 		}
 	})
 

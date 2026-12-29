@@ -117,6 +117,7 @@ function dismiss() {
         </template>
       </section>
       <AddConnection v-if="application" :key="application.id" :registration="application.id" />
+      <DepotSection :now="now" />
     </div>
   </ViewFrame>
 </template>

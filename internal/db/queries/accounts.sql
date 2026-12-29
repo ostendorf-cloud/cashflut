@@ -4,6 +4,7 @@
 -- The accounts of the spaces of a person, each with its balance, the own share and the own part of
 -- the balance. The balance is the latest stored one plus the imported and hand entered rows after
 -- its day that no bank entry stands for: a bank balance already holds the rows of the bank.
+-- A link to a depot takes the place of both: cashflut_account_value holds that rule.
 -- A personal account counts in full. numeric rounds half away from zero.
 -- ListBalanceCourse follows the same rule for the newest balance: keep both the same.
 WITH page AS (
@@ -23,19 +24,22 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        s.id AS space_id, s.kind AS space_kind, s.name AS space_name,
        COALESCE((b.amount + m.total)::text, '')::text AS balance, COALESCE(GREATEST(b.as_of, m.last)::text, '')::text AS balance_as_of,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent,
-       COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance
+       COALESCE(round((b.amount + m.total) * (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END) / 100, 2)::text, '')::text AS my_balance,
+       COALESCE(b.from_depot, false)::boolean AS from_depot, COALESCE(b.covered, false)::boolean AS depot_linked,
+       COALESCE(b.failed OR b.failed_now, false)::boolean AS depot_failed, COALESCE(b.as_of::text, '')::text AS valued_on,
+       val.id AS valuation_id, val.fetched_at, val.broker_at, val.quoted_at
 FROM page JOIN accounts a ON a.id = page.id
 JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = sqlc.arg(user_id)
 JOIN spaces s ON s.id = a.space_id
 JOIN users u ON u.id = a.managed_by
 LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(user_id)
-LEFT JOIN LATERAL (
-    SELECT amount, as_of, source FROM balance_history h WHERE h.account_id = a.id AND h.currency = units.currency ORDER BY as_of DESC LIMIT 1
-) b ON true
+LEFT JOIN LATERAL cashflut_account_value(a.id, units.currency, 'infinity') AS b
+    (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source) ON true
+LEFT JOIN depot_valuations val ON val.id = b.valuation_id
 LEFT JOIN LATERAL (
     SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
-    WHERE t.account_id = a.id AND t.booking_date > b.as_of AND t.currency = units.currency
+    WHERE t.account_id = a.id AND NOT b.covered AND t.booking_date > b.booked_until AND t.currency = units.currency
       AND t.source <> 'bank' AND t.matched_key IS NULL
 ) m ON true
 ORDER BY s.kind DESC, a.name, a.id, units.currency;
@@ -159,21 +163,26 @@ LIMIT 500;
 
 -- name: SetManualBalance :execrows
 -- The balance a person counted is stored for the day before theirs, or for the day of the latest
--- stored balance when that is later, without the rows after that day, so they still change it.
+-- stored balance or depot snapshot when that is later, without the rows after that day, so they
+-- still change it.
 WITH day AS (
     SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date) - 1,
-        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text)) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = sqlc.arg(account_id) AND b.currency = sqlc.arg(currency)::text),
+        (SELECT max(v.as_of) FROM depot_valuations v WHERE v.account_id = sqlc.arg(account_id) AND v.currency = sqlc.arg(currency)::text
+             AND v.availability = 'complete')) AS as_of
 )
-INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
+INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source, updated_at)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, day.as_of,
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric) - COALESCE((
         SELECT sum(t.amount) FROM transactions t
         WHERE t.account_id = sqlc.arg(account_id) AND t.booking_date > day.as_of
           AND t.currency = sqlc.arg(currency)::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0),
-    sqlc.arg(currency)::text, 'manual'
+    sqlc.arg(currency)::text, 'manual',
+    -- Never before the end of a link, so that it replaces a snapshot of the same day.
+    GREATEST(now(), (SELECT max(l.ended_at) FROM depot_links l WHERE l.account_id = sqlc.arg(account_id)))
 FROM day
 ON CONFLICT (account_id, as_of) DO UPDATE
-SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = now() WHERE balances.currency = excluded.currency;
+SET amount = excluded.amount, currency = excluded.currency, source = excluded.source, import_id = NULL, updated_at = excluded.updated_at WHERE balances.currency = excluded.currency;
 
 -- name: SetMissingBalance :execrows
 -- The balance a person enters for a connected account whose bank gives none. It is stored for their
@@ -181,30 +190,34 @@ SET amount = excluded.amount, currency = excluded.currency, source = excluded.so
 -- means that the last read did not end or did bring a balance in this currency.
 WITH eligible AS (
     SELECT GREATEST(CAST(CAST(sqlc.arg(date) AS text) AS date),
-        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = l.account_id AND b.currency = sqlc.arg(currency)::text)) AS as_of
+        (SELECT max(b.as_of) FROM balance_history b WHERE b.account_id = l.account_id AND b.currency = sqlc.arg(currency)::text),
+        (SELECT max(v.as_of) FROM depot_valuations v WHERE v.account_id = l.account_id AND v.currency = sqlc.arg(currency)::text
+             AND v.availability = 'complete')) AS as_of,
+        -- Never before the end of a link, so that it replaces a snapshot of the same day.
+        GREATEST(now(), (SELECT max(k.ended_at) FROM depot_links k WHERE k.account_id = l.account_id)) AS written_at
     FROM account_links l
     WHERE l.account_id = sqlc.arg(account_id) AND l.user_id = sqlc.arg(user_id)
       AND l.fetch_state = 'complete' AND NOT (sqlc.arg(currency)::text = ANY(l.balance_currencies))
 ), snapshot AS (
-    SELECT eligible.as_of, CAST(CAST(sqlc.arg(amount) AS text) AS numeric) - COALESCE((
+    SELECT eligible.as_of, eligible.written_at, CAST(CAST(sqlc.arg(amount) AS text) AS numeric) - COALESCE((
         SELECT sum(t.amount) FROM transactions t
         WHERE t.account_id = sqlc.arg(account_id) AND t.booking_date > eligible.as_of
           AND t.currency = sqlc.arg(currency)::text AND t.source <> 'bank' AND t.matched_key IS NULL), 0) AS amount
     FROM eligible
 ), daily AS (
-    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source)
-    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual'
+    INSERT INTO balances (id, space_id, account_id, as_of, amount, currency, source, updated_at)
+    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual', written_at
     FROM snapshot
     ON CONFLICT (account_id, as_of) DO UPDATE
-    SET amount = excluded.amount, source = excluded.source, import_id = NULL, updated_at = now()
+    SET amount = excluded.amount, source = excluded.source, import_id = NULL, updated_at = excluded.updated_at
     WHERE balances.currency = excluded.currency
     RETURNING id
 ), additional AS (
-    INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source)
-    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual'
+    INSERT INTO additional_bank_balances (id, space_id, account_id, as_of, amount, currency, source, updated_at)
+    SELECT sqlc.arg(id)::uuid, sqlc.arg(space_id)::uuid, sqlc.arg(account_id)::uuid, as_of, amount, sqlc.arg(currency)::text, 'manual', written_at
     FROM snapshot WHERE NOT EXISTS (SELECT 1 FROM daily)
     ON CONFLICT (account_id, as_of, currency) DO UPDATE
-    SET amount = excluded.amount, source = excluded.source, updated_at = now()
+    SET amount = excluded.amount, source = excluded.source, updated_at = excluded.updated_at
     RETURNING id
 )
 SELECT id FROM daily UNION ALL SELECT id FROM additional;

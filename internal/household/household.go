@@ -298,7 +298,7 @@ func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 			return fmt.Errorf("lock the account: %w", err)
 		}
 		for _, step := range []func(context.Context, uuid.UUID) error{
-			q.DeleteSyncRunsOfUser, q.DeleteConnectionsOfUser, q.DeleteBankApplicationsOfUser, q.DeletePushSubscriptionsOfUser,
+			q.DeleteSyncRunsOfUser, q.DeleteConnectionsOfUser, q.DeleteBankApplicationsOfUser, q.DeleteDepotConnectionsOfUser, q.DeletePushSubscriptionsOfUser,
 			q.DeleteNotificationSettingsOfUser, q.DeleteNotificationMarksOfUser,
 			// The receipts go with their marks, and the database lists their objects to be deleted.
 			q.DeleteTaxMarksOfUser, q.DeleteTaxKindsOfUser,

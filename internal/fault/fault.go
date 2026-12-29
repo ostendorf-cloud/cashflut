@@ -43,6 +43,16 @@ var (
 	SyncLimitReached          = &Error{Status: 429, Code: "sync_limit_reached", Detail: "The bank declined the manual read. Try again at the indicated time."}
 	BankUnavailable           = &Error{Status: 502, Code: "bank_unavailable", Detail: "The bank provider does not answer."}
 	BankRateLimited           = &Error{Status: 429, Code: "bank_rate_limited", Detail: "The bank allows no further request for now."}
+	AccountDepotLinked        = &Error{Status: 409, Code: "account_depot_linked", Detail: "This account takes its value from a depot connection. Unlink it first."}
+	DepotBusy                 = &Error{Status: 409, Code: "depot_busy", Detail: "Cashflut is reading this depot connection. Try again in a moment."}
+	DepotPartLinked           = &Error{Status: 409, Code: "depot_part_linked", Detail: "Another account already takes its value from this part."}
+	DepotPartUnavailable      = &Error{Status: 409, Code: "depot_part_unavailable", Detail: "Parqet gives no complete value for this part."}
+	DepotCurrencyMismatch     = &Error{Status: 409, Code: "depot_currency_mismatch", Detail: "The account and the part need the same currency."}
+	DepotKindMismatch         = &Error{Status: 409, Code: "depot_kind_mismatch", Detail: "The kind of the account does not fit this part."}
+	DepotLimit                = &Error{Status: 409, Code: "limit_reached", Detail: "A person has at most 10 depot connections."}
+	DepotAccountUnavailable   = &Error{Status: 409, Code: "depot_account_unavailable", Detail: "Parqet has suspended this account. Cashflut keeps the connection and tries again each day."}
+	DepotUnavailable          = &Error{Status: 502, Code: "depot_unavailable", Detail: "Parqet does not answer or its answer cannot be read."}
+	DepotRateLimited          = &Error{Status: 429, Code: "depot_rate_limited", Detail: "Parqet allows no further request for now. Try again at the indicated time."}
 	CategoryInUse             = &Error{Status: 409, Code: "category_in_use", Detail: "Name a category that takes over its transactions and rules."}
 	CategoryFixed             = &Error{Status: 409, Code: "category_fixed", Detail: "Transfers and contributions have no subcategories and cannot be deleted."}
 	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, a person 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
@@ -72,6 +82,13 @@ var (
 // SyncLimit is SyncLimitReached with the time from which a sync can start again.
 func SyncLimit(retry time.Time) *Error {
 	e := *SyncLimitReached
+	e.RetryAt = &retry
+	return &e
+}
+
+// DepotLimited is DepotRateLimited with the time from which a request can work again.
+func DepotLimited(retry time.Time) *Error {
+	e := *DepotRateLimited
 	e.RetryAt = &retry
 	return &e
 }

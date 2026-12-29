@@ -22,6 +22,8 @@ const view = computed({
 
 const netWorth = useNetWorthQuery(choice)
 const currencies = computed(() => netWorth.data.value?.currencies ?? [])
+// Without a known balance there is no figure, not even zero. These accounts stand apart.
+const missing = computed(() => netWorth.data.value?.missing_currencies ?? [])
 const shown = computed(
   () => currencies.value.find((item) => item.currency === choice.value.currency) ?? currencies.value[0],
 )
@@ -38,7 +40,7 @@ const figures = computed(() => {
     { name: t('netWorth.figure.debts'), value: month.debts },
   ]
 })
-const status = useViewState(netWorth, () => currencies.value.length)
+const status = useViewState(netWorth, () => currencies.value.length + missing.value.length)
 
 const viewOptions = computed(() => [
   { value: 'person', label: t('statistics.filter.person') },
@@ -98,6 +100,13 @@ const currencyOptions = computed(() =>
         </div>
       </dl>
       <p v-else class="text-sm text-muted-foreground">{{ t('netWorth.noMonth') }}</p>
+      <ul
+        v-if="shown.accounts_missing || shown.accounts_stale"
+        class="flex flex-col gap-1 text-sm text-muted-foreground"
+      >
+        <li v-if="shown.accounts_missing">{{ t('netWorth.missing', shown.accounts_missing) }}</li>
+        <li v-if="shown.accounts_stale">{{ t('netWorth.stale', shown.accounts_stale) }}</li>
+      </ul>
       <StatisticsBalances
         :key="currency"
         :balances="shown.months"
@@ -108,5 +117,13 @@ const currencyOptions = computed(() =>
       />
       <NetWorthAccounts :accounts="shown.accounts" :currency="currency" />
     </template>
+    <NetWorthAccounts
+      v-for="item in missing"
+      :key="item.currency"
+      :accounts="item.accounts"
+      :currency="item.currency"
+      :title="t('netWorth.unknown', { currency: item.currency })"
+      :text="t('netWorth.unknownText')"
+    />
   </ViewFrame>
 </template>

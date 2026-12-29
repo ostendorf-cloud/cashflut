@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Vermögen und Prognose",
-      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate, mit einer Spanne."
+      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate, mit einer Spanne. Den Wert deiner Depots kann es aus deinem eigenen Parqet-Konto lesen."
     },
     "model": {
       "title": "Optionales Modell",
@@ -108,9 +108,9 @@
     "registration": "Keine offene Registrierung: Der Betreiber entscheidet, wer hineinkommt.",
     "hosted": "Kein gehosteter Dienst: {product} betreibst du selbst.",
     "currency": "Keine Währungsumrechnung.",
-    "securities": "Keine Wertpapierkurse: Den Wert eines Depots trägst du ein.",
+    "securities": "Keine eigenen Kurse: Der Wert eines Depots kommt aus deinem Parqet-Konto oder du trägst ihn ein.",
     "mail": "Keine E-Mails: Eine Einladung erscheint nach der Anmeldung.",
-    "tested": "Das Lesen von der Bank ist gegen eine Attrappe getestet, noch nicht gegen die echte Schnittstelle von Enable Banking."
+    "tested": "Das Lesen von der Bank und aus Parqet ist gegen Attrappen getestet, noch nicht gegen die echten Schnittstellen."
   },
   "hosting": {
     "eyebrow": "Selbsthosting und Lizenz",

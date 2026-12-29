@@ -301,6 +301,113 @@ func (q *Queries) ExportCsvMappings(ctx context.Context, managedBy uuid.UUID) ([
 	return items, nil
 }
 
+const exportDepotPositions = `-- name: ExportDepotPositions :many
+SELECT p.id, p.valuation_id, p.name, p.isin, p.currency, p.quote_currency, COALESCE(p.shares::text, '')::text AS shares,
+       COALESCE(p.purchase_price::text, '')::text AS purchase_price, COALESCE(p.current_price::text, '')::text AS current_price,
+       p.value::text AS value, COALESCE(p.gain::text, '')::text AS gain, p.quoted_at
+FROM depot_positions p
+JOIN depot_valuations v ON v.space_id = p.space_id AND v.id = p.valuation_id
+JOIN accounts a ON a.id = v.account_id
+WHERE a.managed_by = $1
+ORDER BY p.valuation_id, p.value DESC, p.id
+`
+
+type ExportDepotPositionsRow struct {
+	ID            uuid.UUID
+	ValuationID   uuid.UUID
+	Name          string
+	Isin          *string
+	Currency      string
+	QuoteCurrency *string
+	Shares        string
+	PurchasePrice string
+	CurrentPrice  string
+	Value         string
+	Gain          string
+	QuotedAt      *time.Time
+}
+
+func (q *Queries) ExportDepotPositions(ctx context.Context, managedBy uuid.UUID) ([]ExportDepotPositionsRow, error) {
+	rows, err := q.db.Query(ctx, exportDepotPositions, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportDepotPositionsRow{}
+	for rows.Next() {
+		var i ExportDepotPositionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ValuationID,
+			&i.Name,
+			&i.Isin,
+			&i.Currency,
+			&i.QuoteCurrency,
+			&i.Shares,
+			&i.PurchasePrice,
+			&i.CurrentPrice,
+			&i.Value,
+			&i.Gain,
+			&i.QuotedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDepotValuations = `-- name: ExportDepotValuations :many
+SELECT v.id, v.account_id, v.as_of::text AS as_of, v.currency, v.amount::text AS amount, v.fetched_at, v.broker_at, v.quoted_at
+FROM depot_valuations v
+JOIN accounts a ON a.id = v.account_id
+WHERE a.managed_by = $1 AND v.availability = 'complete'
+ORDER BY v.account_id, v.as_of, v.fetched_at, v.id
+`
+
+type ExportDepotValuationsRow struct {
+	ID        uuid.UUID
+	AccountID uuid.UUID
+	AsOf      string
+	Currency  string
+	Amount    string
+	FetchedAt time.Time
+	BrokerAt  *time.Time
+	QuotedAt  *time.Time
+}
+
+func (q *Queries) ExportDepotValuations(ctx context.Context, managedBy uuid.UUID) ([]ExportDepotValuationsRow, error) {
+	rows, err := q.db.Query(ctx, exportDepotValuations, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportDepotValuationsRow{}
+	for rows.Next() {
+		var i ExportDepotValuationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.AsOf,
+			&i.Currency,
+			&i.Amount,
+			&i.FetchedAt,
+			&i.BrokerAt,
+			&i.QuotedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportImports = `-- name: ExportImports :many
 SELECT i.id, i.account_id, i.format, i.inserted, COALESCE(i.first_date::text, '')::text AS first_date,
        COALESCE(i.last_date::text, '')::text AS last_date, i.created_at, i.undone_at

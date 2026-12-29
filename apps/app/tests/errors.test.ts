@@ -34,6 +34,9 @@ describe('errorMessage', () => {
     ['ai_unavailable', 'errors.code.aiUnavailable'],
     ['ai_switched_off', 'errors.code.aiSwitchedOff'],
     ['question_running', 'errors.code.questionRunning'],
+    ['account_depot_linked', 'errors.code.accountDepotLinked'],
+    ['depot_part_linked', 'errors.code.depotPartLinked'],
+    ['depot_unavailable', 'errors.code.depotUnavailable'],
   ])('has a text for %s', (code, key) => {
     expect(errorMessage(problem(code))).toEqual({ key, retryAt: null })
   })
@@ -45,6 +48,8 @@ describe('errorMessage', () => {
       retryAt: at,
     })
     expect(errorMessage(problem('sync_limit_reached')).key).toBe('errors.code.rateLimited')
+    expect(errorMessage(problem('depot_rate_limited', { retry_at: at })).retryAt).toBe(at)
+    expect(errorMessage(problem('depot_rate_limited')).key).toBe('errors.code.rateLimited')
   })
 
   it('has a general text for an unknown answer and for no answer', () => {
