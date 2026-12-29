@@ -101,7 +101,7 @@ func (p *person) refresh(path string) {
 func (f *fixture) pass(t *testing.T, d time.Duration) {
 	t.Helper()
 	f.clock.Advance(d)
-	f.exec(t, "UPDATE web_sessions SET expires_at = expires_at + make_interval(secs => $1)", d.Seconds())
+	f.exec(t, "UPDATE accounts_go.sessions SET expires_at = expires_at + make_interval(secs => $1)", d.Seconds())
 }
 
 func stock(id, value, quotedAt string) parqetstub.Holding {
@@ -454,7 +454,7 @@ func TestDepotCallbackNeedsTheOwnOpenState(t *testing.T) {
 	id := p.addDepot("client")
 	var list gen.DepotConnectionList
 	p.get("/v1/depot-connections", &list)
-	if list.RedirectUrl != "https://api.example.com/v1/depot-callback" || len(list.Items) != 1 {
+	if list.RedirectUrl != appURL+"/v1/depot-callback" || len(list.Items) != 1 {
 		t.Errorf("%+v", list)
 	}
 	path := "/v1/depot-connections/" + id
@@ -862,7 +862,7 @@ func TestDepotSecretsStayInside(t *testing.T) {
 	if v := *data.Accounts[0].DepotValuations; len(v) != 1 || len(v[0].Positions) != 1 || fixed(t, v[0].Amount) != "1234.56" {
 		t.Errorf("%+v", v)
 	}
-	p.do(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	p.deleteAccount()
 	for _, table := range []string{"depot_connections", "depot_links", "depot_mappings", "depot_valuations", "depot_positions"} {
 		if n := f.count(t, "SELECT count(*) FROM "+table); n != 0 {
 			t.Errorf("%d rows in %s after the person left", n, table)
