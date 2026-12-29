@@ -12,12 +12,13 @@ SELECT t.id, t.updated_at,
     (lower(btrim(t.counterparty_name)) = lower(btrim(r.counterparty_name))
       AND sign(t.amount) = sign(r.amount) AND t.currency = r.currency
       AND t.merchant_category_code = r.merchant_category_code
-      AND lower(btrim(t.purpose)) = lower(btrim(r.purpose)))::boolean AS compatible
+      AND lower(btrim(t.purpose)) = lower(btrim(r.purpose))
+      AND t.title_fallback IS NOT DISTINCT FROM r.title_fallback
+      AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible
 FROM transactions r JOIN transactions t ON t.space_id = r.space_id
 WHERE r.space_id = @space_id AND r.id = @representative
   AND r.updated_at = @read_at::timestamptz AND r.category_source IS NULL AND r.suggestion_source IS NULL
   AND t.category_source IS NULL AND t.suggestion_source IS NULL AND t.id > @after_id::uuid
-  AND NOT (t.id = ANY(@skipped::uuid[]))
   AND (t.id = r.id OR CASE WHEN cashflut_iban(r.counterparty_iban) <> ''
        THEN cashflut_iban(t.counterparty_iban) = cashflut_iban(r.counterparty_iban)
        ELSE cashflut_iban(t.counterparty_iban) = '' AND btrim(r.counterparty_name) <> ''
@@ -65,7 +66,7 @@ ON CONFLICT(space_id,user_id) DO UPDATE SET seen_through = greatest(sorting_visi
     updated_at = now();
 
 -- name: SortingRows :many
-SELECT t.id, t.updated_at, t.counterparty_name, t.counterparty_iban, t.purpose, t.currency,
+SELECT t.id, t.updated_at, t.counterparty_name, cashflut_iban(t.counterparty_iban)::text AS counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.currency,
     t.merchant_category_code, (t.amount < 0)::boolean AS outgoing, t.ai_run_id, t.ai_applied_at,
     t.category_id, t.suggested_category_id, COALESCE(t.category_source,'')::text AS source,
     p.id AS proposal_id, COALESCE(p.kind,'')::text AS proposal_kind
@@ -100,8 +101,13 @@ UPDATE transactions SET proposal_id=NULL, updated_at=now() WHERE space_id = @spa
 WITH closed AS (
 UPDATE category_proposals p SET state='closed', draft='{}', target_category_id=NULL, updated_at=now()
 WHERE p.space_id = @space_id AND p.state='pending' AND (@disabled::boolean
- OR NOT EXISTS (SELECT FROM transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
-    AND (p.kind='rule' OR t.category_source IS NULL)))
+ OR (SELECT count(*) FROM transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
+    AND (p.kind='rule' OR t.category_source IS NULL)) < CASE WHEN p.kind='rule' THEN 2 ELSE 1 END
+ OR (p.kind='rule' AND EXISTS (SELECT FROM category_rules r WHERE r.space_id=p.space_id
+    AND r.category_id=p.target_category_id AND r.purpose IS NULL AND r.amount_min IS NULL
+    AND r.amount_max IS NULL AND r.merchant_category_code IS NULL
+    AND lower(btrim(r.counterparty)) IS NOT DISTINCT FROM lower(btrim(p.draft->'Rule'->>'Counterparty'))
+    AND r.counterparty_iban IS NOT DISTINCT FROM p.draft->'Rule'->>'CounterpartyIBAN')) )
 RETURNING p.id, p.space_id
 )
 UPDATE transactions t SET proposal_id=NULL, updated_at=now()

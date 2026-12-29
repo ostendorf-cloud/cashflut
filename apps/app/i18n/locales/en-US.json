@@ -65,6 +65,7 @@
     "expired": "Renew bank access"
   },
   "sorting": {
+    "top": "Top level",
     "unsorted": "Unsorted",
     "suggested": "Suggested",
     "proposals": "Proposals",

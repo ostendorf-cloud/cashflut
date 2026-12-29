@@ -20,12 +20,14 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/suggestion"
 )
 
 type sortingGroup struct {
 	gen.SortingGroup
 	draft   category.Proposal
 	section string
+	recent  bool
 	ids     []uuid.UUID
 }
 
@@ -59,8 +61,11 @@ func (v *sortingReview) include(row sqlcgen.SortingRowsRow, section string, spac
 		if recent {
 			v.Recent++
 		}
-		if section == "runs" || (section == "recent" && recent) {
+		if section == "runs" || section == "recent" {
 			v.add(section, *row.AiRunID, "", nil, row)
+			if recent {
+				v.groups[*row.AiRunID].recent = true
+			}
 		}
 		return
 	}
@@ -78,19 +83,27 @@ func (v *sortingReview) include(row sqlcgen.SortingRowsRow, section string, spac
 		return
 	}
 	name := strings.ToLower(strings.TrimSpace(row.CounterpartyName))
-	iban := strings.ToUpper(strings.ReplaceAll(row.CounterpartyIban, " ", ""))
+	iban := row.CounterpartyIban
 	identity := "name/" + name
 	if iban != "" {
 		identity = "iban/" + iban
 	} else if name == "" {
 		identity = row.ID.String()
 	}
+	if suggestion.Intermediary(name) {
+		identity = row.ID.String()
+	}
 	key := fmt.Sprintf("%q/%q/%q/%q/%t/%q/%v", identity, name, strings.ToLower(strings.TrimSpace(row.Purpose)), row.Currency, row.Outgoing, row.MerchantCategoryCode, row.SuggestedCategoryID)
+	extra, _ := json.Marshal([]*string{row.TitleFallback, row.TitleKind})
+	key += string(extra)
 	digest := sha256.Sum256(append(space[:], key...))
 	ref := uuid.UUID(digest[:16])
 	label := row.CounterpartyName
 	if label == "" {
 		label = row.Purpose
+	}
+	if label == "" && row.TitleFallback != nil {
+		label = *row.TitleFallback
 	}
 	v.add(kind, ref, string([]rune(label)[:min(500, len([]rune(label)))]), row.SuggestedCategoryID, row)
 }
@@ -114,6 +127,9 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 		v.Since, v.Through = *p.Since, *p.Through
 	} else if p.Since != nil || p.Through != nil {
 		return v, fault.Invalid
+	}
+	if err := q.CloseProposals(ctx, sqlcgen.CloseProposalsParams{SpaceID: space}); err != nil {
+		return v, fmt.Errorf("refresh drafts: %w", err)
 	}
 	if summary {
 		counts, err := q.SortingSummary(ctx, sqlcgen.SortingSummaryParams{SinceAt: v.Since, ThroughAt: v.Through, SpaceID: space})
@@ -163,6 +179,8 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 					g.Rule = &gen.CategoryRuleInput{CategoryId: rule.CategoryID, Priority: rule.Priority, Counterparty: rule.Counterparty, CounterpartyIban: rule.CounterpartyIBAN}
 				} else {
 					g.Label = g.draft.Name
+					kind := gen.SortingGroupCategoryKind(g.draft.Kind)
+					g.CategoryKind = &kind
 				}
 				hash := sha256.Sum256([]byte(g.Version + proposal.UpdatedAt.UTC().Format(time.RFC3339Nano)))
 				g.Version = hex.EncodeToString(hash[:])
@@ -172,7 +190,11 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 			}
 		}
 	}
-	for _, g := range v.groups {
+	for id, g := range v.groups {
+		if g.section == "recent" && !g.recent {
+			delete(v.groups, id)
+			continue
+		}
 		if g.section == "proposals" {
 			v.Proposals++
 		}
@@ -181,9 +203,16 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 		}
 	}
 	slices.SortFunc(v.Groups, func(a, b gen.SortingGroup) int { return strings.Compare(a.Id.String(), b.Id.String()) })
-	if len(v.Groups) > 30 {
-		v.Groups = v.Groups[:30]
-		v.NextCursor = &v.Groups[29].Id
+	limit := 30
+	if p.Limit != nil {
+		limit = *p.Limit
+		if limit < 1 || limit > 50 {
+			return v, fault.Invalid
+		}
+	}
+	if len(v.Groups) > limit {
+		v.Groups = v.Groups[:limit]
+		v.NextCursor = &v.Groups[limit-1].Id
 	}
 	return v, nil
 }
@@ -214,9 +243,13 @@ func (a *api) GetSorting(ctx context.Context, r gen.GetSortingRequestObject) (ge
 			}
 			ids = ids[i+1:]
 		}
-		if len(ids) > 50 {
-			ids = ids[:50]
-			out.NextCursor = &ids[49]
+		limit := 50
+		if r.Params.Limit != nil {
+			limit = *r.Params.Limit
+		}
+		if len(ids) > limit {
+			ids = ids[:limit]
+			out.NextCursor = &ids[limit-1]
 		}
 		if len(ids) == 0 {
 			return nil
@@ -294,6 +327,11 @@ func (a *api) ReviewSorting(ctx context.Context, r gen.ReviewSortingRequestObjec
 			if err = q.UnlinkProposal(ctx, sqlcgen.UnlinkProposalParams{SpaceID: r.Id, ID: g.Id}); err != nil {
 				return fmt.Errorf("unlink proposal: %w", err)
 			}
+			if decision == "accepted" && g.Rule != nil {
+				if err := category.Sort(ctx, q, r.Id); err != nil {
+					return err
+				}
+			}
 			if target != nil {
 				n, err = q.ReviewGroup(ctx, sqlcgen.ReviewGroupParams{SpaceID: r.Id, Ids: g.ids, Target: target})
 				if err != nil {
@@ -336,4 +374,39 @@ func (a *api) ReviewSorting(ctx context.Context, r gen.ReviewSortingRequestObjec
 		return nil, err
 	}
 	return gen.ReviewSorting204Response{}, nil
+}
+
+func (a *api) UndoSorting(ctx context.Context, r gen.UndoSortingRequestObject) (gen.UndoSortingResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	userID, spaceID, runID, transaction := userFrom(ctx).ID, r.Id, r.Body.RunId, r.Body.TransactionId
+	err := db.InUserTx(ctx, a.Pool, userID, func(q *sqlcgen.Queries) error {
+		section := gen.GetSortingParamsSection("runs")
+		v, err := sortingView(ctx, q, spaceID, gen.GetSortingParams{Section: &section}, transaction != nil)
+		if err != nil {
+			return err
+		}
+		if transaction == nil {
+			g := v.groups[runID]
+			if g == nil || r.Body.Version == nil || *r.Body.Version != g.Version {
+				return fault.PreviewChanged
+			}
+		}
+		n, err := q.UndoSorting(ctx, sqlcgen.UndoSortingParams{SpaceID: spaceID, RunID: runID, TransactionID: transaction})
+		if err != nil {
+			return fmt.Errorf("undo sorting: %w", err)
+		}
+		if n == 0 {
+			return fault.NotFound
+		}
+		if err := category.Sort(ctx, q, spaceID); err != nil {
+			return err
+		}
+		return events.Announce(ctx, q, userID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gen.UndoSorting204Response{}, nil
 }

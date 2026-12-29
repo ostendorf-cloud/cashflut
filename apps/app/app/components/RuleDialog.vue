@@ -65,7 +65,7 @@ async function show(more = false) {
     const result = await previewRule.mutateAsync({
       ...input,
       rule_id: props.rule?.id ?? null,
-      offset: previous?.items.length,
+      cursor: previous?.next_cursor,
     })
     if (previous && previous.version !== result.version) {
       preview.value = null
@@ -214,7 +214,7 @@ async function save() {
         </li>
       </ul>
       <UiButton
-        v-if="preview && preview.items.length < preview.matched"
+        v-if="preview?.next_cursor"
         type="button"
         class="min-h-11"
         :disabled="outdated || previewRule.isLoading.value"

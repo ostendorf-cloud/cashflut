@@ -1312,6 +1312,27 @@ func (e SortingActionAction) Valid() bool {
 	}
 }
 
+// Defines values for SortingGroupCategoryKind.
+const (
+	SortingGroupCategoryKindIncome   SortingGroupCategoryKind = "income"
+	SortingGroupCategoryKindSaving   SortingGroupCategoryKind = "saving"
+	SortingGroupCategoryKindSpending SortingGroupCategoryKind = "spending"
+)
+
+// Valid indicates whether the value is a known member of the SortingGroupCategoryKind enum.
+func (e SortingGroupCategoryKind) Valid() bool {
+	switch e {
+	case SortingGroupCategoryKindIncome:
+		return true
+	case SortingGroupCategoryKindSaving:
+		return true
+	case SortingGroupCategoryKindSpending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SpaceKind.
 const (
 	SpaceKindHousehold SpaceKind = "household"
@@ -2794,6 +2815,9 @@ type CategoryRulePreview struct {
 	// Examples: 12
 	Matched int `json:"matched"`
 
+	// NextCursor Examples: 01970000-0000-7000-8000-000000000001
+	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
+
 	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 	Version *string `json:"version,omitempty"`
 }
@@ -2825,13 +2849,16 @@ type CategoryRulePreviewInput struct {
 	// Examples: DE02120300000000202051
 	CounterpartyIban *string `json:"counterparty_iban"`
 
+	// Cursor Examples: 01970000-0000-7000-8000-000000000001
+	Cursor *openapi_types.UUID `json:"cursor,omitempty"`
+
+	// Limit Examples: 20
+	Limit *int `json:"limit,omitempty"`
+
 	// MerchantCategoryCode The merchant category code.
 	//
 	// Examples: 5411
 	MerchantCategoryCode *string `json:"merchant_category_code"`
-
-	// Offset Examples: 50
-	Offset *int `json:"offset,omitempty"`
 
 	// Priority The lowest number wins, at equal numbers the newest rule.
 	//
@@ -7541,6 +7568,9 @@ type SortingGroup struct {
 	// CategoryId Examples: 01970000-0000-7000-8000-000000000001
 	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
 
+	// CategoryKind Examples: income
+	CategoryKind *SortingGroupCategoryKind `json:"category_kind,omitempty"`
+
 	// Count Examples: 2
 	Count int `json:"count"`
 
@@ -7559,6 +7589,9 @@ type SortingGroup struct {
 	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 	Version string `json:"version"`
 }
+
+// SortingGroupCategoryKind Examples: income
+type SortingGroupCategoryKind string
 
 // SortingPage Totals count each booking once. A visit belongs to one member.
 type SortingPage struct {
@@ -8742,6 +8775,9 @@ type GetSortingParams struct {
 	// Cursor Continue from the previous page.
 	Cursor *openapi_types.UUID `form:"cursor,omitempty" json:"cursor,omitempty"`
 
+	// Limit Maximum number of groups or transactions.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
 	// Since Exclusive start of the displayed interval.
 	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
 
@@ -8763,6 +8799,11 @@ type UndoSortingJSONBody struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000002
 	TransactionId *openapi_types.UUID `json:"transaction_id,omitempty"`
+
+	// Version Required for a full run. Use the reviewed group version.
+	//
+	// Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	Version *string `json:"version,omitempty"`
 }
 
 // GetStatisticsParams defines parameters for GetStatistics.
@@ -13902,6 +13943,19 @@ func (siw *ServerInterfaceWrapper) GetSorting(w http.ResponseWriter, r *http.Req
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
 		}
 		return
 	}
@@ -26889,6 +26943,20 @@ func (response UndoSorting404ApplicationProblemPlusJSONResponse) VisitUndoSortin
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoSorting409ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoSorting409ApplicationProblemPlusJSONResponse) VisitUndoSortingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

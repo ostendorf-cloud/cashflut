@@ -136,13 +136,3 @@ func (a *api) ConfirmAiModel(ctx context.Context, r gen.ConfirmAiModelRequestObj
 	}
 	return gen.ConfirmAiModel200JSONResponse(modelSpace(s)), nil
 }
-
-func (a *api) UndoSorting(ctx context.Context, r gen.UndoSortingRequestObject) (gen.UndoSortingResponseObject, error) {
-	if r.Body == nil {
-		return nil, fault.Invalid
-	}
-	if err := a.Suggestions.Undo(ctx, userFrom(ctx).ID, r.Id, r.Body.RunId, r.Body.TransactionId); err != nil {
-		return nil, err
-	}
-	return gen.UndoSorting204Response{}, nil
-}

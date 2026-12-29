@@ -112,7 +112,7 @@ func TestCategoryProposal(t *testing.T) {
 	x := send("Archery")
 	page := read(1)
 	g = page.Groups[0]
-	if g.Label != "Archery" || page.Suggested != 1 || page.Unsorted != 3 {
+	if g.CategoryKind == nil || *g.CategoryKind != "spending" || g.Label != "Archery" || page.Suggested != 1 || page.Unsorted != 3 {
 		t.Fatal("proposal partition")
 	}
 	p.do(http.MethodPost, path, map[string]any{"action": "approve", "id": g.Id, "version": g.Version}, 204, nil)
@@ -172,7 +172,7 @@ func TestSortingPages(t *testing.T) {
 	food := p.category(space, "living.groceries").Id
 	in := ruleBody(food, 100, map[string]any{"counterparty": "Shop"})
 	first := p.previewRule(in)
-	in["offset"] = 50
+	in["cursor"] = first.NextCursor
 	last := p.previewRule(in)
 	if first.Matched != 51 || last.Changed != 51 || len(first.Items) != 50 || len(last.Items) != 1 || *first.Version != *last.Version {
 		t.Fatal("inconsistent preview pages")
@@ -196,6 +196,20 @@ func TestSortingPages(t *testing.T) {
 	for _, row := range page.Items {
 		if row.Id == end.Items[0].Id {
 			t.Fatal("repeated payment")
+		}
+	}
+	for _, existing := range []bool{false, true} {
+		delete(in, "cursor")
+		if existing {
+			r := p.addRule(food, 100, map[string]any{"counterparty": "Shop"})
+			in["rule_id"] = r.Id
+		}
+		start := p.previewRule(in)
+		p.enter(a.Id, "-2", "Shop", "weekly")
+		in["cursor"] = start.NextCursor
+		next := p.previewRule(in)
+		if start.Version == nil || next.Version == nil || *next.Version == *start.Version || len(next.Items) != start.Matched-50 {
+			t.Fatal("preview failed to detect insertion")
 		}
 	}
 }
@@ -252,6 +266,13 @@ func TestSortingThresholdAndConsent(t *testing.T) {
 	if len(model.requests()) != 6 {
 		t.Fatal("mixed group caused an extra call")
 	}
+	model.answer(func(int) reply {
+		return reply{status: 200, content: `{"category":"living / groceries","kind":"","name":"","rule":false,"parent":""}`}
+	})
+	missing := p.enter(a.Id, "-1", "Missing", "weekly")
+	f.sweep(t)
+	// ai-go rejects the incomplete response before it reaches settlement.
+	p.open(missing.Id, nil)
 }
 
 func TestSortingProposalOff(t *testing.T) {
@@ -275,5 +296,41 @@ func TestSortingProposalOff(t *testing.T) {
 	}
 	if n := f.count(t, "SELECT count(*) FROM transactions WHERE proposal_id IS NOT NULL"); n != 0 {
 		t.Fatal("stale proposal link")
+	}
+}
+
+func TestStaleRuleDraft(t *testing.T) {
+	for _, mode := range []string{"move", "duplicate"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			h := makeHousehold(t, p, f.signIn(t, grace))
+			space := p.me.PersonalSpaceId
+			a := p.manualAccount("Cash", "cash", "100")
+			b := p.manualAccount("Box", "cash", "100")
+			model := f.withModel(t)
+			p.switchAI(space, true)
+			model.answer(func(int) reply {
+				return reply{status: 200, content: `{"category":"living / groceries","confidence":94,"kind":"","name":"","rule":true,"parent":""}`}
+			})
+			p.enter(a.Id, "-1", "Shop", "weekly")
+			p.enter(b.Id, "-1", "Shop", "weekly")
+			f.sweep(t)
+			path := "/v1/spaces/" + space.String() + "/sorting"
+			var page gen.SortingPage
+			p.get(path+"?section=proposals", &page)
+			g := page.Groups[0]
+			if mode == "move" {
+				p.do(http.MethodPut, "/v1/accounts/"+b.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+			} else {
+				p.addRule(p.category(space, "living.groceries").Id, 99, map[string]any{"counterparty": "SHOP"})
+			}
+			p.get(path+"?section=proposals", &page)
+			if len(page.Groups) != 0 {
+				t.Fatal("stale draft")
+			}
+			p.do(http.MethodPost, path, map[string]any{"action": "approve", "id": g.Id, "version": g.Version}, 409, nil)
+		})
 	}
 }

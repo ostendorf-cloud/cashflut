@@ -1408,7 +1408,7 @@ export interface paths {
         put?: never;
         /**
          * Undo automatic sorting
-         * @description Undo active assignments from a run, optionally for one transaction. Later edits survive.
+         * @description Supply the reviewed version to undo all active assignments in a run. A changed run returns 409. Supply a transaction ID instead for single undo.
          */
         post: operations["undoSorting"];
         delete?: never;
@@ -9320,6 +9320,11 @@ export interface components {
              */
             applied_at?: string;
             rule?: components["schemas"]["CategoryRuleInput"];
+            /**
+             * @example income
+             * @enum {string}
+             */
+            category_kind?: "income" | "spending" | "saving";
             /** @example Shop */
             kind?: string;
         };
@@ -9475,8 +9480,13 @@ export interface components {
         };
         /** @description A rule to try. */
         CategoryRulePreviewInput: components["schemas"]["CategoryRuleInput"] & {
-            /** @example 50 */
-            offset?: number;
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            cursor?: string;
+            /** @example 20 */
+            limit?: number;
             /**
              * Format: uuid
              * @description The rule being changed, or null for a new one.
@@ -9561,6 +9571,11 @@ export interface components {
         };
         /** @description What a rule would do. */
         CategoryRulePreview: {
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor?: string;
             /** @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */
             version?: string;
             /**
@@ -13247,6 +13262,8 @@ export interface operations {
                 reference?: string;
                 /** @description Continue from the previous page. */
                 cursor?: string;
+                /** @description Maximum number of groups or transactions. */
+                limit?: number;
                 /** @description Exclusive start of the displayed interval. */
                 since?: string;
                 /** @description Inclusive end of the displayed interval. */
@@ -13330,6 +13347,11 @@ export interface operations {
             content: {
                 "application/json": {
                     /**
+                     * @description Required for a full run. Use the reviewed group version.
+                     * @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                     */
+                    version?: string;
+                    /**
                      * Format: uuid
                      * @description The original run.
                      * @example 01970000-0000-7000-8000-000000000001
@@ -13356,6 +13378,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     dismissCategorySuggestion: {

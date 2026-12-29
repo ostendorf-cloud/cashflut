@@ -65,6 +65,7 @@
     "expired": "Bankzugang erneuern"
   },
   "sorting": {
+    "top": "Oberste Ebene",
     "unsorted": "Unsortiert",
     "suggested": "Vorschläge",
     "proposals": "Neue Regeln und Kategorien",

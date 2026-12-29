@@ -134,7 +134,7 @@ func ruleKey(in RuleInput) string {
 }
 
 // Propose stores a validated draft. No match or an earlier rejection leaves the payment alone.
-func (d Proposal) Propose(ctx context.Context, q *sqlcgen.Queries, user, space uuid.UUID, target *uuid.UUID) (*uuid.UUID, error) {
+func (d Proposal) Propose(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, target *uuid.UUID) (*uuid.UUID, error) {
 	kind, key := "category", normalizedName(d.Name)
 	if d.Rule != nil {
 		in, err := d.Rule.check()
@@ -143,14 +143,8 @@ func (d Proposal) Propose(ctx context.Context, q *sqlcgen.Queries, user, space u
 		}
 		d.Rule = &in
 		kind, key = "rule", ruleKey(in)
-		rules, err := q.ListCategoryRules(ctx, sqlcgen.ListCategoryRulesParams{UserID: user, SpaceID: &space})
-		if err != nil {
-			return nil, fmt.Errorf("read existing rules: %w", err)
-		}
-		for _, r := range rules {
-			if r.Purpose == nil && r.MerchantCategoryCode == nil && r.AmountMin == "" && r.AmountMax == "" && ruleKey(RuleInput{CategoryID: r.CategoryID, Counterparty: r.Counterparty, CounterpartyIBAN: r.CounterpartyIban}) == key {
-				return nil, nil
-			}
+		if duplicate, err := existingRule(ctx, q, space, in); err != nil || duplicate {
+			return nil, err
 		}
 	} else if valid, err := d.validCategory(ctx, q, space, target, nil); err != nil || !valid {
 		return nil, err
@@ -197,6 +191,11 @@ func (d Proposal) Approve(ctx context.Context, q *sqlcgen.Queries, user, space, 
 		if c.SpaceID != space || fixed(c) {
 			return nil, fault.Invalid
 		}
+		if duplicate, e := existingRule(ctx, q, space, in); e != nil {
+			return nil, e
+		} else if duplicate {
+			return nil, fault.PreviewChanged
+		}
 		actual, err := previewVersion(ctx, q, space, in)
 		if err != nil {
 			return nil, err
@@ -204,10 +203,18 @@ func (d Proposal) Approve(ctx context.Context, q *sqlcgen.Queries, user, space, 
 		if actual != version {
 			return nil, fault.PreviewChanged
 		}
-		if _, _, err = store(ctx, q, user, nil, in); err != nil {
+		ruleID, _, err := store(ctx, q, user, nil, in)
+		if err != nil {
 			return nil, err
 		}
-		return nil, Sort(ctx, q, space)
+		hits, err := q.ListRuleMatches(ctx, sqlcgen.ListRuleMatchesParams{SpaceID: space, RuleID: ruleID, MaxRows: 2})
+		if err != nil {
+			return nil, fmt.Errorf("check rule matches: %w", err)
+		}
+		if len(hits) < 2 {
+			return nil, fault.PreviewChanged
+		}
+		return nil, nil
 	}
 	valid, err := d.validCategory(ctx, q, space, parent, &id)
 	if err != nil {
@@ -296,4 +303,12 @@ var defaultNames = map[string][2]string{
 
 	"digital.ai_services": {"AI services", "KI-Dienste"},
 	"donations":           {"Donations", "Spenden"},
+}
+
+func existingRule(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, in RuleInput) (bool, error) {
+	found, err := q.EquivalentRule(ctx, sqlcgen.EquivalentRuleParams{SpaceID: space, CategoryID: in.CategoryID, Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose, AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode})
+	if err != nil {
+		return false, fmt.Errorf("check existing rule: %w", err)
+	}
+	return found, nil
 }

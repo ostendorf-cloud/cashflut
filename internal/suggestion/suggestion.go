@@ -259,6 +259,8 @@ type question struct {
 	readAt      time.Time
 	revision    uuid.UUID
 	run         uuid.UUID
+	sent        bool
+	skipped     []uuid.UUID
 	group       []sqlcgen.RecipientPageRow
 	params      sqlcgen.RecipientPageParams
 	safe        bool
@@ -289,7 +291,7 @@ func (s *Service) once(ctx context.Context, userID, spaceID, run uuid.UUID) (Ste
 		return Idle, fmt.Errorf("prepare a sorting request: %w", err)
 	}
 	q.run = run
-	d := model.Dispatch{User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
+	d := model.Dispatch{Reserved: func() { q.sent = true }, User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
 		ok, err := queries.CurrentSuggestionInput(ctx, sqlcgen.CurrentSuggestionInputParams{ID: q.transaction, SpaceID: spaceID, ReadAt: q.readAt})
 		if err != nil {
 			return fmt.Errorf("check input: %w", err)
@@ -365,22 +367,29 @@ func (s *Service) prepare(ctx context.Context, userID, spaceID uuid.UUID) (out q
 			return errIdle
 		}
 		out.revision = *d.DisclosureRevision
-		out.params = sqlcgen.RecipientPageParams{SpaceID: spaceID, Representative: row.ID, ReadAt: row.UpdatedAt, Skipped: skipped}
+		out.params = sqlcgen.RecipientPageParams{SpaceID: spaceID, Representative: row.ID, ReadAt: row.UpdatedAt}
+		out.skipped = skipped
 		out.group, err = recipient(ctx, q, out.params)
 		if err != nil {
 			return err
 		}
 		out.safe = d.AutoApply && !d.AutomationPending && strings.TrimSpace(row.CounterpartyName+row.CounterpartyIban) != ""
-		name := strings.ToLower(row.CounterpartyName)
-		for _, processor := range []string{"paypal", "klarna", "stripe", "sumup", "adyen", "amazon pay", "google pay", "apple pay", "mollie"} {
-			if strings.Contains(name, processor) {
-				out.safe = false
-				out.intermediary = true
-			}
-		}
+		out.intermediary = Intermediary(row.CounterpartyName)
+		out.safe = out.safe && !out.intermediary
 		return nil
 	})
 	return out, err
+}
+
+// Intermediary identifies recipients whose payments must be reviewed separately.
+func Intermediary(recipient string) bool {
+	name := strings.ToLower(recipient)
+	for _, processor := range []string{"paypal", "klarna", "stripe", "sumup", "adyen", "amazon pay", "google pay", "apple pay", "mollie"} {
+		if strings.Contains(name, processor) {
+			return true
+		}
+	}
+	return false
 }
 
 // settle counts what the request used, ends the lease and stores the answer.
@@ -397,7 +406,7 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 	}
 	if failure != nil {
 		if !model.Limited(failure) && !errors.Is(failure, errIdle) && !errors.Is(failure, fault.AISwitchedOff) {
-			s.fail(spaceID, asked.transaction)
+			s.fail(spaceID, asked.group)
 			s.o.Logger.WarnContext(ctx, "ai: the request to the model failed", "kind", "failed")
 		}
 	} else {
@@ -414,8 +423,10 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 	if failure != nil {
 		outcome = "failed"
 	}
-	defer func() { s.o.Metrics.AIRequest(ctx, outcome) }()
-	s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
+	if asked.sent {
+		defer func() { s.o.Metrics.AIRequest(ctx, outcome) }()
+		s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
+	}
 
 	// The write also runs while the server stops: the request is paid for.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
@@ -451,7 +462,7 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 			return nil
 		}
 		if suggested != nil || answer.Category == none {
-			row, err := q.NextUnaskedTransaction(ctx, sqlcgen.NextUnaskedTransactionParams{SpaceID: spaceID, Skipped: asked.params.Skipped})
+			row, err := q.NextUnaskedTransaction(ctx, sqlcgen.NextUnaskedTransactionParams{SpaceID: spaceID, Skipped: asked.skipped})
 			if db.IsNoRows(err) {
 				return nil
 			}
@@ -496,14 +507,14 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 			} else {
 				in.Counterparty = &asked.name
 			}
-			args.ProposalID, err = (category.Proposal{Rule: &in}).Propose(ctx, q, userID, spaceID, suggested)
+			args.ProposalID, err = (category.Proposal{Rule: &in}).Propose(ctx, q, spaceID, suggested)
 		} else if answer.Category == none && !answer.Rule && answer.Name != "" {
 			var parent *uuid.UUID
 			if id, ok := asked.labels[answer.Parent]; ok {
 				parent = &id
 			}
 			if answer.Parent == "" || parent != nil {
-				args.ProposalID, err = (category.Proposal{Name: answer.Name, Kind: answer.Kind}).Propose(ctx, q, userID, spaceID, parent)
+				args.ProposalID, err = (category.Proposal{Name: answer.Name, Kind: answer.Kind}).Propose(ctx, q, spaceID, parent)
 			}
 		}
 		if err != nil {
@@ -536,11 +547,14 @@ func (s *Service) paused(space uuid.UUID) bool {
 	return s.o.Now().Before(s.pausedUntil[space])
 }
 
-func (s *Service) fail(space, transaction uuid.UUID) {
+func (s *Service) fail(space uuid.UUID, group []sqlcgen.RecipientPageRow) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pausedUntil[space] = s.o.Now().Add(pause)
-	s.skipped[transaction] = s.o.Now().Add(skipFor)
+	until := s.o.Now().Add(skipFor)
+	for _, row := range group {
+		s.skipped[row.ID] = until
+	}
 }
 
 // skippedNow returns the transactions to leave out and forgets those that are due again.
@@ -563,26 +577,6 @@ func (s *Service) skippedNow() []uuid.UUID {
 	}
 	slices.SortFunc(out, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	return out
-}
-
-// Undo reverses only assignments that still belong to this run.
-func (s *Service) Undo(ctx context.Context, userID, spaceID, runID uuid.UUID, transaction *uuid.UUID) error {
-	return db.InUserTx(ctx, s.o.Pool, userID, func(q *sqlcgen.Queries) error {
-		if err := lockSpace(ctx, q, spaceID); err != nil {
-			return err
-		}
-		n, err := q.UndoSorting(ctx, sqlcgen.UndoSortingParams{SpaceID: spaceID, RunID: runID, TransactionID: transaction})
-		if err != nil {
-			return fmt.Errorf("undo sorting: %w", err)
-		}
-		if n == 0 {
-			return fault.NotFound
-		}
-		if err := category.Sort(ctx, q, spaceID); err != nil {
-			return err
-		}
-		return events.Announce(ctx, q, userID)
-	})
 }
 
 func recipient(ctx context.Context, q *sqlcgen.Queries, p sqlcgen.RecipientPageParams) ([]sqlcgen.RecipientPageRow, error) {

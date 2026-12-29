@@ -17,6 +17,7 @@ import (
 // Dispatch identifies the disclosure under which the input was prepared.
 type Dispatch struct {
 	User, Space, Revision uuid.UUID
+	Reserved              func()
 	Check                 func(context.Context, *sqlcgen.Queries) error
 }
 
@@ -69,6 +70,9 @@ func (g guardedStore) Reserve(ctx context.Context, id string, source ai.Source, 
 	if err != nil {
 		auth.denied = err
 		return "", fmt.Errorf("authorize dispatch: %w", err)
+	}
+	if d.Reserved != nil {
+		d.Reserved()
 	}
 	return receipt, nil
 }

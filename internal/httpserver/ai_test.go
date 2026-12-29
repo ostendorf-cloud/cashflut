@@ -15,6 +15,10 @@ import (
 
 	"github.com/google/uuid"
 	upstream "github.com/ostendorf-cloud/ai-go"
+	"go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+
+	"github.com/ostendorf-cloud/cashflut/internal/metrics"
 
 	"github.com/ostendorf-cloud/cashflut/internal/config"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
@@ -418,6 +422,7 @@ func TestAFailedRequestIsAskedAgainLater(t *testing.T) {
 	anna := f.signIn(t, ada)
 	space := anna.me.PersonalSpaceId
 	model := f.withModel(t)
+	requests := f.measureSorting(t)
 	model.answer(func(n int) reply {
 		if n == 0 {
 			// A server that echoes the prompt in its error.
@@ -426,9 +431,10 @@ func TestAFailedRequestIsAskedAgainLater(t *testing.T) {
 		return named(groceries)
 	})
 	account := anna.manualAccount("Cash", "cash", "100")
+	other := anna.enter(account.Id, "-1", "Elsewhere", "other")
 	older := anna.enter(account.Id, "-31.41", "Secret-Shop", "older-purpose")
 	newer := anna.enter(account.Id, "-27.18", "Secret-Shop", "secret-purpose")
-	anna.switchAI(space, true)
+	anna.confirmAutomation(space)
 	f.sweep(t)
 	f.sweep(t)
 	if n := len(model.requests()); n != 1 || f.used(t, space) != len(model.requests()[0])+2048 {
@@ -440,7 +446,8 @@ func TestAFailedRequestIsAskedAgainLater(t *testing.T) {
 	// After the wait the others go on, and the failed one an hour later.
 	f.clock.Advance(6 * time.Minute)
 	f.sweep(t)
-	anna.open(older.Id, &food)
+	anna.sorted(other.Id, &food, "ai")
+	anna.open(older.Id, nil)
 	anna.open(newer.Id, nil)
 	if n := len(model.requests()); n != 2 {
 		t.Fatalf("%d requests", n)
@@ -448,7 +455,13 @@ func TestAFailedRequestIsAskedAgainLater(t *testing.T) {
 	f.clock.Advance(time.Hour)
 	f.sweep(t)
 	anna.open(newer.Id, &food)
-
+	anna.open(older.Id, nil)
+	if requests() != 3 {
+		t.Fatal("incorrect dispatch count")
+	}
+	if calls := model.requests(); len(calls) != 3 || !strings.Contains(calls[2], "secret-purpose") {
+		t.Fatal("wrong retry")
+	}
 	log := searchable(t, f.log.String())
 	for _, hidden := range []string{"secret-purpose", "older-purpose", "Secret-Shop", "31.41", "27.18", "groceries", modelToken} {
 		if strings.Contains(log, hidden) {
@@ -535,6 +548,7 @@ func TestTheBudgetOfADayIsAHardLimit(t *testing.T) {
 	half := 2*reserved + 10
 	budget := int64(2 * half)
 	f.useModel(t, url, budget, nil, "none")
+	requests := f.measureSorting(t)
 	spent := make(chan suggestion.Step, 1)
 	m.answer(func(int) reply {
 		spent <- once(ben)
@@ -550,6 +564,9 @@ func TestTheBudgetOfADayIsAHardLimit(t *testing.T) {
 	f.sweep(t)
 	if n := len(m.requests()); n != 2 {
 		t.Errorf("%d requests", n)
+	}
+	if requests() != 1 {
+		t.Fatal("denied calls counted")
 	}
 	if s := ben.aiStatus(); s.TokensUsed > half || s.TokensUsed != 2*reserved {
 		t.Errorf("%d tokens used of %d", s.TokensUsed, budget)
@@ -1017,8 +1034,19 @@ func TestUndoSorting(t *testing.T) {
 	first := anna.enter(account.Id, "-1", "Shop", "first")
 	second := anna.enter(account.Id, "-2", "Shop", "second")
 	third := anna.enter(account.Id, "-3", "Shop", "third")
+	month := today()[:7]
+	checkUnsorted := func() {
+		t.Helper()
+		if fixed(t, unsortedOf(t, anna.currency("person", month, "EUR")).Spent) != "6.00" {
+			t.Fatal("unexpected unsorted spending")
+		}
+	}
+	checkUnsorted()
 	run := uuid.Must(uuid.NewV7())
 	f.exec(t, `UPDATE transactions SET category_id=$1,category_source='ai',ai_score=95,ai_raw_score=99,ai_applied_at=now(),ai_run_id=$2 WHERE account_id=$3`, food, run, account.Id)
+	if fixed(t, categoryWith(t, anna.currency("person", month, "EUR"), anna.category(space, "living").Id).Spent) != "6.00" {
+		t.Fatal("missing automatic spending")
+	}
 	got := anna.transaction(first.Id)
 	if got.AiRunId == nil || *got.AiRunId != run || got.AiScore == nil || *got.AiScore != 95 || got.AiRawScore == nil || *got.AiRawScore != 99 || got.AiAppliedAt == nil {
 		t.Fatal("missing automatic provenance")
@@ -1031,8 +1059,12 @@ func TestUndoSorting(t *testing.T) {
 	anna.sorted(third.Id, &food, "ai")
 	anna.do(http.MethodPost, path, body, 404, nil)
 	delete(body, "transaction_id")
+	var runs gen.SortingPage
+	anna.get("/v1/spaces/"+space.String()+"/sorting?section=runs", &runs)
+	body["version"] = runs.Groups[0].Version
 	anna.do(http.MethodPost, path, body, 204, nil)
 	anna.open(third.Id, nil)
+	checkUnsorted()
 	anna.sorted(second.Id, nil, "manual")
 	if n := f.count(t, "SELECT count(*) FROM transactions WHERE ai_corrected AND ai_run_id=$1 AND suggestion_source='ai'", run); n != 2 {
 		t.Fatal("lost asked marker")
@@ -1046,12 +1078,7 @@ func TestRecipientSorting(t *testing.T) {
 	space := anna.me.PersonalSpaceId
 	model := f.withModel(t)
 	account := anna.manualAccount("Cash", "cash", "100")
-	path := "/v1/spaces/" + space.String() + "/ai"
-	for _, s := range anna.aiStatus().Spaces {
-		if s.SpaceId == space {
-			anna.do(http.MethodPut, path+"/confirmation", map[string]any{"revision": s.Revision, "acknowledge_automation": true}, 200, nil)
-		}
-	}
+	anna.confirmAutomation(space)
 	food := anna.category(space, "living.groceries").Id
 	health := anna.category(space, "health").Id
 	first := anna.enter(account.Id, "-1", "Shop", "weekly")
@@ -1091,12 +1118,157 @@ func TestRecipientSorting(t *testing.T) {
 		t.Fatal("missing adjusted score")
 	}
 	anna.setCategory(second, &health)
-	anna.do(http.MethodPost, "/v1/spaces/"+space.String()+"/sorting/undo", map[string]any{"run_id": run}, 204, nil)
+	var runs gen.SortingPage
+	anna.get("/v1/spaces/"+space.String()+"/sorting?section=runs", &runs)
+	anna.do(http.MethodPost, "/v1/spaces/"+space.String()+"/sorting/undo", map[string]any{"run_id": run, "version": runs.Groups[0].Version}, 204, nil)
 	f.sweep(t)
 	anna.open(first.Id, nil)
 	anna.open(third.Id, nil)
 	anna.sorted(second.Id, &health, "manual")
 	if n := len(model.requests()); n != 5 {
 		t.Fatal("asked again after undo")
+	}
+}
+
+func (p *person) confirmAutomation(space uuid.UUID) {
+	p.t.Helper()
+	path := "/v1/spaces/" + space.String() + "/ai"
+	for _, s := range p.aiStatus().Spaces {
+		if s.SpaceId == space {
+			p.do(http.MethodPut, path+"/confirmation", map[string]any{"revision": s.Revision, "acknowledge_automation": true}, 200, nil)
+		}
+	}
+}
+
+func (f *fixture) measureSorting(t *testing.T) func() int64 {
+	t.Helper()
+	reader := metric.NewManualReader()
+	provider := metric.NewMeterProvider(metric.WithReader(reader))
+	counters, err := metrics.New(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.suggestions = suggestion.New(suggestion.Options{Pool: f.pool, Models: f.models, Logger: f.logger, Now: f.clock.Now, Metrics: counters})
+	return func() int64 {
+		var data metricdata.ResourceMetrics
+		if err := reader.Collect(t.Context(), &data); err != nil {
+			t.Fatal(err)
+		}
+		var n int64
+		for _, scope := range data.ScopeMetrics {
+			for _, m := range scope.Metrics {
+				if m.Name == "cashflut.ai.requests" {
+					for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
+						n += point.Value
+					}
+				}
+			}
+		}
+		return n
+	}
+}
+
+func TestGrowingRun(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	a := p.manualAccount("Cash", "cash", "100")
+	food := p.category(space, "living.groceries").Id
+	run := uuid.Must(uuid.NewV7())
+	add := func() gen.Transaction {
+		x := p.enter(a.Id, "-1", "Shop", "weekly")
+		f.exec(t, `UPDATE transactions SET category_id=$1,category_source='ai',ai_score=95,ai_raw_score=99,ai_applied_at=clock_timestamp(),ai_run_id=$2 WHERE id=$3`, food, run, x.Id)
+		return x
+	}
+	path := "/v1/spaces/" + space.String() + "/sorting"
+	add()
+	var page gen.SortingPage
+	p.get(path+"?section=recent", &page)
+	p.do(http.MethodPost, path, map[string]any{"action": "acknowledge", "through": page.Through}, 204, nil)
+	add()
+	p.get(path+"?section=recent", &page)
+	if page.Recent != 1 || len(page.Groups) != 1 || page.Groups[0].Count != 2 {
+		t.Fatal("incomplete undo scope")
+	}
+	newer := add()
+	p.do(http.MethodPost, path+"/undo", map[string]any{"run_id": run, "version": page.Groups[0].Version}, 409, nil)
+	p.sorted(newer.Id, &food, "ai")
+	if f.count(t, "SELECT count(*) FROM transactions WHERE category_source='ai'") != 3 {
+		t.Fatal("partial undo")
+	}
+}
+
+func TestSortingIsolation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	m := f.withModel(t)
+	space := p.me.PersonalSpaceId
+	p.confirmAutomation(space)
+	a := p.manualAccount("Cash", "cash", "100")
+	food := p.category(space, "living.groceries").Id
+	for _, label := range []string{"Market", "Pharmacy"} {
+		x := p.enter(a.Id, "-1", "", "temporary")
+		f.exec(t, `UPDATE transactions SET purpose='',title_fallback=$1,counterparty_iban='DE123',merchant_category_code='5411' WHERE id=$2`, label, x.Id)
+		p.enter(a.Id, "-1", "PayPal", "goods")
+	}
+	path := "/v1/spaces/" + space.String() + "/sorting"
+	var page gen.SortingPage
+	p.get(path+"?section=unsorted", &page)
+	if len(page.Groups) != 4 {
+		t.Fatal("merged incompatible payments")
+	}
+	f.sweep(t)
+	if len(m.requests()) != 2 || f.count(t, "SELECT count(*) FROM transactions WHERE category_source='ai'") != 0 {
+		t.Fatal("unsafe automatic assignment")
+	}
+	p.get(path+"?section=unsorted", &page)
+	g := page.Groups[0]
+	p.do(http.MethodPost, path, map[string]any{"action": "assign", "category_id": food, "id": g.Id, "version": g.Version}, 204, nil)
+	if f.count(t, "SELECT count(*) FROM transactions WHERE category_source='manual'") != 1 {
+		t.Fatal("assigned unrelated payments")
+	}
+}
+
+func TestRuleDuringSorting(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	m := f.withModel(t)
+	space := p.me.PersonalSpaceId
+	p.confirmAutomation(space)
+	a := p.manualAccount("Cash", "cash", "100")
+	health := p.category(space, "health").Id
+	x := p.enter(a.Id, "-1", "Shop", "weekly")
+	m.answer(func(int) reply {
+		p.addRule(health, 100, map[string]any{"counterparty": "Shop"})
+		return named(groceries)
+	})
+	f.sweep(t)
+	p.sorted(x.Id, &health, "rule")
+}
+
+func TestRemovingModelClearsDrafts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	f.ownModels(t, make([]byte, 32), &sortingModels{})
+	p.savePersonalModel("https://healthy.example.com")
+	space := p.me.PersonalSpaceId
+	p.confirmAutomation(space)
+	a := p.manualAccount("Cash", "cash", "100")
+	food := p.category(space, "living.groceries").Id
+	active := p.enter(a.Id, "-1", "Shop", "weekly")
+	f.sweep(t)
+	pending := p.enter(a.Id, "-1", "Market", "weekly")
+	f.exec(t, `UPDATE transactions SET suggested_category_id=$1,suggestion_source='ai' WHERE id=$2`, food, pending.Id)
+	f.exec(t, `INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES ($1,'category','pending','a','{}'),($1,'rule','pending','b','{}'),($1,'category','rejected','c','{}')`, space)
+	path := "/v1/spaces/" + space.String() + "/ai/model?revision=" + p.aiStatus().Spaces[0].Revision.String()
+	p.do(http.MethodDelete, path, nil, 200, nil)
+	p.open(pending.Id, nil)
+	p.sorted(active.Id, &food, "ai")
+	if f.count(t, "SELECT count(*) FROM category_proposals WHERE state='closed'") != 2 || f.count(t, "SELECT count(*) FROM category_proposals WHERE state='rejected'") != 1 {
+		t.Fatal("incorrect proposal cleanup")
 	}
 }

@@ -377,7 +377,7 @@ export function useMutations() {
       input.action.action === 'acknowledge' ? refresh('sorting') : refreshSorting(),
   })
   const undoSorting = useMutation({
-    mutation: async (input: { id: string; run_id: string; transaction_id?: string }) => {
+    mutation: async (input: { id: string; run_id: string; transaction_id?: string; version?: string }) => {
       const { id, ...payload } = input
       await $api.POST('/v1/spaces/{id}/sorting/undo', { params: { path: { id } }, body: payload })
     },

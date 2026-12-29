@@ -679,6 +679,7 @@ export function useSortingQuery(
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['sorting', toValue(space), toValue(filter)],
+    staleTime: 0,
     enabled: () => !!toValue(space),
     query: async ({ signal }) =>
       body(

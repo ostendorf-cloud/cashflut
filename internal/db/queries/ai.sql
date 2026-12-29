@@ -32,11 +32,17 @@ WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
 SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
 FROM transactions
-WHERE space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
+WHERE transactions.space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
        -- The direction alone says no more than the sign of the amount.
        OR title_fallback IS NOT NULL OR title_kind NOT IN ('income', 'expense'))
-  AND NOT (id = ANY(@skipped::uuid[]))
+  AND NOT EXISTS (
+    SELECT FROM transactions failed WHERE failed.id = ANY(@skipped::uuid[])
+    AND failed.space_id=transactions.space_id AND (failed.id=transactions.id OR
+      CASE WHEN cashflut_iban(failed.counterparty_iban) <> ''
+        THEN cashflut_iban(transactions.counterparty_iban)=cashflut_iban(failed.counterparty_iban)
+        ELSE cashflut_iban(transactions.counterparty_iban)='' AND btrim(failed.counterparty_name)<>''
+          AND lower(btrim(transactions.counterparty_name))=lower(btrim(failed.counterparty_name)) END))
 ORDER BY booking_date DESC, id DESC
 LIMIT 1;
 

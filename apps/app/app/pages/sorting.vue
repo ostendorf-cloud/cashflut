@@ -23,7 +23,9 @@ const space = computed(
   () => spaces.value.find((s) => s.value === param('space'))?.value ?? spaces.value[0]?.value ?? '',
 )
 const section = computed(() => sections.find((s) => s === param('section')) ?? 'unsorted')
-const windowRange = ref<{ since: string; through: string }>()
+const windowRange = computed(() =>
+  param('since') && param('through') ? { since: param('since'), through: param('through') } : undefined,
+)
 const filter = computed<SortingFilter>(() => ({
   section: section.value,
   reference: param('reference'),
@@ -53,7 +55,6 @@ const busy = computed(() => reviewSorting.isLoading.value || undoSorting.isLoadi
 watch(
   space,
   () => {
-    windowRange.value = undefined
     selected.value = undefined
     confirming.value = false
     ruleOpen.value = false
@@ -63,16 +64,25 @@ watch(
   { flush: 'sync' },
 )
 function go(next: string, reference?: string, cursor?: string, id = space.value) {
-  void router.push({ query: { space: id, section: next, reference, cursor } })
+  void router.push({
+    query: {
+      space: id,
+      section: next,
+      reference,
+      cursor,
+      ...(next === 'recent' && section.value === 'recent' ? windowRange.value : {}),
+    },
+  })
 }
 watch(
-  page,
-  async (data) => {
-    if (!data || query.error.value || windowRange.value || section.value !== 'recent') return
+  [page, query.asyncStatus],
+  async ([data, state]) => {
+    if (state !== 'idle' || !data || query.error.value || windowRange.value || section.value !== 'recent')
+      return
     const id = space.value
     await nextTick()
     if (data !== page.value || space.value !== id || section.value !== 'recent') return
-    windowRange.value = { since: data.since, through: data.through }
+    await router.replace({ query: { ...route.query, space: id, since: data.since, through: data.through } })
     try {
       await reviewSorting.mutateAsync({ id, action: { action: 'acknowledge', through: data.through } })
     } catch (e) {
@@ -105,7 +115,12 @@ async function change(g: Schemas['SortingGroup'], action: Schemas['SortingAction
 }
 async function undo(run_id: string, transaction_id?: string) {
   try {
-    await undoSorting.mutateAsync({ id: space.value, run_id, transaction_id })
+    await undoSorting.mutateAsync({
+      id: space.value,
+      run_id,
+      transaction_id,
+      version: transaction_id ? undefined : selected.value?.version,
+    })
     notify.success(t('sorting.saved'))
     if (param('reference')) go(section.value)
   } catch (e) {
@@ -165,7 +180,11 @@ function count(s: (typeof sections)[number]) {
           {{ g.label || (g.applied_at ? day(g.applied_at.slice(0, 10)) : t('sorting.unknown')) }} ·
           {{ t('sorting.count', g.count) }}
         </h2>
-        <p v-if="g.category_id">{{ name(g.category_id) }}</p>
+        <p v-if="g.category_kind">
+          {{ t(`categoryKind.${g.category_kind}`) }} ·
+          {{ g.category_id ? name(g.category_id) : t('sorting.top') }}
+        </p>
+        <p v-else-if="g.category_id">{{ name(g.category_id) }}</p>
         <div class="flex flex-wrap items-end gap-2">
           <UiButton
             v-if="!param('reference')"

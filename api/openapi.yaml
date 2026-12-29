@@ -2943,6 +2943,10 @@ paths:
           in: "query"
           description: "Continue from the previous page."
           schema: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        - name: "limit"
+          in: "query"
+          description: "Maximum number of groups or transactions."
+          schema: { type: "integer", minimum: 1, maximum: 50, examples: [20] }
         - name: "since"
           in: "query"
           description: "Exclusive start of the displayed interval."
@@ -3012,7 +3016,7 @@ paths:
           csrf: []
       tags: ["ai"]
       summary: "Undo automatic sorting"
-      description: "Undo active assignments from a run, optionally for one transaction. Later edits survive."
+      description: "Supply the reviewed version to undo all active assignments in a run. A changed run returns 409. Supply a transaction ID instead for single undo."
       parameters:
         - name: "id"
           in: "path"
@@ -3031,6 +3035,7 @@ paths:
               additionalProperties: false
               required: ["run_id"]
               properties:
+                version: { type: "string", description: "Required for a full run. Use the reviewed group version.", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
                 run_id:
                   type: "string"
                   format: "uuid"
@@ -3051,6 +3056,8 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}/category-suggestion":
     delete:
@@ -13908,6 +13915,7 @@ components:
         category_id: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         applied_at: { type: "string", format: "date-time", examples: ["2026-12-29T11:00:00Z"] }
         rule: { $ref: "#/components/schemas/CategoryRuleInput" }
+        category_kind: { type: "string", enum: ["income", "spending", "saving"], examples: ["income"] }
         kind: { type: "string", maxLength: 500, examples: ["Shop"] }
     SortingAction:
       type: "object"
@@ -14057,7 +14065,8 @@ components:
         - $ref: "#/components/schemas/CategoryRuleInput"
         - type: "object"
           properties:
-            offset: { type: "integer", minimum: 0, maximum: 2147483647, examples: [50] }
+            cursor: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+            limit: { type: "integer", minimum: 1, maximum: 50, examples: [20] }
             rule_id:
               type: ["string", "null"]
               description: "The rule being changed, or null for a new one."
@@ -14149,6 +14158,7 @@ components:
       description: "What a rule would do."
       required: ["matched", "changed", "items"]
       properties:
+        next_cursor: { type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         version: { type: "string", pattern: "^[0-9a-f]{64}$", examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] }
         matched:
           type: "integer"
