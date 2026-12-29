@@ -155,14 +155,14 @@ func TestRuleProposal(t *testing.T) {
 	}
 	body := map[string]any{"action": "approve", "id": g.Id, "version": g.Version, "rule": rule, "preview_version": preview.Version}
 	rule["priority"] = 101
-	p.do(http.MethodPost, path, body, 409, nil)
+	p.refused(http.MethodPost, path, body, http.StatusConflict, "preview_changed")
 	p.open(first.Id, &food)
 	other := p.enter(a.Id, "-3", "Other Shop", "weekly")
 	commit := f.pendingManual(t, space, other.Id)
 	p.enter(a.Id, "-4", "Elsewhere", "later")
 	body["preview_version"] = p.previewRule(rule).Version
 	commit()
-	p.do(http.MethodPost, path, body, 409, nil)
+	p.refused(http.MethodPost, path, body, http.StatusConflict, "preview_changed")
 	p.open(first.Id, &food)
 	body["preview_version"] = p.previewRule(rule).Version
 	p.do(http.MethodPost, path, body, 204, nil)
