@@ -332,5 +332,56 @@ FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@fallbacks::text[]) AS fallback,
 WHERE t.id = n.id AND t.title_kind IS NULL AND (t.source = 'bank' OR t.matched_key IS NOT NULL);
 
 -- name: StoredBankSessions :many
-SELECT id, session_id, key_id FROM bank_connections
-WHERE user_id = @user_id AND session_id IS NOT NULL ORDER BY id;
+SELECT id, bank_application_id, session_id, key_id FROM bank_connections
+WHERE user_id = @user_id AND session_id IS NOT NULL AND id > @after_id ORDER BY id LIMIT 50;
+
+-- name: HasPendingBankSessions :one
+SELECT EXISTS (SELECT FROM pending_bank_sessions WHERE user_id = @user_id
+    AND (sqlc.narg(application)::uuid IS NULL OR bank_application_id = sqlc.narg(application)));
+
+-- name: ReserveBankSession :one
+INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, due_at)
+VALUES (@user_id, @bank_application_id, @bank_connection_id, clock_timestamp() + interval '2 minutes')
+RETURNING id;
+
+-- name: ReleaseBankReservation :exec
+DELETE FROM pending_bank_sessions WHERE id = @id AND session_id IS NULL AND NOT claimed;
+
+-- name: StageBankSession :execrows
+UPDATE pending_bank_sessions SET session_id = @session_id, key_id = @key_id, updated_at = now()
+WHERE id = @id AND session_id IS NULL AND NOT claimed AND due_at > clock_timestamp();
+
+-- name: ConsumeBankSession :one
+DELETE FROM pending_bank_sessions
+WHERE id = @id AND NOT claimed AND due_at > clock_timestamp() AND session_id IS NOT NULL
+RETURNING bank_connection_id, bank_application_id, session_id, key_id;
+
+-- name: RetireBankSession :one
+INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, session_id, key_id)
+VALUES (@user_id, @bank_application_id, @bank_connection_id, @session_id, @key_id)
+RETURNING id;
+
+-- name: ClaimBankSessions :many
+SELECT c.id::uuid AS id, c.user_id::uuid AS user_id, c.due_at::timestamptz AS due_at
+FROM cashflut_claim_bank_sessions(sqlc.arg(max_rows)::integer) AS c
+ORDER BY c.id LIMIT 10;
+
+-- name: ClaimBankSession :one
+UPDATE pending_bank_sessions SET claimed = true, due_at = now() + interval '2 minutes', updated_at = now()
+WHERE id = @id AND ((NOT claimed AND session_id IS NOT NULL) OR due_at <= now())
+RETURNING due_at;
+
+-- name: LockClaimedBankSession :one
+SELECT bank_connection_id, bank_application_id, session_id, key_id
+FROM pending_bank_sessions WHERE id = @id AND claimed AND due_at = @due_at AND due_at > clock_timestamp()
+FOR UPDATE;
+
+-- name: FinishBankClaim :execrows
+DELETE FROM pending_bank_sessions WHERE id = @id AND claimed AND due_at = @due_at AND due_at > clock_timestamp();
+
+-- name: RetryBankClaim :exec
+UPDATE pending_bank_sessions SET due_at = now(), updated_at = now()
+WHERE id = @id AND claimed AND due_at = @due_at AND due_at > clock_timestamp();
+
+-- name: PendingBankSessions :many
+SELECT id FROM pending_bank_sessions WHERE user_id = @user_id AND id > @after_id ORDER BY id LIMIT 50;

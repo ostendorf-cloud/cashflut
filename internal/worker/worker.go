@@ -92,6 +92,9 @@ func (w *Worker) Run(ctx context.Context) {
 	for {
 		if now := w.o.Now(); now.Sub(scheduled) >= scheduleEvery {
 			scheduled = now
+			if err := w.o.Connections.CleanupSessions(ctx); err != nil && ctx.Err() == nil {
+				w.o.Logger.WarnContext(ctx, "bank session cleanup incomplete")
+			}
 			if err := w.o.Connections.QueueDue(ctx); err != nil && ctx.Err() == nil {
 				w.o.Logger.ErrorContext(ctx, "scheduling the syncs failed", "error", err)
 			}

@@ -537,6 +537,19 @@ type OverviewSetting struct {
 	UpdatedAt      time.Time
 }
 
+type PendingBankSession struct {
+	ID                uuid.UUID
+	UserID            uuid.UUID
+	BankApplicationID uuid.UUID
+	BankConnectionID  uuid.UUID
+	SessionID         []byte
+	KeyID             *string
+	Claimed           bool
+	DueAt             time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type PendingTransaction struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID

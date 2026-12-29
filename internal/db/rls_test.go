@@ -110,6 +110,7 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		VALUES ($1, $2, 'enablebanking', 'app', 'k', 'k')`, p.application, p.id)
 	exec(t, owner, `INSERT INTO bank_connections (id, user_id, bank_application_id, bank_name, bank_country)
 		VALUES ($1, $2, $3, 'Bank', 'DE')`, p.connection, p.id, p.application)
+	exec(t, owner, `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id) VALUES ($1,$2,$3)`, p.id, p.application, p.connection)
 	exec(t, owner, `INSERT INTO sync_runs (id, user_id, bank_connection_id) VALUES (gen_random_uuid(), $1, $2)`, p.id, p.connection)
 	exec(t, owner, `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, locale)
 		VALUES (gen_random_uuid(), $1, 'https://push.example.com/a', 'k', 'a', 'en-US')`, p.id)
@@ -351,6 +352,7 @@ func TestPolicies(t *testing.T) {
 		"space_members":          {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"household_invitations":  {anna.id: 2, ben.id: 2},
 		"bank_applications":      {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"pending_bank_sessions":  {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"bank_connections":       {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"sync_runs":              {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"account_links":          {anna.id: 1, ben.id: 1, stranger.id: 1},
@@ -497,6 +499,13 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO depot_valuations (id, space_id, account_id, link_id, as_of, currency, availability, amount, fetched_at)
 			VALUES (gen_random_uuid(), $1, $2, $3, '2000-01-01', 'EUR', 'complete', 1, now())`] = []any{anna.personal, anna.account, anna.depotLink}
 		statements[`INSERT INTO depot_positions (id, space_id, valuation_id, holding_id, currency, value) VALUES (gen_random_uuid(), $1, $2, 'x', 'EUR', 1)`] = []any{anna.personal, anna.valuation}
+		pending := `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id) VALUES ($1,$2,$3)`
+		statements[pending] = []any{anna.id, anna.application, anna.connection}
+		for _, user := range []uuid.UUID{ben.id, uuid.Nil} {
+			if _, err := as(t, app, user, pending, statements[pending]...); !denied(err) {
+				t.Errorf("foreign reservation: %v", err)
+			}
+		}
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
@@ -929,4 +938,53 @@ func TestHouseholdAvailability(t *testing.T) {
 	check(b.id, "unknown_source")
 	exec(t, owner, "UPDATE balances SET source='manual' WHERE account_id=$1", a.shared)
 	check(b.id, "manual")
+}
+
+func TestBankSessionClaims(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app, accounts := connect(t, url), connect(t, dbtest.AppURL(t, url)), connect(t, dbtest.AccountsURL(t, url))
+	for _, sql := range []string{"SELECT id FROM public.pending_bank_sessions", "SELECT id FROM public.cashflut_claim_bank_sessions(1)"} {
+		if _, err := accounts.Exec(t.Context(), sql); !denied(err) {
+			t.Fatal("accounts access", err)
+		}
+	}
+	seed(t, owner, newPerson(), uuid.Nil)
+	seed(t, owner, newPerson(), uuid.Nil)
+	exec(t, owner, "UPDATE pending_bank_sessions SET session_id='sealed',key_id='k'")
+	claim := func(n int) sqlcgen.ClaimBankSessionsRow {
+		t.Helper()
+		rows, err := sqlcgen.New(app).ClaimBankSessions(t.Context(), 1)
+		if err != nil || len(rows) != n {
+			t.Fatalf("claimed %d: %v", len(rows), err)
+		}
+		if n == 0 {
+			return sqlcgen.ClaimBankSessionsRow{}
+		}
+		return rows[0]
+	}
+	a, b := claim(1), claim(1)
+	if a.ID == b.ID || a.UserID == b.UserID {
+		t.Fatal("duplicate claim")
+	}
+	claim(0)
+	exec(t, owner, "UPDATE pending_bank_sessions SET due_at=now() WHERE id=$1", a.ID)
+	if c := claim(1); c.ID != a.ID || !c.DueAt.After(a.DueAt) {
+		t.Fatal("abandoned lease not renewed")
+	}
+	if err := db.InUserTx(t.Context(), app, a.UserID, func(q *sqlcgen.Queries) error {
+		if _, err := q.ConsumeBankSession(t.Context(), a.ID); !db.IsNoRows(err) {
+			return errors.New("activation took claimed consent")
+		}
+		if _, err := q.ClaimBankSession(t.Context(), a.ID); !db.IsNoRows(err) {
+			return errors.New("second claim stole lease")
+		}
+		n, err := q.FinishBankClaim(t.Context(), sqlcgen.FinishBankClaimParams{ID: a.ID, DueAt: a.DueAt})
+		if n != 0 {
+			return errors.New("stale claim removed consent")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

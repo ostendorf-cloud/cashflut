@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,7 +20,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
+	"github.com/ostendorf-cloud/cashflut/internal/connection"
 )
 
 // booked is every booked entry of the stub: both pages of both accounts.
@@ -1176,5 +1179,210 @@ func TestSyncSkipsUntypedBalance(t *testing.T) {
 				t.Fatal("unexpected balance after skipping an untyped amount")
 			}
 		})
+	}
+}
+
+func refuseEnd(r *http.Request) {
+	if r.Method == http.MethodDelete {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func failActivation(t *testing.T, f *fixture) {
+	t.Helper()
+	f.exec(t, `CREATE FUNCTION refuse_activation() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'activation refused'; END $$;
+ CREATE TRIGGER refuse_activation BEFORE UPDATE OF session_id ON bank_connections FOR EACH ROW EXECUTE FUNCTION refuse_activation()`)
+}
+
+func TestSessionCleanupAfterRestart(t *testing.T) {
+	for _, result := range []string{"connected", "failed"} {
+		t.Run(result, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			c := p.connect()
+			f.exec(t, "CREATE TABLE original AS SELECT session_id FROM bank_connections")
+			if result == "failed" {
+				failActivation(t, f)
+			}
+			down := refuseEnd
+			f.hold.Store(&down)
+			if got := p.callback(p.authorize(c.Id.String())); got != result {
+				t.Fatal(got)
+			}
+			unchanged := f.count(t, "SELECT count(*) FROM bank_connections JOIN original USING(session_id)") == 1
+			if unchanged != (result == "failed") || f.bank.OpenSessions() != 2 || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NOT NULL") != 1 {
+				t.Fatal("renewal lost a consent")
+			}
+			f.restartWorker()
+			retried := make(chan struct{})
+			var calls atomic.Int32
+			retry := func(r *http.Request) {
+				if r.Method != http.MethodDelete {
+					return
+				}
+				switch calls.Add(1) {
+				case 2:
+					close(retried)
+				case 1:
+					f.clock.Advance(time.Minute)
+					refuseEnd(r)
+				}
+			}
+			f.hold.Store(&retry)
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			done := make(chan struct{})
+			go func() { defer close(done); f.worker.Run(ctx) }()
+			select {
+			case <-retried:
+			case <-ctx.Done():
+				t.Fatal("worker never retried")
+			}
+			for f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
+				if ctx.Err() != nil {
+					t.Fatal("retry not acknowledged")
+				}
+			}
+			cancel()
+			<-done
+			if calls.Load() < 2 || f.bank.OpenSessions() != 1 || f.bank.EndedSessions() != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
+				t.Fatal("startup and periodic cleanup did not converge")
+			}
+			f.run(t)
+			syncNow(p, c.Id.String())
+			if got := p.connection(); got.State != "active" || got.LastRun.State != "succeeded" {
+				t.Fatal("surviving consent cannot sync")
+			}
+		})
+	}
+}
+
+func TestPendingConsentKeepsApplication(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	down := refuseEnd
+	f.hold.Store(&down)
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	f.hold.Store(nil)
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, 204, nil)
+	var apps gen.BankApplicationList
+	p.get("/v1/bank-applications", &apps)
+	path := "/v1/bank-applications/" + apps.Items[0].Id.String()
+	p.refused(http.MethodDelete, path, nil, 409, "application_in_use")
+	if err := f.connections.CleanupSessions(t.Context()); err != nil || f.bank.OpenSessions() != 0 {
+		t.Fatal("cleanup after removal", err)
+	}
+	p.do(http.MethodDelete, path, nil, 204, nil)
+}
+
+type callbackProvider struct {
+	bank.Provider
+	create func(context.Context, bank.Client, string) (bank.Session, error)
+}
+
+func (p callbackProvider) Client(c bank.Credentials) (bank.Client, error) {
+	client, err := p.Provider.Client(c)
+	return callbackClient{client, p.create}, err
+}
+
+type callbackClient struct {
+	bank.Client
+	create func(context.Context, bank.Client, string) (bank.Session, error)
+}
+
+func (c callbackClient) CreateSession(ctx context.Context, code string) (bank.Session, error) {
+	return c.create(ctx, c.Client, code)
+}
+
+func TestCallbackReturnsSameSession(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	var sealed []byte
+	var key string
+	if err := f.owner.QueryRow(t.Context(), "SELECT session_id,key_id FROM bank_connections").Scan(&sealed, &key); err != nil {
+		t.Fatal(err)
+	}
+	active, err := f.cipher.Open(sealed, key, connection.SessionContext(c.Id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := callbackProvider{f.provider, func(context.Context, bank.Client, string) (bank.Session, error) { return bank.Session{ID: active}, nil }}
+	service := connection.New(connection.Options{Provider: provider, Pool: f.pool, Cipher: f.cipher, Now: f.clock.Now})
+	for _, want := range []string{"connected", "failed"} {
+		if want == "failed" {
+			failActivation(t, f)
+		}
+		q := p.authorize(c.Id.String()).Query()
+		got, err := service.Finish(t.Context(), p.me.Id, q.Get("state"), q.Get("code"))
+		if got != want || (err != nil) != (want == "failed") || f.bank.EndedSessions() != 0 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
+			t.Fatalf("same session: %s, %v", got, err)
+		}
+	}
+}
+
+func TestCanceledCallbackStagesConsent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	provider := callbackProvider{f.provider, func(ctx context.Context, client bank.Client, code string) (bank.Session, error) {
+		session, err := client.CreateSession(ctx, code)
+		cancel()
+		return session, err
+	}}
+	service := connection.New(connection.Options{Provider: provider, Pool: f.pool, Cipher: f.cipher, Now: f.clock.Now})
+	down := refuseEnd
+	f.hold.Store(&down)
+	q := p.authorize(c.Id.String()).Query()
+	got, err := service.Finish(ctx, p.me.Id, q.Get("state"), q.Get("code"))
+	if err == nil || got != "failed" || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NOT NULL") != 1 {
+		t.Fatal("cancellation lost consent")
+	}
+	f.hold.Store(nil)
+	if err := f.connections.CleanupSessions(t.Context()); err != nil || f.bank.OpenSessions() != 1 {
+		t.Fatal("cancellation cleanup", err)
+	}
+}
+
+func TestAbandonedSessionStaging(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	q := p.authorize(c.Id.String()).Query()
+	client, app, err := f.connections.Client(t.Context(), p.me.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := client.CreateSession(t.Context(), q.Get("code"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, key, err := f.cipher.Seal(session.ID, connection.SessionContext(c.Id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id,session_id,key_id,due_at)
+ VALUES ($1,$2,$3,$4,$5,now()), ($1,$2,$3,NULL,NULL,now()), ($1,$2,$3,NULL,NULL,now()+interval '1 hour'),
+ ($1,$2,$3,'unreadable','old',now())`, p.me.Id, app, c.Id, sealed, key)
+	if err := f.connections.CleanupSessions(t.Context()); !errors.Is(err, connection.ErrConsentUnreadable) {
+		t.Fatal("expected unreadable consent", err)
+	}
+	if f.bank.OpenSessions() != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 2 || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NULL AND due_at>now()") != 1 {
+		t.Fatal("wrong sessions retained")
+	}
+	syncNow(p, c.Id.String())
+	if p.connection().LastRun.State != "succeeded" {
+		t.Fatal("active consent was ended")
 	}
 }

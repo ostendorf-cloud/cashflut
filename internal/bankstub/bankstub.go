@@ -776,3 +776,16 @@ func transactionJSON(e entry) map[string]any {
 
 	return t
 }
+
+// OpenSessions counts sessions that still grant access.
+func (s *Server) OpenSessions() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, v := range s.sessions {
+		if v.failure == "" {
+			n++
+		}
+	}
+	return n
+}
