@@ -131,13 +131,14 @@ func TestRepaymentRecognition(t *testing.T) {
 		if len(list.Items) != 1 || list.Items[0].Allocation.PaymentId != payment.Id || list.Items[0].Allocation.Parts[0].PurchaseId != ticket.Id {
 			t.Fatalf("proposal %d: %+v", i, list)
 		}
-		p.do(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 204, nil)
-		p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+		p.do(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 204, nil)
+		p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 409, "preview_changed")
 		if i < 2 {
 			p.refused(http.MethodPut, "/v1/repayment-payers", enable, 409, "preview_changed")
 		}
 	}
 	p.do(http.MethodPut, "/v1/repayment-payers", enable, 204, nil)
+	p.refused(http.MethodPut, "/v1/repayment-payers", map[string]any{"space_id": rule.SpaceId, "payer": "work"}, 400, "invalid_request")
 	p.pay(a.Id, "-6", "Train", "2026-01-02")
 	p.pay(a.Id, "-4", "Train", "2026-01-01")
 	var open gen.OpenPurchaseList
@@ -328,7 +329,7 @@ func TestRepaymentEvidence(t *testing.T) {
 	f.exec(t, "UPDATE transactions SET counterparty_iban=$1 WHERE id=$2", giroIBAN, receipt.Id)
 	category := p.category(own, "living.groceries")
 	p.setCategory(receipt, &category.Id)
-	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 409, "preview_changed")
 	p.get("/v1/repayment-suggestions", &list)
 	if len(list.Items) != 0 {
 		t.Fatal("transfer suggested as a refund")
@@ -348,10 +349,71 @@ func TestRepaymentEvidence(t *testing.T) {
 	if len(list.Items) != 1 || list.Items[0].Id != payment.Id {
 		t.Fatal("no match by purpose")
 	}
+	path := "/v1/transactions/" + purchase.Id.String() + "/repayment-expectation"
+	p.refused(http.MethodPut, "/v1/repayment-rules", map[string]any{"space_id": own, "recipient": "SHOP"}, 400, "invalid_request")
+	p.refused(http.MethodPut, path, map[string]any{"space_id": own}, 400, "invalid_request")
+	if text(p.repayment(purchase).Payer) != "Work" {
+		t.Fatal("missing payer cleared expectation")
+	}
+	confirm := "/v1/repayment-suggestions/confirm"
+	old := list.Items[0]
+	incomplete := old
+	incomplete.Allocation.Parts = slices.Clone(old.Allocation.Parts)
+	incomplete.Allocation.Parts[0].BookingDate = ""
+	p.refused(http.MethodPost, confirm, incomplete, 400, "invalid_request")
+	edit["counterparty_name"] = ""
+	p.do(http.MethodPut, "/v1/transactions/"+payment.Id.String(), edit, 200, nil)
+	p.refused(http.MethodPost, confirm, old, 409, "preview_changed")
+	p.get("/v1/repayment-suggestions", &list)
+	if len(list.Items) != 1 || list.Items[0].Payer != "" {
+		t.Fatal("unnamed receipt missing")
+	}
+	old = list.Items[0]
+	f.exec(t, "UPDATE transactions SET booking_date=booking_date+1 WHERE id=$1", payment.Id)
+	p.refused(http.MethodPost, confirm, old, 409, "preview_changed")
+	edit["counterparty_name"] = "Payroll"
+	p.do(http.MethodPut, "/v1/transactions/"+payment.Id.String(), edit, 200, nil)
+	p.refused(http.MethodPost, confirm, old, 409, "preview_changed")
+	var settings gen.RepaymentSettingList
+	p.get("/v1/repayment-settings", &settings)
+	if len(settings.Items) != 1 || settings.Items[0].Recipient == nil || len(p.repayment(payment).Links) != 0 {
+		t.Fatal("stale confirmation changed history")
+	}
+	p.get("/v1/repayment-suggestions", &list)
+	f.exec(t, "UPDATE transactions SET counterparty_iban='DE123' WHERE id=$1", payment.Id)
+	p.refused(http.MethodPost, confirm, list.Items[0], 409, "preview_changed")
+	p.get("/v1/repayment-suggestions", &list)
+	p.do(http.MethodPost, confirm, list.Items[0], 204, nil)
+	p.get("/v1/repayment-settings", &settings)
+	if len(settings.Items) != 2 {
+		t.Fatal("fresh confirmation missing")
+	}
+	p.do(http.MethodDelete, "/v1/repayments/"+p.repayment(payment).Links[0].Id.String(), nil, 204, nil)
 	p.do(http.MethodPut, "/v1/transactions/"+purchase.Id.String()+"/repayment-expectation", gen.RepaymentExpectationInput{SpaceId: own}, 204, nil)
 	p.resort(own)
 	if d := p.repayment(purchase); d.Payer != nil {
 		t.Fatal("manual clear overwritten by rule")
 	}
-	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+	rule.Payer = nil
+	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
+	p.get("/v1/repayment-settings", &settings)
+	if len(settings.Items) != 0 {
+		t.Fatal("explicit null did not clear rule")
+	}
+	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 409, "preview_changed")
+}
+
+func TestUnnamedPurchase(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	var purchase gen.Transaction
+	p.do(http.MethodPost, "/v1/transactions", entry(a.Id, "-10", "Ticket"), 201, &purchase)
+	p.do(http.MethodPut, "/v1/transactions/"+purchase.Id.String()+"/repayment-expectation", gen.RepaymentExpectationInput{SpaceId: p.me.PersonalSpaceId, Payer: optionalText("Work")}, 204, nil)
+	var open gen.OpenPurchaseList
+	p.get("/v1/open-purchases", &open)
+	if len(open.Items) != 1 || open.Items[0].Recipient != "" {
+		t.Fatal("missing unnamed purchase")
+	}
 }

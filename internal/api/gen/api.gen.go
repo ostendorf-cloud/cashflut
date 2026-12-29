@@ -7097,20 +7097,10 @@ type RepaymentPart struct {
 	// Examples: 40.00
 	Amount string `json:"amount"`
 
-	// BookingDate Date of the proposed purchase.
-	//
-	// Examples: 2026-01-15
-	BookingDate *string `json:"booking_date,omitempty"`
-
 	// PurchaseId The purchase.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	PurchaseId openapi_types.UUID `json:"purchase_id"`
-
-	// Recipient Purchase recipient shown when reviewing a suggestion.
-	//
-	// Examples: Rail
-	Recipient *string `json:"recipient,omitempty"`
 }
 
 // RepaymentPayer Opt in only after confirming three different payments.
@@ -7142,7 +7132,7 @@ type RepaymentPreview struct {
 // RepaymentProposal An exact match to review.
 type RepaymentProposal struct {
 	// Allocation One incoming payment.
-	Allocation RepaymentInput `json:"allocation"`
+	Allocation ReviewedAllocation `json:"allocation"`
 
 	// Amount Amount.
 	//
@@ -7168,6 +7158,11 @@ type RepaymentProposal struct {
 	//
 	// Examples: Employer
 	Payer string `json:"payer"`
+
+	// PayerReference Receipt-specific reference for detecting a change of payer.
+	//
+	// Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	PayerReference string `json:"payer_reference"`
 }
 
 // RepaymentProposalList List exact payment matches.
@@ -7258,6 +7253,47 @@ type RepaymentTotal struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+}
+
+// ReviewedAllocation One incoming payment.
+type ReviewedAllocation struct {
+	// Parts The purchases covered by the payment.
+	//
+	// Examples: [{"amount":"40.00","booking_date":"2026-01-15","purchase_id":"01970000-0000-7000-8000-000000000003","recipient":"Rail"}]
+	Parts []ReviewedPart `json:"parts"`
+
+	// PaymentId The incoming booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000002
+	PaymentId openapi_types.UUID `json:"payment_id"`
+
+	// SpaceId Space where the link is visible.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// ReviewedPart One part of a payment.
+type ReviewedPart struct {
+	// Amount Positive amount paid back.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// BookingDate Date of the proposed purchase.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// PurchaseId The purchase.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PurchaseId openapi_types.UUID `json:"purchase_id"`
+
+	// Recipient Purchase recipient shown when reviewing a suggestion.
+	//
+	// Examples: Rail
+	Recipient string `json:"recipient"`
 }
 
 // SavedIncome Original entries before following bookings.
@@ -8734,7 +8770,7 @@ type SetRepaymentRuleJSONRequestBody = RepaymentRule
 type PreviewRepaymentRuleJSONRequestBody = RepaymentRule
 
 // ConfirmRepaymentJSONRequestBody defines body for ConfirmRepayment for application/json ContentType.
-type ConfirmRepaymentJSONRequestBody = RepaymentInput
+type ConfirmRepaymentJSONRequestBody = RepaymentProposal
 
 // AllocateRepaymentJSONRequestBody defines body for AllocateRepayment for application/json ContentType.
 type AllocateRepaymentJSONRequestBody = RepaymentInput

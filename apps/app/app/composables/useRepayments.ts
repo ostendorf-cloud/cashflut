@@ -4,7 +4,8 @@ import type { Schemas } from '@cashflut/api-client'
 import { useInfiniteQuery, useMutation, useQuery, useQueryCache } from '@pinia/colada'
 
 type Action =
-  | { kind: 'allocate' | 'confirm'; input: Schemas['RepaymentInput'] }
+  | { kind: 'allocate'; input: Schemas['RepaymentInput'] }
+  | { kind: 'confirm'; input: Schemas['RepaymentProposal'] }
   | { kind: 'expect'; id: string; input: Schemas['RepaymentExpectationInput'] }
   | { kind: 'undo'; id: string }
   | { kind: 'rule'; input: Schemas['RepaymentRule'] }

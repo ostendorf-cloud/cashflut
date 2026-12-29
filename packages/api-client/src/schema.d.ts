@@ -5001,7 +5001,12 @@ export interface components {
              * @example 40.00
              */
             amount: string;
-            allocation: components["schemas"]["RepaymentInput"];
+            /**
+             * @description Receipt-specific reference for detecting a change of payer.
+             * @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+             */
+            payer_reference: string;
+            allocation: components["schemas"]["ReviewedAllocation"];
         };
         /** @description A recipient rule or payer switch. A null recipient identifies a switch. */
         RepaymentSetting: {
@@ -5160,16 +5165,6 @@ export interface components {
         /** @description One part of a payment. */
         RepaymentPart: {
             /**
-             * @description Purchase recipient shown when reviewing a suggestion.
-             * @example Rail
-             */
-            recipient?: string;
-            /**
-             * @description Date of the proposed purchase.
-             * @example 2026-01-15
-             */
-            booking_date?: string;
-            /**
              * Format: uuid
              * @description The purchase.
              * @example 01970000-0000-7000-8000-000000000001
@@ -5205,6 +5200,57 @@ export interface components {
              *     ]
              */
             parts: components["schemas"]["RepaymentPart"][];
+        };
+        /** @description One part of a payment. */
+        ReviewedPart: {
+            /**
+             * @description Purchase recipient shown when reviewing a suggestion.
+             * @example Rail
+             */
+            recipient: string;
+            /**
+             * @description Date of the proposed purchase.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * Format: uuid
+             * @description The purchase.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+        };
+        /** @description One incoming payment. */
+        ReviewedAllocation: {
+            /**
+             * Format: uuid
+             * @description The incoming booking.
+             * @example 01970000-0000-7000-8000-000000000002
+             */
+            payment_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description The purchases covered by the payment.
+             * @example [
+             *       {
+             *         "purchase_id": "01970000-0000-7000-8000-000000000003",
+             *         "amount": "40.00",
+             *         "recipient": "Rail",
+             *         "booking_date": "2026-01-15"
+             *       }
+             *     ]
+             */
+            parts: components["schemas"]["ReviewedPart"][];
         };
         /** @description A manual expectation. */
         RepaymentExpectationInput: {
@@ -12031,10 +12077,10 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The exact allocation shown in the proposal. Changes require a new review. */
+        /** @description The complete proposal shown for review. Changes require a new review. */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RepaymentInput"];
+                "application/json": components["schemas"]["RepaymentProposal"];
             };
         };
         responses: {

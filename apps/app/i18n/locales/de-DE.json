@@ -406,6 +406,7 @@
     "linked": "Der Wert dieses Kontos kommt aus Parqet. Deshalb kannst du weder Kontostände noch Umsätze von Hand eintragen."
   },
   "repayment": {
+    "unnamed": "Ohne Namen",
     "review": "Eine Änderung hat eine private Zuordnung aufgehoben. Prüfe deinen Restanteil, bevor du diese Buchung neu zuordnest.",
     "title": "Erstattungen",
     "balance": "Gebucht {booked} · Zugeordnet {allocated} · Verfügbar {available} · Dein Restanteil {personal}",

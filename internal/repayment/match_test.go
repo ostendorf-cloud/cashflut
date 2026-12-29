@@ -20,9 +20,9 @@ func TestExact(t *testing.T) {
 		"incomplete search": {append([]string{"0.3"}, make([]string, 14)...), 0},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var parts []gen.RepaymentPart
+			var parts []gen.ReviewedPart
 			for _, v := range tc.amounts {
-				parts = append(parts, gen.RepaymentPart{Amount: v})
+				parts = append(parts, gen.ReviewedPart{Amount: v})
 			}
 			if got := len(exact("0.3000", parts)); got != tc.want {
 				t.Errorf("got %d parts, want %d", got, tc.want)

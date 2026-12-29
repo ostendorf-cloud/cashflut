@@ -113,7 +113,7 @@ func (q *Queries) DeleteRepaymentRule(ctx context.Context, arg DeleteRepaymentRu
 
 const listOpenPurchases = `-- name: ListOpenPurchases :many
 SELECT o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
-       o.counterparty_name AS recipient,o.currency,o.booked::text AS booked,o.available::text AS remaining,o.payer::text AS payer
+       left(o.counterparty_name,200) AS recipient,o.currency,o.booked::text AS booked,o.available::text AS remaining,o.payer::text AS payer
 FROM open_purchases o WHERE o.user_id = $1
 AND (o.booking_date,o.id) > (CAST($2::text AS date),$3::uuid)
 ORDER BY o.booking_date,o.id LIMIT $4
@@ -400,7 +400,8 @@ WITH receipts AS (
               AND s.recipient IS NULL AND s.enabled AND s.confirmations >= 3)))
     ORDER BY p.id LIMIT $4
 )
-SELECT p.user_id,p.id AS payment_id,p.counterparty_name AS payer,p.booking_date::text AS booking_date,p.currency,
+SELECT p.user_id,p.id AS payment_id,encode(sha256(convert_to(p.id::text || p.identity,'UTF8')),'hex')::text AS payer_reference,
+       left(p.counterparty_name,200) AS payer,p.booking_date::text AS booking_date,p.currency,
        p.space_id, p.person_id, p.available::text AS available,p.personal_available::text AS personal_available,
        COALESCE(b.id,p.id)::uuid AS purchase_id,
        COALESCE(b.purchase_date::text,'')::text AS purchase_date, COALESCE(b.recipient,'')::text AS recipient,
@@ -433,6 +434,7 @@ type RepaymentMatchesParams struct {
 type RepaymentMatchesRow struct {
 	UserID            uuid.UUID
 	PaymentID         uuid.UUID
+	PayerReference    string
 	Payer             string
 	BookingDate       string
 	Currency          string
@@ -465,6 +467,7 @@ func (q *Queries) RepaymentMatches(ctx context.Context, arg RepaymentMatchesPara
 		if err := rows.Scan(
 			&i.UserID,
 			&i.PaymentID,
+			&i.PayerReference,
 			&i.Payer,
 			&i.BookingDate,
 			&i.Currency,

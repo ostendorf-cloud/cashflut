@@ -36,7 +36,8 @@ function discard(s: Schemas['RepaymentSetting']) {
       </p>
       <div v-for="item in purchases" :key="item.id">
         <UiButton class="h-auto max-w-full whitespace-normal" variant="outline" @click="emit('show', item.id)"
-          >{{ item.recipient }} · {{ day(item.booking_date) }} · {{ area(item.space_id) }}</UiButton
+          >{{ item.recipient || t('repayment.unnamed') }} · {{ day(item.booking_date) }} ·
+          {{ area(item.space_id) }}</UiButton
         >
         <p>
           {{
@@ -56,7 +57,8 @@ function discard(s: Schemas['RepaymentSetting']) {
       <p v-if="!suggestions.length">{{ t('repayment.none') }}</p>
       <div v-for="s in suggestions" :key="s.id" class="grid gap-2">
         <UiButton variant="outline" @click="emit('show', s.id)"
-          >{{ s.payer }} · {{ day(s.booking_date) }} · {{ money(s.amount, s.currency) }}</UiButton
+          >{{ s.payer || t('repayment.unnamed') }} · {{ day(s.booking_date) }} ·
+          {{ money(s.amount, s.currency) }}</UiButton
         >
         <UiButton
           v-for="(part, i) in s.allocation.parts"
@@ -64,10 +66,10 @@ function discard(s: Schemas['RepaymentSetting']) {
           variant="ghost"
           class="h-auto max-w-full whitespace-normal"
           @click="emit('show', part.purchase_id)"
-          ><span v-if="part.booking_date">{{ part.recipient }} · {{ day(part.booking_date) }}</span
+          ><span>{{ part.recipient || t('repayment.unnamed') }} · {{ day(part.booking_date) }}</span
           >{{ t('repayment.purchase', { index: i + 1, amount: money(part.amount, s.currency) }) }}</UiButton
         >
-        <UiButton :disabled="busy" @click="save({ kind: 'confirm', input: s.allocation })">{{
+        <UiButton :disabled="busy" @click="save({ kind: 'confirm', input: s })">{{
           t('repayment.confirm', { area: area(s.allocation.space_id) })
         }}</UiButton>
       </div>

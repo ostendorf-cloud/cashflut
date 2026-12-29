@@ -13,7 +13,20 @@ for (const locale of ['en-US', 'de-DE']) {
     const booking_date = '2026-01-01'
     const currency = 'EUR'
     const space_id = personalSpace.id
-    const allocation = { space_id, payment_id: payment, parts: [{ purchase_id: id, amount: '50' }] }
+    const allocation = {
+      space_id,
+      payment_id: payment,
+      parts: [{ purchase_id: id, booking_date, recipient: 'Rail', amount: '50' }],
+    }
+    const proposal = {
+      id: payment,
+      booking_date,
+      payer: 'Work',
+      payer_reference: 'a'.repeat(64),
+      currency,
+      amount: '50',
+      allocation,
+    }
     let linked = false
     await page.route('**/v1/open-purchases*', (route) =>
       route.fulfill({
@@ -41,15 +54,13 @@ for (const locale of ['en-US', 'de-DE']) {
     )
     await page.route('**/v1/repayment-suggestions**', (route) => {
       if (route.request().method() === 'POST') {
-        expect(route.request().postDataJSON()).toEqual(allocation)
+        expect(route.request().postDataJSON()).toEqual(proposal)
         linked = true
         return route.fulfill({ status: 204 })
       }
       return route.fulfill({
         json: {
-          items: linked
-            ? []
-            : [{ id: payment, booking_date, payer: 'Work', currency, amount: '50', allocation }],
+          items: linked ? [] : [proposal],
           next_cursor: null,
         },
       })

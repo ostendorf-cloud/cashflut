@@ -19,7 +19,7 @@ import (
 )
 
 // exact visits at most 2^14 subsets. A second solution rules out a proposal.
-func exact(target string, parts []gen.RepaymentPart) []gen.RepaymentPart {
+func exact(target string, parts []gen.ReviewedPart) []gen.ReviewedPart {
 	if len(parts) > 14 {
 		return nil
 	}
@@ -35,10 +35,10 @@ func exact(target string, parts []gen.RepaymentPart) []gen.RepaymentPart {
 		}
 		values[i] = v
 	}
-	var result []gen.RepaymentPart
+	var result []gen.ReviewedPart
 	ambiguous := false
-	var visit func(int, []gen.RepaymentPart)
-	visit = func(i int, chosen []gen.RepaymentPart) {
+	var visit func(int, []gen.ReviewedPart)
+	visit = func(i int, chosen []gen.ReviewedPart) {
 		if ambiguous || left.Sign() < 0 {
 			return
 		}
@@ -75,14 +75,14 @@ func proposal(rows []sqlcgen.RepaymentMatchesRow) *gen.RepaymentProposal {
 		if mixed {
 			area, target = *r.PersonID, r.PersonalAvailable
 		}
-		var parts []gen.RepaymentPart
+		var parts []gen.ReviewedPart
 		for _, b := range rows {
 			if b.Mixed == mixed && b.PurchaseID != r.PaymentID {
-				parts = append(parts, gen.RepaymentPart{PurchaseId: b.PurchaseID, Amount: b.Remaining, Recipient: &b.Recipient, BookingDate: &b.PurchaseDate})
+				parts = append(parts, gen.ReviewedPart{PurchaseId: b.PurchaseID, Amount: b.Remaining, Recipient: b.Recipient, BookingDate: b.PurchaseDate})
 			}
 		}
 		if found := exact(target, parts); len(found) > 0 {
-			return &gen.RepaymentProposal{Id: r.PaymentID, BookingDate: r.BookingDate, Amount: target, Payer: r.Payer, Currency: r.Currency, Allocation: gen.RepaymentInput{PaymentId: r.PaymentID, SpaceId: area, Parts: found}}
+			return &gen.RepaymentProposal{Id: r.PaymentID, BookingDate: r.BookingDate, Amount: target, Payer: r.Payer, PayerReference: r.PayerReference, Currency: r.Currency, Allocation: gen.ReviewedAllocation{PaymentId: r.PaymentID, SpaceId: area, Parts: found}}
 		}
 	}
 	return nil
@@ -115,11 +115,25 @@ func Suggestions(ctx context.Context, q *sqlcgen.Queries, args sqlcgen.Repayment
 	return out, nil
 }
 
-// Confirm rechecks the proposal under the booking locks.
-func Confirm(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, in *gen.RepaymentInput) error {
-	if in == nil || len(in.Parts) == 0 || len(in.Parts) > 14 {
+func allocation(a gen.ReviewedAllocation) gen.RepaymentInput {
+	in := gen.RepaymentInput{PaymentId: a.PaymentId, SpaceId: a.SpaceId}
+	for _, part := range a.Parts {
+		in.Parts = append(in.Parts, gen.RepaymentPart{PurchaseId: part.PurchaseId, Amount: part.Amount})
+	}
+	return in
+}
+
+// Confirm rechecks the entire proposal under the booking locks.
+func Confirm(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, reviewed *gen.RepaymentProposal) error {
+	if reviewed == nil || reviewed.BookingDate == "" || reviewed.PayerReference == "" || reviewed.Id != reviewed.Allocation.PaymentId || len(reviewed.Allocation.Parts) == 0 || len(reviewed.Allocation.Parts) > 14 {
 		return fault.Invalid
 	}
+	for _, part := range reviewed.Allocation.Parts {
+		if part.BookingDate == "" {
+			return fault.Invalid
+		}
+	}
+	in := allocation(reviewed.Allocation)
 	ids := []uuid.UUID{in.PaymentId}
 	for _, p := range in.Parts {
 		ids = append(ids, p.PurchaseId)
@@ -131,16 +145,16 @@ func Confirm(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, in *gen.Re
 	if err != nil {
 		return err
 	}
-	if len(matches.Items) != 1 || matches.Items[0].Allocation.SpaceId != in.SpaceId || !slices.EqualFunc(matches.Items[0].Allocation.Parts, in.Parts, samePart) {
+	if len(matches.Items) != 1 || !sameProposal(matches.Items[0], *reviewed) {
 		return fault.PreviewChanged
 	}
-	return Allocate(ctx, q, user, in, false)
+	return Allocate(ctx, q, user, &in, false)
 }
 
-func samePart(want, got gen.RepaymentPart) bool {
-	return want.PurchaseId == got.PurchaseId && want.Amount == got.Amount &&
-		(got.Recipient == nil || *got.Recipient == *want.Recipient) &&
-		(got.BookingDate == nil || *got.BookingDate == *want.BookingDate)
+func sameProposal(a, b gen.RepaymentProposal) bool {
+	return a.Id == b.Id && a.Payer == b.Payer && a.PayerReference == b.PayerReference &&
+		a.BookingDate == b.BookingDate && a.Amount == b.Amount && a.Currency == b.Currency &&
+		a.Allocation.SpaceId == b.Allocation.SpaceId && slices.Equal(a.Allocation.Parts, b.Allocation.Parts)
 }
 
 func validLabel(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 }
@@ -211,7 +225,7 @@ func Sort(ctx context.Context, q *sqlcgen.Queries, area uuid.UUID) error {
 			n++
 		}
 		if match := proposal(rows[:n]); match != nil {
-			matches = append(matches, match.Allocation)
+			matches = append(matches, allocation(match.Allocation))
 			for _, p := range match.Allocation.Parts {
 				uses[p.PurchaseId]++
 			}

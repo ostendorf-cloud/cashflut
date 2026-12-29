@@ -1906,12 +1906,12 @@ paths:
       summary: "Confirm a proposed allocation"
       description: "Checks the current bookings and permissions of the selected space."
       requestBody:
-        description: "The exact allocation shown in the proposal. Changes require a new review."
+        description: "The complete proposal shown for review. Changes require a new review."
         required: true
         content:
           "application/json":
             schema:
-              $ref: "#/components/schemas/RepaymentInput"
+              $ref: "#/components/schemas/RepaymentProposal"
       responses:
         "204":
           description: "The change was saved."
@@ -9153,7 +9153,6 @@ components:
         recipient:
           description: "Recipient."
           type: "string"
-          minLength: 1
           maxLength: 200
           examples: ["Employer"]
         payer:
@@ -9179,7 +9178,7 @@ components:
     RepaymentProposal:
       type: "object"
       description: "An exact match to review."
-      required: ["id", "booking_date", "payer", "currency", "amount", "allocation"]
+      required: ["id", "booking_date", "payer", "payer_reference", "currency", "amount", "allocation"]
       properties:
         id:
           description: "Id."
@@ -9193,7 +9192,6 @@ components:
         payer:
           description: "Payer."
           type: "string"
-          minLength: 1
           maxLength: 200
           examples: ["Employer"]
         currency:
@@ -9205,8 +9203,13 @@ components:
           type: "string"
           pattern: "^[0-9]+(\\.[0-9]{1,4})?$"
           examples: ["40.00"]
+        payer_reference:
+          description: "Receipt-specific reference for detecting a change of payer."
+          type: "string"
+          pattern: "^[0-9a-f]{64}$"
+          examples: ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
         allocation:
-          $ref: "#/components/schemas/RepaymentInput"
+          $ref: "#/components/schemas/ReviewedAllocation"
     RepaymentSetting:
       type: "object"
       description: "A recipient rule or payer switch. A null recipient identifies a switch."
@@ -9373,16 +9376,6 @@ components:
       description: "One part of a payment."
       required: ["purchase_id", "amount"]
       properties:
-        recipient:
-          type: "string"
-          maxLength: 200
-          description: "Purchase recipient shown when reviewing a suggestion."
-          examples: ["Rail"]
-        booking_date:
-          type: "string"
-          description: "Date of the proposed purchase."
-          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-          examples: ["2026-01-15"]
         purchase_id:
           description: "The purchase."
           type: "string"
@@ -9416,6 +9409,54 @@ components:
             $ref: "#/components/schemas/RepaymentPart"
           minItems: 1
           maxItems: 50
+    ReviewedPart:
+      type: "object"
+      description: "One part of a payment."
+      required: ["purchase_id", "amount", "recipient", "booking_date"]
+      properties:
+        recipient:
+          type: "string"
+          maxLength: 200
+          description: "Purchase recipient shown when reviewing a suggestion."
+          examples: ["Rail"]
+        booking_date:
+          type: "string"
+          description: "Date of the proposed purchase."
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          examples: ["2026-01-15"]
+        purchase_id:
+          description: "The purchase."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        amount:
+          description: "Positive amount paid back."
+          type: "string"
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["40.00"]
+    ReviewedAllocation:
+      type: "object"
+      description: "One incoming payment."
+      required: ["payment_id", "space_id", "parts"]
+      properties:
+        payment_id:
+          description: "The incoming booking."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000002"]
+        space_id:
+          description: "Space where the link is visible."
+          type: "string"
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        parts:
+          description: "The purchases covered by the payment."
+          examples: [[{"purchase_id": "01970000-0000-7000-8000-000000000003", "amount": "40.00", "recipient": "Rail", "booking_date": "2026-01-15"}]]
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ReviewedPart"
+          minItems: 1
+          maxItems: 14
     RepaymentExpectationInput:
       type: "object"
       description: "A manual expectation."
