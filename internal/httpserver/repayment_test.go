@@ -210,7 +210,6 @@ func TestRepaymentRecognition(t *testing.T) {
 	if len(p.repayment(manual).Links) != 1 {
 		t.Fatal("manual link lost on date edit")
 	}
-
 }
 
 func TestLateRepayment(t *testing.T) {
@@ -416,6 +415,9 @@ func TestRepaymentEvidence(t *testing.T) {
 	old = list.Items[0]
 	f.exec(t, "UPDATE transactions SET booking_date=booking_date+1 WHERE id=$1", payment.Id)
 	p.refused(http.MethodPost, confirm, old, 409, "preview_changed")
+	p.get("/v1/repayment-suggestions", &list)
+	old = list.Items[0]
+	edit["booking_date"] = old.BookingDate
 	edit["counterparty_name"] = "Payroll"
 	p.do(http.MethodPut, "/v1/transactions/"+payment.Id.String(), edit, 200, nil)
 	p.refused(http.MethodPost, confirm, old, 409, "preview_changed")
@@ -430,22 +432,28 @@ func TestRepaymentEvidence(t *testing.T) {
 	p.get("/v1/repayment-suggestions", &list)
 	p.do(http.MethodPost, confirm, list.Items[0], 204, nil)
 	p.get("/v1/repayment-settings", &settings)
-	if len(settings.Items) != 2 {
+	if len(settings.Items) != 2 || !slices.ContainsFunc(settings.Items, func(item gen.RepaymentSetting) bool { return item.Recipient == nil && item.Confirmations == 1 }) {
 		t.Fatal("fresh confirmation missing")
 	}
 	p.do(http.MethodDelete, "/v1/repayments/"+p.repayment(payment).Links[0].Id.String(), nil, 204, nil)
-	p.do(http.MethodPut, "/v1/transactions/"+purchase.Id.String()+"/repayment-expectation", gen.RepaymentExpectationInput{SpaceId: own}, 204, nil)
+	// Review another receipt so undo history cannot mask a cleared expectation.
+	p.pay(a.Id, "10", "Work", today())
+	p.get("/v1/repayment-suggestions", &list)
+	if len(list.Items) != 1 {
+		t.Fatal("missing suggestion before clear")
+	}
+	p.do(http.MethodPut, path, gen.RepaymentExpectationInput{SpaceId: own}, 204, nil)
 	p.resort(own)
 	if d := p.repayment(purchase); d.Payer != nil {
 		t.Fatal("manual clear overwritten by rule")
 	}
+	p.refused(http.MethodPost, confirm, list.Items[0], 409, "preview_changed")
 	rule.Payer = nil
 	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
 	p.get("/v1/repayment-settings", &settings)
 	if len(settings.Items) != 0 {
 		t.Fatal("explicit null did not clear rule")
 	}
-	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0], 409, "preview_changed")
 }
 
 func TestUnnamedPurchase(t *testing.T) {
