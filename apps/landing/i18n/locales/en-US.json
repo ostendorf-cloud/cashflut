@@ -62,7 +62,7 @@
     },
     "contracts": {
       "title": "Contracts and subscriptions",
-      "text": "{product} suggests them from recurring payments, and you confirm or reject them. You see the fixed costs per month and year and keep documents at a contract."
+      "text": "{product} shows what is left until month end or payday. Confirm recurring income and costs, compare monthly averages and download the figures as CSV."
     },
     "plans": {
       "title": "Budgets, savings goals, projects",

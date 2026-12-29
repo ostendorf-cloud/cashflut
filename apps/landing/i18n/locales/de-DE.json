@@ -62,7 +62,7 @@
     },
     "contracts": {
       "title": "Verträge und Abos",
-      "text": "{product} schlägt sie aus wiederkehrenden Zahlungen vor, und du bestätigst oder verwirfst sie. Du siehst die Fixkosten je Monat und Jahr und legst Dokumente zu einem Vertrag ab."
+      "text": "{product} zeigt, was bis Monatsende oder bis zum Gehalt bleibt. Bestätige regelmäßige Einnahmen und Kosten, vergleiche Monatsdurchschnitte und lade die Zahlen als CSV herunter."
     },
     "plans": {
       "title": "Budgets, Sparziele, Projekte",
