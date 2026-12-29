@@ -147,18 +147,50 @@ type fixture struct {
 	transactionPage atomic.Pointer[http.HandlerFunc]
 }
 
+func TestFixtureConnectionLimits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	for _, tc := range []struct {
+		role string
+		pool *pgxpool.Pool
+		max  int32
+	}{
+		{"owner", f.owner, 2},
+		{"finance", f.pool, 4},
+		{"accounts", f.accountPool, 1},
+	} {
+		if got := tc.pool.Stat().MaxConns(); got > tc.max {
+			t.Errorf("%s pool allows %d connections, want at most %d", tc.role, got, tc.max)
+		}
+	}
+}
+
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
-	connect := func(u string) *pgxpool.Pool {
-		pool, err := pgxpool.New(t.Context(), u)
+	// Parallel fixtures share one PostgreSQL server. The default pool limit grows with CPU count.
+	connect := func(u string, maxConns int32) *pgxpool.Pool {
+		config, err := pgxpool.ParseConfig(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config.MaxConns = maxConns
+		pool, err := pgxpool.NewWithConfig(t.Context(), config)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(pool.Close)
 		return pool
 	}
-	f := &fixture{owner: connect(url), pool: connect(dbtest.AppURL(t, url)), accountPool: connect(dbtest.AccountsURL(t, url)), clock: &clock{}, log: &lockedBuffer{}}
+	// The owner can inspect a lock it holds. Finance needs room for two blocked
+	// requests, another person and the event listener.
+	f := &fixture{
+		owner:       connect(url, 2),
+		pool:        connect(dbtest.AppURL(t, url), 4),
+		accountPool: connect(dbtest.AccountsURL(t, url), 1),
+		clock:       &clock{},
+		log:         &lockedBuffer{},
+	}
 
 	stub, err := oidcstub.New(oidcstub.Options{ClientID: "client", ClientSecret: "client-secret", RedirectURLs: []string{appURL + auth.CallbackPath}, Now: f.clock.Now})
 	if err != nil {
