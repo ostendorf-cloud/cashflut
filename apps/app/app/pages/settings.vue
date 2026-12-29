@@ -36,45 +36,47 @@ watch(
 </script>
 
 <template>
-  <CustomSettingsPage
-    :labels="labels"
-    :groups="groups"
-    :card-labels="{ security: t('settings.security.title') }"
-  >
-    <template #account>
-      <CustomSettingsAccount
-        :labels="labels"
-        :display-name="session.me?.name || t('settings.account.none')"
-        :email="session.me?.email || t('settings.account.none')"
-      >
-        <p>{{ t('settings.account.text') }}</p>
-        <dl>
-          <dt class="text-muted-foreground">{{ t('settings.account.household') }}</dt>
-          <dd class="break-words">{{ session.household?.name || t('settings.account.noHousehold') }}</dd>
-        </dl>
-        <p role="status" class="text-sm empty:hidden">{{ state.selected ? '' : state.message }}</p>
-        <div v-if="!state.snapshot && !state.pending">
-          <UiButton variant="outline" class="max-md:h-11" @click="state.reload">{{
-            panel.labels.value.retry
-          }}</UiButton>
-        </div>
-        <CustomProfileEditor
-          v-if="state.snapshot?.account && panel.labels.value.editor"
-          :key="state.snapshot.account.id"
-          :account="state.snapshot.account"
-          :state="state"
-          :labels="panel.labels.value.editor"
-          :cancel="panel.labels.value.cancel"
-        /> </CustomSettingsAccount
-    ></template>
-    <template #security><SettingsSecurity :panel="panel" /></template>
-    <template #appearance
-      ><CustomSettingsAppearance v-model:locale="language" :labels="labels" :locales="languages"
-    /></template>
-    <template #notifications><SettingsNotifications /></template>
-    <template #ai="{ active }"><SettingsAi :active="active" /></template>
-    <template #export><SettingsExport /></template>
-    <template #delete="{ active }"><SettingsDelete :panel="panel" :active="active" /></template>
-  </CustomSettingsPage>
-  <AccountDialog :panel="panel" />
+  <div>
+    <CustomSettingsPage
+      :labels="labels"
+      :groups="groups"
+      :card-labels="{ security: t('settings.security.title') }"
+    >
+      <template #account>
+        <CustomSettingsAccount
+          :labels="labels"
+          :display-name="session.me?.name || t('settings.account.none')"
+          :email="session.me?.email || t('settings.account.none')"
+        >
+          <p>{{ t('settings.account.text') }}</p>
+          <dl>
+            <dt class="text-muted-foreground">{{ t('settings.account.household') }}</dt>
+            <dd class="break-words">{{ session.household?.name || t('settings.account.noHousehold') }}</dd>
+          </dl>
+          <p role="status" class="text-sm empty:hidden">{{ state.selected ? '' : state.message }}</p>
+          <div v-if="!state.snapshot && !state.pending">
+            <UiButton variant="outline" class="max-md:h-11" @click="state.reload">{{
+              panel.labels.value.retry
+            }}</UiButton>
+          </div>
+          <CustomProfileEditor
+            v-if="state.snapshot?.account && panel.labels.value.editor"
+            :key="state.snapshot.account.id"
+            :account="state.snapshot.account"
+            :state="state"
+            :labels="panel.labels.value.editor"
+            :cancel="panel.labels.value.cancel"
+          /> </CustomSettingsAccount
+      ></template>
+      <template #security><SettingsSecurity :panel="panel" /></template>
+      <template #appearance
+        ><CustomSettingsAppearance v-model:locale="language" :labels="labels" :locales="languages"
+      /></template>
+      <template #notifications><SettingsNotifications /></template>
+      <template #ai="{ active }"><SettingsAi :active="active" /></template>
+      <template #export><SettingsExport /></template>
+      <template #delete="{ active }"><DeletionReview :panel="panel" :active="active" /></template>
+    </CustomSettingsPage>
+    <AccountDialog v-if="state.selected?.action !== 'deletion'" :panel="panel" />
+  </div>
 </template>

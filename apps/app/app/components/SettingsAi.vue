@@ -72,9 +72,9 @@ async function set(spaceId: string, enabled: boolean) {
         </p>
         <div v-for="entry in switches" :key="entry.id" class="flex flex-col gap-1">
           <SpaceModel
-            :active="active"
             v-if="entry.space?.revision"
             :key="entry.space.revision"
+            :active="active"
             :space="entry.space"
             :label="entry.label"
           />

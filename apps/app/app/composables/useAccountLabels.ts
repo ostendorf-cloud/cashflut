@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { AccountLabels } from '#ui/accounts'
+import { accountDeletionLabels, type AccountLabels } from '#ui/accounts'
 
 /** Words of actions that Cashflut does not offer, for example a sign-up or an API key. */
 const unused = {
@@ -23,9 +23,10 @@ const unused = {
 
 /** The translated words of the account parts of the UI library. */
 export function useAccountLabels() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   return computed<AccountLabels>(() => ({
     ...unused,
+    accountDeletion: accountDeletionLabels[locale.value],
     login: t('security.login'),
     provider: t('security.provider'),
     passkey: t('security.passkey'),
@@ -86,6 +87,9 @@ export function useAccountLabels() {
       large: t('profile.large'),
     },
     problems: {
+      dependent_records: t('settings.delete.dependencies'),
+      verify_address: t('settings.delete.verify'),
+      deletion_refused: t('settings.delete.dependencies'),
       invalid: t('security.problem.invalid'),
       unauthorized: t('security.problem.unauthorized'),
       forbidden: t('security.problem.forbidden'),

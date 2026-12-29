@@ -585,13 +585,18 @@
       "noTotp": "Ist sie eingerichtet, fragt jede Anmeldung auch nach einem Code aus der App."
     },
     "delete": {
-      "title": "Dein Konto löschen",
-      "text": "Löscht alles, was {product} über dich speichert.",
       "action": "Konto löschen",
-      "confirmTitle": "Dein Konto löschen?",
-      "confirmText": "Das Konto {email} wird mit seinen Bankverbindungen, Konten und Umsätzen gelöscht. Die Zustimmungen bei den Banken enden, und du verlässt deinen Haushalt. Das lässt sich nicht rückgängig machen. Auch deine Gespräche werden gelöscht.",
-      "next": "Weiter",
-      "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen."
+      "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen.",
+      "verify": "Bestätige vor der Löschanfrage deine E-Mail-Adresse. Die Bestätigung allein löscht nichts.",
+      "send": "Bestätigungslink senden",
+      "sent": "Prüfe dein Postfach und aktualisiere danach den Status.",
+      "refresh": "Status aktualisieren",
+      "confirm": "E-Mail-Adresse bestätigen",
+      "verified": "Adresse bestätigt. Beantrage die Löschung separat in den Einstellungen.",
+      "invalid": "Der Link ist ungültig oder abgelaufen. Fordere einen neuen an.",
+      "dependencies": "Verschiebe zuerst die von dir verwalteten Konten aus dem Haushalt. Bleibt die Löschung gesperrt, bitte den Betreiber um Hilfe mit abhängigen Daten.",
+      "taxes": "Jahresarchiv für die Steuer mit Belegen als ZIP herunterladen",
+      "loss": "Du verlierst dauerhaft deinen Zugang, deine Konten, Buchungen, Gespräche und privaten Dateien. Cashflut beendet Bankfreigaben, stoppt die Synchronisierung und entfernt gespeicherte Zugangsdaten. Entferne die private Integration selbst in Parqet. Dateien werden zur Löschung vorgemerkt. Andere Mitglieder behalten Dokumente, Regeln und Kategorien des Haushalts, weil sie diese weiter nutzen. Sie müssen deinen Modellschlüssel ersetzen. Die alte Konto-ID und Zeitangaben bleiben zur Kontrolle der Löschung erhalten. Sicherungen laufen nach dem Zeitplan des Betreibers ab."
     },
     "export": {
       "text": "Lade die Konten herunter, die du verwaltest, mit ihren Umsätzen. Die Dateien enthalten IBANs und Umsätze, bewahre sie also sicher auf.",

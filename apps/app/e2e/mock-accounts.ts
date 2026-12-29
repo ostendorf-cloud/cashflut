@@ -30,9 +30,14 @@ const fresh = () => ({
   /** What was started at the provider, by the id of the attempt. */
   attempts: new Map<string, { kind: string; operation?: string }>(),
 })
+export const mailMode = () => account.answer === 'mail'
+let verified = false
+let pendingDeletion = false
 let account = fresh()
 
 export function resetAccount() {
+  verified = false
+  pendingDeletion = false
   account = fresh()
 }
 export function setProvider(answer: string) {
@@ -119,6 +124,15 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
   }
   if (request.method !== 'GET' && request.headers.origin !== host) return refuse(403, 'forbidden')
   switch (call) {
+    case 'POST /v1/email-confirmations/confirm':
+      verified = true
+      return send(204)
+    case 'POST /v1/account-deletions/preview':
+      return pendingDeletion ? send(200, { email: alex.email }) : refuse(400, 'invalid')
+    case 'POST /v1/account-deletions/confirm':
+      if (!pendingDeletion) return refuse(400, 'invalid')
+      pendingDeletion = false
+      return send(202, { status: 'accepted' })
     case 'GET /v1/sign-in-methods':
       return send(200, {
         password: true,
@@ -216,6 +230,13 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
         },
       })
     }
+    case 'POST /v1/accounts/current/email-confirmation':
+      return send(202, {})
+    case 'GET /v1/accounts/current/deletion':
+      return send(200, { pending: pendingDeletion, email_confirmation_required: verified })
+    case 'DELETE /v1/accounts/current/deletion':
+      pendingDeletion = false
+      return send(204)
     case 'GET /v1/accounts/current/passkeys':
       return send(200, { items: account.passkeys, next_cursor: '' })
     case 'POST /v1/accounts/current/credential-changes/oidc/start':
@@ -266,8 +287,12 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
         },
       })
     case 'POST /v1/accounts/current/deletion':
+      if (verified) {
+        pendingDeletion = true
+        return send(202, { status: 'confirmation_pending' })
+      }
       close(response)
-      return send(202, {})
+      return send(202, { status: 'accepted' })
   }
   return refuse(404, 'missing')
 }

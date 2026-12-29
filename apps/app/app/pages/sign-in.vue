@@ -16,6 +16,7 @@ watch(locale, keepReturnLocale, { immediate: true })
 
 const byAction = (action: Command['action']) => state.choices.filter((command) => command.action === action)
 const providers = computed(() => byAction('provider'))
+const providerLabel = computed(() => t('signIn.provider', { provider: '{provider}' }))
 const buttons = computed(() =>
   providers.value.map((c) => ({ id: c.target ?? 'oidc', name: c.detail || 'OpenID Connect', kind: c.kind })),
 )
@@ -59,7 +60,7 @@ watch(
     <div v-if="state.snapshot" class="flex flex-col gap-3">
       <CustomSignInButtons
         :providers="buttons"
-        :label="t('signIn.provider', { provider: '{provider}' })"
+        :label="providerLabel"
         :disabled="state.pending"
         @choose="choose"
       />

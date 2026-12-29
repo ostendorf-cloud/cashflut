@@ -55,6 +55,7 @@ test.describe('sign-in', () => {
       await expectVersion(page, locale)
       const link = page.getByRole('button', { name: button })
       await expect(link).toBeEnabled()
+      await expect(link.locator('img')).toHaveJSProperty('complete', true)
       await expectAccessible(page)
       await link.click()
       await expect(page).toHaveURL(`/${locale}`)
@@ -201,6 +202,24 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
+  test('keeps the settings link when switching language by keyboard', async ({ page }) => {
+    await page.goto('/en-US/settings?tab=ai#ai')
+    await page.getByRole('button', { name: /Open your menu/ }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Language' }).press('ArrowRight')
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).press('Enter')
+    await expect(page).toHaveURL('/de-DE/settings?tab=ai#ai')
+    await page.reload()
+    await expect(page.getByRole('link', { name: 'KI', exact: true })).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('leaves the deletion dialog behind when going back', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Parqet')
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
   for (const [language, groups] of [
     ['en-US', ['General', 'AI', 'Data']],
     ['de-DE', ['Allgemein', 'KI', 'Daten']],
@@ -1630,11 +1649,8 @@ test.describe('signed in', () => {
       'Also deleted: 1 tax mark.',
     )
     await page.goto('/en-US/settings?tab=data')
-    await counted(
-      () => page.getByRole('button', { name: 'Delete account' }).click(),
-      /^$/,
-      'Also deleted: 3 tax marks and 1 receipt.',
-    )
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Also deleted: 3 tax marks and 1 receipt.')
   })
 
   test.describe('when the marks cannot be counted', () => {
@@ -1653,10 +1669,8 @@ test.describe('signed in', () => {
         }),
       )
       await page.goto('/en-US/settings?tab=data')
-      await page.getByRole('button', { name: 'Delete account' }).click()
-      const confirm = page.getByRole('alertdialog')
-      await expect(confirm).toContainText('Cashflut could not count the tax marks')
-      await expect(confirm.getByRole('button', { name: 'Continue' })).toBeDisabled()
+      await expect(page.getByText('Cashflut could not count the tax marks', { exact: false })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
     })
   })
 
@@ -1680,9 +1694,8 @@ test.describe('signed in', () => {
     await expect(page).toHaveTitle('Einstellungen - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Weiter' }).click()
     const proof = page.getByRole('dialog')
-    await expect(proof).toContainText('Du verlierst sofort den Zugang')
+    await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
     await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'Example ID' })
     await proof.getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/account/return')
@@ -1984,7 +1997,8 @@ test.describe('signed in', () => {
     await page.goto(`/en-US/accounts/${savings}`)
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
     await page.goto('/en-US/settings?tab=data')
-    await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
+    await page.getByRole('button', { name: 'Delete account' }).click()
+    await expect(page.getByRole('dialog')).toContainText('Also deleted: 1 contract document.')
   })
 
   test.describe('when the documents cannot be counted', () => {
@@ -2694,6 +2708,9 @@ test.describe('notifications', () => {
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
+    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await expect(amount).toHaveValue('250.50')
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(page.getByText('The amount is saved.')).toBeVisible()
     await page.reload()

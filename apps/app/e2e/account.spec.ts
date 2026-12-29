@@ -252,3 +252,34 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
     expect(await page.context().cookies(origin)).toEqual([])
   })
 })
+
+test('verifies the address and previews deletion without consuming the link', async ({
+  page,
+  context,
+  request,
+}) => {
+  await signIn(context)
+  await request.post(`${apiOrigin}/__mock/provider?mail`)
+  await page.goto('/en-US/settings?tab=data')
+  await button(page, 'Send verification link').click()
+  await expect(page.getByText('Check your inbox, then refresh here.')).toBeVisible()
+  const fragment = '#' + 'A'.repeat(43)
+  await page.goto('/en-US/account/verify' + fragment)
+  await expect(page).toHaveURL('/en-US/account/verify')
+  await button(page, 'Verify email address').click()
+  await expect(page.getByText(/Address verified/)).toBeVisible()
+  await page.goto('/en-US/settings?tab=data')
+  await button(page, 'Delete account').click()
+  await proveAtProvider(page, 'Send link')
+  await dialog(page).getByRole('button', { name: 'Send link' }).click()
+  await expect(dialog(page)).toBeHidden()
+  await page.goto('/en-US/settings?tab=data')
+  await expect(button(page, 'Withdraw request')).toBeVisible()
+  await context.clearCookies()
+  await page.goto('/de-DE/account/delete' + fragment)
+  await expect(page).toHaveURL('/de-DE/account/delete')
+  await expect(page.getByText('alex@example.com')).toBeVisible()
+  await page.goto('/en-US/account/delete' + fragment)
+  await button(page, 'Delete account for good').click()
+  await expect(page.getByText('Your account is closed.')).toBeVisible()
+})

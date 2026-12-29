@@ -585,13 +585,18 @@
       "noTotp": "After it is set up, each sign-in also asks for a code from the app."
     },
     "delete": {
-      "title": "Delete your account",
-      "text": "Deletes everything {product} holds about you.",
       "action": "Delete account",
-      "confirmTitle": "Delete your account?",
-      "confirmText": "The account {email} is deleted with its bank connections, accounts and transactions. Bank consents end and you leave your household. This cannot be undone. Your conversations are deleted too.",
-      "next": "Continue",
-      "warning": "You lose access at once. Everything is deleted in the background, and this cannot be undone."
+      "warning": "You lose access at once. Everything is deleted in the background, and this cannot be undone.",
+      "verify": "Verify your email address before requesting deletion. Verification alone does not delete anything.",
+      "send": "Send verification link",
+      "sent": "Check your inbox, then refresh here.",
+      "refresh": "Refresh verification",
+      "confirm": "Verify email address",
+      "verified": "Address verified. Request deletion separately in Settings.",
+      "invalid": "This link is invalid or expired. Request a new one.",
+      "dependencies": "First move the accounts you manage out of the household. If the request is still blocked, ask the operator for help with dependent records.",
+      "taxes": "Download the yearly tax ZIP with receipts",
+      "loss": "You permanently lose your sign-in, accounts, transactions, conversations and private files. Cashflut ends bank consents, stops syncing and removes saved credentials. Remove the private integration in Parqet yourself. Files enter the deletion queue. Other members keep household documents, rules and categories because they still use them. They must replace any model key you supplied. The old account ID and timestamps remain to track cleanup. Backups expire on the operator’s schedule."
     },
     "export": {
       "text": "Download the accounts you manage, with their transactions. The files hold IBANs and transactions, so keep them in a safe place.",
