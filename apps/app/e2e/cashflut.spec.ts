@@ -3207,6 +3207,17 @@ test.describe('interest rates', () => {
     await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
     await page.goto('/en-US/forecast')
     await expect(page.getByText(/After estimated tax of/).first()).toBeVisible()
+
+    await page.goto('/en-US/settings')
+    await form.getByLabel(/Combined tax rate/).clear()
+    await form.getByRole('switch').click()
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
+    await page.reload()
+    await expect(form.getByRole('switch')).not.toBeChecked()
+    await form.getByRole('switch').click()
+    await expect(form.getByLabel(/Combined tax rate/)).toHaveValue('25')
+    await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
   })
   test('takes over a suggestion, edits, deletes and manually enters a rate', async ({ page }) => {
     await page.goto(`/en-US/accounts/${savings}`)

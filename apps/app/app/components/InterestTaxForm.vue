@@ -32,8 +32,9 @@ watch(
   { immediate: true },
 )
 async function save() {
-  if (!form.value) return
-  const settings = taxInput(locale.value, form.value)
+  const stored = query.data.value
+  if (!form.value || !stored) return
+  const settings = form.value.enabled ? taxInput(locale.value, form.value) : { ...stored, enabled: false }
   invalid.value = !settings
   if (!settings || (settings.enabled && !reviewed.value)) return
   try {
