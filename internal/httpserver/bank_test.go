@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -1335,21 +1336,25 @@ func TestCanceledCallbackStagesConsent(t *testing.T) {
 	c := p.connect()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	provider := callbackProvider{f.provider, func(ctx context.Context, client bank.Client, code string) (bank.Session, error) {
-		session, err := client.CreateSession(ctx, code)
+	respond := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Commit at the bank, then cancel the browser before sending any bytes.
+		response := httptest.NewRecorder()
+		f.bank.ServeHTTP(response, r)
 		cancel()
-		return session, err
-	}}
-	service := connection.New(connection.Options{Provider: provider, Pool: f.pool, Cipher: f.cipher, Now: f.clock.Now})
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(response.Code)
+		_, _ = w.Write(response.Body.Bytes())
+	})
+	f.sessionResponse.Store(&respond)
 	down := refuseEnd
 	f.hold.Store(&down)
 	q := p.authorize(c.Id.String()).Query()
-	got, err := service.Finish(ctx, p.me.Id, q.Get("state"), q.Get("code"))
-	if err == nil || got != "failed" || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NOT NULL") != 1 {
+	got, err := f.connections.Finish(ctx, p.me.Id, q.Get("state"), q.Get("code"))
+	if err == nil || got != "failed" || f.bank.OpenSessions() != 2 || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NOT NULL") != 1 {
 		t.Fatal("cancellation lost consent")
 	}
 	f.hold.Store(nil)
-	if err := f.connections.CleanupSessions(t.Context()); err != nil || f.bank.OpenSessions() != 1 {
+	if err := f.connections.CleanupSessions(t.Context()); err != nil || f.bank.OpenSessions() != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 0 {
 		t.Fatal("cancellation cleanup", err)
 	}
 }

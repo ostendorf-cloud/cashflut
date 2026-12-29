@@ -494,7 +494,7 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		return Failed, err
 	}
 	// A one-use authorization code cannot safely be retried.
-	create, cancel := context.WithTimeout(ctx, 30*time.Second)
+	create, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	session, err := client.CreateSession(create, code)
 	cancel()
 	if err != nil {
