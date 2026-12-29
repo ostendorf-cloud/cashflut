@@ -46,6 +46,12 @@ func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time
 	return s.recurring(ctx, userID, Person, until)
 }
 
+// SignalsAt uses the caller's clock for the calendar month and for following bookings.
+func (s *Service) SignalsAt(ctx context.Context, userID uuid.UUID, now time.Time) (Signals, error) {
+	y, m, _ := now.UTC().Date()
+	return New(s.pool, func() time.Time { return now }).Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC))
+}
+
 func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until time.Time) (out Signals, err error) {
 	today := s.today()
 	fixed := New(s.pool, func() time.Time { return today })
@@ -92,7 +98,14 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 			continue
 		}
 		item := suggestion(x)
-		c := Contract{ID: item.ID, SpaceID: item.SpaceID, Household: a.SpaceKind == "household", Share: new(big.Rat).Quo(rat(a.MySharePercent), big.NewRat(100, 1)), Terms: Terms{AccountID: item.AccountID, Name: item.Name, Amount: item.Amount, Currency: item.Currency, Interval: item.Interval, Due: item.NextDue, Party: item.Party}}
+		c := Contract{
+			ID: item.ID, SpaceID: item.SpaceID, Household: a.SpaceKind == "household",
+			Share: new(big.Rat).Quo(rat(a.MySharePercent), big.NewRat(100, 1)),
+			Terms: Terms{
+				AccountID: item.AccountID, Name: item.Name, Amount: item.Amount,
+				Currency: item.Currency, Interval: item.Interval, Due: item.NextDue, Party: item.Party,
+			},
+		}
 		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last})
 	}
 	if until.IsZero() {

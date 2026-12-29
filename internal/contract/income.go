@@ -93,8 +93,18 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 		if err != nil {
 			return in, nil, err
 		}
-		t := Terms{AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency, Interval: Interval(r.BillingInterval), IntervalUnit: value(r.IntervalUnit), IntervalCount: value(r.IntervalCount), Due: due, Party: Party{Name: r.CounterpartyName, IBAN: r.CounterpartyIban}}
-		in.contracts = append(in.contracts, Contract{ID: r.ID, SpaceID: r.SpaceID, Household: r.SpaceKind == "household", Share: new(big.Rat).Quo(rat(r.MySharePercent), big.NewRat(100, 1)), Terms: t})
+		t := Terms{
+			AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			Interval: Interval(r.BillingInterval), IntervalUnit: value(r.IntervalUnit),
+			IntervalCount: value(r.IntervalCount), Due: due, Party: Party{
+				Name: r.CounterpartyName,
+				IBAN: r.CounterpartyIban,
+			},
+		}
+		in.contracts = append(in.contracts, Contract{
+			ID: r.ID, SpaceID: r.SpaceID, Household: r.SpaceKind == "household",
+			Share: new(big.Rat).Quo(rat(r.MySharePercent), big.NewRat(100, 1)), Terms: t,
+		})
 		if first := t.step(due, -1).AddDate(0, 0, -t.window()); first.Before(from) {
 			from = first
 		}
@@ -111,7 +121,13 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 		if err != nil {
 			return in, nil, err
 		}
-		in.rejections = append(in.rejections, Rejection{ID: r.ID, AccountID: r.AccountID, SpaceID: r.SpaceID, Amount: r.Amount, Currency: r.Currency, Interval: Interval(r.BillingInterval), Party: Party{Name: r.CounterpartyName, IBAN: r.CounterpartyIban}, LastCharge: day})
+		in.rejections = append(in.rejections, Rejection{
+			ID: r.ID, AccountID: r.AccountID, SpaceID: r.SpaceID, Amount: r.Amount, Currency: r.Currency,
+			Interval: Interval(r.BillingInterval), Party: Party{
+				Name: r.CounterpartyName,
+				IBAN: r.CounterpartyIban,
+			}, LastCharge: day,
+		})
 		if r.IncomeID == nil {
 			dismissed = append(dismissed, r)
 		}
@@ -139,7 +155,12 @@ func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id 
 	for _, series := range pending(v, s.today()) {
 		x := suggestion(series)
 		if x.ID == id {
-			return sqlcgen.InsertIncomeRejectionParams{ID: uuid.Must(uuid.NewV7()), SpaceID: x.SpaceID, AccountID: x.AccountID, CounterpartyName: x.Party.Name, CounterpartyIban: x.Party.IBAN, Amount: x.Amount, Currency: x.Currency, BillingInterval: string(x.Interval), LastReceivedOn: x.LastCharge.Format(time.DateOnly)}, nil
+			return sqlcgen.InsertIncomeRejectionParams{
+				ID: uuid.Must(uuid.NewV7()), SpaceID: x.SpaceID, AccountID: x.AccountID,
+				CounterpartyName: x.Party.Name, CounterpartyIban: x.Party.IBAN, Amount: x.Amount,
+				Currency: x.Currency, BillingInterval: string(x.Interval),
+				LastReceivedOn: x.LastCharge.Format(time.DateOnly),
+			}, nil
 		}
 	}
 	return match, fault.NotFound
@@ -161,7 +182,13 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil {
 				return fault.Invalid
 			}
-			return changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount, Currency: t.Currency, BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit), DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN}))
+			return changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
+				ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
+				Currency: t.Currency, BillingInterval: string(t.Interval),
+				IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
+				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
+				CounterpartyIban: t.Party.IBAN,
+			}))
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
 		if err != nil {
@@ -182,7 +209,13 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			}
 			match.IncomeID = &key
 		}
-		err = q.InsertRecurringIncome(ctx, sqlcgen.InsertRecurringIncomeParams{ID: key, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount, Currency: t.Currency, BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit), DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN})
+		err = q.InsertRecurringIncome(ctx, sqlcgen.InsertRecurringIncomeParams{
+			ID: key, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
+			Currency: t.Currency, BillingInterval: string(t.Interval),
+			IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
+			DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
+			CounterpartyIban: t.Party.IBAN,
+		})
 		if err != nil || suggestionID == nil {
 			return err
 		}

@@ -44,7 +44,12 @@ func (a *api) saveIncome(ctx context.Context, id *uuid.UUID, b *gen.IncomeInput)
 	if b == nil {
 		return fault.Invalid
 	}
-	t, err := contractTerms(&gen.ContractInput{AccountId: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency, Interval: b.Interval, IntervalUnit: (*gen.ContractInputIntervalUnit)(b.IntervalUnit), IntervalCount: b.IntervalCount, NextDueOn: b.NextDueOn, CounterpartyName: b.CounterpartyName, CounterpartyIban: b.CounterpartyIban})
+	t, err := contractTerms(&gen.ContractInput{
+		AccountId: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
+		Interval: b.Interval, IntervalUnit: (*gen.ContractInputIntervalUnit)(b.IntervalUnit),
+		IntervalCount: b.IntervalCount, NextDueOn: b.NextDueOn, CounterpartyName: b.CounterpartyName,
+		CounterpartyIban: b.CounterpartyIban,
+	})
 	if err != nil {
 		return err
 	}
@@ -84,7 +89,13 @@ func (a *api) RestoreIncome(ctx context.Context, r gen.RestoreIncomeRequestObjec
 }
 
 func incomeMatch(r sqlcgen.ListIncomeRejectionsRow) gen.IncomeMatch {
-	return gen.IncomeMatch{Id: r.ID, AccountId: r.AccountID, Amount: r.Amount, Currency: r.Currency, CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, Interval: gen.ContractInterval(r.BillingInterval), IntervalUnit: (*gen.IncomeMatchIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount, LastReceivedOn: r.LastReceivedOn}
+	return gen.IncomeMatch{
+		Id: r.ID, AccountId: r.AccountID, Amount: r.Amount, Currency: r.Currency,
+		CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban,
+		Interval:     gen.ContractInterval(r.BillingInterval),
+		IntervalUnit: (*gen.IncomeMatchIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
+		LastReceivedOn: r.LastReceivedOn,
+	}
 }
 
 func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
@@ -99,7 +110,13 @@ func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
 		}
 	}
 	for _, r := range x.Incomes {
-		saved = append(saved, gen.SavedIncome{Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency, Interval: gen.ContractInterval(r.BillingInterval), IntervalUnit: (*gen.SavedIncomeIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount, CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, NextDueOn: r.DueOn, Original: matches[r.ID]})
+		saved = append(saved, gen.SavedIncome{
+			Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			Interval:     gen.ContractInterval(r.BillingInterval),
+			IntervalUnit: (*gen.SavedIncomeIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
+			CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, NextDueOn: r.DueOn,
+			Original: matches[r.ID],
+		})
 	}
 	return saved, rejected
 }
@@ -123,7 +140,10 @@ func (a *api) report(ctx context.Context, f contract.Filter) (contract.Report, e
 
 func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject) (gen.GetRecurringResponseObject, error) {
 	p := r.Params
-	report, err := a.report(ctx, contract.Filter{Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category), Sort: queryText(p.Sort), Order: queryText(p.Order)})
+	report, err := a.report(ctx, contract.Filter{
+		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+		Sort: queryText(p.Sort), Order: queryText(p.Order),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -132,10 +152,17 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 		out.Dismissed = append(out.Dismissed, incomeMatch(r))
 	}
 	for _, t := range report.Totals {
-		out.Totals = append(out.Totals, gen.RecurringTotal{Currency: t.Currency, Income: t.Income.FloatString(2), Fixed: t.Fixed.FloatString(2), Savings: t.Savings.FloatString(2), Remaining: t.Remaining.FloatString(2)})
+		out.Totals = append(out.Totals, gen.RecurringTotal{
+			Currency: t.Currency, Income: t.Income.FloatString(2), Fixed: t.Fixed.FloatString(2),
+			Savings: t.Savings.FloatString(2), Remaining: t.Remaining.FloatString(2),
+		})
 	}
 	for _, g := range report.Groups {
-		x := gen.RecurringGroup{Direction: "cost", Currency: g.Currency, Interval: gen.ContractInterval(g.Interval), IntervalUnit: (*gen.RecurringGroupIntervalUnit)(optional(g.Unit)), Amount: g.Amount.FloatString(2), Monthly: g.Monthly.FloatString(2)}
+		x := gen.RecurringGroup{
+			Direction: "cost", Currency: g.Currency, Interval: gen.ContractInterval(g.Interval),
+			IntervalUnit: (*gen.RecurringGroupIntervalUnit)(optional(g.Unit)),
+			Amount:       g.Amount.FloatString(2), Monthly: g.Monthly.FloatString(2),
+		}
 		if g.Income {
 			x.Direction = "income"
 		}
@@ -143,7 +170,14 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			x.IntervalCount = &g.Count
 		}
 		for _, e := range g.Items {
-			x.Items = append(x.Items, gen.RecurringRow{FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account, CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name, CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency, Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit), IntervalCount: x.IntervalCount, Monthly: e.Monthly.FloatString(2), Saving: e.Saving, Estimate: e.Estimate, NextDueOn: e.NextDue().Format(time.DateOnly)})
+			x.Items = append(x.Items, gen.RecurringRow{
+				FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
+				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
+				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,
+				Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit),
+				IntervalCount: x.IntervalCount, Monthly: e.Monthly.FloatString(2), Saving: e.Saving,
+				Estimate: e.Estimate, NextDueOn: e.NextDue().Format(time.DateOnly),
+			})
 		}
 		out.Groups = append(out.Groups, x)
 	}
@@ -155,7 +189,10 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 		return nil, err
 	}
 	p := r.Params
-	report, err := a.report(ctx, contract.Filter{Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category), Sort: queryText(p.Sort), Order: queryText(p.Order)})
+	report, err := a.report(ctx, contract.Filter{
+		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+		Sort: queryText(p.Sort), Order: queryText(p.Order),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -163,5 +200,8 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.ExportRecurring200TextcsvResponse{Body: bytes.NewReader(data), ContentLength: int64(len(data)), Headers: gen.ExportRecurring200ResponseHeaders{ContentDisposition: attachment("recurring.csv")}}, nil
+	return gen.ExportRecurring200TextcsvResponse{
+		Body: bytes.NewReader(data), ContentLength: int64(len(data)),
+		Headers: gen.ExportRecurring200ResponseHeaders{ContentDisposition: attachment("recurring.csv")},
+	}, nil
 }

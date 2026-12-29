@@ -172,7 +172,7 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	var err error
 	needSignals := wanted.Unusual != nil || wanted.Double != nil || wanted.LeftoverBelow != nil || wanted.Notice
 	if needSignals {
-		if in.Signals, err = s.contracts.Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)); err != nil {
+		if in.Signals, err = s.contracts.SignalsAt(ctx, userID, in.Today); err != nil {
 			return nil, fmt.Errorf("read what the alerts need: %w", err)
 		}
 	}
@@ -180,18 +180,17 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
 		in.Availability = overview.Status(in.Signals)
 	}
-	needAccounts := wanted.DepositEnding || wanted.OfferEnding
-	if needAccounts {
+	if wanted.DepositEnding || wanted.OfferEnding {
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-			rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
-			if err != nil {
-				return fmt.Errorf("list the accounts: %w", err)
+			rows := in.Signals.Accounts
+			if !needSignals {
+				rows, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+				if err != nil {
+					return fmt.Errorf("list the accounts: %w", err)
+				}
 			}
-			if wanted.DepositEnding || wanted.OfferEnding {
-				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
-				return err
-			}
-			return nil
+			in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
+			return err
 		})
 		if err != nil {
 			return nil, fmt.Errorf("read the balances: %w", err)

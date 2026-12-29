@@ -36,3 +36,28 @@ func TestAvailability(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultHonorsEarmarksAndDepotLinks(t *testing.T) {
+	t.Parallel()
+	for name, account := range map[string]sqlcgen.ListAccountsRow{
+		"liquid": {Kind: "current"}, "depot": {Kind: "current", DepotLinked: true}, "savings": {Kind: "savings"}, "goal": {Kind: "cash"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			key := goal.AccountKey{ID: uuid.New(), Currency: "EUR"}
+			account.MySharePercent, account.MyBalance = "100", "12"
+			rows := map[goal.AccountKey]sqlcgen.ListAccountsRow{key: account}
+			status := overview.Availability{key: {Availability: "manual", Earmarked: name == "goal"}}
+			totals, err := overview.Calculate(rows, status, contract.Signals{})
+			if err != nil || (len(totals) > 0) != (name == "liquid") {
+				t.Fatal("unexpected default inclusion")
+			}
+			var in contract.Signals
+			in.Preferences.Choices = []sqlcgen.ListOverviewChoicesRow{{AccountID: key.ID, Included: true}}
+			totals, err = overview.Calculate(rows, status, in)
+			if err != nil || len(totals) != 1 || totals[0].Remaining.FloatString(2) != "12.00" {
+				t.Fatal("choice ignored")
+			}
+		})
+	}
+}

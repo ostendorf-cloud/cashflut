@@ -122,7 +122,11 @@ func group(in Signals, f Filter) Report {
 	groups := map[Cadence]*Group{}
 	totals := map[string]*Average{}
 	for _, r := range in.Dismissed {
-		if (f.Scope != Household || accounts[r.AccountID].SpaceKind == "household") && (f.Account == nil || *f.Account == r.AccountID) {
+		a, ok := accounts[r.AccountID]
+		if !ok || f.Category != "" || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
+			continue
+		}
+		if (f.Scope != Household || a.SpaceKind == "household") && (f.Account == nil || *f.Account == r.AccountID) {
 			out.Dismissed = append(out.Dismissed, r)
 		}
 	}

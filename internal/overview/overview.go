@@ -83,6 +83,9 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 			totals[key.Currency] = c
 		}
 		kind := state.Availability
+		if a.DepotFailed {
+			kind = "incomplete"
+		}
 		if status == nil {
 			kind = "manual"
 		}
@@ -148,5 +151,5 @@ func Status(signals contract.Signals) Availability {
 
 // Default keeps earmarked balances out of liquid money.
 func Default(a sqlcgen.ListAccountsRow, state sqlcgen.ListOverviewAccountsRow) bool {
-	return !state.Earmarked && slices.Contains([]string{"current", "card", "cash"}, a.Kind)
+	return !a.DepotLinked && !a.FromDepot && !state.Earmarked && slices.Contains([]string{"current", "card", "cash"}, a.Kind)
 }
