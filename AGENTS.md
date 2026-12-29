@@ -1,6 +1,6 @@
 # Cashflut
 
-The skills apply and are not repeated here.
+The skills apply.
 
 Ask the user by the skill `ask-user`: through the question tool, not as text at the end of a message. A run without a person returns the question and does not guess.
 
@@ -8,11 +8,11 @@ Cashflut is a self-hosted, source available finance overview for admitted people
 
 ## Commands
 
-- `task setup`: install the pinned tools and switch on the git hooks.
+- `task setup`: install pinned tools and enable hooks.
 - `task check`: every check, in parallel. `task --list` names them.
-- `task generate`: write the server code, the queries and the TypeScript client. Never edit a generated file.
+- `task generate`: update API code, query code, web push files and the chart README. Never edit a generated file.
 - `task fmt` formats Python, `task fmt:go` Go, `task fmt:web` the web workspace.
-- `task dev` runs the app with reload, `task up` from the built images.
+- `task dev` reloads the server, `task dev:web` the app. `task up` builds and runs images.
 
 ## Components
 
@@ -36,7 +36,7 @@ A feature changes every component it touches.
 - Amounts are decimals in SQL, Go and TypeScript, never floats.
 - A type of `enablebanking-go` stays inside `internal/bank/enablebanking`.
 - Go tests start a private PostgreSQL from the `PATH` and need no container. Use a short `TMPDIR`: the socket path has a length limit. `go test -race` needs `gcc`.
-- `image-build`, `image-run` and `chart-install` need a container engine.
+- `docs-e2e`, `image-build`, `image-run` and `chart-install` need a container engine.
 - Every script is Python, standard library only, with a test in `tests/`.
 - A new check is a task, a CI job and an entry in `.github/affected-checks.json`.
 - The repository was made from the template `scaffold`. No `CHANGELOG.md`: release-me writes it.
