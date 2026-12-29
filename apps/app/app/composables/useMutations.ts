@@ -482,11 +482,15 @@ export function useMutations() {
 
   // Switching off removes the suggestions.
   const setAiEnabled = useMutation({
-    mutation: async (input: { spaceId: string; enabled: boolean }) =>
+    mutation: async (input: { spaceId: string; enabled: boolean; autoApply?: boolean; threshold?: number }) =>
       body(
         await $api.PUT('/v1/spaces/{id}/ai', {
           params: { path: { id: input.spaceId } },
-          body: { enabled: input.enabled },
+          body: {
+            enabled: input.enabled,
+            auto_apply: input.autoApply,
+            auto_apply_threshold: input.threshold,
+          },
         }),
       ),
     onSettled: () => refresh('ai', 'transactions', 'statistics'),

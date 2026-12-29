@@ -37,7 +37,7 @@ func (a *api) SetAiEnabled(ctx context.Context, r gen.SetAiEnabledRequestObject)
 		return nil, fault.Invalid
 	}
 	if a.Models != nil {
-		space, err := a.Models.Switch(ctx, userFrom(ctx).ID, r.Id, r.Body.Enabled)
+		space, err := a.Models.Switch(ctx, userFrom(ctx).ID, r.Id, r.Body.Enabled, r.Body.AutoApply, r.Body.AutoApplyThreshold)
 		if err != nil {
 			return nil, err
 		}
@@ -56,7 +56,7 @@ func (a *api) DismissCategorySuggestion(ctx context.Context, r gen.DismissCatego
 func modelSpace(s model.Space) gen.AiSpace {
 	has := s.Supplier != nil
 	used := int(s.Used)
-	out := gen.AiSpace{AutomationConfirmed: &s.AutomationConfirmed, AutomationPending: &s.AutomationPending, SpaceId: s.ID, Enabled: s.Enabled, Source: &s.Source, Model: optional(s.Model), Provider: optional(s.Provider), Destination: optional(s.Destination), SupplierId: s.Supplier, HasKey: &has, AllowOperator: &s.AllowOperator, AllowOwn: &s.AllowOwn, Revision: &s.Revision, Confirmed: &s.Confirmed, Pending: &s.Pending, TokensUsed: &used}
+	out := gen.AiSpace{AutoApply: &s.AutoApply, AutoApplyThreshold: &s.Threshold, AutomationConfirmed: &s.AutomationConfirmed, AutomationPending: &s.AutomationPending, SpaceId: s.ID, Enabled: s.Enabled, Source: &s.Source, Model: optional(s.Model), Provider: optional(s.Provider), Destination: optional(s.Destination), SupplierId: s.Supplier, HasKey: &has, AllowOperator: &s.AllowOperator, AllowOwn: &s.AllowOwn, Revision: &s.Revision, Confirmed: &s.Confirmed, Pending: &s.Pending, TokensUsed: &used}
 	if s.Limit != nil {
 		limit := int(*s.Limit)
 		out.DailyTokens = &limit

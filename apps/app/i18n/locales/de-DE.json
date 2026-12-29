@@ -747,6 +747,9 @@
     "ai": {
       "title": "Vorschläge und Fragen mit KI",
       "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Wenn alle zustimmen, kann Cashflut ähnliche Umsätze beim selben Empfänger ohne weiteren Klick einer vorhandenen Kategorie zuordnen.",
+      "automatic": "Kategorien automatisch zuordnen",
+      "threshold": "Mindestwert nach Korrektur (0 bis 100)",
+      "range": "Gib eine ganze Zahl von 0 bis 100 ein.",
       "automationPending": "Die automatische Zuordnung wartet auf die Zustimmung aller Mitglieder.",
       "acknowledge": "Automatische Zuordnung erlauben",
       "model": "Modell: {model}",

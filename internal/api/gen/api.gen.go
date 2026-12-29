@@ -2002,6 +2002,16 @@ type AiSpace struct {
 	// Examples: true
 	AllowOwn *bool `json:"allow_own,omitempty"`
 
+	// AutoApply Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+	//
+	// Examples: true
+	AutoApply *bool `json:"auto_apply,omitempty"`
+
+	// AutoApplyThreshold Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+	//
+	// Examples: 95
+	AutoApplyThreshold *int `json:"auto_apply_threshold,omitempty"`
+
 	// AutomationConfirmed Whether you acknowledged automatic sorting for this revision.
 	//
 	// Examples: true
@@ -2080,6 +2090,16 @@ type AiSpace struct {
 
 // AiSpaceInput The switch to set.
 type AiSpaceInput struct {
+	// AutoApply Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+	//
+	// Examples: true
+	AutoApply *bool `json:"auto_apply,omitempty"`
+
+	// AutoApplyThreshold Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+	//
+	// Examples: 95
+	AutoApplyThreshold *int `json:"auto_apply_threshold,omitempty"`
+
 	// Enabled On or off.
 	//
 	// Examples: true

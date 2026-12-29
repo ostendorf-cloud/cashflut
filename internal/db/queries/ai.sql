@@ -80,7 +80,7 @@ SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS conf
 SELECT cashflut_acknowledge_automation(@space_id::uuid, @revision::uuid)::boolean AS acknowledged;
 
 -- name: ReadDisclosure :one
-SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled, a.auto_apply, a.auto_apply_threshold,
        (m.automation_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS automation_confirmed,
        (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
         WHERE other.space_id = a.space_id AND other.automation_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS automation_pending,
@@ -105,3 +105,9 @@ SELECT EXISTS (SELECT FROM transactions WHERE id = @id AND space_id = @space_id
 
 -- name: EndModelLease :exec
 UPDATE ai_spaces SET leased_until = NULL WHERE space_id = @space_id AND disclosure_revision = @revision::uuid;
+
+-- name: SetAutomation :exec
+UPDATE ai_spaces SET auto_apply = COALESCE(sqlc.narg('active')::boolean, auto_apply),
+    auto_apply_threshold = COALESCE(sqlc.narg('threshold')::smallint, auto_apply_threshold),
+    updated_at = now()
+WHERE space_id = @space_id;

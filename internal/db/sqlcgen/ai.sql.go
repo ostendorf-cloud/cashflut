@@ -316,7 +316,7 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 }
 
 const readDisclosure = `-- name: ReadDisclosure :one
-SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+SELECT a.disclosure_revision, a.disclosure_identity, a.enabled, a.auto_apply, a.auto_apply_threshold,
        (m.automation_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS automation_confirmed,
        (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
         WHERE other.space_id = a.space_id AND other.automation_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS automation_pending,
@@ -331,6 +331,8 @@ type ReadDisclosureRow struct {
 	DisclosureRevision  *uuid.UUID
 	DisclosureIdentity  *string
 	Enabled             bool
+	AutoApply           bool
+	AutoApplyThreshold  int16
 	AutomationConfirmed bool
 	AutomationPending   bool
 	Confirmed           bool
@@ -344,6 +346,8 @@ func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDi
 		&i.DisclosureRevision,
 		&i.DisclosureIdentity,
 		&i.Enabled,
+		&i.AutoApply,
+		&i.AutoApplyThreshold,
 		&i.AutomationConfirmed,
 		&i.AutomationPending,
 		&i.Confirmed,
@@ -389,6 +393,24 @@ type SetAISpaceParams struct {
 
 func (q *Queries) SetAISpace(ctx context.Context, arg SetAISpaceParams) error {
 	_, err := q.db.Exec(ctx, setAISpace, arg.ID, arg.SpaceID, arg.Enabled)
+	return err
+}
+
+const setAutomation = `-- name: SetAutomation :exec
+UPDATE ai_spaces SET auto_apply = COALESCE($1::boolean, auto_apply),
+    auto_apply_threshold = COALESCE($2::smallint, auto_apply_threshold),
+    updated_at = now()
+WHERE space_id = $3
+`
+
+type SetAutomationParams struct {
+	Active    *bool
+	Threshold *int16
+	SpaceID   uuid.UUID
+}
+
+func (q *Queries) SetAutomation(ctx context.Context, arg SetAutomationParams) error {
+	_, err := q.db.Exec(ctx, setAutomation, arg.Active, arg.Threshold, arg.SpaceID)
 	return err
 }
 

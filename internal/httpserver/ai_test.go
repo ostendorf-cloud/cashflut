@@ -721,6 +721,15 @@ func TestOwnHouseholdModel(t *testing.T) {
 	if !saved.Enabled || *saved.Pending {
 		t.Fatal("household still off")
 	}
+	if !*saved.AutoApply || *saved.AutoApplyThreshold != 95 {
+		t.Fatal("wrong sorting defaults")
+	}
+	b.do(http.MethodPut, path, map[string]any{"enabled": true, "auto_apply": false, "auto_apply_threshold": 0}, 200, &saved)
+	a.do(http.MethodPut, path, map[string]bool{"enabled": true}, 200, &saved)
+	if *saved.AutoApply || *saved.AutoApplyThreshold != 0 {
+		t.Fatal("legacy update reset automation settings")
+	}
+	a.refused(http.MethodPut, path, map[string]any{"enabled": true, "auto_apply_threshold": 101}, 400, "invalid_request")
 	if *saved.AutomationConfirmed || !*saved.AutomationPending {
 		t.Fatal("legacy consent authorized automatic sorting")
 	}
@@ -860,7 +869,7 @@ func TestWithdrawalBetweenCapabilityChecks(t *testing.T) {
 	m.answer(func(int) reply {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
-		if _, err := f.models.Switch(ctx, a.me.Id, space, false); err != nil {
+		if _, err := f.models.Switch(ctx, a.me.Id, space, false, nil, nil); err != nil {
 			t.Error("could not withdraw during provider test")
 		}
 		return reply{status: http.StatusOK, content: `{"value":7}`}

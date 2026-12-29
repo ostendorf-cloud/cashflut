@@ -93,6 +93,8 @@ type AiSpace struct {
 	UpdatedAt          time.Time
 	DisclosureRevision *uuid.UUID
 	DisclosureIdentity *string
+	AutoApply          bool
+	AutoApplyThreshold int16
 }
 
 type Balance struct {

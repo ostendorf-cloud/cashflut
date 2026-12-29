@@ -5484,6 +5484,16 @@ export interface components {
              */
             space_id: string;
             /**
+             * @description Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+             * @example true
+             */
+            auto_apply?: boolean;
+            /**
+             * @description Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+             * @example 95
+             */
+            auto_apply_threshold?: number;
+            /**
              * @description Whether the model suggests categories for it.
              * @example true
              */
@@ -5626,6 +5636,16 @@ export interface components {
         };
         /** @description The switch to set. */
         AiSpaceInput: {
+            /**
+             * @description Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value.
+             * @example true
+             */
+            auto_apply?: boolean;
+            /**
+             * @description Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value.
+             * @example 95
+             */
+            auto_apply_threshold?: number;
             /**
              * @description On or off.
              * @example true

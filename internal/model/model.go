@@ -70,6 +70,8 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 
 // Space describes the effective recipient and the current consent of a member.
 type Space struct {
+	AutoApply                                            bool
+	Threshold                                            int
 	AutomationConfirmed, AutomationPending               bool
 	ID, Revision                                         uuid.UUID
 	Source, Provider, Destination, Model                 string
@@ -219,6 +221,10 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 	if err != nil && !db.IsNoRows(err) {
 		return Space{}, fmt.Errorf("read disclosure: %w", err)
 	}
+	o.AutoApply, o.Threshold = d.AutoApply, int(d.AutoApplyThreshold)
+	if db.IsNoRows(err) {
+		o.AutoApply, o.Threshold = true, 95
+	}
 	if d.DisclosureIdentity == nil || *d.DisclosureIdentity != identity || d.DisclosureRevision == nil {
 		o.Revision = uuid.Must(uuid.NewV7())
 		o.Pending, o.AutomationPending = true, true
@@ -283,7 +289,7 @@ func switchModel(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, on bool)
 }
 
 // Switch requires confirmation to enable and invalidates consent on withdrawal.
-func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool) (Space, error) {
+func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool, autoApply *bool, threshold *int) (Space, error) {
 	return s.update(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
 		if on && o.Source == "none" {
 			return fault.AIUnavailable
@@ -299,6 +305,19 @@ func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool) (Spac
 			}
 			if err := q.ReplaceDisclosure(ctx, sqlcgen.ReplaceDisclosureParams{ID: uuid.Must(uuid.NewV7()), SpaceID: id, Revision: &rev, Identity: d.DisclosureIdentity}); err != nil {
 				return fmt.Errorf("withdraw consent: %w", err)
+			}
+		}
+		if autoApply != nil || threshold != nil {
+			params := sqlcgen.SetAutomationParams{SpaceID: id, Active: autoApply}
+			if threshold != nil {
+				if *threshold < 0 || *threshold > 100 {
+					return fault.Invalid
+				}
+				n := int16(*threshold)
+				params.Threshold = &n
+			}
+			if err := q.SetAutomation(ctx, params); err != nil {
+				return fmt.Errorf("save automatic sorting settings: %w", err)
 			}
 		}
 		return switchModel(ctx, q, id, on)

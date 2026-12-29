@@ -9697,6 +9697,16 @@ components:
           description: "The space."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        auto_apply:
+          type: "boolean"
+          description: "Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value."
+          examples: [true]
+        auto_apply_threshold:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value."
+          examples: [95]
         enabled:
           type: "boolean"
           description: "Whether the model suggests categories for it."
@@ -9829,6 +9839,16 @@ components:
       description: "The switch to set."
       required: ["enabled"]
       properties:
+        auto_apply:
+          type: "boolean"
+          description: "Allow automatic sorting after every member acknowledges it. Defaults to true. Omit to keep the current value."
+          examples: [true]
+        auto_apply_threshold:
+          type: "integer"
+          minimum: 0
+          maximum: 100
+          description: "Minimum adjusted score for automatic sorting. Defaults to 95. Omit to keep the current value."
+          examples: [95]
         enabled:
           type: "boolean"
           description: "On or off."
