@@ -133,3 +133,62 @@ func TestUnreadableConsentStaysPending(t *testing.T) {
 		t.Fatal("unreadable consent must remain pending")
 	}
 }
+
+type failedDelivery struct{ mailbox }
+
+func (s failedDelivery) Send(ctx context.Context, msg accounts.Message) error {
+	if msg.Purpose == accounts.DeletionConfirmation {
+		s.mailbox[msg.Purpose] = msg.Token
+		return context.DeadlineExceeded
+	}
+	return s.mailbox.Send(ctx, msg)
+}
+
+func TestDeliveryFailureNeverClosesAccount(t *testing.T) {
+	t.Parallel()
+	for _, full := range []bool{false, true} {
+		f := newFixture(t)
+		box := mailbox{}
+		reject := false
+		f.mail = &accounts.MailConfig{Mail: failedDelivery{box}, Submit: func(run func(context.Context)) bool {
+			if reject {
+				return false
+			}
+			run(t.Context())
+			return true
+		}}
+		f.handler = f.build(t, f.connections, ada)
+		p := f.signIn(t, ada)
+		p.do(http.MethodPost, currentAccount+"/email-confirmation", nil, 202, nil)
+		p.do(http.MethodPost, "/v1/auth/v1/email-confirmations/confirm", map[string]string{"token": box[accounts.Confirmation]}, 204, nil)
+		reject = full
+		want := 202
+		if full {
+			want = 429
+		}
+		p.do(http.MethodPost, currentAccount+"/deletion", p.deletionProof(), want, nil)
+		if !full {
+			p.do(http.MethodPost, deletions+"/confirm", map[string]string{"token": box[accounts.DeletionConfirmation]}, 400, nil)
+		}
+		var status struct {
+			Pending bool `json:"pending"`
+		}
+		p.get(currentAccount+"/deletion", &status)
+		if status.Pending {
+			t.Fatal("failed mail left a pending link")
+		}
+		p.do(http.MethodGet, "/v1/me", nil, 200, nil)
+	}
+}
+
+func TestCleanupAcceptsConfirmedRevocation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	f.bank.RevokeSessions()
+	p.deleteAccount()
+	if f.count(t, "SELECT count(*) FROM users") != 0 {
+		t.Fatal("confirmed revocation blocked cleanup")
+	}
+}
