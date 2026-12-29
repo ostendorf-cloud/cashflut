@@ -880,6 +880,39 @@ test.describe('signed in', () => {
       counterparty: 'Corner Bakery',
     })
   })
+  test('searches eleven categories in the German dialog with the keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.route('**/v1/categories?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.items.push({
+        id: categoryId(personalSpace.id, 10),
+        space_id: personalSpace.id,
+        kind: 'spending',
+        name: 'Bücher',
+        key: null,
+        parent_id: null,
+      })
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/de-DE/transactions')
+    await page
+      .getByRole('button', { name: /^Kategorie: Unsortiert Corner Bakery/ })
+      .first()
+      .click()
+    const field = page.getByRole('dialog').getByRole('combobox', { name: 'Kategorie' })
+    await expect(field).toHaveAttribute('placeholder', 'Option suchen')
+    await field.click()
+    await field.fill('xyz')
+    await expect(page.getByRole('status').filter({ hasText: 'Keine passende Option.' })).toBeVisible()
+    await field.fill('bucher')
+    await expect(page.getByRole('option', { name: 'Bücher' })).toBeVisible()
+    await field.press('ArrowDown')
+    await field.press('Enter')
+    await expect(field).toHaveValue('Bücher')
+    await expectNoSidewaysScroll(page)
+  })
+
   test('corrects a category and makes a rule of it', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     await page
@@ -887,6 +920,7 @@ test.describe('signed in', () => {
       .first()
       .click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('combobox', { name: 'Category' }).getByRole('option')).toHaveCount(10)
     await expect(dialog.getByRole('combobox', { name: 'Category' })).toHaveAccessibleDescription(
       'Not sorted: no rule matches.',
     )
@@ -1135,7 +1169,11 @@ test.describe('signed in', () => {
   test('filters the transactions by Unsorted and keeps it in the address', async ({ page }) => {
     await page.goto('/en-US/transactions')
     const filter = page.getByRole('combobox', { name: 'Category' })
-    await filter.selectOption({ label: 'Unsorted' })
+    await filter.click()
+    await filter.fill('unsort')
+    await expect(page.getByRole('option', { name: 'Unsorted' })).toBeVisible()
+    await filter.press('ArrowDown')
+    await filter.press('Enter')
     await expect(page).toHaveURL('/en-US/transactions?unsorted=true')
     // A pending entry has no category, so it is not among the unsorted ones.
     await expect(page.getByText('Night Cinema')).toHaveCount(0)
@@ -1143,8 +1181,10 @@ test.describe('signed in', () => {
       page.getByRole('main').getByRole('listitem').filter({ hasText: 'Green Grocer' }),
     ).toHaveCount(0)
     await page.reload()
-    await expect(filter).toHaveValue('unsorted')
-    await filter.selectOption({ label: 'Home: Living' })
+    await expect(filter).toHaveValue('Unsorted')
+    await filter.click()
+    await filter.fill('Home: Living')
+    await page.getByRole('option', { name: 'Home: Living', exact: true }).click()
     await expect(page).toHaveURL(/\?category_id=/)
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(10)
     // A category of the household stays with its area and goes with another one.
@@ -1154,7 +1194,7 @@ test.describe('signed in', () => {
     await area.selectOption({ label: 'Personal' })
     await expect(page).not.toHaveURL(/category_id=/)
     await expect(page).toHaveURL(/space_id=/)
-    await expect(filter).toHaveValue('')
+    await expect(filter).toHaveValue('All categories')
     await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible()
   })
 

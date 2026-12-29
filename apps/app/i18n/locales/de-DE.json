@@ -40,6 +40,10 @@
     "registerHint": "Alle Mitglieder sehen diese IBAN. Die Zuordnung gilt auch für frühere Buchungen.",
     "match": "Zahlung von oder an {name}"
   },
+  "selectField": {
+    "search": "Option suchen",
+    "empty": "Keine passende Option."
+  },
   "interestTax": {
     "title": "Steuer auf Zinsen schätzen",
     "intro": "Die Schätzung ist zunächst aus. Gib für künftige Zinsen in EUR den gesamten Steuersatz einschließlich Zuschlägen ein. Die Anfangswerte sind Beispiele. Prüfe vor dem Einschalten die Bruttozinssätze.",

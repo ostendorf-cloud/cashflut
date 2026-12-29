@@ -40,6 +40,10 @@
     "registerHint": "The household will see this IBAN. Earlier bookings will also be matched.",
     "match": "Payment matched to {name}"
   },
+  "selectField": {
+    "search": "Search options",
+    "empty": "No matching options."
+  },
   "interestTax": {
     "title": "Interest tax estimate",
     "intro": "Off by default. For future EUR interest, enter a combined tax rate including any surcharges. The initial values are examples. Check your gross rates before enabling the estimate.",
