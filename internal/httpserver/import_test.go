@@ -617,10 +617,14 @@ func TestExport(t *testing.T) {
 	ben.addGoal(goalBody(h.Id, "Home goal", "20", nil, "5"))
 	anna.addGoal(goalBody(anna.me.PersonalSpaceId, "Goal of Ada", "30", nil, "0"))
 
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, nil)
 	rec := ben.send(http.MethodGet, "/v1/exports/data", nil)
 	var data gen.DataExport
 	if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
 		t.Fatal(err, rec.Body)
+	}
+	if data.Household == nil || data.Household.People == nil || len(*data.Household.People) != 1 || (*data.Household.People)[0].Name != "Alex" || data.Household.Registrations == nil || len(*data.Household.Registrations) != 0 {
+		t.Fatal("wrong household export")
 	}
 	if data.Person.Email != grace || data.Household == nil || len(data.Accounts) != 1 || len(data.Accounts[0].Transactions) != 2 ||
 		len(data.Accounts[0].Imports) != 1 || data.Accounts[0].CsvMapping == nil || len(data.Accounts[0].Balances) != 1 {

@@ -508,6 +508,38 @@ func (q *Queries) ListInvitations(ctx context.Context, spaceID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const listMemberRegistrations = `-- name: ListMemberRegistrations :many
+SELECT m.user_id,i.iban FROM household_person_ibans i
+JOIN household_people p ON p.id=i.person_id
+JOIN space_members m ON m.space_id=p.space_id AND m.user_id=p.user_id
+WHERE i.space_id = $1 ORDER BY m.user_id,i.iban LIMIT 2000
+`
+
+type ListMemberRegistrationsRow struct {
+	UserID uuid.UUID
+	Iban   string
+}
+
+func (q *Queries) ListMemberRegistrations(ctx context.Context, spaceID uuid.UUID) ([]ListMemberRegistrationsRow, error) {
+	rows, err := q.db.Query(ctx, listMemberRegistrations, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMemberRegistrationsRow{}
+	for rows.Next() {
+		var i ListMemberRegistrationsRow
+		if err := rows.Scan(&i.UserID, &i.Iban); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembers = `-- name: ListMembers :many
 SELECT u.id AS user_id, u.name, u.email FROM space_members m
 JOIN users u ON u.id = m.user_id

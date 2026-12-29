@@ -10881,6 +10881,45 @@ components:
           type: "string"
           description: "Its name."
           examples: ["Home"]
+        people:
+          type: "array"
+          description: "Entries without sign-in and their registered IBANs."
+          items:
+            $ref: "#/components/schemas/HouseholdPerson"
+        person_shares:
+          type: "array"
+          description: "Allocations for entries without sign-in."
+          items:
+            $ref: "#/components/schemas/AllocationChoice"
+        rules:
+          type: "array"
+          description: "Household rules with an explicit target."
+          items:
+            $ref: "#/components/schemas/CategoryRule"
+        contributions:
+          type: "array"
+          description: "Monthly contribution schedules for the household."
+          items:
+            $ref: "#/components/schemas/SavedIncome"
+        registrations:
+          type: "array"
+          description: "IBANs explicitly registered for members who joined later."
+          items:
+            $ref: "#/components/schemas/MemberRegistration"
+    MemberRegistration:
+      type: "object"
+      description: "A household registration. No inferred private data."
+      required: ["user_id","iban"]
+      properties:
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "The linked member."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        iban:
+          type: "string"
+          description: "The registered account number."
+          examples: ["DE89370400440532013000"]
     ExportConnection:
       type: "object"
       description: "A bank connection without its session."

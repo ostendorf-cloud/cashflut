@@ -173,3 +173,9 @@ RETURNING id;
 
 -- name: UnclaimedEntry :one
 SELECT id FROM household_people WHERE space_id = @space_id AND id = @id AND user_id IS NULL;
+
+-- name: ListMemberRegistrations :many
+SELECT m.user_id,i.iban FROM household_person_ibans i
+JOIN household_people p ON p.id=i.person_id
+JOIN space_members m ON m.space_id=p.space_id AND m.user_id=p.user_id
+WHERE i.space_id = @space_id ORDER BY m.user_id,i.iban LIMIT 2000;

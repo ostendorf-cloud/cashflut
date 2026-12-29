@@ -4587,10 +4587,25 @@ type ExportGoal struct {
 
 // ExportHousehold The household of the person.
 type ExportHousehold struct {
+	// Contributions Monthly contribution schedules for the household.
+	Contributions *[]SavedIncome `json:"contributions,omitempty"`
+
 	// Name Its name.
 	//
 	// Examples: Home
 	Name string `json:"name"`
+
+	// People Entries without sign-in and their registered IBANs.
+	People *[]HouseholdPerson `json:"people,omitempty"`
+
+	// PersonShares Allocations for entries without sign-in.
+	PersonShares *[]AllocationChoice `json:"person_shares,omitempty"`
+
+	// Registrations IBANs explicitly registered for members who joined later.
+	Registrations *[]MemberRegistration `json:"registrations,omitempty"`
+
+	// Rules Household rules with an explicit target.
+	Rules *[]CategoryRule `json:"rules,omitempty"`
 }
 
 // ExportImport An import, also an undone one.
@@ -6108,6 +6123,19 @@ type Me struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	PersonalSpaceId openapi_types.UUID `json:"personal_space_id"`
+}
+
+// MemberRegistration A household registration. No inferred private data.
+type MemberRegistration struct {
+	// Iban The registered account number.
+	//
+	// Examples: DE89370400440532013000
+	Iban string `json:"iban"`
+
+	// UserId The linked member.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId openapi_types.UUID `json:"user_id"`
 }
 
 // MoneyOverview Money left through month end or the day before the next selected salary.

@@ -6473,6 +6473,30 @@ export interface components {
              * @example Home
              */
             name: string;
+            /** @description Entries without sign-in and their registered IBANs. */
+            people?: components["schemas"]["HouseholdPerson"][];
+            /** @description Allocations for entries without sign-in. */
+            person_shares?: components["schemas"]["AllocationChoice"][];
+            /** @description Household rules with an explicit target. */
+            rules?: components["schemas"]["CategoryRule"][];
+            /** @description Monthly contribution schedules for the household. */
+            contributions?: components["schemas"]["SavedIncome"][];
+            /** @description IBANs explicitly registered for members who joined later. */
+            registrations?: components["schemas"]["MemberRegistration"][];
+        };
+        /** @description A household registration. No inferred private data. */
+        MemberRegistration: {
+            /**
+             * Format: uuid
+             * @description The linked member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id: string;
+            /**
+             * @description The registered account number.
+             * @example DE89370400440532013000
+             */
+            iban: string;
         };
         /** @description A bank connection without its session. */
         ExportConnection: {
