@@ -92,3 +92,8 @@ export function yearChoices(years: TaxYear[], shown: number, current: number): n
 }
 
 export const maxReceipts = 20
+
+type PurchaseShare = Pick<TaxMark, 'personal' | 'repaid' | 'remaining'>
+export function hasPurchaseShare(mark: PurchaseShare): mark is Required<PurchaseShare> {
+  return mark.personal !== undefined && mark.repaid !== undefined && mark.remaining !== undefined
+}

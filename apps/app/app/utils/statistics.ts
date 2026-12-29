@@ -155,3 +155,7 @@ export function barLengths(amounts: string[]): number[] {
   const longest = Math.max(...values, 0)
   return values.map((value) => (longest > 0 ? (value / longest) * 100 : 0))
 }
+
+export function fullyRepaid(booked: string, counted?: string | null) {
+  return booked.startsWith('-') && /[1-9]/.test(booked) && !!counted && /^0(?:\.0+)?$/.test(counted)
+}

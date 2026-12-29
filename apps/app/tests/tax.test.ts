@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { countState, defaultYear, parseTaxYear, yearChoices, yearOfQuery } from '../app/utils/tax'
+import {
+  hasPurchaseShare,
+  countState,
+  defaultYear,
+  parseTaxYear,
+  yearChoices,
+  yearOfQuery,
+} from '../app/utils/tax'
 
 const year = (value: number) => ({ year: value, marks: 1, receipts: 0 })
 
@@ -36,4 +43,9 @@ describe('the count before a deletion', () => {
     expect(countState('success', false, 0)).toBe('none')
     expect(countState('success', false, 2)).toBe('some')
   })
+})
+
+it('shows a settled mark while accepting older responses without a breakdown', () => {
+  expect(hasPurchaseShare({ personal: '50', repaid: '50', remaining: '0' })).toBe(true)
+  expect(hasPurchaseShare({})).toBe(false)
 })

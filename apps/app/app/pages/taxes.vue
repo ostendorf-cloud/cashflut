@@ -13,7 +13,7 @@ const localePath = useLocalePath()
 const { $api } = useNuxtApp()
 const notify = useNotify()
 const save = useSaveFile()
-const { day, signedMoney } = useFormat()
+const { day, signedMoney, money } = useFormat()
 useHead({ title: () => t('tax.title') })
 
 const years = useTaxYearsQuery()
@@ -115,6 +115,15 @@ async function download() {
           </p>
           <p v-if="!mark.transaction_visible" class="text-sm">{{ t('tax.hidden') }}</p>
           <div>
+            <p v-if="hasPurchaseShare(mark)">
+              {{
+                t('repayment.tax', {
+                  personal: money(mark.personal, mark.currency),
+                  repaid: money(mark.repaid, mark.currency),
+                  remaining: money(mark.remaining, mark.currency),
+                })
+              }}
+            </p>
             <UiButton
               variant="outline"
               size="sm"

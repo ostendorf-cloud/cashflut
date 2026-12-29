@@ -45,6 +45,7 @@ const props = defineProps<{
   editable?: boolean
   takeOut?: boolean
   selectable?: boolean
+  repayable?: boolean
   taxable?: boolean
 }>()
 const emit = defineEmits<{
@@ -54,6 +55,7 @@ const emit = defineEmits<{
   categorize: [id: string]
   project: [id: string]
   takeOut: [id: string]
+  repay: [id: string]
   tax: [item: Row]
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
@@ -176,6 +178,16 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           <p v-if="item.counted_amount === null">
             <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
           </p>
+          <UiButton
+            v-if="repayable && !sameAmount(item.amount, '0')"
+            variant="outline"
+            size="sm"
+            class="mt-1 self-start max-md:h-11"
+            @click="emit('repay', item.id)"
+          >
+            {{ t('repayment.title')
+            }}<span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }}</span>
+          </UiButton>
           <div v-if="taxable && item.tax_mark_id !== undefined">
             <UiButton
               :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
@@ -226,6 +238,9 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           </div>
         </div>
         <div class="flex shrink-0 flex-col items-end gap-0.5">
+          <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
+            t('repayment.settled')
+          }}</UiBadge>
           <p class="font-semibold tabular-nums">
             {{ signedMoney(item.counted_amount ?? item.amount, item.currency) }}
           </p>
