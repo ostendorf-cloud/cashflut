@@ -7,6 +7,7 @@
 // ask-on, depots, depot-old, no-application, connected-picture, broken-logo, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
+import { sameAmount } from '../app/utils/amount.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import { accounts, displayName, resetAccount, setProvider, signedIn, trusted } from './mock-accounts.ts'
 import {
@@ -738,9 +739,7 @@ createServer(async (request, response) => {
             : null
         const rawSuggestion = state.interestSuggestions[account.id] ?? null
         const suggestion =
-          rawSuggestion && (!current || Number(current.rate) !== Number(rawSuggestion.rate))
-            ? rawSuggestion
-            : null
+          rawSuggestion && (!current || !sameAmount(current.rate, rawSuggestion.rate)) ? rawSuggestion : null
         return { terms, current, year, suggestion }
       }
       if (action === 'interest') {

@@ -2875,8 +2875,8 @@ test.describe('logos', () => {
 test.describe('interest rates', () => {
   const sharedSavings = '01970000-0000-7000-8000-000000000104'
 
-  test.beforeEach(async ({ context, request }) => {
-    await signIn(context)
+  test.beforeEach(async ({ page, request }) => {
+    await signIn(page.context())
     await mock(request, 'interest-demo')
   })
 
@@ -2886,7 +2886,7 @@ test.describe('interest rates', () => {
     await page.goto(`/en-US/accounts/${savings}`)
     await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
     await expect(page.getByText('Your last interest payments fit 2%.')).toBeVisible()
-    await expect(page.getByText('Estimate before tax')).toBeVisible()
+    await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
     await expectAccessible(page)
 
     // Opening the suggestion fills the form without storing anything until saved.
@@ -2904,8 +2904,18 @@ test.describe('interest rates', () => {
     await expect(page.getByText('Expected for the whole year')).toBeVisible()
     await expectAccessible(page)
 
+    const history = page.getByRole('listitem').filter({ hasText: '2%' })
+    await history.getByRole('button', { name: /^Change / }).click()
+    const edit = page.getByRole('dialog', { name: 'Change interest rate' })
+    await edit.getByLabel(/Interest rate/).fill('3')
+    await edit.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('3%', { exact: true })).toBeVisible()
+
     // Delete the entered rate through the confirmation dialog.
-    await page.getByRole('button', { name: /^Delete / }).click()
+    await page
+      .getByRole('listitem')
+      .getByRole('button', { name: /^Delete / })
+      .click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rate' }).click()
     await expect(page.getByText('The interest rate is deleted.')).toBeVisible()
 
@@ -2921,8 +2931,8 @@ test.describe('interest rates', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
     await expect(page.getByText('2.5%').first()).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add rate' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Change / })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0)
+    await expect(page.getByRole('listitem').getByRole('button', { name: /^Change / })).toHaveCount(0)
+    await expect(page.getByRole('listitem').getByRole('button', { name: /^Delete / })).toHaveCount(0)
     await expectAccessible(page)
   })
 
@@ -2932,8 +2942,8 @@ test.describe('interest rates', () => {
     // English forecast and goals.
     await page.goto('/en-US/forecast')
     await expect(page.getByText('Expected interest')).toBeVisible()
-    await expect(page.getByText('Estimate before tax')).toBeVisible()
-    await page.getByText('Data').click()
+    await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
+    await page.getByText('Show as table').click()
     await expect(page.getByRole('columnheader', { name: 'Interest' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Returning deposits' })).toBeVisible()
     await expectNoSidewaysScroll(page)
@@ -2953,7 +2963,7 @@ test.describe('interest rates', () => {
 
     await page.goto('/de-DE/forecast')
     await expect(page.getByText('Erwartete Zinsen')).toBeVisible()
-    await page.getByText('Daten').click()
+    await page.getByText('Als Tabelle zeigen').click()
     await expect(page.getByRole('columnheader', { name: 'Zinsen' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Fälliges Festgeld' })).toBeVisible()
     await expectNoSidewaysScroll(page)
