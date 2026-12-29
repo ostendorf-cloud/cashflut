@@ -10,8 +10,12 @@ func TestSimilarName(t *testing.T) {
 		a, b string
 		want bool
 	}{
-		{" Café-Abo ", "cafe abo", true}, {"Garten", "Garden", true}, {"Books", "Book", true},
-		{"Flower", "Flowwer", true}, {"Gas", "Gal", false}, {"Books", "Garden", false},
+		{" Café-Abo ", "cafe abo", true},
+		{"Garten", "Garden", true},
+		{"Books", "Book", true},
+		{"Flower", "Flowwer", true},
+		{"Gas", "Gal", false},
+		{"Books", "Garden", false},
 	} {
 		t.Run(tc.a, func(t *testing.T) {
 			t.Parallel()

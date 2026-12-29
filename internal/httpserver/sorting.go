@@ -29,6 +29,10 @@ type sortingGroup struct {
 	ids     []uuid.UUID
 }
 
+func (g *sortingGroup) inSection(section string) bool {
+	return g.section == section || (section == "suggested" && g.section == "proposals" && g.Rule == nil)
+}
+
 type sortingReview struct {
 	gen.SortingPage
 	groups map[uuid.UUID]*sortingGroup
@@ -172,7 +176,7 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 		if g.section == "proposals" {
 			v.Proposals++
 		}
-		if (g.section == section || (section == "suggested" && g.section == "proposals" && g.Rule == nil)) && (p.Cursor == nil || g.Id.String() > p.Cursor.String()) {
+		if g.inSection(section) && (p.Cursor == nil || g.Id.String() > p.Cursor.String()) {
 			v.Groups = append(v.Groups, g.SortingGroup)
 		}
 	}
@@ -197,7 +201,7 @@ func (a *api) GetSorting(ctx context.Context, r gen.GetSortingRequestObject) (ge
 			return nil
 		}
 		g := v.groups[*r.Params.Reference]
-		if g == nil || r.Params.Section == nil || (g.section != string(*r.Params.Section) && !(g.section == "proposals" && *r.Params.Section == "suggested" && g.Rule == nil)) {
+		if g == nil || r.Params.Section == nil || !g.inSection(string(*r.Params.Section)) {
 			return fault.NotFound
 		}
 		out.Groups = []gen.SortingGroup{g.SortingGroup}
