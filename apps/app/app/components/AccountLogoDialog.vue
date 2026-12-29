@@ -33,6 +33,7 @@ function clear() {
   failure.value = null
 }
 watch(open, () => {
+  bank.value = null
   clear()
   country.value = props.account.institution?.country ?? null
   missing.value = false

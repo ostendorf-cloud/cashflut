@@ -2805,6 +2805,11 @@ test.describe('logos', () => {
         await page.keyboard.press('Escape')
         await expect(dialog).toBeHidden()
         await expectLogo(page.getByRole('main'), 'icon')
+
+        await page.getByRole('button', { name: texts.open }).click()
+        await dialog.getByRole('button', { name: texts.save }).click()
+        await expect(dialog.getByText(texts.missing)).toBeVisible()
+        expect(await sent(request)).toEqual({ clear_institution: true })
       })
     })
   }
