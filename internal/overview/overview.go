@@ -86,9 +86,6 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 		if a.DepotFailed {
 			kind = "incomplete"
 		}
-		if status == nil {
-			kind = "manual"
-		}
 		if kind == "" || (a.MyBalance == "" && (kind == "manual" || kind == "current")) {
 			kind = "missing"
 		}

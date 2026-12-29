@@ -17,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/interest"
+	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
 
 const today = "2026-06-20"
@@ -219,8 +220,11 @@ func TestLowLeftover(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			in := alert.Input{Accounts: map[goal.AccountKey]sqlcgen.ListAccountsRow{}, Signals: contract.Signals{Income: tc.income, Payments: tc.payments}}
+			in.Availability = overview.Availability{}
 			for i, a := range tc.accounts {
-				in.Accounts[goal.AccountKey{ID: id(i), Currency: a.Currency}] = a
+				key := goal.AccountKey{ID: id(i), Currency: a.Currency}
+				in.Accounts[key] = a
+				in.Availability[key] = sqlcgen.ListOverviewAccountsRow{Availability: "manual"}
 			}
 			var got []string
 			for _, a := range evaluate(t, in, alert.Wanted{LeftoverBelow: rat(tc.below)}) {

@@ -150,7 +150,7 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 	h := makeHousehold(t, owner, member)
 	box := owner.manualAccount("Box", "cash", "100")
 	owner.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(box.Id, "12", ago(-5)), 204, nil)
-	path := "/v1/accounts/"+box.Id.String()+"/assignment"
+	path := "/v1/accounts/" + box.Id.String() + "/assignment"
 	owner.do(http.MethodPut, path, assign(&h.Id), 200, nil)
 	var report gen.RecurringReport
 	member.get("/v1/recurring", &report)

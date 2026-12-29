@@ -19,6 +19,9 @@ func TestAvailability(t *testing.T) {
 	a, b := goal.AccountKey{ID: uuid.New(), Currency: "EUR"}, goal.AccountKey{ID: uuid.New(), Currency: "EUR"}
 	accounts := map[goal.AccountKey]sqlcgen.ListAccountsRow{a: {Kind: "current", MyBalance: "1000", MySharePercent: "100"}, b: {Kind: "card", MyBalance: "30", MySharePercent: "100"}}
 	signals := contract.Signals{Income: []contract.Payment{{AccountID: a.ID, Currency: "EUR", Amount: big.NewRat(300, 1)}}, Payments: []contract.Payment{{AccountID: a.ID, Currency: "EUR", Amount: big.NewRat(450, 1)}, {AccountID: b.ID, Currency: "EUR", Amount: big.NewRat(10, 1)}}}
+	if got, err := overview.Calculate(accounts, nil, signals); err != nil || len(got) != 1 || got[0].Remaining != nil {
+		t.Fatal("missing availability must not produce a total")
+	}
 	for state, want := range map[string]string{"manual": "870.00", "current": "870.00", "unknown_source": "850.00", "never_synced": "", "expired": "", "stale": "", "missing": "", "incomplete": "", "disconnected": ""} {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
