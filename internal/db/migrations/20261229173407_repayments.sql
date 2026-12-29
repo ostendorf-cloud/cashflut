@@ -225,10 +225,16 @@ BEGIN
         UPDATE public.repayment_allocations SET ended_at = now(), end_reason = 'invalid', updated_at = now()
         WHERE ended_at IS NULL AND source = 'automatic' AND NEW.id IN (payment_id,purchase_id);
     END IF;
+    IF NEW.booking_date <> OLD.booking_date THEN
+        UPDATE public.repayment_allocations r SET ended_at = now(), end_reason = 'invalid', updated_at = now()
+        FROM public.transactions p, public.transactions b
+        WHERE r.ended_at IS NULL AND r.source = 'automatic' AND NEW.id IN (r.payment_id,r.purchase_id)
+          AND p.id = r.payment_id AND b.id = r.purchase_id AND b.booking_date > p.booking_date;
+    END IF;
     RETURN NULL;
 END $$;
 -- +goose StatementEnd
-CREATE TRIGGER repayment_booking AFTER UPDATE OF amount, space_id, currency, counterparty_name, counterparty_iban, purpose
+CREATE TRIGGER repayment_booking AFTER UPDATE OF booking_date, amount, space_id, currency, counterparty_name, counterparty_iban, purpose
 ON transactions FOR EACH ROW EXECUTE FUNCTION cashflut_check_changed_booking();
 REVOKE ALL ON FUNCTION cashflut_check_private_parts(uuid), cashflut_check_shared_parts(),
     cashflut_check_changed_share(), cashflut_check_changed_booking() FROM PUBLIC;

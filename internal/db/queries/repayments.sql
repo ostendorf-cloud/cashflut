@@ -24,7 +24,7 @@ WITH requested AS (
         OR (b.space_id <> p.space_id AND b.person_id = @area))
       AND v.amount <= CASE WHEN b.space_id = @area THEN b.available ELSE b.personal_available END
       AND (NOT @automatic::boolean OR (b.space_id = p.space_id AND NOT EXISTS (
-          SELECT 1 FROM repayment_allocations old WHERE old.payment_id = p.id AND old.purchase_id = b.id)))
+          SELECT 1 FROM repayment_allocations old WHERE old.space_id = p.space_id AND old.payment_id = p.id AND old.purchase_id = b.id)))
 )
 INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,mixed,source,confirmed)
 SELECT @area::uuid AS space_id, c.payment_id, c.purchase_id, c.amount, c.mixed,
@@ -147,7 +147,9 @@ LEFT JOIN LATERAL (
         OR (t.expected IS NOT NULL AND char_length(t.label) >= 4 AND strpos(lower(p.purpose),t.label) > 0)
         OR (t.expected IS NOT NULL AND t.space_id = p.space_id AND p.identity <> '' AND EXISTS (
             SELECT 1 FROM repayment_history h WHERE h.space_id = p.space_id AND h.payer = p.identity AND h.recipient = t.label)))
-      AND NOT EXISTS (SELECT 1 FROM repayment_allocations r WHERE r.payment_id = p.id AND r.purchase_id = t.id)
+      AND NOT EXISTS (SELECT 1 FROM repayment_allocations r
+          WHERE r.payment_id = p.id AND r.purchase_id = t.id
+            AND r.space_id = CASE WHEN t.space_id = p.space_id THEN p.space_id ELSE p.person_id END)
     ORDER BY (t.space_id <> p.space_id),t.booking_date,t.id LIMIT 15
 ) b ON true
 ORDER BY p.id,b.mixed,b.id LIMIT 3015;

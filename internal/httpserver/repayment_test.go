@@ -123,8 +123,10 @@ func TestRepaymentRecognition(t *testing.T) {
 	rule := gen.RepaymentRule{SpaceId: p.me.PersonalSpaceId, Recipient: "Train", Payer: optionalText("Work")}
 	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
 	enable := gen.RepaymentPayer{SpaceId: rule.SpaceId, Payer: "work", Enabled: true}
+	var manual gen.Transaction
 	for i := range 3 {
 		ticket := p.pay(a.Id, "-10", "Train", "2026-01-11")
+		manual = ticket
 		payment := p.pay(a.Id, "10", "Work", "2026-02-11")
 		var list gen.RepaymentProposalList
 		p.get("/v1/repayment-suggestions", &list)
@@ -173,6 +175,28 @@ func TestRepaymentRecognition(t *testing.T) {
 	if len(data.Repayments) != 5 || len(data.RepaymentSettings) != 2 || len(data.RepaymentExpectations) != 7 {
 		t.Fatal("missing records from export")
 	}
+	// Reopen only an automatic pair whose dates no longer match.
+	enable.Enabled = true
+	p.do(http.MethodPut, "/v1/repayment-payers", enable, 204, nil)
+	purchase := p.pay(a.Id, "-80", "Train", "2026-01-01")
+	payment := p.pay(a.Id, "80", "Work", "2026-01-02")
+	if len(p.repayment(payment).Links) != 1 {
+		t.Fatal("no automatic match before edit")
+	}
+	f.exec(t, "UPDATE transactions SET booking_date='2026-01-02' WHERE id=$1", purchase.Id)
+	if len(p.repayment(payment).Links) != 1 {
+		t.Fatal("same-day match lost")
+	}
+	f.exec(t, "UPDATE transactions SET booking_date='2026-03-01' WHERE id IN ($1,$2)", purchase.Id, manual.Id)
+	for _, booking := range []gen.Transaction{purchase, payment} {
+		if d := p.repayment(booking); len(d.Links) != 0 || d.Available != "80.0000" {
+			t.Fatal("invalid automatic pair still counted")
+		}
+	}
+	if len(p.repayment(manual).Links) != 1 {
+		t.Fatal("manual link lost on date edit")
+	}
+
 }
 
 func TestLateRepayment(t *testing.T) {
@@ -415,5 +439,36 @@ func TestUnnamedPurchase(t *testing.T) {
 	p.get("/v1/open-purchases", &open)
 	if len(open.Items) != 1 || open.Items[0].Recipient != "" {
 		t.Fatal("missing unnamed purchase")
+	}
+}
+
+func TestRepaymentHistoryBySpace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	account := a.manualAccount("Cash", "cash", "100")
+	purchase := a.pay(account.Id, "-10", "Shop", today())
+	a.pay(account.Id, "10", "Shop", today())
+	suggestions := func(p *person) []gen.RepaymentProposal {
+		var list gen.RepaymentProposalList
+		p.get("/v1/repayment-suggestions", &list)
+		return list.Items
+	}
+	confirm := "/v1/repayment-suggestions/confirm"
+	a.do(http.MethodPost, confirm, suggestions(a)[0], 204, nil)
+	a.do(http.MethodDelete, "/v1/repayments/"+a.repayment(purchase).Links[0].Id.String(), nil, 204, nil)
+	if len(suggestions(a)) != 0 {
+		t.Fatal("personal undo ignored")
+	}
+	a.share(account.Id, h.Id, nil)
+	proposals := suggestions(b)
+	if len(proposals) != 1 || proposals[0].Allocation.SpaceId != h.Id || !cmp.Equal(proposals, suggestions(a)) {
+		t.Fatal("private history changed household suggestions")
+	}
+	a.do(http.MethodPost, confirm, proposals[0], 204, nil)
+	a.do(http.MethodDelete, "/v1/repayments/"+a.repayment(purchase).Links[0].Id.String(), nil, 204, nil)
+	if len(suggestions(a))+len(suggestions(b)) != 0 {
+		t.Fatal("household undo ignored")
 	}
 }
