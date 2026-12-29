@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0013-forecast-projects-interest-and-returning-deposits
 date: 2026-12-26
 ---
 

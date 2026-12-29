@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Net worth and forecast",
-      "text": "{product} shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with a range. The values of your depots can come from your own Parqet account."
+      "text": "{product} shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with expected interest, returning fixed-term deposits and a range. The values of your depots can come from your own Parqet account."
     },
     "model": {
       "title": "Optional model",

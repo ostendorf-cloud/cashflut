@@ -19,6 +19,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut reads accounts, balances, and booked and pending transactions.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
 - An account shows the logo of its bank. The manager of an account without a bank connection chooses the bank or uploads a picture.
+- The manager enters interest rates with history for savings accounts and fixed-term deposits. For savings accounts, Cashflut calculates a rate suggestion from booked interest and daily balances without a language model. All interest figures are estimates before tax.
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
@@ -30,7 +31,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person keeps documents at a contract, and every member of the household sees those of its contracts.
 - Receipts, contract documents and account pictures are kept in an S3 store the operator sets, sealed before they reach it. Without a store, Cashflut takes no file.
 - The web app installs on a phone or computer.
-- A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, and when the last day to cancel a contract is at most 14 days away.
+- A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
 - A person switches each kind of message off for all their devices. Cashflut detects regular income only to compute what is left for the month.
 - Every booked transaction has one category or is unsorted. Rules and the detection of transfers set it, and a value a person sets is never overwritten.
 - An account belongs to a person or to the household. A household account has a share in percent per member.
@@ -40,9 +41,9 @@ The people the operator admits by email address: the operator, their partner, a 
 - Statistics show a person, with their share of the household accounts, and the household: income, spending, categories, balances and counterparties per month.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.
 - A person and a household see their net worth per currency over 13 months.
-- A person and a household save toward goals, from the balance of an account or an amount entered by hand, and see what each needs per month and whether what is usually left is enough.
+- A person and a household save toward goals, from the balance of an account or an amount entered by hand, and see what each needs per month, lowered by expected interest on linked accounts, and whether what is usually left is enough.
 - A person and a household group spending into projects with an optional period and budget, and see what each costs in total and per category.
-- A person and a household see a forecast of their liquid money per currency over 12 months, with a range that says how uncertain it is.
+- A person and a household see a forecast of their liquid money per currency over 12 months, with a range that says how uncertain it is, expected interest and fixed-term deposits returning when their term ends.
 
 ## What it does not do
 
