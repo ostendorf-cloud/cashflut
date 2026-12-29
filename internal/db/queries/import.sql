@@ -82,6 +82,9 @@ SET matched_key = sqlc.arg(matched_key)::text, value_date = CAST(CAST(sqlc.narg(
     bank_code = sqlc.arg(bank_code), merchant_category_code = sqlc.arg(merchant_category_code),
     raw_payload = sqlc.arg(raw_payload), key_id = sqlc.arg(key_id),
     title_fallback = sqlc.narg(title_fallback), title_kind = sqlc.arg(title_kind)::text,
+    ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = sqlc.arg(account_id) AND id = sqlc.arg(id);
 

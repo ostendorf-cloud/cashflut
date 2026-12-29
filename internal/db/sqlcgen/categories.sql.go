@@ -525,7 +525,9 @@ func (q *Queries) ReplaceCategoryOfRules(ctx context.Context, arg ReplaceCategor
 }
 
 const replaceCategoryOfTransactions = `-- name: ReplaceCategoryOfTransactions :exec
-UPDATE transactions SET category_id = $1::uuid, updated_at = now()
+UPDATE transactions SET category_id = $1::uuid,
+    ai_corrected = ai_corrected OR category_source = 'ai',
+    category_source = CASE WHEN category_source = 'ai' THEN 'manual' ELSE category_source END, updated_at = now()
 WHERE space_id = $2 AND category_id = ANY($3::uuid[])
 `
 
@@ -556,7 +558,9 @@ func (q *Queries) ResetTransactionCategory(ctx context.Context, arg ResetTransac
 }
 
 const setTransactionCategory = `-- name: SetTransactionCategory :execrows
-UPDATE transactions SET category_id = $1, category_source = 'manual', updated_at = now()
+UPDATE transactions SET category_id = $1, category_source = 'manual',
+    ai_corrected = ai_corrected OR (category_source IS NOT DISTINCT FROM 'ai' AND category_id IS DISTINCT FROM $1::uuid),
+    updated_at = now()
 WHERE id = $2 AND space_id = $3
 `
 
@@ -613,7 +617,7 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND t.category_source IS NOT DISTINCT FROM 'transfer')
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'))
 `
 
 // SPDX-License-Identifier: Elastic-2.0

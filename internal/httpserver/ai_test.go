@@ -981,3 +981,28 @@ func TestUnreadableModelKey(t *testing.T) {
 		t.Fatal("removal failed or provider contacted")
 	}
 }
+
+func TestAutomaticCategoryPrecedence(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	anna := f.signIn(t, ada)
+	space := anna.me.PersonalSpaceId
+	account := anna.manualAccount("Cash", "cash", "100")
+	food := anna.category(space, "living.groceries").Id
+	health := anna.category(space, "health").Id
+	first := anna.enter(account.Id, "-1", "Shop", "first")
+	second := anna.enter(account.Id, "-2", "Shop", "second")
+	f.exec(t, `UPDATE transactions SET category_id=$1, category_source='ai', suggestion_source='ai',
+		ai_run_id=uuidv7(), ai_applied_at=now(), ai_score=95, ai_raw_score=99 WHERE account_id=$2`, food, account.Id)
+	anna.addRule(health, 1, map[string]any{"purpose": "second"})
+	anna.sorted(first.Id, &food, "ai")
+	anna.sorted(second.Id, &health, "rule")
+	anna.setCategory(first, nil)
+	anna.sorted(first.Id, nil, "manual")
+	if n := f.count(t, "SELECT count(*) FROM transactions WHERE ai_corrected AND ai_run_id IS NOT NULL AND id=$1", first.Id); n != 1 {
+		t.Error("missing correction for deliberate blank")
+	}
+	if n := f.count(t, "SELECT count(*) FROM transactions WHERE ai_corrected AND id=$1", second.Id); n != 0 {
+		t.Error("rule counted as a correction")
+	}
+}

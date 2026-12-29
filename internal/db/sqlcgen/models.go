@@ -852,6 +852,11 @@ type Transaction struct {
 	SuggestionSource     *string
 	TitleFallback        *string
 	TitleKind            *string
+	AiRawScore           *int16
+	AiScore              *int16
+	AiRunID              *uuid.UUID
+	AiAppliedAt          *time.Time
+	AiCorrected          bool
 }
 
 type User struct {

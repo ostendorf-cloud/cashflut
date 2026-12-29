@@ -243,6 +243,9 @@ UPDATE transactions
 SET booking_date = CAST(CAST(sqlc.arg(booking_date) AS text) AS date), amount = CAST(CAST(sqlc.arg(amount) AS text) AS numeric),
     counterparty_name = sqlc.arg(counterparty_name), purpose = sqlc.arg(purpose),
     -- The text changed, so a suggestion no longer fits and the model may be asked again.
+    ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = sqlc.arg(account_id) AND id = sqlc.arg(id) AND source = 'manual';
 

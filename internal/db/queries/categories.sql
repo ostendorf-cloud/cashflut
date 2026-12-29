@@ -41,7 +41,7 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND t.category_source IS NOT DISTINCT FROM 'transfer');
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'));
 
 -- name: MoveCategories :exec
 -- After an account moved: manual values get the category of the new space. A recognized transfer
@@ -98,7 +98,9 @@ SELECT ((SELECT count(*) FROM transactions t WHERE t.space_id = @space_id AND t.
       + (SELECT count(*) FROM category_rules r WHERE r.space_id = @space_id AND r.category_id = ANY(@ids::uuid[])))::bigint AS used;
 
 -- name: ReplaceCategoryOfTransactions :exec
-UPDATE transactions SET category_id = @replacement_id::uuid, updated_at = now()
+UPDATE transactions SET category_id = @replacement_id::uuid,
+    ai_corrected = ai_corrected OR category_source = 'ai',
+    category_source = CASE WHEN category_source = 'ai' THEN 'manual' ELSE category_source END, updated_at = now()
 WHERE space_id = @space_id AND category_id = ANY(@ids::uuid[]);
 
 -- name: ReplaceCategoryOfRules :exec
@@ -166,7 +168,9 @@ SELECT t.space_id FROM transactions t
 WHERE t.id = @id AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id);
 
 -- name: SetTransactionCategory :execrows
-UPDATE transactions SET category_id = sqlc.narg('category_id'), category_source = 'manual', updated_at = now()
+UPDATE transactions SET category_id = sqlc.narg('category_id'), category_source = 'manual',
+    ai_corrected = ai_corrected OR (category_source IS NOT DISTINCT FROM 'ai' AND category_id IS DISTINCT FROM sqlc.narg('category_id')::uuid),
+    updated_at = now()
 WHERE id = @id AND space_id = @space_id;
 
 -- name: ResetTransactionCategory :exec

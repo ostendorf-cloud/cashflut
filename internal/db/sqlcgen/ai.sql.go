@@ -27,8 +27,11 @@ func (q *Queries) AcknowledgeAutomation(ctx context.Context, arg AcknowledgeAuto
 }
 
 const clearSuggestionsOfAccount = `-- name: ClearSuggestionsOfAccount :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE account_id = $1 AND suggestion_source IS NOT NULL
+UPDATE transactions SET ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
+    category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
+    suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+WHERE account_id = $1 AND (suggestion_source IS NOT NULL OR ai_score IS NOT NULL)
 `
 
 func (q *Queries) ClearSuggestionsOfAccount(ctx context.Context, accountID uuid.UUID) error {
@@ -53,7 +56,7 @@ func (q *Queries) ClearSuggestionsOfCategories(ctx context.Context, arg ClearSug
 
 const clearSuggestionsOfSpace = `-- name: ClearSuggestionsOfSpace :exec
 UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE space_id = $1 AND suggestion_source IS NOT NULL
+WHERE space_id = $1 AND suggestion_source IS NOT NULL AND ai_run_id IS NULL
 `
 
 func (q *Queries) ClearSuggestionsOfSpace(ctx context.Context, spaceID uuid.UUID) error {
