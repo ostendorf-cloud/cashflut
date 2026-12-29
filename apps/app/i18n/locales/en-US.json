@@ -956,6 +956,7 @@
     "contribution": "Money in for the household"
   },
   "categorySource": {
+    "ai": "Applied automatically by the model.",
     "manual": "Set by hand.",
     "rule": "Set by a rule.",
     "transfer": "Recognized as a transfer."

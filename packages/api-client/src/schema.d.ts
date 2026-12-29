@@ -9193,10 +9193,10 @@ export interface components {
          */
         CategoryKind: "income" | "spending" | "saving" | "transfer" | "contribution";
         /**
-         * @description manual: set by a person. rule: set by a rule. transfer: recognized as a transfer.
+         * @description manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model.
          * @enum {string}
          */
-        CategorySource: "manual" | "rule" | "transfer";
+        CategorySource: "manual" | "rule" | "transfer" | "ai";
         /** @description A category of a space. Without a parent it is a main category. */
         Category: {
             /**

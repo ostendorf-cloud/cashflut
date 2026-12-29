@@ -17,6 +17,7 @@
     > & {
       source?: Transaction['source']
       category_id?: Transaction['category_id']
+      category_source?: Transaction['category_source']
       suggestion?: Transaction['suggestion']
       project_ids?: Transaction['project_ids']
       space_id?: Transaction['space_id']
@@ -158,6 +159,7 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           >
             <span class="sr-only">{{ t('category.of') }}</span>
             {{ name(item.category_id) }}
+            <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
             <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
           </UiButton>
           <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />

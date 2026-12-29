@@ -267,6 +267,7 @@ func (e CategoryKind) Valid() bool {
 
 // Defines values for CategorySource.
 const (
+	CategorySourceAi       CategorySource = "ai"
 	CategorySourceManual   CategorySource = "manual"
 	CategorySourceRule     CategorySource = "rule"
 	CategorySourceTransfer CategorySource = "transfer"
@@ -275,6 +276,8 @@ const (
 // Valid indicates whether the value is a known member of the CategorySource enum.
 func (e CategorySource) Valid() bool {
 	switch e {
+	case CategorySourceAi:
+		return true
 	case CategorySourceManual:
 		return true
 	case CategorySourceRule:
@@ -1365,13 +1368,13 @@ func (e StatisticsView) Valid() bool {
 
 // Defines values for SuggestionSource.
 const (
-	Ai SuggestionSource = "ai"
+	SuggestionSourceAi SuggestionSource = "ai"
 )
 
 // Valid indicates whether the value is a known member of the SuggestionSource enum.
 func (e SuggestionSource) Valid() bool {
 	switch e {
-	case Ai:
+	case SuggestionSourceAi:
 		return true
 	default:
 		return false
@@ -2783,7 +2786,7 @@ type CategoryRulePreviewInput struct {
 	RuleId *openapi_types.UUID `json:"rule_id"`
 }
 
-// CategorySource manual: set by a person. rule: set by a rule. transfer: recognized as a transfer.
+// CategorySource manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model.
 type CategorySource string
 
 // CategorySuggestion A suggested category. It counts nowhere until a person sets it.

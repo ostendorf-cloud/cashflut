@@ -196,7 +196,7 @@ func (p *person) open(id uuid.UUID, suggested *uuid.UUID) {
 		p.t.Errorf("%s: sorted as %v", got.Purpose, got.CategorySource)
 	case suggested == nil && got.Suggestion != nil:
 		p.t.Errorf("%s: suggestion %v, want none", got.Purpose, got.Suggestion.CategoryId)
-	case suggested != nil && (got.Suggestion == nil || got.Suggestion.CategoryId != *suggested || got.Suggestion.Source != gen.Ai):
+	case suggested != nil && (got.Suggestion == nil || got.Suggestion.CategoryId != *suggested || got.Suggestion.Source != gen.SuggestionSourceAi):
 		p.t.Errorf("%s: suggestion %v, want %v", got.Purpose, got.Suggestion, *suggested)
 	}
 }
@@ -360,7 +360,7 @@ func TestASuggestionWaitsForAPerson(t *testing.T) {
 	anna.get("/v1/exports/data", &data)
 	for _, x := range data.Accounts[0].Transactions {
 		if x.CategoryKey != nil || x.SuggestedCategoryKey == nil || *x.SuggestedCategoryKey != "living.groceries" ||
-			x.SuggestedCategoryName != nil || x.SuggestionSource == nil || *x.SuggestionSource != gen.Ai {
+			x.SuggestedCategoryName != nil || x.SuggestionSource == nil || *x.SuggestionSource != gen.SuggestionSourceAi {
 			t.Errorf("%+v", x)
 		}
 	}

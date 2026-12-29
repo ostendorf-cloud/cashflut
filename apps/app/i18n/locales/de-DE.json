@@ -956,6 +956,7 @@
     "contribution": "Geldeingang des Haushalts"
   },
   "categorySource": {
+    "ai": "Automatisch vom Modell zugeordnet.",
     "manual": "Von Hand gesetzt.",
     "rule": "Durch eine Regel gesetzt.",
     "transfer": "Als Umbuchung erkannt."

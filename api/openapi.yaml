@@ -13712,8 +13712,8 @@ components:
       enum: ["income", "spending", "saving", "transfer", "contribution"]
     CategorySource:
       type: "string"
-      description: "manual: set by a person. rule: set by a rule. transfer: recognized as a transfer."
-      enum: ["manual", "rule", "transfer"]
+      description: "manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model."
+      enum: ["manual", "rule", "transfer", "ai"]
     Category:
       type: "object"
       description: "A category of a space. Without a parent it is a main category."
