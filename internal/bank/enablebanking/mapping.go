@@ -250,3 +250,47 @@ func mapTransaction(t eb.Transaction, booking, amount, unit string) bank.Transac
 	}
 	return row
 }
+
+var ratePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
+
+// StoredDetails reads individual fields so that a malformed optional value affects only that field.
+func (p *Provider) StoredDetails(raw []byte) bank.Details {
+	var t eb.Transaction
+	if json.Unmarshal(raw, &t) != nil {
+		return bank.Details{}
+	}
+	d := bank.Details{
+		DebtorName: t.Debtor.Name, CreditorName: t.Creditor.Name, TransactionDate: formatDate(t.TransactionDate),
+		EntryReference: t.EntryReference, ReferenceNumber: t.ReferenceNumber,
+		BankDescription: t.BankTransactionCode.Description, BankSubcode: t.BankTransactionCode.SubCode, Note: t.Note,
+	}
+	if b := t.BalanceAfterTransaction; b != nil && amountPattern.MatchString(b.Value) && currencyPattern.MatchString(b.Currency) {
+		d.BalanceAfter, d.BalanceCurrency = b.Value, b.Currency
+	}
+	var extra struct {
+		Original jsontext.Value `json:"original_amount"`
+		End      jsontext.Value `json:"end_to_end_id"`
+	}
+	if json.Unmarshal(raw, &extra) == nil {
+		var original eb.Amount
+		if json.Unmarshal(extra.Original, &original) == nil && amountPattern.MatchString(original.Value) && currencyPattern.MatchString(original.Currency) {
+			d.OriginalAmount, d.OriginalCurrency = original.Value, original.Currency
+		}
+		var end string
+		if json.Unmarshal(extra.End, &end) == nil {
+			d.EndToEndID = end
+		}
+	}
+	var exchange struct {
+		Rate string `json:"exchange_rate"`
+		Unit string `json:"unit_currency"`
+		Kind string `json:"rate_type"`
+	}
+	if json.Unmarshal(t.ExchangeRate, &exchange) == nil && ratePattern.MatchString(exchange.Rate) {
+		d.ExchangeRate, d.RateType = exchange.Rate, exchange.Kind
+		if currencyPattern.MatchString(exchange.Unit) {
+			d.UnitCurrency = exchange.Unit
+		}
+	}
+	return d
+}

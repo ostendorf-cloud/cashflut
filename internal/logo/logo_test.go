@@ -38,6 +38,8 @@ func (p *provider) Client(bank.Credentials) (bank.Client, error) {
 	return nil, errors.New("no client in this test")
 }
 
+func (p *provider) StoredDetails([]byte) bank.Details { return bank.Details{} }
+
 func (p *provider) StoredTitle(json.RawMessage) (string, string, error) {
 	return "", "", bank.ErrUnreadable
 }

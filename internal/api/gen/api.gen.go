@@ -2542,6 +2542,89 @@ type BankCountryList struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// BankDetails Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings.
+type BankDetails struct {
+	// BalanceAfter The balance after supplied by the bank.
+	//
+	// Examples: 125.00
+	BalanceAfter *string `json:"balance_after,omitempty"`
+
+	// BalanceCurrency The balance currency supplied by the bank.
+	//
+	// Examples: EUR
+	BalanceCurrency *string `json:"balance_currency,omitempty"`
+
+	// BankDescription The bank description supplied by the bank.
+	//
+	// Examples: Standing order
+	BankDescription *string `json:"bank_description,omitempty"`
+
+	// BankSubcode The bank subcode supplied by the bank.
+	//
+	// Examples: STO
+	BankSubcode *string `json:"bank_subcode,omitempty"`
+
+	// CreditorName The creditor name supplied by the bank.
+	//
+	// Examples: Example recipient
+	CreditorName *string `json:"creditor_name,omitempty"`
+
+	// DebtorName The debtor name supplied by the bank.
+	//
+	// Examples: Example payer
+	DebtorName *string `json:"debtor_name,omitempty"`
+
+	// EndToEndId The end to end id supplied by the bank.
+	//
+	// Examples: AB1
+	EndToEndId *string `json:"end_to_end_id,omitempty"`
+
+	// EntryReference The entry reference supplied by the bank.
+	//
+	// Examples: ABC
+	EntryReference *string `json:"entry_reference,omitempty"`
+
+	// ExchangeRate The exchange rate supplied by the bank.
+	//
+	// Examples: 1.023456
+	ExchangeRate *string `json:"exchange_rate,omitempty"`
+
+	// Note The note supplied by the bank.
+	//
+	// Examples: Invoice
+	Note *string `json:"note,omitempty"`
+
+	// OriginalAmount The original amount supplied by the bank.
+	//
+	// Examples: 24.50
+	OriginalAmount *string `json:"original_amount,omitempty"`
+
+	// OriginalCurrency The original currency supplied by the bank.
+	//
+	// Examples: USD
+	OriginalCurrency *string `json:"original_currency,omitempty"`
+
+	// RateType The rate type supplied by the bank.
+	//
+	// Examples: SPOT
+	RateType *string `json:"rate_type,omitempty"`
+
+	// ReferenceNumber The reference number supplied by the bank.
+	//
+	// Examples: 12345
+	ReferenceNumber *string `json:"reference_number,omitempty"`
+
+	// TransactionDate The transaction date supplied by the bank.
+	//
+	// Examples: 2026-03-01
+	TransactionDate *string `json:"transaction_date,omitempty"`
+
+	// UnitCurrency The unit currency supplied by the bank.
+	//
+	// Examples: EUR
+	UnitCurrency *string `json:"unit_currency,omitempty"`
+}
+
 // BankList A page of Bank entries.
 type BankList struct {
 	// Items The entries of this page.
@@ -6479,6 +6562,11 @@ type PendingTransaction struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
+	// OwnIban The IBAN of the account when known.
+	//
+	// Examples: DE89370400440532013000
+	OwnIban *string `json:"own_iban,omitempty"`
+
 	// Purpose The purpose text.
 	//
 	// Examples: Invoice 42
@@ -8510,6 +8598,9 @@ type Transaction struct {
 	// Examples: PMNT
 	BankCode string `json:"bank_code"`
 
+	// BankDetails Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings.
+	BankDetails *BankDetails `json:"bank_details,omitempty"`
+
 	// BookingDate The day it was booked.
 	//
 	// Examples: 2026-01-15
@@ -8562,6 +8653,11 @@ type Transaction struct {
 	//
 	// Examples: 5411
 	MerchantCategoryCode string `json:"merchant_category_code"`
+
+	// OwnIban The IBAN of the account when known.
+	//
+	// Examples: DE89370400440532013000
+	OwnIban *string `json:"own_iban,omitempty"`
 
 	// ProjectIds The projects of the own spaces that hold it, the personal one first.
 	ProjectIds []openapi_types.UUID `json:"project_ids"`

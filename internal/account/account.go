@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -714,8 +715,12 @@ func (s *Service) PendingTransaction(ctx context.Context, userID, id uuid.UUID) 
 }
 
 // Transaction returns one transaction.
-func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID) (row sqlcgen.ListTransactionsRow, err error) {
+func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID, provider interface{ StoredDetails([]byte) bank.Details }) (row sqlcgen.ListTransactionsRow, details bank.Details, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		payload, err := q.BookingPayload(ctx, sqlcgen.BookingPayloadParams{ID: id, UserID: userID})
+		if err != nil && !db.IsNoRows(err) {
+			return fmt.Errorf("read booking details: %w", err)
+		}
 		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, ID: &id, MaxRows: 1})
 		if err != nil {
 			return fmt.Errorf("find the transaction: %w", err)
@@ -724,7 +729,13 @@ func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID) (row sq
 			return fault.NotFound
 		}
 		row = rows[0]
+		if len(payload.RawPayload) > 0 {
+			raw, openErr := s.cipher.OpenBytes(payload.RawPayload, payload.KeyID, "transaction:"+id.String())
+			if openErr == nil {
+				details = provider.StoredDetails(raw)
+			}
+		}
 		return nil
 	})
-	return row, err
+	return row, details, err
 }

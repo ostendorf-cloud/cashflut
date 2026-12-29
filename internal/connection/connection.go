@@ -798,3 +798,6 @@ func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID, data bank.Requ
 		return events.Announce(ctx, q, userID)
 	})
 }
+
+// StoredDetails reads additional fields without contacting the bank.
+func (s *Service) StoredDetails(raw []byte) bank.Details { return s.o.Provider.StoredDetails(raw) }

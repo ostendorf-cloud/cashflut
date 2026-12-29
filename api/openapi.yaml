@@ -10157,11 +10157,81 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/RepaymentLink"
+    BankDetails:
+      type: "object"
+      description: "Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings."
+      properties:
+        debtor_name:
+          type: "string"
+          description: "The debtor name supplied by the bank."
+          examples: ["Example payer"]
+        creditor_name:
+          type: "string"
+          description: "The creditor name supplied by the bank."
+          examples: ["Example recipient"]
+        transaction_date:
+          type: "string"
+          description: "The transaction date supplied by the bank."
+          examples: ["2026-03-01"]
+        reference_number:
+          type: "string"
+          description: "The reference number supplied by the bank."
+          examples: ["12345"]
+        entry_reference:
+          type: "string"
+          description: "The entry reference supplied by the bank."
+          examples: ["ABC"]
+        end_to_end_id:
+          type: "string"
+          description: "The end to end id supplied by the bank."
+          examples: ["AB1"]
+        bank_description:
+          type: "string"
+          description: "The bank description supplied by the bank."
+          examples: ["Standing order"]
+        bank_subcode:
+          type: "string"
+          description: "The bank subcode supplied by the bank."
+          examples: ["STO"]
+        note:
+          type: "string"
+          description: "The note supplied by the bank."
+          examples: ["Invoice"]
+        original_amount:
+          type: "string"
+          description: "The original amount supplied by the bank."
+          examples: ["24.50"]
+        original_currency:
+          type: "string"
+          description: "The original currency supplied by the bank."
+          examples: ["USD"]
+        exchange_rate:
+          type: "string"
+          description: "The exchange rate supplied by the bank."
+          examples: ["1.023456"]
+        unit_currency:
+          type: "string"
+          description: "The unit currency supplied by the bank."
+          examples: ["EUR"]
+        rate_type:
+          type: "string"
+          description: "The rate type supplied by the bank."
+          examples: ["SPOT"]
+        balance_after:
+          type: "string"
+          description: "The balance after supplied by the bank."
+          examples: ["125.00"]
+        balance_currency:
+          type: "string"
+          description: "The balance currency supplied by the bank."
+          examples: ["EUR"]
     Transaction:
       type: "object"
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        bank_details:
+          $ref: "#/components/schemas/BankDetails"
         repayment:
           $ref: "#/components/schemas/RepaymentDetails"
         id:
@@ -10174,6 +10244,10 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_iban:
+          type: "string"
+          description: "The IBAN of the account when known."
+          examples: ["DE89370400440532013000"]
         account_name:
           type: "string"
           description: "Its name."
@@ -14265,6 +14339,10 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_iban:
+          type: "string"
+          description: "The IBAN of the account when known."
+          examples: ["DE89370400440532013000"]
         account_name:
           type: "string"
           description: "Its name."

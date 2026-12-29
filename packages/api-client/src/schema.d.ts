@@ -5688,8 +5688,92 @@ export interface components {
             /** @description Active links visible to you. */
             links: components["schemas"]["RepaymentLink"][];
         };
+        /** @description Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings. */
+        BankDetails: {
+            /**
+             * @description The debtor name supplied by the bank.
+             * @example Example payer
+             */
+            debtor_name?: string;
+            /**
+             * @description The creditor name supplied by the bank.
+             * @example Example recipient
+             */
+            creditor_name?: string;
+            /**
+             * @description The transaction date supplied by the bank.
+             * @example 2026-03-01
+             */
+            transaction_date?: string;
+            /**
+             * @description The reference number supplied by the bank.
+             * @example 12345
+             */
+            reference_number?: string;
+            /**
+             * @description The entry reference supplied by the bank.
+             * @example ABC
+             */
+            entry_reference?: string;
+            /**
+             * @description The end to end id supplied by the bank.
+             * @example AB1
+             */
+            end_to_end_id?: string;
+            /**
+             * @description The bank description supplied by the bank.
+             * @example Standing order
+             */
+            bank_description?: string;
+            /**
+             * @description The bank subcode supplied by the bank.
+             * @example STO
+             */
+            bank_subcode?: string;
+            /**
+             * @description The note supplied by the bank.
+             * @example Invoice
+             */
+            note?: string;
+            /**
+             * @description The original amount supplied by the bank.
+             * @example 24.50
+             */
+            original_amount?: string;
+            /**
+             * @description The original currency supplied by the bank.
+             * @example USD
+             */
+            original_currency?: string;
+            /**
+             * @description The exchange rate supplied by the bank.
+             * @example 1.023456
+             */
+            exchange_rate?: string;
+            /**
+             * @description The unit currency supplied by the bank.
+             * @example EUR
+             */
+            unit_currency?: string;
+            /**
+             * @description The rate type supplied by the bank.
+             * @example SPOT
+             */
+            rate_type?: string;
+            /**
+             * @description The balance after supplied by the bank.
+             * @example 125.00
+             */
+            balance_after?: string;
+            /**
+             * @description The balance currency supplied by the bank.
+             * @example EUR
+             */
+            balance_currency?: string;
+        };
         /** @description A booked transaction. */
         Transaction: {
+            bank_details?: components["schemas"]["BankDetails"];
             repayment?: components["schemas"]["RepaymentDetails"];
             /**
              * Format: uuid
@@ -5703,6 +5787,11 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             account_id: string;
+            /**
+             * @description The IBAN of the account when known.
+             * @example DE89370400440532013000
+             */
+            own_iban?: string;
             /**
              * @description Its name.
              * @example Current account
@@ -9476,6 +9565,11 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             account_id: string;
+            /**
+             * @description The IBAN of the account when known.
+             * @example DE89370400440532013000
+             */
+            own_iban?: string;
             /**
              * @description Its name.
              * @example Current account
