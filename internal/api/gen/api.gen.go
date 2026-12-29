@@ -2796,6 +2796,11 @@ type CategoryRule struct {
 	// Examples: 5411
 	MerchantCategoryCode *string `json:"merchant_category_code"`
 
+	// PersonId An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
 	// Priority The lowest number wins, at equal numbers the newest rule.
 	//
 	// Examples: 100
@@ -2810,6 +2815,11 @@ type CategoryRule struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SpaceId openapi_types.UUID `json:"space_id"`
+
+	// UserId A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // CategoryRuleInput A rule with at least one condition. All conditions must hold.
@@ -2844,6 +2854,11 @@ type CategoryRuleInput struct {
 	// Examples: 5411
 	MerchantCategoryCode *string `json:"merchant_category_code"`
 
+	// PersonId An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
 	// Priority The lowest number wins, at equal numbers the newest rule.
 	//
 	// Examples: 100
@@ -2853,6 +2868,11 @@ type CategoryRuleInput struct {
 	//
 	// Examples: Invoice
 	Purpose *string `json:"purpose"`
+
+	// UserId A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // CategoryRuleList A page of CategoryRule entries.
@@ -2937,6 +2957,11 @@ type CategoryRulePreviewInput struct {
 	// Examples: 5411
 	MerchantCategoryCode *string `json:"merchant_category_code"`
 
+	// PersonId An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
 	// Priority The lowest number wins, at equal numbers the newest rule.
 	//
 	// Examples: 100
@@ -2951,6 +2976,11 @@ type CategoryRulePreviewInput struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	RuleId *openapi_types.UUID `json:"rule_id"`
+
+	// UserId A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // CategorySource manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model.
@@ -5704,10 +5734,20 @@ type IncomeInput struct {
 	// Examples: 2026-06-30
 	NextDueOn string `json:"next_due_on"`
 
+	// PersonId An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
 	// SuggestionId Latest receipt of the estimate.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SuggestionId *openapi_types.UUID `json:"suggestion_id,omitempty"`
+
+	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // IncomeInputIntervalUnit Required for custom intervals only.
@@ -6328,6 +6368,11 @@ type OverviewLine struct {
 
 	// Kind Estimates are unconfirmed receipts.
 	Kind OverviewLineKind `json:"kind"`
+
+	// Late A contribution is still unpaid after its due date.
+	//
+	// Examples: true
+	Late *bool `json:"late,omitempty"`
 
 	// Name Account or recurring item.
 	//
@@ -7211,6 +7256,11 @@ type RecurringRow struct {
 	// Examples: 120.00
 	Amount string `json:"amount"`
 
+	// Arrears Unpaid contributions from earlier months.
+	//
+	// Examples: 50.00
+	Arrears *string `json:"arrears,omitempty"`
+
 	// Category Latest category name, empty if unsorted.
 	//
 	// Examples: Rent
@@ -7264,6 +7314,11 @@ type RecurringRow struct {
 	// Examples: week
 	IntervalUnit *RecurringRowIntervalUnit `json:"interval_unit,omitempty"`
 
+	// Late A contribution is still unpaid after its due date.
+	//
+	// Examples: true
+	Late *bool `json:"late,omitempty"`
+
 	// Monthly Decimal amount in the currency of this row.
 	//
 	// Examples: 120.00
@@ -7279,10 +7334,25 @@ type RecurringRow struct {
 	// Examples: 2026-06-30
 	NextDueOn string `json:"next_due_on"`
 
+	// Outstanding Unpaid contribution for this month in full.
+	//
+	// Examples: 100.00
+	Outstanding *string `json:"outstanding,omitempty"`
+
+	// PersonId An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
 	// Saving Saving within outflows.
 	//
 	// Examples: true
 	Saving bool `json:"saving"`
+
+	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // RecurringRowIntervalUnit Required for custom intervals only.
@@ -7692,6 +7762,16 @@ type SavedIncome struct {
 
 	// Original Original series kept for matching after edits.
 	Original *IncomeMatch `json:"original,omitempty"`
+
+	// PersonId An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
+	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
 // SavedIncomeIntervalUnit Required for custom intervals only.

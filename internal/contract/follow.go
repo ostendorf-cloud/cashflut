@@ -58,7 +58,10 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
-	Latest *Charge
+	PersonID, MemberID   *uuid.UUID
+	Outstanding, Arrears *big.Rat
+	Late                 bool
+	Latest               *Charge
 	Contract
 	// LastCharge is the zero time when no charge was recognized.
 	LastCharge time.Time

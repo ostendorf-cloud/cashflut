@@ -59,7 +59,7 @@ func (a *api) saveIncome(ctx context.Context, id *uuid.UUID, b *gen.IncomeInput)
 		return err
 	}
 	defer leave()
-	return a.Contracts.SaveIncome(ctx, user, id, b.SuggestionId, t)
+	return a.Contracts.SaveIncome(ctx, user, id, b.SuggestionId, b.PersonId, b.UserId, t)
 }
 
 func (a *api) CreateIncome(ctx context.Context, r gen.CreateIncomeRequestObject) (gen.CreateIncomeResponseObject, error) {
@@ -110,7 +110,11 @@ func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
 		}
 	}
 	for _, r := range x.Incomes {
+		if r.MemberID != nil {
+			r.PersonID = nil
+		}
 		saved = append(saved, gen.SavedIncome{
+			PersonId: r.PersonID, UserId: r.MemberID,
 			Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
 			Interval:     gen.ContractInterval(r.BillingInterval),
 			IntervalUnit: (*gen.SavedIncomeIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
@@ -170,7 +174,15 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			x.IntervalCount = &g.Count
 		}
 		for _, e := range g.Items {
+			var due, arrears *string
+			if e.Outstanding != nil {
+				due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
+				if e.MemberID != nil {
+					e.PersonID = nil
+				}
+			}
 			x.Items = append(x.Items, gen.RecurringRow{
+				PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 				FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
 				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,

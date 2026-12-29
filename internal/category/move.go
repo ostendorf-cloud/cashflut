@@ -48,6 +48,9 @@ func Move(ctx context.Context, q *sqlcgen.Queries, accountID, from, to uuid.UUID
 	if err := q.ClearSuggestionsOfAccount(ctx, accountID); err != nil {
 		return fmt.Errorf("clear the suggestions of the account: %w", err)
 	}
+	if err := q.DeleteContributionSchedules(ctx, accountID); err != nil {
+		return fmt.Errorf("clear household schedules: %w", err)
+	}
 	if err := q.MoveAccount(ctx, sqlcgen.MoveAccountParams{ID: accountID, SpaceID: to}); err != nil {
 		return fmt.Errorf("move the account: %w", err)
 	}

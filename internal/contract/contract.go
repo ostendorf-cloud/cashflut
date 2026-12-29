@@ -189,9 +189,10 @@ func rejections(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Re
 
 // input is what a view is computed from.
 type input struct {
-	contracts  []Contract
-	rejections []Rejection
-	charges    []*Charge
+	contributions []State
+	contracts     []Contract
+	rejections    []Rejection
+	charges       []*Charge
 }
 
 // fetch reads the rows of a person. The computation is not part of it, so that it can run without a

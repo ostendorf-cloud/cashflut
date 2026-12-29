@@ -233,6 +233,26 @@ func (q *Queries) EditHouseholdPerson(ctx context.Context, arg EditHouseholdPers
 	return result.RowsAffected(), nil
 }
 
+const ensureMemberEntry = `-- name: EnsureMemberEntry :one
+INSERT INTO household_people(space_id,user_id,name)
+SELECT m.space_id,m.user_id,'Member' FROM space_members m
+WHERE m.space_id = $1 AND m.user_id = $2 AND m.kind='household'
+ON CONFLICT (space_id,user_id) DO UPDATE SET updated_at=household_people.updated_at
+RETURNING id
+`
+
+type EnsureMemberEntryParams struct {
+	SpaceID uuid.UUID
+	UserID  uuid.UUID
+}
+
+func (q *Queries) EnsureMemberEntry(ctx context.Context, arg EnsureMemberEntryParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, ensureMemberEntry, arg.SpaceID, arg.UserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const forgetInvitations = `-- name: ForgetInvitations :exec
 SELECT cashflut_forget_invitations()
 `
@@ -685,6 +705,22 @@ type RenameSpaceParams struct {
 func (q *Queries) RenameSpace(ctx context.Context, arg RenameSpaceParams) error {
 	_, err := q.db.Exec(ctx, renameSpace, arg.Name, arg.ID)
 	return err
+}
+
+const unclaimedEntry = `-- name: UnclaimedEntry :one
+SELECT id FROM household_people WHERE space_id = $1 AND id = $2 AND user_id IS NULL
+`
+
+type UnclaimedEntryParams struct {
+	SpaceID uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) UnclaimedEntry(ctx context.Context, arg UnclaimedEntryParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, unclaimedEntry, arg.SpaceID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const visibleCounterparty = `-- name: VisibleCounterparty :one

@@ -163,3 +163,13 @@ SELECT p.target::uuid AS target, p.signed_in::boolean AS signed_in, u.currency::
     COALESCE(sum(i.paid),0)::text AS total_paid, COALESCE(sum(i.cost),0)::text AS total_cost
 FROM people p CROSS JOIN units u LEFT JOIN items i ON i.target=p.target AND i.currency=u.currency
 GROUP BY p.target,p.signed_in,u.currency ORDER BY u.currency,p.target LIMIT 100000;
+
+-- name: EnsureMemberEntry :one
+INSERT INTO household_people(space_id,user_id,name)
+SELECT m.space_id,m.user_id,'Member' FROM space_members m
+WHERE m.space_id = @space_id AND m.user_id = @user_id AND m.kind='household'
+ON CONFLICT (space_id,user_id) DO UPDATE SET updated_at=household_people.updated_at
+RETURNING id;
+
+-- name: UnclaimedEntry :one
+SELECT id FROM household_people WHERE space_id = @space_id AND id = @id AND user_id IS NULL;

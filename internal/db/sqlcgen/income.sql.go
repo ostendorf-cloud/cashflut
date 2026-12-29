@@ -48,6 +48,51 @@ func (q *Queries) ClearOverviewChoices(ctx context.Context, userID uuid.UUID) er
 	return err
 }
 
+const contributionReceipts = `-- name: ContributionReceipts :many
+SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
+       sum(v.adjusted)::text AS received
+FROM counted_transactions v
+JOIN contribution_matches m ON m.transaction_id=v.transaction_id
+JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)
+WHERE v.user_id = $1 AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
+GROUP BY p.id,v.account_id,v.currency,to_char(v.booking_date,'YYYY-MM')
+ORDER BY 4,1,2,3 LIMIT 100001
+`
+
+type ContributionReceiptsRow struct {
+	PersonID  uuid.UUID
+	AccountID uuid.UUID
+	Currency  string
+	Month     string
+	Received  string
+}
+
+func (q *Queries) ContributionReceipts(ctx context.Context, userID uuid.UUID) ([]ContributionReceiptsRow, error) {
+	rows, err := q.db.Query(ctx, contributionReceipts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ContributionReceiptsRow{}
+	for rows.Next() {
+		var i ContributionReceiptsRow
+		if err := rows.Scan(
+			&i.PersonID,
+			&i.AccountID,
+			&i.Currency,
+			&i.Month,
+			&i.Received,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countRecurringIncomes = `-- name: CountRecurringIncomes :one
 SELECT count(*) FROM recurring_incomes WHERE space_id = $1
 `
@@ -57,6 +102,15 @@ func (q *Queries) CountRecurringIncomes(ctx context.Context, spaceID uuid.UUID) 
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteContributionSchedules = `-- name: DeleteContributionSchedules :exec
+DELETE FROM recurring_incomes WHERE account_id = $1 AND person_id IS NOT NULL
+`
+
+func (q *Queries) DeleteContributionSchedules(ctx context.Context, accountID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteContributionSchedules, accountID)
+	return err
 }
 
 const deleteIncomeRejection = `-- name: DeleteIncomeRejection :execrows
@@ -141,15 +195,16 @@ func (q *Queries) InsertIncomeRejection(ctx context.Context, arg InsertIncomeRej
 }
 
 const insertRecurringIncome = `-- name: InsertRecurringIncome :exec
-INSERT INTO recurring_incomes (id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
+INSERT INTO recurring_incomes (person_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     counterparty_name, counterparty_iban)
-VALUES ($1, $2, $3, $4,
-    CAST(CAST($5 AS text) AS numeric), $6, $7, $8, $9,
-    CAST(CAST($10 AS text) AS date),
-    $11, $12)
+VALUES ($1,$2, $3, $4, $5,
+    CAST(CAST($6 AS text) AS numeric), $7, $8, $9, $10,
+    CAST(CAST($11 AS text) AS date),
+    $12, $13)
 `
 
 type InsertRecurringIncomeParams struct {
+	PersonID         *uuid.UUID
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
@@ -166,6 +221,7 @@ type InsertRecurringIncomeParams struct {
 
 func (q *Queries) InsertRecurringIncome(ctx context.Context, arg InsertRecurringIncomeParams) error {
 	_, err := q.db.Exec(ctx, insertRecurringIncome,
+		arg.PersonID,
 		arg.ID,
 		arg.SpaceID,
 		arg.AccountID,
@@ -272,11 +328,12 @@ func (q *Queries) ListOverviewChoices(ctx context.Context, userID uuid.UUID) ([]
 
 const listRecurringIncomes = `-- name: ListRecurringIncomes :many
 
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM recurring_incomes c
+LEFT JOIN household_people hp ON hp.id=c.person_id
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
@@ -287,6 +344,8 @@ LIMIT 2000
 type ListRecurringIncomesRow struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
+	PersonID         *uuid.UUID
+	MemberID         *uuid.UUID
 	AccountID        uuid.UUID
 	SpaceKind        string
 	Name             string
@@ -316,6 +375,8 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, userID uuid.UUID) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.SpaceID,
+			&i.PersonID,
+			&i.MemberID,
 			&i.AccountID,
 			&i.SpaceKind,
 			&i.Name,
@@ -364,14 +425,15 @@ func (q *Queries) SetOverviewSettings(ctx context.Context, arg SetOverviewSettin
 
 const updateRecurringIncome = `-- name: UpdateRecurringIncome :execrows
 UPDATE recurring_incomes
-SET space_id = $1, account_id = $2, name = $3,
-    amount = CAST(CAST($4 AS text) AS numeric), currency = $5,
-    billing_interval = $6, interval_count = $7, interval_unit = $8, due_on = CAST(CAST($9 AS text) AS date),
-    counterparty_name = $10, counterparty_iban = $11, updated_at = now()
-WHERE id = $12 AND account_id = $2
+SET person_id=$1,space_id = $2, account_id = $3, name = $4,
+    amount = CAST(CAST($5 AS text) AS numeric), currency = $6,
+    billing_interval = $7, interval_count = $8, interval_unit = $9, due_on = CAST(CAST($10 AS text) AS date),
+    counterparty_name = $11, counterparty_iban = $12, updated_at = now()
+WHERE id = $13 AND account_id = $3
 `
 
 type UpdateRecurringIncomeParams struct {
+	PersonID         *uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
 	Name             string
@@ -388,6 +450,7 @@ type UpdateRecurringIncomeParams struct {
 
 func (q *Queries) UpdateRecurringIncome(ctx context.Context, arg UpdateRecurringIncomeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateRecurringIncome,
+		arg.PersonID,
 		arg.SpaceID,
 		arg.AccountID,
 		arg.Name,

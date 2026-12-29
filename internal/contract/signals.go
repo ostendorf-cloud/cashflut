@@ -86,7 +86,7 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 	if err != nil {
 		return out, err
 	}
-	out.States, out.Charges, out.Receipts = costs.states, costs.charges, receipts.states
+	out.States, out.Charges, out.Receipts = costs.states, costs.charges, slices.Concat(receipts.states, incoming.contributions)
 	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
 	for _, a := range out.Accounts {
 		accounts[a.ID] = a
@@ -133,7 +133,16 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 }
 
 func (in Signals) receiptsUntil(until time.Time) []Payment {
-	receipts := expectedPayments(in.Receipts, Person, until)
+	var receipts []Payment
+	for _, s := range in.Receipts {
+		if s.PersonID == nil {
+			receipts = append(receipts, expectedPayments([]State{s}, Person, until)...)
+			continue
+		}
+		if s.Outstanding.Sign() > 0 && s.Share.Sign() > 0 && !s.NextDue().After(until) {
+			receipts = append(receipts, Payment{Name: s.Name, AccountID: s.AccountID, Currency: s.Currency, Due: s.NextDue(), Amount: round2(new(big.Rat).Mul(s.Outstanding, s.Share)), Late: s.Late})
+		}
+	}
 	estimates := expectedPayments(in.Estimates, Person, until)
 	for i := range estimates {
 		estimates[i].Estimate = true

@@ -214,3 +214,48 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
 	check(550)
 }
+
+func TestContributionSchedule(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	owner.do(http.MethodPost, path, map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	person := (*h.People)[0]
+	a := owner.manualAccount("Shared", "current", "0")
+	allocation := assign(&h.Id, share{owner.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": person.Id, "percent": "40"}}
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", allocation, http.StatusOK, nil)
+	category := owner.category(h.Id, "contributions")
+	owner.addRule(category.Id, 10, map[string]any{"person_id": person.Id, "purpose": "Deposit"})
+	input := incomeBody(a.Id, "400", today()[:8]+"01")
+	input.PersonId = &person.Id
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	payment := owner.enter(a.Id, "300", "Alex", "Deposit")
+	if got := owner.transaction(payment.Id); got.MatchedPersonId == nil || *got.MatchedPersonId != person.Id {
+		t.Fatal("missing rule target")
+	}
+	var report gen.RecurringReport
+	owner.get("/v1/recurring", &report)
+	if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
+		t.Fatal("wrong number of schedules")
+	}
+	item := report.Groups[0].Items[0]
+	if item.Outstanding == nil || item.Late == nil || *item.Late != (today()[8:] != "01") {
+		t.Fatal("wrong due status")
+	}
+	equalAmounts(t, *item.Outstanding, "100")
+	var result gen.MoneyOverview
+	owner.get("/v1/overview", &result)
+	if len(result.Upcoming) != 1 {
+		t.Fatal("wrong number of receipts")
+	}
+	equalAmounts(t, *result.Upcoming[0].Amount, "60")
+	owner.enter(a.Id, "100", "Alex", "Deposit")
+	owner.get("/v1/overview", &result)
+	if len(result.Upcoming) != 0 {
+		t.Fatal("settled contribution is still expected")
+	}
+}

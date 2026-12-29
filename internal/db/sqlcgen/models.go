@@ -226,6 +226,7 @@ type CategoryRule struct {
 	MerchantCategoryCode *string
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	PersonID             *uuid.UUID
 }
 
 type Contract struct {
@@ -710,6 +711,7 @@ type RecurringIncome struct {
 	CounterpartyIban string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	PersonID         *uuid.UUID
 }
 
 type RepaymentAllocation struct {

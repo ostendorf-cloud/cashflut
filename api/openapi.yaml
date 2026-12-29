@@ -11041,6 +11041,16 @@ components:
       description: "A positive receipt. Set suggestion_id on creation to confirm an estimate."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11149,6 +11159,16 @@ components:
       description: "Original entries before following bookings."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11242,6 +11262,28 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        late:
+          type: "boolean"
+          description: "A contribution is still unpaid after its due date."
+          examples: [true]
+        outstanding:
+          type: "string"
+          description: "Unpaid contribution for this month in full."
+          examples: ["100.00"]
+        arrears:
+          type: "string"
+          description: "Unpaid contributions from earlier months."
+          examples: ["50.00"]
         full_amount:
           type: "string"
           description: "Full amount before applying a share, for editing."
@@ -11464,6 +11506,10 @@ components:
       description: "A balance, occurrence or excluded account."
       required: ["account_id", "name", "kind", "currency"]
       properties:
+        late:
+          type: "boolean"
+          description: "A contribution is still unpaid after its due date."
+          examples: [true]
         currency:
           type: "string"
           description: "ISO 4217."
@@ -14363,6 +14409,16 @@ components:
       description: "A rule with at least one condition. All conditions must hold."
       required: ["category_id", "priority"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         category_id:
           type: "string"
           description: "The category the rule sets."
@@ -14422,6 +14478,16 @@ components:
       description: "A rule of a space."
       required: ["id", "space_id", "category_id", "priority", "counterparty", "counterparty_iban", "purpose", "amount_min", "amount_max", "merchant_category_code"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         id:
           type: "string"
           description: "The id."

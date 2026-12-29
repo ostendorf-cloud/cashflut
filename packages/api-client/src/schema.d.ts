@@ -6641,6 +6641,18 @@ export interface components {
         IncomeInput: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6752,6 +6764,18 @@ export interface components {
         SavedIncome: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6840,6 +6864,33 @@ export interface components {
         };
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
+            /**
+             * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * @description A contribution is still unpaid after its due date.
+             * @example true
+             */
+            late?: boolean;
+            /**
+             * @description Unpaid contribution for this month in full.
+             * @example 100.00
+             */
+            outstanding?: string;
+            /**
+             * @description Unpaid contributions from earlier months.
+             * @example 50.00
+             */
+            arrears?: string;
             /**
              * @description Full amount before applying a share, for editing.
              * @example 120.00
@@ -7045,6 +7096,11 @@ export interface components {
         };
         /** @description A balance, occurrence or excluded account. */
         OverviewLine: {
+            /**
+             * @description A contribution is still unpaid after its due date.
+             * @example true
+             */
+            late?: boolean;
             /**
              * @description ISO 4217.
              * @example EUR
@@ -9692,6 +9748,18 @@ export interface components {
         CategoryRuleInput: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The category the rule sets.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -9750,6 +9818,18 @@ export interface components {
         };
         /** @description A rule of a space. */
         CategoryRule: {
+            /**
+             * Format: uuid
+             * @description An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
             /**
              * Format: uuid
              * @description The id.

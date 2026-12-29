@@ -3,11 +3,12 @@
 -- name: ListRecurringIncomes :many
 -- The recurring_incomes of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the recurring_incomes are followed in.
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM recurring_incomes c
+LEFT JOIN household_people hp ON hp.id=c.person_id
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = sqlc.arg(user_id)
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
@@ -26,16 +27,16 @@ LIMIT 5000;
 SELECT count(*) FROM recurring_incomes WHERE space_id = @space_id;
 
 -- name: InsertRecurringIncome :exec
-INSERT INTO recurring_incomes (id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
+INSERT INTO recurring_incomes (person_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     counterparty_name, counterparty_iban)
-VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(name),
+VALUES (sqlc.narg(person_id),sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(name),
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency), sqlc.arg(billing_interval), sqlc.narg(interval_count), sqlc.narg(interval_unit),
     CAST(CAST(sqlc.arg(due_on) AS text) AS date),
     sqlc.arg(counterparty_name), sqlc.arg(counterparty_iban));
 
 -- name: UpdateRecurringIncome :execrows
 UPDATE recurring_incomes
-SET space_id = sqlc.arg(space_id), account_id = sqlc.arg(account_id), name = sqlc.arg(name),
+SET person_id=sqlc.narg(person_id),space_id = sqlc.arg(space_id), account_id = sqlc.arg(account_id), name = sqlc.arg(name),
     amount = CAST(CAST(sqlc.arg(amount) AS text) AS numeric), currency = sqlc.arg(currency),
     billing_interval = sqlc.arg(billing_interval), interval_count = sqlc.narg(interval_count), interval_unit = sqlc.narg(interval_unit), due_on = CAST(CAST(sqlc.arg(due_on) AS text) AS date),
     counterparty_name = sqlc.arg(counterparty_name), counterparty_iban = sqlc.arg(counterparty_iban), updated_at = now()
@@ -83,3 +84,16 @@ SELECT input.id, @user_id, a.id, input.included
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@account_ids::uuid[]) AS account_id,
              unnest(@included::boolean[]) AS included) AS input
 JOIN accounts a ON a.id = input.account_id;
+
+-- name: ContributionReceipts :many
+SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
+       sum(v.adjusted)::text AS received
+FROM counted_transactions v
+JOIN contribution_matches m ON m.transaction_id=v.transaction_id
+JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)
+WHERE v.user_id = @user_id AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
+GROUP BY p.id,v.account_id,v.currency,to_char(v.booking_date,'YYYY-MM')
+ORDER BY 4,1,2,3 LIMIT 100001;
+
+-- name: DeleteContributionSchedules :exec
+DELETE FROM recurring_incomes WHERE account_id = @account_id AND person_id IS NOT NULL;

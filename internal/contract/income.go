@@ -109,13 +109,28 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 				IBAN: r.CounterpartyIban,
 			},
 		}
-		in.contracts = append(in.contracts, Contract{
+		c := Contract{
 			ID: r.ID, SpaceID: r.SpaceID, Household: r.SpaceKind == "household",
 			Share: new(big.Rat).Quo(rat(r.MySharePercent), big.NewRat(100, 1)), Terms: t,
-		})
+		}
+		if r.PersonID != nil {
+			in.contributions = append(in.contributions, State{Contract: c, anchor: due, PersonID: r.PersonID, MemberID: r.MemberID, Outstanding: new(big.Rat), Arrears: new(big.Rat)})
+			continue
+		}
+		in.contracts = append(in.contracts, c)
 		if first := t.step(due, -1).AddDate(0, 0, -t.window()); first.Before(from) {
 			from = first
 		}
+	}
+	if len(in.contributions) > 0 {
+		paid, err := q.ContributionReceipts(ctx, user)
+		if err != nil {
+			return in, nil, err
+		}
+		if len(paid) > 100000 {
+			return in, nil, fault.LimitReached
+		}
+		followContributions(in.contributions, paid, today)
 	}
 	rejected, err := q.ListIncomeRejections(ctx, user)
 	if err != nil {
@@ -176,7 +191,7 @@ func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id 
 
 // SaveIncome stores a manual entry, confirmation or correction. A correction
 // leaves the initial match on the account that supplied it.
-func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestionID *uuid.UUID, t Terms) error {
+func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestionID, person, member *uuid.UUID, t Terms) error {
 	t, err := t.check(s.today())
 	if err != nil {
 		return err
@@ -185,6 +200,13 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 		space, err := lockAccount(ctx, q, user, t.AccountID)
 		if err != nil {
 			return err
+		}
+		target, err := db.ContributionTarget(ctx, q, space, person, member)
+		if err != nil {
+			return err
+		}
+		if target != nil && (t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
+			return fault.Invalid
 		}
 		if id != nil {
 			if suggestionID != nil {
@@ -195,7 +217,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 				Currency: t.Currency, BillingInterval: string(t.Interval),
 				IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
-				CounterpartyIban: t.Party.IBAN,
+				PersonID: target, CounterpartyIban: t.Party.IBAN,
 			}))
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
@@ -222,7 +244,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			Currency: t.Currency, BillingInterval: string(t.Interval),
 			IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 			DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
-			CounterpartyIban: t.Party.IBAN,
+			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
 		if err != nil || suggestionID == nil {
 			return err
@@ -257,4 +279,70 @@ func (s *Service) DismissIncome(ctx context.Context, user, id uuid.UUID) error {
 // RestoreIncome forgets a dismissal.
 func (s *Service) RestoreIncome(ctx context.Context, user, id uuid.UUID) error {
 	return s.write(ctx, user, func(q *sqlcgen.Queries) error { return changed(q.DeleteIncomeRejection(ctx, id)) })
+}
+
+// followContributions applies each month's credits to the oldest open dues in
+// that currency and account. A surplus does not pay a future month.
+func followContributions(states []State, credits []sqlcgen.ContributionReceiptsRow, today time.Time) {
+	type key struct {
+		person, account uuid.UUID
+		currency        string
+	}
+	type due struct {
+		state     *State
+		date      time.Time
+		remaining *big.Rat
+	}
+	groups := map[key][]due{}
+	current := today.Format("2006-01")
+	for i := range states {
+		s := &states[i]
+		k := key{*s.PersonID, s.AccountID, s.Currency}
+		for n := 0; ; n++ {
+			d := s.step(s.Due, n)
+			if d.Format("2006-01") > current {
+				break
+			}
+			s.steps = n
+			groups[k] = append(groups[k], due{s, d, rat(s.Amount)})
+		}
+	}
+	for _, items := range groups {
+		slices.SortStableFunc(items, func(a, b due) int { return a.date.Compare(b.date) })
+	}
+	for _, r := range credits {
+		if r.Month > current {
+			break
+		}
+		k := key{r.PersonID, r.AccountID, r.Currency}
+		left := rat(r.Received)
+		items := groups[k]
+		for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {
+			d := items[0]
+			if left.Cmp(d.remaining) < 0 {
+				d.remaining.Sub(d.remaining, left)
+				break
+			}
+			left.Sub(left, d.remaining)
+			items = items[1:]
+		}
+		groups[k] = items
+	}
+	for _, items := range groups {
+		for _, d := range items {
+			s := d.state
+			if d.date.Format("2006-01") == current {
+				s.Outstanding.Set(d.remaining)
+			} else {
+				s.Arrears.Add(s.Arrears, d.remaining)
+			}
+			s.Late = s.Late || d.date.Before(today)
+		}
+	}
+	for i := range states {
+		s := &states[i]
+		if s.Outstanding.Sign() == 0 && s.NextDue().Format("2006-01") == current {
+			s.steps++
+		}
+	}
 }
