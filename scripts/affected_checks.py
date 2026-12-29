@@ -13,9 +13,8 @@ every check, such as the Taskfile.
 
 The result is a JSON list of check names, printed and, when GITHUB_OUTPUT is set, written as
 `checks=<list>`. Every check runs on any event but a pull request, and when the changed files
-cannot be read. The release pull request runs every check too: its branch is that of release-me,
-release-me/main, and lies in the repository itself, not in a fork. Exits 1 when a map cannot be
-read, 2 for wrong usage.
+cannot be read. Release pull requests need the live opt-in label on the expected
+head. Exits 1 for a map error or a denied release, 2 for wrong usage.
 """
 
 from __future__ import annotations
@@ -29,10 +28,12 @@ import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import release_checks
+
 ROOT = Path(__file__).resolve().parent.parent
 ALWAYS = "always"
 # The branch of the release pull request, which release-me opens.
-RELEASE_BRANCH = "release-me/main"
+RELEASE_BRANCH = release_checks.BRANCH
 
 
 class MapError(Exception):
@@ -144,17 +145,25 @@ def main(argv: Sequence[str], root: Path = ROOT) -> int:
         return 1
     changed = None
     if is_release_pull_request(args.event, args.head_ref, args.head_repository, args.repository):
-        print("affected checks: every check runs: the release pull request", file=sys.stderr)
+        try:
+            release_checks.PullRequest(args.repository, args.head).require_label()
+        except release_checks.ReleaseError as error:
+            write_selection([])
+            release_checks.report(error)
+            return 1
     elif args.event == "pull_request" and args.base:
         changed = changed_files(root, args.base, args.head)
-    names = affected(checks, changed)
+    write_selection(affected(checks, changed))
+    return 0
+
+
+def write_selection(names: list[str]) -> None:
     text = json.dumps(names)
     print(text)
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as handle:
             handle.write(f"checks={text}\n")
-    return 0
 
 
 if __name__ == "__main__":

@@ -20,7 +20,9 @@ Run `task dev` to start PostgreSQL and the stubs through Compose and the server 
 task check
 ```
 
-`task --list` names every check. The Go tests start their own PostgreSQL from `mise.toml`, so they need no container engine. `docs-e2e`, `image-build`, `image-run` and `chart-install` need one. CI runs one job per check, named like the check, and each job runs the task of that name. A job is skipped when no changed file can affect it: the map is in `.github/affected-checks.json`. The release pull request, from the branch `release-me/main` of this repository, runs every check, and so does every run in which the job `affected` fails.
+`task --list` names every check. The Go tests start their own PostgreSQL from `mise.toml`, so they need no container engine. `docs-e2e`, `image-build`, `image-run` and `chart-install` need one. CI runs one job per check, named like the check, and each job runs the task of that name. A job is skipped when no changed file can affect it: the map is in `.github/affected-checks.json`. If `affected` fails outside a release pull request, CI runs every eligible check.
+
+On a pull request from this repository's `release-me/main` branch, `affected` fails and checks and scans wait until you add `ci: release`. Add the label when ready. Remove it to defer the release and wait for `affected` to fail again. With the label in place, wait for green checks and scans on the latest commit, then merge by hand.
 
 ## Commits and pull requests
 

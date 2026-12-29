@@ -2,9 +2,9 @@
 #
 # One job per check, named like the check. Each job runs exactly one task, the same one a person
 # runs locally. The first job lists the checks that the changed files can affect, and a check job
-# is skipped when it is not in the list. The release pull request, from the branch release-me/main
-# of this repository, runs every check. A push to the default branch runs every check, and so does
-# every run in which the first job does not succeed.
+# is skipped when it is not in the list.
+# Only a release pull request needs the ci: release label. If affected fails, other runs
+# fall back to every eligible check. A push to main always selects every check.
 #
 # Variables and secrets: none. The jobs use only the token of the run.
 name: check
@@ -28,6 +28,9 @@ jobs:
   affected:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       checks: ${{ steps.affected.outputs.checks }}
     steps:
@@ -44,6 +47,8 @@ jobs:
           --repository "$REPOSITORY" --head-ref="$HEAD_REF"
           --head-repository="$HEAD_REPOSITORY"
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event_name }}
@@ -53,7 +58,17 @@ jobs:
 
   actions-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'actions-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'actions-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -65,7 +80,17 @@ jobs:
 
   agents-md:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'agents-md')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'agents-md')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -79,7 +104,17 @@ jobs:
   # history. On a push to the default branch the script passes without a request.
   commit-signatures:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-signatures')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-signatures')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -97,7 +132,17 @@ jobs:
   # Every commit of the pull request has a Signed-off-by line. It needs the history.
   commit-signoff:
     needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-signoff')) }}
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-signoff')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -114,7 +159,17 @@ jobs:
   # Every commit of the pull request has a Conventional Commit subject. Same checkout as above.
   commit-subjects:
     needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-subjects')) }}
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-subjects')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -132,7 +187,17 @@ jobs:
   # vulnerable dependency. A push has no pull request data, so the job is skipped there.
   dependency-review:
     needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'dependency-review')) }}
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'dependency-review')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -143,7 +208,17 @@ jobs:
 
   gitignore:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'gitignore')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'gitignore')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -155,7 +230,17 @@ jobs:
 
   license-headers:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'license-headers')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'license-headers')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -167,7 +252,17 @@ jobs:
 
   license-spdx:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'license-spdx')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'license-spdx')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -179,7 +274,17 @@ jobs:
 
   renovate-config:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'renovate-config')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'renovate-config')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -191,7 +296,17 @@ jobs:
 
   scripts-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'scripts-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'scripts-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -203,7 +318,17 @@ jobs:
 
   scripts-test:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'scripts-test')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'scripts-test')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -215,7 +340,17 @@ jobs:
 
   spelling:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'spelling')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'spelling')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -227,7 +362,17 @@ jobs:
 
   wording:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'wording')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'wording')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -239,7 +384,17 @@ jobs:
 
   go-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -251,7 +406,17 @@ jobs:
 
   go-test:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-test')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-test')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -266,7 +431,17 @@ jobs:
 
   go-vuln:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-vuln')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-vuln')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -278,7 +453,17 @@ jobs:
 
   generate:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'generate')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'generate')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -290,7 +475,17 @@ jobs:
 
   api-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'api-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'api-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -302,7 +497,17 @@ jobs:
 
   image-build:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'image-build')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'image-build')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -317,7 +522,17 @@ jobs:
 
   image-run:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'image-run')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'image-run')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -352,7 +567,17 @@ jobs:
 
   web-build:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-build')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-build')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -364,7 +589,17 @@ jobs:
 
   web-e2e:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-e2e')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-e2e')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -378,7 +613,17 @@ jobs:
 
   web-format:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-format')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-format')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -390,7 +635,17 @@ jobs:
 
   web-generate:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-generate')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-generate')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -402,7 +657,17 @@ jobs:
 
   web-i18n:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-i18n')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-i18n')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -414,7 +679,17 @@ jobs:
 
   web-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -426,7 +701,17 @@ jobs:
 
   web-test:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-test')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-test')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -438,7 +723,17 @@ jobs:
 
   web-typecheck:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-typecheck')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-typecheck')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -450,7 +745,17 @@ jobs:
 
   landing-build:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-build')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-build')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -462,7 +767,17 @@ jobs:
 
   landing-e2e:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-e2e')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-e2e')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -476,7 +791,17 @@ jobs:
 
   landing-i18n:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-i18n')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-i18n')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -488,7 +813,17 @@ jobs:
 
   landing-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -500,7 +835,17 @@ jobs:
 
   landing-test:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-test')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-test')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -512,7 +857,17 @@ jobs:
 
   landing-typecheck:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-typecheck')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-typecheck')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -524,7 +879,17 @@ jobs:
 
   chart-docs:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-docs')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-docs')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -536,7 +901,17 @@ jobs:
 
   chart-install:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-install')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-install')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -551,7 +926,17 @@ jobs:
 
   chart-kubeconform:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-kubeconform')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-kubeconform')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -563,7 +948,17 @@ jobs:
 
   chart-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -575,7 +970,17 @@ jobs:
 
   chart-unittest:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-unittest')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-unittest')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -587,7 +992,17 @@ jobs:
 
   docs-build:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-build')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-build')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -599,7 +1014,17 @@ jobs:
 
   docs-e2e:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-e2e')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-e2e')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -613,7 +1038,17 @@ jobs:
 
   docs-i18n:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-i18n')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-i18n')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -625,7 +1060,17 @@ jobs:
 
   docs-links:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-links')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-links')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -637,7 +1082,17 @@ jobs:
 
   docs-lint:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-lint')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-lint')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -649,7 +1104,17 @@ jobs:
 
   docs-test:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-test')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-test')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -663,7 +1128,17 @@ jobs:
 
   docs-typecheck:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-typecheck')) }}
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-typecheck')) ||
+        (needs.affected.result != 'success' && !(
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.ref == 'release-me/main' &&
+          github.event.pull_request.head.repo.full_name != '' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
