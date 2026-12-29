@@ -981,7 +981,7 @@ UPDATE transactions
 SET booking_date = CAST(CAST($1 AS text) AS date), amount = CAST(CAST($2 AS text) AS numeric),
     counterparty_name = $3, purpose = $4,
     -- The text changed, so a suggestion no longer fits and the model may be asked again.
-    ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+    proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
     category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
     category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()

@@ -128,6 +128,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 			VALUES ($1, $2, $3, $4, now() + interval '1 day')`, p.invitation, household, p.id.String()+"@invited.example.com", p.id)
 	}
 	for account, space := range spaces {
+		exec(t, owner, `INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`, space, p.id)
+		exec(t, owner, `INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending',uuid_send($2),'{}')`, space, p.id)
 		exec(t, owner, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'a', 'current', 'EUR')`, account, space, p.id)
 		exec(t, owner, `INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/' || gen_random_uuid(), 'k', 'image/png', 1)`, space, account)
@@ -392,8 +394,10 @@ func TestPolicies(t *testing.T) {
 		"imports":           {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"csv_mappings":      {anna.id: 3, ben.id: 3, stranger.id: 1},
 		// One per account of the seed.
-		"categories":     {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"category_rules": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"categories":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"category_proposals": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"sorting_visits":     {anna.id: 2, ben.id: 2, stranger.id: 1},
+		"category_rules":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 
 		"budgets":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"goals":                    {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -475,6 +479,8 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO csv_mappings (id, space_id, account_id, mapping) VALUES (gen_random_uuid(), $1, $2, '{}')`:                                                                                                        {anna.personal, anna.account},
 			`INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, locale) VALUES (gen_random_uuid(), $1, 'https://push.example.com/x', 'k', 'a', 'en-US')`:                                                 {anna.id},
 			`INSERT INTO categories (id, space_id, name, kind) VALUES (gen_random_uuid(), $1, 'x', 'spending')`:                                                                                                            {anna.personal},
+			`INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`:                                                                                                                                {anna.personal, anna.id},
+			`INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending','x','{}')`:                                                                                               {anna.personal},
 			`INSERT INTO category_rules (id, space_id, category_id, priority, purpose) VALUES (gen_random_uuid(), $1, $2, 1, 'x')`:                                                                                         {anna.personal, anna.category},
 			`INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`:                                                                                                                                     {anna.id},
 			`INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`:                                                                                                  {anna.id, anna.account},

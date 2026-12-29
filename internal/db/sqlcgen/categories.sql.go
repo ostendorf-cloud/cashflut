@@ -428,12 +428,13 @@ WHERE t.space_id = $2
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
 ORDER BY t.booking_date DESC, t.id DESC
-LIMIT 50
+LIMIT 50 OFFSET $3::int
 `
 
 type ListRuleMatchesParams struct {
-	RuleID  uuid.UUID
-	SpaceID uuid.UUID
+	RuleID     uuid.UUID
+	SpaceID    uuid.UUID
+	PageOffset int32
 }
 
 type ListRuleMatchesRow struct {
@@ -444,7 +445,7 @@ type ListRuleMatchesRow struct {
 // The newest 50 transactions one rule hits, with the count of all. The conditions are those of
 // SortSpace: keep both the same.
 func (q *Queries) ListRuleMatches(ctx context.Context, arg ListRuleMatchesParams) ([]ListRuleMatchesRow, error) {
-	rows, err := q.db.Query(ctx, listRuleMatches, arg.RuleID, arg.SpaceID)
+	rows, err := q.db.Query(ctx, listRuleMatches, arg.RuleID, arg.SpaceID, arg.PageOffset)
 	if err != nil {
 		return nil, err
 	}

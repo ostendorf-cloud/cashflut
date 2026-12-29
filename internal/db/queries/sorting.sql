@@ -42,7 +42,7 @@ SELECT count(*) FILTER (WHERE is_manual) AS manual,
 FROM recipients;
 
 -- name: ApplyAnswer :execrows
-UPDATE transactions t SET suggestion_source = 'ai',
+UPDATE transactions t SET proposal_id = sqlc.narg('proposal_id')::uuid, suggestion_source = 'ai',
     suggested_category_id = CASE WHEN NOT @automatic::boolean THEN sqlc.narg('candidate')::uuid END,
     category_id = CASE WHEN @automatic::boolean THEN sqlc.narg('candidate')::uuid END,
     category_source = CASE WHEN @automatic::boolean THEN 'ai' END,
@@ -52,3 +52,80 @@ UPDATE transactions t SET suggestion_source = 'ai',
 WHERE t.space_id = @space_id AND t.id=ANY(@ids::uuid[]) AND t.category_source IS NULL AND t.suggestion_source IS NULL
   AND (sqlc.narg('candidate')::uuid IS NULL OR EXISTS (SELECT FROM categories c
     WHERE c.space_id=t.space_id AND c.id=sqlc.narg('candidate') AND c.kind NOT IN ('transfer','contribution')));
+
+-- name: SortingWindow :one
+SELECT COALESCE((SELECT v.seen_through FROM sorting_visits v
+    WHERE v.space_id = @space_id AND v.user_id = cashflut_current_user()), 'epoch'::timestamptz)::timestamptz AS since_at,
+    clock_timestamp()::timestamptz AS through_at;
+
+-- name: VisitSorting :exec
+INSERT INTO sorting_visits(space_id,user_id,seen_through)
+VALUES (@space_id,cashflut_current_user(),@cutoff::timestamptz)
+ON CONFLICT(space_id,user_id) DO UPDATE SET seen_through = greatest(sorting_visits.seen_through, excluded.seen_through),
+    updated_at = now();
+
+-- name: SortingRows :many
+SELECT t.id, t.updated_at, t.counterparty_name, t.counterparty_iban, t.purpose, t.currency,
+    t.merchant_category_code, (t.amount < 0)::boolean AS outgoing, t.ai_run_id, t.ai_applied_at,
+    t.category_id, t.suggested_category_id, COALESCE(t.category_source,'')::text AS source,
+    p.id AS proposal_id, COALESCE(p.kind,'')::text AS proposal_kind
+FROM transactions t LEFT JOIN category_proposals p
+    ON p.id=t.proposal_id AND p.space_id=t.space_id AND p.state='pending'
+WHERE t.space_id = @space_id AND t.id > @after_id::uuid
+  AND (t.category_source IS NULL OR t.category_source='ai' OR p.id IS NOT NULL)
+ORDER BY t.id LIMIT 500;
+
+-- name: ReviewGroup :execrows
+UPDATE transactions SET
+    category_id = sqlc.narg('target')::uuid,
+    category_source = CASE WHEN sqlc.narg('target')::uuid IS NOT NULL THEN 'manual' END,
+    suggested_category_id = NULL, suggestion_source = 'ai', updated_at = now()
+WHERE transactions.space_id = @space_id AND transactions.id = ANY(@ids::uuid[]) AND category_source IS NULL
+  AND (sqlc.narg('target')::uuid IS NULL OR EXISTS (SELECT FROM categories c
+    WHERE c.space_id = @space_id AND c.id = sqlc.narg('target')));
+
+-- name: PendingProposals :many
+SELECT id, kind, draft, target_category_id, updated_at FROM category_proposals
+WHERE space_id = @space_id AND state='pending' AND id > @after_id::uuid
+ORDER BY id LIMIT 500;
+
+-- name: ResolveProposal :execrows
+UPDATE category_proposals SET state = @decision::text, draft='{}', target_category_id=NULL, updated_at=now()
+WHERE space_id = @space_id AND id = @id AND state='pending';
+
+-- name: UnlinkProposal :exec
+UPDATE transactions SET proposal_id=NULL, updated_at=now() WHERE space_id = @space_id AND proposal_id = @id::uuid;
+
+-- name: CloseProposals :exec
+WITH closed AS (
+UPDATE category_proposals p SET state='closed', draft='{}', target_category_id=NULL, updated_at=now()
+WHERE p.space_id = @space_id AND p.state='pending' AND (@disabled::boolean
+ OR NOT EXISTS (SELECT FROM transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
+    AND (p.kind='rule' OR t.category_source IS NULL)))
+RETURNING p.id, p.space_id
+)
+UPDATE transactions t SET proposal_id=NULL, updated_at=now()
+FROM closed WHERE t.space_id=closed.space_id AND t.proposal_id=closed.id;
+
+-- name: SortingSummary :one
+SELECT count(*) FILTER (WHERE t.category_source IS NULL AND t.suggested_category_id IS NULL AND p.id IS NULL) AS unsorted,
+    count(*) FILTER (WHERE t.category_source IS NULL AND (t.suggested_category_id IS NOT NULL OR p.id IS NOT NULL)) AS suggested,
+    count(*) FILTER (WHERE t.category_source='ai' AND t.ai_applied_at > @since_at::timestamptz AND t.ai_applied_at <= @through_at::timestamptz) AS recent,
+    (SELECT count(*) FROM category_proposals c WHERE c.space_id = @space_id AND c.state='pending')::bigint AS proposals
+FROM transactions t LEFT JOIN category_proposals p ON p.space_id=t.space_id AND p.id=t.proposal_id
+    AND p.kind='category' AND p.state='pending'
+WHERE t.space_id = @space_id AND (t.category_source IS NULL OR t.category_source='ai');
+
+-- name: SaveProposal :one
+INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft,target_category_id)
+VALUES (@space_id,@kind,'pending',@fingerprint,@draft,sqlc.narg('target')::uuid)
+ON CONFLICT(space_id,kind,fingerprint) DO UPDATE SET state='pending',draft=excluded.draft,
+    target_category_id=excluded.target_category_id,updated_at=now()
+WHERE category_proposals.state IN ('closed','pending')
+RETURNING id;
+
+-- name: PreviewEvidence :one
+SELECT (SELECT count(*) FROM transactions t WHERE t.space_id = @space_id)::bigint AS bookings,
+       (SELECT COALESCE(max(t.updated_at),'epoch') FROM transactions t WHERE t.space_id = @space_id)::timestamptz AS booked,
+       (SELECT count(*) FROM category_rules r WHERE r.space_id = @space_id)::bigint AS rules,
+       (SELECT COALESCE(max(r.updated_at),'epoch') FROM category_rules r WHERE r.space_id = @space_id)::timestamptz AS changed;

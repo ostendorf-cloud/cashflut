@@ -46,18 +46,18 @@ UPDATE transactions SET suggested_category_id = NULL, updated_at = now()
 WHERE id = @id AND space_id = @space_id AND category_source IS NULL AND suggested_category_id IS NOT NULL;
 
 -- name: ClearSuggestionsOfSpace :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
-WHERE space_id = @space_id AND suggestion_source IS NOT NULL AND ai_run_id IS NULL;
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
+WHERE space_id = @space_id AND suggested_category_id IS NOT NULL AND ai_run_id IS NULL;
 
 -- name: ClearSuggestionsOfAccount :exec
-UPDATE transactions SET ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
+UPDATE transactions SET proposal_id = NULL, ai_raw_score = NULL, ai_score = NULL, ai_run_id = NULL, ai_applied_at = NULL, ai_corrected = false,
     category_id = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_id END,
     category_source = CASE WHEN category_source IS DISTINCT FROM 'ai' THEN category_source END,
     suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = @account_id AND (suggestion_source IS NOT NULL OR ai_score IS NOT NULL);
 
 -- name: ClearSuggestionsOfCategories :exec
-UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
+UPDATE transactions SET proposal_id=NULL, suggested_category_id = NULL, suggestion_source = NULL, ai_score=NULL, ai_raw_score=NULL, updated_at = now()
 WHERE space_id = @space_id AND suggested_category_id = ANY(@ids::uuid[]);
 
 -- name: ListPeopleNames :many

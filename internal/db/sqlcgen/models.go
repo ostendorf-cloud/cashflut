@@ -200,6 +200,18 @@ type Category struct {
 	UpdatedAt    time.Time
 }
 
+type CategoryProposal struct {
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	Kind             string
+	State            string
+	Fingerprint      []byte
+	Draft            []byte
+	TargetCategoryID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type CategoryRule struct {
 	ID                   uuid.UUID
 	SpaceID              uuid.UUID
@@ -747,6 +759,15 @@ type RepaymentTotal struct {
 	Allocated     int64
 }
 
+type SortingVisit struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	UserID      uuid.UUID
+	SeenThrough time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Space struct {
 	ID                   uuid.UUID
 	Kind                 string
@@ -857,6 +878,7 @@ type Transaction struct {
 	AiRunID              *uuid.UUID
 	AiAppliedAt          *time.Time
 	AiCorrected          bool
+	ProposalID           *uuid.UUID
 }
 
 type User struct {

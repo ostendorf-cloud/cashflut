@@ -21,6 +21,7 @@ export function useMutations() {
     if (['forecast', 'goals', 'connections', 'household', 'transactions'].some((root) => all.has(root)))
       all.add('overview')
     // A contract takes its documents along.
+    if (all.has('transactions')) all.add('sorting')
     if (all.has('contracts')) all.add('documents')
     return Promise.all([...all].map((root) => cache.invalidateQueries({ key: [root] })))
   }
@@ -368,6 +369,20 @@ export function useMutations() {
   const refreshSorting = () =>
     refresh('accounts', 'categories', 'rules', 'transactions', 'statistics', 'contracts')
 
+  const reviewSorting = useMutation({
+    mutation: async (input: { id: string; action: Schemas['SortingAction'] }) => {
+      await $api.POST('/v1/spaces/{id}/sorting', { params: { path: { id: input.id } }, body: input.action })
+    },
+    onSettled: (_, __, input) =>
+      input.action.action === 'acknowledge' ? refresh('sorting') : refreshSorting(),
+  })
+  const undoSorting = useMutation({
+    mutation: async (input: { id: string; run_id: string; transaction_id?: string }) => {
+      const { id, ...payload } = input
+      await $api.POST('/v1/spaces/{id}/sorting/undo', { params: { path: { id } }, body: payload })
+    },
+    onSettled: refreshSorting,
+  })
   const createCategory = useMutation({
     mutation: async (input: Schemas['CategoryInput']) =>
       body(await $api.POST('/v1/categories', { body: input })),
@@ -803,6 +818,8 @@ export function useMutations() {
     deleteCategory,
     saveRule,
     acknowledgeReview,
+    reviewSorting,
+    undoSorting,
     deleteRule,
     previewRule,
     setCategory,

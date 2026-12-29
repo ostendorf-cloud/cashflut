@@ -228,6 +228,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	bodies["PUT /v1/transactions/{id}/repayment-expectation"] = map[string]any{"space_id": manual.SpaceId, "payer": "Shop"}
 	bodies["PUT /v1/spaces/{id}/ai/confirmation"] = map[string]any{"revision": uuid.New()}
 	bodies["POST /v1/spaces/{id}/sorting/undo"] = map[string]any{"run_id": uuid.New()}
+	bodies["POST /v1/spaces/{id}/sorting"] = map[string]any{"action": "acknowledge", "through": "2026-01-01T00:00:00Z"}
 	for _, r := range routes(t) {
 		if !strings.Contains(r.path, "{id}") {
 			continue

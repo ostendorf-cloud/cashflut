@@ -281,6 +281,9 @@ func switchModel(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, on bool)
 		return fmt.Errorf("set model switch: %w", err)
 	}
 	if !on {
+		if err := q.CloseProposals(ctx, sqlcgen.CloseProposalsParams{SpaceID: id, Disabled: true}); err != nil {
+			return fmt.Errorf("close proposals: %w", err)
+		}
 		if err := q.ClearSuggestionsOfSpace(ctx, id); err != nil {
 			return fmt.Errorf("clear suggestions: %w", err)
 		}

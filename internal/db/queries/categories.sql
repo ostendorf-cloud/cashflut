@@ -156,7 +156,7 @@ WHERE t.space_id = @space_id
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
 ORDER BY t.booking_date DESC, t.id DESC
-LIMIT 50;
+LIMIT 50 OFFSET @page_offset::int;
 
 -- name: ListManualCategoriesOfAccount :many
 SELECT DISTINCT category_id::uuid AS category_id FROM transactions

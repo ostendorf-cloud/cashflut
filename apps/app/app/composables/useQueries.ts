@@ -667,3 +667,25 @@ export function useInterestTaxQuery(id: MaybeRefOrGetter<string>) {
       ),
   })
 }
+
+export type SortingFilter = NonNullable<
+  import('@cashflut/api-client').paths['/v1/spaces/{id}/sorting']['get']['parameters']['query']
+>
+
+export function useSortingQuery(
+  space: MaybeRefOrGetter<string>,
+  filter: MaybeRefOrGetter<SortingFilter> = {},
+) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['sorting', toValue(space), toValue(filter)],
+    enabled: () => !!toValue(space),
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/spaces/{id}/sorting', {
+          params: { path: { id: toValue(space) }, query: toValue(filter) },
+          signal,
+        }),
+      ),
+  })
+}

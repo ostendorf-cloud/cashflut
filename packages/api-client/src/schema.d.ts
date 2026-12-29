@@ -1373,6 +1373,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{id}/sorting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review sorting
+         * @description Read totals and a page of groups or runs. Supply a reference to list its transactions. Keep the original since and through values while paging.
+         */
+        get: operations["getSorting"];
+        put?: never;
+        /**
+         * Review a sorting group
+         * @description Acknowledge a visit, assign a group or decide on a proposal. A changed group returns preview_changed.
+         */
+        post: operations["reviewSorting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{id}/sorting/undo": {
         parameters: {
             query?: never;
@@ -9244,6 +9268,86 @@ export interface components {
          * @enum {string}
          */
         CategoryKind: "income" | "spending" | "saving" | "transfer" | "contribution";
+        /** @description Totals count each booking once. A visit belongs to one member. */
+        SortingPage: {
+            /**
+             * Format: date-time
+             * @example 2026-12-29T11:00:00Z
+             */
+            since: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-29T11:00:00Z
+             */
+            through: string;
+            /** @example 2 */
+            unsorted: number;
+            /** @example 2 */
+            suggested: number;
+            /** @example 2 */
+            recent: number;
+            /** @example 2 */
+            proposals: number;
+            groups: components["schemas"]["SortingGroup"][];
+            items: components["schemas"]["Transaction"][];
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            next_cursor?: string;
+        };
+        /** @description A group, run or proposed change. Use its reference and version when reviewing it. */
+        SortingGroup: {
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /** @example 2 */
+            count: number;
+            /** @example Shop */
+            label: string;
+            /** @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */
+            version: string;
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-29T11:00:00Z
+             */
+            applied_at?: string;
+            rule?: components["schemas"]["CategoryRuleInput"];
+            /** @example Shop */
+            kind?: string;
+        };
+        /** @description Acknowledge through a displayed cutoff or act on a versioned group or proposal. */
+        SortingAction: {
+            /** @enum {string} */
+            action: "assign" | "accept" | "dismiss" | "acknowledge" | "approve" | "reject";
+            /**
+             * Format: date-time
+             * @example 2026-12-29T11:00:00Z
+             */
+            through?: string;
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id?: string;
+            /** @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */
+            version?: string;
+            /** @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */
+            preview_version?: string;
+            /**
+             * Format: uuid
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            rule?: components["schemas"]["CategoryRuleInput"];
+        };
         /**
          * @description manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model.
          * @enum {string}
@@ -9371,6 +9475,8 @@ export interface components {
         };
         /** @description A rule to try. */
         CategoryRulePreviewInput: components["schemas"]["CategoryRuleInput"] & {
+            /** @example 50 */
+            offset?: number;
             /**
              * Format: uuid
              * @description The rule being changed, or null for a new one.
@@ -9455,6 +9561,8 @@ export interface components {
         };
         /** @description What a rule would do. */
         CategoryRulePreview: {
+            /** @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa */
+            version?: string;
             /**
              * @description Transactions the conditions hit.
              * @example 12
@@ -9465,7 +9573,7 @@ export interface components {
              * @example 3
              */
             changed: number;
-            /** @description The newest 50 transactions the conditions hit, as before saving. */
+            /** @description Up to 50 matches from the requested offset, newest first, before saving. */
             items: components["schemas"]["CategoryRuleMatch"][];
         };
         /** @description The category to set. */
@@ -13128,6 +13236,81 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
+        };
+    };
+    getSorting: {
+        parameters: {
+            query?: {
+                /** @description List groups in this section. Omit for totals only. */
+                section?: "unsorted" | "suggested" | "recent" | "runs" | "proposals";
+                /** @description List the members of this group, proposal or run. */
+                reference?: string;
+                /** @description Continue from the previous page. */
+                cursor?: string;
+                /** @description Exclusive start of the displayed interval. */
+                since?: string;
+                /** @description Inclusive end of the displayed interval. */
+                through?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SortingPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    reviewSorting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SortingAction"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     undoSorting: {

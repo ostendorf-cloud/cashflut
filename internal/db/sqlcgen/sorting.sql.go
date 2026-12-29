@@ -11,30 +11,32 @@ import (
 )
 
 const applyAnswer = `-- name: ApplyAnswer :execrows
-UPDATE transactions t SET suggestion_source = 'ai',
-    suggested_category_id = CASE WHEN NOT $1::boolean THEN $2::uuid END,
-    category_id = CASE WHEN $1::boolean THEN $2::uuid END,
-    category_source = CASE WHEN $1::boolean THEN 'ai' END,
-    ai_score = $3::smallint, ai_raw_score = $4::smallint,
-    ai_run_id = CASE WHEN $1::boolean THEN $5::uuid END,
-    ai_applied_at = CASE WHEN $1::boolean THEN clock_timestamp() END, updated_at = now()
-WHERE t.space_id = $6 AND t.id=ANY($7::uuid[]) AND t.category_source IS NULL AND t.suggestion_source IS NULL
-  AND ($2::uuid IS NULL OR EXISTS (SELECT FROM categories c
-    WHERE c.space_id=t.space_id AND c.id=$2 AND c.kind NOT IN ('transfer','contribution')))
+UPDATE transactions t SET proposal_id = $1::uuid, suggestion_source = 'ai',
+    suggested_category_id = CASE WHEN NOT $2::boolean THEN $3::uuid END,
+    category_id = CASE WHEN $2::boolean THEN $3::uuid END,
+    category_source = CASE WHEN $2::boolean THEN 'ai' END,
+    ai_score = $4::smallint, ai_raw_score = $5::smallint,
+    ai_run_id = CASE WHEN $2::boolean THEN $6::uuid END,
+    ai_applied_at = CASE WHEN $2::boolean THEN clock_timestamp() END, updated_at = now()
+WHERE t.space_id = $7 AND t.id=ANY($8::uuid[]) AND t.category_source IS NULL AND t.suggestion_source IS NULL
+  AND ($3::uuid IS NULL OR EXISTS (SELECT FROM categories c
+    WHERE c.space_id=t.space_id AND c.id=$3 AND c.kind NOT IN ('transfer','contribution')))
 `
 
 type ApplyAnswerParams struct {
-	Automatic bool
-	Candidate *uuid.UUID
-	Score     *int16
-	Raw       *int16
-	RunID     uuid.UUID
-	SpaceID   uuid.UUID
-	Ids       []uuid.UUID
+	ProposalID *uuid.UUID
+	Automatic  bool
+	Candidate  *uuid.UUID
+	Score      *int16
+	Raw        *int16
+	RunID      uuid.UUID
+	SpaceID    uuid.UUID
+	Ids        []uuid.UUID
 }
 
 func (q *Queries) ApplyAnswer(ctx context.Context, arg ApplyAnswerParams) (int64, error) {
 	result, err := q.db.Exec(ctx, applyAnswer,
+		arg.ProposalID,
 		arg.Automatic,
 		arg.Candidate,
 		arg.Score,
@@ -47,6 +49,99 @@ func (q *Queries) ApplyAnswer(ctx context.Context, arg ApplyAnswerParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const closeProposals = `-- name: CloseProposals :exec
+WITH closed AS (
+UPDATE category_proposals p SET state='closed', draft='{}', target_category_id=NULL, updated_at=now()
+WHERE p.space_id = $1 AND p.state='pending' AND ($2::boolean
+ OR NOT EXISTS (SELECT FROM transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
+    AND (p.kind='rule' OR t.category_source IS NULL)))
+RETURNING p.id, p.space_id
+)
+UPDATE transactions t SET proposal_id=NULL, updated_at=now()
+FROM closed WHERE t.space_id=closed.space_id AND t.proposal_id=closed.id
+`
+
+type CloseProposalsParams struct {
+	SpaceID  uuid.UUID
+	Disabled bool
+}
+
+func (q *Queries) CloseProposals(ctx context.Context, arg CloseProposalsParams) error {
+	_, err := q.db.Exec(ctx, closeProposals, arg.SpaceID, arg.Disabled)
+	return err
+}
+
+const pendingProposals = `-- name: PendingProposals :many
+SELECT id, kind, draft, target_category_id, updated_at FROM category_proposals
+WHERE space_id = $1 AND state='pending' AND id > $2::uuid
+ORDER BY id LIMIT 500
+`
+
+type PendingProposalsParams struct {
+	SpaceID uuid.UUID
+	AfterID uuid.UUID
+}
+
+type PendingProposalsRow struct {
+	ID               uuid.UUID
+	Kind             string
+	Draft            []byte
+	TargetCategoryID *uuid.UUID
+	UpdatedAt        time.Time
+}
+
+func (q *Queries) PendingProposals(ctx context.Context, arg PendingProposalsParams) ([]PendingProposalsRow, error) {
+	rows, err := q.db.Query(ctx, pendingProposals, arg.SpaceID, arg.AfterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PendingProposalsRow{}
+	for rows.Next() {
+		var i PendingProposalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Draft,
+			&i.TargetCategoryID,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const previewEvidence = `-- name: PreviewEvidence :one
+SELECT (SELECT count(*) FROM transactions t WHERE t.space_id = $1)::bigint AS bookings,
+       (SELECT COALESCE(max(t.updated_at),'epoch') FROM transactions t WHERE t.space_id = $1)::timestamptz AS booked,
+       (SELECT count(*) FROM category_rules r WHERE r.space_id = $1)::bigint AS rules,
+       (SELECT COALESCE(max(r.updated_at),'epoch') FROM category_rules r WHERE r.space_id = $1)::timestamptz AS changed
+`
+
+type PreviewEvidenceRow struct {
+	Bookings int64
+	Booked   time.Time
+	Rules    int64
+	Changed  time.Time
+}
+
+func (q *Queries) PreviewEvidence(ctx context.Context, spaceID uuid.UUID) (PreviewEvidenceRow, error) {
+	row := q.db.QueryRow(ctx, previewEvidence, spaceID)
+	var i PreviewEvidenceRow
+	err := row.Scan(
+		&i.Bookings,
+		&i.Booked,
+		&i.Rules,
+		&i.Changed,
+	)
+	return i, err
 }
 
 const recipientPage = `-- name: RecipientPage :many
@@ -108,6 +203,79 @@ func (q *Queries) RecipientPage(ctx context.Context, arg RecipientPageParams) ([
 	return items, nil
 }
 
+const resolveProposal = `-- name: ResolveProposal :execrows
+UPDATE category_proposals SET state = $1::text, draft='{}', target_category_id=NULL, updated_at=now()
+WHERE space_id = $2 AND id = $3 AND state='pending'
+`
+
+type ResolveProposalParams struct {
+	Decision string
+	SpaceID  uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) ResolveProposal(ctx context.Context, arg ResolveProposalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolveProposal, arg.Decision, arg.SpaceID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reviewGroup = `-- name: ReviewGroup :execrows
+UPDATE transactions SET
+    category_id = $1::uuid,
+    category_source = CASE WHEN $1::uuid IS NOT NULL THEN 'manual' END,
+    suggested_category_id = NULL, suggestion_source = 'ai', updated_at = now()
+WHERE transactions.space_id = $2 AND transactions.id = ANY($3::uuid[]) AND category_source IS NULL
+  AND ($1::uuid IS NULL OR EXISTS (SELECT FROM categories c
+    WHERE c.space_id = $2 AND c.id = $1))
+`
+
+type ReviewGroupParams struct {
+	Target  *uuid.UUID
+	SpaceID uuid.UUID
+	Ids     []uuid.UUID
+}
+
+func (q *Queries) ReviewGroup(ctx context.Context, arg ReviewGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reviewGroup, arg.Target, arg.SpaceID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const saveProposal = `-- name: SaveProposal :one
+INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft,target_category_id)
+VALUES ($1,$2,'pending',$3,$4,$5::uuid)
+ON CONFLICT(space_id,kind,fingerprint) DO UPDATE SET state='pending',draft=excluded.draft,
+    target_category_id=excluded.target_category_id,updated_at=now()
+WHERE category_proposals.state IN ('closed','pending')
+RETURNING id
+`
+
+type SaveProposalParams struct {
+	SpaceID     uuid.UUID
+	Kind        string
+	Fingerprint []byte
+	Draft       []byte
+	Target      *uuid.UUID
+}
+
+func (q *Queries) SaveProposal(ctx context.Context, arg SaveProposalParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, saveProposal,
+		arg.SpaceID,
+		arg.Kind,
+		arg.Fingerprint,
+		arg.Draft,
+		arg.Target,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const sortingEvidence = `-- name: SortingEvidence :one
 WITH recipients AS (
     SELECT t.category_id, t.ai_run_id, t.ai_corrected,
@@ -157,6 +325,130 @@ func (q *Queries) SortingEvidence(ctx context.Context, arg SortingEvidenceParams
 	return i, err
 }
 
+const sortingRows = `-- name: SortingRows :many
+SELECT t.id, t.updated_at, t.counterparty_name, t.counterparty_iban, t.purpose, t.currency,
+    t.merchant_category_code, (t.amount < 0)::boolean AS outgoing, t.ai_run_id, t.ai_applied_at,
+    t.category_id, t.suggested_category_id, COALESCE(t.category_source,'')::text AS source,
+    p.id AS proposal_id, COALESCE(p.kind,'')::text AS proposal_kind
+FROM transactions t LEFT JOIN category_proposals p
+    ON p.id=t.proposal_id AND p.space_id=t.space_id AND p.state='pending'
+WHERE t.space_id = $1 AND t.id > $2::uuid
+  AND (t.category_source IS NULL OR t.category_source='ai' OR p.id IS NOT NULL)
+ORDER BY t.id LIMIT 500
+`
+
+type SortingRowsParams struct {
+	SpaceID uuid.UUID
+	AfterID uuid.UUID
+}
+
+type SortingRowsRow struct {
+	ID                   uuid.UUID
+	UpdatedAt            time.Time
+	CounterpartyName     string
+	CounterpartyIban     string
+	Purpose              string
+	Currency             string
+	MerchantCategoryCode string
+	Outgoing             bool
+	AiRunID              *uuid.UUID
+	AiAppliedAt          *time.Time
+	CategoryID           *uuid.UUID
+	SuggestedCategoryID  *uuid.UUID
+	Source               string
+	ProposalID           *uuid.UUID
+	ProposalKind         string
+}
+
+func (q *Queries) SortingRows(ctx context.Context, arg SortingRowsParams) ([]SortingRowsRow, error) {
+	rows, err := q.db.Query(ctx, sortingRows, arg.SpaceID, arg.AfterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SortingRowsRow{}
+	for rows.Next() {
+		var i SortingRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UpdatedAt,
+			&i.CounterpartyName,
+			&i.CounterpartyIban,
+			&i.Purpose,
+			&i.Currency,
+			&i.MerchantCategoryCode,
+			&i.Outgoing,
+			&i.AiRunID,
+			&i.AiAppliedAt,
+			&i.CategoryID,
+			&i.SuggestedCategoryID,
+			&i.Source,
+			&i.ProposalID,
+			&i.ProposalKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sortingSummary = `-- name: SortingSummary :one
+SELECT count(*) FILTER (WHERE t.category_source IS NULL AND t.suggested_category_id IS NULL AND p.id IS NULL) AS unsorted,
+    count(*) FILTER (WHERE t.category_source IS NULL AND (t.suggested_category_id IS NOT NULL OR p.id IS NOT NULL)) AS suggested,
+    count(*) FILTER (WHERE t.category_source='ai' AND t.ai_applied_at > $1::timestamptz AND t.ai_applied_at <= $2::timestamptz) AS recent,
+    (SELECT count(*) FROM category_proposals c WHERE c.space_id = $3 AND c.state='pending')::bigint AS proposals
+FROM transactions t LEFT JOIN category_proposals p ON p.space_id=t.space_id AND p.id=t.proposal_id
+    AND p.kind='category' AND p.state='pending'
+WHERE t.space_id = $3 AND (t.category_source IS NULL OR t.category_source='ai')
+`
+
+type SortingSummaryParams struct {
+	SinceAt   time.Time
+	ThroughAt time.Time
+	SpaceID   uuid.UUID
+}
+
+type SortingSummaryRow struct {
+	Unsorted  int64
+	Suggested int64
+	Recent    int64
+	Proposals int64
+}
+
+func (q *Queries) SortingSummary(ctx context.Context, arg SortingSummaryParams) (SortingSummaryRow, error) {
+	row := q.db.QueryRow(ctx, sortingSummary, arg.SinceAt, arg.ThroughAt, arg.SpaceID)
+	var i SortingSummaryRow
+	err := row.Scan(
+		&i.Unsorted,
+		&i.Suggested,
+		&i.Recent,
+		&i.Proposals,
+	)
+	return i, err
+}
+
+const sortingWindow = `-- name: SortingWindow :one
+SELECT COALESCE((SELECT v.seen_through FROM sorting_visits v
+    WHERE v.space_id = $1 AND v.user_id = cashflut_current_user()), 'epoch'::timestamptz)::timestamptz AS since_at,
+    clock_timestamp()::timestamptz AS through_at
+`
+
+type SortingWindowRow struct {
+	SinceAt   time.Time
+	ThroughAt time.Time
+}
+
+func (q *Queries) SortingWindow(ctx context.Context, spaceID uuid.UUID) (SortingWindowRow, error) {
+	row := q.db.QueryRow(ctx, sortingWindow, spaceID)
+	var i SortingWindowRow
+	err := row.Scan(&i.SinceAt, &i.ThroughAt)
+	return i, err
+}
+
 const undoSorting = `-- name: UndoSorting :execrows
 
 UPDATE transactions SET category_id = NULL, category_source = NULL,
@@ -178,4 +470,35 @@ func (q *Queries) UndoSorting(ctx context.Context, arg UndoSortingParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const unlinkProposal = `-- name: UnlinkProposal :exec
+UPDATE transactions SET proposal_id=NULL, updated_at=now() WHERE space_id = $1 AND proposal_id = $2::uuid
+`
+
+type UnlinkProposalParams struct {
+	SpaceID uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) UnlinkProposal(ctx context.Context, arg UnlinkProposalParams) error {
+	_, err := q.db.Exec(ctx, unlinkProposal, arg.SpaceID, arg.ID)
+	return err
+}
+
+const visitSorting = `-- name: VisitSorting :exec
+INSERT INTO sorting_visits(space_id,user_id,seen_through)
+VALUES ($1,cashflut_current_user(),$2::timestamptz)
+ON CONFLICT(space_id,user_id) DO UPDATE SET seen_through = greatest(sorting_visits.seen_through, excluded.seen_through),
+    updated_at = now()
+`
+
+type VisitSortingParams struct {
+	SpaceID uuid.UUID
+	Cutoff  time.Time
+}
+
+func (q *Queries) VisitSorting(ctx context.Context, arg VisitSortingParams) error {
+	_, err := q.db.Exec(ctx, visitSorting, arg.SpaceID, arg.Cutoff)
+	return err
 }

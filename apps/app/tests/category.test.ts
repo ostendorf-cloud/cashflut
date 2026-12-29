@@ -12,6 +12,7 @@ import {
   categoryOptions,
   draftRule,
   starterRules,
+  sortingBadge,
 } from '../app/utils/category'
 import { emptyRule, ruleInput } from '../app/utils/rule'
 
@@ -166,4 +167,11 @@ describe('starter rules', () => {
     expect(categoryLabel(translate, gifts, undefined, [{ ...other, space_id: 'other' }])).toBe('Gifts')
     expect(categoryLabel(() => 'Geschenke', gifts, undefined, [other])).toBe('Geschenke')
   })
+})
+
+it('counts open payments only once across areas', () => {
+  const personal = { unsorted: 2, suggested: 3, recent: 4, proposals: 1 }
+  const shared = { unsorted: 1, suggested: 0, recent: 1, proposals: 2 }
+  expect(sortingBadge(personal, shared)).toBe(6)
+  expect(sortingBadge(personal, undefined)).toBe(5)
 })
