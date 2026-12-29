@@ -77,7 +77,9 @@ class CheckJobs(unittest.TestCase):
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]
         ids = set(re.findall(r"^  ([A-Za-z0-9_-]+):[ \t]*$", jobs, re.MULTILINE))
         self.assertIn("affected", ids)
-        self.assertEqual(ids - {"affected"} - set(affected_checks.load_map(ROOT)), set())
+        self.assertEqual(
+            ids - {"affected", "fallback"} - set(affected_checks.load_map(ROOT)), set()
+        )
 
 
 class ChartInstall(unittest.TestCase):

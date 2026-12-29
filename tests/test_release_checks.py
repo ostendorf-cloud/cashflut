@@ -6,8 +6,10 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -201,6 +203,38 @@ PREDICATE = (
 
 
 class Wiring(unittest.TestCase):
+    def test_fallback_after_affected_failure(self) -> None:
+        job = workflow("check").split("\n  fallback:\n")[1].split("\n\n")[0]
+        self.assertIn("needs: affected", job)
+        self.assertIn("if: ${{ !cancelled() && needs.affected.result != 'success' }}", job)
+        self.assertIn("run: ${{ steps.decide.outputs.run }}", job)
+        self.assertIn("id: decide", job)
+        self.assertIn("shell: python", job)
+        for key, field in (
+            ("EVENT", "event_name"),
+            ("HEAD_REF", "event.pull_request.head.ref"),
+            ("HEAD_REPOSITORY", "event.pull_request.head.repo.full_name"),
+        ):
+            self.assertIn(f"{key}: ${{{{ github.{field} }}}}", job)
+        script = textwrap.dedent(job.split("run: |\n")[1])
+        for branch, repo, expected in (
+            (rc.BRANCH, "o/r", "false"),
+            ("Release-Me/main", "o/r", "true"),
+            (rc.BRANCH, "fork/r", "true"),
+            (rc.BRANCH, "", "true"),
+        ):
+            with self.subTest(branch=branch, repo=repo), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / "output"
+                env = {
+                    "EVENT": "pull_request",
+                    "HEAD_REF": branch,
+                    "HEAD_REPOSITORY": repo,
+                    "GITHUB_REPOSITORY": "o/r",
+                    "GITHUB_OUTPUT": str(output),
+                }
+                subprocess.run([sys.executable, "-c", script], env=env, check=True, timeout=5)
+                self.assertEqual(output.read_text(encoding="utf-8"), f"run={expected}\n")
+
     def test_every_check_guard(self) -> None:
         check = workflow("check")
         self.assertIn("on:\n  pull_request:\n  push:\n    branches: [main]\n", check)
@@ -209,17 +243,19 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("if:", jobs[2])
         for name in ("pull-requests: read", "PR_NUMBER:", "GITHUB_TOKEN:"):
             self.assertIn(name, jobs[2])
-        for name, job in zip(jobs[3::2], jobs[4::2], strict=True):
+        self.assertEqual(jobs[3], "fallback")
+        for name, job in zip(jobs[5::2], jobs[6::2], strict=True):
             with self.subTest(job=name):
                 pr_only = name in ("commit-signoff", "commit-subjects", "dependency-review")
                 prefix = "github.event_name == 'pull_request' && " if pr_only else ""
-                self.assertIn("needs: affected", job)
+                self.assertIn("needs: [affected, fallback]", job)
                 guard = re.search(r"    if: >-\n((?:      .*\n)+)", job)[1]
                 self.assertEqual(
                     " ".join(guard.split()),
                     f"!cancelled() && {prefix}( (needs.affected.result == 'success' && "
                     f"contains(fromJSON(needs.affected.outputs.checks), '{name}')) || "
-                    f"(needs.affected.result != 'success' && !( {PREDICATE} )) )",
+                    "(needs.fallback.result == 'success' && "
+                    "needs.fallback.outputs.run == 'true') )",
                 )
 
     def test_scans_and_label_events(self) -> None:

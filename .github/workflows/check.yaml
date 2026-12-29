@@ -24,7 +24,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The one job that runs no task: it reads .github/affected-checks*.json, see the script.
   affected:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -56,18 +55,41 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
 
-  actions-lint:
+  # Actions compares strings without regard to case. Check the event independently
+  # because a failed affected job may have no outputs.
+  fallback:
     needs: affected
+    if: ${{ !cancelled() && needs.affected.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        shell: python
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          import os
+          release = (
+              os.environ["EVENT"] == "pull_request"
+              and os.environ["HEAD_REF"] == "release-me/main"
+              and os.environ["HEAD_REPOSITORY"] != ""
+              and os.environ["HEAD_REPOSITORY"] == os.environ["GITHUB_REPOSITORY"]
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("run=false" if release else "run=true", file=output)
+
+  actions-lint:
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'actions-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -79,17 +101,12 @@ jobs:
       - run: task check:actions-lint
 
   agents-md:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'agents-md')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -103,17 +120,12 @@ jobs:
   # GitHub reports every commit of the pull request as verified. The job asks the API, so it needs no
   # history. On a push to the default branch the script passes without a request.
   commit-signatures:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'commit-signatures')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -131,17 +143,12 @@ jobs:
 
   # Every commit of the pull request has a Signed-off-by line. It needs the history.
   commit-signoff:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && github.event_name == 'pull_request' && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'commit-signoff')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -158,17 +165,12 @@ jobs:
 
   # Every commit of the pull request has a Conventional Commit subject. Same checkout as above.
   commit-subjects:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && github.event_name == 'pull_request' && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'commit-subjects')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -186,17 +188,12 @@ jobs:
   # The one job without a task: see the skill code-scanning. It fails a pull request that adds a
   # vulnerable dependency. A push has no pull request data, so the job is skipped there.
   dependency-review:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && github.event_name == 'pull_request' && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'dependency-review')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -207,17 +204,12 @@ jobs:
           license-check: false
 
   gitignore:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'gitignore')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -229,17 +221,12 @@ jobs:
       - run: task check:gitignore
 
   license-headers:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'license-headers')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -251,17 +238,12 @@ jobs:
       - run: task check:license-headers
 
   license-spdx:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'license-spdx')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -273,17 +255,12 @@ jobs:
       - run: task check:license-spdx
 
   renovate-config:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'renovate-config')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -295,17 +272,12 @@ jobs:
       - run: task check:renovate-config
 
   scripts-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'scripts-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -317,17 +289,12 @@ jobs:
       - run: task check:scripts-lint
 
   scripts-test:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'scripts-test')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -339,17 +306,12 @@ jobs:
       - run: task check:scripts-test
 
   spelling:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'spelling')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -361,17 +323,12 @@ jobs:
       - run: task check:spelling
 
   wording:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'wording')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -383,17 +340,12 @@ jobs:
       - run: task check:wording
 
   go-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'go-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -405,17 +357,12 @@ jobs:
       - run: task check:go-lint
 
   go-test:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'go-test')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -430,17 +377,12 @@ jobs:
           COMPOSE: docker compose
 
   go-vuln:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'go-vuln')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -452,17 +394,12 @@ jobs:
       - run: task check:go-vuln
 
   generate:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'generate')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -474,17 +411,12 @@ jobs:
       - run: task check:generate
 
   api-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'api-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -496,17 +428,12 @@ jobs:
       - run: task check:api-lint
 
   image-build:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'image-build')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -521,17 +448,12 @@ jobs:
           COMPOSE: docker compose
 
   image-run:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'image-run')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -566,17 +488,12 @@ jobs:
           COMPOSE: docker compose
 
   web-build:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-build')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -588,17 +505,12 @@ jobs:
       - run: task check:web-build
 
   web-e2e:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-e2e')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -612,17 +524,12 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   web-format:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-format')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -634,17 +541,12 @@ jobs:
       - run: task check:web-format
 
   web-generate:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-generate')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -656,17 +558,12 @@ jobs:
       - run: task check:web-generate
 
   web-i18n:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-i18n')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -678,17 +575,12 @@ jobs:
       - run: task check:web-i18n
 
   web-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -700,17 +592,12 @@ jobs:
       - run: task check:web-lint
 
   web-test:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-test')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -722,17 +609,12 @@ jobs:
       - run: task check:web-test
 
   web-typecheck:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'web-typecheck')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -744,17 +626,12 @@ jobs:
       - run: task check:web-typecheck
 
   landing-build:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-build')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -766,17 +643,12 @@ jobs:
       - run: task check:landing-build
 
   landing-e2e:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-e2e')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -790,17 +662,12 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   landing-i18n:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-i18n')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -812,17 +679,12 @@ jobs:
       - run: task check:landing-i18n
 
   landing-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -834,17 +696,12 @@ jobs:
       - run: task check:landing-lint
 
   landing-test:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-test')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -856,17 +713,12 @@ jobs:
       - run: task check:landing-test
 
   landing-typecheck:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'landing-typecheck')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -878,17 +730,12 @@ jobs:
       - run: task check:landing-typecheck
 
   chart-docs:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'chart-docs')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -900,17 +747,12 @@ jobs:
       - run: task check:chart-docs
 
   chart-install:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'chart-install')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -925,17 +767,12 @@ jobs:
           COMPOSE: docker compose
 
   chart-kubeconform:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'chart-kubeconform')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -947,17 +784,12 @@ jobs:
       - run: task check:chart-kubeconform
 
   chart-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'chart-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -969,17 +801,12 @@ jobs:
       - run: task check:chart-lint
 
   chart-unittest:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'chart-unittest')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -991,17 +818,12 @@ jobs:
       - run: task check:chart-unittest
 
   docs-build:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-build')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1013,17 +835,12 @@ jobs:
       - run: task check:docs-build
 
   docs-e2e:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-e2e')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1037,17 +854,12 @@ jobs:
           COMPOSE: docker compose
 
   docs-i18n:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-i18n')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1059,17 +871,12 @@ jobs:
       - run: task check:docs-i18n
 
   docs-links:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-links')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1081,17 +888,12 @@ jobs:
       - run: task check:docs-links
 
   docs-lint:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-lint')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1103,17 +905,12 @@ jobs:
       - run: task check:docs-lint
 
   docs-test:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-test')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1127,17 +924,12 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   docs-typecheck:
-    needs: affected
+    needs: [affected, fallback]
     if: >-
       !cancelled() && (
         (needs.affected.result == 'success' &&
           contains(fromJSON(needs.affected.outputs.checks), 'docs-typecheck')) ||
-        (needs.affected.result != 'success' && !(
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.ref == 'release-me/main' &&
-          github.event.pull_request.head.repo.full_name != '' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        ))
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
       )
     runs-on: ubuntu-latest
     timeout-minutes: 15
