@@ -9742,6 +9742,15 @@ components:
           type: "string"
           description: "The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member."
           examples: ["DE02120300000000202051"]
+        matched_user_id:
+          type: "string"
+          format: "uuid"
+          description: "The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts."
+          examples: ["01940000-0000-7000-8000-000000000001"]
+        contribution_conflict:
+          type: "boolean"
+          description: "An explicit category prevents the matched payment from counting as a contribution. Set the contribution category to confirm."
+          examples: [true]
         purpose:
           type: "string"
           description: "The purpose text."

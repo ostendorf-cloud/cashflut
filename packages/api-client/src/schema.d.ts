@@ -5438,6 +5438,17 @@ export interface components {
              */
             counterparty_iban: string;
             /**
+             * Format: uuid
+             * @description The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts.
+             * @example 01940000-0000-7000-8000-000000000001
+             */
+            matched_user_id?: string;
+            /**
+             * @description An explicit category prevents the matched payment from counting as a contribution. Set the contribution category to confirm.
+             * @example true
+             */
+            contribution_conflict?: boolean;
+            /**
              * @description The purpose text.
              * @example Invoice 42
              */

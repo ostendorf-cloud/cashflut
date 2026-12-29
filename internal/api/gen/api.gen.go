@@ -8204,6 +8204,11 @@ type Transaction struct {
 	// CategorySource How the category came about, or null when nothing sorted it.
 	CategorySource *CategorySource `json:"category_source"`
 
+	// ContributionConflict An explicit category prevents the matched payment from counting as a contribution. Set the contribution category to confirm.
+	//
+	// Examples: true
+	ContributionConflict *bool `json:"contribution_conflict,omitempty"`
+
 	// CounterpartyIban The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member.
 	//
 	// Examples: DE02120300000000202051
@@ -8223,6 +8228,11 @@ type Transaction struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
+
+	// MatchedUserId The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts.
+	//
+	// Examples: 01940000-0000-7000-8000-000000000001
+	MatchedUserId *openapi_types.UUID `json:"matched_user_id,omitempty"`
 
 	// MerchantCategoryCode The merchant category code.
 	//

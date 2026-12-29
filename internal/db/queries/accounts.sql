@@ -129,9 +129,13 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
            ORDER BY pm.kind DESC
        )::uuid[] AS project_ids,
        -- The own mark for the tax return.
-       tm.id AS tax_mark_id
+       tm.id AS tax_mark_id, matched.user_id AS matched_user_id,
+       ((matched.user_id IS NOT NULL AND t.category_source IN ('manual','rule')
+        AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
+LEFT JOIN categories c ON c.id = t.category_id
+LEFT JOIN contribution_members matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = sqlc.arg(user_id)
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('id')::uuid IS NULL OR t.id = sqlc.narg('id'))

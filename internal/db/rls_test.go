@@ -772,6 +772,18 @@ func TestPolicies(t *testing.T) {
 			if err != nil || n != want {
 				t.Errorf("contributions seen: %d, want %d, %v", n, want, err)
 			}
+			n, err = as(t, app, user, `SELECT 1 FROM cashflut_contribution_members($1) WHERE transaction_id=$2 AND user_id=$3`,
+				household, anna.sharedTransaction, anna.id)
+			if err != nil || n != want {
+				t.Errorf("member matches: %d, want %d, %v", n, want, err)
+			}
+		}
+		for _, account := range []uuid.UUID{ben.account, ben.shared} {
+			exec(t, owner, `UPDATE accounts SET iban='DE89370400440532013000' WHERE id=$1`, account)
+			if n, err := as(t, app, anna.id, `SELECT 1 FROM cashflut_contribution_members($1)`, household); err != nil || n != 0 {
+				t.Errorf("ambiguous or internal match: %d, %v", n, err)
+			}
+			exec(t, owner, `UPDATE accounts SET iban=NULL WHERE id=$1`, account)
 		}
 	})
 

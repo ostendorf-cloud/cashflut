@@ -503,6 +503,9 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 		CategoryId: t.CategoryID, CategorySource: (*gen.CategorySource)(optional(t.CategorySource)),
 		Suggestion: toSuggestion(t), ProjectIds: nonNil(t.ProjectIds), TaxMarkId: t.TaxMarkID,
 	}
+	if t.MatchedUserID != nil {
+		out.MatchedUserId, out.ContributionConflict = t.MatchedUserID, &t.ContributionConflict
+	}
 	if t.CategorySource == "ai" {
 		out.AiScore, out.AiRawScore = scoreValue(t.AiScore), scoreValue(t.AiRawScore)
 		out.AiRunId, out.AiAppliedAt = t.AiRunID, t.AiAppliedAt

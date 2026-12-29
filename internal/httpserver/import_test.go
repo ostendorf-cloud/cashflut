@@ -818,5 +818,8 @@ func TestHouseholdImportNeedsBankConfirmation(t *testing.T) {
 	if row.CounterpartyIban != bankstub.CurrentIBAN {
 		t.Fatal("missing imported counterparty")
 	}
+	if row.MatchedUserId != nil || row.ContributionConflict != nil {
+		t.Fatal("an import disclosed a private match")
+	}
 	manager.sorted(row.Id, nil, "")
 }

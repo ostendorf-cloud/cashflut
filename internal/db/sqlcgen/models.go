@@ -279,6 +279,11 @@ type ContractRejection struct {
 	IntervalUnit     *string
 }
 
+type ContributionMember struct {
+	TransactionID uuid.UUID
+	UserID        uuid.UUID
+}
+
 type Conversation struct {
 	ID                 uuid.UUID
 	UserID             uuid.UUID

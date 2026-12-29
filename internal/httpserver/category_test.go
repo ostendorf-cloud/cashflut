@@ -354,6 +354,20 @@ func TestTransfersAndContributions(t *testing.T) {
 	contributions := anna.category(h.Id, "contributions").Id
 	anna.sorted(saved[0].Id, &contributions, "transfer")
 	ben.sorted(saved[1].Id, &contributions, "transfer")
+	check := func(conflict bool) {
+		t.Helper()
+		got := anna.transaction(saved[0].Id)
+		if got.MatchedUserId == nil || *got.MatchedUserId != ben.me.Id ||
+			got.ContributionConflict == nil || *got.ContributionConflict != conflict {
+			t.Error("wrong contribution match or conflict")
+		}
+	}
+	check(false)
+	anna.setCategory(saved[0], &shared)
+	ben.resort(h.Id)
+	check(true)
+	anna.setCategory(saved[0], &contributions)
+	check(false)
 }
 
 func TestATransferStaysOne(t *testing.T) {
