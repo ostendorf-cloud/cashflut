@@ -4,6 +4,7 @@ package logo_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"os"
@@ -35,6 +36,10 @@ type provider struct {
 
 func (p *provider) Client(bank.Credentials) (bank.Client, error) {
 	return nil, errors.New("no client in this test")
+}
+
+func (p *provider) StoredTitle(json.RawMessage) (string, string, error) {
+	return "", "", bank.ErrUnreadable
 }
 
 func (p *provider) Logo(_ context.Context, address string) ([]byte, error) {
