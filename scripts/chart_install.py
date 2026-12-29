@@ -6,7 +6,7 @@ with kube-router, the controller of production, and a new pod waits about two se
 kube-router lets it through a policy. The default network of kind (kindnet) enforces no policy at
 all, so a start-up that fails in that gap passes on kind and fails in production.
 
-The check loads the images that the task built, and starts a PostgreSQL and the sign-in stub from
+The check loads the images it builds with Compose, and starts a PostgreSQL and the sign-in stub from
 `ci/backing-fixture.yaml` in a namespace of their own, behind a NetworkPolicy that admits the
 namespace of the chart only. PostgreSQL creates the roles of the server from
 `build/postgres/roles.sql` at its first start. The check then creates the five Secrets and installs
@@ -42,6 +42,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from compose_images import postgres_image
 from release import CHART as PROJECT
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,11 +70,6 @@ IMAGE, APP_IMAGE, LANDING_IMAGE, DOCS_IMAGE, STUB_IMAGE = (
     f"localhost/{built}" for built in BUILT_IMAGES
 )
 IMAGE_REPOSITORY = IMAGE.rsplit(":", 1)[0]
-# The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
-POSTGRES_SOURCE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
-)
 POSTGRES_IMAGE = f"localhost/{PROJECT}-ci-postgres:local"
 CURL_SOURCE = (
     "docker.io/curlimages/curl:8.24.0@sha256:"
@@ -300,7 +296,7 @@ def image_steps(engine: str, name: str, archive_dir: str, image: str) -> list[St
     ]  # fmt: skip
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def setup_steps(engine: str, name: str, archive_dir: str, port: int, postgres: str) -> list[Step]:
     """The cluster, the images, the namespace, the Secrets, the database and the stub."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
@@ -311,8 +307,8 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             Step(f"tag localhost/{built}", [engine, "tag", built, f"localhost/{built}"])
             for built in BUILT_IMAGES
         ),
-        Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
-        Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
+        Step("pull the database", [engine, "pull", postgres]),
+        Step("tag the database", [engine, "tag", postgres, POSTGRES_IMAGE]),
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
@@ -474,9 +470,9 @@ def helm_steps(kubeconfig: str) -> list[Step]:
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(engine: str, name: str, archive_dir: str, port: int, postgres: str) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [*setup_steps(engine, name, archive_dir, port, postgres), *helm_steps(kubeconfig)]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -551,6 +547,7 @@ def run_install(
     name: str,
     archive_dir: str,
     port: int,
+    postgres: str,
     run: Runner,
     capture: Capture,
     write: Writer,
@@ -558,7 +555,7 @@ def run_install(
 ) -> int:
     """Runs the plan and always deletes the cluster. Returns the exit code."""
     try:
-        for step in steps(engine, name, archive_dir, port):
+        for step in steps(engine, name, archive_dir, port, postgres):
             if not run_step(step, run, capture, write, pause):
                 print(f"chart_install: failed to {step.label}", file=sys.stderr)
                 for diagnose in diagnose_commands(engine, name, archive_dir):
@@ -575,24 +572,51 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: chart_install.py <compose command>", file=sys.stderr)
         return 2
+    try:
+        postgres = postgres_image(ROOT / "compose.yaml")
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
     engine = engine_of(argv[1])
 
     def run(command: Sequence[str]) -> int:
         print("+", " ".join(command), flush=True)
-        return subprocess.run(list(command), check=False).returncode  # noqa: S603
+        return subprocess.run(list(command), cwd=ROOT, check=False).returncode  # noqa: S603
 
     def capture(command: Sequence[str]) -> tuple[int, str]:
         result = subprocess.run(  # noqa: S603
-            list(command), check=False, capture_output=True, text=True
+            list(command), cwd=ROOT, check=False, capture_output=True, text=True
         )
         return result.returncode, result.stdout
 
     def write(path: str, text: str) -> None:
         Path(path).write_text(text, encoding="utf-8")
 
+    build = [
+        *shlex.split(argv[1]),
+        "--profile",
+        "app",
+        "build",
+        "api",
+        "app",
+        "docs",
+        "landing",
+        "oidc-stub",
+    ]
+    if run(build):
+        print("chart_install: failed to build images", file=sys.stderr)
+        return 1
+
     with tempfile.TemporaryDirectory() as archive_dir:
         return run_install(
-            engine, cluster_name(os.getpid()), archive_dir, free_port(), run, capture, write
+            engine,
+            cluster_name(os.getpid()),
+            archive_dir,
+            free_port(),
+            postgres,
+            run,
+            capture,
+            write,
         )
 
 

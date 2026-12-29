@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the chart install check, with every command replaced."""
 
+import contextlib
+import io
+import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,9 +53,24 @@ class Recorder:
     def write(self, path: str, text: str) -> None:
         self.written[path] = text
 
+    def execute(self, command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if kwargs.get("capture_output"):
+            code, output = self.capture(command)
+        else:
+            code, output = self(command), ""
+        return subprocess.CompletedProcess(command, code, output)
+
     def go(self, engine: str = "docker") -> int:
         return chart_install.run_install(
-            engine, "c1", "/tmp/x", 40000, self, self.capture, self.write, self.pauses.append
+            engine,
+            "c1",
+            "/tmp/x",
+            40000,
+            chart_install.postgres_image(ROOT / "compose.yaml"),
+            self,
+            self.capture,
+            self.write,
+            self.pauses.append,
         )
 
     def flat(self) -> list[str]:
@@ -58,6 +78,74 @@ class Recorder:
 
 
 class EngineTest(unittest.TestCase):
+    def test_build_failure_stops_before_setup(self) -> None:
+        with patch("subprocess.run") as run:
+            run.return_value.returncode = 1
+            self.assertEqual(chart_install.main(["chart_install.py", "docker compose"]), 1)
+            run.assert_called_once()
+            self.assertIn("build", run.call_args.args[0])
+
+    def test_build_and_load_compose_pin(self) -> None:
+        for engine in ("docker", "podman"):
+            for name, tag, digit in (
+                ("postgres", "18", "a"),
+                ("postgres", "18", "b"),
+                ("postgres", "19", "a"),
+                ("db.example/postgres", "18", "a"),
+            ):
+                pin = f"{name}:{tag}@sha256:" + digit * 64
+                source = "docker.io/library/" + pin if name == "postgres" else pin
+                recorder = Recorder()
+
+                with (
+                    self.subTest(engine=engine, pin=pin),
+                    tempfile.TemporaryDirectory() as tmp,
+                    patch.object(chart_install, "ROOT", Path(tmp)),
+                    patch("subprocess.run", side_effect=recorder.execute),
+                    patch.object(chart_install, "free_port", return_value=40000),
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    (Path(tmp) / "compose.yaml").write_text(
+                        f"services:\n  postgres:\n    image: '{pin}'\n", encoding="utf-8"
+                    )
+                    self.assertEqual(
+                        chart_install.main(
+                            ["chart_install.py", f"{engine} compose --project-name ci"]
+                        ),
+                        0,
+                    )
+                commands = recorder.commands
+                self.assertEqual(
+                    commands[0],
+                    [
+                        engine,
+                        *[
+                            "compose",
+                            "--project-name",
+                            "ci",
+                            "--profile",
+                            "app",
+                            "build",
+                            "api",
+                            "app",
+                            "docs",
+                            "landing",
+                            "oidc-stub",
+                        ],
+                    ],
+                )
+                self.assertEqual(sum("build" in c for c in commands), 1)
+                self.assertIn([engine, "pull", source], commands)
+                self.assertIn(
+                    [engine, "tag", source, "localhost/cashflut-ci-postgres:local"], commands
+                )
+                self.assertTrue(
+                    any(
+                        c[-3:] == ["images", "import", "/tmp/cashflut-ci-postgres.tar"]
+                        for c in commands
+                    )
+                )
+
     def test_the_engine_is_the_first_word(self) -> None:
         self.assertEqual(chart_install.engine_of("podman compose"), "podman")
         self.assertEqual(chart_install.engine_of("docker compose"), "docker")

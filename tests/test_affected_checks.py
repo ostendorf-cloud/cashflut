@@ -44,6 +44,13 @@ class Glob(unittest.TestCase):
 
 
 class Affected(unittest.TestCase):
+    def test_compose_inputs_select_both_fixtures(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        for path in ("compose.yaml", "scripts/compose_images.py"):
+            jobs = affected_checks.affected(checks, [path])
+            self.assertIn("chart-install", jobs)
+            self.assertIn("image-run", jobs)
+
     def test_no_changed_list_means_every_check(self):
         self.assertEqual(affected_checks.affected(CHECKS, None), ["docs", "lint", "site"])
 

@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the image run check, with the container engine replaced."""
 
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -26,6 +29,57 @@ GOOD_ANSWERS = {
 
 
 class EngineTest(unittest.TestCase):
+    def test_database_run_uses_compose_pin(self) -> None:
+        def execute(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(command, int("/bin/sh" in command), "0")
+
+        for engine in ("docker", "podman"):
+            for name, tag, digit in (
+                ("postgres", "18", "a"),
+                ("postgres", "18", "b"),
+                ("postgres", "19", "a"),
+                ("db.example/postgres", "18", "a"),
+            ):
+                pin = f"{name}:{tag}@sha256:" + digit * 64
+                source = "docker.io/library/" + pin if name == "postgres" else pin
+                with (
+                    self.subTest(engine=engine, pin=pin),
+                    tempfile.TemporaryDirectory() as tmp,
+                    patch.object(image_run, "ROOT", Path(tmp)),
+                    patch("subprocess.run", side_effect=execute) as run,
+                    patch.object(image_run, "inspect_json", return_value={"Config": GOOD_CONFIG}),
+                    patch.object(image_run, "container_findings", return_value=[]),
+                    patch.object(image_run, "check_published", return_value=[]),
+                    patch.object(image_run, "stop_and_check_exit", return_value=[]),
+                ):
+                    (Path(tmp) / "compose.yaml").write_text(
+                        f"services:\n  postgres:\n    image: {pin}\n", encoding="utf-8"
+                    )
+                    self.assertEqual(image_run.main([f"{engine} compose"]), 0)
+                    commands = [call.args[0] for call in run.call_args_list]
+                    self.assertEqual(commands[0], image_run.build_command(engine))
+                    self.assertIn(
+                        [
+                            engine,
+                            "run",
+                            "--detach",
+                            "--name",
+                            "cashflut-check-postgres",
+                            "--network",
+                            "cashflut-check",
+                            "--env",
+                            "POSTGRES_USER=cashflut",
+                            "--env",
+                            "POSTGRES_PASSWORD=cashflut",
+                            "--env",
+                            "POSTGRES_DB=cashflut",
+                            "--volume",
+                            f"{ROOT}/build/postgres/roles.sql:/docker-entrypoint-initdb.d/roles.sql:ro",
+                            source,
+                        ],
+                        commands,
+                    )
+
     def test_docker_gets_no_podman_flag(self):
         command = image_run.hardened_run_command("docker", "c", "img")
         self.assertNotIn("--read-only-tmpfs=false", command)
@@ -51,11 +105,6 @@ class RunCommandTest(unittest.TestCase):
         self.assertIn("127.0.0.1::8080", command)
         self.assertIn("127.0.0.1::9090", command)
         self.assertEqual(command[-2:], ["img", "migrate"])
-
-    def test_the_database_is_the_one_of_compose(self) -> None:
-        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.assertIn(image_run.DATABASE_IMAGE.removeprefix("docker.io/library/"), compose)
-        self.assertEqual(image_run.database_command("podman")[-1], image_run.DATABASE_IMAGE)
 
 
 class ImageFindingsTest(unittest.TestCase):

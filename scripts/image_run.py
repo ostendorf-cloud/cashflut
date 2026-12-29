@@ -28,6 +28,8 @@ import urllib.request
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from compose_images import postgres_image
+
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "cashflut"
 IMAGE = f"localhost/{PROGRAM}-api:check"
@@ -43,11 +45,6 @@ REQUIRED_LABELS = (
 HEALTH_WAIT_SECONDS = 20
 NETWORK = f"{PROGRAM}-check"
 DATABASE = f"{PROGRAM}-check-postgres"
-# The image of compose.yaml.
-DATABASE_IMAGE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
-)
 # Creates the roles of the server when the database is new.
 ROLES = ROOT / "build" / "postgres" / "roles.sql"
 # The settings the server needs to start. The values are made up: the check signs nobody in.
@@ -100,12 +97,12 @@ def hardened_run_command(
     return [*command, image, *arguments]
 
 
-def database_command(engine: str) -> list[str]:
+def database_command(engine: str, postgres: str) -> list[str]:
     return [
         engine, "run", "--detach", "--name", DATABASE, "--network", NETWORK,
         "--env", "POSTGRES_USER=cashflut", "--env", "POSTGRES_PASSWORD=cashflut",
         "--env", "POSTGRES_DB=cashflut",
-        "--volume", f"{ROLES}:/docker-entrypoint-initdb.d/roles.sql:ro", DATABASE_IMAGE,
+        "--volume", f"{ROLES}:/docker-entrypoint-initdb.d/roles.sql:ro", postgres,
     ]  # fmt: skip
 
 
@@ -234,7 +231,7 @@ def check_published(engine: str, container: str) -> list[str]:
     )
 
 
-def check_image(engine: str, image: str) -> list[str]:
+def check_image(engine: str, image: str, postgres: str) -> list[str]:
     """Runs the image against a database of its own."""
     findings = image_findings(_config(inspect_json(engine, "image", image)))
     shell = run(
@@ -252,7 +249,7 @@ def check_image(engine: str, image: str) -> list[str]:
         run(command, check=False)
     try:
         run([engine, "network", "create", NETWORK])
-        run(database_command(engine))
+        run(database_command(engine, postgres))
         # The migration waits for the database itself.
         run(hardened_run_command(engine, migration, image, ["migrate"]))
         if run([engine, "wait", migration]).stdout.strip() != "0":
@@ -278,9 +275,14 @@ def main(argv: Sequence[str]) -> int:
     if len(argv) != 1:
         print("usage: image_run.py <compose command>", file=sys.stderr)
         return 2
+    try:
+        postgres = postgres_image(ROOT / "compose.yaml")
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        return 1
     engine = engine_of(argv[0])
     run(build_command(engine))
-    findings = check_image(engine, IMAGE)
+    findings = check_image(engine, IMAGE, postgres)
     for finding in findings:
         print(f"image run: {finding}", file=sys.stderr)
     print("image run:", "failed" if findings else "ok")
