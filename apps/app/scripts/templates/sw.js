@@ -13,10 +13,10 @@ const pages = {
   sync_failing: 'bank-access',
   unusual_charge: 'transactions',
   double_charge: 'transactions',
-  low_leftover: 'contracts',
+  low_leftover: '',
   notice_date: 'contracts',
-  deposit_ending: '',
-  offer_ending: '',
+  deposit_ending: 'accounts',
+  offer_ending: 'accounts',
 }
 
 /** The language of the payload when the app has it, else the first one. */

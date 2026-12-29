@@ -515,3 +515,16 @@ func TestCustomContract(t *testing.T) {
 		t.Fatal("quarterly interval not normalized")
 	}
 }
+
+func TestOverviewCountsManualBalancesAndOutstandingPayments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", ago(0)), http.StatusCreated, nil)
+	var out gen.MoneyOverview
+	p.do(http.MethodGet, "/v1/overview", nil, http.StatusOK, &out)
+	if len(out.Currencies) != 1 || out.Currencies[0].Remaining == nil || *out.Currencies[0].Remaining != "550.00" || len(out.Currencies[0].Lines) != 2 {
+		t.Fatal("expected cash less rent with both lines")
+	}
+}

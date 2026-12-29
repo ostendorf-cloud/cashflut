@@ -2586,6 +2586,23 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/overview":
+    get:
+      operationId: "getOverview"
+      tags: ["contracts"]
+      summary: "Money left through the cutoff"
+      description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total."
+      responses:
+        "200":
+          description: "The remainder and its signed lines."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/MoneyOverview"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
   "/v1/contracts":
     get:
       operationId: "listContracts"
@@ -9338,6 +9355,64 @@ components:
       type: "string"
       description: "Whose contracts are summed up."
       enum: ["person", "household"]
+    MoneyOverview:
+      type: "object"
+      description: "Money left at the end of the current UTC month."
+      required: ["cutoff", "currencies"]
+      properties:
+        cutoff:
+          type: "string"
+          description: "Last day included."
+          examples: ["2026-06-30"]
+        currencies:
+          type: "array"
+          description: "One breakdown per selected currency."
+          items:
+            $ref: "#/components/schemas/OverviewCurrency"
+    OverviewCurrency:
+      type: "object"
+      description: "Balances plus income less costs and savings."
+      required: ["currency", "lines"]
+      properties:
+        currency:
+          type: "string"
+          description: "ISO 4217."
+          examples: ["EUR"]
+        remaining:
+          type: "string"
+          description: "Exact decimal sum of the lines with amounts. Absent when unavailable."
+          examples: ["850.00"]
+        lines:
+          type: "array"
+          description: "Personal shares rounded to cents."
+          items:
+            $ref: "#/components/schemas/OverviewLine"
+    OverviewLine:
+      type: "object"
+      description: "A balance, occurrence or excluded account."
+      required: ["account_id", "name", "kind"]
+      properties:
+        account_id:
+          type: "string"
+          format: "uuid"
+          description: "Visible account."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        name:
+          type: "string"
+          description: "Account or recurring item."
+          examples: ["Rent"]
+        kind:
+          type: "string"
+          description: "Estimates are unconfirmed receipts."
+          enum: ["balance", "payment", "saving", "estimate", "income", "unknown_source", "expired", "disconnected", "never_synced", "stale", "incomplete", "missing"]
+        amount:
+          type: "string"
+          description: "Signed decimal contribution, absent for unavailable balances."
+          examples: ["-450.00"]
+        due:
+          type: "string"
+          description: "UTC due date of an occurrence."
+          examples: ["2026-06-15"]
     ContractInput:
       type: "object"
       description: "A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar."

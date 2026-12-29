@@ -2,7 +2,30 @@
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
+  "overview": {
+    "left": "Diesen Monat noch übrig",
+    "through": "Bis einschließlich {date}",
+    "unavailable": "Keine Summe für {currency}",
+    "breakdown": "Wie setzt sich der Betrag zusammen?",
+    "empty": "Keine Konten für die Übersicht",
+    "choose": "Füge ein Konto mit verfügbarem Geld hinzu.",
+    "kind": {
+      "balance": "Kontostand",
+      "payment": "Zahlung",
+      "saving": "Sparbetrag",
+      "estimate": "Geschätzte Einnahme",
+      "income": "Einnahme",
+      "unknown_source": "bleibt außen vor. Die Quelle fehlt. Trage einen Kontostand ein oder verbinde die Bank erneut.",
+      "expired": "Die Zustimmung ist abgelaufen.",
+      "disconnected": "Die Verbindung fehlt.",
+      "never_synced": "Der erste Abruf fehlt.",
+      "stale": "Der letzte Abruf liegt mindestens 24 Stunden zurück.",
+      "incomplete": "Der Abruf ist unvollständig.",
+      "missing": "Der Kontostand fehlt."
+    }
+  },
   "nav": {
+    "overview": "Übersicht",
     "label": "Hauptnavigation",
     "sidebar": "Seitenleiste",
     "toggle": "Seitenleiste umschalten",

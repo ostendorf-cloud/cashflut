@@ -2,7 +2,30 @@
   "a11y": {
     "skip": "Skip to the content"
   },
+  "overview": {
+    "left": "Left this month",
+    "through": "Through {date}",
+    "unavailable": "No total for {currency}",
+    "breakdown": "How is this calculated?",
+    "empty": "No accounts to show",
+    "choose": "Add an account with money available.",
+    "kind": {
+      "balance": "Balance",
+      "payment": "Payment",
+      "saving": "Savings",
+      "estimate": "Estimated income",
+      "income": "Income",
+      "unknown_source": "is excluded because the source is unknown. Enter a balance or reconnect the bank.",
+      "expired": "Consent has expired.",
+      "disconnected": "The bank is disconnected.",
+      "never_synced": "The first sync is pending.",
+      "stale": "The last sync was at least 24 hours ago.",
+      "incomplete": "The sync is incomplete.",
+      "missing": "The balance is missing."
+    }
+  },
   "nav": {
+    "overview": "Overview",
     "label": "Main navigation",
     "sidebar": "Sidebar",
     "toggle": "Toggle the sidebar",

@@ -107,16 +107,11 @@ describe('the service worker', () => {
       'transactions',
       'Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.',
     ],
-    [
-      'low_leftover',
-      'en-US',
-      'contracts',
-      'Little money is left for this month. See what is still due in Cashflut.',
-    ],
+    ['low_leftover', 'en-US', '', 'Little money is left for this month. See what is still due in Cashflut.'],
     [
       'low_leftover',
       'de-DE',
-      'contracts',
+      '',
       'Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.',
     ],
     [
@@ -131,10 +126,10 @@ describe('the service worker', () => {
       'contracts',
       'Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen.',
     ],
-    ['deposit_ending', 'en-US', '', 'A fixed-term deposit ends soon. Check it in Cashflut.'],
-    ['deposit_ending', 'de-DE', '', 'Ein Festgeld läuft bald aus. Sieh in Cashflut nach.'],
-    ['offer_ending', 'en-US', '', 'An offer interest rate ends soon. Check it in Cashflut.'],
-    ['offer_ending', 'de-DE', '', 'Ein Aktionszins läuft bald aus. Sieh in Cashflut nach.'],
+    ['deposit_ending', 'en-US', 'accounts', 'A fixed-term deposit ends soon. Check it in Cashflut.'],
+    ['deposit_ending', 'de-DE', 'accounts', 'Ein Festgeld läuft bald aus. Sieh in Cashflut nach.'],
+    ['offer_ending', 'en-US', 'accounts', 'An offer interest rate ends soon. Check it in Cashflut.'],
+    ['offer_ending', 'de-DE', 'accounts', 'Ein Aktionszins läuft bald aus. Sieh in Cashflut nach.'],
   ])('shows %s in %s and opens %s', (kind, locale, page, body) => {
     const note = buildNotification({ kind, locale }, texts, '/money/')
     expect(note.title).toBe(product)

@@ -805,6 +805,54 @@ func (e NoticeUnit) Valid() bool {
 	}
 }
 
+// Defines values for OverviewLineKind.
+const (
+	OverviewLineKindBalance       OverviewLineKind = "balance"
+	OverviewLineKindDisconnected  OverviewLineKind = "disconnected"
+	OverviewLineKindEstimate      OverviewLineKind = "estimate"
+	OverviewLineKindExpired       OverviewLineKind = "expired"
+	OverviewLineKindIncome        OverviewLineKind = "income"
+	OverviewLineKindIncomplete    OverviewLineKind = "incomplete"
+	OverviewLineKindMissing       OverviewLineKind = "missing"
+	OverviewLineKindNeverSynced   OverviewLineKind = "never_synced"
+	OverviewLineKindPayment       OverviewLineKind = "payment"
+	OverviewLineKindSaving        OverviewLineKind = "saving"
+	OverviewLineKindStale         OverviewLineKind = "stale"
+	OverviewLineKindUnknownSource OverviewLineKind = "unknown_source"
+)
+
+// Valid indicates whether the value is a known member of the OverviewLineKind enum.
+func (e OverviewLineKind) Valid() bool {
+	switch e {
+	case OverviewLineKindBalance:
+		return true
+	case OverviewLineKindDisconnected:
+		return true
+	case OverviewLineKindEstimate:
+		return true
+	case OverviewLineKindExpired:
+		return true
+	case OverviewLineKindIncome:
+		return true
+	case OverviewLineKindIncomplete:
+		return true
+	case OverviewLineKindMissing:
+		return true
+	case OverviewLineKindNeverSynced:
+		return true
+	case OverviewLineKindPayment:
+		return true
+	case OverviewLineKindSaving:
+		return true
+	case OverviewLineKindStale:
+		return true
+	case OverviewLineKindUnknownSource:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	AccountAlreadyInHousehold ProblemCode = "account_already_in_household"
@@ -5139,6 +5187,17 @@ type Me struct {
 	PersonalSpaceId openapi_types.UUID `json:"personal_space_id"`
 }
 
+// MoneyOverview Money left at the end of the current UTC month.
+type MoneyOverview struct {
+	// Currencies One breakdown per selected currency.
+	Currencies []OverviewCurrency `json:"currencies"`
+
+	// Cutoff Last day included.
+	//
+	// Examples: 2026-06-30
+	Cutoff string `json:"cutoff"`
+}
+
 // NetWorth What is owned and owed, per currency.
 type NetWorth struct {
 	// Currencies One entry per currency with a known balance in one of the months. Nothing is converted.
@@ -5265,6 +5324,51 @@ type NetWorthMonth struct {
 
 // NoticeUnit The unit of a notice period.
 type NoticeUnit string
+
+// OverviewCurrency Balances plus income less costs and savings.
+type OverviewCurrency struct {
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Lines Personal shares rounded to cents.
+	Lines []OverviewLine `json:"lines"`
+
+	// Remaining Exact decimal sum of the lines with amounts. Absent when unavailable.
+	//
+	// Examples: 850.00
+	Remaining *string `json:"remaining,omitempty"`
+}
+
+// OverviewLine A balance, occurrence or excluded account.
+type OverviewLine struct {
+	// AccountId Visible account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Signed decimal contribution, absent for unavailable balances.
+	//
+	// Examples: -450.00
+	Amount *string `json:"amount,omitempty"`
+
+	// Due UTC due date of an occurrence.
+	//
+	// Examples: 2026-06-15
+	Due *string `json:"due,omitempty"`
+
+	// Kind Estimates are unconfirmed receipts.
+	Kind OverviewLineKind `json:"kind"`
+
+	// Name Account or recurring item.
+	//
+	// Examples: Rent
+	Name string `json:"name"`
+}
+
+// OverviewLineKind Estimates are unconfirmed receipts.
+type OverviewLineKind string
 
 // PendingTransaction A transaction the bank has announced and not booked.
 type PendingTransaction struct {
@@ -7645,6 +7749,9 @@ type ServerInterface interface {
 	// GetNetWorth The net worth over 13 months
 	// (GET /v1/net-worth)
 	GetNetWorth(w http.ResponseWriter, r *http.Request, params GetNetWorthParams)
+	// GetOverview Money left through the cutoff
+	// (GET /v1/overview)
+	GetOverview(w http.ResponseWriter, r *http.Request)
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(w http.ResponseWriter, r *http.Request, params ListPendingTransactionsParams)
@@ -10726,6 +10833,20 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetOverview operation middleware
+func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOverview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPendingTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ListPendingTransactions(w http.ResponseWriter, r *http.Request) {
 
@@ -12603,6 +12724,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/ai/model/test", wrapper.TestAiModel)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/ai/confirmation", wrapper.ConfirmAiModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview", wrapper.GetOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/contracts", wrapper.ListContracts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/contracts", wrapper.CreateContract)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/contracts/{id}", wrapper.DeleteContract)
@@ -20232,6 +20354,57 @@ func (response GetNetWorth429ApplicationProblemPlusJSONResponse) VisitGetNetWort
 	return err
 }
 
+type GetOverviewRequestObject struct {
+}
+
+type GetOverviewResponseObject interface {
+	VisitGetOverviewResponse(w http.ResponseWriter) error
+}
+
+type GetOverview200JSONResponse MoneyOverview
+
+func (response GetOverview200JSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverview401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetOverview401ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverview429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverview429ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPendingTransactionsRequestObject struct {
 	Params ListPendingTransactionsParams
 }
@@ -24244,6 +24417,9 @@ type StrictServerInterface interface {
 	// GetNetWorth The net worth over 13 months
 	// (GET /v1/net-worth)
 	GetNetWorth(ctx context.Context, request GetNetWorthRequestObject) (GetNetWorthResponseObject, error)
+	// GetOverview Money left through the cutoff
+	// (GET /v1/overview)
+	GetOverview(ctx context.Context, request GetOverviewRequestObject) (GetOverviewResponseObject, error)
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(ctx context.Context, request ListPendingTransactionsRequestObject) (ListPendingTransactionsResponseObject, error)
@@ -27114,6 +27290,30 @@ func (sh *strictHandler) GetNetWorth(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetNetWorthResponseObject); ok {
 		if err := validResponse.VisitGetNetWorthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOverview operation middleware
+func (sh *strictHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
+	var request GetOverviewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOverview(ctx, request.(GetOverviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOverview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOverviewResponseObject); ok {
+		if err := validResponse.VisitGetOverviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

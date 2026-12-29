@@ -5,6 +5,7 @@ import { useQueryCache } from '@pinia/colada'
 /** The reads that the event `accounts` makes stale. */
 export const staleRoots = [
   'accounts',
+  'overview',
   'connections',
   'depots',
   'transactions',

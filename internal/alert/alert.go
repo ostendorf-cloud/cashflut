@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/interest"
+	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
 
 // The kinds of an alert. They are also the kinds of the messages and of the stored marks.
@@ -49,9 +50,6 @@ const (
 	noticeDays = 14
 )
 
-// leftoverKinds are the kinds of the accounts whose money counts as left over.
-var leftoverKinds = []string{"current", "card", "cash"}
-
 // Wanted says which alerts a person wants.
 type Wanted struct {
 	// Unusual and Double are nil when the kind is off, else only charges stored after that moment
@@ -72,7 +70,8 @@ type Alert struct {
 
 // Input is what the rules are computed from.
 type Input struct {
-	Signals contract.Signals
+	Availability overview.Availability
+	Signals      contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
 	Accounts map[goal.AccountKey]sqlcgen.ListAccountsRow
 	// Interest holds loaded interest terms of the visible accounts.
@@ -186,6 +185,10 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 			}
 			if wanted.LeftoverBelow != nil {
 				in.Accounts = goal.IndexAccounts(rows)
+				in.Availability, err = overview.Load(ctx, q, userID)
+				if err != nil {
+					return err
+				}
 			}
 			if wanted.DepositEnding || wanted.OfferEnding {
 				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)

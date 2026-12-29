@@ -621,3 +621,11 @@ export function useCategoryReviewQuery() {
     query: async ({ signal }) => body(await $api.GET('/v1/category-review', { signal })),
   })
 }
+
+export function useOverviewQuery() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['overview'],
+    query: async ({ signal }) => body(await $api.GET('/v1/overview', { signal })),
+  })
+}

@@ -668,6 +668,38 @@ createServer(async (request, response) => {
     return action === 'accept' ? send(response, 200, state.household) : send(response, 204)
   }
 
+  if (resource === 'overview') {
+    const account = state.accounts[0]
+    return send(response, 200, {
+      cutoff: '2026-06-30',
+      currencies: account
+        ? [
+            {
+              currency: 'EUR',
+              remaining: '850.00',
+              lines: [
+                { account_id: account.id, name: account.name, kind: 'balance', amount: '1000.00' },
+                {
+                  account_id: account.id,
+                  name: 'Salary',
+                  kind: 'estimate',
+                  amount: '300.00',
+                  due: '2026-06-25',
+                },
+                {
+                  account_id: account.id,
+                  name: 'Rent',
+                  kind: 'payment',
+                  amount: '-450.00',
+                  due: '2026-06-28',
+                },
+              ],
+            },
+          ]
+        : [],
+    })
+  }
+
   if (resource === 'accounts') {
     if (!item) {
       if (method === 'POST') {

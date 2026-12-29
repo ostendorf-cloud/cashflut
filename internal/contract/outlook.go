@@ -18,6 +18,7 @@ import (
 
 // Payment is one payment of a contract that is still expected.
 type Payment struct {
+	Name      string
 	AccountID uuid.UUID
 	Currency  string
 	Due       time.Time
@@ -55,7 +56,7 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
 			out = append(out, Payment{
-				AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
+				Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
 		}
 	}

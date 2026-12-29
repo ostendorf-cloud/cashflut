@@ -1169,6 +1169,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Money left through the cutoff
+         * @description Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contracts": {
         parameters: {
             query?: never;
@@ -5414,6 +5434,60 @@ export interface components {
          * @enum {string}
          */
         ContractScope: "person" | "household";
+        /** @description Money left at the end of the current UTC month. */
+        MoneyOverview: {
+            /**
+             * @description Last day included.
+             * @example 2026-06-30
+             */
+            cutoff: string;
+            /** @description One breakdown per selected currency. */
+            currencies: components["schemas"]["OverviewCurrency"][];
+        };
+        /** @description Balances plus income less costs and savings. */
+        OverviewCurrency: {
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Exact decimal sum of the lines with amounts. Absent when unavailable.
+             * @example 850.00
+             */
+            remaining?: string;
+            /** @description Personal shares rounded to cents. */
+            lines: components["schemas"]["OverviewLine"][];
+        };
+        /** @description A balance, occurrence or excluded account. */
+        OverviewLine: {
+            /**
+             * Format: uuid
+             * @description Visible account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Account or recurring item.
+             * @example Rent
+             */
+            name: string;
+            /**
+             * @description Estimates are unconfirmed receipts.
+             * @enum {string}
+             */
+            kind: "balance" | "payment" | "saving" | "estimate" | "income" | "unknown_source" | "expired" | "disconnected" | "never_synced" | "stale" | "incomplete" | "missing";
+            /**
+             * @description Signed decimal contribution, absent for unavailable balances.
+             * @example -450.00
+             */
+            amount?: string;
+            /**
+             * @description UTC due date of an occurrence.
+             * @example 2026-06-15
+             */
+            due?: string;
+        };
         /** @description A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar. */
         ContractInput: {
             /**
@@ -11261,6 +11335,28 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The remainder and its signed lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyOverview"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     listContracts: {

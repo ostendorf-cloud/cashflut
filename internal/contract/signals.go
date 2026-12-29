@@ -108,7 +108,7 @@ func expectedIncome(incoming []*Charge, shares map[uuid.UUID]*big.Rat, today, un
 		}
 		due := AddMonths(last.Date, rule.months)
 		if amount := round2(new(big.Rat).Mul(last.Amount, share)); !due.After(until) && amount.Sign() > 0 {
-			out = append(out, Payment{AccountID: last.AccountID, Currency: last.Currency, Due: due, Amount: amount})
+			out = append(out, Payment{Name: last.Party.Name, AccountID: last.AccountID, Currency: last.Currency, Due: due, Amount: amount})
 		}
 	}
 	return out

@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   ChartColumn,
   Landmark,
+  House,
   ListFilter,
   MessageCircleQuestion,
   PiggyBank,
@@ -33,7 +34,8 @@ watch(
 )
 
 const items = [
-  { to: '/', icon: Wallet, labelKey: 'nav.accounts' },
+  { to: '/', icon: House, labelKey: 'nav.overview' },
+  { to: '/accounts', icon: Wallet, labelKey: 'nav.accounts' },
   { to: '/transactions', icon: ArrowLeftRight, labelKey: 'nav.transactions' },
   { to: '/contracts', icon: Repeat, labelKey: 'nav.contracts' },
   { to: '/statistics', icon: ChartColumn, labelKey: 'nav.statistics' },
@@ -56,11 +58,12 @@ function active(path: string): boolean {
   const here = route.path.replace(/\/$/, '')
   const target = localePath(path).replace(/\/$/, '')
   if (path !== '/') {
-    const nested = path === '/statistics' || path === '/questions' || path === '/projects'
+    const nested =
+      path === '/accounts' || path === '/statistics' || path === '/questions' || path === '/projects'
     return here === target || (nested && here.startsWith(`${target}/`))
   }
   const start = localePath('/').replace(/\/$/, '')
-  return here === start || here.startsWith(`${start}/accounts/`)
+  return here === start
 }
 const { languages, language } = useAppearance()
 const session = useSessionStore()
