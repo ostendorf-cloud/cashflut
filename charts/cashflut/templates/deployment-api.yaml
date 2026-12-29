@@ -95,6 +95,14 @@ spec:
                 secretKeyRef:
                   name: {{ required "set api.encryptionKeySecretName" $values.encryptionKeySecretName | quote }}
                   key: {{ $values.encryptionKeySecretKey | quote }}
+            {{- with $values.oidcName }}
+            - name: CASHFLUT_OIDC_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $values.oidcIcon }}
+            - name: CASHFLUT_OIDC_ICON
+              value: {{ . | quote }}
+            {{- end }}
             {{- with $values.sessionTtl }}
             - name: CASHFLUT_SESSION_TTL
               value: {{ . | quote }}

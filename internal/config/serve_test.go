@@ -123,3 +123,28 @@ func TestWebPushSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderLabel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ host, name, icon, label, kind string }{
+		{"id.example.com:8443/realms/main", "  ", "", "id.example.com", "oidc"},
+		{"id.example.com", " Example ID ", "keycloak", "Example ID", "keycloak"},
+		{"accounts.google.com", "", "", "accounts.google.com", "google"},
+		{"login.microsoftonline.com", "", "", "login.microsoftonline.com", "microsoft"},
+		{"appleid.apple.com", "", "", "appleid.apple.com", "apple"},
+		{"accounts.google.com", "", "keycloak", "", ""},
+		{"id.example.com", "", "Keycloak", "", ""},
+		{"id.example.com", "", "other", "", ""},
+	} {
+		s, err := config.LoadService(environment(map[string]string{"CASHFLUT_OIDC_ISSUER": "https://" + tc.host, "CASHFLUT_OIDC_NAME": tc.name, "CASHFLUT_OIDC_ICON": tc.icon}))
+		if tc.kind == "" {
+			if err == nil || !strings.Contains(err.Error(), "CASHFLUT_OIDC_ICON") {
+				t.Error("expected an icon error")
+			}
+			continue
+		}
+		if err != nil || s.OIDCName != tc.label || s.OIDCKind != tc.kind {
+			t.Errorf("wrong provider for %s", tc.host)
+		}
+	}
+}

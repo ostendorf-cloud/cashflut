@@ -44,8 +44,8 @@ async function expectVersion(page: Page, locale: string) {
 
 test.describe('sign-in', () => {
   for (const [locale, button] of [
-    ['en-US', 'Sign in with id.example.com'],
-    ['de-DE', 'Anmelden mit id.example.com'],
+    ['en-US', 'Sign in with Example ID'],
+    ['de-DE', 'Mit Example ID anmelden'],
   ] as const) {
     test(`leads to the provider and back in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/accounts/${joint}`)
@@ -1683,7 +1683,7 @@ test.describe('signed in', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Weiter' }).click()
     const proof = page.getByRole('dialog')
     await expect(proof).toContainText('Du verlierst sofort den Zugang')
-    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'id.example.com' })
+    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'Example ID' })
     await proof.getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/account/return')
     await page.getByRole('dialog').getByRole('button', { name: 'Konto löschen' }).click()

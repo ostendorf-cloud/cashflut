@@ -12,7 +12,7 @@ const csrfCookie = 'cashflut_csrf'
 export const csrfValue = 'mock-csrf'
 export const mockPassword = 'correct horse battery'
 export const mockCode = '123456'
-const provider = { id: 'oidc', display_name: 'id.example.com' }
+const provider = { id: 'oidc', display_name: 'Example ID', kind: 'keycloak' }
 const challenge = 'A'.repeat(43)
 const recovery = ['mocka-00001', 'mockb-00002', 'mockc-00003']
 

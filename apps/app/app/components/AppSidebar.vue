@@ -62,6 +62,19 @@ function active(path: string): boolean {
   const start = localePath('/').replace(/\/$/, '')
   return here === start || here.startsWith(`${start}/accounts/`)
 }
+const { languages, language } = useAppearance()
+const session = useSessionStore()
+const notify = useNotify()
+const name = computed(() => session.me?.name || session.me?.email || '')
+
+async function signOut() {
+  try {
+    await session.signOut()
+    await navigateTo(localePath('/sign-in'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 </script>
 
 <template>
@@ -94,7 +107,27 @@ function active(path: string): boolean {
       <div class="px-2">
         <LegalLinks />
       </div>
-      <UserMenu />
+      <CustomUserMenu
+        v-if="session.me"
+        v-model="language"
+        variant="sidebar"
+        :account-id="session.me.id"
+        :name="name"
+        :picture-url="session.pictureUrl"
+        :locales="languages"
+        :settings-to="localePath('/settings')"
+        :labels="{
+          menu: t('userMenu.label'),
+          language: t('preferences.language'),
+          theme: t('preferences.theme'),
+          light: t('theme.light'),
+          dark: t('theme.dark'),
+          system: t('theme.system'),
+          settings: t('nav.settings'),
+          signOut: t('userMenu.signOut'),
+        }"
+        @sign-out="signOut"
+      />
     </UiSidebarFooter>
     <CustomSidebarRail :label="t('nav.toggle')" />
   </UiSidebar>

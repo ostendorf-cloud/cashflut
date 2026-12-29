@@ -93,7 +93,9 @@ Kubernetes: `>=1.30.0-0`
 | api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required. |
+| api.oidcIcon | string | `""` | Set to keycloak for a Keycloak issuer. |
 | api.oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`CASHFLUT_OIDC_ISSUER`). Required. |
+| api.oidcName | string | `""` | Label on the sign-in button. Defaults to the issuer host. |
 | api.podAnnotations | object | `{}` | Annotations of the pod. |
 | api.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | api.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |

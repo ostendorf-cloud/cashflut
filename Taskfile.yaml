@@ -359,6 +359,7 @@ tasks:
       CASHFLUT_APP_URL: http://localhost:3000
       CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
       CASHFLUT_OIDC_ISSUER: http://localhost:8090
+      CASHFLUT_OIDC_NAME: Stub
       CASHFLUT_OIDC_CLIENT_ID: cashflut-local
       CASHFLUT_OIDC_CLIENT_SECRET: cashflut-local-secret
       CASHFLUT_ALLOWED_EMAILS: user@example.com,second@example.com

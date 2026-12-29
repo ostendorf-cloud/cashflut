@@ -86,6 +86,8 @@ api:
   sessionTtl: "24h"
   trustedProxyHeader: "X-Forwarded-For"
   oidcIssuer: "https://id.example.com"
+  oidcName: Example
+  oidcIcon: keycloak
   oidcClientId: "cashflut"
   databaseUrlSecretName: "cashflut-database"
   databaseUrlSecretKey: "url"

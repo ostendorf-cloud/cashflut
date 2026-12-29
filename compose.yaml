@@ -32,6 +32,7 @@ x-api-environment: &api-environment
   CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
   # The server reads this address, the browser is sent to STUB_BROWSER_URL.
   CASHFLUT_OIDC_ISSUER: http://oidc-stub:8090
+  CASHFLUT_OIDC_NAME: Stub
   CASHFLUT_OIDC_CLIENT_ID: cashflut-local
   CASHFLUT_OIDC_CLIENT_SECRET: cashflut-local-secret
   # The stub signs in the first address. Set STUB_EMAIL to sign in as the second person.

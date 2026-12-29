@@ -57,6 +57,9 @@ func (s *Service) oauth(p *oidc.Provider) *oauth2.Config {
 
 // providerName is what a person reads on the button: the host of the provider.
 func (s *Service) providerName() string {
+	if s.o.ProviderName != "" {
+		return s.o.ProviderName
+	}
 	if u, err := url.Parse(s.o.Issuer); err == nil && u.Hostname() != "" {
 		return u.Hostname()
 	}

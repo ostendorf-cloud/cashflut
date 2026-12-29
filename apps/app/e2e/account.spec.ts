@@ -19,7 +19,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 
 /** Confirms a change with a sign-in at the provider. The page comes back with the dialog open. */
 async function proveAtProvider(page: Page, action: string) {
-  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
   await dialog(page).getByRole('button', { name: action, exact: true }).click()
   await expect(page).toHaveURL(/\/account\/return$/)
   await expect(dialog(page)).toBeVisible()
@@ -60,7 +60,7 @@ test.describe('a sign-in at the provider', () => {
     test(`says that it was ${answer} and leads back`, async ({ page, request }) => {
       await request.post(`${apiOrigin}/__mock/provider?${answer}`)
       await page.goto('/en-US/sign-in')
-      await button(page, 'Sign in with id.example.com').click()
+      await button(page, 'Sign in with Example ID').click()
       await expect(page).toHaveURL('/account/return')
       await expect(page.getByRole('main').getByRole('status')).toContainText(text)
       await expectAccessible(page)
@@ -76,7 +76,7 @@ test.describe('a sign-in at the provider', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await request.post(`${apiOrigin}/__mock/provider?factor`)
     await page.goto('/de-DE/sign-in')
-    await button(page, 'Anmelden mit id.example.com').click()
+    await button(page, 'Mit Example ID anmelden').click()
     await expect(page).toHaveURL('/account/return')
     await expect(dialog(page)).toContainText('Gib den Code aus deiner Authenticator-App ein')
     await expectAccessible(page)
@@ -152,7 +152,7 @@ test.describe('the own account', () => {
 
     await unlink.last().click()
     await request.post(`${apiOrigin}/__mock/provider?refused`)
-    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'id.example.com' })
+    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
     await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
     await expect(page).toHaveURL('/account/return')
     await button(page, 'Back').click()
@@ -239,7 +239,7 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
   await request.post(`${apiOrigin}/__mock/reset`)
   await secureApp(async (page, origin) => {
     await page.goto('/en-US/sign-in')
-    await button(page, 'Sign in with id.example.com').click()
+    await button(page, 'Sign in with Example ID').click()
     await expect(home(page)).toBeVisible()
     const cookies = await page.context().cookies(origin)
     expect(cookies.map(({ name, secure, httpOnly }) => ({ name, secure, httpOnly }))).toEqual([

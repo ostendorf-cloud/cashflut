@@ -40,13 +40,14 @@ type Service struct {
 	// AppURL is the address of the web app, which is also the allowed origin.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered.
-	AllowedHosts     []string
-	OIDCIssuer       string
-	OIDCClientID     string
-	OIDCClientSecret secret.String
-	AllowedEmails    []string
-	EncryptionKey    []byte
-	SessionTTL       time.Duration
+	AllowedHosts       []string
+	OIDCName, OIDCKind string
+	OIDCIssuer         string
+	OIDCClientID       string
+	OIDCClientSecret   secret.String
+	AllowedEmails      []string
+	EncryptionKey      []byte
+	SessionTTL         time.Duration
 	// TrustedProxyHeader names the header with the address of the client, set by a proxy.
 	TrustedProxyHeader string
 	// EnableBankingURL is the address of the API of Enable Banking.
@@ -184,6 +185,21 @@ func LoadService(getenv Getenv) (Service, error) {
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
 		r.fail("OIDC_ISSUER", "needs https, except while %sPUBLIC_URL is a loopback address", Prefix)
+	} else if issuer != nil {
+		s.OIDCName = strings.TrimSpace(r.value("OIDC_NAME"))
+		if s.OIDCName == "" {
+			s.OIDCName = issuer.Hostname()
+		}
+		s.OIDCKind = map[string]string{"accounts.google.com": "google", "login.microsoftonline.com": "microsoft", "appleid.apple.com": "apple"}[strings.ToLower(issuer.Hostname())]
+		icon := r.value("OIDC_ICON")
+		switch {
+		case icon != "" && (icon != "keycloak" || s.OIDCKind != ""):
+			r.fail("OIDC_ICON", "use keycloak only for an unrecognized provider or leave empty")
+		case icon != "":
+			s.OIDCKind = icon
+		case s.OIDCKind == "":
+			s.OIDCKind = "oidc"
+		}
 	}
 	if s.EnableBankingURL == "" {
 		s.EnableBankingURL = DefaultEnableBankingURL

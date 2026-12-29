@@ -254,6 +254,8 @@
           "type": "string",
           "pattern": "^(https?://.+)?$"
         },
+        "oidcName": { "type": "string" },
+        "oidcIcon": { "type": "string", "enum": ["", "keycloak"] },
         "oidcClientId": {
           "type": "string"
         },

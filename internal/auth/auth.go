@@ -54,10 +54,11 @@ var ErrUnauthenticated = errors.New("not signed in")
 // Options are the inputs of a Service.
 type Options struct {
 	// Pool reaches the finances, AccountPool only the tables of accounts-go.
-	Pool, AccountPool *pgxpool.Pool
-	Issuer            string
-	ClientID          string
-	ClientSecret      secret.String
+	Pool, AccountPool          *pgxpool.Pool
+	Issuer                     string
+	ProviderName, ProviderKind string
+	ClientID                   string
+	ClientSecret               secret.String
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
 	// Origin is the address of the web app and of the API.
