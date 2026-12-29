@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"context"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -243,12 +244,14 @@ func TestDailyBalancesAcrossDepotLink(t *testing.T) {
 	f.readDepots(t)
 	f.pass(t, 24*time.Hour)
 	p.do(http.MethodDelete, link, nil, http.StatusNoContent, nil)
-	f.pass(t, 48*time.Hour)
-	p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"date": day(5), "amount": "40"}, http.StatusOK, nil)
+	f.pass(t, 72*time.Hour)
+	p.book(a.Id, day(3), "2", "On unlinking")
+	p.book(a.Id, day(4), "3", "After unlinking")
+	p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"date": day(6), "amount": "40"}, http.StatusOK, nil)
 
 	ctx := t.Context()
 	err := db.InUserTx(ctx, f.pool, p.me.Id, func(q *sqlcgen.Queries) error {
-		daily, err := q.ListDailyBalances(ctx, sqlcgen.ListDailyBalancesParams{FromDay: day(0), ToDay: day(5), AccountIds: []uuid.UUID{a.Id}})
+		daily, err := q.ListDailyBalances(ctx, sqlcgen.ListDailyBalancesParams{FromDay: day(0), ToDay: day(6), AccountIds: []uuid.UUID{a.Id}})
 		if err != nil {
 			return err
 		}
@@ -257,7 +260,7 @@ func TestDailyBalancesAcrossDepotLink(t *testing.T) {
 			balances[row.Day] = fixed(t, row.Balance)
 		}
 		// A manual balance is stored for the day before the date entered.
-		for i, want := range []string{"25.00", "25.00", "30.00", "30.00", "40.00", "40.00"} {
+		for i, want := range []string{"25.00", "25.00", "30.00", "30.00", "33.00", "40.00", "40.00"} {
 			d := day(i)
 			rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{Month: d[:7] + "-01", Today: d, View: "person", UserID: p.me.Id})
 			if err != nil {
@@ -271,6 +274,41 @@ func TestDailyBalancesAcrossDepotLink(t *testing.T) {
 			}
 			if got := balances[d]; got != course || course != want {
 				t.Errorf("%s: daily %s, course %s, want %s", d, got, course, want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDailyBalancesWithLongHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Savings", "savings", "25")
+	const days = 1200
+	start := f.clock.Now().UTC().AddDate(0, 0, -days-1)
+	f.exec(t, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
+		SELECT gen_random_uuid(), $1, $2, $3::date + i, i, 'EUR'
+		FROM generate_series(0, $4::int - 1) i`, p.me.PersonalSpaceId, a.Id, start, days)
+	err := db.InUserTx(t.Context(), f.pool, p.me.Id, func(q *sqlcgen.Queries) error {
+		// Re-reading the entire history for each day takes several seconds.
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		rows, err := q.ListDailyBalances(ctx, sqlcgen.ListDailyBalancesParams{
+			FromDay: start.Format(time.DateOnly), ToDay: start.AddDate(0, 0, days-1).Format(time.DateOnly), AccountIds: []uuid.UUID{a.Id},
+		})
+		if err != nil {
+			return err
+		}
+		if len(rows) != days {
+			return fmt.Errorf("got %d balances, want %d", len(rows), days)
+		}
+		for i, row := range rows {
+			if row.Day != start.AddDate(0, 0, i).Format(time.DateOnly) || fixed(t, row.Balance) != fmt.Sprintf("%d.00", i) {
+				return fmt.Errorf("unexpected balance on day %d", i)
 			}
 		}
 		return nil

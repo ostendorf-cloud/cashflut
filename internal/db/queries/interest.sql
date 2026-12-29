@@ -67,42 +67,122 @@ WITH bounds AS (
     SELECT g.day::date AS day
     FROM bounds CROSS JOIN generate_series(bounds.from_day, bounds.to_day, interval '1 day') AS g (day)
 ), own AS (
-    SELECT a.id, units.currency, a.kind,
-           (SELECT min(b.as_of) FROM balance_history b WHERE b.account_id = a.id AND b.currency = units.currency) AS first_stored,
-           (SELECT min(t.booking_date) FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency) AS first_booked
+    SELECT a.id AS account_id, units.currency, a.kind
     FROM accounts a
     JOIN account_currencies units ON units.account_id = a.id
     WHERE a.id = ANY(@account_ids::uuid[])
+), stored AS (
+    SELECT account_id, currency, as_of, amount, written_at
+    FROM balance_history WHERE account_id = ANY(@account_ids::uuid[])
+), booked AS (
+    SELECT account_id, currency, booking_date, sum(amount) AS total,
+           sum(amount) FILTER (WHERE source <> 'bank' AND matched_key IS NULL) AS extra
+    FROM transactions WHERE account_id = ANY(@account_ids::uuid[])
+    GROUP BY account_id, currency, booking_date
+), links AS (
+    -- On a day with several changes the last link decides coverage, but the
+    -- first start already stops a later balance from carrying back.
+    SELECT DISTINCT ON (account_id, currency, (started_at AT TIME ZONE 'UTC')::date)
+           account_id, currency, id, (started_at AT TIME ZONE 'UTC')::date AS started_on,
+           min(started_at) OVER (PARTITION BY account_id, currency, (started_at AT TIME ZONE 'UTC')::date) AS first_start,
+           ended_at, (ended_at AT TIME ZONE 'UTC')::date AS ended_on
+    FROM depot_links WHERE account_id = ANY(@account_ids::uuid[])
+    ORDER BY account_id, currency, (started_at AT TIME ZONE 'UTC')::date, started_at DESC, id DESC
+), valuations AS (
+    SELECT account_id, currency, link_id, as_of, amount, fetched_at
+    FROM depot_valuations WHERE account_id = ANY(@account_ids::uuid[]) AND availability = 'complete'
+), snapshots AS (
+    SELECT DISTINCT ON (account_id, currency, as_of) account_id, currency, as_of, amount
+    FROM valuations ORDER BY account_id, currency, as_of, fetched_at DESC
+), dates AS (
+    -- Include events outside the requested days so both ends of a booking
+    -- interval have a running total, even for a balance after to_day.
+    SELECT account_id, currency, day FROM own CROSS JOIN days
+    UNION SELECT account_id, currency, as_of FROM stored
+    UNION SELECT account_id, currency, booking_date FROM booked
+    UNION SELECT account_id, currency, started_on FROM links
+    UNION SELECT account_id, currency, ended_on FROM links WHERE ended_on IS NOT NULL
+    UNION SELECT account_id, currency, as_of FROM snapshots
+), timeline AS (
+    SELECT d.account_id, d.currency, d.day, b.amount, b.written_at, s.amount AS snapshot, l.id AS link_id, l.ended_at,
+           COALESCE(sum(t.total) OVER past, 0) AS total,
+           COALESCE(sum(t.extra) OVER past, 0) AS extra,
+           max(t.booking_date) OVER past AS last_booking,
+           max(b.as_of) OVER past AS previous_balance,
+           min(b.as_of) OVER future AS next_balance,
+           max(s.as_of) OVER past AS last_snapshot,
+           max(l.started_on) OVER past AS last_link,
+           min(l.first_start) OVER (backwards ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS next_start
+    FROM dates d
+    LEFT JOIN stored b ON b.account_id = d.account_id AND b.currency = d.currency AND b.as_of = d.day
+    LEFT JOIN booked t ON t.account_id = d.account_id AND t.currency = d.currency AND t.booking_date = d.day
+    LEFT JOIN snapshots s ON s.account_id = d.account_id AND s.currency = d.currency AND s.as_of = d.day
+    LEFT JOIN links l ON l.account_id = d.account_id AND l.currency = d.currency AND l.started_on = d.day
+    WINDOW series AS (PARTITION BY d.account_id, d.currency ORDER BY d.day),
+           past AS (series ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+           backwards AS (PARTITION BY d.account_id, d.currency ORDER BY d.day DESC),
+           future AS (backwards ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)
+), anchors AS (
+    -- Each stored balance starts a group going forward and one going
+    -- backward. Carry its amount adjusted by the running total just once.
+    SELECT t.account_id, t.currency, t.day, t.last_booking, t.previous_balance, t.next_balance,
+           t.last_snapshot, t.next_start, t.extra, t.total,
+           first_value(t.amount - t.extra) OVER previous AS forward_amount,
+           first_value(t.written_at) OVER previous AS previous_write,
+           first_value(t.amount - t.total) OVER following_balance AS backward_amount,
+           first_value(t.written_at) OVER following_balance AS next_write,
+           first_value(t.snapshot) OVER snapshot_group AS depot_amount,
+           first_value(t.link_id) OVER link_group AS active_link,
+           first_value(t.ended_at) OVER link_group AS ended_at
+    FROM timeline t
+    WINDOW previous AS (PARTITION BY t.account_id, t.currency, t.previous_balance ORDER BY t.day),
+           following_balance AS (PARTITION BY t.account_id, t.currency, t.next_balance ORDER BY t.day DESC),
+           snapshot_group AS (PARTITION BY t.account_id, t.currency, t.last_snapshot ORDER BY t.day),
+           link_group AS (PARTITION BY t.account_id, t.currency, t.last_link ORDER BY t.day)
+), linked_values AS (
+    -- A snapshot can predate the link. On its first day take the latest such snapshot.
+    SELECT DISTINCT ON (v.link_id, GREATEST(v.as_of, l.started_on))
+           v.link_id, GREATEST(v.as_of, l.started_on) AS effective_day, v.amount
+    FROM valuations v JOIN links l ON l.id = v.link_id
+    ORDER BY v.link_id, GREATEST(v.as_of, l.started_on), v.as_of DESC
+), changes AS (
+    SELECT a.account_id, a.currency, a.day, a.last_booking, a.previous_balance, a.next_balance,
+           a.last_snapshot, a.next_start, a.extra, a.total, a.forward_amount, a.previous_write,
+           a.backward_amount, a.next_write, a.depot_amount, a.active_link, a.ended_at,
+           (a.ended_at AT TIME ZONE 'UTC')::date AS ended_on, v.amount AS linked_amount,
+           max(v.effective_day) OVER (PARTITION BY a.active_link ORDER BY a.day) AS linked_day
+    FROM anchors a
+    LEFT JOIN linked_values v ON v.link_id = a.active_link AND v.effective_day = a.day
+), values_by_day AS (
+    -- Once a link ends, add only unmatched bookings after the later of
+    -- the end date and the last complete snapshot.
+    SELECT c.account_id, c.currency, c.day, c.last_booking, c.previous_balance, c.next_balance,
+           c.last_snapshot, c.next_start, c.extra, c.total, c.forward_amount, c.previous_write,
+           c.backward_amount, c.next_write, c.depot_amount, c.active_link, c.ended_at, c.ended_on,
+           first_value(c.linked_amount) OVER (PARTITION BY c.active_link, c.linked_day ORDER BY c.day) AS covered_amount,
+           first_value(c.extra) OVER (PARTITION BY c.account_id, c.currency,
+                                      GREATEST(c.last_snapshot, CASE WHEN c.day >= c.ended_on THEN c.ended_on END)
+                                      ORDER BY c.day) AS booked_at_end
+    FROM changes c
 ), points AS (
-    SELECT o.id AS account_id, o.currency::text AS currency, d.day,
-           CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL) END
-                WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
-                WHEN n.as_of IS NOT NULL THEN n.amount - (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
-                ELSE v.amount + (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL)
+    SELECT d.account_id, d.currency, d.day,
+           CASE WHEN d.active_link IS NOT NULL AND (d.ended_on IS NULL OR d.day < d.ended_on) THEN d.covered_amount
+                WHEN d.active_link IS NOT NULL AND d.last_snapshot IS NOT NULL AND
+                     (d.previous_balance IS NULL OR d.previous_balance < d.last_snapshot
+                      OR (d.previous_balance = d.last_snapshot AND d.previous_write < d.ended_at))
+                    THEN d.depot_amount + d.extra - d.booked_at_end
+                WHEN d.previous_balance IS NULL AND d.last_booking IS NULL THEN NULL
+                WHEN d.next_balance IS NOT NULL AND (o.kind <> 'depot' OR d.next_balance = d.day)
+                     AND (d.next_start IS NULL OR d.next_balance < (d.next_start AT TIME ZONE 'UTC')::date
+                          OR (d.next_balance = (d.next_start AT TIME ZONE 'UTC')::date AND d.next_write < d.next_start))
+                    THEN d.backward_amount + d.total
+                ELSE d.forward_amount + d.extra
            END AS balance
-    FROM own o CROSS JOIN days d
-    CROSS JOIN LATERAL cashflut_account_value(o.id, o.currency, d.day) AS v
-        (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source)
-    LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
-          -- A balance from after the start of a later link says nothing about a day before it.
-          AND NOT EXISTS (
-              SELECT 1 FROM depot_links k
-              WHERE k.account_id = o.id AND k.currency = o.currency AND (k.started_at AT TIME ZONE 'UTC')::date > d.day
-                AND ((k.started_at AT TIME ZONE 'UTC')::date < b.as_of
-                     OR ((k.started_at AT TIME ZONE 'UTC')::date = b.as_of AND b.written_at >= k.started_at)))
-        ORDER BY b.as_of LIMIT 1
-    ) n ON NOT v.from_depot
+    FROM values_by_day d
+    JOIN own o ON o.account_id = d.account_id AND o.currency = d.currency
+    JOIN bounds ON d.day BETWEEN bounds.from_day AND bounds.to_day
 )
-SELECT account_id, currency, day::text AS day, balance::text AS balance
+SELECT account_id, currency::text AS currency, day::text AS day, balance::text AS balance
 FROM points
 WHERE balance IS NOT NULL
 ORDER BY account_id, currency, day
