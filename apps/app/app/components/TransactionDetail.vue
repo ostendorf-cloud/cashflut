@@ -1,0 +1,154 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import type { Transaction } from '@cashflut/api-client'
+
+const props = defineProps<{ id: string; pending?: boolean }>()
+const { t } = useI18n()
+const { day, signedMoney } = useFormat()
+const { titleOf } = useTitle()
+const { name } = useCategories()
+const localePath = useLocalePath()
+const router = useRouter()
+const session = useSessionStore()
+const query = useTransactionDetail(props.id, !!props.pending)
+const row = query.data
+const booked = computed(() => (row.value && 'booking_date' in row.value ? row.value : null))
+const status = computed(() => pickViewStatus(query.status.value, row.value ? 1 : 0))
+const correcting = ref<Transaction | null>(null)
+const grouping = ref<Transaction | null>(null)
+const marking = ref<TaxMarkTarget | null>(null)
+const accounts = useAccountsQuery()
+const projects = useProjectsQuery(() => !!booked.value)
+const editable = computed(
+  () =>
+    booked.value?.source === 'manual' &&
+    accounts.data.value?.items.some(
+      (account) => account.id === booked.value?.account_id && account.managed_by.user_id === session.me?.id,
+    ),
+)
+const editing = ref(false)
+const removing = ref(false)
+const warning = useTaxWarning(() => (removing.value ? { transaction_id: props.id } : null))
+const { removeTransaction } = useMutations()
+const notify = useNotify()
+async function remove() {
+  if (!editable.value) return
+  try {
+    await removeTransaction.mutateAsync(props.id)
+    notify.success(t('transactions.removed'))
+    back()
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+const fields = computed(() => {
+  const item = row.value
+  if (!item) return []
+  const details: Record<string, string | null | undefined> = {
+    account: item.account_name,
+    date: day('date' in item ? item.date : item.booking_date),
+    purpose: item.purpose,
+    partner: item.counterparty_name,
+  }
+  if ('booking_date' in item) {
+    Object.assign(details, {
+      valueDate: item.value_date && day(item.value_date),
+      projects: projects.data.value?.items
+        .filter((project) => item.project_ids.includes(project.id))
+        .map((project) => project.name)
+        .join(', '),
+      source: t(`transactionSource.${item.source}`),
+      code: item.bank_code,
+      merchant: item.merchant_category_code,
+      ...item.bank_details,
+    })
+    if (item.bank_details?.transaction_date)
+      details.transaction_date = day(item.bank_details.transaction_date)
+  }
+  return Object.entries(details).filter(([, value]) => value)
+})
+useHead({ title: () => t('detail.title') })
+function back() {
+  if (session.returnRow?.detail === location.pathname && history.state?.back === session.returnRow.from)
+    router.back()
+  else void router.push(localePath('/transactions'))
+}
+</script>
+
+<template>
+  <ViewFrame
+    :title="t('detail.title')"
+    :status="status"
+    :error="query.error.value"
+    :empty-title="t('detail.missing')"
+    :empty-text="t('detail.retry')"
+    @retry="query.refetch()"
+  >
+    <template #actions
+      ><UiButton variant="outline" @click="back">{{ t('detail.back') }}</UiButton></template
+    >
+    <article v-if="row" class="grid min-w-0 max-w-3xl gap-5">
+      <header class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="min-w-0 text-xl font-semibold break-words">{{ titleOf(row) }}</h2>
+        <p class="text-xl font-semibold tabular-nums">{{ signedMoney(row.amount, row.currency) }}</p>
+      </header>
+      <p v-if="pending">{{ t('transactions.pending.text') }}</p>
+      <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />
+      <CopyBlock v-if="row.own_iban" :label="t('detail.own')" :value="row.own_iban" />
+      <dl class="divide-y">
+        <div v-for="[key, value] in fields" :key="key" class="grid gap-1 py-3 sm:grid-cols-[12rem_1fr]">
+          <dt class="text-sm text-muted-foreground">{{ t(`detail.${key}`) }}</dt>
+          <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
+        </div>
+      </dl>
+      <template v-if="booked">
+        <p>
+          {{
+            booked.category_source ? t(`categorySource.${booked.category_source}`) : t('category.notSorted')
+          }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <template v-if="editable">
+            <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
+            <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
+          </template>
+          <UiButton variant="outline" @click="correcting = booked"
+            >{{ t('category.of') }} {{ name(booked.category_id) }}</UiButton
+          >
+          <UiButton variant="outline" @click="grouping = booked">{{ t('detail.projects') }}</UiButton>
+          <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
+            booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
+          }}</UiButton>
+          <UiButton v-if="!sameAmount(booked.amount, '0')" as-child variant="outline"
+            ><NuxtLink :to="{ path: localePath('/transactions'), query: { repayment: booked.id } }">{{
+              t('repayment.title')
+            }}</NuxtLink></UiButton
+          >
+        </div>
+        <CategorySuggestion :transaction="booked" :done="() => query.refetch()" />
+      </template>
+    </article>
+    <template #dialogs>
+      <template v-if="editable && booked">
+        <TransactionDialog v-model:open="editing" :account-id="booked.account_id" :transaction="booked" />
+        <ConfirmDialog
+          v-model:open="removing"
+          :title="t('transactions.confirmTitle', { date: day(booked.booking_date) })"
+          :description="
+            t('transactions.confirmText', {
+              amount: signedMoney(booked.amount, booked.currency),
+              name: titleOf(booked),
+            })
+          "
+          :confirm-label="t('transactions.remove')"
+          :note="warning.note.value"
+          :blocked="warning.blocked.value"
+          @confirm="remove"
+        />
+      </template>
+      <CategoryFlow v-model:transaction="correcting" />
+      <ProjectFlow v-model:transaction="grouping" />
+      <TaxMarkDialog v-model:target="marking" />
+    </template>
+  </ViewFrame>
+</template>

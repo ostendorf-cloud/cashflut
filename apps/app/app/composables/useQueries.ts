@@ -690,3 +690,15 @@ export function useSortingQuery(
       ),
   })
 }
+
+export function useTransactionDetail(id: string, pending: boolean) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: [pending ? 'pending' : 'transactions', 'detail', id],
+    query: async ({ signal }) => {
+      const options = { params: { path: { id } }, signal }
+      if (pending) return body(await $api.GET('/v1/pending-transactions/{id}', options))
+      return body(await $api.GET('/v1/transactions/{id}', options))
+    },
+  })
+}

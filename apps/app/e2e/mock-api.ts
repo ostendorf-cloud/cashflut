@@ -1091,6 +1091,10 @@ createServer(async (request, response) => {
   }
 
   if (resource === 'pending-transactions') {
+    if (item) {
+      const entry = state.pending.find((row) => row.id === item)
+      return entry ? send(response, 200, entry) : problem(response, 404, 'not_found')
+    }
     const query = url.searchParams
     const text = (query.get('q') ?? '').toLowerCase()
     const items = state.pending.filter(

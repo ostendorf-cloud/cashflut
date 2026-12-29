@@ -717,6 +717,47 @@ test.describe('signed in', () => {
     })
   })
 
+  test('returns from a booking to the second page on a phone', async ({ page, context }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.route('**/v1/transactions/*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), counterparty_iban: 'DE89370400440532013000' },
+      })
+    })
+    await page.goto('/en-US/transactions?from=2000-01-01')
+    const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await expect(rows).toHaveCount(60)
+    const last = rows.last().getByRole('link').first()
+    await last.scrollIntoViewIfNeeded()
+    await last.focus()
+    const top = await page.evaluate(() => window.scrollY)
+    await last.press('Enter')
+    await expect(page).toHaveURL(/transactions\/[0-9a-f-]+$/)
+    await page.getByRole('button', { name: /Copy.*Counterparty IBAN/ }).click()
+    await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE89370400440532013000')
+    await expectNoSidewaysScroll(page)
+    await page.goBack()
+    await expect(page).toHaveURL('/en-US/transactions?from=2000-01-01')
+    await expect(rows).toHaveCount(60)
+    await expect(last).toBeFocused()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top)
+  })
+
+  test('opens a pending transaction after reload', async ({ page }) => {
+    await page.goto('/en-US/transactions')
+    await page.getByRole('link', { name: 'Night Cinema' }).click()
+    await expect(page).toHaveURL(/transactions\/pending\/[0-9a-f-]+$/)
+    await page.reload()
+    await expect(page.getByText('Two tickets')).toBeVisible()
+    await page.getByRole('button', { name: 'Back to transactions' }).click()
+    await expect(page).toHaveURL('/en-US/transactions')
+  })
+
   test('filters the transactions through the address and loads more', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
