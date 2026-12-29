@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+defineProps<{ active: boolean }>()
 // The switches of the category suggestions, what the model gets and what it used today.
 const { t } = useI18n()
 const session = useSessionStore()
@@ -50,11 +51,8 @@ async function set(spaceId: string, enabled: boolean) {
 </script>
 
 <template>
-  <UiCard>
-    <UiCardHeader>
-      <h2 class="leading-none font-semibold">{{ t('settings.ai.title') }}</h2>
-    </UiCardHeader>
-    <UiCardContent class="flex flex-col gap-3">
+  <CustomSettingsCard :title="t('settings.ai.title')"
+    ><div class="flex flex-col gap-3">
       <p class="text-sm text-muted-foreground">{{ t('settings.ai.text') }}</p>
       <div v-if="!ai && query.status.value !== 'error'" role="status">
         <span class="sr-only">{{ t('states.loading') }}</span>
@@ -74,6 +72,7 @@ async function set(spaceId: string, enabled: boolean) {
         </p>
         <div v-for="entry in switches" :key="entry.id" class="flex flex-col gap-1">
           <SpaceModel
+            :active="active"
             v-if="entry.space?.revision"
             :key="entry.space.revision"
             :space="entry.space"
@@ -97,7 +96,6 @@ async function set(spaceId: string, enabled: boolean) {
           <p class="text-sm tabular-nums">{{ used.text }}</p>
           <StatisticsBar :length="used.length" />
         </div>
-      </template>
-    </UiCardContent>
-  </UiCard>
+      </template></div
+  ></CustomSettingsCard>
 </template>

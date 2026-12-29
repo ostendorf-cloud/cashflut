@@ -584,10 +584,6 @@
       "totp": "Authenticator app",
       "noTotp": "After it is set up, each sign-in also asks for a code from the app."
     },
-    "appearance": {
-      "title": "Appearance",
-      "text": "Choose the language and the color mode of this browser."
-    },
     "delete": {
       "title": "Delete your account",
       "text": "Deletes everything {product} holds about you.",
@@ -598,14 +594,12 @@
       "warning": "You lose access at once. Everything is deleted in the background, and this cannot be undone."
     },
     "export": {
-      "title": "Export your data",
       "text": "Download the accounts you manage, with their transactions. The files hold IBANs and transactions, so keep them in a safe place.",
       "accounts": "Download accounts (CSV)",
       "transactions": "Download transactions (CSV)",
       "data": "Download all data (JSON)"
     },
     "notifications": {
-      "title": "Notifications",
       "label": "Notify me on this device",
       "text": "Shows the messages chosen below on this device. They name no bank, account or amount.",
       "install": "On an iPhone or iPad, add {product} to the Home Screen and open it from there. Then you can switch this on.",

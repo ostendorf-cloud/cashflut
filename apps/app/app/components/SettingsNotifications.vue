@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { settingsLabels } from '#ui/settings'
 import { product } from '../../shared/product'
 
 // Notifications: the switch of this device with one line that says what its state means, and what
@@ -70,76 +71,72 @@ async function saveAmount() {
 </script>
 
 <template>
-  <UiCard>
-    <UiCardHeader>
-      <h2 class="leading-none font-semibold">{{ t('settings.notifications.title') }}</h2>
-    </UiCardHeader>
-    <UiCardContent class="flex flex-col gap-3">
-      <div class="flex items-center gap-3">
-        <UiSwitch
-          id="notifications"
-          :model-value="state === 'on'"
-          :disabled="busy || (state !== 'on' && state !== 'off')"
-          aria-describedby="notifications-state"
-          @update:model-value="set"
-        />
-        <UiLabel for="notifications" class="font-normal">{{ t('settings.notifications.label') }}</UiLabel>
+  <CustomSettingsNotifications
+    :labels="{
+      ...settingsLabels[locale],
+      browser: t('settings.notifications.label'),
+      unsupported: line ? t(line, { product }) : t('states.loading'),
+      denied: t('settings.notifications.denied', { product }),
+    }"
+    :available="state === 'on' || state === 'off' || state === 'denied'"
+    :permission="state === 'denied' ? 'denied' : 'default'"
+    :model-value="state === 'on'"
+    :pending="busy"
+    :success="t('settings.notifications.text', { product })"
+    :error="failed ? t('settings.notifications.failed', { product }) : undefined"
+    @update:model-value="set"
+  >
+    <div v-if="offered" role="group" aria-labelledby="notification-kinds" class="mt-2 flex flex-col gap-3">
+      <h3 id="notification-kinds" class="font-medium">{{ t('settings.notifications.kinds.title') }}</h3>
+      <p class="text-muted-foreground text-sm">{{ t('settings.notifications.kinds.text') }}</p>
+      <div v-if="!settings && query.status.value !== 'error'" role="status">
+        <span class="sr-only">{{ t('states.loading') }}</span>
+        <UiSkeleton class="h-64" />
       </div>
-      <p id="notifications-state" role="status" class="text-muted-foreground text-sm">
-        {{ line ? t(line, { product }) : '' }}
-      </p>
-      <div v-if="offered" role="group" aria-labelledby="notification-kinds" class="mt-2 flex flex-col gap-3">
-        <h3 id="notification-kinds" class="font-medium">{{ t('settings.notifications.kinds.title') }}</h3>
-        <p class="text-muted-foreground text-sm">{{ t('settings.notifications.kinds.text') }}</p>
-        <div v-if="!settings && query.status.value !== 'error'" role="status">
-          <span class="sr-only">{{ t('states.loading') }}</span>
-          <UiSkeleton class="h-64" />
-        </div>
-        <UiAlert v-else-if="!settings" variant="destructive" role="alert">
-          <UiAlertDescription>
-            <p>{{ t('settings.notifications.kinds.failed') }}</p>
-            <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
-              {{ t('states.error.retry') }}
-            </UiButton>
-          </UiAlertDescription>
-        </UiAlert>
-        <template v-else>
-          <div v-for="entry in kinds" :key="entry.kind" class="flex flex-col gap-2">
-            <div class="flex min-h-11 items-center gap-3">
-              <UiSwitch
-                :id="`notify-${entry.kind}`"
-                :model-value="settings[entry.kind]"
-                :disabled="setPushSettings.isLoading.value"
-                @update:model-value="(value: boolean) => save({ [entry.kind]: value })"
-              />
-              <UiLabel :for="`notify-${entry.kind}`" class="font-normal">{{ t(entry.label) }}</UiLabel>
-            </div>
-            <form
-              v-if="entry.kind === 'low_leftover'"
-              class="flex flex-col items-start gap-2"
-              novalidate
-              @submit.prevent="saveAmount"
-            >
-              <TextField
-                v-model="amount"
-                class="w-full max-w-sm"
-                inputmode="decimal"
-                :label="t('settings.notifications.kinds.amount')"
-                :hint="t('settings.notifications.kinds.amountHint')"
-                :error="amountError"
-              />
-              <UiButton
-                type="submit"
-                variant="outline"
-                class="max-md:h-11"
-                :disabled="setPushSettings.isLoading.value"
-              >
-                {{ t('settings.notifications.kinds.save') }}
-              </UiButton>
-            </form>
+      <UiAlert v-else-if="!settings" variant="destructive" role="alert">
+        <UiAlertDescription>
+          <p>{{ t('settings.notifications.kinds.failed') }}</p>
+          <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
+            {{ t('states.error.retry') }}
+          </UiButton>
+        </UiAlertDescription>
+      </UiAlert>
+      <template v-else>
+        <div v-for="entry in kinds" :key="entry.kind" class="flex flex-col gap-2">
+          <div class="flex min-h-11 items-center gap-3">
+            <UiSwitch
+              :id="`notify-${entry.kind}`"
+              :model-value="settings[entry.kind]"
+              :disabled="setPushSettings.isLoading.value"
+              @update:model-value="(value: boolean) => save({ [entry.kind]: value })"
+            />
+            <UiLabel :for="`notify-${entry.kind}`" class="font-normal">{{ t(entry.label) }}</UiLabel>
           </div>
-        </template>
-      </div>
-    </UiCardContent>
-  </UiCard>
+          <form
+            v-if="entry.kind === 'low_leftover'"
+            class="flex flex-col items-start gap-2"
+            novalidate
+            @submit.prevent="saveAmount"
+          >
+            <TextField
+              v-model="amount"
+              class="w-full max-w-sm"
+              inputmode="decimal"
+              :label="t('settings.notifications.kinds.amount')"
+              :hint="t('settings.notifications.kinds.amountHint')"
+              :error="amountError"
+            />
+            <UiButton
+              type="submit"
+              variant="outline"
+              class="max-md:h-11"
+              :disabled="setPushSettings.isLoading.value"
+            >
+              {{ t('settings.notifications.kinds.save') }}
+            </UiButton>
+          </form>
+        </div>
+      </template>
+    </div>
+  </CustomSettingsNotifications>
 </template>

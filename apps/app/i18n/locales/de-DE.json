@@ -584,10 +584,6 @@
       "totp": "Authenticator-App",
       "noTotp": "Ist sie eingerichtet, fragt jede Anmeldung auch nach einem Code aus der App."
     },
-    "appearance": {
-      "title": "Darstellung",
-      "text": "Wähle Sprache und Farbmodus für diesen Browser."
-    },
     "delete": {
       "title": "Dein Konto löschen",
       "text": "Löscht alles, was {product} über dich speichert.",
@@ -598,14 +594,12 @@
       "warning": "Du verlierst sofort den Zugang. Alles wird im Hintergrund gelöscht und lässt sich nicht wiederherstellen."
     },
     "export": {
-      "title": "Daten exportieren",
       "text": "Lade die Konten herunter, die du verwaltest, mit ihren Umsätzen. Die Dateien enthalten IBANs und Umsätze, bewahre sie also sicher auf.",
       "accounts": "Konten herunterladen (CSV)",
       "transactions": "Umsätze herunterladen (CSV)",
       "data": "Alle Daten herunterladen (JSON)"
     },
     "notifications": {
-      "title": "Mitteilungen",
       "label": "Auf diesem Gerät benachrichtigen",
       "text": "Zeigt die unten gewählten Mitteilungen auf diesem Gerät. Sie nennen weder Bank noch Konto oder Betrag.",
       "install": "Füge {product} auf dem iPhone oder iPad zum Home-Bildschirm hinzu und öffne es von dort. Danach kannst du das hier einschalten.",

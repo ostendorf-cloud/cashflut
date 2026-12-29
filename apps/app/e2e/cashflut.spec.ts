@@ -201,6 +201,31 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
+  for (const [language, groups] of [
+    ['en-US', ['General', 'AI', 'Data']],
+    ['de-DE', ['Allgemein', 'KI', 'Daten']],
+  ] as const) {
+    test('settings groups in ' + language, async ({ page }) => {
+      await page.goto('/' + language + '/settings?tab=unknown')
+      const links = page.getByRole('main').getByRole('navigation').getByRole('link')
+      await expect(links).toHaveText([...groups])
+      await expect(links.first()).toHaveAttribute('aria-current', 'page')
+      await expectAccessible(page)
+      await links.nth(1).press('Enter')
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await page.reload()
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await expectAccessible(page)
+      await links.last().click()
+      await expectAccessible(page)
+      await page.goBack()
+      await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
+      await page.goForward()
+      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await page.goto('/' + language + '/settings#export')
+      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+    })
+  }
 
   for (const [locale, one, many, unreadable, unavailable] of [
     [
@@ -672,7 +697,7 @@ test.describe('signed in', () => {
       'discloses a private provider without an operator model in ' + language,
       async ({ page, request }) => {
         await mock(request, 'own-models')
-        await page.goto('/' + language + '/settings')
+        await page.goto('/' + language + '/settings?tab=ai')
         await expect(page.getByText(waiting).first()).toBeVisible()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
@@ -683,7 +708,7 @@ test.describe('signed in', () => {
   }
   test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
     await mock(request, 'unreadable-key')
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     const warning = page.getByText('Cashflut cannot read the saved key.', { exact: false })
     await expect(warning).toBeVisible()
     await warning.locator('..').getByRole('button', { name: 'Remove model' }).click()
@@ -706,7 +731,7 @@ test.describe('signed in', () => {
   })
 
   test('switches the suggestions on for both areas and shows the use', async ({ page, request }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
     await expect(page.getByText('Model: example-model')).toBeVisible()
@@ -724,7 +749,7 @@ test.describe('signed in', () => {
 
   test('says that no model is set up and lets a switch be switched off', async ({ page, request }) => {
     await mock(request, 'no-model')
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=ai')
     await expect(page.getByText('The operator of this installation has set up no model.')).toBeVisible()
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
@@ -792,7 +817,7 @@ test.describe('signed in', () => {
     await expect(page.getByLabel('Your question')).toBeDisabled()
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Open the settings' }).click()
-    await expect(page).toHaveURL(/\/settings$/)
+    await expect(page).toHaveURL(/\/settings\?tab=ai$/)
   })
 
   test('takes a manual value back', async ({ page }) => {
@@ -1488,7 +1513,7 @@ test.describe('signed in', () => {
   })
 
   test('downloads the three exports', async ({ page }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=data')
     for (const [button, name] of [
       ['Download accounts (CSV)', 'accounts.csv'],
       ['Download transactions (CSV)', 'transactions.csv'],
@@ -1604,7 +1629,7 @@ test.describe('signed in', () => {
       /^\?import_id=[\w-]+$/,
       'Also deleted: 1 tax mark.',
     )
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=data')
     await counted(
       () => page.getByRole('button', { name: 'Delete account' }).click(),
       /^$/,
@@ -1627,7 +1652,7 @@ test.describe('signed in', () => {
           body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
         }),
       )
-      await page.goto('/en-US/settings')
+      await page.goto('/en-US/settings?tab=data')
       await page.getByRole('button', { name: 'Delete account' }).click()
       const confirm = page.getByRole('alertdialog')
       await expect(confirm).toContainText('Cashflut could not count the tax marks')
@@ -1651,7 +1676,7 @@ test.describe('signed in', () => {
   })
 
   test('deletes the own account after a confirmation', async ({ page }) => {
-    await page.goto('/de-DE/settings')
+    await page.goto('/de-DE/settings?tab=data')
     await expect(page).toHaveTitle('Einstellungen - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
@@ -1958,7 +1983,7 @@ test.describe('signed in', () => {
     await counted(() => page.getByRole('button', { name: 'Delete Phone plan' }).click())
     await page.goto(`/en-US/accounts/${savings}`)
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=data')
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
   })
 
@@ -2486,6 +2511,8 @@ test.describe('signed in', () => {
           '/household',
           '/bank-access',
           '/settings',
+          '/settings?tab=ai',
+          '/settings?tab=data',
         ]) {
           await page.goto(`/${locale}${path}`)
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

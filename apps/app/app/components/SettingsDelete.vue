@@ -4,11 +4,17 @@ import { product } from '../../shared/product'
 import type { AccountPanel } from '../composables/useAccountPanel'
 
 // The person first sees what is lost. The next dialog asks for a proof and sends the request.
-const props = defineProps<{ panel: AccountPanel }>()
+const props = defineProps<{ active: boolean; panel: AccountPanel }>()
 const { t } = useI18n()
 const session = useSessionStore()
 const { state } = props.panel
 const confirm = ref(false)
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) confirm.value = false
+  },
+)
 const deletion = computed(() => state.choices.find((command) => command.action === 'deletion'))
 
 const taxWarning = useTaxWarning(() => (confirm.value ? {} : null))

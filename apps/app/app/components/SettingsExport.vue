@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { Download } from '@lucide/vue'
+import { settingsLabels } from '#ui/settings'
 
 // The three downloads. They go through the API client, so a refusal shows as a message and not as a
 // page of the API.
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { $api } = useNuxtApp()
 const notify = useNotify()
 const save = useSaveFile()
@@ -21,7 +21,17 @@ const downloads = [
 
 const busy = ref(false)
 
-async function download(item: (typeof downloads)[number]) {
+const actions = computed(() =>
+  downloads.map((item, index) => ({
+    id: item.path,
+    label: t(item.label),
+    description: index === 0 ? t('settings.export.text') : item.file,
+    pending: busy.value,
+  })),
+)
+async function download(id: string) {
+  const item = downloads.find((entry) => entry.path === id)
+  if (!item || busy.value) return
   busy.value = true
   try {
     save(body(await $api.GET(item.path, { parseAs: 'blob' })) as unknown as Blob, item.file)
@@ -34,23 +44,5 @@ async function download(item: (typeof downloads)[number]) {
 </script>
 
 <template>
-  <UiCard>
-    <UiCardHeader>
-      <h2 class="leading-none font-semibold">{{ t('settings.export.title') }}</h2>
-      <UiCardDescription>{{ t('settings.export.text') }}</UiCardDescription>
-    </UiCardHeader>
-    <UiCardContent class="flex flex-wrap gap-2">
-      <UiButton
-        v-for="item in downloads"
-        :key="item.path"
-        variant="outline"
-        class="h-auto min-h-9 whitespace-normal max-md:min-h-11"
-        :disabled="busy"
-        @click="download(item)"
-      >
-        <Download aria-hidden="true" />
-        {{ t(item.label) }}
-      </UiButton>
-    </UiCardContent>
-  </UiCard>
+  <CustomSettingsExport :labels="settingsLabels[locale]" :actions="actions" @export="download" />
 </template>
