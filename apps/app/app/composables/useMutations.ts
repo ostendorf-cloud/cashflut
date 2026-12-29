@@ -140,8 +140,10 @@ export function useMutations(onSorted?: () => Promise<void>) {
     onSettled: () => refresh('accounts'),
   })
   const deleteAccount = useMutation({
-    mutation: async (id: string) => {
-      await $api.DELETE('/v1/accounts/{id}', { params: { path: { id } } })
+    mutation: async ({ id, documentSet }: { id: string; documentSet?: string }) => {
+      await $api.DELETE('/v1/accounts/{id}', {
+        params: { path: { id }, header: { 'X-Document-Set': documentSet } },
+      })
     },
     // Only the list: the page of the deleted account is still open and would ask for it once more.
     onSuccess: () => {

@@ -989,6 +989,7 @@ const (
 	DepotPartUnavailable      ProblemCode = "depot_part_unavailable"
 	DepotRateLimited          ProblemCode = "depot_rate_limited"
 	DepotUnavailable          ProblemCode = "depot_unavailable"
+	DocumentsChanged          ProblemCode = "documents_changed"
 	FileStorageUnavailable    ProblemCode = "file_storage_unavailable"
 	FileTypeUnsupported       ProblemCode = "file_type_unsupported"
 	Forbidden                 ProblemCode = "forbidden"
@@ -1080,6 +1081,8 @@ func (e ProblemCode) Valid() bool {
 	case DepotRateLimited:
 		return true
 	case DepotUnavailable:
+		return true
+	case DocumentsChanged:
 		return true
 	case FileStorageUnavailable:
 		return true
@@ -3244,6 +3247,11 @@ type ContractDocumentContentType string
 
 // ContractDocumentCount Documents that go with a deletion.
 type ContractDocumentCount struct {
+	// DocumentSet Opaque identifier of the exact set of affected files.
+	//
+	// Examples: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+	DocumentSet *string `json:"document_set,omitempty"`
+
 	// Documents The contract documents, whoever added them.
 	//
 	// Examples: 1
@@ -8841,6 +8849,12 @@ type ListAccountsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// DeleteAccountParams defines parameters for DeleteAccount.
+type DeleteAccountParams struct {
+	// XDocumentSet Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
+	XDocumentSet *string `json:"X-Document-Set,omitempty"`
+}
+
 // ListImportsParams defines parameters for ListImports.
 type ListImportsParams struct {
 	// Limit The most entries of a page.
@@ -9580,7 +9594,7 @@ type ServerInterface interface {
 	CreateAccount(w http.ResponseWriter, r *http.Request)
 	// DeleteAccount Delete an account
 	// (DELETE /v1/accounts/{id})
-	DeleteAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	DeleteAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteAccountParams)
 	// GetAccount An account
 	// (GET /v1/accounts/{id})
 	GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -10209,8 +10223,32 @@ func (siw *ServerInterfaceWrapper) DeleteAccount(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteAccountParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Document-Set" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Document-Set")]; found {
+		var XDocumentSet string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Document-Set", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Document-Set", valueList[0], &XDocumentSet, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Document-Set", Err: err})
+			return
+		}
+
+		params.XDocumentSet = &XDocumentSet
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteAccount(w, r, id)
+		siw.Handler.DeleteAccount(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16312,7 +16350,8 @@ func (response CreateAccount409ApplicationProblemPlusJSONResponse) VisitCreateAc
 }
 
 type DeleteAccountRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params DeleteAccountParams
 }
 
 type DeleteAccountResponseObject interface {
@@ -30988,10 +31027,11 @@ func (sh *strictHandler) CreateAccount(w http.ResponseWriter, r *http.Request) {
 }
 
 // DeleteAccount operation middleware
-func (sh *strictHandler) DeleteAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) DeleteAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteAccountParams) {
 	var request DeleteAccountRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.DeleteAccount(ctx, request.(DeleteAccountRequestObject))

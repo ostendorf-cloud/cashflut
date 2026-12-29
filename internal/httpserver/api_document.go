@@ -69,5 +69,5 @@ func (a *api) CountContractDocuments(ctx context.Context, r gen.CountContractDoc
 	if err != nil {
 		return nil, err
 	}
-	return gen.CountContractDocuments200JSONResponse{Documents: n}, nil
+	return gen.CountContractDocuments200JSONResponse{Documents: int(n.Documents), DocumentSet: &n.DocumentSet}, nil
 }

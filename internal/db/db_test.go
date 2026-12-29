@@ -204,6 +204,25 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_deletion_confirmations.sql") {
+			if _, err := conn.ExecContext(t.Context(), `
+ CREATE SCHEMA accounts_go;
+ CREATE TABLE accounts_go.account_deletions(account_id uuid PRIMARY KEY, requested_at timestamptz NOT NULL,completed_at timestamptz);
+ INSERT INTO accounts_go.account_deletions SELECT DISTINCT managed_by,now(),NULL::timestamptz FROM accounts;
+ WITH parent AS (
+ INSERT INTO contracts(id,space_id,account_id,name,amount,currency,billing_interval,due_on)
+ SELECT uuidv7(),space_id,id,'Previous',1,'EUR','monthly',current_date FROM accounts LIMIT 1 RETURNING id,space_id)
+ INSERT INTO contract_documents(id,space_id,contract_id,object_key,key_id,name,content_type,size_bytes)
+ SELECT uuidv7(),space_id,id,'legacy','legacy','previous','application/pdf',1 FROM parent;`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err == nil || !strings.Contains(err.Error(), "Finish pending profile deletions") {
+				t.Fatalf("upgrade with pending files: %v", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), `DROP TABLE accounts_go.account_deletions; DROP SCHEMA accounts_go;`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
@@ -481,6 +500,17 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			var kept bool
 			if err := conn.QueryRowContext(t.Context(), "UPDATE tax_marks SET personal=NULL, repaid=NULL WHERE personal=15 AND repaid=5 RETURNING amount=-30").Scan(&kept); err != nil || !kept {
 				t.Fatalf("lost purchase shares: %v", err)
+			}
+		}
+		if strings.HasSuffix(source.Path, "_deletion_confirmations.sql") {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO deletion_confirmations(user_id,document_set) SELECT id,repeat('a',64) FROM users LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "saved deletion confirmations") {
+				t.Fatalf("unsafe rollback: %v", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM deletion_confirmations"); err != nil {
+				t.Fatal(err)
 			}
 		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {

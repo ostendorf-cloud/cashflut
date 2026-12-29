@@ -414,7 +414,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 }
 
 // Delete removes an account with its rows. Only the manager may, and not while it is connected.
-func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
+func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID, expected string) error {
 	return db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if _, err := lockHousehold(ctx, q, userID); err != nil {
 			return err
@@ -430,6 +430,13 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 			return err
 		}
 		if err := refuseLinked(ctx, q, id); err != nil {
+			return err
+		}
+		set, err := household.DocumentSet(ctx, q, userID, &id)
+		if err != nil {
+			return err
+		}
+		if err = household.CheckDocuments(set, expected); err != nil {
 			return err
 		}
 		if err := q.DeleteAccount(ctx, sqlcgen.DeleteAccountParams{ID: id, ManagedBy: userID}); err != nil {

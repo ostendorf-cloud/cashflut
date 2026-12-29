@@ -961,6 +961,7 @@
       "bankRateLimited": "The bank refuses more requests for now. Try again later.",
       "accountExists": "You already have an account with this IBAN and currency.",
       "transactionNotManual": "Only a transaction entered by hand can be changed or deleted.",
+      "documentsChanged": "The documents have changed. Reopen the deletion dialog and review the warning.",
       "balanceConflict": "Another currency already has a balance for that day. Try again tomorrow.",
       "importBalanceConflict": "Two currencies need a closing balance on the same day. Import the transactions as CSV instead.",
       "previewChanged": "The account changed since the preview. Check the preview again.",

@@ -234,7 +234,12 @@ func (s *Service) checkDeletion(ctx context.Context, tx pgx.Tx, id uuid.UUID) er
 			return accounts.DeletionRefusal("verify_address")
 		}
 	}
-	err := household.CheckDeletion(ctx, s.o.Pool, id)
+	expected, _ := ctx.Value(warningKey{}).(string)
+	link, _ := ctx.Value(linkKey{}).(deletionLink)
+	err := household.ConfirmDocuments(ctx, s.o.Pool, id, expected, link.binding, link.confirm)
+	if errors.Is(err, fault.DocumentsChanged) {
+		return accounts.DeletionRefusal("documents_changed")
+	}
 	if errors.Is(err, household.ErrDependentRecords) {
 		return accounts.DeletionRefusal("dependent_records")
 	}

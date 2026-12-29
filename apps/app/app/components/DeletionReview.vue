@@ -18,6 +18,12 @@ const message = ref('')
 const target = () => (props.active && !verify.value && !state.snapshot?.deletion?.pending ? {} : null)
 const tax = useTaxWarning(target)
 const documents = useDocumentWarning(target)
+watchEffect((cleanup) => {
+  props.panel.reviewDocuments(documents.documentSet.value)
+  cleanup(() => {
+    props.panel.reviewDocuments()
+  })
+})
 const note = computed(() => [tax.note.value, documents.note.value].filter(Boolean).join(' '))
 const blocked = computed(() =>
   tax.blocked.value || documents.blocked.value ? note.value || t('states.loading') : undefined,

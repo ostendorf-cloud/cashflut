@@ -87,6 +87,7 @@ export function useAccountLabels() {
       large: t('profile.large'),
     },
     problems: {
+      documents_changed: t('errors.code.documentsChanged'),
       dependent_records: t('settings.delete.dependencies'),
       verify_address: t('settings.delete.verify'),
       deletion_refused: t('settings.delete.dependencies'),

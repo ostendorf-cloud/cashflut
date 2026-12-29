@@ -346,6 +346,15 @@ type CsvMapping struct {
 	UpdatedAt time.Time
 }
 
+type DeletionConfirmation struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	DocumentSet string
+	LinkBinding []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type DepotConnection struct {
 	ID                 uuid.UUID
 	UserID             uuid.UUID

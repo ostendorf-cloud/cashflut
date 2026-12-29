@@ -466,7 +466,11 @@ func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObjec
 }
 
 func (a *api) DeleteAccount(ctx context.Context, r gen.DeleteAccountRequestObject) (gen.DeleteAccountResponseObject, error) {
-	if err := a.Accounts.Delete(ctx, userFrom(ctx).ID, r.Id); err != nil {
+	var expected string
+	if r.Params.XDocumentSet != nil {
+		expected = *r.Params.XDocumentSet
+	}
+	if err := a.Accounts.Delete(ctx, userFrom(ctx).ID, r.Id, expected); err != nil {
 		return nil, err
 	}
 	return gen.DeleteAccount204Response{}, nil

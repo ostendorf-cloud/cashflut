@@ -961,6 +961,7 @@
       "bankRateLimited": "Die Bank lehnt vorerst weitere Abfragen ab. Versuche es später.",
       "accountExists": "Du hast schon ein Konto mit dieser IBAN und Währung.",
       "transactionNotManual": "Ändern und löschen lassen sich nur Umsätze, die von Hand eingetragen wurden.",
+      "documentsChanged": "Die Dokumente haben sich geändert. Öffne den Dialog zum Löschen erneut und prüfe den Hinweis.",
       "balanceConflict": "Für diesen Tag gibt es bereits einen Kontostand in einer anderen Währung. Versuche es morgen erneut.",
       "importBalanceConflict": "Für denselben Tag liegen Kontostände in verschiedenen Währungen vor. Importiere die Umsätze als CSV-Datei.",
       "previewChanged": "Das Konto hat sich seit der Vorschau geändert. Prüfe die Vorschau noch einmal.",

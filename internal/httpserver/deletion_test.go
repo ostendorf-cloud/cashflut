@@ -273,3 +273,40 @@ func TestDeletionDuringSessionCreation(t *testing.T) {
 		t.Fatal("already closed consent blocked erasure", err)
 	}
 }
+
+func TestMailConfirmationRechecksDocuments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	box := mailbox{}
+	f.mail = &accounts.MailConfig{Mail: box, Submit: func(run func(context.Context)) bool { run(t.Context()); return true }}
+	f.handler = f.build(t, f.connections, ada, grace)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	p.do(http.MethodPost, currentAccount+"/email-confirmation", nil, 202, nil)
+	other.do(http.MethodPost, "/v1/auth/v1/email-confirmations/confirm", map[string]string{"token": box[accounts.Confirmation]}, 204, nil)
+	a := p.manualAccount("Cash", "cash", "10")
+	c := p.contract(a.Id, "Bills")
+	p.addDocument(c.Id)
+	var count gen.ContractDocumentCount
+	request := func() {
+		p.get("/v1/contract-document-counts", &count)
+		p.confirmFiles(currentAccount+"/deletion", *count.DocumentSet, 202)
+	}
+	confirm := func(status int) {
+		other.do(http.MethodPost, deletions+"/confirm", map[string]string{"token": box[accounts.DeletionConfirmation]}, status, nil)
+	}
+	request()
+	p.addDocument(c.Id)
+	confirm(409)
+	if len(p.documents(c.Id)) != 2 {
+		t.Fatal("stale confirmation removed files")
+	}
+	request()
+	confirm(202)
+	if err := f.auth.Maintain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.deleteDue(t)
+	if len(f.stored(t)) != 0 {
+		t.Fatal("confirmed files remain")
+	}
+}

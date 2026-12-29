@@ -25,6 +25,7 @@ func (e *Error) Is(target error) bool {
 
 // The refusals.
 var (
+	DocumentsChanged          = &Error{Status: 409, Code: "documents_changed", Detail: "The documents have changed. Review them before deleting."}
 	NotFound                  = &Error{Status: 404, Code: "not_found"}
 	Invalid                   = &Error{Status: 400, Code: "invalid_request"}
 	HouseholdExists           = &Error{Status: 409, Code: "household_exists", Detail: "A person is in at most one household."}
