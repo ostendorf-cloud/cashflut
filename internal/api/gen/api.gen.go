@@ -9796,6 +9796,9 @@ type ServerInterface interface {
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(w http.ResponseWriter, r *http.Request, params ListPendingTransactionsParams)
+	// GetPendingTransaction A pending transaction
+	// (GET /v1/pending-transactions/{id})
+	GetPendingTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListProjects The projects
 	// (GET /v1/projects)
 	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
@@ -13480,6 +13483,32 @@ func (siw *ServerInterfaceWrapper) ListPendingTransactions(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetPendingTransaction operation middleware
+func (siw *ServerInterfaceWrapper) GetPendingTransaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPendingTransaction(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListProjects operation middleware
 func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
 
@@ -15818,6 +15847,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions", wrapper.ListTransactions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transactions", wrapper.CreateTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pending-transactions", wrapper.ListPendingTransactions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pending-transactions/{id}", wrapper.GetPendingTransaction)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.DeleteTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.GetTransaction)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.UpdateTransaction)
@@ -24854,6 +24884,58 @@ func (response ListPendingTransactions401ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type GetPendingTransactionRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetPendingTransactionResponseObject interface {
+	VisitGetPendingTransactionResponse(w http.ResponseWriter) error
+}
+
+type GetPendingTransaction200JSONResponse PendingTransaction
+
+func (response GetPendingTransaction200JSONResponse) VisitGetPendingTransactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingTransaction401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetPendingTransaction401ApplicationProblemPlusJSONResponse) VisitGetPendingTransactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingTransaction404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPendingTransaction404ApplicationProblemPlusJSONResponse) VisitGetPendingTransactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListProjectsRequestObject struct {
 	Params ListProjectsParams
 }
@@ -30477,6 +30559,9 @@ type StrictServerInterface interface {
 	// ListPendingTransactions The pending transactions
 	// (GET /v1/pending-transactions)
 	ListPendingTransactions(ctx context.Context, request ListPendingTransactionsRequestObject) (ListPendingTransactionsResponseObject, error)
+	// GetPendingTransaction A pending transaction
+	// (GET /v1/pending-transactions/{id})
+	GetPendingTransaction(ctx context.Context, request GetPendingTransactionRequestObject) (GetPendingTransactionResponseObject, error)
 	// ListProjects The projects
 	// (GET /v1/projects)
 	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
@@ -33820,6 +33905,32 @@ func (sh *strictHandler) ListPendingTransactions(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPendingTransactionsResponseObject); ok {
 		if err := validResponse.VisitListPendingTransactionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPendingTransaction operation middleware
+func (sh *strictHandler) GetPendingTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetPendingTransactionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPendingTransaction(ctx, request.(GetPendingTransactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPendingTransaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPendingTransactionResponseObject); ok {
+		if err := validResponse.VisitGetPendingTransactionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

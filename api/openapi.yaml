@@ -2459,6 +2459,32 @@ paths:
           $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
+  "/v1/pending-transactions/{id}":
+    get:
+      operationId: "getPendingTransaction"
+      tags: ["transactions"]
+      summary: "A pending transaction"
+      description: "Returns the current pending entry. A replaced entry or one outside your spaces returns 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PendingTransaction"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}":
     get:
       operationId: "getTransaction"

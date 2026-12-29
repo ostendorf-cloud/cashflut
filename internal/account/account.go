@@ -697,6 +697,22 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	return rows, next, nil
 }
 
+// PendingTransaction finds one entry in the current pending snapshot.
+func (s *Service) PendingTransaction(ctx context.Context, userID, id uuid.UUID) (row sqlcgen.ListPendingTransactionsRow, err error) {
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		rows, err := q.ListPendingTransactions(ctx, sqlcgen.ListPendingTransactionsParams{UserID: userID, ID: &id})
+		if err != nil {
+			return fmt.Errorf("find the pending transaction: %w", err)
+		}
+		if len(rows) == 0 {
+			return fault.NotFound
+		}
+		row = rows[0]
+		return nil
+	})
+	return row, err
+}
+
 // Transaction returns one transaction.
 func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID) (row sqlcgen.ListTransactionsRow, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {

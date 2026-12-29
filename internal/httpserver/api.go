@@ -587,6 +587,14 @@ func toPending(t sqlcgen.ListPendingTransactionsRow) gen.PendingTransaction {
 	}
 }
 
+func (a *api) GetPendingTransaction(ctx context.Context, r gen.GetPendingTransactionRequestObject) (gen.GetPendingTransactionResponseObject, error) {
+	row, err := a.Accounts.PendingTransaction(ctx, userFrom(ctx).ID, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetPendingTransaction200JSONResponse(toPending(row)), nil
+}
+
 func (a *api) ListPendingTransactions(ctx context.Context, r gen.ListPendingTransactionsRequestObject) (gen.ListPendingTransactionsResponseObject, error) {
 	p := r.Params
 	f := account.Filter{AccountID: p.AccountId, SpaceID: p.SpaceId, Search: p.Q}

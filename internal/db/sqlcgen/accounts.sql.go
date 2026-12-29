@@ -571,19 +571,21 @@ SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::tex
 FROM pending_transactions p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR p.account_id = $2)
-  AND ($3::uuid IS NULL OR p.space_id = $3)
-  AND ($4::text IS NULL OR p.entry_date >= CAST(CAST($4 AS text) AS date))
-  AND ($5::text IS NULL OR p.entry_date <= CAST(CAST($5 AS text) AS date))
-  AND ($6::text IS NULL
-       OR p.counterparty_name ILIKE $6 OR p.purpose ILIKE $6
-       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE $6)
+  AND ($2::uuid IS NULL OR p.id = $2)
+  AND ($3::uuid IS NULL OR p.account_id = $3)
+  AND ($4::uuid IS NULL OR p.space_id = $4)
+  AND ($5::text IS NULL OR p.entry_date >= CAST(CAST($5 AS text) AS date))
+  AND ($6::text IS NULL OR p.entry_date <= CAST(CAST($6 AS text) AS date))
+  AND ($7::text IS NULL
+       OR p.counterparty_name ILIKE $7 OR p.purpose ILIKE $7
+       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE $7)
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500
 `
 
 type ListPendingTransactionsParams struct {
 	UserID    uuid.UUID
+	ID        *uuid.UUID
 	AccountID *uuid.UUID
 	SpaceID   *uuid.UUID
 	FromDate  *string
@@ -609,6 +611,7 @@ type ListPendingTransactionsRow struct {
 func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTransactionsParams) ([]ListPendingTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listPendingTransactions,
 		arg.UserID,
+		arg.ID,
 		arg.AccountID,
 		arg.SpaceID,
 		arg.FromDate,

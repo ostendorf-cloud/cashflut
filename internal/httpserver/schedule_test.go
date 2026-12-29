@@ -166,12 +166,19 @@ func TestPendingEntriesAreReplacedByEveryCompleteRead(t *testing.T) {
 	if got := p.pending(); !slices.ContainsFunc(got, func(x gen.PendingTransaction) bool { return x.Id == first[0].Id }) || len(got) != 1 {
 		t.Errorf("after a failed read: %+v", got)
 	}
+	path := "/v1/pending-transactions/" + first[0].Id.String()
+	var detail gen.PendingTransaction
+	p.get(path, &detail)
+	if detail.Id != first[0].Id || detail.Purpose != first[0].Purpose || detail.Amount != first[0].Amount {
+		t.Fatal("failed sync changed pending detail")
+	}
 	f.bank.FailPage(0)
 
 	if err := f.bank.BookPending(bankstub.CurrentAccount, "booked-later"); err != nil {
 		t.Fatal(err)
 	}
 	syncNow(p, id)
+	p.refused(http.MethodGet, path, nil, http.StatusNotFound, "not_found")
 	if got := p.pending(); len(got) != 0 || amounts() != 1 {
 		t.Errorf("after the booking: pending %+v, booked %d times", got, amounts())
 	}
