@@ -54,6 +54,7 @@ watch(
 const intervals = computed(() => [
   { value: 'monthly', label: t('contracts.interval.monthly') },
   { value: 'quarterly', label: t('contracts.interval.quarterly') },
+  { value: 'custom', label: t('contracts.interval.custom') },
   { value: 'yearly', label: t('contracts.interval.yearly') },
 ])
 const units = computed(() => [
@@ -128,6 +129,16 @@ async function save() {
       />
       <SelectField v-model="form.interval" :label="t('contracts.field.interval')" :options="intervals" />
     </div>
+    <template v-if="form.interval === 'custom'">
+      <TextField
+        v-model="form.interval_count"
+        inputmode="numeric"
+        :label="t('contracts.every')"
+        :error="errors.interval_count"
+        required
+      />
+      <SelectField v-model="form.interval_unit" :options="units.slice(1)" :label="t('contracts.period')" />
+    </template>
     <TextField
       v-model="form.next_due_on"
       type="date"

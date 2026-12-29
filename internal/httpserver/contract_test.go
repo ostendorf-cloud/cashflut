@@ -494,3 +494,24 @@ func TestContractsAreExported(t *testing.T) {
 		t.Errorf("%+v", other.Accounts)
 	}
 }
+
+func TestCustomContract(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1")
+	body := contractBody(cash.Id, "Phone", "10", "custom", today())
+	p.refused(http.MethodPost, "/v1/contracts", body, 400, "invalid_request")
+	body["interval_count"], body["interval_unit"] = 2, "week"
+	var created gen.Contract
+	p.do(http.MethodPost, "/v1/contracts", body, http.StatusCreated, &created)
+	rows := p.contracts("")
+	if len(rows) != 1 || rows[0].IntervalCount == nil || *rows[0].IntervalCount != 2 || rows[0].IntervalUnit == nil || *rows[0].IntervalUnit != "week" {
+		t.Fatal("weekly interval lost")
+	}
+	body["interval_count"], body["interval_unit"] = 3, "month"
+	var changed gen.Contract
+	p.do(http.MethodPut, "/v1/contracts/"+created.Id.String(), body, http.StatusOK, &changed)
+	if changed.Interval != "quarterly" || changed.IntervalCount != nil || changed.IntervalUnit != nil {
+		t.Fatal("quarterly interval not normalized")
+	}
+}

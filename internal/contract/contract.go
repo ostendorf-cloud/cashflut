@@ -123,7 +123,7 @@ func stored(row sqlcgen.ListContractsRow) (Contract, error) {
 		Share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)),
 		Terms: Terms{
 			AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,
-			Interval: Interval(row.BillingInterval), NoticeCount: int(value(row.NoticeCount)),
+			Interval: Interval(row.BillingInterval), IntervalCount: value(row.IntervalCount), IntervalUnit: value(row.IntervalUnit), NoticeCount: int(value(row.NoticeCount)),
 			NoticeUnit: NoticeUnit(value(row.NoticeUnit)), RenewalMonths: int(value(row.RenewalMonths)),
 			PriceNote: row.PriceNote, Saving: row.IsSaving,
 			Party: Party{Name: row.CounterpartyName, IBAN: row.CounterpartyIban},
@@ -208,8 +208,8 @@ func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 		if err != nil {
 			return in, err
 		}
-		rule := intervalRules[c.Interval]
-		if first := AddMonths(c.Due, -rule.months).AddDate(0, 0, -rule.window); first.Before(from) {
+		window := c.window()
+		if first := c.step(c.Due, -1).AddDate(0, 0, -window); first.Before(from) {
 			from = first
 		}
 		in.contracts = append(in.contracts, c)
@@ -378,7 +378,7 @@ func validDay(day time.Time) bool { return day.Year() >= 1900 && day.Year() <= 2
 func (t Terms) check(today time.Time) (Terms, error) {
 	t.Name = strings.TrimSpace(t.Name)
 	t.Party = Party{Name: strings.TrimSpace(t.Party.Name), IBAN: normalizeIBAN(t.Party.IBAN)}
-	_, interval := intervalRules[t.Interval]
+	interval := t.normalizeInterval()
 	unit := t.NoticeUnit == Day || t.NoticeUnit == Week || t.NoticeUnit == Month
 	switch {
 	case t.Name == "" || !validText(t.Name, maxName),
@@ -455,7 +455,7 @@ func day(t time.Time) *string {
 func params(id, spaceID uuid.UUID, t Terms) sqlcgen.InsertContractParams {
 	return sqlcgen.InsertContractParams{
 		ID: id, SpaceID: spaceID, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount, Currency: t.Currency,
-		BillingInterval: string(t.Interval), DueOn: t.Due.Format(time.DateOnly),
+		BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit), DueOn: t.Due.Format(time.DateOnly),
 		NoticeCount: optional(int32(t.NoticeCount)), //nolint:gosec // G115: check limits it to 365.
 		NoticeUnit:  optional(string(t.NoticeUnit)), EndsOn: day(t.Ends),
 		RenewalMonths: optional(int32(t.RenewalMonths)), //nolint:gosec // G115: check limits it to 120.
@@ -536,7 +536,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms) (o
 		p := params(id, spaceID, in)
 		if err := q.UpdateContract(ctx, sqlcgen.UpdateContractParams{
 			ID: p.ID, SpaceID: p.SpaceID, AccountID: p.AccountID, Name: p.Name, Amount: p.Amount, Currency: p.Currency,
-			BillingInterval: p.BillingInterval, DueOn: p.DueOn, NoticeCount: p.NoticeCount, NoticeUnit: p.NoticeUnit,
+			BillingInterval: p.BillingInterval, IntervalCount: p.IntervalCount, IntervalUnit: p.IntervalUnit, DueOn: p.DueOn, NoticeCount: p.NoticeCount, NoticeUnit: p.NoticeUnit,
 			EndsOn: p.EndsOn, RenewalMonths: p.RenewalMonths, PriceNote: p.PriceNote, IsSaving: p.IsSaving,
 			CounterpartyName: p.CounterpartyName, CounterpartyIban: p.CounterpartyIban,
 		}); err != nil {

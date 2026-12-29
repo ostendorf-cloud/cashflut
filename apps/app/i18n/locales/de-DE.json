@@ -1228,7 +1228,13 @@
       "text": "Notiz, Kündigungsfrist und Enddatum gehen verloren. {product} kann die Zahlungen erneut vorschlagen. Ist der Vertrag ausgelaufen, trage stattdessen ein Enddatum ein.",
       "done": "Der Vertrag ist gelöscht."
     },
+    "every": "Wiederholen alle",
+    "period": "Einheit",
+    "invalidCount": "Gib eine ganze Zahl von 1 bis 1200 ein.",
+    "weekInterval": "Alle {n} Wochen",
+    "monthInterval": "Alle {n} Monate",
     "interval": {
+      "custom": "Eigener Abstand",
       "monthly": "Monatlich",
       "quarterly": "Vierteljährlich",
       "yearly": "Jährlich"

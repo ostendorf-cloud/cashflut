@@ -9328,8 +9328,8 @@ components:
           examples: ["2026-01-15T08:00:00Z"]
     ContractInterval:
       type: "string"
-      description: "How often a contract is paid."
-      enum: ["monthly", "quarterly", "yearly"]
+      description: "Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules."
+      enum: ["monthly", "quarterly", "yearly", "custom"]
     NoticeUnit:
       type: "string"
       description: "The unit of a notice period."
@@ -9366,6 +9366,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         next_due_on:
           type: "string"
           description: "The next due date, at most 10 years in the past. The payments are followed from it."
@@ -9450,6 +9460,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         next_due_on:
           type: "string"
           description: "The next due date."
@@ -9659,6 +9679,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         charges:
           type: "integer"
           description: "The number of payments."
@@ -9737,6 +9767,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         last_charge_on:
           type: "string"
           description: "The day of the latest payment when it was rejected."
@@ -9872,6 +9912,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         due_on:
           type: "string"
           description: "The stored due date."
@@ -9955,6 +10005,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         last_charge_on:
           type: "string"
           description: "The day of the latest payment when it was rejected."
@@ -12848,6 +12908,16 @@ components:
           examples: ["EUR"]
         interval:
           $ref: "#/components/schemas/ContractInterval"
+        interval_count:
+          type: "integer"
+          format: "int32"
+          minimum: 1
+          maximum: 1200
+          description: "Number of weeks or months between occurrences."
+        interval_unit:
+          type: "string"
+          enum: ["week", "month"]
+          description: "Weeks are seven days. Months clamp to the last calendar day."
         next_due:
           type: "string"
           description: "The next due date."

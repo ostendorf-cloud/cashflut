@@ -310,6 +310,24 @@ func (e ConnectionState) Valid() bool {
 	}
 }
 
+// Defines values for ContractIntervalUnit.
+const (
+	ContractIntervalUnitMonth ContractIntervalUnit = "month"
+	ContractIntervalUnitWeek  ContractIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ContractIntervalUnit enum.
+func (e ContractIntervalUnit) Valid() bool {
+	switch e {
+	case ContractIntervalUnitMonth:
+		return true
+	case ContractIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ContractDocumentContentType.
 const (
 	DocumentJPEG ContractDocumentContentType = "image/jpeg"
@@ -331,8 +349,27 @@ func (e ContractDocumentContentType) Valid() bool {
 	}
 }
 
+// Defines values for ContractInputIntervalUnit.
+const (
+	ContractInputIntervalUnitMonth ContractInputIntervalUnit = "month"
+	ContractInputIntervalUnitWeek  ContractInputIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ContractInputIntervalUnit enum.
+func (e ContractInputIntervalUnit) Valid() bool {
+	switch e {
+	case ContractInputIntervalUnitMonth:
+		return true
+	case ContractInputIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ContractInterval.
 const (
+	ContractIntervalCustom    ContractInterval = "custom"
 	ContractIntervalMonthly   ContractInterval = "monthly"
 	ContractIntervalQuarterly ContractInterval = "quarterly"
 	ContractIntervalYearly    ContractInterval = "yearly"
@@ -341,11 +378,31 @@ const (
 // Valid indicates whether the value is a known member of the ContractInterval enum.
 func (e ContractInterval) Valid() bool {
 	switch e {
+	case ContractIntervalCustom:
+		return true
 	case ContractIntervalMonthly:
 		return true
 	case ContractIntervalQuarterly:
 		return true
 	case ContractIntervalYearly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContractRejectionIntervalUnit.
+const (
+	ContractRejectionIntervalUnitMonth ContractRejectionIntervalUnit = "month"
+	ContractRejectionIntervalUnitWeek  ContractRejectionIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ContractRejectionIntervalUnit enum.
+func (e ContractRejectionIntervalUnit) Valid() bool {
+	switch e {
+	case ContractRejectionIntervalUnitMonth:
+		return true
+	case ContractRejectionIntervalUnitWeek:
 		return true
 	default:
 		return false
@@ -364,6 +421,24 @@ func (e ContractScope) Valid() bool {
 	case ContractScopeHousehold:
 		return true
 	case ContractScopePerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ContractSuggestionIntervalUnit.
+const (
+	ContractSuggestionIntervalUnitMonth ContractSuggestionIntervalUnit = "month"
+	ContractSuggestionIntervalUnitWeek  ContractSuggestionIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ContractSuggestionIntervalUnit enum.
+func (e ContractSuggestionIntervalUnit) Valid() bool {
+	switch e {
+	case ContractSuggestionIntervalUnitMonth:
+		return true
+	case ContractSuggestionIntervalUnitWeek:
 		return true
 	default:
 		return false
@@ -496,6 +571,42 @@ func (e DepotReadError) Valid() bool {
 	case DepotReadProviderUnreadable:
 		return true
 	case DepotReadReconnectRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportContractIntervalUnit.
+const (
+	ExportContractIntervalUnitMonth ExportContractIntervalUnit = "month"
+	ExportContractIntervalUnitWeek  ExportContractIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ExportContractIntervalUnit enum.
+func (e ExportContractIntervalUnit) Valid() bool {
+	switch e {
+	case ExportContractIntervalUnitMonth:
+		return true
+	case ExportContractIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportContractRejectionIntervalUnit.
+const (
+	ExportContractRejectionIntervalUnitMonth ExportContractRejectionIntervalUnit = "month"
+	ExportContractRejectionIntervalUnitWeek  ExportContractRejectionIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the ExportContractRejectionIntervalUnit enum.
+func (e ExportContractRejectionIntervalUnit) Valid() bool {
+	switch e {
+	case ExportContractRejectionIntervalUnitMonth:
+		return true
+	case ExportContractRejectionIntervalUnitWeek:
 		return true
 	default:
 		return false
@@ -922,6 +1033,24 @@ func (e QueryCategorySide) Valid() bool {
 	case QueryCategorySideSaved:
 		return true
 	case QueryCategorySideSpending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for QueryContractIntervalUnit.
+const (
+	QueryContractIntervalUnitMonth QueryContractIntervalUnit = "month"
+	QueryContractIntervalUnitWeek  QueryContractIntervalUnit = "week"
+)
+
+// Valid indicates whether the value is a known member of the QueryContractIntervalUnit enum.
+func (e QueryContractIntervalUnit) Valid() bool {
+	switch e {
+	case QueryContractIntervalUnitMonth:
+		return true
+	case QueryContractIntervalUnitWeek:
 		return true
 	default:
 		return false
@@ -2381,8 +2510,14 @@ type Contract struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ContractIntervalUnit `json:"interval_unit,omitempty"`
 
 	// LastChargeOn The day of the last payment that was recognized, or null.
 	//
@@ -2432,6 +2567,9 @@ type Contract struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SpaceId openapi_types.UUID `json:"space_id"`
 }
+
+// ContractIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ContractIntervalUnit string
 
 // ContractDocument A file kept at a contract.
 type ContractDocument struct {
@@ -2556,8 +2694,14 @@ type ContractInput struct {
 	// Examples: 2026-01-15
 	EndsOn *string `json:"ends_on"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ContractInputIntervalUnit `json:"interval_unit,omitempty"`
 
 	// Name A name of 1 to 100 characters.
 	//
@@ -2593,7 +2737,10 @@ type ContractInput struct {
 	Saving bool `json:"saving"`
 }
 
-// ContractInterval How often a contract is paid.
+// ContractInputIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ContractInputIntervalUnit string
+
+// ContractInterval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 type ContractInterval string
 
 // ContractList A page of Contract entries.
@@ -2639,8 +2786,14 @@ type ContractRejection struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ContractRejectionIntervalUnit `json:"interval_unit,omitempty"`
 
 	// LastChargeOn The day of the latest payment when it was rejected.
 	//
@@ -2652,6 +2805,9 @@ type ContractRejection struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SpaceId openapi_types.UUID `json:"space_id"`
 }
+
+// ContractRejectionIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ContractRejectionIntervalUnit string
 
 // ContractRejectionList A page of ContractRejection entries.
 type ContractRejectionList struct {
@@ -2704,8 +2860,14 @@ type ContractSuggestion struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ContractSuggestionIntervalUnit `json:"interval_unit,omitempty"`
 
 	// LastChargeOn The day of the latest payment.
 	//
@@ -2737,6 +2899,9 @@ type ContractSuggestion struct {
 	// Examples: false
 	Unconfirmed bool `json:"unconfirmed"`
 }
+
+// ContractSuggestionIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ContractSuggestionIntervalUnit string
 
 // ContractSuggestionList A page of ContractSuggestion entries.
 type ContractSuggestionList struct {
@@ -3608,8 +3773,14 @@ type ExportContract struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ExportContractIntervalUnit `json:"interval_unit,omitempty"`
 
 	// Name A name of 1 to 100 characters.
 	//
@@ -3639,6 +3810,9 @@ type ExportContract struct {
 	// Examples: false
 	Saving bool `json:"saving"`
 }
+
+// ExportContractIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ExportContractIntervalUnit string
 
 // ExportContractDocument The name of a contract document. The file is downloaded from its contract.
 type ExportContractDocument struct {
@@ -3690,14 +3864,23 @@ type ExportContractRejection struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *ExportContractRejectionIntervalUnit `json:"interval_unit,omitempty"`
 
 	// LastChargeOn The day of the latest payment when it was rejected.
 	//
 	// Examples: 2026-01-15
 	LastChargeOn string `json:"last_charge_on"`
 }
+
+// ExportContractRejectionIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type ExportContractRejectionIntervalUnit string
 
 // ExportDepotConnection A depot connection without its access.
 type ExportDepotConnection struct {
@@ -5642,8 +5825,14 @@ type QueryContract struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
-	// Interval How often a contract is paid.
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Number of weeks or months between occurrences.
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+	IntervalUnit *QueryContractIntervalUnit `json:"interval_unit,omitempty"`
 
 	// Name The name of the contract.
 	//
@@ -5655,6 +5844,9 @@ type QueryContract struct {
 	// Examples: 2026-02-01
 	NextDue string `json:"next_due"`
 }
+
+// QueryContractIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
+type QueryContractIntervalUnit string
 
 // QueryFigure A figure, with the compared period when there is one.
 type QueryFigure struct {

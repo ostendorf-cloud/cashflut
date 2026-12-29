@@ -196,7 +196,7 @@ func toDataExport(data export.Data) gen.DataExport {
 				})
 			}
 			acc.Contracts = append(acc.Contracts, gen.ExportContract{
-				Id: c.ID, Name: c.Name, Amount: c.Amount, Currency: c.Currency, Interval: gen.ContractInterval(c.BillingInterval),
+				Id: c.ID, Name: c.Name, Amount: c.Amount, Currency: c.Currency, Interval: gen.ContractInterval(c.BillingInterval), IntervalCount: c.IntervalCount, IntervalUnit: (*gen.ExportContractIntervalUnit)(c.IntervalUnit),
 				DueOn: c.DueOn, NoticeCount: exportNumber(c.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(c.NoticeUnit),
 				EndsOn: optional(c.EndsOn), RenewalMonths: exportNumber(c.RenewalMonths), PriceNote: c.PriceNote,
 				Saving: c.IsSaving, CounterpartyName: c.CounterpartyName, CounterpartyIban: c.CounterpartyIban,
@@ -206,7 +206,7 @@ func toDataExport(data export.Data) gen.DataExport {
 		for _, r := range x.Rejections {
 			acc.ContractRejections = append(acc.ContractRejections, gen.ExportContractRejection{
 				Id: r.ID, CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, Amount: r.Amount,
-				Currency: r.Currency, Interval: gen.ContractInterval(r.BillingInterval), LastChargeOn: r.LastChargeOn,
+				Currency: r.Currency, Interval: gen.ContractInterval(r.BillingInterval), IntervalCount: r.IntervalCount, IntervalUnit: (*gen.ExportContractRejectionIntervalUnit)(r.IntervalUnit), LastChargeOn: r.LastChargeOn,
 			})
 		}
 		for _, b := range x.Balances {

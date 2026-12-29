@@ -215,7 +215,10 @@ function summaryOf(scope: string) {
   )
   const amount = (entry: Schemas['Contract']) => (scope === 'person' ? entry.my_amount : entry.amount)
   const year = counted.reduce((sum, entry) => {
-    const times = { monthly: 12, quarterly: 4, yearly: 1 }[entry.interval]
+    const times =
+      entry.interval === 'custom'
+        ? (entry.interval_unit === 'week' ? 52 : 12) / (entry.interval_count ?? 1)
+        : { monthly: 12, quarterly: 4, yearly: 1 }[entry.interval]
     return sum + Math.round(Number(amount(entry)) * 100) * times
   }, 0)
   const end = new Date()

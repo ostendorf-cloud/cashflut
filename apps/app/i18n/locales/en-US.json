@@ -1228,7 +1228,13 @@
       "text": "Its notes, notice period and end date are lost. {product} can suggest the payments again. For a contract that is over, set an end date instead.",
       "done": "The contract is deleted."
     },
+    "every": "Repeat every",
+    "period": "Unit",
+    "invalidCount": "Enter a whole number from 1 to 1200.",
+    "weekInterval": "Every {n} weeks",
+    "monthInterval": "Every {n} months",
     "interval": {
+      "custom": "Custom",
       "monthly": "Monthly",
       "quarterly": "Quarterly",
       "yearly": "Yearly"

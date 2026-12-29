@@ -104,11 +104,13 @@ type CategorySum struct {
 
 // Contract is a contract in a result.
 type Contract struct {
-	Name     string `json:"name"`
-	Amount   string `json:"amount"`
-	Currency string `json:"currency"`
-	Interval string `json:"interval"`
-	NextDue  string `json:"next_due"`
+	Name          string `json:"name"`
+	Amount        string `json:"amount"`
+	Currency      string `json:"currency"`
+	Interval      string `json:"interval"`
+	IntervalCount int32  `json:"interval_count,omitempty"`
+	IntervalUnit  string `json:"interval_unit,omitempty"`
+	NextDue       string `json:"next_due"`
 }
 
 // ContractSum is what the contracts of one currency cost.
@@ -522,10 +524,12 @@ type contractArguments struct {
 }
 
 type contractResult struct {
-	Name     string `json:"name"`
-	Amount   *named `json:"amount"`
-	Interval string `json:"interval"`
-	NextDue  *named `json:"next_due"`
+	Name          string `json:"name"`
+	Amount        *named `json:"amount"`
+	Interval      string `json:"interval"`
+	IntervalCount int32  `json:"interval_count,omitempty"`
+	IntervalUnit  string `json:"interval_unit,omitempty"`
+	NextDue       *named `json:"next_due"`
 }
 
 type contractTotalResult struct {
@@ -591,13 +595,13 @@ func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query 
 			amount = s.MyAmount()
 		}
 		item := Contract{
-			Name: s.Name, Amount: importer.Normalize(amount), Currency: s.Currency, Interval: string(s.Interval),
+			Name: s.Name, Amount: importer.Normalize(amount), Currency: s.Currency, Interval: string(s.Interval), IntervalCount: s.IntervalCount, IntervalUnit: s.IntervalUnit,
 			NextDue: s.NextDue().Format(time.DateOnly),
 		}
 		query.Contracts = append(query.Contracts, item)
 		out.Contracts = append(out.Contracts, contractResult{
 			Name: r.clean(item.Name), Amount: r.values.add(Part{Kind: amountPart, Value: item.Amount, Currency: item.Currency}),
-			Interval: item.Interval, NextDue: r.values.date(item.NextDue),
+			Interval: item.Interval, IntervalCount: item.IntervalCount, IntervalUnit: item.IntervalUnit, NextDue: r.values.date(item.NextDue),
 		})
 	}
 	out.ExpectedMonth = r.values.month(summary.Until.Format("2006-01"))

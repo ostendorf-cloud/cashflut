@@ -74,7 +74,7 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 			total = sums{new(big.Rat), new(big.Rat), new(big.Rat)}
 			totals[s.Currency] = total
 		}
-		perYear := big.NewRat(int64(12/intervalRules[s.Interval].months), 1)
+		perYear := s.perYear()
 		year := round2(new(big.Rat).Mul(part, perYear))
 		if s.Saving {
 			total.saving.Add(total.saving, year)

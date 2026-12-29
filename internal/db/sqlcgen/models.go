@@ -234,6 +234,8 @@ type Contract struct {
 	CounterpartyIban string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	IntervalCount    *int32
+	IntervalUnit     *string
 }
 
 type ContractDocument struct {
@@ -261,6 +263,8 @@ type ContractRejection struct {
 	LastChargeOn     string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	IntervalCount    *int32
+	IntervalUnit     *string
 }
 
 type Conversation struct {

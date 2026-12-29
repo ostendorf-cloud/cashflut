@@ -72,11 +72,11 @@ func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since
 	}
 	for _, s := range states {
 		// Without a claimed charge the amount is still the one that was entered.
-		rule, amount := intervalRules[s.Interval], cmp.Or(s.earliest, rat(s.Amount))
+		window, amount := s.window(), cmp.Or(s.earliest, rat(s.Amount))
 		lists := found.lists(s.AccountID, s.Currency, s.Party.compared())
 		for n := 2; ; n++ {
-			due := AddMonths(s.Due, -n*rule.months)
-			from, to := due.AddDate(0, 0, -rule.window), due.AddDate(0, 0, rule.window)
+			due := s.step(s.Due, -n)
+			from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
 			if to.Before(since) {
 				break
 			}

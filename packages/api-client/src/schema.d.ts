@@ -5400,10 +5400,10 @@ export interface components {
             undone_at: string | null;
         };
         /**
-         * @description How often a contract is paid.
+         * @description Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
          * @enum {string}
          */
-        ContractInterval: "monthly" | "quarterly" | "yearly";
+        ContractInterval: "monthly" | "quarterly" | "yearly" | "custom";
         /**
          * @description The unit of a notice period.
          * @enum {string}
@@ -5438,6 +5438,16 @@ export interface components {
              */
             currency: string;
             interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
             /**
              * @description The next due date, at most 10 years in the past. The payments are followed from it.
              * @example 2026-01-15
@@ -5517,6 +5527,16 @@ export interface components {
              */
             currency: string;
             interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
             /**
              * @description The next due date.
              * @example 2026-01-15
@@ -5718,6 +5738,16 @@ export interface components {
             currency: string;
             interval: components["schemas"]["ContractInterval"];
             /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
              * @description The number of payments.
              * @example 3
              */
@@ -5794,6 +5824,16 @@ export interface components {
              */
             currency: string;
             interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
             /**
              * @description The day of the latest payment when it was rejected.
              * @example 2026-01-15
@@ -5914,6 +5954,16 @@ export interface components {
             currency: string;
             interval: components["schemas"]["ContractInterval"];
             /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
+            /**
              * @description The stored due date.
              * @example 2026-01-15
              */
@@ -5987,6 +6037,16 @@ export interface components {
              */
             currency: string;
             interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
             /**
              * @description The day of the latest payment when it was rejected.
              * @example 2026-01-15
@@ -8543,6 +8603,16 @@ export interface components {
              */
             currency: string;
             interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Number of weeks or months between occurrences.
+             */
+            interval_count?: number;
+            /**
+             * @description Weeks are seven days. Months clamp to the last calendar day.
+             * @enum {string}
+             */
+            interval_unit?: "week" | "month";
             /**
              * @description The next due date.
              * @example 2026-02-01

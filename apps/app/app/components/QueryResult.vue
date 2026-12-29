@@ -175,7 +175,17 @@ const nothing = computed(() => {
           <div class="min-w-0">
             <p class="break-words">{{ contract.name }}</p>
             <p class="text-muted-foreground">
-              {{ t(`contracts.interval.${contract.interval}`) }} ·
+              {{
+                contract.interval_count
+                  ? t(
+                      contract.interval_unit === 'week'
+                        ? 'contracts.weekInterval'
+                        : 'contracts.monthInterval',
+                      { n: contract.interval_count },
+                    )
+                  : t(`contracts.interval.${contract.interval}`)
+              }}
+              ·
               {{ t('contracts.nextDue', { date: day(contract.next_due) }) }}
             </p>
           </div>
