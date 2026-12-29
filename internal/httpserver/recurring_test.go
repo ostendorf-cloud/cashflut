@@ -143,6 +143,30 @@ func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
 	}
 }
 
+func TestOverviewSalaryWithoutShare(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	box := owner.manualAccount("Box", "cash", "100")
+	owner.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(box.Id, "12", ago(-5)), 204, nil)
+	path := "/v1/accounts/"+box.Id.String()+"/assignment"
+	owner.do(http.MethodPut, path, assign(&h.Id), 200, nil)
+	var report gen.RecurringReport
+	member.get("/v1/recurring", &report)
+	id := report.Groups[0].Items[0].Id
+	member.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
+	owner.do(http.MethodPut, path, assign(&h.Id, share{owner.me.Id, "100"}), 200, nil)
+	var result gen.MoneyOverview
+	member.get("/v1/overview", &result)
+	if result.Settings.SalaryIncomeId != nil || !result.Fallback {
+		t.Fatal("salary without a share must fall back to month end")
+	}
+	result.Settings.Horizon = "month_end"
+	result.Settings.Choices = []gen.AccountChoice{{AccountId: box.Id, Included: false}}
+	member.do(http.MethodPut, "/v1/overview-settings", result.Settings, 204, nil)
+}
+
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

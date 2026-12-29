@@ -58,6 +58,8 @@ DELETE FROM income_rejections WHERE id = @id AND income_id IS NULL;
 -- name: GetOverviewSettings :one
 SELECT s.horizon, i.id AS salary_income_id
 FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
+    AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
+         OR EXISTS (SELECT FROM account_shares sh WHERE sh.account_id = i.account_id AND sh.user_id = s.user_id AND sh.percent > 0))
 WHERE s.user_id = @user_id;
 
 -- name: ListOverviewChoices :many
