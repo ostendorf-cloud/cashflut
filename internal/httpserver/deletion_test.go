@@ -12,6 +12,7 @@ import (
 	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 type mailbox map[accounts.MailPurpose]string
@@ -208,15 +209,27 @@ func TestDeletionWaitsForRetiredSession(t *testing.T) {
 	c := p.connect()
 	down := refuseEnd
 	f.hold.Store(&down)
-	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
-		t.Fatal(got)
+	for range 2 {
+		if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+			t.Fatal(got)
+		}
 	}
 	f.exec(t, "UPDATE bank_connections SET consent_expires_at=now()-interval '1 day'")
 	p.requestDeletion()
-	if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 1 || f.bank.OpenSessions() != 2 {
+	if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 2 || f.bank.OpenSessions() != 3 {
 		t.Fatal("erasure lost pending work")
 	}
+
+	// One retirement belongs to a worker that stopped after claiming it.
+	claims, err := sqlcgen.New(f.pool).ClaimBankSessions(t.Context(), 1)
+	if err != nil || len(claims) != 1 {
+		t.Fatal("claim retirement", err)
+	}
 	f.hold.Store(nil)
+	if f.auth.Maintain(t.Context()) == nil || f.count(t, "SELECT count(*) FROM bank_applications") != 1 || f.count(t, "SELECT count(*) FROM pending_bank_sessions") != 1 || f.bank.OpenSessions() != 1 {
+		t.Fatal("erasure must respect the lease and end every other session")
+	}
+	f.exec(t, "UPDATE pending_bank_sessions SET due_at=now() WHERE id=$1", claims[0].ID)
 	if err := f.auth.Maintain(t.Context()); err != nil || f.bank.OpenSessions() != 0 || f.count(t, "SELECT count(*) FROM bank_applications") != 0 {
 		t.Fatal("retired consent blocked erasure", err)
 	}
