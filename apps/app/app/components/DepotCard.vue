@@ -5,9 +5,7 @@ import { product } from '../../shared/product'
 import { CircleCheck, CircleDashed, CirclePause, CircleX } from '@lucide/vue'
 import type { DepotConnection, DepotLink } from '@cashflut/api-client'
 
-// One connection to Parqet: its state, the accounts that take their value from it and what can be
-// done with it. The client ID tells several
-// connections apart.
+// The client ID distinguishes connections when a person uses several Parqet accounts.
 const props = defineProps<{ connection: DepotConnection; now: number }>()
 const { t } = useI18n()
 const { dateTime } = useFormat()
