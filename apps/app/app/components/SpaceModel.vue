@@ -169,6 +169,16 @@ async function send(
         @confirm="send('remove', { subject: space.space_id, id: space.space_id })"
       />
     </template>
+    <div v-if="space.confirmed && space.automation_pending" class="space-y-2">
+      <p>{{ t('settings.ai.automationPending') }}</p>
+      <UiButton
+        v-if="!space.automation_confirmed"
+        class="min-h-11"
+        :disabled="status?.result === 'pending'"
+        @click="send('enable', { subject: space.space_id, id: space.space_id })"
+        >{{ t('settings.ai.acknowledge') }}</UiButton
+      >
+    </div>
     <CustomAiSettings
       :settings="settings"
       :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"

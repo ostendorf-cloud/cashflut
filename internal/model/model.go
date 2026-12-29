@@ -70,6 +70,7 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 
 // Space describes the effective recipient and the current consent of a member.
 type Space struct {
+	AutomationConfirmed, AutomationPending               bool
 	ID, Revision                                         uuid.UUID
 	Source, Provider, Destination, Model                 string
 	Supplier                                             *uuid.UUID
@@ -220,12 +221,13 @@ func (s *Service) current(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID)
 	}
 	if d.DisclosureIdentity == nil || *d.DisclosureIdentity != identity || d.DisclosureRevision == nil {
 		o.Revision = uuid.Must(uuid.NewV7())
-		o.Pending = true
+		o.Pending, o.AutomationPending = true, true
 		if err := q.ReplaceDisclosure(ctx, sqlcgen.ReplaceDisclosureParams{ID: uuid.Must(uuid.NewV7()), SpaceID: id, Revision: &o.Revision, Identity: &identity}); err != nil {
 			return Space{}, fmt.Errorf("replace disclosure: %w", err)
 		}
 		return o, nil
 	}
+	o.AutomationConfirmed, o.AutomationPending = d.AutomationConfirmed, d.AutomationPending
 	o.Revision, o.Confirmed, o.Pending, o.Enabled = *d.DisclosureRevision, d.Confirmed, d.Pending, d.Enabled && !d.Pending && o.Source != "none"
 	return o, nil
 }
@@ -240,7 +242,7 @@ func (s *Service) update(ctx context.Context, user, id uuid.UUID, fn operation) 
 }
 
 // Confirm records only the current member’s decision for this revision.
-func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID) (Space, error) {
+func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID, automation bool) (Space, error) {
 	return s.update(ctx, user, id, func(q *sqlcgen.Queries, o Space) error {
 		if revision != o.Revision {
 			return ErrChanged
@@ -254,6 +256,15 @@ func (s *Service) Confirm(ctx context.Context, user, id, revision uuid.UUID) (Sp
 		}
 		if !ok {
 			return ErrChanged
+		}
+		if automation {
+			acknowledged, err := q.AcknowledgeAutomation(ctx, sqlcgen.AcknowledgeAutomationParams{SpaceID: id, Revision: revision})
+			if err != nil {
+				return fmt.Errorf("acknowledge automatic sorting: %w", err)
+			}
+			if !acknowledged {
+				return ErrChanged
+			}
 		}
 		return switchModel(ctx, q, id, true)
 	})

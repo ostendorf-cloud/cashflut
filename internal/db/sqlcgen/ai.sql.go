@@ -10,6 +10,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const acknowledgeAutomation = `-- name: AcknowledgeAutomation :one
+SELECT cashflut_acknowledge_automation($1::uuid, $2::uuid)::boolean AS acknowledged
+`
+
+type AcknowledgeAutomationParams struct {
+	SpaceID  uuid.UUID
+	Revision uuid.UUID
+}
+
+func (q *Queries) AcknowledgeAutomation(ctx context.Context, arg AcknowledgeAutomationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, acknowledgeAutomation, arg.SpaceID, arg.Revision)
+	var acknowledged bool
+	err := row.Scan(&acknowledged)
+	return acknowledged, err
+}
+
 const clearSuggestionsOfAccount = `-- name: ClearSuggestionsOfAccount :exec
 UPDATE transactions SET suggested_category_id = NULL, suggestion_source = NULL, updated_at = now()
 WHERE account_id = $1 AND suggestion_source IS NOT NULL
@@ -301,6 +317,9 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 
 const readDisclosure = `-- name: ReadDisclosure :one
 SELECT a.disclosure_revision, a.disclosure_identity, a.enabled,
+       (m.automation_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS automation_confirmed,
+       (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
+        WHERE other.space_id = a.space_id AND other.automation_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS automation_pending,
        (m.confirmed_revision IS NOT DISTINCT FROM a.disclosure_revision AND a.disclosure_revision IS NOT NULL)::boolean AS confirmed,
        (a.disclosure_revision IS NULL OR EXISTS (SELECT FROM space_members other
         WHERE other.space_id = a.space_id AND other.confirmed_revision IS DISTINCT FROM a.disclosure_revision))::boolean AS pending
@@ -309,11 +328,13 @@ WHERE a.space_id = $1 AND m.user_id = cashflut_current_user()
 `
 
 type ReadDisclosureRow struct {
-	DisclosureRevision *uuid.UUID
-	DisclosureIdentity *string
-	Enabled            bool
-	Confirmed          bool
-	Pending            bool
+	DisclosureRevision  *uuid.UUID
+	DisclosureIdentity  *string
+	Enabled             bool
+	AutomationConfirmed bool
+	AutomationPending   bool
+	Confirmed           bool
+	Pending             bool
 }
 
 func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDisclosureRow, error) {
@@ -323,6 +344,8 @@ func (q *Queries) ReadDisclosure(ctx context.Context, spaceID uuid.UUID) (ReadDi
 		&i.DisclosureRevision,
 		&i.DisclosureIdentity,
 		&i.Enabled,
+		&i.AutomationConfirmed,
+		&i.AutomationPending,
 		&i.Confirmed,
 		&i.Pending,
 	)

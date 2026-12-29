@@ -464,7 +464,10 @@ export function useMutations() {
     try {
       if (action === 'enable')
         return body(
-          await $api.PUT('/v1/spaces/{id}/ai/confirmation', { params: { path }, body: { revision } }),
+          await $api.PUT('/v1/spaces/{id}/ai/confirmation', {
+            params: { path },
+            body: { revision, acknowledge_automation: true },
+          }),
         )
       if (action === 'remove')
         return body(await $api.DELETE('/v1/spaces/{id}/ai/model', { params: { path, query: { revision } } }))

@@ -1928,6 +1928,11 @@ type AccountPictureInput struct {
 
 // AiConfirmation The disclosure you saw.
 type AiConfirmation struct {
+	// AcknowledgeAutomation Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged.
+	//
+	// Examples: true
+	AcknowledgeAutomation *bool `json:"acknowledge_automation,omitempty"`
+
 	// Revision The revision of the disclosure.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -1996,6 +2001,16 @@ type AiSpace struct {
 	//
 	// Examples: true
 	AllowOwn *bool `json:"allow_own,omitempty"`
+
+	// AutomationConfirmed Whether you acknowledged automatic sorting for this revision.
+	//
+	// Examples: true
+	AutomationConfirmed *bool `json:"automation_confirmed,omitempty"`
+
+	// AutomationPending Whether any member still needs to acknowledge automatic sorting.
+	//
+	// Examples: false
+	AutomationPending *bool `json:"automation_pending,omitempty"`
 
 	// Confirmed Whether you confirmed this revision.
 	//

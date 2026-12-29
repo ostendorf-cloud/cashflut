@@ -721,7 +721,23 @@ func TestOwnHouseholdModel(t *testing.T) {
 	if !saved.Enabled || *saved.Pending {
 		t.Fatal("household still off")
 	}
+	if *saved.AutomationConfirmed || !*saved.AutomationPending {
+		t.Fatal("legacy consent authorized automatic sorting")
+	}
+	acknowledge := map[string]any{"revision": *saved.Revision, "acknowledge_automation": true}
+	a.do(http.MethodPut, path+"/confirmation", acknowledge, 200, &saved)
+	if !*saved.AutomationConfirmed || !*saved.AutomationPending || !saved.Enabled {
+		t.Fatal("one member cannot acknowledge for both")
+	}
+	b.do(http.MethodPut, path+"/confirmation", acknowledge, 200, &saved)
+	a.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
+	if *saved.AutomationPending || !*saved.AutomationConfirmed {
+		t.Fatal("legacy retry lost acknowledgement")
+	}
 	b.do(http.MethodPut, path, map[string]bool{"enabled": false}, 200, &saved)
+	if !*saved.AutomationPending || *saved.AutomationConfirmed {
+		t.Fatal("acknowledgement survived withdrawal")
+	}
 	a.refused(http.MethodPut, path+"/confirmation", confirm, 409, "ai_changed")
 	a.do(http.MethodDelete, path+"/model?revision="+saved.Revision.String(), nil, 200, &saved)
 	if *saved.HasKey || saved.Enabled || len(fake.Calls) != 2 {

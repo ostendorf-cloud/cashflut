@@ -5546,6 +5546,16 @@ export interface components {
              */
             pending?: boolean;
             /**
+             * @description Whether you acknowledged automatic sorting for this revision.
+             * @example true
+             */
+            automation_confirmed?: boolean;
+            /**
+             * @description Whether any member still needs to acknowledge automatic sorting.
+             * @example false
+             */
+            automation_pending?: boolean;
+            /**
              * @description Tokens charged to this source today in UTC.
              * @example 123
              */
@@ -5564,6 +5574,11 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             revision: string;
+            /**
+             * @description Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged.
+             * @example true
+             */
+            acknowledge_automation?: boolean;
         };
         /** @description Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key. */
         AiDraft: {

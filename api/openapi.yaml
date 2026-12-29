@@ -9747,6 +9747,14 @@ components:
           type: "boolean"
           description: "Whether any current member still needs to confirm."
           examples: [false]
+        automation_confirmed:
+          type: "boolean"
+          description: "Whether you acknowledged automatic sorting for this revision."
+          examples: [true]
+        automation_pending:
+          type: "boolean"
+          description: "Whether any member still needs to acknowledge automatic sorting."
+          examples: [false]
         tokens_used:
           type: "integer"
           description: "Tokens charged to this source today in UTC."
@@ -9765,6 +9773,10 @@ components:
           description: "The revision of the disclosure."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        acknowledge_automation:
+          type: "boolean"
+          description: "Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged."
+          examples: [true]
     AiDraft:
       type: "object"
       description: "Keep omits the key. Replace requires a key. Selected tests only the current model. Delete the model to remove its key."

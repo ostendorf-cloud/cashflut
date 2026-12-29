@@ -923,14 +923,35 @@ func TestHouseholdDisclosure(t *testing.T) {
 			t.Fatal("wrong model after membership change", err)
 		}
 	}
+	acknowledge := func(user, id uuid.UUID, want bool) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), app, user, func(q *sqlcgen.Queries) error {
+			ok, err := q.AcknowledgeAutomation(t.Context(), sqlcgen.AcknowledgeAutomationParams{SpaceID: space, Revision: id})
+			if ok != want {
+				t.Error("wrong automation acknowledgement result")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := as(t, app, first.id, `UPDATE space_members SET automation_revision=$1`, revision); !denied(err) {
+		t.Fatal("direct automation acknowledgement", err)
+	}
+	acknowledge(other.id, revision, false)
+	acknowledge(first.id, revision, false)
 	confirm(other.id, revision, false)
 	confirm(second.id, uuid.New(), false)
 	confirm(first.id, revision, true)
+	acknowledge(first.id, uuid.New(), false)
+	acknowledge(first.id, revision, true)
 	check(true, true, true)
 	confirm(second.id, revision, true)
 	check(false, true, true)
 	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, second.id, space)
 	join(second.id)
+	acknowledge(second.id, revision, false)
 	check(true, true, true)
 	exec(t, owner, `DELETE FROM space_members WHERE user_id=$1 AND space_id=$2`, first.id, space)
 	check(true, false, false)

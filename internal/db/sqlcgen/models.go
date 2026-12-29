@@ -755,13 +755,14 @@ type Space struct {
 }
 
 type SpaceMember struct {
-	ID                uuid.UUID
-	SpaceID           uuid.UUID
-	Kind              string
-	UserID            uuid.UUID
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	ConfirmedRevision *uuid.UUID
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	Kind               string
+	UserID             uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	ConfirmedRevision  *uuid.UUID
+	AutomationRevision *uuid.UUID
 }
 
 type SyncRun struct {

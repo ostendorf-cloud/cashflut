@@ -746,7 +746,9 @@
     },
     "ai": {
       "title": "AI suggestions and questions",
-      "text": "Suggestions send one payment with counterparty and purpose or else its title, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. You decide whether to accept a suggestion.",
+      "text": "Suggestions send one payment with counterparty and purpose or else its title, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. Once all members agree, Cashflut can apply an existing category to similar payments to the same recipient without another click.",
+      "automationPending": "Automatic sorting waits for every member to confirm.",
+      "acknowledge": "Allow automatic sorting",
       "model": "Model: {model}",
       "unconfigured": "The operator of this installation has set up no model.",
       "personal": "Use AI for my personal area",
