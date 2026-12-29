@@ -2880,9 +2880,7 @@ test.describe('interest rates', () => {
     await mock(request, 'interest-demo')
   })
 
-  test('takes over a suggestion, edits and deletes a rate, and hides buttons from non-managers', async ({
-    page,
-  }) => {
+  test('takes over a suggestion, edits, deletes and manually enters a rate', async ({ page }) => {
     await page.goto(`/en-US/accounts/${savings}`)
     await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
     await expect(page.getByText('Your last interest payments fit 2%.')).toBeVisible()
@@ -2925,8 +2923,9 @@ test.describe('interest rates', () => {
     await addDialog.getByLabel(/Interest rate/).fill('2.375')
     await addDialog.getByRole('button', { name: 'Add rate' }).click()
     await expect(page.getByText('2.375%').first()).toBeVisible()
+  })
 
-    // Non-manager sees the household account rate and no editing buttons.
+  test('shows the shared rate without editing buttons to a non-manager', async ({ page }) => {
     await page.goto(`/en-US/accounts/${sharedSavings}`)
     await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
     await expect(page.getByText('2.5%').first()).toBeVisible()
@@ -2936,10 +2935,9 @@ test.describe('interest rates', () => {
     await expectAccessible(page)
   })
 
-  test('shows interest in forecast and goals in English and German at phone width', async ({ page }) => {
+  test('shows interest in forecast and goals in English at phone width', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 780 })
 
-    // English forecast and goals.
     await page.goto('/en-US/forecast')
     await expect(page.getByText('Expected interest')).toBeVisible()
     await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
@@ -2953,8 +2951,10 @@ test.describe('interest rates', () => {
     await expect(page.getByText(/Includes .* expected interest \(estimate before tax\)/)).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
+  })
 
-    // German account, forecast and goals.
+  test('shows interest on accounts, forecast and goals in German at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
     await page.goto(`/de-DE/accounts/${savings}`)
     await expect(page.getByRole('heading', { level: 2, name: 'Zinsen' })).toBeVisible()
     await expect(page.getByText('Schätzung vor Steuern')).toBeVisible()
