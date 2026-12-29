@@ -164,6 +164,17 @@ function reset() {
   search.value = ''
   void router.replace({ query: {} })
 }
+const repayment = computed(() =>
+  route.query.repayment === 'list' ? 'list' : parseFilters({ account_id: route.query.repayment }).account_id,
+)
+const heading = ref<HTMLElement>()
+function showRepayment(id: string) {
+  void router.push({ query: { ...route.query, repayment: id || undefined } })
+}
+watch(repayment, async () => {
+  await nextTick()
+  heading.value?.focus()
+})
 </script>
 
 <template>
@@ -175,7 +186,18 @@ function reset() {
     :empty-text="filtered ? t('transactions.empty.filtered.text') : t('transactions.empty.none.text')"
     @retry="retry"
   >
+    <template #actions>
+      <UiButton variant="outline" @click="showRepayment('list')">{{ t('repayment.title') }}</UiButton>
+    </template>
     <template #banner>
+      <section v-if="repayment" class="grid min-w-0 gap-4 rounded-lg border p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 ref="heading" tabindex="-1" class="font-semibold">{{ t('repayment.title') }}</h2>
+          <UiButton variant="ghost" @click="showRepayment('')">{{ t('dialog.close') }}</UiButton>
+        </div>
+        <RepaymentList v-if="repayment === 'list'" @show="showRepayment" />
+        <RepaymentBooking v-else :id="repayment" :key="repayment" @show="showRepayment" />
+      </section>
       <UiAlert v-if="review.error.value && !active.length" variant="destructive" role="alert">
         <UiAlertDescription>
           <p>{{ t('categoryReview.failed') }}</p>
@@ -335,6 +357,8 @@ function reset() {
         :busy="transactions.asyncStatus.value === 'loading'"
         show-account
         taxable
+        repayable
+        @repay="showRepayment"
         @tax="marking = taxTargetOf($event)"
         @more="transactions.loadNextPage()"
         @categorize="correcting = rows.find((row) => row.id === $event) ?? null"

@@ -176,6 +176,15 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			}
 		}
 		before := schema(t, conn)
+		purchaseShares := strings.HasSuffix(source.Path, "_tax_purchase_shares.sql")
+		if purchaseShares {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO tax_marks
+				(id, user_id, transaction_id, kind_key, booking_date, amount, currency, counterparty_name)
+				SELECT uuidv7(), a.managed_by, t.id, 'work', t.booking_date, -30, t.currency, ''
+				FROM transactions t JOIN accounts a ON a.id=t.account_id LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
@@ -377,6 +386,36 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
+		}
+		if strings.HasSuffix(source.Path, "_repayments.sql") {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO repayment_rules(space_id,recipient,payer)
+			SELECT id,'shop','Work' FROM spaces WHERE kind='personal' LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "Cannot remove repayment records") {
+				t.Fatalf("populated repayment rollback: %v", err)
+			}
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), "DELETE FROM repayment_rules RETURNING recipient='shop' AND payer='Work'").Scan(&kept); err != nil || !kept {
+				t.Fatalf("lost repayment rule: %v", err)
+			}
+		}
+		if purchaseShares {
+			for _, values := range [][2]any{{nil, 1}, {1, nil}, {1, 2}, {1, -1}, {"NaN", 0}} {
+				if _, err := conn.ExecContext(t.Context(), "UPDATE tax_marks SET personal=$1, repaid=$2", values[0], values[1]); err == nil {
+					t.Fatal("invalid purchase shares accepted")
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE tax_marks SET personal=15, repaid=5"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "saved purchase shares") {
+				t.Fatalf("populated rollback: %v", err)
+			}
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), "UPDATE tax_marks SET personal=NULL, repaid=NULL WHERE personal=15 AND repaid=5 RETURNING amount=-30").Scan(&kept); err != nil || !kept {
+				t.Fatalf("lost purchase shares: %v", err)
+			}
 		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)

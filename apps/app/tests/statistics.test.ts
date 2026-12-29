@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { sameAmount } from '../app/utils/amount'
 import {
   addMonths,
+  fullyRepaid,
   barLengths,
   choiceQuery,
   comparedMonths,
@@ -92,4 +93,11 @@ describe('figures', () => {
     expect(sameAmount('-5.01', '-10.0100')).toBe(false)
     expect(sameAmount('10', '100')).toBe(false)
   })
+})
+
+it('keeps settled purchases distinct from exclusions and zero bookings', () => {
+  expect(fullyRepaid('-10', '0.0000')).toBe(true)
+  expect(fullyRepaid('-10', null)).toBe(false)
+  expect(fullyRepaid('0.00', '0.00')).toBe(false)
+  expect(fullyRepaid('10', '0.00')).toBe(false)
 })

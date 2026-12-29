@@ -154,10 +154,19 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 	if err != nil {
 		return fmt.Errorf("list the own accounts: %w", err)
 	}
+	// Snapshot every affected mark before a move can end a link on another account.
+	if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: id}); err != nil {
+		return fmt.Errorf("save purchase shares: %w", err)
+	}
 	for _, a := range accounts {
 		if _, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: a.ID, UserID: userID}); err != nil {
 			return fmt.Errorf("lock an account: %w", err)
 		}
+		if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: id, MovingAccount: &a.ID}); err != nil {
+			return fmt.Errorf("save purchase shares: %w", err)
+		}
+	}
+	for _, a := range accounts {
 		if err := q.DeleteShares(ctx, a.ID); err != nil {
 			return fmt.Errorf("delete the shares: %w", err)
 		}

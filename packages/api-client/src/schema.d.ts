@@ -817,6 +817,206 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/open-purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List purchases awaiting repayment
+         * @description Only includes records visible to the signed-in person.
+         */
+        get: operations["listOpenPurchases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List exact payment matches
+         * @description Only includes records visible to the signed-in person.
+         */
+        get: operations["listRepaymentSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recipient rules and payer switches
+         * @description Only includes records visible to the signed-in person.
+         */
+        get: operations["listRepaymentSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save or remove a recipient rule
+         * @description Checks the current bookings and permissions of the selected space.
+         */
+        put: operations["setRepaymentRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a recipient rule
+         * @description Checks the current bookings and permissions of the selected space.
+         */
+        post: operations["previewRepaymentRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-payers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change automatic matching for a payer
+         * @description Checks the current bookings and permissions of the selected space.
+         */
+        put: operations["setRepaymentPayer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayment-suggestions/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a proposed allocation
+         * @description Checks the current bookings and permissions of the selected space.
+         */
+        post: operations["confirmRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split a payment between purchases
+         * @description Saves all amounts together. A private split can only use your own share.
+         */
+        post: operations["allocateRepayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/repayments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo one repayment
+         * @description Releases both amounts and prevents automatic matching of this pair.
+         */
+        delete: operations["undoRepayment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transactions/{id}/repayment-expectation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a purchase for repayment
+         * @description The payer helps find matching payments. A null payer clears the expectation and overrides rules.
+         */
+        put: operations["setRepaymentExpectation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transactions": {
         parameters: {
             query?: never;
@@ -4672,8 +4872,474 @@ export interface components {
             /** @description The shares. Left out on assignment, the members get equal parts. */
             shares?: components["schemas"]["ShareInput"][];
         };
+        /** @description Set the payer for a recipient or remove the rule with null. */
+        RepaymentRule: {
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Recipient.
+             * @example Employer
+             */
+            recipient: string;
+            /**
+             * @description Payer.
+             * @example Shop
+             */
+            payer: string | null;
+        };
+        /** @description Opt in only after confirming three different payments. */
+        RepaymentPayer: {
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Payer.
+             * @example Employer
+             */
+            payer: string;
+            /**
+             * @description Enabled.
+             * @example true
+             */
+            enabled: boolean;
+        };
+        /** @description Outstanding across all pages. */
+        RepaymentTotal: {
+            /**
+             * @description Currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Amount.
+             * @example 40.00
+             */
+            amount: string;
+        };
+        /** @description An expected repayment. */
+        OpenPurchase: {
+            /**
+             * Format: uuid
+             * @description Id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Booking date.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * @description Age days.
+             * @example 3
+             */
+            age_days: number;
+            /**
+             * @description Recipient.
+             * @example Employer
+             */
+            recipient: string;
+            /**
+             * @description Payer.
+             * @example Employer
+             */
+            payer: string;
+            /**
+             * @description Currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Booked.
+             * @example 40.00
+             */
+            booked: string;
+            /**
+             * @description Remaining.
+             * @example 40.00
+             */
+            remaining: string;
+        };
+        /** @description An exact match to review. */
+        RepaymentProposal: {
+            /**
+             * Format: uuid
+             * @description Id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Booking date.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * @description Payer.
+             * @example Employer
+             */
+            payer: string;
+            /**
+             * @description Currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Amount.
+             * @example 40.00
+             */
+            amount: string;
+            /**
+             * @description Receipt-specific reference for detecting a change of payer.
+             * @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+             */
+            payer_reference: string;
+            allocation: components["schemas"]["ReviewedAllocation"];
+        };
+        /** @description A recipient rule or payer switch. A null recipient identifies a switch. */
+        RepaymentSetting: {
+            /**
+             * Format: uuid
+             * @description Id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Recipient.
+             * @example Shop
+             */
+            recipient: string | null;
+            /**
+             * @description Payer.
+             * @example Employer
+             */
+            payer: string;
+            /**
+             * @description Enabled.
+             * @example true
+             */
+            enabled: boolean;
+            /**
+             * @description Confirmations.
+             * @example 3
+             */
+            confirmations: number;
+        };
+        /** @description Outgoing bookings that would receive this expectation. */
+        RepaymentPreview: {
+            /**
+             * @description Count.
+             * @example 3
+             */
+            count: number;
+        };
+        /** @description A link on accounts you manage. */
+        ExportRepayment: {
+            /**
+             * Format: uuid
+             * @description Id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * Format: uuid
+             * @description Payment id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            payment_id: string;
+            /**
+             * Format: uuid
+             * @description Purchase id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Amount.
+             * @example 40.00
+             */
+            amount: string;
+            /**
+             * @description Source.
+             * @example Employer
+             */
+            source: string;
+            /**
+             * @description End reason.
+             * @example Shop
+             */
+            end_reason: string | null;
+        };
+        /** @description An expected repayment or manual clear. */
+        ExportExpectation: {
+            /**
+             * Format: uuid
+             * @description Space id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * Format: uuid
+             * @description Purchase id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Payer.
+             * @example Shop
+             */
+            payer: string | null;
+            /**
+             * @description Source.
+             * @example Employer
+             */
+            source: string;
+        };
+        /** @description List purchases awaiting repayment. */
+        OpenPurchaseList: {
+            /**
+             * @description Items.
+             * @example []
+             */
+            items: components["schemas"]["OpenPurchase"][];
+            /**
+             * @description Next cursor.
+             * @example abc
+             */
+            next_cursor: string | null;
+            /**
+             * @description Totals.
+             * @example []
+             */
+            totals: components["schemas"]["RepaymentTotal"][];
+        };
+        /** @description List exact payment matches. */
+        RepaymentProposalList: {
+            /**
+             * @description Items.
+             * @example []
+             */
+            items: components["schemas"]["RepaymentProposal"][];
+            /**
+             * @description Next cursor.
+             * @example abc
+             */
+            next_cursor: string | null;
+        };
+        /** @description List recipient rules and payer switches. */
+        RepaymentSettingList: {
+            /**
+             * @description Items.
+             * @example []
+             */
+            items: components["schemas"]["RepaymentSetting"][];
+            /**
+             * @description Next cursor.
+             * @example abc
+             */
+            next_cursor: string | null;
+        };
+        /** @description One part of a payment. */
+        RepaymentPart: {
+            /**
+             * Format: uuid
+             * @description The purchase.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+        };
+        /** @description One incoming payment. */
+        RepaymentInput: {
+            /**
+             * Format: uuid
+             * @description The incoming booking.
+             * @example 01970000-0000-7000-8000-000000000002
+             */
+            payment_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description The purchases covered by the payment.
+             * @example [
+             *       {
+             *         "purchase_id": "01970000-0000-7000-8000-000000000003",
+             *         "amount": "40.00"
+             *       }
+             *     ]
+             */
+            parts: components["schemas"]["RepaymentPart"][];
+        };
+        /** @description One part of a payment. */
+        ReviewedPart: {
+            /**
+             * @description Purchase recipient shown when reviewing a suggestion.
+             * @example Rail
+             */
+            recipient: string;
+            /**
+             * @description Date of the proposed purchase.
+             * @example 2026-01-15
+             */
+            booking_date: string;
+            /**
+             * Format: uuid
+             * @description The purchase.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            purchase_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+        };
+        /** @description One incoming payment. */
+        ReviewedAllocation: {
+            /**
+             * Format: uuid
+             * @description The incoming booking.
+             * @example 01970000-0000-7000-8000-000000000002
+             */
+            payment_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description The purchases covered by the payment.
+             * @example [
+             *       {
+             *         "purchase_id": "01970000-0000-7000-8000-000000000003",
+             *         "amount": "40.00",
+             *         "recipient": "Rail",
+             *         "booking_date": "2026-01-15"
+             *       }
+             *     ]
+             */
+            parts: components["schemas"]["ReviewedPart"][];
+        };
+        /** @description A manual expectation. */
+        RepaymentExpectationInput: {
+            /**
+             * @description Expected payer, or null when cleared.
+             * @example Employer
+             */
+            payer: string | null;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+        };
+        /** @description The other booking. */
+        RepaymentLink: {
+            /**
+             * Format: uuid
+             * @description Allocation to undo.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The linked booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Space where the link is visible.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description Positive amount paid back.
+             * @example 40.00
+             */
+            amount: string;
+            /**
+             * @description Booking date.
+             * @example 2026-03-01
+             */
+            booking_date: string;
+            /**
+             * @description Manual or automatic.
+             * @example manual
+             */
+            source: string;
+        };
+        /** @description Amounts as magnitudes in the booking currency. */
+        RepaymentDetails: {
+            /**
+             * @description A private link ended because a booking, share or access changed.
+             * @example false
+             */
+            needs_review?: boolean;
+            /**
+             * @description Full booking.
+             * @example 100.00
+             */
+            booked: string;
+            /**
+             * @description Linked in this space.
+             * @example 40.00
+             */
+            allocated: string;
+            /**
+             * @description Remaining in this space.
+             * @example 60.00
+             */
+            available: string;
+            /**
+             * @description Available for a private link.
+             * @example 30.00
+             */
+            personal_available: string;
+            /**
+             * @description Expected payer, or null when cleared.
+             * @example Employer
+             */
+            payer: string | null;
+            /** @description Active links visible to you. */
+            links: components["schemas"]["RepaymentLink"][];
+        };
         /** @description A booked transaction. */
         Transaction: {
+            repayment?: components["schemas"]["RepaymentDetails"];
             /**
              * Format: uuid
              * @description The id.
@@ -7611,6 +8277,12 @@ export interface components {
             projects: components["schemas"]["ExportProject"][];
             /** @description The own kinds of tax marks. */
             tax_kinds: components["schemas"]["TaxKind"][];
+            /** @description Your repayments. */
+            repayments: components["schemas"]["ExportRepayment"][];
+            /** @description Your repayment expectations. */
+            repayment_expectations: components["schemas"]["ExportExpectation"][];
+            /** @description Your repayment settings. */
+            repayment_settings: components["schemas"]["RepaymentSetting"][];
             /** @description The own tax marks with the names of their receipts. */
             tax_marks: components["schemas"]["ExportTaxMark"][];
             /** @description The questions to the own data with their answers, oldest first. */
@@ -7748,6 +8420,21 @@ export interface components {
              * @example -12.34
              */
             amount: string;
+            /**
+             * @description The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+             * @example 6.17
+             */
+            personal?: string;
+            /**
+             * @description How much of that share was paid back. Omitted for incoming money.
+             * @example 2.00
+             */
+            repaid?: string;
+            /**
+             * @description The purchase share still borne by the person. Omitted for incoming money.
+             * @example 4.17
+             */
+            remaining?: string;
             /**
              * @description ISO 4217.
              * @example EUR
@@ -7942,6 +8629,21 @@ export interface components {
              * @example -12.34
              */
             amount: string;
+            /**
+             * @description The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+             * @example 6.17
+             */
+            personal?: string;
+            /**
+             * @description How much of that share was paid back. Omitted for incoming money.
+             * @example 2.00
+             */
+            repaid?: string;
+            /**
+             * @description The purchase share still borne by the person. Omitted for incoming money.
+             * @example 4.17
+             */
+            remaining?: string;
             /**
              * @description ISO 4217.
              * @example EUR
@@ -11172,6 +11874,319 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    listOpenPurchases: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenPurchaseList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listRepaymentSuggestions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepaymentProposalList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    listRepaymentSettings: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepaymentSettingList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setRepaymentRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The recipient and expected payer, or null to remove the rule. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentRule"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    previewRepaymentRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The recipient and area to check before applying the rule. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentRule"];
+            };
+        };
+        responses: {
+            /** @description The number of matching purchases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepaymentPreview"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setRepaymentPayer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The identity from repayment settings and the choice for future payments. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentPayer"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    confirmRepayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The complete proposal shown for review. Changes require a new review. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentProposal"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    allocateRepayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The incoming booking and the amounts assigned to each purchase. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentInput"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    undoRepayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    setRepaymentExpectation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The purchase area and the expected payer, or null to clear the expectation. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepaymentExpectationInput"];
+            };
+        };
+        responses: {
+            /** @description The change was saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
         };
     };
     listTransactions: {

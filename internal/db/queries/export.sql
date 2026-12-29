@@ -129,3 +129,16 @@ SELECT t.space_id, t.enabled, trim_scale(t.rate)::text AS rate,
 FROM interest_tax_settings t JOIN space_members m ON m.space_id = t.space_id
 WHERE m.user_id = @user_id
 ORDER BY t.space_id LIMIT 2;
+
+-- name: ExportRepayments :many
+SELECT r.id,r.space_id,r.payment_id,r.purchase_id,r.amount::text AS amount,r.source,r.end_reason
+FROM repayment_allocations r
+JOIN transactions p ON p.id = r.payment_id JOIN accounts pa ON pa.id = p.account_id
+JOIN transactions b ON b.id = r.purchase_id JOIN accounts ba ON ba.id = b.account_id
+WHERE pa.managed_by = @person AND ba.managed_by = @person
+ORDER BY r.id LIMIT 1000000;
+
+-- name: ExportExpectations :many
+SELECT e.space_id,e.purchase_id,e.payer,e.source
+FROM repayment_expectations e JOIN transactions t ON t.id = e.purchase_id JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = @person ORDER BY e.id LIMIT 1000000;

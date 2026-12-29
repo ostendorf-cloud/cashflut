@@ -142,6 +142,13 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
 			VALUES ($3, $1, $2, 'k', current_date, 1, 'EUR', 'r', 'k')`, space, account, transaction)
+		purchase := uuid.New()
+		exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
+			VALUES ($3, $1, $2, 'purchase', current_date, -1, 'EUR', 'r', 'k')`, space, account, purchase)
+		exec(t, owner, `INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source) VALUES ($1,$2,$3,1,'manual')`, space, transaction, purchase)
+		exec(t, owner, `INSERT INTO repayment_expectations(space_id,purchase_id,payer,source) VALUES ($1,$2,'Shop','manual')`, space, purchase)
+		exec(t, owner, `INSERT INTO repayment_rules(space_id,recipient,payer) VALUES ($1,'shop','Shop') ON CONFLICT DO NOTHING`, space)
+		exec(t, owner, `INSERT INTO repayment_payers(space_id,payer) VALUES ($1,'shop') ON CONFLICT DO NOTHING`, space)
 		link, valuation := p.sharedLink, uuid.New()
 		if space == p.personal {
 			link, valuation = p.depotLink, p.valuation
@@ -370,7 +377,11 @@ func TestPolicies(t *testing.T) {
 		"additional_bank_balances": {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"interest_tax_settings":    {anna.id: 2, ben.id: 2, stranger.id: 1},
 		"interest_terms":           {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"transactions":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"transactions":             {anna.id: 6, ben.id: 6, stranger.id: 2},
+		"repayment_allocations":    {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"repayment_expectations":   {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"repayment_payers":         {anna.id: 2, ben.id: 2, stranger.id: 1},
+		"repayment_rules":          {anna.id: 2, ben.id: 2, stranger.id: 1},
 		"pending_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"depot_links":              {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"depot_valuations":         {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -503,6 +514,10 @@ func TestPolicies(t *testing.T) {
 			VALUES (gen_random_uuid(), $1, $2, $3, '2000-01-01', 'EUR', 'complete', 1, now())`] = []any{anna.personal, anna.account, anna.depotLink}
 		statements[`INSERT INTO depot_positions (id, space_id, valuation_id, holding_id, currency, value) VALUES (gen_random_uuid(), $1, $2, 'x', 'EUR', 1)`] = []any{anna.personal, anna.valuation}
 		pending := `INSERT INTO pending_bank_sessions(user_id,bank_application_id,bank_connection_id) VALUES ($1,$2,$3)`
+		statements[`INSERT INTO repayment_rules(space_id,recipient,payer) VALUES ($1,'other','Shop')`] = []any{anna.personal}
+		statements[`INSERT INTO repayment_payers(space_id,payer) VALUES ($1,'other')`] = []any{anna.personal}
+		statements[`INSERT INTO repayment_expectations(space_id,purchase_id,source,payer) VALUES ($1,$2,'manual','Shop')`] = []any{stranger.personal, anna.transaction}
+		statements[`INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source) VALUES ($1,$2,$3,1,'manual')`] = []any{stranger.personal, anna.transaction, stranger.transaction}
 		statements[pending] = []any{anna.id, anna.application, anna.connection}
 		for _, user := range []uuid.UUID{ben.id, uuid.Nil} {
 			if _, err := as(t, app, user, pending, statements[pending]...); !denied(err) {
@@ -516,6 +531,26 @@ func TestPolicies(t *testing.T) {
 		}
 		if len(statements) != len(want) {
 			t.Errorf("%d inserts for %d tables", len(statements), len(want))
+		}
+	})
+
+	t.Run("both ends of a repayment must belong to the chosen area", func(t *testing.T) {
+		var purchase uuid.UUID
+		if err := owner.QueryRow(t.Context(), "SELECT purchase_id FROM repayment_allocations WHERE space_id=$1", anna.personal).Scan(&purchase); err != nil {
+			t.Fatal(err)
+		}
+		for _, user := range []uuid.UUID{ben.id, stranger.id, uuid.Nil} {
+			if _, err := as(t, app, user, `INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source,mixed)
+			VALUES ($1,$2,$3,1,'manual',true)`, ben.personal, ben.sharedTransaction, purchase); !denied(err) {
+				t.Fatalf("foreign purchase: %v", err)
+			}
+		}
+		if _, err := as(t, app, anna.id, `UPDATE repayment_allocations SET payment_id=$1 WHERE space_id=$2`, ben.transaction, anna.personal); !denied(err) {
+			t.Fatalf("foreign payment: %v", err)
+		}
+		if _, err := as(t, app, anna.id, `INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source,mixed)
+			VALUES ($1,$2,$3,1,'manual',true)`, household, ben.sharedTransaction, purchase); !denied(err) {
+			t.Fatalf("mixed link in household: %v", err)
 		}
 	})
 
@@ -717,7 +752,7 @@ func TestPolicies(t *testing.T) {
 			t.Errorf("the server may add the starting set: %v", err)
 		}
 		exec(t, owner, `UPDATE accounts SET iban = 'DE89 3704 0044 0532 0130 00' WHERE id = $1`, anna.account)
-		exec(t, owner, `UPDATE transactions SET counterparty_iban = 'de89370400440532013000' WHERE account_id = $1`, anna.shared)
+		exec(t, owner, `UPDATE transactions SET counterparty_iban = 'de89370400440532013000' WHERE account_id = $1 AND amount > 0`, anna.shared)
 		for user, want := range map[uuid.UUID]int64{anna.id: 1, ben.id: 1, stranger.id: 0, uuid.Nil: 0} {
 			n, err := as(t, app, user, `SELECT cashflut_household_contributions($1)`, household)
 			if err != nil || n != want {
@@ -758,23 +793,23 @@ func TestPolicies(t *testing.T) {
 	})
 
 	t.Run("the view of the statistics", func(t *testing.T) {
-		// Every account has one transaction, and its manager a share of 50 % of it. A private one is
+		// Every account has two transactions, and its manager a share of 50 % of it. A private one is
 		// only in the view person of its owner.
 		own := `SELECT 1 FROM counted_transactions v JOIN transactions t ON t.id = v.transaction_id WHERE t.account_id = $1`
-		for user, want := range map[uuid.UUID]int64{anna.id: 1, ben.id: 0, stranger.id: 0, uuid.Nil: 0} {
+		for user, want := range map[uuid.UUID]int64{anna.id: 2, ben.id: 0, stranger.id: 0, uuid.Nil: 0} {
 			if n, err := as(t, app, user, own, anna.account); err != nil || n != want {
 				t.Errorf("rows of a private account: %d, want %d, %v", n, want, err)
 			}
 		}
-		// Two household accounts with one transaction each: a member gets rows of both members, the
+		// Two household accounts with two transactions each: a member gets rows of both members, the
 		// share of the own account in the view person and both in the view household.
-		for user, want := range map[uuid.UUID]int64{anna.id: 6, ben.id: 6, stranger.id: 0, uuid.Nil: 0} {
+		for user, want := range map[uuid.UUID]int64{anna.id: 12, ben.id: 12, stranger.id: 0, uuid.Nil: 0} {
 			sql := `SELECT 1 FROM counted_transactions v JOIN transactions t ON t.id = v.transaction_id WHERE t.space_id = $1`
 			if n, err := as(t, app, user, sql, household); err != nil || n != want {
 				t.Errorf("rows of the household: %d, want %d, %v", n, want, err)
 			}
 		}
-		for user, want := range map[uuid.UUID]int64{anna.id: 7, ben.id: 7, stranger.id: 1, uuid.Nil: 0} {
+		for user, want := range map[uuid.UUID]int64{anna.id: 14, ben.id: 14, stranger.id: 2, uuid.Nil: 0} {
 			if n, err := as(t, app, user, `SELECT 1 FROM counted_transactions`); err != nil || n != want {
 				t.Errorf("rows in all: %d, want %d, %v", n, want, err)
 			}

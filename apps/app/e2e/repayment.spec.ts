@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Elastic-2.0
+import { personalSpace, householdSpace } from './data'
+import { test, expect, signIn, expectAccessible, expectNoSidewaysScroll } from './fixtures'
+
+for (const locale of ['en-US', 'de-DE']) {
+  test('confirms and undoes a private repayment in ' + locale, async ({ page, context }) => {
+    await signIn(context)
+    const en = locale === 'en-US'
+    if (!en) await page.setViewportSize({ width: 360, height: 800 })
+    const id = '01970000-0000-7000-8000-000000000781'
+    const payment = '01970000-0000-7000-8000-000000000782'
+    const link = '01970000-0000-7000-8000-000000000783'
+    const booking_date = '2026-01-01'
+    const currency = 'EUR'
+    const space_id = personalSpace.id
+    const allocation = {
+      space_id,
+      payment_id: payment,
+      parts: [{ purchase_id: id, booking_date, recipient: 'Rail', amount: '50' }],
+    }
+    const proposal = {
+      id: payment,
+      booking_date,
+      payer: 'Work',
+      payer_reference: 'a'.repeat(64),
+      currency,
+      amount: '50',
+      allocation,
+    }
+    let linked = false
+    await page.route('**/v1/open-purchases*', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id,
+              space_id: householdSpace.id,
+              booking_date,
+              age_days: 20,
+              recipient: 'Rail',
+              payer: 'Work',
+              currency,
+              booked: '100',
+              remaining: '100',
+            },
+          ],
+          totals: [{ currency, amount: '100' }],
+          next_cursor: null,
+        },
+      }),
+    )
+    await page.route('**/v1/repayment-settings*', (route) =>
+      route.fulfill({ json: { items: [], next_cursor: null } }),
+    )
+    await page.route('**/v1/repayment-suggestions**', (route) => {
+      if (route.request().method() === 'POST') {
+        expect(route.request().postDataJSON()).toEqual(proposal)
+        linked = true
+        return route.fulfill({ status: 204 })
+      }
+      return route.fulfill({
+        json: {
+          items: linked ? [] : [proposal],
+          next_cursor: null,
+        },
+      })
+    })
+    await page.route('**/v1/transactions/' + id, (route) =>
+      route.fulfill({
+        json: {
+          id,
+          space_id: householdSpace.id,
+          account_name: 'Joint',
+          booking_date,
+          amount: '-100',
+          counterparty_name: 'Rail',
+          currency,
+          purpose: '',
+          repayment: {
+            booked: '100',
+            allocated: '0',
+            available: '100',
+            personal_available: linked ? '0' : '50',
+            payer: 'Work',
+            links: linked
+              ? [
+                  {
+                    id: link,
+                    transaction_id: payment,
+                    space_id,
+                    amount: '50',
+                    booking_date,
+                    source: 'manual',
+                  },
+                ]
+              : [],
+          },
+        },
+      }),
+    )
+    await page.route('**/v1/repayments/' + link, (route) => {
+      linked = false
+      return route.fulfill({ status: 204 })
+    })
+    await page.goto('/' + locale + '/transactions')
+    const button = page.getByRole('button', { name: en ? 'Repayments' : 'Erstattungen', exact: true })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const confirm = page.getByRole('button', { name: en ? /Confirm in / : /^In .* bestätigen/ })
+    await expect(confirm).toBeVisible()
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+    await confirm.press('Enter')
+    await expect(confirm).toBeHidden()
+    await page.getByRole('button', { name: /Rail ·/ }).press('Enter')
+    const name = en ? 'Undo link' : 'Zuordnung aufheben'
+    const undo = page.getByRole('button', { name, exact: true })
+    await expect(undo).toBeVisible()
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+    await undo.press('Enter')
+    await page.getByRole('alertdialog').getByRole('button', { name }).press('Enter')
+    await expect(page.getByRole('alertdialog')).toBeHidden()
+    await expect(undo).toBeHidden()
+    expect(linked).toBe(false)
+  })
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/repayment"
 )
 
 const (
@@ -116,7 +117,7 @@ func sortSpace(ctx context.Context, q *sqlcgen.Queries, spaceID uuid.UUID) (int6
 	if err != nil {
 		return 0, fmt.Errorf("sort the space: %w", err)
 	}
-	return n, nil
+	return n, repayment.Sort(ctx, q, spaceID)
 }
 
 // Sort sorts a space after its transactions changed. q must be a transaction of a member that holds

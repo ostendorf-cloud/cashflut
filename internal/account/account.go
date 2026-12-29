@@ -476,6 +476,9 @@ func takeBack(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sql
 	if err != nil {
 		return fmt.Errorf("find the personal space: %w", err)
 	}
+	if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: row.SpaceID, MovingAccount: &row.ID}); err != nil {
+		return fmt.Errorf("save purchase shares: %w", err)
+	}
 	if err := q.DeleteShares(ctx, row.ID); err != nil {
 		return fmt.Errorf("delete the shares: %w", err)
 	}

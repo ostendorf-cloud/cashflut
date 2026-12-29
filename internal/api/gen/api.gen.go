@@ -3583,6 +3583,15 @@ type DataExport struct {
 	// Projects The own projects and those of the household.
 	Projects []ExportProject `json:"projects"`
 
+	// RepaymentExpectations Your repayment expectations.
+	RepaymentExpectations []ExportExpectation `json:"repayment_expectations"`
+
+	// RepaymentSettings Your repayment settings.
+	RepaymentSettings []RepaymentSetting `json:"repayment_settings"`
+
+	// Repayments Your repayments.
+	Repayments []ExportRepayment `json:"repayments"`
+
 	// Shares The own shares.
 	Shares []ExportShare `json:"shares"`
 
@@ -4267,6 +4276,29 @@ type ExportDepotValuation struct {
 	QuotedAt *time.Time `json:"quoted_at"`
 }
 
+// ExportExpectation An expected repayment or manual clear.
+type ExportExpectation struct {
+	// Payer Payer.
+	//
+	// Examples: Shop
+	Payer *string `json:"payer"`
+
+	// PurchaseId Purchase id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PurchaseId openapi_types.UUID `json:"purchase_id"`
+
+	// Source Source.
+	//
+	// Examples: Employer
+	Source string `json:"source"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
 // ExportGoal A savings goal.
 type ExportGoal struct {
 	// AccountName The name of the linked account. Null without one that the goal may count.
@@ -4462,6 +4494,44 @@ type ExportProject struct {
 	TransactionIds []openapi_types.UUID `json:"transaction_ids"`
 }
 
+// ExportRepayment A link on accounts you manage.
+type ExportRepayment struct {
+	// Amount Amount.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// EndReason End reason.
+	//
+	// Examples: Shop
+	EndReason *string `json:"end_reason"`
+
+	// Id Id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// PaymentId Payment id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PaymentId openapi_types.UUID `json:"payment_id"`
+
+	// PurchaseId Purchase id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PurchaseId openapi_types.UUID `json:"purchase_id"`
+
+	// Source Source.
+	//
+	// Examples: Employer
+	Source string `json:"source"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
 // ExportShare The own share of a household account.
 type ExportShare struct {
 	// AccountId The account.
@@ -4515,8 +4585,23 @@ type ExportTaxMark struct {
 	// Examples: Laptop
 	Note string `json:"note"`
 
+	// Personal The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+	//
+	// Examples: 6.17
+	Personal *string `json:"personal,omitempty"`
+
 	// Receipts The receipts.
 	Receipts []ExportTaxReceipt `json:"receipts"`
+
+	// Remaining The purchase share still borne by the person. Omitted for incoming money.
+	//
+	// Examples: 4.17
+	Remaining *string `json:"remaining,omitempty"`
+
+	// Repaid How much of that share was paid back. Omitted for incoming money.
+	//
+	// Examples: 2.00
+	Repaid *string `json:"repaid,omitempty"`
 
 	// TaxYear The year the person set, or null.
 	//
@@ -5822,6 +5907,72 @@ type NetWorthMonth struct {
 // NoticeUnit The unit of a notice period.
 type NoticeUnit string
 
+// OpenPurchase An expected repayment.
+type OpenPurchase struct {
+	// AgeDays Age days.
+	//
+	// Examples: 3
+	AgeDays int `json:"age_days"`
+
+	// Booked Booked.
+	//
+	// Examples: 40.00
+	Booked string `json:"booked"`
+
+	// BookingDate Booking date.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// Currency Currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id Id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Payer Payer.
+	//
+	// Examples: Employer
+	Payer string `json:"payer"`
+
+	// Recipient Recipient.
+	//
+	// Examples: Employer
+	Recipient string `json:"recipient"`
+
+	// Remaining Remaining.
+	//
+	// Examples: 40.00
+	Remaining string `json:"remaining"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// OpenPurchaseList List purchases awaiting repayment.
+type OpenPurchaseList struct {
+	// Items Items.
+	//
+	// Examples: []
+	Items []OpenPurchase `json:"items"`
+
+	// NextCursor Next cursor.
+	//
+	// Examples: abc
+	NextCursor *string `json:"next_cursor"`
+
+	// Totals Totals.
+	//
+	// Examples: []
+	Totals []RepaymentTotal `json:"totals"`
+}
+
 // OverviewCurrency Balances plus income less costs and savings.
 type OverviewCurrency struct {
 	// Currency ISO 4217.
@@ -6839,6 +6990,312 @@ type RecurringTotal struct {
 	Savings string `json:"savings"`
 }
 
+// RepaymentDetails Amounts as magnitudes in the booking currency.
+type RepaymentDetails struct {
+	// Allocated Linked in this space.
+	//
+	// Examples: 40.00
+	Allocated string `json:"allocated"`
+
+	// Available Remaining in this space.
+	//
+	// Examples: 60.00
+	Available string `json:"available"`
+
+	// Booked Full booking.
+	//
+	// Examples: 100.00
+	Booked string `json:"booked"`
+
+	// Links Active links visible to you.
+	Links []RepaymentLink `json:"links"`
+
+	// NeedsReview A private link ended because a booking, share or access changed.
+	//
+	// Examples: false
+	NeedsReview *bool `json:"needs_review,omitempty"`
+
+	// Payer Expected payer, or null when cleared.
+	//
+	// Examples: Employer
+	Payer *string `json:"payer"`
+
+	// PersonalAvailable Available for a private link.
+	//
+	// Examples: 30.00
+	PersonalAvailable string `json:"personal_available"`
+}
+
+// RepaymentExpectationInput A manual expectation.
+type RepaymentExpectationInput struct {
+	// Payer Expected payer, or null when cleared.
+	//
+	// Examples: Employer
+	Payer *string `json:"payer"`
+
+	// SpaceId Space where the link is visible.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// RepaymentInput One incoming payment.
+type RepaymentInput struct {
+	// Parts The purchases covered by the payment.
+	//
+	// Examples: [{"amount":"40.00","purchase_id":"01970000-0000-7000-8000-000000000003"}]
+	Parts []RepaymentPart `json:"parts"`
+
+	// PaymentId The incoming booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000002
+	PaymentId openapi_types.UUID `json:"payment_id"`
+
+	// SpaceId Space where the link is visible.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// RepaymentLink The other booking.
+type RepaymentLink struct {
+	// Amount Positive amount paid back.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// BookingDate Booking date.
+	//
+	// Examples: 2026-03-01
+	BookingDate string `json:"booking_date"`
+
+	// Id Allocation to undo.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Source Manual or automatic.
+	//
+	// Examples: manual
+	Source string `json:"source"`
+
+	// SpaceId Space where the link is visible.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+
+	// TransactionId The linked booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+}
+
+// RepaymentPart One part of a payment.
+type RepaymentPart struct {
+	// Amount Positive amount paid back.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// PurchaseId The purchase.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PurchaseId openapi_types.UUID `json:"purchase_id"`
+}
+
+// RepaymentPayer Opt in only after confirming three different payments.
+type RepaymentPayer struct {
+	// Enabled Enabled.
+	//
+	// Examples: true
+	Enabled bool `json:"enabled"`
+
+	// Payer Payer.
+	//
+	// Examples: Employer
+	Payer string `json:"payer"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// RepaymentPreview Outgoing bookings that would receive this expectation.
+type RepaymentPreview struct {
+	// Count Count.
+	//
+	// Examples: 3
+	Count int `json:"count"`
+}
+
+// RepaymentProposal An exact match to review.
+type RepaymentProposal struct {
+	// Allocation One incoming payment.
+	Allocation ReviewedAllocation `json:"allocation"`
+
+	// Amount Amount.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// BookingDate Booking date.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// Currency Currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Id Id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Payer Payer.
+	//
+	// Examples: Employer
+	Payer string `json:"payer"`
+
+	// PayerReference Receipt-specific reference for detecting a change of payer.
+	//
+	// Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+	PayerReference string `json:"payer_reference"`
+}
+
+// RepaymentProposalList List exact payment matches.
+type RepaymentProposalList struct {
+	// Items Items.
+	//
+	// Examples: []
+	Items []RepaymentProposal `json:"items"`
+
+	// NextCursor Next cursor.
+	//
+	// Examples: abc
+	NextCursor *string `json:"next_cursor"`
+}
+
+// RepaymentRule Set the payer for a recipient or remove the rule with null.
+type RepaymentRule struct {
+	// Payer Payer.
+	//
+	// Examples: Shop
+	Payer *string `json:"payer"`
+
+	// Recipient Recipient.
+	//
+	// Examples: Employer
+	Recipient string `json:"recipient"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// RepaymentSetting A recipient rule or payer switch. A null recipient identifies a switch.
+type RepaymentSetting struct {
+	// Confirmations Confirmations.
+	//
+	// Examples: 3
+	Confirmations int `json:"confirmations"`
+
+	// Enabled Enabled.
+	//
+	// Examples: true
+	Enabled bool `json:"enabled"`
+
+	// Id Id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Payer Payer.
+	//
+	// Examples: Employer
+	Payer string `json:"payer"`
+
+	// Recipient Recipient.
+	//
+	// Examples: Shop
+	Recipient *string `json:"recipient"`
+
+	// SpaceId Space id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// RepaymentSettingList List recipient rules and payer switches.
+type RepaymentSettingList struct {
+	// Items Items.
+	//
+	// Examples: []
+	Items []RepaymentSetting `json:"items"`
+
+	// NextCursor Next cursor.
+	//
+	// Examples: abc
+	NextCursor *string `json:"next_cursor"`
+}
+
+// RepaymentTotal Outstanding across all pages.
+type RepaymentTotal struct {
+	// Amount Amount.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// Currency Currency.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+}
+
+// ReviewedAllocation One incoming payment.
+type ReviewedAllocation struct {
+	// Parts The purchases covered by the payment.
+	//
+	// Examples: [{"amount":"40.00","booking_date":"2026-01-15","purchase_id":"01970000-0000-7000-8000-000000000003","recipient":"Rail"}]
+	Parts []ReviewedPart `json:"parts"`
+
+	// PaymentId The incoming booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000002
+	PaymentId openapi_types.UUID `json:"payment_id"`
+
+	// SpaceId Space where the link is visible.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+}
+
+// ReviewedPart One part of a payment.
+type ReviewedPart struct {
+	// Amount Positive amount paid back.
+	//
+	// Examples: 40.00
+	Amount string `json:"amount"`
+
+	// BookingDate Date of the proposed purchase.
+	//
+	// Examples: 2026-01-15
+	BookingDate string `json:"booking_date"`
+
+	// PurchaseId The purchase.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	PurchaseId openapi_types.UUID `json:"purchase_id"`
+
+	// Recipient Purchase recipient shown when reviewing a suggestion.
+	//
+	// Examples: Rail
+	Recipient string `json:"recipient"`
+}
+
 // SavedIncome Original entries before following bookings.
 type SavedIncome struct {
 	// AccountId The receiving account.
@@ -7274,6 +7731,11 @@ type TaxMark struct {
 	// Examples: Laptop
 	Note string `json:"note"`
 
+	// Personal The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+	//
+	// Examples: 6.17
+	Personal *string `json:"personal,omitempty"`
+
 	// Purpose The purpose text, or null without sight.
 	//
 	// Examples: Invoice 42
@@ -7281,6 +7743,16 @@ type TaxMark struct {
 
 	// Receipts The receipts, oldest first.
 	Receipts []TaxReceipt `json:"receipts"`
+
+	// Remaining The purchase share still borne by the person. Omitted for incoming money.
+	//
+	// Examples: 4.17
+	Remaining *string `json:"remaining,omitempty"`
+
+	// Repaid How much of that share was paid back. Omitted for incoming money.
+	//
+	// Examples: 2.00
+	Repaid *string `json:"repaid,omitempty"`
 
 	// TaxYear The year the person set, or null to follow the booking date.
 	//
@@ -7520,6 +7992,9 @@ type Transaction struct {
 	//
 	// Examples: Invoice 42
 	Purpose string `json:"purpose"`
+
+	// Repayment Amounts as magnitudes in the booking currency.
+	Repayment *RepaymentDetails `json:"repayment,omitempty"`
 
 	// Source Where a transaction comes from: the bank, an imported file or an entry by hand.
 	Source TransactionSource `json:"source"`
@@ -7940,6 +8415,15 @@ type GetNetWorthParams struct {
 	Month string `form:"month" json:"month"`
 }
 
+// ListOpenPurchasesParams defines parameters for ListOpenPurchases.
+type ListOpenPurchasesParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListPendingTransactionsParams defines parameters for ListPendingTransactions.
 type ListPendingTransactionsParams struct {
 	// AccountId Only this account.
@@ -8011,6 +8495,24 @@ type GetRecurringParamsSort string
 
 // GetRecurringParamsOrder defines parameters for GetRecurring.
 type GetRecurringParamsOrder string
+
+// ListRepaymentSettingsParams defines parameters for ListRepaymentSettings.
+type ListRepaymentSettingsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListRepaymentSuggestionsParams defines parameters for ListRepaymentSuggestions.
+type ListRepaymentSuggestionsParams struct {
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // RemoveAiModelParams defines parameters for RemoveAiModel.
 type RemoveAiModelParams struct {
@@ -8258,6 +8760,21 @@ type CreateIncomeJSONRequestBody = IncomeInput
 // UpdateIncomeJSONRequestBody defines body for UpdateIncome for application/json ContentType.
 type UpdateIncomeJSONRequestBody = IncomeInput
 
+// SetRepaymentPayerJSONRequestBody defines body for SetRepaymentPayer for application/json ContentType.
+type SetRepaymentPayerJSONRequestBody = RepaymentPayer
+
+// SetRepaymentRuleJSONRequestBody defines body for SetRepaymentRule for application/json ContentType.
+type SetRepaymentRuleJSONRequestBody = RepaymentRule
+
+// PreviewRepaymentRuleJSONRequestBody defines body for PreviewRepaymentRule for application/json ContentType.
+type PreviewRepaymentRuleJSONRequestBody = RepaymentRule
+
+// ConfirmRepaymentJSONRequestBody defines body for ConfirmRepayment for application/json ContentType.
+type ConfirmRepaymentJSONRequestBody = RepaymentProposal
+
+// AllocateRepaymentJSONRequestBody defines body for AllocateRepayment for application/json ContentType.
+type AllocateRepaymentJSONRequestBody = RepaymentInput
+
 // SetAiEnabledJSONRequestBody defines body for SetAiEnabled for application/json ContentType.
 type SetAiEnabledJSONRequestBody = AiSpaceInput
 
@@ -8296,6 +8813,9 @@ type UpdateTransactionJSONRequestBody = TransactionInput
 
 // SetTransactionCategoryJSONRequestBody defines body for SetTransactionCategory for application/json ContentType.
 type SetTransactionCategoryJSONRequestBody = TransactionCategoryInput
+
+// SetRepaymentExpectationJSONRequestBody defines body for SetRepaymentExpectation for application/json ContentType.
+type SetRepaymentExpectationJSONRequestBody = RepaymentExpectationInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -8596,6 +9116,9 @@ type ServerInterface interface {
 	// GetNetWorth The net worth over 13 months
 	// (GET /v1/net-worth)
 	GetNetWorth(w http.ResponseWriter, r *http.Request, params GetNetWorthParams)
+	// ListOpenPurchases List purchases awaiting repayment
+	// (GET /v1/open-purchases)
+	ListOpenPurchases(w http.ResponseWriter, r *http.Request, params ListOpenPurchasesParams)
 	// GetOverview Money left through the cutoff
 	// (GET /v1/overview)
 	GetOverview(w http.ResponseWriter, r *http.Request)
@@ -8671,6 +9194,30 @@ type ServerInterface interface {
 	// UpdateIncome Correct a saved receipt on the same account
 	// (PUT /v1/recurring-incomes/{id})
 	UpdateIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SetRepaymentPayer Change automatic matching for a payer
+	// (PUT /v1/repayment-payers)
+	SetRepaymentPayer(w http.ResponseWriter, r *http.Request)
+	// SetRepaymentRule Save or remove a recipient rule
+	// (PUT /v1/repayment-rules)
+	SetRepaymentRule(w http.ResponseWriter, r *http.Request)
+	// PreviewRepaymentRule Preview a recipient rule
+	// (POST /v1/repayment-rules/preview)
+	PreviewRepaymentRule(w http.ResponseWriter, r *http.Request)
+	// ListRepaymentSettings List recipient rules and payer switches
+	// (GET /v1/repayment-settings)
+	ListRepaymentSettings(w http.ResponseWriter, r *http.Request, params ListRepaymentSettingsParams)
+	// ListRepaymentSuggestions List exact payment matches
+	// (GET /v1/repayment-suggestions)
+	ListRepaymentSuggestions(w http.ResponseWriter, r *http.Request, params ListRepaymentSuggestionsParams)
+	// ConfirmRepayment Confirm a proposed allocation
+	// (POST /v1/repayment-suggestions/confirm)
+	ConfirmRepayment(w http.ResponseWriter, r *http.Request)
+	// AllocateRepayment Split a payment between purchases
+	// (POST /v1/repayments)
+	AllocateRepayment(w http.ResponseWriter, r *http.Request)
+	// UndoRepayment Undo one repayment
+	// (DELETE /v1/repayments/{id})
+	UndoRepayment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -8764,6 +9311,9 @@ type ServerInterface interface {
 	// DismissCategorySuggestion Dismiss a suggestion
 	// (DELETE /v1/transactions/{id}/category-suggestion)
 	DismissCategorySuggestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SetRepaymentExpectation Mark a purchase for repayment
+	// (PUT /v1/transactions/{id}/repayment-expectation)
+	SetRepaymentExpectation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -11841,6 +12391,52 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListOpenPurchases operation middleware
+func (siw *ServerInterfaceWrapper) ListOpenPurchases(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOpenPurchasesParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOpenPurchases(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOverview operation middleware
 func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Request) {
 
@@ -12598,6 +13194,194 @@ func (siw *ServerInterfaceWrapper) UpdateIncome(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateIncome(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRepaymentPayer operation middleware
+func (siw *ServerInterfaceWrapper) SetRepaymentPayer(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepaymentPayer(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetRepaymentRule operation middleware
+func (siw *ServerInterfaceWrapper) SetRepaymentRule(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepaymentRule(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewRepaymentRule operation middleware
+func (siw *ServerInterfaceWrapper) PreviewRepaymentRule(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewRepaymentRule(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepaymentSettings operation middleware
+func (siw *ServerInterfaceWrapper) ListRepaymentSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepaymentSettingsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepaymentSettings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepaymentSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListRepaymentSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepaymentSuggestionsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepaymentSuggestions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmRepayment operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmRepayment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmRepayment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AllocateRepayment operation middleware
+func (siw *ServerInterfaceWrapper) AllocateRepayment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AllocateRepayment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoRepayment operation middleware
+func (siw *ServerInterfaceWrapper) UndoRepayment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoRepayment(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13767,6 +14551,32 @@ func (siw *ServerInterfaceWrapper) DismissCategorySuggestion(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// SetRepaymentExpectation operation middleware
+func (siw *ServerInterfaceWrapper) SetRepaymentExpectation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepaymentExpectation(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -13939,6 +14749,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.ListImports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.CreateImport)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/imports/{import_id}", wrapper.UndoImport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/open-purchases", wrapper.ListOpenPurchases)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/repayment-suggestions", wrapper.ListRepaymentSuggestions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/repayment-settings", wrapper.ListRepaymentSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/repayment-rules", wrapper.SetRepaymentRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/repayment-rules/preview", wrapper.PreviewRepaymentRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/repayment-payers", wrapper.SetRepaymentPayer)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/repayment-suggestions/confirm", wrapper.ConfirmRepayment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/repayments", wrapper.AllocateRepayment)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/repayments/{id}", wrapper.UndoRepayment)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}/repayment-expectation", wrapper.SetRepaymentExpectation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions", wrapper.ListTransactions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transactions", wrapper.CreateTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pending-transactions", wrapper.ListPendingTransactions)
@@ -21936,6 +22756,100 @@ func (response GetNetWorth429ApplicationProblemPlusJSONResponse) VisitGetNetWort
 	return err
 }
 
+type ListOpenPurchasesRequestObject struct {
+	Params ListOpenPurchasesParams
+}
+
+type ListOpenPurchasesResponseObject interface {
+	VisitListOpenPurchasesResponse(w http.ResponseWriter) error
+}
+
+type ListOpenPurchases200JSONResponse OpenPurchaseList
+
+func (response ListOpenPurchases200JSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOpenPurchases400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListOpenPurchases400ApplicationProblemPlusJSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOpenPurchases401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOpenPurchases401ApplicationProblemPlusJSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOpenPurchases403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOpenPurchases403ApplicationProblemPlusJSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOpenPurchases404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOpenPurchases404ApplicationProblemPlusJSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOpenPurchases409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOpenPurchases409ApplicationProblemPlusJSONResponse) VisitListOpenPurchasesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOverviewRequestObject struct {
 }
 
@@ -23935,6 +24849,728 @@ func (response UpdateIncome429ApplicationProblemPlusJSONResponse) VisitUpdateInc
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentPayerRequestObject struct {
+	Body *SetRepaymentPayerJSONRequestBody
+}
+
+type SetRepaymentPayerResponseObject interface {
+	VisitSetRepaymentPayerResponse(w http.ResponseWriter) error
+}
+
+type SetRepaymentPayer204Response struct {
+}
+
+func (response SetRepaymentPayer204Response) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetRepaymentPayer400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetRepaymentPayer400ApplicationProblemPlusJSONResponse) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentPayer401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentPayer401ApplicationProblemPlusJSONResponse) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentPayer403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentPayer403ApplicationProblemPlusJSONResponse) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentPayer404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentPayer404ApplicationProblemPlusJSONResponse) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentPayer409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentPayer409ApplicationProblemPlusJSONResponse) VisitSetRepaymentPayerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentRuleRequestObject struct {
+	Body *SetRepaymentRuleJSONRequestBody
+}
+
+type SetRepaymentRuleResponseObject interface {
+	VisitSetRepaymentRuleResponse(w http.ResponseWriter) error
+}
+
+type SetRepaymentRule204Response struct {
+}
+
+func (response SetRepaymentRule204Response) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetRepaymentRule400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetRepaymentRule400ApplicationProblemPlusJSONResponse) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentRule401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentRule401ApplicationProblemPlusJSONResponse) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentRule403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentRule403ApplicationProblemPlusJSONResponse) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentRule404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentRule404ApplicationProblemPlusJSONResponse) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentRule409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentRule409ApplicationProblemPlusJSONResponse) VisitSetRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRuleRequestObject struct {
+	Body *PreviewRepaymentRuleJSONRequestBody
+}
+
+type PreviewRepaymentRuleResponseObject interface {
+	VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error
+}
+
+type PreviewRepaymentRule200JSONResponse RepaymentPreview
+
+func (response PreviewRepaymentRule200JSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRule400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PreviewRepaymentRule400ApplicationProblemPlusJSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRule401ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewRepaymentRule401ApplicationProblemPlusJSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRule403ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewRepaymentRule403ApplicationProblemPlusJSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRule404ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewRepaymentRule404ApplicationProblemPlusJSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewRepaymentRule409ApplicationProblemPlusJSONResponse Problem
+
+func (response PreviewRepaymentRule409ApplicationProblemPlusJSONResponse) VisitPreviewRepaymentRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettingsRequestObject struct {
+	Params ListRepaymentSettingsParams
+}
+
+type ListRepaymentSettingsResponseObject interface {
+	VisitListRepaymentSettingsResponse(w http.ResponseWriter) error
+}
+
+type ListRepaymentSettings200JSONResponse RepaymentSettingList
+
+func (response ListRepaymentSettings200JSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepaymentSettings400ApplicationProblemPlusJSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSettings401ApplicationProblemPlusJSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSettings403ApplicationProblemPlusJSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettings404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSettings404ApplicationProblemPlusJSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSettings409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSettings409ApplicationProblemPlusJSONResponse) VisitListRepaymentSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestionsRequestObject struct {
+	Params ListRepaymentSuggestionsParams
+}
+
+type ListRepaymentSuggestionsResponseObject interface {
+	VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListRepaymentSuggestions200JSONResponse RepaymentProposalList
+
+func (response ListRepaymentSuggestions200JSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestions400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepaymentSuggestions400ApplicationProblemPlusJSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSuggestions401ApplicationProblemPlusJSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSuggestions403ApplicationProblemPlusJSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestions404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSuggestions404ApplicationProblemPlusJSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepaymentSuggestions409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRepaymentSuggestions409ApplicationProblemPlusJSONResponse) VisitListRepaymentSuggestionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmRepaymentRequestObject struct {
+	Body *ConfirmRepaymentJSONRequestBody
+}
+
+type ConfirmRepaymentResponseObject interface {
+	VisitConfirmRepaymentResponse(w http.ResponseWriter) error
+}
+
+type ConfirmRepayment204Response struct {
+}
+
+func (response ConfirmRepayment204Response) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ConfirmRepayment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ConfirmRepayment400ApplicationProblemPlusJSONResponse) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmRepayment401ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmRepayment401ApplicationProblemPlusJSONResponse) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmRepayment403ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmRepayment403ApplicationProblemPlusJSONResponse) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmRepayment404ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmRepayment404ApplicationProblemPlusJSONResponse) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmRepayment409ApplicationProblemPlusJSONResponse Problem
+
+func (response ConfirmRepayment409ApplicationProblemPlusJSONResponse) VisitConfirmRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllocateRepaymentRequestObject struct {
+	Body *AllocateRepaymentJSONRequestBody
+}
+
+type AllocateRepaymentResponseObject interface {
+	VisitAllocateRepaymentResponse(w http.ResponseWriter) error
+}
+
+type AllocateRepayment204Response struct {
+}
+
+func (response AllocateRepayment204Response) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AllocateRepayment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response AllocateRepayment400ApplicationProblemPlusJSONResponse) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllocateRepayment401ApplicationProblemPlusJSONResponse Problem
+
+func (response AllocateRepayment401ApplicationProblemPlusJSONResponse) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllocateRepayment403ApplicationProblemPlusJSONResponse Problem
+
+func (response AllocateRepayment403ApplicationProblemPlusJSONResponse) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllocateRepayment404ApplicationProblemPlusJSONResponse Problem
+
+func (response AllocateRepayment404ApplicationProblemPlusJSONResponse) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AllocateRepayment409ApplicationProblemPlusJSONResponse Problem
+
+func (response AllocateRepayment409ApplicationProblemPlusJSONResponse) VisitAllocateRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoRepaymentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type UndoRepaymentResponseObject interface {
+	VisitUndoRepaymentResponse(w http.ResponseWriter) error
+}
+
+type UndoRepayment204Response struct {
+}
+
+func (response UndoRepayment204Response) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UndoRepayment400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UndoRepayment400ApplicationProblemPlusJSONResponse) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoRepayment401ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoRepayment401ApplicationProblemPlusJSONResponse) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoRepayment403ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoRepayment403ApplicationProblemPlusJSONResponse) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoRepayment404ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoRepayment404ApplicationProblemPlusJSONResponse) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoRepayment409ApplicationProblemPlusJSONResponse Problem
+
+func (response UndoRepayment409ApplicationProblemPlusJSONResponse) VisitUndoRepaymentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -26452,6 +28088,95 @@ func (response DismissCategorySuggestion404ApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type SetRepaymentExpectationRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetRepaymentExpectationJSONRequestBody
+}
+
+type SetRepaymentExpectationResponseObject interface {
+	VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error
+}
+
+type SetRepaymentExpectation204Response struct {
+}
+
+func (response SetRepaymentExpectation204Response) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetRepaymentExpectation400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetRepaymentExpectation400ApplicationProblemPlusJSONResponse) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentExpectation401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentExpectation401ApplicationProblemPlusJSONResponse) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentExpectation403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentExpectation403ApplicationProblemPlusJSONResponse) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentExpectation404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentExpectation404ApplicationProblemPlusJSONResponse) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepaymentExpectation409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepaymentExpectation409ApplicationProblemPlusJSONResponse) VisitSetRepaymentExpectationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetAccountPictureContent The picture of an account
@@ -26751,6 +28476,9 @@ type StrictServerInterface interface {
 	// GetNetWorth The net worth over 13 months
 	// (GET /v1/net-worth)
 	GetNetWorth(ctx context.Context, request GetNetWorthRequestObject) (GetNetWorthResponseObject, error)
+	// ListOpenPurchases List purchases awaiting repayment
+	// (GET /v1/open-purchases)
+	ListOpenPurchases(ctx context.Context, request ListOpenPurchasesRequestObject) (ListOpenPurchasesResponseObject, error)
 	// GetOverview Money left through the cutoff
 	// (GET /v1/overview)
 	GetOverview(ctx context.Context, request GetOverviewRequestObject) (GetOverviewResponseObject, error)
@@ -26826,6 +28554,30 @@ type StrictServerInterface interface {
 	// UpdateIncome Correct a saved receipt on the same account
 	// (PUT /v1/recurring-incomes/{id})
 	UpdateIncome(ctx context.Context, request UpdateIncomeRequestObject) (UpdateIncomeResponseObject, error)
+	// SetRepaymentPayer Change automatic matching for a payer
+	// (PUT /v1/repayment-payers)
+	SetRepaymentPayer(ctx context.Context, request SetRepaymentPayerRequestObject) (SetRepaymentPayerResponseObject, error)
+	// SetRepaymentRule Save or remove a recipient rule
+	// (PUT /v1/repayment-rules)
+	SetRepaymentRule(ctx context.Context, request SetRepaymentRuleRequestObject) (SetRepaymentRuleResponseObject, error)
+	// PreviewRepaymentRule Preview a recipient rule
+	// (POST /v1/repayment-rules/preview)
+	PreviewRepaymentRule(ctx context.Context, request PreviewRepaymentRuleRequestObject) (PreviewRepaymentRuleResponseObject, error)
+	// ListRepaymentSettings List recipient rules and payer switches
+	// (GET /v1/repayment-settings)
+	ListRepaymentSettings(ctx context.Context, request ListRepaymentSettingsRequestObject) (ListRepaymentSettingsResponseObject, error)
+	// ListRepaymentSuggestions List exact payment matches
+	// (GET /v1/repayment-suggestions)
+	ListRepaymentSuggestions(ctx context.Context, request ListRepaymentSuggestionsRequestObject) (ListRepaymentSuggestionsResponseObject, error)
+	// ConfirmRepayment Confirm a proposed allocation
+	// (POST /v1/repayment-suggestions/confirm)
+	ConfirmRepayment(ctx context.Context, request ConfirmRepaymentRequestObject) (ConfirmRepaymentResponseObject, error)
+	// AllocateRepayment Split a payment between purchases
+	// (POST /v1/repayments)
+	AllocateRepayment(ctx context.Context, request AllocateRepaymentRequestObject) (AllocateRepaymentResponseObject, error)
+	// UndoRepayment Undo one repayment
+	// (DELETE /v1/repayments/{id})
+	UndoRepayment(ctx context.Context, request UndoRepaymentRequestObject) (UndoRepaymentResponseObject, error)
 	// SetAiEnabled Switch AI for a space on or off
 	// (PUT /v1/spaces/{id}/ai)
 	SetAiEnabled(ctx context.Context, request SetAiEnabledRequestObject) (SetAiEnabledResponseObject, error)
@@ -26919,6 +28671,9 @@ type StrictServerInterface interface {
 	// DismissCategorySuggestion Dismiss a suggestion
 	// (DELETE /v1/transactions/{id}/category-suggestion)
 	DismissCategorySuggestion(ctx context.Context, request DismissCategorySuggestionRequestObject) (DismissCategorySuggestionResponseObject, error)
+	// SetRepaymentExpectation Mark a purchase for repayment
+	// (PUT /v1/transactions/{id}/repayment-expectation)
+	SetRepaymentExpectation(ctx context.Context, request SetRepaymentExpectationRequestObject) (SetRepaymentExpectationResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -29733,6 +31488,32 @@ func (sh *strictHandler) GetNetWorth(w http.ResponseWriter, r *http.Request, par
 	}
 }
 
+// ListOpenPurchases operation middleware
+func (sh *strictHandler) ListOpenPurchases(w http.ResponseWriter, r *http.Request, params ListOpenPurchasesParams) {
+	var request ListOpenPurchasesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOpenPurchases(ctx, request.(ListOpenPurchasesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOpenPurchases")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOpenPurchasesResponseObject); ok {
+		if err := validResponse.VisitListOpenPurchasesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetOverview operation middleware
 func (sh *strictHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
 	var request GetOverviewRequestObject
@@ -30424,6 +32205,239 @@ func (sh *strictHandler) UpdateIncome(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateIncomeResponseObject); ok {
 		if err := validResponse.VisitUpdateIncomeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRepaymentPayer operation middleware
+func (sh *strictHandler) SetRepaymentPayer(w http.ResponseWriter, r *http.Request) {
+	var request SetRepaymentPayerRequestObject
+
+	var body SetRepaymentPayerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRepaymentPayer(ctx, request.(SetRepaymentPayerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRepaymentPayer")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRepaymentPayerResponseObject); ok {
+		if err := validResponse.VisitSetRepaymentPayerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRepaymentRule operation middleware
+func (sh *strictHandler) SetRepaymentRule(w http.ResponseWriter, r *http.Request) {
+	var request SetRepaymentRuleRequestObject
+
+	var body SetRepaymentRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRepaymentRule(ctx, request.(SetRepaymentRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRepaymentRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRepaymentRuleResponseObject); ok {
+		if err := validResponse.VisitSetRepaymentRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewRepaymentRule operation middleware
+func (sh *strictHandler) PreviewRepaymentRule(w http.ResponseWriter, r *http.Request) {
+	var request PreviewRepaymentRuleRequestObject
+
+	var body PreviewRepaymentRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewRepaymentRule(ctx, request.(PreviewRepaymentRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewRepaymentRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewRepaymentRuleResponseObject); ok {
+		if err := validResponse.VisitPreviewRepaymentRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepaymentSettings operation middleware
+func (sh *strictHandler) ListRepaymentSettings(w http.ResponseWriter, r *http.Request, params ListRepaymentSettingsParams) {
+	var request ListRepaymentSettingsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepaymentSettings(ctx, request.(ListRepaymentSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepaymentSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepaymentSettingsResponseObject); ok {
+		if err := validResponse.VisitListRepaymentSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepaymentSuggestions operation middleware
+func (sh *strictHandler) ListRepaymentSuggestions(w http.ResponseWriter, r *http.Request, params ListRepaymentSuggestionsParams) {
+	var request ListRepaymentSuggestionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepaymentSuggestions(ctx, request.(ListRepaymentSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepaymentSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepaymentSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListRepaymentSuggestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmRepayment operation middleware
+func (sh *strictHandler) ConfirmRepayment(w http.ResponseWriter, r *http.Request) {
+	var request ConfirmRepaymentRequestObject
+
+	var body ConfirmRepaymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmRepayment(ctx, request.(ConfirmRepaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmRepayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmRepaymentResponseObject); ok {
+		if err := validResponse.VisitConfirmRepaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AllocateRepayment operation middleware
+func (sh *strictHandler) AllocateRepayment(w http.ResponseWriter, r *http.Request) {
+	var request AllocateRepaymentRequestObject
+
+	var body AllocateRepaymentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AllocateRepayment(ctx, request.(AllocateRepaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AllocateRepayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AllocateRepaymentResponseObject); ok {
+		if err := validResponse.VisitAllocateRepaymentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoRepayment operation middleware
+func (sh *strictHandler) UndoRepayment(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UndoRepaymentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoRepayment(ctx, request.(UndoRepaymentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoRepayment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoRepaymentResponseObject); ok {
+		if err := validResponse.VisitUndoRepaymentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -31316,6 +33330,39 @@ func (sh *strictHandler) DismissCategorySuggestion(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DismissCategorySuggestionResponseObject); ok {
 		if err := validResponse.VisitDismissCategorySuggestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetRepaymentExpectation operation middleware
+func (sh *strictHandler) SetRepaymentExpectation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetRepaymentExpectationRequestObject
+
+	request.Id = id
+
+	var body SetRepaymentExpectationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetRepaymentExpectation(ctx, request.(SetRepaymentExpectationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRepaymentExpectation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRepaymentExpectationResponseObject); ok {
+		if err := validResponse.VisitSetRepaymentExpectationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

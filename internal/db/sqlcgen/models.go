@@ -295,7 +295,7 @@ type CountedTransaction struct {
 	TransactionID    uuid.UUID
 	BookingDate      string
 	Currency         string
-	Amount           interface{}
+	Amount           int32
 	Side             string
 	MainID           uuid.UUID
 	MainKey          *string
@@ -304,6 +304,8 @@ type CountedTransaction struct {
 	CounterpartyName string
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
+	Adjusted         int32
+	Scoped           int32
 }
 
 type CsvMapping struct {
@@ -529,6 +531,18 @@ type NotificationSetting struct {
 	OfferEnding        bool
 }
 
+type OpenPurchase struct {
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	SpaceID          uuid.UUID
+	BookingDate      string
+	CounterpartyName string
+	Currency         string
+	Booked           int32
+	Available        int32
+	Payer            *string
+}
+
 type OverviewAccountChoice struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -627,6 +641,110 @@ type RecurringIncome struct {
 	UpdatedAt        time.Time
 }
 
+type RepaymentAllocation struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	PaymentID  uuid.UUID
+	PurchaseID uuid.UUID
+	Amount     pgtype.Numeric
+	Source     string
+	Mixed      bool
+	Confirmed  bool
+	EndedAt    *time.Time
+	EndReason  *string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type RepaymentBalance struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	Currency          string
+	BookingDate       string
+	Amount            pgtype.Numeric
+	CategoryID        *uuid.UUID
+	CounterpartyName  string
+	UserID            uuid.UUID
+	Kind              string
+	PersonID          *uuid.UUID
+	Available         int32
+	Personal          pgtype.Numeric
+	PersonalAvailable int32
+	PrivateAmount     int64
+}
+
+type RepaymentCandidate struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	Amount            pgtype.Numeric
+	Currency          string
+	BookingDate       string
+	CounterpartyName  string
+	Purpose           string
+	CreatedAt         time.Time
+	PayerReference    string
+	Identity          string
+	Label             string
+	Available         int32
+	PersonalAvailable int32
+	PersonID          *uuid.UUID
+	UserID            uuid.UUID
+	Expected          string
+}
+
+type RepaymentExpectation struct {
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	PurchaseID uuid.UUID
+	Payer      *string
+	Source     string
+	Cleared    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type RepaymentHistory struct {
+	SpaceID   uuid.UUID
+	Payer     string
+	Recipient string
+	PaymentID uuid.UUID
+}
+
+type RepaymentPayer struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Payer     string
+	Enabled   bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RepaymentRule struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Recipient string
+	Payer     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RepaymentSetting struct {
+	ID            uuid.UUID
+	SpaceID       uuid.UUID
+	Payer         string
+	Enabled       bool
+	Confirmations int32
+	Recipient     *string
+}
+
+type RepaymentTotal struct {
+	TransactionID uuid.UUID
+	SpaceID       uuid.UUID
+	Mixed         bool
+	Allocated     int64
+}
+
 type Space struct {
 	ID                   uuid.UUID
 	Kind                 string
@@ -687,6 +805,8 @@ type TaxMark struct {
 	CounterpartyName string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	Personal         pgtype.Numeric
+	Repaid           pgtype.Numeric
 }
 
 type TaxReceipt struct {

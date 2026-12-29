@@ -105,6 +105,7 @@ async function save() {
       :error="errors.category_id"
     />
     <TextField v-model="form.counterparty" :label="t('rule.field.counterparty')" :maxlength="200" />
+    <RepaymentRule :space-id="spaceId" :recipient="form.counterparty" />
     <TextField
       v-model="form.counterparty_iban"
       :label="t('rule.field.iban')"
