@@ -687,6 +687,8 @@ type TaxMark struct {
 	CounterpartyName string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	Personal         pgtype.Numeric
+	Repaid           pgtype.Numeric
 }
 
 type TaxReceipt struct {

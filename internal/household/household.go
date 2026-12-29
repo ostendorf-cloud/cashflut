@@ -158,6 +158,9 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 		if _, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: a.ID, UserID: userID}); err != nil {
 			return fmt.Errorf("lock an account: %w", err)
 		}
+		if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: id, MovingAccount: &a.ID}); err != nil {
+			return fmt.Errorf("save purchase shares: %w", err)
+		}
 		if err := q.DeleteShares(ctx, a.ID); err != nil {
 			return fmt.Errorf("delete the shares: %w", err)
 		}
@@ -170,6 +173,9 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 	// between, because that takes the lock of the personal space.
 	if err := q.DeleteConversationsOfHousehold(ctx, sqlcgen.DeleteConversationsOfHouseholdParams{UserID: userID, HouseholdID: id}); err != nil {
 		return fmt.Errorf("delete the conversations of the household: %w", err)
+	}
+	if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: id}); err != nil {
+		return fmt.Errorf("save purchase shares: %w", err)
 	}
 	if err := q.DeleteSharesOfUser(ctx, sqlcgen.DeleteSharesOfUserParams{SpaceID: id, UserID: userID}); err != nil {
 		return fmt.Errorf("delete the own shares: %w", err)

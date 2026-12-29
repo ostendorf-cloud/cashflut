@@ -44,6 +44,9 @@ func toTaxMark(m tax.Mark) gen.TaxMark {
 		Purpose: m.Purpose, KindKey: (*gen.TaxKindKey)(m.KindKey), KindId: m.KindID, KindName: m.KindName, Note: m.Note,
 		TaxYear: exportNumber(m.TaxYear), Year: int(m.Year), Receipts: []gen.TaxReceipt{},
 	}
+	if m.Personal != "" {
+		out.Personal, out.Repaid, out.Remaining = &m.Personal, &m.Repaid, &m.Remaining
+	}
 	for _, r := range m.Receipts {
 		out.Receipts = append(out.Receipts, toTaxReceipt(r))
 	}

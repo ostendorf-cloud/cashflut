@@ -12067,6 +12067,21 @@ components:
           description: "Negative is spent."
           pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
           examples: ["-12.34"]
+        personal:
+          type: "string"
+          description: "The original purchase share as a positive magnitude or zero. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["6.17"]
+        repaid:
+          type: "string"
+          description: "How much of that share was paid back. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["2.00"]
+        remaining:
+          type: "string"
+          description: "The purchase share still borne by the person. Omitted for incoming money."
+          pattern: "^[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["4.17"]
         currency:
           type: "string"
           description: "ISO 4217."

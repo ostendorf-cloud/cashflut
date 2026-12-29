@@ -7274,6 +7274,11 @@ type TaxMark struct {
 	// Examples: Laptop
 	Note string `json:"note"`
 
+	// Personal The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+	//
+	// Examples: 6.17
+	Personal *string `json:"personal,omitempty"`
+
 	// Purpose The purpose text, or null without sight.
 	//
 	// Examples: Invoice 42
@@ -7281,6 +7286,16 @@ type TaxMark struct {
 
 	// Receipts The receipts, oldest first.
 	Receipts []TaxReceipt `json:"receipts"`
+
+	// Remaining The purchase share still borne by the person. Omitted for incoming money.
+	//
+	// Examples: 4.17
+	Remaining *string `json:"remaining,omitempty"`
+
+	// Repaid How much of that share was paid back. Omitted for incoming money.
+	//
+	// Examples: 2.00
+	Repaid *string `json:"repaid,omitempty"`
 
 	// TaxYear The year the person set, or null to follow the booking date.
 	//

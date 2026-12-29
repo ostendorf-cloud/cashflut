@@ -222,10 +222,14 @@ func (q *Queries) InsertTaxKind(ctx context.Context, arg InsertTaxKindParams) (I
 
 const insertTaxMark = `-- name: InsertTaxMark :execrows
 INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, kind_id, note, tax_year, booking_date, amount, currency,
-                       counterparty_name)
+                       counterparty_name, personal, repaid)
 SELECT $1::uuid, $2::uuid, t.id, $3::text, $4::uuid,
-       $5::text, $6::integer, t.booking_date, t.amount, t.currency, t.counterparty_name
+       $5::text, $6::integer, t.booking_date, t.amount, t.currency, t.counterparty_name,
+       cashflut_purchase_share(t.amount, CASE WHEN s.kind = 'personal' THEN 100 ELSE sh.percent END),
+       CASE WHEN t.amount < 0 THEN 0 END
 FROM transactions t JOIN accounts a ON a.id = t.account_id
+JOIN spaces s ON s.id = t.space_id
+LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $2
 WHERE t.id = $7
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2) FOR SHARE OF a
 `
@@ -359,6 +363,8 @@ const listTaxMarks = `-- name: ListTaxMarks :many
 SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visible,
        COALESCE(t.booking_date, m.booking_date)::text AS booking_date,
        COALESCE(t.amount, m.amount)::text AS amount,
+       COALESCE(part.personal::text, '')::text AS personal, CASE WHEN part.personal IS NULL THEN '' ELSE part.repaid::text END::text AS repaid,
+       COALESCE((part.personal - part.repaid)::text, '')::text AS remaining,
        COALESCE(t.currency, m.currency)::text AS currency,
        COALESCE(t.counterparty_name, m.counterparty_name)::text AS counterparty_name,
        a.name AS account_name, t.purpose, t.title_fallback, t.title_kind,
@@ -368,6 +374,15 @@ FROM tax_marks m
 LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
 LEFT JOIN accounts a ON a.id = t.account_id
+LEFT JOIN spaces area ON area.id = t.space_id
+LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN COALESCE(t.amount, m.amount) >= 0 THEN NULL
+                WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
+                ELSE cashflut_purchase_share(t.amount, CASE WHEN area.kind = 'personal' THEN 100 ELSE sh.percent END)
+           END AS personal,
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE 0 END AS repaid
+) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1
   AND ($2::uuid IS NULL OR m.id = $2)
@@ -395,6 +410,9 @@ type ListTaxMarksRow struct {
 	TransactionVisible bool
 	BookingDate        string
 	Amount             string
+	Personal           string
+	Repaid             string
+	Remaining          string
 	Currency           string
 	CounterpartyName   string
 	AccountName        *string
@@ -432,6 +450,9 @@ func (q *Queries) ListTaxMarks(ctx context.Context, arg ListTaxMarksParams) ([]L
 			&i.TransactionVisible,
 			&i.BookingDate,
 			&i.Amount,
+			&i.Personal,
+			&i.Repaid,
+			&i.Remaining,
 			&i.Currency,
 			&i.CounterpartyName,
 			&i.AccountName,
@@ -593,6 +614,20 @@ func (q *Queries) RenameTaxKind(ctx context.Context, arg RenameTaxKindParams) (R
 	var i RenameTaxKindRow
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
+}
+
+const savePurchaseShares = `-- name: SavePurchaseShares :exec
+SELECT cashflut_save_purchase_shares($1::uuid, $2::uuid)
+`
+
+type SavePurchaseSharesParams struct {
+	Household     uuid.UUID
+	MovingAccount *uuid.UUID
+}
+
+func (q *Queries) SavePurchaseShares(ctx context.Context, arg SavePurchaseSharesParams) error {
+	_, err := q.db.Exec(ctx, savePurchaseShares, arg.Household, arg.MovingAccount)
+	return err
 }
 
 const taxKindInUse = `-- name: TaxKindInUse :one

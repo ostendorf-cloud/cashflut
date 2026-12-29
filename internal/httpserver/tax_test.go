@@ -259,9 +259,22 @@ func TestMarksStayAfterLosingSight(t *testing.T) {
 			paid := anna.pay(cash.Id, "-30", "Plumber", today())
 			mark := ben.mark(paid.Id, map[string]any{"note": "pipe"})
 			ben.attach(mark.Id, pdf)
+			edited := anna.pay(cash.Id, "-30", "Edited", today())
+			ben.mark(edited.Id, map[string]any{"tax_year": thisYear() - 1})
+			anna.do(http.MethodPut, "/v1/transactions/"+edited.Id.String(), change("-200", "Edit"), http.StatusOK, nil)
 
+			anna.do(http.MethodPut, "/v1/accounts/"+cash.Id.String()+"/assignment", map[string]any{
+				"household_id": h.Id, "shares": []map[string]any{{"user_id": anna.me.Id, "percent": "75"}, {"user_id": ben.me.Id, "percent": "25"}},
+			}, http.StatusOK, nil)
+			if live := ben.marks(thisYear()); len(live) != 1 || live[0].Personal == nil || *live[0].Personal != "7.50" {
+				t.Fatal("expected current quarter share")
+			}
 			lose(t, anna, ben, h, cash.Id)
 
+			before := rows(t, ben.archive(thisYear()-1), thisYear()-1)
+			if len(before) != 1 || before[0]["amount"] != "-30.0000" || before[0]["personal"] != "15.0000" {
+				t.Fatal("an edit replaced the original copy or its share")
+			}
 			got := ben.marks(thisYear())
 			if len(got) != 1 || got[0].TransactionVisible || got[0].AccountName != nil || got[0].Purpose != nil ||
 				got[0].CounterpartyName != "Plumber" || got[0].BookingDate != today() || len(got[0].Receipts) != 1 {
@@ -269,7 +282,7 @@ func TestMarksStayAfterLosingSight(t *testing.T) {
 			}
 			entries := ben.archive(thisYear())
 			row := rows(t, entries, thisYear())
-			if len(row) != 1 || row[0]["counterparty"] != "Plumber" || row[0]["account"] != "" || row[0]["purpose"] != "" || len(entries) != 2 {
+			if len(row) != 1 || row[0]["personal"] != "7.5000" || row[0]["remaining"] != "7.5000" || row[0]["counterparty"] != "Plumber" || row[0]["account"] != "" || row[0]["purpose"] != "" || len(entries) != 2 {
 				t.Errorf("export = %v", row)
 			}
 			// The mark still changes.

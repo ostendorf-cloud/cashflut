@@ -37,10 +37,14 @@ DELETE FROM tax_kinds WHERE user_id = @user_id;
 -- Copies the booking, which serves when the person no longer sees it. No row means that the person
 -- does not see the transaction.
 INSERT INTO tax_marks (id, user_id, transaction_id, kind_key, kind_id, note, tax_year, booking_date, amount, currency,
-                       counterparty_name)
+                       counterparty_name, personal, repaid)
 SELECT sqlc.arg(id)::uuid, sqlc.arg(user_id)::uuid, t.id, sqlc.narg(kind_key)::text, sqlc.narg(kind_id)::uuid,
-       sqlc.arg(note)::text, sqlc.narg(tax_year)::integer, t.booking_date, t.amount, t.currency, t.counterparty_name
+       sqlc.arg(note)::text, sqlc.narg(tax_year)::integer, t.booking_date, t.amount, t.currency, t.counterparty_name,
+       cashflut_purchase_share(t.amount, CASE WHEN s.kind = 'personal' THEN 100 ELSE sh.percent END),
+       CASE WHEN t.amount < 0 THEN 0 END
 FROM transactions t JOIN accounts a ON a.id = t.account_id
+JOIN spaces s ON s.id = t.space_id
+LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = sqlc.arg(user_id)
 WHERE t.id = sqlc.arg(transaction_id)
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id)) FOR SHARE OF a;
 
@@ -49,6 +53,8 @@ WHERE t.id = sqlc.arg(transaction_id)
 SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visible,
        COALESCE(t.booking_date, m.booking_date)::text AS booking_date,
        COALESCE(t.amount, m.amount)::text AS amount,
+       COALESCE(part.personal::text, '')::text AS personal, CASE WHEN part.personal IS NULL THEN '' ELSE part.repaid::text END::text AS repaid,
+       COALESCE((part.personal - part.repaid)::text, '')::text AS remaining,
        COALESCE(t.currency, m.currency)::text AS currency,
        COALESCE(t.counterparty_name, m.counterparty_name)::text AS counterparty_name,
        a.name AS account_name, t.purpose, t.title_fallback, t.title_kind,
@@ -58,6 +64,15 @@ FROM tax_marks m
 LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
 LEFT JOIN accounts a ON a.id = t.account_id
+LEFT JOIN spaces area ON area.id = t.space_id
+LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
+CROSS JOIN LATERAL (
+    SELECT CASE WHEN COALESCE(t.amount, m.amount) >= 0 THEN NULL
+                WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
+                ELSE cashflut_purchase_share(t.amount, CASE WHEN area.kind = 'personal' THEN 100 ELSE sh.percent END)
+           END AS personal,
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE 0 END AS repaid
+) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = sqlc.arg(user_id)
   AND (sqlc.narg('id')::uuid IS NULL OR m.id = sqlc.narg('id'))
@@ -127,3 +142,6 @@ FROM cashflut_count_tax_marks(sqlc.narg(account_id)::uuid, sqlc.narg(import_id):
 -- name: FindImportAccount :one
 -- The account of an import that still holds its rows.
 SELECT account_id FROM imports WHERE id = @id AND undone_at IS NULL;
+
+-- name: SavePurchaseShares :exec
+SELECT cashflut_save_purchase_shares(@household::uuid, sqlc.narg(moving_account)::uuid);

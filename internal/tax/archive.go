@@ -175,7 +175,7 @@ func text(value *string) string {
 
 func (a *Archive) csv(included, lost [][]string) ([]byte, error) {
 	buf, w, err := export.NewCSV("booking_date", "amount", "currency", "counterparty", "account", "purpose", "kind_key",
-		"kind_name", "note", "receipts", "receipts_missing")
+		"kind_name", "note", "receipts", "receipts_missing", "personal", "repaid", "remaining")
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
@@ -183,7 +183,7 @@ func (a *Archive) csv(included, lost [][]string) ([]byte, error) {
 		if err := w.Write([]string{
 			m.BookingDate, m.Amount, m.Currency, export.Cell(m.CounterpartyName), export.Cell(text(m.AccountName)),
 			export.Cell(text(m.Purpose)), text(m.KindKey), export.Cell(text(m.KindName)), export.Cell(m.Note),
-			strings.Join(included[i], "; "), strings.Join(lost[i], "; "),
+			strings.Join(included[i], "; "), strings.Join(lost[i], "; "), m.Personal, m.Repaid, m.Remaining,
 		}); err != nil {
 			return nil, fmt.Errorf("write the file: %w", err)
 		}

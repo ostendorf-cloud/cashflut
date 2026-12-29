@@ -7749,6 +7749,21 @@ export interface components {
              */
             amount: string;
             /**
+             * @description The original purchase share as a positive magnitude or zero. Omitted for incoming money.
+             * @example 6.17
+             */
+            personal?: string;
+            /**
+             * @description How much of that share was paid back. Omitted for incoming money.
+             * @example 2.00
+             */
+            repaid?: string;
+            /**
+             * @description The purchase share still borne by the person. Omitted for incoming money.
+             * @example 4.17
+             */
+            remaining?: string;
+            /**
              * @description ISO 4217.
              * @example EUR
              */
