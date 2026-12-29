@@ -87,7 +87,7 @@ async function save() {
           : t('depots.map.noCash', { currency: part.currency })
       }}
       <NuxtLink
-        :to="localePath('/')"
+        :to="localePath('/accounts')"
         class="inline-block py-1 text-foreground underline underline-offset-4"
         >{{ t('depots.map.toAccounts') }}</NuxtLink
       >

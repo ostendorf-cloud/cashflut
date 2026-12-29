@@ -157,7 +157,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
     </template>
     <template #empty-action>
       <UiButton as-child variant="outline">
-        <NuxtLink :to="localePath('/')">{{ t('account.back') }}</NuxtLink>
+        <NuxtLink :to="localePath('/accounts')">{{ t('account.back') }}</NuxtLink>
       </UiButton>
     </template>
 

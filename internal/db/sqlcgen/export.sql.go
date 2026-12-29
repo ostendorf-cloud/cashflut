@@ -158,7 +158,7 @@ func (q *Queries) ExportContractDocuments(ctx context.Context, managedBy uuid.UU
 
 const exportContractRejections = `-- name: ExportContractRejections :many
 SELECT r.id, r.account_id, r.counterparty_name, r.counterparty_iban, r.amount::text AS amount, r.currency,
-       r.billing_interval, r.last_charge_on::text AS last_charge_on
+       r.billing_interval, r.interval_count, r.interval_unit, r.last_charge_on::text AS last_charge_on
 FROM contract_rejections r
 JOIN accounts a ON a.id = r.account_id
 WHERE a.managed_by = $1
@@ -173,6 +173,8 @@ type ExportContractRejectionsRow struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	LastChargeOn     string
 }
 
@@ -193,6 +195,8 @@ func (q *Queries) ExportContractRejections(ctx context.Context, managedBy uuid.U
 			&i.Amount,
 			&i.Currency,
 			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
 			&i.LastChargeOn,
 		); err != nil {
 			return nil, err
@@ -206,7 +210,7 @@ func (q *Queries) ExportContractRejections(ctx context.Context, managedBy uuid.U
 }
 
 const exportContracts = `-- name: ExportContracts :many
-SELECT c.id, c.account_id, c.name, c.amount::text AS amount, c.currency, c.billing_interval, c.due_on::text AS due_on,
+SELECT c.id, c.account_id, c.name, c.amount::text AS amount, c.currency, c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.notice_count, c.notice_unit, COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note,
        c.is_saving, c.counterparty_name, c.counterparty_iban
 FROM contracts c
@@ -222,6 +226,8 @@ type ExportContractsRow struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	DueOn            string
 	NoticeCount      *int32
 	NoticeUnit       *string
@@ -249,6 +255,8 @@ func (q *Queries) ExportContracts(ctx context.Context, managedBy uuid.UUID) ([]E
 			&i.Amount,
 			&i.Currency,
 			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
 			&i.DueOn,
 			&i.NoticeCount,
 			&i.NoticeUnit,

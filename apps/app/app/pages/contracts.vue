@@ -2,27 +2,46 @@
 <script setup lang="ts">
 import { product } from '../../shared/product'
 
-import type { Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
+import type { RecurringFilter } from '~/composables/useQueries'
+import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
 const session = useSessionStore()
-const { money, day } = useFormat()
+const { schedule, money, day } = useFormat()
 const { deleteContract, rejectSuggestion, restoreSuggestion } = useMutations()
 useHead({ title: () => t('contracts.title') })
 
 // The view is in the address. Without a household there is only the own one.
 const view = computed({
   get: () => (session.household && route.query.view === 'household' ? 'household' : 'person'),
-  set: (value: string) => void router.replace({ query: value === 'household' ? { view: 'household' } : {} }),
+  set: (value: string) =>
+    void router.replace({ query: { ...route.query, view: value === 'household' ? 'household' : undefined } }),
 })
 const views = computed(() => [
   { value: 'person', label: t('contracts.view.person') },
   { value: 'household', label: session.household?.name ?? '' },
 ])
 
+const filter = computed<RecurringFilter>(() => ({
+  view: view.value,
+  account_id: typeof route.query.account_id === 'string' ? route.query.account_id : undefined,
+  category: typeof route.query.category === 'string' ? route.query.category : undefined,
+  sort:
+    route.query.sort === 'name' || route.query.sort === 'category' || route.query.sort === 'next'
+      ? route.query.sort
+      : 'amount',
+  order: route.query.order === 'desc' ? 'desc' : 'asc',
+}))
+const recurring = useRecurringQuery(filter)
+const incomeOpen = ref(false)
+const income = ref<Schemas['RecurringRow'] | null>(null)
+function editIncome(item: Schemas['RecurringRow'] | null) {
+  income.value = item
+  incomeOpen.value = true
+}
 const contracts = useContractsQuery()
 const suggestions = useContractSuggestionsQuery()
 const rejections = useContractRejectionsQuery()
@@ -34,7 +53,18 @@ const accountName = (id: string) => accounts.value.find((account) => account.id 
 function inView<T extends { space_id: string }>(items: T[] | undefined): T[] {
   return (items ?? []).filter((item) => view.value === 'person' || item.space_id === session.household?.id)
 }
-const all = computed(() => inView(contracts.data.value?.items))
+const filtered = computed(() => !!(filter.value.account_id || filter.value.category))
+const costIds = computed(
+  () =>
+    new Set(
+      recurring.data.value?.groups
+        .filter((g) => g.direction === 'cost')
+        .flatMap((g) => g.items.map((item) => item.id)),
+    ),
+)
+const all = computed(() =>
+  inView(contracts.data.value?.items).filter((item) => !filtered.value || costIds.value.has(item.id)),
+)
 const byDue = (a: Contract, b: Contract) =>
   a.next_due_on.localeCompare(b.next_due_on) || a.name.localeCompare(b.name)
 const running = computed(() => all.value.filter((item) => !item.ended).sort(byDue))
@@ -44,13 +74,18 @@ const rejected = computed(() => inView(rejections.data.value?.items))
 const totals = computed(() => summary.data.value?.totals ?? [])
 const expected = computed(() => summary.data.value?.expected ?? [])
 
-const queries = [contracts, suggestions, rejections, summary]
+const queries = [contracts, suggestions, rejections, summary, recurring]
 const status = computed(() => {
   if (queries.some((query) => query.status.value === 'pending')) return 'loading'
   const failed = queries.some((query) => query.status.value === 'error')
   return pickViewStatus(
     failed ? 'error' : 'success',
-    all.value.length + offered.value.length + rejected.value.length,
+    (recurring.data.value?.groups.length ?? 0) +
+      (recurring.data.value?.dismissed.length ?? 0) +
+      (filter.value.account_id || filter.value.category ? 1 : 0) +
+      all.value.length +
+      offered.value.length +
+      rejected.value.length,
   )
 })
 const error = computed(() => queries.map((query) => query.error.value).find(Boolean))
@@ -140,6 +175,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     @retry="retry"
   >
     <template #actions>
+      <UiButton variant="outline" @click="editIncome(null)">{{ t('recurring.add') }}</UiButton>
       <UiButton v-if="status === 'content'" class="max-md:h-11" @click="edit(null)">
         {{ t('contracts.add') }}
       </UiButton>
@@ -151,7 +187,18 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       <UiButton class="max-md:h-11" @click="edit(null)">{{ t('contracts.add') }}</UiButton>
     </template>
 
-    <section v-if="totals.length > 0" :aria-label="t('contracts.sums.title')" class="flex flex-col gap-3">
+    <RecurringReport
+      v-if="recurring.data.value"
+      :report="recurring.data.value"
+      :filter="filter"
+      :accounts="accounts"
+      @edit="editIncome"
+    />
+    <section
+      v-if="!filter.category && !filter.account_id && totals.length > 0"
+      :aria-label="t('contracts.sums.title')"
+      class="flex flex-col gap-3"
+    >
       <h2 class="font-semibold">{{ t('contracts.sums.title') }}</h2>
       <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
         <dl class="grid gap-3 sm:grid-cols-2">
@@ -186,7 +233,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <section
-      v-if="expected.length > 0"
+      v-if="!filtered && expected.length > 0"
       :aria-label="t('contracts.expected.title')"
       class="flex flex-col gap-3"
     >
@@ -210,7 +257,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <section
-      v-if="offered.length > 0"
+      v-if="!filtered && offered.length > 0"
       :aria-label="t('contracts.suggestions.title')"
       class="flex flex-col gap-3"
     >
@@ -225,7 +272,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="flex min-w-0 flex-col gap-1">
             <h3 class="font-medium break-words">{{ item.name }}</h3>
             <p class="text-sm tabular-nums">
-              {{ money(item.amount, item.currency) }} · {{ t(`contracts.interval.${item.interval}`) }}
+              {{ money(item.amount, item.currency) }} ·
+              {{ schedule(item) }}
             </p>
             <p class="text-sm text-muted-foreground">
               {{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
@@ -264,13 +312,16 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <ul class="divide-y rounded-lg border bg-card">
           <li
             v-for="item in group.items"
+            :id="`contract-${item.id}`"
+            tabindex="-1"
             :key="item.id"
             class="flex flex-wrap items-start justify-between gap-3 p-4"
           >
             <div class="flex min-w-0 flex-col gap-1">
               <h3 class="font-medium break-words">{{ item.name }}</h3>
               <p class="text-sm tabular-nums">
-                {{ money(item.amount, item.currency) }} · {{ t(`contracts.interval.${item.interval}`) }}
+                {{ money(item.amount, item.currency) }} ·
+                {{ schedule(item) }}
               </p>
               <p
                 v-if="view === 'person' && item.space_id === session.household?.id"
@@ -332,7 +383,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </template>
 
     <section
-      v-if="rejected.length > 0"
+      v-if="!filtered && rejected.length > 0"
       :aria-label="t('contracts.rejected.title')"
       class="flex flex-col gap-3"
     >
@@ -346,7 +397,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="min-w-0 text-sm">
             <p class="break-words">{{ partyName(item) }}</p>
             <p class="text-muted-foreground tabular-nums">
-              {{ money(item.amount, item.currency) }} · {{ t(`contracts.interval.${item.interval}`) }} ·
+              {{ money(item.amount, item.currency) }} ·
+              {{ schedule(item) }}
+              ·
               {{ accountName(item.account_id) }}
             </p>
           </div>
@@ -359,6 +412,13 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     </section>
 
     <template #dialogs>
+      <ContractDialog
+        v-model:open="incomeOpen"
+        :accounts="accounts"
+        :income="income"
+        :contract="null"
+        :suggestion="null"
+      />
       <ContractDialog
         v-model:open="editOpen"
         :accounts="accounts"

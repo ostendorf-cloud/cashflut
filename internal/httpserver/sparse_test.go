@@ -460,6 +460,26 @@ func TestAMissingCurrencyBesideOneOfTheBank(t *testing.T) {
 	}
 }
 
+func TestOverviewCountsEnteredBankBalance(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.balances(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	id := p.account(bankstub.CurrentIBAN).Id
+	p.do(http.MethodPut, "/v1/accounts/"+id.String()+"/balance", map[string]any{"amount": "77", "date": today(), "currency": "EUR"}, http.StatusOK, nil)
+	var result gen.MoneyOverview
+	p.get("/v1/overview", &result)
+	for _, group := range result.Currencies {
+		for _, line := range group.Lines {
+			if line.AccountId == id && line.Kind == "balance" && line.Amount != nil && *line.Amount == "77.00" {
+				return
+			}
+		}
+	}
+	t.Fatal("entered balance missing from overview")
+}
+
 func TestFailedPageKeepsEnteredBalance(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

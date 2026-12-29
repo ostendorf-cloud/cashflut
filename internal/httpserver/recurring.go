@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver
+
+import (
+	"bytes"
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/export"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
+)
+
+func toPreferences(p contract.Preferences) gen.OverviewSettings {
+	out := gen.OverviewSettings{Horizon: gen.OverviewSettingsHorizon(p.Horizon), SalaryIncomeId: p.Salary, Choices: []gen.AccountChoice{}}
+	for _, c := range p.Choices {
+		out.Choices = append(out.Choices, gen.AccountChoice{AccountId: c.AccountID, Included: c.Included})
+	}
+	return out
+}
+
+func (a *api) GetOverviewSettings(ctx context.Context, _ gen.GetOverviewSettingsRequestObject) (gen.GetOverviewSettingsResponseObject, error) {
+	p, err := a.Contracts.Preferences(ctx, userFrom(ctx).ID)
+	return gen.GetOverviewSettings200JSONResponse(toPreferences(p)), err
+}
+
+func (a *api) SetOverviewSettings(ctx context.Context, r gen.SetOverviewSettingsRequestObject) (gen.SetOverviewSettingsResponseObject, error) {
+	if r.Body == nil || r.Body.Choices == nil {
+		return nil, fault.Invalid
+	}
+	p := contract.Preferences{Horizon: string(r.Body.Horizon), Salary: r.Body.SalaryIncomeId}
+	for _, c := range r.Body.Choices {
+		p.Choices = append(p.Choices, sqlcgen.ListOverviewChoicesRow{AccountID: c.AccountId, Included: c.Included})
+	}
+	return gen.SetOverviewSettings204Response{}, a.Contracts.SetPreferences(ctx, userFrom(ctx).ID, p)
+}
+
+func (a *api) saveIncome(ctx context.Context, id *uuid.UUID, b *gen.IncomeInput) error {
+	if b == nil {
+		return fault.Invalid
+	}
+	t, err := contractTerms(&gen.ContractInput{
+		AccountId: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
+		Interval: b.Interval, IntervalUnit: (*gen.ContractInputIntervalUnit)(b.IntervalUnit),
+		IntervalCount: b.IntervalCount, NextDueOn: b.NextDueOn, CounterpartyName: b.CounterpartyName,
+		CounterpartyIban: b.CounterpartyIban,
+	})
+	if err != nil {
+		return err
+	}
+	user := userFrom(ctx).ID
+	leave, err := a.compute(ctx, user)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	return a.Contracts.SaveIncome(ctx, user, id, b.SuggestionId, t)
+}
+
+func (a *api) CreateIncome(ctx context.Context, r gen.CreateIncomeRequestObject) (gen.CreateIncomeResponseObject, error) {
+	return gen.CreateIncome204Response{}, a.saveIncome(ctx, nil, r.Body)
+}
+
+func (a *api) UpdateIncome(ctx context.Context, r gen.UpdateIncomeRequestObject) (gen.UpdateIncomeResponseObject, error) {
+	return gen.UpdateIncome204Response{}, a.saveIncome(ctx, &r.Id, r.Body)
+}
+
+func (a *api) DeleteIncome(ctx context.Context, r gen.DeleteIncomeRequestObject) (gen.DeleteIncomeResponseObject, error) {
+	return gen.DeleteIncome204Response{}, a.Contracts.DeleteIncome(ctx, userFrom(ctx).ID, r.Id)
+}
+
+func (a *api) DismissIncome(ctx context.Context, r gen.DismissIncomeRequestObject) (gen.DismissIncomeResponseObject, error) {
+	user := userFrom(ctx).ID
+	leave, err := a.compute(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	return gen.DismissIncome204Response{}, a.Contracts.DismissIncome(ctx, user, r.Id)
+}
+
+func (a *api) RestoreIncome(ctx context.Context, r gen.RestoreIncomeRequestObject) (gen.RestoreIncomeResponseObject, error) {
+	return gen.RestoreIncome204Response{}, a.Contracts.RestoreIncome(ctx, userFrom(ctx).ID, r.Id)
+}
+
+func incomeMatch(r sqlcgen.ListIncomeRejectionsRow) gen.IncomeMatch {
+	return gen.IncomeMatch{
+		Id: r.ID, AccountId: r.AccountID, Amount: r.Amount, Currency: r.Currency,
+		CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban,
+		Interval:     gen.ContractInterval(r.BillingInterval),
+		IntervalUnit: (*gen.IncomeMatchIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
+		LastReceivedOn: r.LastReceivedOn,
+	}
+}
+
+func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
+	saved, rejected := []gen.SavedIncome{}, []gen.IncomeMatch{}
+	matches := map[uuid.UUID]*gen.IncomeMatch{}
+	for _, r := range x.IncomeRejections {
+		m := incomeMatch(r)
+		if r.IncomeID == nil {
+			rejected = append(rejected, m)
+		} else {
+			matches[*r.IncomeID] = &m
+		}
+	}
+	for _, r := range x.Incomes {
+		saved = append(saved, gen.SavedIncome{
+			Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			Interval:     gen.ContractInterval(r.BillingInterval),
+			IntervalUnit: (*gen.SavedIncomeIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
+			CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, NextDueOn: r.DueOn,
+			Original: matches[r.ID],
+		})
+	}
+	return saved, rejected
+}
+
+func queryText[T ~string](s *T) string {
+	if s == nil {
+		return ""
+	}
+	return string(*s)
+}
+
+func (a *api) report(ctx context.Context, f contract.Filter) (contract.Report, error) {
+	user := userFrom(ctx).ID
+	leave, err := a.compute(ctx, user)
+	if err != nil {
+		return contract.Report{}, err
+	}
+	defer leave()
+	return a.Contracts.Report(ctx, user, f)
+}
+
+func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject) (gen.GetRecurringResponseObject, error) {
+	p := r.Params
+	report, err := a.report(ctx, contract.Filter{
+		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+		Sort: queryText(p.Sort), Order: queryText(p.Order),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := gen.GetRecurring200JSONResponse{Groups: []gen.RecurringGroup{}, Totals: []gen.RecurringTotal{}, Dismissed: []gen.IncomeMatch{}}
+	for _, r := range report.Dismissed {
+		out.Dismissed = append(out.Dismissed, incomeMatch(r))
+	}
+	for _, t := range report.Totals {
+		out.Totals = append(out.Totals, gen.RecurringTotal{
+			Currency: t.Currency, Income: t.Income.FloatString(2), Fixed: t.Fixed.FloatString(2),
+			Savings: t.Savings.FloatString(2), Remaining: t.Remaining.FloatString(2),
+		})
+	}
+	for _, g := range report.Groups {
+		x := gen.RecurringGroup{
+			Direction: "cost", Currency: g.Currency, Interval: gen.ContractInterval(g.Interval),
+			IntervalUnit: (*gen.RecurringGroupIntervalUnit)(optional(g.Unit)),
+			Amount:       g.Amount.FloatString(2), Monthly: g.Monthly.FloatString(2),
+		}
+		if g.Income {
+			x.Direction = "income"
+		}
+		if g.Count != 0 {
+			x.IntervalCount = &g.Count
+		}
+		for _, e := range g.Items {
+			x.Items = append(x.Items, gen.RecurringRow{
+				FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
+				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
+				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,
+				Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit),
+				IntervalCount: x.IntervalCount, Monthly: e.Monthly.FloatString(2), Saving: e.Saving,
+				Estimate: e.Estimate, NextDueOn: e.NextDue().Format(time.DateOnly),
+			})
+		}
+		out.Groups = append(out.Groups, x)
+	}
+	return out, nil
+}
+
+func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestObject) (gen.ExportRecurringResponseObject, error) {
+	if err := a.limited(a.limits.export, userFrom(ctx).ID); err != nil {
+		return nil, err
+	}
+	p := r.Params
+	report, err := a.report(ctx, contract.Filter{
+		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+		Sort: queryText(p.Sort), Order: queryText(p.Order),
+	})
+	if err != nil {
+		return nil, err
+	}
+	data, err := export.Recurring(report)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ExportRecurring200TextcsvResponse{
+		Body: bytes.NewReader(data), ContentLength: int64(len(data)),
+		Headers: gen.ExportRecurring200ResponseHeaders{ContentDisposition: attachment("recurring.csv")},
+	}, nil
+}

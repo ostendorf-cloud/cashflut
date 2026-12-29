@@ -257,3 +257,11 @@ WHERE u.account_id = @account_id AND (
     OR EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = u.account_id AND t.currency = u.currency)
 )
 ORDER BY u.currency;
+
+-- name: ListOverviewAccounts :many
+SELECT a.id, u.currency, cashflut_account_availability(a.id, u.currency)::text AS availability,
+       EXISTS (SELECT FROM goals g WHERE g.account_id = a.id) AS earmarked
+FROM accounts a JOIN account_currencies u ON u.account_id = a.id
+WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
+ORDER BY a.id, u.currency
+LIMIT 5000;

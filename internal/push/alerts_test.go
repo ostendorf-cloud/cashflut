@@ -44,6 +44,8 @@ func newMoney(t *testing.T) *money {
 	m.exec(t, `INSERT INTO space_members (id, space_id, kind, user_id) VALUES (gen_random_uuid(), $1, 'personal', $2)`, m.space, m.user)
 	m.exec(t, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'Hidden account', 'current', 'EUR')`,
 		m.account, m.space, m.user)
+	m.exec(t, `UPDATE bank_connections SET last_synced_at=now() WHERE user_id=$1`, m.user)
+	m.exec(t, `INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid,fetch_state,balance_currencies) SELECT gen_random_uuid(),user_id,id,$2,'test','complete',ARRAY['EUR'] FROM bank_connections WHERE user_id=$1`, m.user, m.account)
 	m.exec(t, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency)
 		VALUES (gen_random_uuid(), $1, $2, current_date, CAST($3::text AS numeric), 'EUR')`, m.space, m.account, m.lowAmount)
 	for _, days := range []int{90, 60, 30} {

@@ -26,10 +26,12 @@ type Terms struct {
 	AccountID uuid.UUID
 	Name      string
 	// Amount is a decimal string above zero.
-	Amount   string
-	Currency string
-	Interval Interval
-	Due      time.Time
+	Amount        string
+	Currency      string
+	Interval      Interval
+	IntervalCount int32
+	IntervalUnit  string
+	Due           time.Time
 	// NoticeCount and NoticeUnit are both set or both zero.
 	NoticeCount int
 	NoticeUnit  NoticeUnit
@@ -55,6 +57,7 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	Latest *Charge
 	Contract
 	// LastCharge is the zero time when no charge was recognized.
 	LastCharge time.Time
@@ -75,7 +78,7 @@ func (s *State) NextDue() time.Time { return s.due(0) }
 
 // due is the due date n intervals after the next one.
 func (s *State) due(n int) time.Time {
-	return AddMonths(s.anchor, (s.steps+n)*intervalRules[s.Interval].months)
+	return s.step(s.anchor, s.steps+n)
 }
 
 // final says that nothing is expected after day.
@@ -210,9 +213,9 @@ func Follow(contracts []Contract, charges []*Charge, series []*Series, today tim
 
 func (f *follower) follow(c Contract, today time.Time) State {
 	s := State{Contract: c, anchor: c.Due}
-	rule := intervalRules[c.Interval]
+	window := c.window()
 	party := c.Party.compared()
-	if charge := f.claim(&s, party, AddMonths(c.Due, -rule.months)); charge != nil {
+	if charge := f.claim(&s, party, c.step(c.Due, -1)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
 	for due := s.NextDue(); !s.final(due); due = s.NextDue() {
@@ -220,7 +223,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 			s.Amount, s.LastCharge = charge.Text, charge.Date
 			s.anchor, s.steps = charge.Date, 1
 			s.earliest = cmp.Or(s.earliest, charge.Amount)
-		} else if days(due, today) > rule.window {
+		} else if days(due, today) > window {
 			s.steps++
 		} else {
 			break
@@ -237,7 +240,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 //
 // Only the charges nearest to the amount are looked at, on each day of the window.
 func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
-	window := intervalRules[s.Interval].window
+	window := s.window()
 	from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
 	amount := rat(s.Amount)
 	small, wide := around(amount, 10), around(amount, 50)
@@ -276,6 +279,7 @@ func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
 		)
 	})
 	f.claimed[best.ID] = true
+	s.Latest = best
 	return best
 }
 

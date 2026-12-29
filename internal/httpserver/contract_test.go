@@ -494,3 +494,37 @@ func TestContractsAreExported(t *testing.T) {
 		t.Errorf("%+v", other.Accounts)
 	}
 }
+
+func TestCustomContract(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1")
+	body := contractBody(cash.Id, "Phone", "10", "custom", today())
+	p.refused(http.MethodPost, "/v1/contracts", body, 400, "invalid_request")
+	body["interval_count"], body["interval_unit"] = 2, "week"
+	var created gen.Contract
+	p.do(http.MethodPost, "/v1/contracts", body, http.StatusCreated, &created)
+	rows := p.contracts("")
+	if len(rows) != 1 || rows[0].IntervalCount == nil || *rows[0].IntervalCount != 2 || rows[0].IntervalUnit == nil || *rows[0].IntervalUnit != "week" {
+		t.Fatal("weekly interval lost")
+	}
+	body["interval_count"], body["interval_unit"] = 3, "month"
+	var changed gen.Contract
+	p.do(http.MethodPut, "/v1/contracts/"+created.Id.String(), body, http.StatusOK, &changed)
+	if changed.Interval != "quarterly" || changed.IntervalCount != nil || changed.IntervalUnit != nil {
+		t.Fatal("quarterly interval not normalized")
+	}
+}
+
+func TestOverviewCountsManualBalancesAndOutstandingPayments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", ago(0)), http.StatusCreated, nil)
+	var out gen.MoneyOverview
+	p.do(http.MethodGet, "/v1/overview", nil, http.StatusOK, &out)
+	if len(out.Currencies) != 1 || out.Currencies[0].Remaining == nil || *out.Currencies[0].Remaining != "550.00" || len(out.Currencies[0].Lines) != 2 {
+		t.Fatal("expected cash less rent with both lines")
+	}
+}

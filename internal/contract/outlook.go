@@ -18,6 +18,8 @@ import (
 
 // Payment is one payment of a contract that is still expected.
 type Payment struct {
+	Estimate  bool
+	Name      string
 	AccountID uuid.UUID
 	Currency  string
 	Due       time.Time
@@ -55,7 +57,7 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
 			out = append(out, Payment{
-				AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
+				Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
 		}
 	}
@@ -72,11 +74,11 @@ func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since
 	}
 	for _, s := range states {
 		// Without a claimed charge the amount is still the one that was entered.
-		rule, amount := intervalRules[s.Interval], cmp.Or(s.earliest, rat(s.Amount))
+		window, amount := s.window(), cmp.Or(s.earliest, rat(s.Amount))
 		lists := found.lists(s.AccountID, s.Currency, s.Party.compared())
 		for n := 2; ; n++ {
-			due := AddMonths(s.Due, -n*rule.months)
-			from, to := due.AddDate(0, 0, -rule.window), due.AddDate(0, 0, rule.window)
+			due := s.step(s.Due, -n)
+			from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
 			if to.Before(since) {
 				break
 			}

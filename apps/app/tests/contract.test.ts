@@ -40,6 +40,20 @@ describe('the form of a contract', () => {
     expect(input).toEqual({ ...values, amount: '12.99' })
   })
 
+  it('preserves a custom schedule and rejects a fractional count', () => {
+    const form = contractForm('en-US', {
+      ...contract,
+      interval: 'custom',
+      interval_count: 2,
+      interval_unit: 'week',
+    })
+    expect(contractInput('en-US', form, accounts).input).toMatchObject({
+      interval_count: 2,
+      interval_unit: 'week',
+    })
+    form.interval_count = '1.5'
+    expect(contractInput('en-US', form, accounts).errors.interval_count).toBeTruthy()
+  })
   it('confirms a suggestion with its values', () => {
     const suggestion: ContractSuggestion = {
       id: 't',

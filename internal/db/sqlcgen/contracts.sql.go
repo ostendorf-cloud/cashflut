@@ -42,13 +42,13 @@ func (q *Queries) DeleteContractRejection(ctx context.Context, id uuid.UUID) err
 }
 
 const insertContract = `-- name: InsertContract :exec
-INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, due_on,
+INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     notice_count, notice_unit, ends_on, renewal_months, price_note, is_saving, counterparty_name, counterparty_iban)
 VALUES ($1, $2, $3, $4,
-    CAST(CAST($5 AS text) AS numeric), $6, $7,
-    CAST(CAST($8 AS text) AS date), $9, $10,
-    CAST(CAST($11 AS text) AS date), $12, $13,
-    $14, $15, $16)
+    CAST(CAST($5 AS text) AS numeric), $6, $7, $8, $9,
+    CAST(CAST($10 AS text) AS date), $11, $12,
+    CAST(CAST($13 AS text) AS date), $14, $15,
+    $16, $17, $18)
 `
 
 type InsertContractParams struct {
@@ -59,6 +59,8 @@ type InsertContractParams struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	DueOn            string
 	NoticeCount      *int32
 	NoticeUnit       *string
@@ -79,6 +81,8 @@ func (q *Queries) InsertContract(ctx context.Context, arg InsertContractParams) 
 		arg.Amount,
 		arg.Currency,
 		arg.BillingInterval,
+		arg.IntervalCount,
+		arg.IntervalUnit,
 		arg.DueOn,
 		arg.NoticeCount,
 		arg.NoticeUnit,
@@ -129,7 +133,7 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 
 const listCharges = `-- name: ListCharges :many
 SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
-       t.currency, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
+       t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
        (CASE WHEN t.source = 'manual' THEN 'manual'
              WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
@@ -162,6 +166,8 @@ type ListChargesRow struct {
 	BookingDate      string
 	Amount           string
 	Currency         string
+	CategoryID       *uuid.UUID
+	CategoryName     string
 	CounterpartyName string
 	CounterpartyIban string
 	AccountIban      string
@@ -194,6 +200,8 @@ func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]Lis
 			&i.BookingDate,
 			&i.Amount,
 			&i.Currency,
+			&i.CategoryID,
+			&i.CategoryName,
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.AccountIban,
@@ -213,7 +221,7 @@ func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]Lis
 
 const listContractRejections = `-- name: ListContractRejections :many
 SELECT r.id, r.space_id, r.account_id, r.counterparty_name, r.counterparty_iban, r.amount::text AS amount,
-       r.currency, r.billing_interval, r.last_charge_on::text AS last_charge_on
+       r.currency, r.billing_interval, r.interval_count, r.interval_unit, r.last_charge_on::text AS last_charge_on
 FROM contract_rejections r
 WHERE r.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
 ORDER BY r.id
@@ -229,6 +237,8 @@ type ListContractRejectionsRow struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	LastChargeOn     string
 }
 
@@ -250,6 +260,8 @@ func (q *Queries) ListContractRejections(ctx context.Context, userID uuid.UUID) 
 			&i.Amount,
 			&i.Currency,
 			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
 			&i.LastChargeOn,
 		); err != nil {
 			return nil, err
@@ -265,7 +277,7 @@ func (q *Queries) ListContractRejections(ctx context.Context, userID uuid.UUID) 
 const listContracts = `-- name: ListContracts :many
 
 SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
-       c.billing_interval, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
+       c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
@@ -286,6 +298,8 @@ type ListContractsRow struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	DueOn            string
 	NoticeCount      *int32
 	NoticeUnit       *string
@@ -319,6 +333,8 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 			&i.Amount,
 			&i.Currency,
 			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
 			&i.DueOn,
 			&i.NoticeCount,
 			&i.NoticeUnit,
@@ -342,7 +358,7 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 
 const listIncome = `-- name: ListIncome :many
 SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
-       t.currency, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
+       t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
@@ -371,6 +387,8 @@ type ListIncomeRow struct {
 	BookingDate      string
 	Amount           string
 	Currency         string
+	CategoryID       *uuid.UUID
+	CategoryName     string
 	CounterpartyName string
 	CounterpartyIban string
 	AccountIban      string
@@ -399,6 +417,8 @@ func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListI
 			&i.BookingDate,
 			&i.Amount,
 			&i.Currency,
+			&i.CategoryID,
+			&i.CategoryName,
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.AccountIban,
@@ -417,12 +437,12 @@ const updateContract = `-- name: UpdateContract :exec
 UPDATE contracts
 SET space_id = $1, account_id = $2, name = $3,
     amount = CAST(CAST($4 AS text) AS numeric), currency = $5,
-    billing_interval = $6, due_on = CAST(CAST($7 AS text) AS date),
-    notice_count = $8, notice_unit = $9,
-    ends_on = CAST(CAST($10 AS text) AS date), renewal_months = $11,
-    price_note = $12, is_saving = $13,
-    counterparty_name = $14, counterparty_iban = $15, updated_at = now()
-WHERE id = $16
+    billing_interval = $6, interval_count = $7, interval_unit = $8, due_on = CAST(CAST($9 AS text) AS date),
+    notice_count = $10, notice_unit = $11,
+    ends_on = CAST(CAST($12 AS text) AS date), renewal_months = $13,
+    price_note = $14, is_saving = $15,
+    counterparty_name = $16, counterparty_iban = $17, updated_at = now()
+WHERE id = $18
 `
 
 type UpdateContractParams struct {
@@ -432,6 +452,8 @@ type UpdateContractParams struct {
 	Amount           string
 	Currency         string
 	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
 	DueOn            string
 	NoticeCount      *int32
 	NoticeUnit       *string
@@ -452,6 +474,8 @@ func (q *Queries) UpdateContract(ctx context.Context, arg UpdateContractParams) 
 		arg.Amount,
 		arg.Currency,
 		arg.BillingInterval,
+		arg.IntervalCount,
+		arg.IntervalUnit,
 		arg.DueOn,
 		arg.NoticeCount,
 		arg.NoticeUnit,

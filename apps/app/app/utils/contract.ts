@@ -22,6 +22,8 @@ export interface ContractForm {
   currency: string
   currency_account: string
   interval: Schemas['ContractInterval']
+  interval_count: string
+  interval_unit: 'week' | 'month'
   next_due_on: string
   counterparty_name: string
   counterparty_iban: string
@@ -44,6 +46,8 @@ export function emptyContract(): ContractForm {
     currency: '',
     currency_account: '',
     interval: 'monthly',
+    interval_count: '6',
+    interval_unit: 'month',
     next_due_on: '',
     counterparty_name: '',
     counterparty_iban: '',
@@ -66,6 +70,8 @@ export function contractForm(locale: string, contract: Contract): ContractForm {
     currency: contract.currency,
     currency_account: contract.account_id,
     interval: contract.interval,
+    interval_count: String(contract.interval_count ?? 6),
+    interval_unit: contract.interval_unit ?? 'month',
     next_due_on: contract.next_due_on,
     counterparty_name: contract.counterparty_name,
     counterparty_iban: contract.counterparty_iban,
@@ -133,6 +139,8 @@ export function contractInput(
       (form.currency_account !== account.id || !form.currency || form.currency === 'XXX'))
   )
     errors.account_id = messageKey('contracts.error.account')
+  const every = count(form.interval_count, 1200)
+  if (form.interval === 'custom' && !every) errors.interval_count = messageKey('contracts.invalidCount')
   if (!name) errors.name = messageKey('form.required')
   if (!amount || !/[1-9]/.test(amount)) errors.amount = messageKey('contracts.error.amount')
   if (!isDay(form.next_due_on)) errors.next_due_on = messageKey('contracts.error.date')
@@ -151,6 +159,9 @@ export function contractInput(
       amount,
       currency: account.id === form.currency_account ? form.currency : account.currency,
       interval: form.interval,
+      ...(form.interval === 'custom' && every
+        ? { interval_count: every, interval_unit: form.interval_unit }
+        : {}),
       next_due_on: form.next_due_on,
       notice_count: notice,
       notice_unit: notice === null ? null : form.notice_unit,

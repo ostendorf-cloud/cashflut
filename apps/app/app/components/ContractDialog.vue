@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import { product } from '../../shared/product'
 
-import type { Account, Contract, ContractSuggestion } from '@cashflut/api-client'
+import { amountInput } from '~/utils/amount'
+import type { Schemas, Account, Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
   contractForm,
   contractInput,
@@ -14,13 +15,14 @@ import {
 // Adds a contract by hand, changes one, or confirms a suggestion with its values.
 const props = defineProps<{
   accounts: Account[]
+  income?: Schemas['RecurringRow'] | null
   contract: Contract | null
   suggestion: ContractSuggestion | null
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t, locale } = useI18n()
 const notify = useNotify()
-const { createContract, updateContract } = useMutations()
+const { createContract, updateContract, saveIncome } = useMutations()
 
 const form = ref(emptyContract())
 const errors = ref<ContractErrors>({})
@@ -28,7 +30,23 @@ const failure = ref<unknown>(null)
 
 watch(open, (value) => {
   if (!value) return
-  if (props.contract) form.value = contractForm(locale.value, props.contract)
+  if (props.income) {
+    const row = props.income
+    form.value = {
+      ...emptyContract(),
+      account_id: row.account_id,
+      currency_account: row.account_id,
+      currency: row.currency,
+      name: row.name,
+      amount: amountInput(locale.value, row.full_amount),
+      counterparty_name: row.counterparty_name,
+      counterparty_iban: row.counterparty_iban,
+      next_due_on: row.next_due_on,
+      interval: row.interval,
+      interval_count: String(row.interval_count ?? 6),
+      interval_unit: row.interval_unit ?? 'month',
+    }
+  } else if (props.contract) form.value = contractForm(locale.value, props.contract)
   else if (props.suggestion) form.value = suggestionForm(locale.value, props.suggestion)
   else form.value = emptyContract()
   errors.value = {}
@@ -54,6 +72,7 @@ watch(
 const intervals = computed(() => [
   { value: 'monthly', label: t('contracts.interval.monthly') },
   { value: 'quarterly', label: t('contracts.interval.quarterly') },
+  { value: 'custom', label: t('contracts.interval.custom') },
   { value: 'yearly', label: t('contracts.interval.yearly') },
 ])
 const units = computed(() => [
@@ -62,6 +81,12 @@ const units = computed(() => [
   { value: 'month', label: t('contracts.unit.month') },
 ])
 const title = computed(() => {
+  if (props.income !== undefined)
+    return props.income
+      ? props.income.estimate
+        ? t('recurring.confirm')
+        : t('recurring.edit')
+      : t('recurring.add')
   if (props.contract) return t('contracts.dialog.editTitle', { name: props.contract.name })
   if (props.suggestion) return t('contracts.dialog.confirmTitle', { name: props.suggestion.name })
   return t('contracts.add')
@@ -77,11 +102,40 @@ async function save() {
   failure.value = null
   if (!result.input) return
   try {
-    if (props.contract) {
+    if (props.income !== undefined) {
+      const {
+        account_id,
+        name,
+        amount,
+        currency,
+        interval,
+        interval_count,
+        interval_unit,
+        next_due_on,
+        counterparty_name,
+        counterparty_iban,
+      } = result.input
+      await saveIncome.mutateAsync({
+        id: props.income?.estimate ? undefined : props.income?.id,
+        input: {
+          account_id,
+          name,
+          amount,
+          currency,
+          interval,
+          interval_count,
+          interval_unit,
+          next_due_on,
+          counterparty_name,
+          counterparty_iban,
+          suggestion_id: props.income?.estimate ? props.income.id : undefined,
+        },
+      })
+    } else if (props.contract) {
       await updateContract.mutateAsync({ id: props.contract.id, contract: result.input })
     } else await createContract.mutateAsync(result.input)
     open.value = false
-    notify.success(t('contracts.dialog.saved'))
+    notify.success(props.income !== undefined ? t('recurring.saved') : t('contracts.dialog.saved'))
   } catch (error) {
     failure.value = error
   }
@@ -92,9 +146,11 @@ async function save() {
   <FormDialog
     v-model:open="open"
     :title="title"
-    :description="t('contracts.dialog.description', { product })"
-    :submit-label="contract ? t('form.save') : t('contracts.add')"
-    :busy="createContract.isLoading.value || updateContract.isLoading.value"
+    :description="
+      income !== undefined ? t('recurring.description') : t('contracts.dialog.description', { product })
+    "
+    :submit-label="income !== undefined || contract ? t('form.save') : t('contracts.add')"
+    :busy="saveIncome.isLoading.value || createContract.isLoading.value || updateContract.isLoading.value"
     :failure="failure"
     @submit="save"
   >
@@ -107,8 +163,9 @@ async function save() {
     />
     <SelectField
       v-model="form.account_id"
-      :label="t('contracts.field.account')"
+      :label="income !== undefined ? t('recurring.account') : t('contracts.field.account')"
       :options="accountOptions"
+      :disabled="!!income"
       :error="errors.account_id"
     />
     <SelectField
@@ -128,6 +185,16 @@ async function save() {
       />
       <SelectField v-model="form.interval" :label="t('contracts.field.interval')" :options="intervals" />
     </div>
+    <template v-if="form.interval === 'custom'">
+      <TextField
+        v-model="form.interval_count"
+        inputmode="numeric"
+        :label="t('contracts.every')"
+        :error="errors.interval_count"
+        required
+      />
+      <SelectField v-model="form.interval_unit" :options="units.slice(1)" :label="t('contracts.period')" />
+    </template>
     <TextField
       v-model="form.next_due_on"
       type="date"
@@ -147,53 +214,55 @@ async function save() {
       :error="errors.counterparty_iban"
       :maxlength="50"
     />
-    <div class="grid gap-4 sm:grid-cols-2">
+    <template v-if="income === undefined"
+      ><div class="grid gap-4 sm:grid-cols-2">
+        <TextField
+          v-model="form.notice_count"
+          inputmode="numeric"
+          :label="t('contracts.field.noticeCount')"
+          :hint="t('contracts.field.noticeHint')"
+          :error="errors.notice_count"
+          :maxlength="3"
+        />
+        <SelectField v-model="form.notice_unit" :label="t('contracts.field.noticeUnit')" :options="units" />
+      </div>
       <TextField
-        v-model="form.notice_count"
+        v-model="form.ends_on"
+        type="date"
+        :label="t('contracts.field.endsOn')"
+        :hint="t('contracts.field.endsOnHint')"
+        :error="errors.ends_on"
+      />
+      <UiField orientation="horizontal">
+        <UiCheckbox
+          :id="renewsId"
+          :model-value="form.renews"
+          @update:model-value="form.renews = $event === true"
+        />
+        <UiFieldLabel :for="renewsId">{{ t('contracts.field.renews') }}</UiFieldLabel>
+      </UiField>
+      <TextField
+        v-if="form.renews"
+        v-model="form.renewal_months"
         inputmode="numeric"
-        :label="t('contracts.field.noticeCount')"
-        :hint="t('contracts.field.noticeHint')"
-        :error="errors.notice_count"
+        :label="t('contracts.field.renewalMonths')"
+        :hint="t('contracts.field.renewalHint')"
+        :error="errors.renewal_months"
         :maxlength="3"
+        required
       />
-      <SelectField v-model="form.notice_unit" :label="t('contracts.field.noticeUnit')" :options="units" />
-    </div>
-    <TextField
-      v-model="form.ends_on"
-      type="date"
-      :label="t('contracts.field.endsOn')"
-      :hint="t('contracts.field.endsOnHint')"
-      :error="errors.ends_on"
-    />
-    <UiField orientation="horizontal">
-      <UiCheckbox
-        :id="renewsId"
-        :model-value="form.renews"
-        @update:model-value="form.renews = $event === true"
-      />
-      <UiFieldLabel :for="renewsId">{{ t('contracts.field.renews') }}</UiFieldLabel>
-    </UiField>
-    <TextField
-      v-if="form.renews"
-      v-model="form.renewal_months"
-      inputmode="numeric"
-      :label="t('contracts.field.renewalMonths')"
-      :hint="t('contracts.field.renewalHint')"
-      :error="errors.renewal_months"
-      :maxlength="3"
-      required
-    />
-    <UiField>
-      <UiFieldLabel :for="noteId">{{ t('contracts.field.priceNote') }}</UiFieldLabel>
-      <UiTextarea :id="noteId" v-model="form.price_note" :maxlength="1000" />
-    </UiField>
-    <UiField orientation="horizontal">
-      <UiCheckbox
-        :id="savingId"
-        :model-value="form.saving"
-        @update:model-value="form.saving = $event === true"
-      />
-      <UiFieldLabel :for="savingId">{{ t('contracts.field.saving') }}</UiFieldLabel>
-    </UiField>
+      <UiField>
+        <UiFieldLabel :for="noteId">{{ t('contracts.field.priceNote') }}</UiFieldLabel>
+        <UiTextarea :id="noteId" v-model="form.price_note" :maxlength="1000" />
+      </UiField>
+      <UiField orientation="horizontal">
+        <UiCheckbox
+          :id="savingId"
+          :model-value="form.saving"
+          @update:model-value="form.saving = $event === true"
+        />
+        <UiFieldLabel :for="savingId">{{ t('contracts.field.saving') }}</UiFieldLabel>
+      </UiField>
+    </template>
   </FormDialog>
 </template>

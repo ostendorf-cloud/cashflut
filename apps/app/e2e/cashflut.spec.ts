@@ -61,7 +61,12 @@ test.describe('sign-in', () => {
       await expect(page).toHaveURL(`/${locale}`)
       await expect(page.getByRole('complementary').getByText('Cashflut', { exact: true })).toBeVisible()
       await expect(page).toHaveTitle(/ - Cashflut$/)
-      await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+      await expect(
+        page.getByRole('heading', {
+          level: 2,
+          name: locale === 'en-US' ? 'Left this month' : 'Diesen Monat noch übrig',
+        }),
+      ).toBeVisible()
       await expectVersion(page, locale)
     })
 
@@ -70,7 +75,7 @@ test.describe('sign-in', () => {
       await page.goto(`/${locale}/sign-in`)
       await expectVersion(page, locale)
       await signIn(context)
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
       await expectVersion(page, locale)
     })
@@ -155,7 +160,7 @@ test.describe('language and color mode', () => {
 
   test('keeps the full ring color on keyboard focus in both modes', async ({ page, context }) => {
     await signIn(context)
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     const add = page.getByRole('button', { name: 'Add account' })
     for (const mode of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
@@ -301,7 +306,7 @@ test.describe('signed in', () => {
   for (const locale of ['en-US', 'de-DE']) {
     test('requires an established currency for manual actions in ' + locale, async ({ page, request }) => {
       await mock(request, 'empty-unit')
-      await page.goto('/' + locale)
+      await page.goto('/' + locale + '/accounts')
       await page.getByRole('link', { name: 'Joint account' }).click()
       await expect(
         page.getByText(locale === 'en-US' ? /EUR is for display only/ : /EUR dient hier nur zur Anzeige/),
@@ -318,7 +323,7 @@ test.describe('signed in', () => {
     test('shows both currencies on one account in ' + locale, async ({ page, request }) => {
       await mock(request, 'mixed')
       await page.setViewportSize({ width: 390, height: 844 })
-      await page.goto('/' + locale)
+      await page.goto('/' + locale + '/accounts')
       const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
       await expect(row).toContainText(/40[.,]00/)
       await expect(row).toContainText(/20[.,]00/)
@@ -376,7 +381,7 @@ test.describe('signed in', () => {
   })) {
     test(`names bare transactions and takes a missing balance in ${locale}`, async ({ page, request }) => {
       await mock(request, 'sparse')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       await expect(page.getByRole('listitem').filter({ hasText: 'Everyday account' })).toContainText(
         text.missing,
       )
@@ -416,7 +421,7 @@ test.describe('signed in', () => {
       expect(await sent(request)).toEqual({ kind: 'current' })
 
       await mock(request, 'sparse')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       await page.getByRole('link', { name: 'Everyday account' }).click()
       await prompt.getByLabel(text.kind).selectOption('savings')
       await prompt.getByRole('button', { name: text.confirm }).click()
@@ -427,7 +432,7 @@ test.describe('signed in', () => {
     test(`tells a waiting from a failed balance in ${locale}`, async ({ page, request }) => {
       for (const state of ['waiting', 'failed'] as const) {
         await mock(request, `balance-${state}`)
-        await page.goto(`/${locale}`)
+        await page.goto(`/${locale}/accounts`)
         await page.getByRole('link', { name: 'Everyday account' }).click()
         await expect(page.getByText(text[state])).toBeVisible()
         await expect(page.getByRole('button', { name: text.set })).toHaveCount(0)
@@ -449,8 +454,92 @@ test.describe('signed in', () => {
     await expect(page.getByRole('dialog').getByLabel(/Name/).first()).toHaveValue('Einnahme')
   })
 
-  test('shows the accounts in two groups with the own part', async ({ page }) => {
+  test('explains the remainder on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 720 })
     await page.goto('/en-US')
+    await expect(page.getByText('€850.00')).toBeInViewport()
+    await page.getByText('How is this calculated?').press('Enter')
+    await expect(page.getByText(/Estimated income/)).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    await expectAccessible(page)
+  })
+
+  test('keeps the recurring order, downloads income and uses the next salary', async ({ page }) => {
+    await page.goto('/en-US/contracts')
+    await page.getByRole('button', { name: 'Add income' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Salary')
+    await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Amount of one payment').fill('300')
+    await dialog.getByLabel('Next due date').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.getByLabel('Sort by', { exact: true }).selectOption('next')
+    await expect(page).toHaveURL(/sort=next/)
+    await page.reload()
+    await expect(page.getByLabel('Sort by', { exact: true })).toHaveValue('next')
+    await page.getByRole('button', { name: 'Edit income' }).click()
+    await dialog.getByLabel('Amount of one payment').fill('320')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText('€320.00 per month', { exact: true })).toBeVisible()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download CSV' }).click()
+    expect((await download).suggestedFilename()).toBe('recurring.csv')
+    await page.goto('/en-US')
+    await page.getByRole('button', { name: 'Dates and accounts' }).click()
+    await dialog.getByLabel('Count through').selectOption({ label: 'Day before Salary on Joint account' })
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
+  })
+
+  test('identifies an excluded account alongside a usable total', async ({ page }) => {
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.currencies[0].lines.push({
+        account_id: joint,
+        kind: 'unknown_source',
+        name: 'Joint account',
+        currency: 'EUR',
+      })
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText('€850.00')).toBeVisible()
+    await expect(page.getByText(/source is unknown/)).toBeVisible()
+    await page.getByRole('main').getByRole('link', { name: 'Joint account', exact: true }).click()
+    await expect(page).toHaveURL('/en-US/accounts/' + joint)
+  })
+
+  test('offers a fresh balance and refreshes Overview after a booking', async ({ page, request }) => {
+    let restored = false
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      if (!restored) {
+        data.currencies[0] = {
+          currency: 'EUR',
+          lines: [{ account_id: savings, kind: 'unknown_source', name: 'Holiday savings', currency: 'EUR' }],
+        }
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText('No total for EUR')).toBeVisible()
+    await page.getByRole('button', { name: 'Set balance' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toBeHidden()
+    restored = true
+    await mock(request, 'new-transaction')
+    await expect(page.getByText('€850.00')).toBeVisible()
+  })
+
+  test('shows the accounts in two groups with the own part', async ({ page }) => {
+    await page.goto('/en-US/accounts')
     await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])
     const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
     await expect(row).toContainText('€3,456.78')
@@ -461,14 +550,36 @@ test.describe('signed in', () => {
   })
 
   test('formats the amounts in German', async ({ page }) => {
-    await page.goto('/de-DE')
+    await page.goto('/de-DE/accounts')
     await expect(page.getByRole('listitem').filter({ hasText: 'Joint account' })).toContainText('3.456,78 €')
     await expectAccessible(page)
+  })
+
+  test('keeps upcoming payments visible when no accounts are selected', async ({ page }) => {
+    await page.route('**/v1/overview', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.upcoming = [data.currencies[0].lines[2]]
+      data.currencies = []
+      data.settings.choices = data.defaults.map(({ account_id }: { account_id: string }) => ({
+        account_id,
+        included: false,
+      }))
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US')
+    await expect(page.getByText(/No accounts selected/)).toBeVisible()
+    await expect(page.getByRole('link', { name: /Still due this month.*Rent/ })).toBeVisible()
+    await expect(page.getByText('No accounts to show')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Dates and accounts' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
   })
 
   test('leads from an empty start page to the bank access', async ({ page, request }) => {
     await mock(request, 'empty')
     await page.goto('/en-US')
+    await expect(page.getByText('No accounts to show')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Dates and accounts' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Connect a bank' }).click()
     await expect(page).toHaveURL('/en-US/bank-access')
     await expect(page.getByRole('heading', { level: 1, name: 'Bank access' })).toBeFocused()
@@ -478,7 +589,7 @@ test.describe('signed in', () => {
     test.use({ allowStatuses: [401, 500] })
     test('offers a retry', async ({ page, request }) => {
       await mock(request, 'fail')
-      await page.goto('/en-US')
+      await page.goto('/en-US/accounts')
       await expect(page.getByRole('alert')).toContainText('Something went wrong on the server')
       await mock(request, 'recover')
       await page.getByRole('button', { name: 'Try again' }).click()
@@ -487,7 +598,7 @@ test.describe('signed in', () => {
   })
 
   test('changes the shares and refuses more than 100 percent', async ({ page, request }) => {
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await page.getByRole('link', { name: 'Joint account' }).click()
     await page.getByRole('button', { name: 'Change shares' }).click()
     const dialog = page.getByRole('dialog')
@@ -512,13 +623,13 @@ test.describe('signed in', () => {
       for (const share of account.shares) share.name = ''
       await route.fulfill({ response, json: account })
     })
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await page.getByRole('link', { name: 'Joint account' }).click()
     await expect(page.getByRole('term').filter({ hasText: 'sam@example.com' })).toBeVisible()
   })
 
   test('restores just the kind and hides editing from another member', async ({ page, request }) => {
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await page.getByRole('link', { name: 'Everyday account' }).click()
     await page.getByRole('button', { name: 'Edit account' }).click()
     const dialog = page.getByRole('dialog')
@@ -553,7 +664,7 @@ test.describe('signed in', () => {
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Delete account' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete account' }).click()
-    await expect(page).toHaveURL('/en-US')
+    await expect(page).toHaveURL('/en-US/accounts')
     await expect(page.getByRole('link', { name: 'Travel fund' })).toHaveCount(0)
   })
 
@@ -1093,7 +1204,7 @@ test.describe('signed in', () => {
   test('creates a household and accepts an invitation in German', async ({ page, request }) => {
     await mock(request, 'no-household')
     await mock(request, 'invitation')
-    await page.goto('/de-DE')
+    await page.goto('/de-DE/accounts')
     await page.getByRole('link', { name: 'Auf der Seite Haushalt annehmen oder ablehnen' }).click()
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Annehmen Flat share' }).click()
@@ -1427,7 +1538,7 @@ test.describe('signed in', () => {
       await expectAccessible(page)
 
       await mock(request, 'depot-old')
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       const row = page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })
       await expect(row).toContainText(text.old)
       await expect(row).toContainText(text.amount)
@@ -1459,7 +1570,7 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: /^Remove connection Parqet/ }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove connection' }).click()
     await expect(page.getByRole('heading', { level: 3, name: 'Connect a Parqet account' })).toBeVisible()
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await expect(page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })).toContainText(
       '€100.00',
     )
@@ -1597,7 +1708,7 @@ test.describe('signed in', () => {
 
   test('keeps a manual account with an entry', async ({ page, request }) => {
     await mock(request, 'empty')
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await page.getByRole('button', { name: 'Add account' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Add account' }).click()
@@ -1992,7 +2103,7 @@ test.describe('signed in', () => {
 
   test('adds a depot without an IBAN and counts it', async ({ page, request }) => {
     await mock(request, 'empty')
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await page.getByRole('button', { name: 'Add account' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name').fill('Broker')
@@ -2015,7 +2126,7 @@ test.describe('signed in', () => {
     await page.goto('/en-US/net-worth')
     await expect(page.getByText('No net worth for these months')).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Open accounts' }).click()
-    await expect(page).toHaveURL('/en-US')
+    await expect(page).toHaveURL('/en-US/accounts')
   })
 
   test.describe('when the net worth does not load', () => {
@@ -2084,14 +2195,26 @@ test.describe('signed in', () => {
     await dialog.getByLabel('Name', { exact: true }).fill('Zeitung')
     await dialog.getByLabel('Bezahlt von').selectOption({ label: 'Everyday account' })
     await dialog.getByLabel('Betrag einer Zahlung').fill('24,50')
+    await dialog.getByLabel('Abstand', { exact: true }).selectOption('custom')
+    await dialog.getByLabel('Wiederholen alle').fill('2')
+    await dialog.getByLabel('Einheit', { exact: true }).selectOption('week')
     await dialog.getByLabel('Nächste Fälligkeit').fill('2027-01-15')
     await dialog.getByLabel('Verlängert sich nach dem Enddatum von selbst').check()
     await dialog.getByLabel('Enddatum', { exact: true }).fill('2027-12-31')
     await dialog.getByRole('button', { name: 'Vertrag anlegen' }).click()
     await expect(dialog).toBeHidden()
-    expect(await sent(request)).toMatchObject({ amount: '24.50', currency: 'EUR', renewal_months: 12 })
+    expect(await sent(request)).toMatchObject({
+      amount: '24.50',
+      currency: 'EUR',
+      renewal_months: 12,
+      interval: 'custom',
+      interval_count: 2,
+      interval_unit: 'week',
+    })
+    await expect(page.getByText('Alle 2 Wochen', { exact: false })).toBeVisible()
 
     await page.getByRole('button', { name: 'Bearbeiten Zeitung' }).click()
+    await expect(dialog.getByLabel('Wiederholen alle')).toHaveValue('2')
     await dialog.getByLabel('Name', { exact: true }).fill('Wochenzeitung')
     await dialog.getByRole('button', { name: 'Speichern' }).click()
     await expect(dialog).toBeHidden()
@@ -2398,7 +2521,7 @@ test.describe('signed in', () => {
     await page.goto('/en-US/forecast')
     await expect(page.getByText('No account to forecast')).toBeVisible()
     await page.getByRole('link', { name: 'Go to accounts' }).click()
-    await expect(page).toHaveURL('/en-US')
+    await expect(page).toHaveURL('/en-US/accounts')
   })
 
   test.describe('when the forecast does not load', () => {
@@ -2650,6 +2773,7 @@ test.describe('signed in', () => {
         test.setTimeout(180_000)
         for (const path of [
           '',
+          '/accounts',
           `/accounts/${joint}`,
           `/accounts/${savings}`,
           `/import/${savings}`,
@@ -2906,7 +3030,7 @@ test.describe('logos', () => {
       const origins = new Set<string>()
       page.on('request', (sent) => origins.add(new URL(sent.url()).origin))
       await page.setViewportSize({ width: 1280, height: 900 })
-      await page.goto(`/${locale}`)
+      await page.goto(`/${locale}/accounts`)
       const row = (name: string) => page.getByRole('listitem').filter({ hasText: name })
       // Without the line between two rows, which the last row does not have.
       const height = (item: Locator) => item.evaluate((element) => element.clientHeight)

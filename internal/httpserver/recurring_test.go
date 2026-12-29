@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+package httpserver_test
+
+import (
+	"math/big"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/cashflut/internal/alert"
+	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
+)
+
+func incomeBody(id uuid.UUID, amount, due string) gen.IncomeInput {
+	return gen.IncomeInput{Name: "Salary", AccountId: id, Amount: amount, Currency: "EUR", Interval: "monthly", NextDueOn: due}
+}
+
+func TestRecurringIncomeLifecycle(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.monthly(cash.Id, "300", "Employer")
+	report := func() gen.RecurringReport { var r gen.RecurringReport; p.get("/v1/recurring", &r); return r }
+	r := report()
+	if len(r.Groups) != 1 || !r.Groups[0].Items[0].Estimate {
+		t.Fatal("missing estimate")
+	}
+	item := r.Groups[0].Items[0]
+	p.do(http.MethodPost, "/v1/income-suggestions/"+item.Id.String()+"/dismiss", nil, 204, nil)
+	r = report()
+	if len(r.Groups) != 0 || len(r.Dismissed) != 1 {
+		t.Fatal("dismissal failed")
+	}
+	p.do(http.MethodDelete, "/v1/income-rejections/"+r.Dismissed[0].Id.String(), nil, 204, nil)
+	input := incomeBody(cash.Id, "300", item.NextDueOn)
+	input.SuggestionId = &item.Id
+	input.CounterpartyName = item.CounterpartyName
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	r = report()
+	if len(r.Groups) != 1 || len(r.Groups[0].Items) != 1 || r.Groups[0].Items[0].Estimate {
+		t.Fatal("confirmation must replace the estimate")
+	}
+	id := r.Groups[0].Items[0].Id
+	input = incomeBody(cash.Id, "320", ago(-5))
+	p.do(http.MethodPut, "/v1/recurring-incomes/"+id.String(), input, 204, nil)
+	if report().Totals[0].Income != "320.00" {
+		t.Fatal("corrected receipt counted twice")
+	}
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
+	var overview gen.MoneyOverview
+	p.get("/v1/overview", &overview)
+	if overview.Cutoff != ago(-4) || len(overview.Currencies[0].Lines) != 1 {
+		t.Fatal("salary itself must be excluded")
+	}
+	p.do(http.MethodDelete, "/v1/recurring-incomes/"+id.String(), nil, 204, nil)
+	p.get("/v1/overview", &overview)
+	if !overview.Fallback || !report().Groups[0].Items[0].Estimate {
+		t.Fatal("deleted salary must fall back and release its estimate")
+	}
+}
+
+func TestRecurringAveragesAndCSV(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(cash.Id, "2000", today()), 204, nil)
+	for name, amount := range map[string]string{"Rent": "600", "=Unsafe": "120", "Savings": "100"} {
+		b := contractBody(cash.Id, name, amount, "monthly", today())
+		if name == "=Unsafe" {
+			b["interval"], b["interval_count"], b["interval_unit"] = "custom", 6, "month"
+		}
+		b["saving"] = name == "Savings"
+		p.do(http.MethodPost, "/v1/contracts", b, 201, nil)
+	}
+	var r gen.RecurringReport
+	p.get("/v1/recurring?sort=name&order=desc", &r)
+	if len(r.Groups) != 3 || r.Groups[1].Monthly != "20.00" || r.Totals[0].Fixed != "620.00" || r.Totals[0].Savings != "100.00" || r.Totals[0].Remaining != "1280.00" {
+		t.Fatal("wrong grouped totals")
+	}
+	csv := p.send(http.MethodGet, "/v1/exports/recurring?sort=name&order=desc", nil)
+	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+time.Now().UTC().Format(time.DateOnly)+",20.00") {
+		t.Fatal("CSV differs from the screen")
+	}
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "month_end", Choices: []gen.AccountChoice{{AccountId: cash.Id, Included: false}}}, 204, nil)
+	var o gen.MoneyOverview
+	p.get("/v1/overview", &o)
+	if len(o.Currencies) != 0 {
+		t.Fatal("excluded account still counted")
+	}
+}
+
+func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	box := owner.manualAccount("Box", "cash", "100")
+	input := incomeBody(box.Id, "12.99", ago(-5))
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	owner.do(http.MethodPut, "/v1/accounts/"+box.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+	var personal, household gen.RecurringReport
+	member.get("/v1/recurring", &personal)
+	member.get("/v1/recurring?view=household", &household)
+	if personal.Totals[0].Income != "6.50" || household.Totals[0].Income != "12.99" {
+		t.Fatal("incorrect income share")
+	}
+	id := personal.Groups[0].Items[0].Id
+	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
+	member.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
+	var own, other gen.DataExport
+	owner.get("/v1/exports/data", &own)
+	member.get("/v1/exports/data", &other)
+	if own.OverviewSettings.Horizon != "month_end" || len(*own.Accounts[0].RecurringIncomes) != 1 || len(other.Accounts) != 0 || other.OverviewSettings.Horizon != "salary" || len(other.OverviewSettings.Choices) != 1 {
+		t.Fatal("income and personal choices must export separately")
+	}
+	owner.do(http.MethodPut, "/v1/accounts/"+box.Id.String()+"/assignment", map[string]any{"household_id": nil}, 200, nil)
+	var hidden gen.OverviewSettings
+	member.get("/v1/overview-settings", &hidden)
+	if hidden.SalaryIncomeId != nil || len(hidden.Choices) > 0 {
+		t.Fatal("private account identifiers still visible")
+	}
+	member.refused(http.MethodPut, "/v1/overview-settings", settings, 404, "not_found")
+	settings.Horizon = "month_end"
+	settings.SalaryIncomeId = nil
+	member.refused(http.MethodPut, "/v1/overview-settings", settings, 404, "not_found")
+	var kept gen.OverviewSettings
+	member.get("/v1/overview-settings", &kept)
+	if kept.Horizon != "salary" || len(kept.Choices) != 0 {
+		t.Fatal("failed account selection changed the settings")
+	}
+	owner.do(http.MethodDelete, "/v1/accounts/"+box.Id.String(), nil, 204, nil)
+	var after gen.RecurringReport
+	owner.get("/v1/recurring", &after)
+	if len(after.Groups) != 0 {
+		t.Fatal("income survived account deletion")
+	}
+}
+
+func TestOverviewSalaryWithoutShare(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	box := owner.manualAccount("Box", "cash", "100")
+	owner.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(box.Id, "12", ago(-5)), 204, nil)
+	path := "/v1/accounts/" + box.Id.String() + "/assignment"
+	owner.do(http.MethodPut, path, assign(&h.Id), 200, nil)
+	var report gen.RecurringReport
+	member.get("/v1/recurring", &report)
+	id := report.Groups[0].Items[0].Id
+	member.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
+	owner.do(http.MethodPut, path, assign(&h.Id, share{owner.me.Id, "100"}), 200, nil)
+	var result gen.MoneyOverview
+	member.get("/v1/overview", &result)
+	if result.Settings.SalaryIncomeId != nil || !result.Fallback {
+		t.Fatal("salary without a share must fall back to month end")
+	}
+	result.Settings.Horizon = "month_end"
+	result.Settings.Choices = []gen.AccountChoice{{AccountId: box.Id, Included: false}}
+	member.do(http.MethodPut, "/v1/overview-settings", result.Settings, 204, nil)
+}
+
+func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	y, m, _ := f.clock.Now().Date()
+	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
+	// Anchor the receipts and due dates relative to the fixture month. Move the
+	// clock back within the month before checking a future payday.
+	for n := 3; n >= 1; n-- {
+		p.pay(cash.Id, "300", "Employer", payday.AddDate(0, -n, 0).Format(time.DateOnly))
+	}
+	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", payday.AddDate(0, 0, -1).Format(time.DateOnly)), 201, nil)
+	f.clock.Advance(time.Date(y, m, 10, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
+	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	check := func(want int64) {
+		t.Helper()
+		var overview gen.MoneyOverview
+		p.get("/v1/overview", &overview)
+		if len(overview.Currencies) != 1 || overview.Currencies[0].Remaining == nil || *overview.Currencies[0].Remaining != big.NewRat(want, 1).FloatString(2) {
+			t.Fatalf("expected remainder %d", want)
+		}
+		for cents := int64(0); cents <= 1; cents++ {
+			due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(100*want+cents, 100)})
+			if err != nil || len(due) != int(cents) {
+				t.Fatal("alert disagrees with overview", err)
+			}
+		}
+	}
+	check(850)
+	var r gen.RecurringReport
+	p.get("/v1/recurring", &r)
+	item := r.Groups[1].Items[0]
+	input := incomeBody(cash.Id, "300", item.NextDueOn)
+	input.SuggestionId = &item.Id
+	input.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	check(850)
+	p.get("/v1/recurring", &r)
+	id := r.Groups[1].Items[0].Id
+	input.SuggestionId = nil
+	input.Amount = "320"
+	p.do(http.MethodPut, "/v1/recurring-incomes/"+id.String(), input, 204, nil)
+	check(870)
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
+	check(550)
+}

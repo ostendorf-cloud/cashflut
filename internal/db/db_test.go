@@ -157,6 +157,16 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		schedules := strings.HasSuffix(source.Path, "_contract_schedules.sql")
+		if schedules {
+			if _, err := conn.ExecContext(t.Context(), `
+ INSERT INTO contracts(id,space_id,account_id,name,amount,currency,billing_interval,due_on)
+ SELECT uuidv7(),space_id,id,'legacy',10,'EUR','monthly',current_date FROM accounts LIMIT 1;
+ INSERT INTO contract_rejections(id,space_id,account_id,counterparty_name,amount,currency,billing_interval,last_charge_on)
+ SELECT uuidv7(),space_id,id,'legacy',10,'EUR','yearly',current_date FROM accounts LIMIT 1;`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, true); err != nil {
 			t.Fatalf("up %d: %v", source.Version, err)
@@ -302,6 +312,44 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if schedules {
+			for _, stmt := range []string{
+				"UPDATE contracts SET interval_count=1",
+				"UPDATE contracts SET billing_interval='custom',interval_unit='week'",
+				"UPDATE contract_rejections SET billing_interval='custom',interval_unit='month',interval_count=0",
+				"UPDATE contract_rejections SET billing_interval='custom',interval_unit='day',interval_count=1",
+			} {
+				if _, err := conn.ExecContext(t.Context(), stmt); err == nil || !strings.Contains(err.Error(), "billing_interval_check") {
+					t.Fatal("expected schedule constraint", err)
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE contracts SET billing_interval='custom',interval_unit='week',interval_count=2"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "billing_interval_check") {
+				t.Fatal("expected rollback refusal", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE contracts SET billing_interval='monthly',interval_unit=NULL,interval_count=NULL"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if strings.HasSuffix(source.Path, "_recurring_income.sql") {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO recurring_incomes(id,space_id,account_id,name,amount,currency,billing_interval,due_on)
+ SELECT uuidv7(),space_id,id,'income',10,'EUR','monthly',current_date FROM accounts LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+			for _, stmt := range []string{"UPDATE recurring_incomes SET interval_count=1", "UPDATE recurring_incomes SET billing_interval='custom',interval_unit='week',interval_count=0", "UPDATE recurring_incomes SET billing_interval='custom',interval_unit='month',interval_count=1201"} {
+				if _, err := conn.ExecContext(t.Context(), stmt); err == nil || !strings.Contains(err.Error(), "check constraint") {
+					t.Fatal("expected income schedule constraint", err)
+				}
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "while in use") {
+				t.Fatal("expected refusal to discard income", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM recurring_incomes"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
 		}
@@ -325,6 +373,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if review {
 			checkReview(t, conn)
+		}
+		if schedules {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT FROM contracts WHERE name='legacy' AND billing_interval='monthly') AND EXISTS(SELECT FROM contract_rejections WHERE counterparty_name='legacy' AND billing_interval='yearly')`).Scan(&kept); err != nil || !kept {
+				t.Fatal("lost legacy schedules", err)
+			}
 		}
 		if storage {
 			checkModelUsage(t, conn, 456)

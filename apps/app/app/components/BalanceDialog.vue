@@ -2,8 +2,7 @@
 <script setup lang="ts">
 import type { Account } from '@cashflut/api-client'
 
-// Sets what an account holds today. With `missing` a bank reads the account and gives no balance in
-// that currency.
+// Sets what an account holds today. `missing` selects the currency to send with the balance.
 const props = defineProps<{ account: Account; missing?: string }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t, locale } = useI18n()
@@ -55,7 +54,9 @@ async function save() {
     v-model:open="open"
     :title="t('account.setBalance.action')"
     :description="
-      missing ? t('account.setBalance.missing', { currency: missing }) : t('account.setBalance.description')
+      missing && account.connected
+        ? t('account.setBalance.missing', { currency: missing })
+        : t('account.setBalance.description')
     "
     :submit-label="t('form.save')"
     :busy="setBalance.isLoading.value"

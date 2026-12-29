@@ -2,7 +2,48 @@
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
+  "overview": {
+    "left": "Diesen Monat noch übrig",
+    "through": "Bis einschließlich {date}",
+    "unavailable": "Keine Summe für {currency}",
+    "breakdown": "Wie setzt sich der Betrag zusammen?",
+    "empty": "Keine Konten für die Übersicht",
+    "noneSelected": "Kein Konto ausgewählt. Lege fest, welche Konten zählen sollen.",
+    "choose": "Füge ein Konto mit verfügbarem Geld hinzu.",
+    "kind": {
+      "balance": "Kontostand",
+      "payment": "Zahlung",
+      "saving": "Sparbetrag",
+      "estimate": "Geschätzte Einnahme",
+      "income": "Einnahme",
+      "unknown_source": "bleibt außen vor. Die Quelle fehlt. Trage einen Kontostand ein oder verbinde die Bank erneut.",
+      "expired": "Die Zustimmung ist abgelaufen.",
+      "disconnected": "Die Verbindung fehlt.",
+      "never_synced": "Der erste Abruf fehlt.",
+      "stale": "Der letzte Abruf liegt mindestens 24 Stunden zurück.",
+      "incomplete": "Der Abruf ist unvollständig.",
+      "missing": "Der Kontostand fehlt."
+    },
+    "monthEnd": "Monatsende",
+    "before": "Bis zum Tag vor {name} auf {account}",
+    "options": "Zeitraum und Konten",
+    "defaults": "Girokonten, Karten und Bargeld zählen automatisch. Konten für Sparziele bleiben außen vor. Als Gehalt kannst du eine gespeicherte Einnahme wählen.",
+    "horizon": "Rechnen bis",
+    "defaultYes": "Automatisch einbeziehen",
+    "defaultNo": "Automatisch auslassen",
+    "yes": "Immer einbeziehen",
+    "no": "Immer auslassen",
+    "saved": "Übersicht gespeichert",
+    "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
+    "upcoming": "Diesen Monat noch fällig",
+    "booked": "Diesen Monat gebucht",
+    "income": "Einnahmen",
+    "spending": "Ausgaben",
+    "tight": "Ein Budget wird knapp oder ist überschritten",
+    "expired": "Bankzugang erneuern"
+  },
   "nav": {
+    "overview": "Übersicht",
     "label": "Hauptnavigation",
     "sidebar": "Seitenleiste",
     "toggle": "Seitenleiste umschalten",
@@ -1228,7 +1269,13 @@
       "text": "Notiz, Kündigungsfrist und Enddatum gehen verloren. {product} kann die Zahlungen erneut vorschlagen. Ist der Vertrag ausgelaufen, trage stattdessen ein Enddatum ein.",
       "done": "Der Vertrag ist gelöscht."
     },
+    "every": "Wiederholen alle",
+    "period": "Einheit",
+    "invalidCount": "Gib eine ganze Zahl von 1 bis 1200 ein.",
+    "weekInterval": "Alle {n} Wochen",
+    "monthInterval": "Alle {n} Monate",
     "interval": {
+      "custom": "Eigener Abstand",
       "monthly": "Monatlich",
       "quarterly": "Vierteljährlich",
       "yearly": "Jährlich"
@@ -2003,6 +2050,41 @@
       "donations": "Spendenquittung",
       "gifts": "Geschenkgutschein",
       "leisure_subscriptions": "Netflix"
+    }
+  },
+  "recurring": {
+    "account": "Konto",
+    "confirm": "Einnahme bestätigen",
+    "edit": "Einnahme bearbeiten",
+    "add": "Einnahme hinzufügen",
+    "saved": "Einnahmen aktualisiert",
+    "description": "Gib den vollen Betrag vor der Aufteilung ein. Name oder IBAN des Absenders helfen beim Erkennen weiterer Eingänge.",
+    "all": "Alle",
+    "unsorted": "Ohne Kategorie",
+    "sortBy": "Sortieren nach",
+    "order": "Reihenfolge",
+    "asc": "Aufsteigend",
+    "desc": "Absteigend",
+    "monthly": "Monatsdurchschnitt",
+    "csv": "CSV herunterladen",
+    "none": "Keine passenden Zahlungen",
+    "cost": "Ausgaben",
+    "average": "{amount} pro Monat",
+    "dismiss": "Vorschlag ausblenden",
+    "remove": "Einnahme löschen",
+    "restore": "Vorschlag wieder anzeigen",
+    "warning": "Wenn du {name} löschst, kann der Vorschlag erneut erscheinen.",
+    "sort": {
+      "amount": "Betrag",
+      "name": "Name",
+      "next": "Fälligkeit",
+      "category": "Kategorie"
+    },
+    "total": {
+      "income": "Einnahmen",
+      "fixed": "Fixkosten",
+      "savings": "Sparen",
+      "remaining": "Übrig"
     }
   }
 }

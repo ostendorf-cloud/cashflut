@@ -25,6 +25,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
 - A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
+- Overview opens after sign-in. It shows personal money left by currency through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
+- People add, confirm, correct or dismiss recurring income. Active estimates count once. The Contracts page compares monthly income, fixed costs and savings and exports the filtered rows as CSV.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
 - A person can close their account after a fresh proof. With mail enabled they first verify their address and confirm deletion by email. Another person’s shared accounts and tax records must survive.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
@@ -33,7 +35,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Receipts, contract documents and account pictures are kept in an S3 store the operator sets, sealed before they reach it. Without a store, Cashflut takes no file.
 - The web app installs on a phone or computer.
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
-- A person switches each kind of message off for all their devices. Cashflut detects regular income only to compute what is left for the month.
+- A person switches each kind of message off for all their devices.
 - Every booked transaction has one category or is unsorted. Rules and the detection of transfers set it, and a value a person sets is never overwritten.
 - An account belongs to a person or to the household. A household account has a share in percent per member.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.

@@ -11,12 +11,14 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
@@ -37,6 +39,7 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Data is everything of a person besides who they are.
 type Data struct {
+	Preferences contract.Preferences
 	// Household is its name, empty without one.
 	Household    string
 	Applications []sqlcgen.ListBankApplicationsRow
@@ -96,6 +99,8 @@ type Limit struct{ ValidFrom, Amount string }
 
 // Account is a managed account with its rows.
 type Account struct {
+	Incomes          []sqlcgen.ListRecurringIncomesRow
+	IncomeRejections []sqlcgen.ListIncomeRejectionsRow
 	sqlcgen.ListAccountsRow
 	Balances      []sqlcgen.ExportBalancesRow
 	Valuations    []Valuation
@@ -232,6 +237,9 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 			out.Household = household.Name
 		case !db.IsNoRows(err):
 			return fmt.Errorf("find the household: %w", err)
+		}
+		if out.Preferences, err = contract.ReadPreferences(ctx, q, userID); err != nil {
+			return err
 		}
 		if out.Applications, err = q.ListBankApplications(ctx, userID); err != nil {
 			return fmt.Errorf("list the applications: %w", err)
@@ -396,6 +404,24 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 		out = append(out, Account{ListAccountsRow: row})
 		byID[row.ID] = &out[len(out)-1]
 	}
+	incomes, err := q.ListRecurringIncomes(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range incomes {
+		if a := byID[r.AccountID]; a != nil {
+			a.Incomes = append(a.Incomes, r)
+		}
+	}
+	rejected, err := q.ListIncomeRejections(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rejected {
+		if a := byID[r.AccountID]; a != nil {
+			a.IncomeRejections = append(a.IncomeRejections, r)
+		}
+	}
 	balances, err := q.ExportBalances(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the balances: %w", err)
@@ -477,4 +503,28 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 		return nil
 	})
 	return out, err
+}
+
+// Recurring writes the same groups and order as the screen.
+func Recurring(report contract.Report) ([]byte, error) {
+	buf, w, err := NewCSV("direction", "interval", "interval_count", "interval_unit", "currency", "account", "category", "name", "amount", "next_due_on", "monthly", "estimate", "saving")
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range report.Groups {
+		direction := "cost"
+		if g.Income {
+			direction = "income"
+		}
+		count := ""
+		if g.Count > 0 {
+			count = strconv.Itoa(int(g.Count))
+		}
+		for _, e := range g.Items {
+			if err := w.Write([]string{direction, string(g.Interval), count, g.Unit, g.Currency, Cell(e.Account), Cell(e.Category), Cell(e.Name), e.Part.FloatString(2), e.NextDue().Format(time.DateOnly), e.Monthly.FloatString(2), strconv.FormatBool(e.Estimate), strconv.FormatBool(e.Saving)}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return Bytes(buf, w)
 }

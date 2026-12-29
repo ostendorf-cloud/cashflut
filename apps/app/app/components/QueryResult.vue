@@ -7,7 +7,7 @@ const props = defineProps<{ query: ConversationQuery }>()
 const { t } = useI18n()
 const { titleOf, purposeOf } = useTitle()
 const localePath = useLocalePath()
-const { money, signedMoney, percent, day, monthName, count } = useFormat()
+const { schedule, money, signedMoney, percent, day, monthName, count } = useFormat()
 const view = computed<StatisticsView>(() => (props.query.view === 'household' ? 'household' : 'person'))
 const { name } = useStatisticsCategoryName(view)
 
@@ -175,7 +175,8 @@ const nothing = computed(() => {
           <div class="min-w-0">
             <p class="break-words">{{ contract.name }}</p>
             <p class="text-muted-foreground">
-              {{ t(`contracts.interval.${contract.interval}`) }} ·
+              {{ schedule(contract) }}
+              ·
               {{ t('contracts.nextDue', { date: day(contract.next_due) }) }}
             </p>
           </div>

@@ -482,6 +482,47 @@ func (q *Queries) ListMonetaryCurrencies(ctx context.Context, accountID uuid.UUI
 	return items, nil
 }
 
+const listOverviewAccounts = `-- name: ListOverviewAccounts :many
+SELECT a.id, u.currency, cashflut_account_availability(a.id, u.currency)::text AS availability,
+       EXISTS (SELECT FROM goals g WHERE g.account_id = a.id) AS earmarked
+FROM accounts a JOIN account_currencies u ON u.account_id = a.id
+WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+ORDER BY a.id, u.currency
+LIMIT 5000
+`
+
+type ListOverviewAccountsRow struct {
+	ID           uuid.UUID
+	Currency     string
+	Availability string
+	Earmarked    bool
+}
+
+func (q *Queries) ListOverviewAccounts(ctx context.Context, userID uuid.UUID) ([]ListOverviewAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listOverviewAccounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOverviewAccountsRow{}
+	for rows.Next() {
+		var i ListOverviewAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Currency,
+			&i.Availability,
+			&i.Earmarked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingTransactions = `-- name: ListPendingTransactions :many
 SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,

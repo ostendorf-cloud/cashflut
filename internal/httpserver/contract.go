@@ -54,9 +54,14 @@ func optionalNumber(n int) *int {
 }
 
 func toContract(s contract.State) gen.Contract {
+	var count *int32
+	if s.IntervalCount != 0 {
+		count = &s.IntervalCount
+	}
 	return gen.Contract{
-		Id: s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
-		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), NextDueOn: s.NextDue().Format(time.DateOnly),
+		IntervalCount: count,
+		Id:            s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
+		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), IntervalUnit: (*gen.ContractIntervalUnit)(optional(s.IntervalUnit)), NextDueOn: s.NextDue().Format(time.DateOnly),
 		NoticeCount: optionalNumber(s.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(optional(string(s.NoticeUnit))),
 		EndsOn: contractDay(s.Ends), RenewalMonths: optionalNumber(s.RenewalMonths), PriceNote: s.PriceNote,
 		Saving: s.Saving, CounterpartyName: s.Party.Name, CounterpartyIban: s.Party.IBAN,
@@ -73,6 +78,12 @@ func contractTerms(b *gen.ContractInput) (contract.Terms, error) {
 		AccountID: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
 		Interval: contract.Interval(b.Interval), PriceNote: b.PriceNote, Saving: b.Saving,
 		Party: contract.Party{Name: b.CounterpartyName, IBAN: b.CounterpartyIban},
+	}
+	if b.IntervalCount != nil || b.IntervalUnit != nil {
+		if b.Interval != "custom" || b.IntervalCount == nil || b.IntervalUnit == nil {
+			return t, fault.Invalid
+		}
+		t.IntervalCount, t.IntervalUnit = *b.IntervalCount, string(*b.IntervalUnit)
 	}
 	var err error
 	if t.Due, err = time.Parse(time.DateOnly, b.NextDueOn); err != nil {

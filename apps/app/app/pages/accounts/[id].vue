@@ -150,7 +150,7 @@ async function remove() {
   try {
     await deleteAccount.mutateAsync(id.value)
     notify.success(t('account.delete.done'))
-    await navigateTo(localePath('/'))
+    await navigateTo(localePath('/accounts'))
   } catch (error) {
     notify.failure(error)
   }
@@ -169,7 +169,7 @@ async function remove() {
     <template #back>
       <p>
         <NuxtLink
-          :to="localePath('/')"
+          :to="localePath('/accounts')"
           class="inline-flex min-h-6 items-center gap-1.5 text-sm underline-offset-4 hover:underline max-md:min-h-11"
         >
           <ArrowLeft class="size-4" aria-hidden="true" />
@@ -444,7 +444,7 @@ async function remove() {
 
     <template #empty-action>
       <UiButton as-child variant="outline">
-        <NuxtLink :to="localePath('/')">{{ t('account.back') }}</NuxtLink>
+        <NuxtLink :to="localePath('/accounts')">{{ t('account.back') }}</NuxtLink>
       </UiButton>
     </template>
   </ViewFrame>

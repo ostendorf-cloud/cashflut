@@ -2,7 +2,48 @@
   "a11y": {
     "skip": "Skip to the content"
   },
+  "overview": {
+    "left": "Left this month",
+    "through": "Through {date}",
+    "unavailable": "No total for {currency}",
+    "breakdown": "How is this calculated?",
+    "empty": "No accounts to show",
+    "noneSelected": "No accounts selected. Choose which accounts to include under Dates and accounts.",
+    "choose": "Add an account with money available.",
+    "kind": {
+      "balance": "Balance",
+      "payment": "Payment",
+      "saving": "Savings",
+      "estimate": "Estimated income",
+      "income": "Income",
+      "unknown_source": "is excluded because the source is unknown. Enter a balance or reconnect the bank.",
+      "expired": "Consent has expired.",
+      "disconnected": "The bank is disconnected.",
+      "never_synced": "The first sync is pending.",
+      "stale": "The last sync was at least 24 hours ago.",
+      "incomplete": "The sync is incomplete.",
+      "missing": "The balance is missing."
+    },
+    "monthEnd": "Month end",
+    "before": "Day before {name} on {account}",
+    "options": "Dates and accounts",
+    "defaults": "Current accounts, cards and cash count by default. Accounts linked to goals are excluded. You can choose a saved income as your salary.",
+    "horizon": "Count through",
+    "defaultYes": "Included by default",
+    "defaultNo": "Excluded by default",
+    "yes": "Always include",
+    "no": "Always exclude",
+    "saved": "Overview saved",
+    "fallback": "No next payday is available. The cutoff is month end.",
+    "upcoming": "Still due this month",
+    "booked": "Booked this month",
+    "income": "Income",
+    "spending": "Spending",
+    "tight": "A budget is tight or over its limit",
+    "expired": "Renew bank access"
+  },
   "nav": {
+    "overview": "Overview",
     "label": "Main navigation",
     "sidebar": "Sidebar",
     "toggle": "Toggle the sidebar",
@@ -1228,7 +1269,13 @@
       "text": "Its notes, notice period and end date are lost. {product} can suggest the payments again. For a contract that is over, set an end date instead.",
       "done": "The contract is deleted."
     },
+    "every": "Repeat every",
+    "period": "Unit",
+    "invalidCount": "Enter a whole number from 1 to 1200.",
+    "weekInterval": "Every {n} weeks",
+    "monthInterval": "Every {n} months",
     "interval": {
+      "custom": "Custom",
       "monthly": "Monthly",
       "quarterly": "Quarterly",
       "yearly": "Yearly"
@@ -2003,6 +2050,41 @@
       "donations": "Charitable donation",
       "gifts": "Gift voucher",
       "leisure_subscriptions": "Netflix"
+    }
+  },
+  "recurring": {
+    "account": "Account",
+    "confirm": "Confirm income",
+    "edit": "Edit income",
+    "add": "Add income",
+    "saved": "Income updated",
+    "description": "Enter the full amount before sharing. A sender name or IBAN helps match future receipts.",
+    "all": "All",
+    "unsorted": "Uncategorized",
+    "sortBy": "Sort by",
+    "order": "Order",
+    "asc": "Ascending",
+    "desc": "Descending",
+    "monthly": "Monthly averages",
+    "csv": "Download CSV",
+    "none": "No matching payments",
+    "cost": "Outflows",
+    "average": "{amount} per month",
+    "dismiss": "Dismiss suggestion",
+    "remove": "Delete income",
+    "restore": "Restore suggestion",
+    "warning": "If you delete {name}, the suggestion can appear again.",
+    "sort": {
+      "amount": "Amount",
+      "name": "Name",
+      "next": "Due",
+      "category": "Category"
+    },
+    "total": {
+      "income": "Income",
+      "fixed": "Fixed costs",
+      "savings": "Savings",
+      "remaining": "Left"
     }
   }
 }

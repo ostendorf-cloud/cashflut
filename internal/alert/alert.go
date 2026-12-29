@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/interest"
+	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
 
 // The kinds of an alert. They are also the kinds of the messages and of the stored marks.
@@ -49,9 +50,6 @@ const (
 	noticeDays = 14
 )
 
-// leftoverKinds are the kinds of the accounts whose money counts as left over.
-var leftoverKinds = []string{"current", "card", "cash"}
-
 // Wanted says which alerts a person wants.
 type Wanted struct {
 	// Unusual and Double are nil when the kind is off, else only charges stored after that moment
@@ -72,7 +70,8 @@ type Alert struct {
 
 // Input is what the rules are computed from.
 type Input struct {
-	Signals contract.Signals
+	Availability overview.Availability
+	Signals      contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
 	Accounts map[goal.AccountKey]sqlcgen.ListAccountsRow
 	// Interest holds loaded interest terms of the visible accounts.
@@ -173,25 +172,25 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	var err error
 	needSignals := wanted.Unusual != nil || wanted.Double != nil || wanted.LeftoverBelow != nil || wanted.Notice
 	if needSignals {
-		if in.Signals, err = s.contracts.Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)); err != nil {
+		if in.Signals, err = s.contracts.SignalsAt(ctx, userID, in.Today); err != nil {
 			return nil, fmt.Errorf("read what the alerts need: %w", err)
 		}
 	}
-	needAccounts := wanted.LeftoverBelow != nil || wanted.DepositEnding || wanted.OfferEnding
-	if needAccounts {
+	if wanted.LeftoverBelow != nil {
+		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
+		in.Availability = overview.Status(in.Signals)
+	}
+	if wanted.DepositEnding || wanted.OfferEnding {
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-			rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
-			if err != nil {
-				return fmt.Errorf("list the accounts: %w", err)
+			rows := in.Signals.Accounts
+			if !needSignals {
+				rows, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+				if err != nil {
+					return fmt.Errorf("list the accounts: %w", err)
+				}
 			}
-			if wanted.LeftoverBelow != nil {
-				in.Accounts = goal.IndexAccounts(rows)
-			}
-			if wanted.DepositEnding || wanted.OfferEnding {
-				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
-				return err
-			}
-			return nil
+			in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
+			return err
 		})
 		if err != nil {
 			return nil, fmt.Errorf("read the balances: %w", err)
