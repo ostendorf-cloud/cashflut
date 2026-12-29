@@ -280,3 +280,38 @@ func TestHouseholdPersonShares(t *testing.T) {
 		t.Fatal("private account kept household shares")
 	}
 }
+
+func TestOnlyOneHouseholdClaim(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, first, second := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String()
+	owner.do(http.MethodPost, path+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	target := (*h.People)[0].Id
+	a := owner.manualAccount("Shared", "current", "0")
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	invite := func(email string) string {
+		t.Helper()
+		var i gen.Invitation
+		owner.do(http.MethodPost, path+"/invitations", map[string]any{"email": email, "person_id": target}, http.StatusCreated, &i)
+		return "/v1/invitations/" + i.Id.String() + "/accept"
+	}
+	one, two := invite(grace), invite(eve)
+	second.refused(http.MethodPost, one, nil, 404, "not_found")
+	first.do(http.MethodPost, one, nil, http.StatusOK, &h)
+	if len(h.Members) != 2 || len(*h.People) != 0 {
+		t.Fatal("claim did not replace entry")
+	}
+	second.refused(http.MethodPost, two, nil, 404, "not_found")
+	first.get("/v1/accounts/"+a.Id.String(), &a)
+	if a.MySharePercent != "50.00" || len(*a.PersonShares) != 0 {
+		t.Fatal("claim changed allocation")
+	}
+	first.do(http.MethodPost, path+"/leave", nil, http.StatusNoContent, nil)
+	owner.get(path, &h)
+	if len(h.Members) != 1 || len(*h.People) != 0 {
+		t.Fatal("departure recreated entry")
+	}
+}

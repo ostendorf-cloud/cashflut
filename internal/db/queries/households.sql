@@ -29,10 +29,15 @@ WHERE m.space_id = @space_id
 ORDER BY m.created_at, m.id
 LIMIT 100;
 
+-- name: WithdrawReplacedClaim :exec
+UPDATE household_invitations SET state = 'withdrawn', updated_at = now()
+WHERE space_id = @space_id AND email = @email AND state = 'open'
+    AND person_id IS DISTINCT FROM sqlc.narg('person_id')::uuid;
+
 -- name: InsertInvitation :exec
--- An open invitation to the same address gets a new end.
-INSERT INTO household_invitations (id, space_id, email, invited_by, expires_at)
-VALUES (@id, @space_id, @email, @invited_by, @expires_at)
+-- Renew only the same claim. A new target needs a new invitation id.
+INSERT INTO household_invitations (id, space_id, email, invited_by, expires_at, person_id)
+VALUES (@id, @space_id, @email, @invited_by, @expires_at, sqlc.narg('person_id'))
 ON CONFLICT (space_id, email) WHERE state = 'open'
 DO UPDATE SET expires_at = excluded.expires_at, invited_by = excluded.invited_by, updated_at = now();
 

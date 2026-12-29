@@ -456,6 +456,7 @@ type HouseholdInvitation struct {
 	State     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	PersonID  *uuid.UUID
 }
 
 type HouseholdPerson struct {

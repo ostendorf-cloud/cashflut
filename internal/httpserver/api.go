@@ -160,7 +160,7 @@ func (a *api) CreateInvitation(ctx context.Context, r gen.CreateInvitationReques
 	if err != nil {
 		return nil, fmt.Errorf("find the name: %w", err)
 	}
-	i, err := a.Households.Invite(ctx, u.ID, r.Id, r.Body.Email)
+	i, err := a.Households.Invite(ctx, u.ID, r.Id, r.Body.Email, r.Body.PersonId)
 	if err != nil {
 		return nil, err
 	}

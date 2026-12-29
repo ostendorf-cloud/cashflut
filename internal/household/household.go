@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -243,13 +244,25 @@ func Email(value string) (string, error) {
 }
 
 // Invite invites an address. It does not look whether the address may sign in or has an account.
-func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string) (inv sqlcgen.GetOpenInvitationByEmailRow, err error) {
+func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string, target *uuid.UUID) (inv sqlcgen.GetOpenInvitationByEmailRow, err error) {
 	if email, err = Email(email); err != nil {
 		return inv, err
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if _, err := load(ctx, q, userID, id); err != nil {
+		if _, err := q.LockSpace(ctx, id); db.IsNoRows(err) {
+			return fault.NotFound
+		} else if err != nil {
+			return fmt.Errorf("lock household: %w", err)
+		}
+		h, err := load(ctx, q, userID, id)
+		if err != nil {
 			return err
+		}
+		if target != nil && !slices.ContainsFunc(h.People, func(p sqlcgen.ListHouseholdPeopleRow) bool { return p.ID == *target }) {
+			return fault.NotFound
+		}
+		if err := q.WithdrawReplacedClaim(ctx, sqlcgen.WithdrawReplacedClaimParams{SpaceID: id, Email: email, PersonID: target}); err != nil {
+			return fmt.Errorf("withdraw previous claim: %w", err)
 		}
 		open, err := q.CountOpenInvitations(ctx, id)
 		if err != nil {
@@ -259,7 +272,7 @@ func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string
 			return fault.Invalid
 		}
 		if err := q.InsertInvitation(ctx, sqlcgen.InsertInvitationParams{
-			ID: uuid.Must(uuid.NewV7()), SpaceID: id, Email: email, InvitedBy: userID, ExpiresAt: s.now().Add(InvitationTTL),
+			ID: uuid.Must(uuid.NewV7()), SpaceID: id, Email: email, InvitedBy: userID, PersonID: target, ExpiresAt: s.now().Add(InvitationTTL),
 		}); err != nil {
 			return fmt.Errorf("store the invitation: %w", err)
 		}

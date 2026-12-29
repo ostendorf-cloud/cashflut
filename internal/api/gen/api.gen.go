@@ -5865,6 +5865,11 @@ type InvitationInput struct {
 	//
 	// Examples: partner@example.com
 	Email string `json:"email"`
+
+	// PersonId An unclaimed entry in this household. Acceptance converts its allocations to member shares. An unavailable target returns not_found.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
 }
 
 // InvitationList A page of Invitation entries.

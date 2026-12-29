@@ -189,8 +189,8 @@ func (q *Queries) GetSpaceOfUser(ctx context.Context, arg GetSpaceOfUserParams) 
 }
 
 const insertInvitation = `-- name: InsertInvitation :exec
-INSERT INTO household_invitations (id, space_id, email, invited_by, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO household_invitations (id, space_id, email, invited_by, expires_at, person_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (space_id, email) WHERE state = 'open'
 DO UPDATE SET expires_at = excluded.expires_at, invited_by = excluded.invited_by, updated_at = now()
 `
@@ -201,9 +201,10 @@ type InsertInvitationParams struct {
 	Email     string
 	InvitedBy uuid.UUID
 	ExpiresAt time.Time
+	PersonID  *uuid.UUID
 }
 
-// An open invitation to the same address gets a new end.
+// Renew only the same claim. A new target needs a new invitation id.
 func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationParams) error {
 	_, err := q.db.Exec(ctx, insertInvitation,
 		arg.ID,
@@ -211,6 +212,7 @@ func (q *Queries) InsertInvitation(ctx context.Context, arg InsertInvitationPara
 		arg.Email,
 		arg.InvitedBy,
 		arg.ExpiresAt,
+		arg.PersonID,
 	)
 	return err
 }
@@ -443,4 +445,21 @@ func (q *Queries) WithdrawInvitation(ctx context.Context, arg WithdrawInvitation
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const withdrawReplacedClaim = `-- name: WithdrawReplacedClaim :exec
+UPDATE household_invitations SET state = 'withdrawn', updated_at = now()
+WHERE space_id = $1 AND email = $2 AND state = 'open'
+    AND person_id IS DISTINCT FROM $3::uuid
+`
+
+type WithdrawReplacedClaimParams struct {
+	SpaceID  uuid.UUID
+	Email    string
+	PersonID *uuid.UUID
+}
+
+func (q *Queries) WithdrawReplacedClaim(ctx context.Context, arg WithdrawReplacedClaimParams) error {
+	_, err := q.db.Exec(ctx, withdrawReplacedClaim, arg.SpaceID, arg.Email, arg.PersonID)
+	return err
 }

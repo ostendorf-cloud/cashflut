@@ -3970,6 +3970,12 @@ export interface components {
         /** @description Whom to invite. */
         InvitationInput: {
             /**
+             * Format: uuid
+             * @description An unclaimed entry in this household. Acceptance converts its allocations to member shares. An unavailable target returns not_found.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
              * @description The address of the person.
              * @example partner@example.com
              */
