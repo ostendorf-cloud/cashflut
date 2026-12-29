@@ -5485,7 +5485,7 @@ type InterestTaxSettings struct {
 	// Enabled Estimate tax on future payments.
 	//
 	// Examples: false
-	Enabled bool `json:"enabled"`
+	Enabled *bool `json:"enabled"`
 
 	// Rate Combined percentage from 0 to 100 with up to four decimal places.
 	//

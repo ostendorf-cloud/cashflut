@@ -11001,6 +11001,7 @@ components:
       properties:
         enabled:
           type: "boolean"
+          x-go-type: "*bool"
           description: "Estimate tax on future payments."
           examples: [false]
         rate:

@@ -83,7 +83,7 @@ func (a *api) DeleteInterestTerm(ctx context.Context, r gen.DeleteInterestTermRe
 }
 
 func taxSettings(v interest.TaxSettings) gen.InterestTaxSettings {
-	return gen.InterestTaxSettings{Enabled: v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: v.RemainingYear}
+	return gen.InterestTaxSettings{Enabled: &v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: v.RemainingYear}
 }
 
 func (a *api) GetInterestTaxSettings(ctx context.Context, r gen.GetInterestTaxSettingsRequestObject) (gen.GetInterestTaxSettingsResponseObject, error) {
@@ -96,10 +96,10 @@ func (a *api) GetInterestTaxSettings(ctx context.Context, r gen.GetInterestTaxSe
 
 func (a *api) PutInterestTaxSettings(ctx context.Context, r gen.PutInterestTaxSettingsRequestObject) (gen.PutInterestTaxSettingsResponseObject, error) {
 	b := r.Body
-	if b == nil {
+	if b == nil || b.Enabled == nil {
 		return nil, fault.Invalid
 	}
-	v, err := a.Interests.Tax(ctx, userFrom(ctx).ID, r.Id, &interest.TaxSettings{Enabled: b.Enabled, Rate: b.Rate, AnnualAllowance: b.AnnualAllowance, RemainingAllowance: b.RemainingAllowance, RemainingYear: b.RemainingYear})
+	v, err := a.Interests.Tax(ctx, userFrom(ctx).ID, r.Id, &interest.TaxSettings{Enabled: *b.Enabled, Rate: b.Rate, AnnualAllowance: b.AnnualAllowance, RemainingAllowance: b.RemainingAllowance, RemainingYear: b.RemainingYear})
 	if err != nil {
 		return nil, err
 	}

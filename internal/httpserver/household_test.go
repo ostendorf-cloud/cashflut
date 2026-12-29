@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -134,7 +135,7 @@ func TestLeaveAndDelete(t *testing.T) {
 		t.Fatalf("%d accounts", len(anna.accounts()))
 	}
 
-	settings := gen.InterestTaxSettings{Enabled: true, Rate: "25", RemainingAllowance: "20", AnnualAllowance: "1000", RemainingYear: f.clock.Now().UTC().Year()}
+	settings := gen.InterestTaxSettings{Enabled: new(true), Rate: "25", RemainingAllowance: "20", AnnualAllowance: "1000", RemainingYear: f.clock.Now().UTC().Year()}
 	path := "/v1/spaces/" + h.Id.String() + "/interest-tax-settings"
 	ben.do(http.MethodPut, path, settings, 200, nil)
 	anna.do(http.MethodPut, "/v1/spaces/"+anna.me.PersonalSpaceId.String()+"/interest-tax-settings", settings, 200, nil)
@@ -142,7 +143,7 @@ func TestLeaveAndDelete(t *testing.T) {
 	ben.refused(http.MethodGet, path, nil, 404, "not_found")
 	var kept gen.InterestTaxSettings
 	anna.get(path, &kept)
-	if kept != settings {
+	if !cmp.Equal(kept, settings) {
 		t.Fatal("household settings changed on leave")
 	}
 	if len(anna.accounts()) != 2 || len(ben.accounts()) != 2 {

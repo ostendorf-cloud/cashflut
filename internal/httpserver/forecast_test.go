@@ -302,7 +302,7 @@ func TestForecastWithInterestAndDeposits(t *testing.T) {
 		t.Errorf("household forecast = %+v", home)
 	}
 
-	settings := gen.InterestTaxSettings{Enabled: true, Rate: "100", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: today.Year()}
+	settings := gen.InterestTaxSettings{Enabled: new(true), Rate: "100", AnnualAllowance: "0", RemainingAllowance: "0", RemainingYear: today.Year()}
 	path := "/v1/spaces/" + anna.me.PersonalSpaceId.String() + "/interest-tax-settings"
 	anna.do(http.MethodPut, path, settings, 200, nil)
 	net := anna.euros("person")
@@ -317,7 +317,7 @@ func TestForecastWithInterestAndDeposits(t *testing.T) {
 	if len(account.Payouts) != 1 || account.Payouts[0].Net != "0.00" || account.Year == nil || account.Year.Expected == "0.00" {
 		t.Fatal("missing gross or net estimate")
 	}
-	settings.Enabled = false
+	settings.Enabled = new(false)
 	anna.do(http.MethodPut, path, settings, 200, nil)
 	// Renewing the deposit keeps its principal out of month 3 while still paying its interest.
 	anna.do(http.MethodPost, "/v1/accounts/"+deposit.Id.String()+"/interest-terms", map[string]any{

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -327,20 +328,43 @@ func TestInterestTaxSettings(t *testing.T) {
 	private := "/v1/spaces/" + a.me.PersonalSpaceId.String() + "/interest-tax-settings"
 	var v gen.InterestTaxSettings
 	a.get(path, &v)
-	if v.Enabled || v.RemainingYear != f.clock.Now().UTC().Year() {
+	if v.Enabled == nil || *v.Enabled || v.RemainingYear != f.clock.Now().UTC().Year() {
 		t.Fatal("expected default off")
 	}
 	c.do(http.MethodGet, path, nil, 404, nil)
-	v.Enabled = true
+	v.Enabled = new(true)
 	v.Rate = "25"
 	v.RemainingAllowance = "20"
 	c.do(http.MethodPut, path, v, 404, nil)
 	a.do(http.MethodPut, path, v, 200, nil)
 	var got gen.InterestTaxSettings
 	b.get(path, &got)
-	if got != v {
+	if !cmp.Equal(got, v) {
 		t.Fatal("household settings differ")
 	}
+	body := map[string]any{
+		"rate": "10", "annual_allowance": "1000", "remaining_allowance": "20", "remaining_year": v.RemainingYear,
+	}
+	for _, name := range []string{"missing", "null"} {
+		t.Run(name, func(t *testing.T) {
+			if name == "null" {
+				body["enabled"] = nil
+			}
+			b.refused(http.MethodPut, path, body, 400, "invalid_request")
+			var saved gen.InterestTaxSettings
+			a.get(path, &saved)
+			if !cmp.Equal(saved, v) {
+				t.Fatal("invalid update changed household settings")
+			}
+		})
+	}
+	body["enabled"] = false
+	b.do(http.MethodPut, path, body, 200, nil)
+	a.get(path, &got)
+	if got.Enabled == nil || *got.Enabled {
+		t.Fatal("explicit false did not disable the estimate")
+	}
+	a.do(http.MethodPut, path, v, 200, nil)
 	for _, rate := range []string{"-1", "100.0001", "2.34567", "1e1"} {
 		got.Rate = rate
 		b.do(http.MethodPut, path, got, 400, nil)

@@ -108,7 +108,7 @@ func toDataExport(data export.Data) gen.DataExport {
 		NotificationSettings: toPushSettings(data.Notifications),
 	}
 	for _, v := range data.TaxSettings {
-		out.InterestTaxSettings = append(out.InterestTaxSettings, gen.ExportInterestTaxSettings{SpaceId: v.SpaceID.String(), Settings: gen.InterestTaxSettings{Enabled: v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: int(v.RemainingYear)}})
+		out.InterestTaxSettings = append(out.InterestTaxSettings, gen.ExportInterestTaxSettings{SpaceId: v.SpaceID.String(), Settings: gen.InterestTaxSettings{Enabled: &v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: int(v.RemainingYear)}})
 	}
 	if data.Household != "" {
 		out.Household = &gen.ExportHousehold{Name: data.Household}
