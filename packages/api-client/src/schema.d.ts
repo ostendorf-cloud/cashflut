@@ -65,6 +65,26 @@ export interface paths {
         patch: operations["updateHousehold"];
         trace?: never;
     };
+    "/v1/households/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone without sign-in
+         * @description A member can add a name without granting access. Returns invalid_request for an empty name or more than 100 entries.
+         */
+        post: operations["addHouseholdPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/households/{id}/leave": {
         parameters: {
             query?: never;
@@ -3922,6 +3942,22 @@ export interface components {
             name: string;
             /** @description Every member. All members are equal. */
             members: components["schemas"]["Person"][];
+            /** @description Entries without sign-in or access. */
+            people?: components["schemas"]["HouseholdPerson"][];
+        };
+        /** @description A person without sign-in. */
+        HouseholdPerson: {
+            /**
+             * Format: uuid
+             * @description The household entry.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            id: string;
+            /**
+             * @description The name shown to members.
+             * @example Alex
+             */
+            name: string;
         };
         /** @description The name of a household. */
         HouseholdInput: {
@@ -4756,6 +4792,8 @@ export interface components {
             iban: string | null;
             space: components["schemas"]["SpaceRef"];
             managed_by: components["schemas"]["Person"];
+            /** @description Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed. */
+            person_shares?: components["schemas"]["PersonShare"][];
             /** @description The shares of a household account. Empty for a personal account. */
             shares: components["schemas"]["Share"][];
             /**
@@ -4891,6 +4929,20 @@ export interface components {
              */
             file: string;
         };
+        /** @description A percentage for one entry without sign-in. */
+        PersonShare: {
+            /**
+             * Format: uuid
+             * @description The member.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            person_id: string;
+            /**
+             * @description The share in percent.
+             * @example 50.00
+             */
+            percent: string;
+        };
         /** @description A share to set. */
         ShareInput: {
             /**
@@ -4913,6 +4965,8 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             household_id: string | null;
+            /** @description Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed. */
+            person_shares?: components["schemas"]["PersonShare"][];
             /** @description The shares. Left out on assignment, the members get equal parts. */
             shares?: components["schemas"]["ShareInput"][];
         };
@@ -10492,6 +10546,40 @@ export interface operations {
         responses: {
             /** @description The answer. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    addHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

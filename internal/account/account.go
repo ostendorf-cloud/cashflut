@@ -43,8 +43,9 @@ type Account struct {
 	sqlcgen.ListAccountsRow
 	Balances []sqlcgen.ListAccountsRow
 	// Shares has every member of the household, and is empty for a personal account.
-	Shares     []Share
-	Unassigned string
+	Shares       []Share
+	PersonShares []sqlcgen.ListPersonSharesRow
+	Unassigned   string
 	// Connection is the own bank connection that reads the account, or nil.
 	Connection *sqlcgen.ListAccountStatesRow
 	Valuation  Valuation
@@ -112,6 +113,14 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
+	people, err := q.ListPersonShares(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("read household allocations: %w", err)
+	}
+	byAccount := map[uuid.UUID][]sqlcgen.ListPersonSharesRow{}
+	for _, p := range people {
+		byAccount[p.AccountID] = append(byAccount[p.AccountID], p)
+	}
 	shares, err := q.ListSharesOfSpaces(ctx, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the shares: %w", err)
@@ -142,6 +151,14 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 				}
 			}
 			assigned := 0
+			a.PersonShares = byAccount[row.ID]
+			for _, p := range a.PersonShares {
+				n, err := hundredths(p.Percent)
+				if err != nil {
+					return nil, fmt.Errorf("read household allocation: %w", err)
+				}
+				assigned += n
+			}
 			for _, m := range members[row.SpaceID] {
 				share := Share{UserID: m.UserID, Name: m.Name, Email: m.Email, Percent: format(0)}
 				for _, s := range shares {
@@ -430,7 +447,7 @@ type ShareInput struct {
 // Assign puts an account into the household or takes it back, which only the manager may, or
 // changes the shares of a household account, which every member may. A nil householdID takes the
 // account back. Without shares an assignment splits evenly between the members.
-func (s *Service) Assign(ctx context.Context, userID, id uuid.UUID, householdID *uuid.UUID, shares []ShareInput) (a Account, err error) {
+func (s *Service) Assign(ctx context.Context, userID, id uuid.UUID, householdID *uuid.UUID, shares, people []ShareInput) (a Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		own, err := lockHousehold(ctx, q, userID)
 		if err != nil {
@@ -444,12 +461,15 @@ func (s *Service) Assign(ctx context.Context, userID, id uuid.UUID, householdID 
 			return err
 		}
 		if householdID == nil {
+			if people != nil {
+				return fault.SharesInvalid
+			}
 			err = takeBack(ctx, q, userID, row, shares)
 		} else {
 			if own == uuid.Nil || *householdID != own {
 				return fault.NotFound
 			}
-			err = share(ctx, q, userID, row, own, shares)
+			err = share(ctx, q, userID, row, own, shares, people)
 		}
 		if err != nil {
 			return err
@@ -479,6 +499,9 @@ func takeBack(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sql
 	if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: row.SpaceID, MovingAccount: &row.ID}); err != nil {
 		return fmt.Errorf("save purchase shares: %w", err)
 	}
+	if err := q.DeletePersonShares(ctx, row.ID); err != nil {
+		return fmt.Errorf("clear household allocations: %w", err)
+	}
 	if err := q.DeleteShares(ctx, row.ID); err != nil {
 		return fmt.Errorf("delete the shares: %w", err)
 	}
@@ -488,10 +511,14 @@ func takeBack(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sql
 	return category.SortPerson(ctx, q, userID)
 }
 
-func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockAccountRow, householdID uuid.UUID, shares []ShareInput) error {
+func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockAccountRow, householdID uuid.UUID, shares, people []ShareInput) error {
 	members, err := q.ListMembers(ctx, householdID)
 	if err != nil {
 		return fmt.Errorf("list the members: %w", err)
+	}
+	entries, err := q.ListHouseholdPeople(ctx, householdID)
+	if err != nil {
+		return fmt.Errorf("read household entries: %w", err)
 	}
 	if row.SpaceID != householdID {
 		if row.ManagedBy != userID {
@@ -510,15 +537,47 @@ func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcge
 		if err := category.SortPerson(ctx, q, userID); err != nil {
 			return err
 		}
-		if shares == nil {
+		if shares == nil && people == nil {
+			percent := format(hundred / (len(members) + len(entries)))
 			for _, m := range members {
-				shares = append(shares, ShareInput{UserID: m.UserID, Percent: format(hundred / len(members))})
+				shares = append(shares, ShareInput{UserID: m.UserID, Percent: percent})
+			}
+			for _, p := range entries {
+				people = append(people, ShareInput{UserID: p.ID, Percent: percent})
 			}
 		}
 	}
-	if shares == nil {
-		return nil
+	if people != nil {
+		if err = q.DeletePersonShares(ctx, row.ID); err != nil {
+			return fmt.Errorf("clear household allocations: %w", err)
+		}
+		seen := map[uuid.UUID]bool{}
+		for _, p := range people {
+			if _, err = hundredths(p.Percent); err != nil || seen[p.UserID] || !slices.ContainsFunc(entries, func(e sqlcgen.ListHouseholdPeopleRow) bool { return e.ID == p.UserID }) {
+				return fault.SharesInvalid
+			}
+			seen[p.UserID] = true
+			if err = q.InsertPersonShare(ctx, sqlcgen.InsertPersonShareParams{SpaceID: householdID, AccountID: row.ID, PersonID: p.UserID, Percent: p.Percent}); err != nil {
+				return fmt.Errorf("write household allocation: %w", err)
+			}
+		}
 	}
+	if shares != nil {
+		if err = writeMemberShares(ctx, q, row.ID, householdID, members, shares); err != nil {
+			return err
+		}
+	}
+	assigned, err := q.AssignedPercent(ctx, row.ID)
+	if err != nil {
+		return fmt.Errorf("sum household allocations: %w", err)
+	}
+	if _, err = hundredths(assigned); err != nil {
+		return fault.SharesExceed
+	}
+	return nil
+}
+
+func writeMemberShares(ctx context.Context, q *sqlcgen.Queries, accountID, householdID uuid.UUID, members []sqlcgen.ListMembersRow, shares []ShareInput) error {
 	total := 0
 	seen := map[uuid.UUID]bool{}
 	for _, in := range shares {
@@ -536,12 +595,12 @@ func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcge
 	if total > hundred {
 		return fault.SharesExceed
 	}
-	if err := q.DeleteShares(ctx, row.ID); err != nil {
+	if err := q.DeleteShares(ctx, accountID); err != nil {
 		return fmt.Errorf("delete the shares: %w", err)
 	}
 	for _, in := range shares {
 		if err := q.InsertShare(ctx, sqlcgen.InsertShareParams{
-			ID: uuid.Must(uuid.NewV7()), SpaceID: householdID, AccountID: row.ID, UserID: in.UserID, Percent: in.Percent,
+			ID: uuid.Must(uuid.NewV7()), SpaceID: householdID, AccountID: accountID, UserID: in.UserID, Percent: in.Percent,
 		}); err != nil {
 			return fmt.Errorf("store a share: %w", err)
 		}

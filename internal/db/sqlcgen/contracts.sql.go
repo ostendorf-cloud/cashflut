@@ -274,7 +274,7 @@ func (q *Queries) ListContractRejections(ctx context.Context, userID uuid.UUID) 
 
 const listContracts = `-- name: ListContracts :many
 
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,
@@ -292,6 +292,7 @@ type ListContractsRow struct {
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
 	SpaceKind        string
+	WithholdText     bool
 	Name             string
 	Amount           string
 	Currency         string
@@ -327,6 +328,7 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 			&i.SpaceID,
 			&i.AccountID,
 			&i.SpaceKind,
+			&i.WithholdText,
 			&i.Name,
 			&i.Amount,
 			&i.Currency,

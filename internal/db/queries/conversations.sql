@@ -27,7 +27,7 @@ VALUES (@id, @user_id, @conversation_id, @question, 'running', sqlc.arg(running_
 
 -- name: ListQuestions :many
 -- The questions of a conversation, oldest first.
-SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at
+SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at, withhold_text
 FROM conversation_questions
 WHERE user_id = @user_id AND conversation_id = @conversation_id
 ORDER BY id
@@ -35,7 +35,7 @@ LIMIT 100;
 
 -- name: ListQuestionsOfPerson :many
 -- Every question of a person for the export, those of one conversation together, oldest first.
-SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at
+SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at, withhold_text
 FROM conversation_questions
 WHERE user_id = @user_id
 ORDER BY conversation_id, id

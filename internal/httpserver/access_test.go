@@ -196,6 +196,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"PUT /v1/accounts/{id}/interest-terms/{term_id}":    rate,
 		"PATCH /v1/accounts/{id}":                           map[string]any{"name": "x"}, "PUT /v1/accounts/{id}/assignment": map[string]any{"household_id": nil},
 		"POST /v1/bank-connections/{id}/authorize": map[string]any{"locale": "en-US"}, "PATCH /v1/households/{id}": map[string]any{"name": "x"},
+		"POST /v1/households/{id}/people":            map[string]any{"name": "Alex"},
 		"POST /v1/households/{id}/invitations":       map[string]any{"email": "y@example.org"},
 		"PUT /v1/accounts/{id}/balance":              map[string]any{"amount": "1", "date": today()},
 		"PUT /v1/transactions/{id}":                  change("-2", "x"),

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	ai "github.com/ostendorf-cloud/ai-go"
@@ -17,6 +18,7 @@ import (
 // Dispatch identifies the disclosure under which the input was prepared.
 type Dispatch struct {
 	User, Space, Revision uuid.UUID
+	People                []sqlcgen.ListPeopleNamesRow
 	Reserved              func()
 	Check                 func(context.Context, *sqlcgen.Queries) error
 }
@@ -54,6 +56,15 @@ func (g guardedStore) Reserve(ctx context.Context, id string, source ai.Source, 
 			}
 		} else if !o.Enabled || o.Source != string(source) {
 			return fault.AISwitchedOff
+		}
+		if d.People != nil {
+			current, err := q.ListPeopleNames(ctx)
+			if err != nil {
+				return fmt.Errorf("check names before dispatch: %w", err)
+			}
+			if !slices.Equal(current, d.People) {
+				return ErrChanged
+			}
 		}
 		if d.Check != nil {
 			if err := d.Check(ctx, q); err != nil {

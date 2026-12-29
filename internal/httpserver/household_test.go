@@ -246,3 +246,37 @@ func TestInvitations(t *testing.T) {
 	}
 	other.refused(http.MethodGet, path, nil, 404, "not_found")
 }
+
+func TestHouseholdPersonShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	var h gen.Household
+	p.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	body := map[string]string{"name": "Alex"}
+	other.refused(http.MethodPost, path, body, 404, "not_found")
+	p.do(http.MethodPost, path, body, http.StatusCreated, &h)
+	if len(h.Members) != 1 || h.People == nil || len(*h.People) != 1 {
+		t.Fatal("entry changed membership")
+	}
+	id := (*h.People)[0].Id
+	a := p.manualAccount("Shared", "current", "0")
+	path = "/v1/accounts/" + a.Id.String() + "/assignment"
+	p.do(http.MethodPut, path, assign(&h.Id), http.StatusOK, &a)
+	if a.MySharePercent != "50.00" || a.PersonShares == nil || len(*a.PersonShares) != 1 || (*a.PersonShares)[0].Percent != "50.00" {
+		t.Fatal("wrong equal split")
+	}
+	allocation := assign(&h.Id, share{p.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": id, "percent": "40"}}
+	p.do(http.MethodPut, path, allocation, http.StatusOK, &a)
+	p.refused(http.MethodPut, path, assign(&h.Id, share{p.me.Id, "100"}), 422, "shares_exceed")
+	p.do(http.MethodPut, path, assign(&h.Id, share{p.me.Id, "55"}), http.StatusOK, &a)
+	if a.UnassignedPercent != "5.00" || (*a.PersonShares)[0].Percent != "40.00" {
+		t.Fatal("legacy edit lost allocation")
+	}
+	p.do(http.MethodPut, path, assign(nil), http.StatusOK, &a)
+	if len(*a.PersonShares) != 0 {
+		t.Fatal("private account kept household shares")
+	}
+}

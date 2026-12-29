@@ -26,6 +26,20 @@ func (q *Queries) AcceptInvitation(ctx context.Context, arg AcceptInvitationPara
 	return space_id, err
 }
 
+const addHouseholdPerson = `-- name: AddHouseholdPerson :exec
+INSERT INTO household_people (space_id, name) VALUES ($1, $2)
+`
+
+type AddHouseholdPersonParams struct {
+	SpaceID uuid.UUID
+	Name    string
+}
+
+func (q *Queries) AddHouseholdPerson(ctx context.Context, arg AddHouseholdPersonParams) error {
+	_, err := q.db.Exec(ctx, addHouseholdPerson, arg.SpaceID, arg.Name)
+	return err
+}
+
 const countOpenInvitations = `-- name: CountOpenInvitations :one
 SELECT count(*) FROM household_invitations WHERE space_id = $1 AND state = 'open' AND expires_at > now()
 `
@@ -208,6 +222,36 @@ SELECT cashflut_leave_space($1::uuid)
 func (q *Queries) LeaveSpace(ctx context.Context, spaceID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, leaveSpace, spaceID)
 	return err
+}
+
+const listHouseholdPeople = `-- name: ListHouseholdPeople :many
+SELECT id, name FROM household_people
+WHERE space_id = $1 AND user_id IS NULL ORDER BY created_at, id LIMIT 100
+`
+
+type ListHouseholdPeopleRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+func (q *Queries) ListHouseholdPeople(ctx context.Context, spaceID uuid.UUID) ([]ListHouseholdPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listHouseholdPeople, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHouseholdPeopleRow{}
+	for rows.Next() {
+		var i ListHouseholdPeopleRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInvitations = `-- name: ListInvitations :many

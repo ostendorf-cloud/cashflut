@@ -74,7 +74,7 @@ LIMIT 2000;
 
 -- name: ListCategoriesOfSpace :many
 -- Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
-SELECT id, space_id, parent_id, key, name, kind, position FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
 WHERE space_id = @space_id
 ORDER BY created_at, id
 LIMIT 2000;
@@ -83,8 +83,8 @@ LIMIT 2000;
 SELECT count(*) FROM categories WHERE space_id = @space_id;
 
 -- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position)
-VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position);
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
+VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position, @withhold_text);
 
 -- name: RenameCategory :exec
 UPDATE categories SET name = @name, updated_at = now() WHERE id = @id AND space_id = @space_id;

@@ -225,7 +225,7 @@ func (q *Queries) ListAISpaces(ctx context.Context, userID uuid.UUID) ([]ListAIS
 }
 
 const listPeopleNames = `-- name: ListPeopleNames :many
-SELECT name, email FROM users ORDER BY id
+SELECT name, email FROM users UNION ALL SELECT name, ''::text AS email FROM household_people ORDER BY name, email
 `
 
 type ListPeopleNamesRow struct {
@@ -272,7 +272,7 @@ func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, 
 }
 
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
-SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at, withhold_text
 FROM transactions
 WHERE transactions.space_id = $1 AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
@@ -305,6 +305,7 @@ type NextUnaskedTransactionRow struct {
 	Currency             string
 	MerchantCategoryCode string
 	UpdatedAt            time.Time
+	WithholdText         bool
 }
 
 // The newest transaction of a space that nothing sorted and the model was not asked about.
@@ -322,6 +323,7 @@ func (q *Queries) NextUnaskedTransaction(ctx context.Context, arg NextUnaskedTra
 		&i.Currency,
 		&i.MerchantCategoryCode,
 		&i.UpdatedAt,
+		&i.WithholdText,
 	)
 	return i, err
 }

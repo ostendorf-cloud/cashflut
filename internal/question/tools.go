@@ -603,6 +603,9 @@ func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query 
 		if item.IntervalCount > 0 {
 			count = r.values.add(Part{Kind: countPart, Value: strconv.Itoa(int(item.IntervalCount))})
 		}
+		if s.WithholdText {
+			item.Name = ""
+		}
 		out.Contracts = append(out.Contracts, contractResult{
 			Name: r.clean(item.Name), Amount: r.values.add(Part{Kind: amountPart, Value: item.Amount, Currency: item.Currency}),
 			Interval: item.Interval, IntervalCount: count, IntervalUnit: item.IntervalUnit, NextDue: r.values.date(item.NextDue),
@@ -738,6 +741,10 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 			Amount: importer.Normalize(t.Amount), Currency: t.Currency,
 		}
 		query.Transactions = append(query.Transactions, found)
+		if t.WithholdText {
+			found.CounterpartyName, found.Purpose = "", ""
+			entry = title.Entry{Amount: t.Amount}
+		}
 		out.Transactions = append(out.Transactions, foundResult{
 			Date: r.values.date(found.BookingDate), Counterparty: r.clean(found.CounterpartyName), Title: r.clean(title.Extra(entry)), Purpose: r.clean(found.Purpose),
 			Amount: r.values.add(Part{Kind: amountPart, Value: found.Amount, Currency: found.Currency}),

@@ -52,6 +52,7 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 	if err != nil {
 		return out, fmt.Errorf("list the names: %w", err)
 	}
+	out.people = people
 	known := make([]redact.Person, len(people))
 	for i, p := range people {
 		known[i] = redact.Person{Name: p.Name, Email: p.Email}
@@ -69,6 +70,9 @@ func (s *Service) question(ctx context.Context, q *sqlcgen.Queries, spaceID uuid
 	var labels []string
 	labels, out.labels = offered(categories, redactor)
 
+	if row.WithholdText {
+		row.CounterpartyName, row.Purpose, row.TitleFallback, row.MerchantCategoryCode = "", "", nil, ""
+	}
 	user, err := model.Encode(facts{
 		Counterparty: clean(row.CounterpartyName), Purpose: clean(row.Purpose),
 		Title: clean(title.Extra(title.Entry{

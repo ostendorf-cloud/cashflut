@@ -948,3 +948,48 @@ func TestMoveEndsQuestionContext(t *testing.T) {
 		t.Fatal("moved account context sent again")
 	}
 }
+
+func TestQuestionStopsWhenHouseholdNamesChange(t *testing.T) {
+	t.Parallel()
+	_, model, anna, ben, h, _, _ := shared(t)
+	waiting, open := make(chan struct{}), make(chan struct{})
+	model.answer(func(n int) reply {
+		if n == 0 {
+			close(waiting)
+			<-open
+			return tool("search_transactions", `{"text":"Shop"}`)
+		}
+		return says("{{v1}}")
+	})
+	running := anna.create("Shop", h.Id)
+	<-waiting
+	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, nil)
+	close(open)
+	anna.finished(running.Id)
+	if len(model.requests()) != 1 {
+		t.Fatal("the model received a request prepared with outdated names")
+	}
+}
+
+func TestModelTextAfterLeavingHousehold(t *testing.T) {
+	t.Parallel()
+	f, model, anna, _, h, _, common := shared(t)
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Sampleperson"}, http.StatusCreated, nil)
+	anna.enter(common.Id, "-10", "Sampleperson", "Shopping with Sampleperson")
+	model.script(says("OK"))
+	conversation, _ := anna.ask("Sampleperson")
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
+	f.sweep(t)
+	model.script(tool("search_transactions", `{"text":"Shopping"}`), says("{{v1}}"))
+	if result := anna.followUp(conversation, "Shopping?"); len(result.Queries) != 1 {
+		t.Fatal("missing transaction search")
+	}
+	if len(model.requests()) < 4 {
+		t.Fatal("missing model requests")
+	}
+	for _, request := range model.requests() {
+		if strings.Contains(request, "Sampleperson") {
+			t.Fatal("household name sent to model")
+		}
+	}
+}

@@ -119,7 +119,7 @@ func value[T any](p *T) (v T) {
 
 func stored(row sqlcgen.ListContractsRow) (Contract, error) {
 	c := Contract{
-		ID: row.ID, SpaceID: row.SpaceID, Household: row.SpaceKind == "household",
+		ID: row.ID, SpaceID: row.SpaceID, Household: row.SpaceKind == "household", WithholdText: row.WithholdText,
 		Share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)),
 		Terms: Terms{
 			AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,

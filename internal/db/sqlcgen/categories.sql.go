@@ -199,18 +199,19 @@ func (q *Queries) GetTransactionSpace(ctx context.Context, arg GetTransactionSpa
 }
 
 const insertCategory = `-- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertCategoryParams struct {
-	ID       uuid.UUID
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Key      *string
-	Name     *string
-	Kind     string
-	Position int32
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	ParentID     *uuid.UUID
+	Key          *string
+	Name         *string
+	Kind         string
+	Position     int32
+	WithholdText bool
 }
 
 func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) error {
@@ -222,6 +223,7 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 		arg.Name,
 		arg.Kind,
 		arg.Position,
+		arg.WithholdText,
 	)
 	return err
 }
@@ -318,20 +320,21 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listCategoriesOfSpace = `-- name: ListCategoriesOfSpace :many
-SELECT id, space_id, parent_id, key, name, kind, position FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
 WHERE space_id = $1
 ORDER BY created_at, id
 LIMIT 2000
 `
 
 type ListCategoriesOfSpaceRow struct {
-	ID       uuid.UUID
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Key      *string
-	Name     *string
-	Kind     string
-	Position int32
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	ParentID     *uuid.UUID
+	Key          *string
+	Name         *string
+	Kind         string
+	Position     int32
+	WithholdText bool
 }
 
 // Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
@@ -352,6 +355,7 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 			&i.Name,
 			&i.Kind,
 			&i.Position,
+			&i.WithholdText,
 		); err != nil {
 			return nil, err
 		}

@@ -34,6 +34,7 @@ type Household struct {
 	ID      uuid.UUID
 	Name    string
 	Members []sqlcgen.ListMembersRow
+	People  []sqlcgen.ListHouseholdPeopleRow
 }
 
 // Service changes households.
@@ -71,7 +72,42 @@ func load(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Househ
 	if err != nil {
 		return Household{}, fmt.Errorf("list the members: %w", err)
 	}
-	return Household{ID: row.ID, Name: row.Name, Members: members}, nil
+	people, err := q.ListHouseholdPeople(ctx, id)
+	if err != nil {
+		return Household{}, fmt.Errorf("read household entries: %w", err)
+	}
+	return Household{ID: row.ID, Name: row.Name, Members: members, People: people}, nil
+}
+
+// AddPerson registers a household entry without granting membership.
+func (s *Service) AddPerson(ctx context.Context, userID, id uuid.UUID, name string) (h Household, err error) {
+	name, err = Name(name)
+	if err != nil {
+		return h, err
+	}
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockSpace(ctx, id); db.IsNoRows(err) {
+			return fault.NotFound
+		} else if err != nil {
+			return fmt.Errorf("lock household: %w", err)
+		}
+		before, err := load(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		if len(before.People) >= 100 {
+			return fault.Invalid
+		}
+		if err = q.AddHouseholdPerson(ctx, sqlcgen.AddHouseholdPersonParams{SpaceID: id, Name: name}); err != nil {
+			return fmt.Errorf("add household entry: %w", err)
+		}
+		h, err = load(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		return events.Announce(ctx, q, userID)
+	})
+	return h, err
 }
 
 // Get returns a household of the person.
@@ -167,6 +203,9 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 		}
 	}
 	for _, a := range accounts {
+		if err := q.DeletePersonShares(ctx, a.ID); err != nil {
+			return fmt.Errorf("clear household entries: %w", err)
+		}
 		if err := q.DeleteShares(ctx, a.ID); err != nil {
 			return fmt.Errorf("delete the shares: %w", err)
 		}

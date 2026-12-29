@@ -77,6 +77,7 @@ func (r *run) stillRuns(ctx context.Context, q *sqlcgen.Queries) error {
 
 // run is the work on one question.
 type run struct {
+	people               []sqlcgen.ListPeopleNamesRow
 	s                    *Service
 	userID, conversation uuid.UUID
 	question             Question
@@ -134,7 +135,7 @@ func (r *run) loop(ctx context.Context) ([]Part, error) {
 		if n == maxRequests-1 || calls >= maxCalls {
 			request.Tools = nil
 		}
-		resp, failure := r.s.o.Models.Complete(ctx, model.Dispatch{User: r.userID, Space: r.spaceID, Revision: r.question.revision, Check: r.stillRuns}, request, false)
+		resp, failure := r.s.o.Models.Complete(ctx, model.Dispatch{People: r.people, User: r.userID, Space: r.spaceID, Revision: r.question.revision, Check: r.stillRuns}, request, false)
 		r.s.o.Metrics.AITokens(ctx, model.Tokens(resp.Usage))
 		if model.Limited(failure) {
 			return nil, refusal(BudgetSpent)
@@ -191,6 +192,7 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 		if err != nil {
 			return fmt.Errorf("list the names: %w", err)
 		}
+		r.people = people
 		known := make([]redact.Person, len(people))
 		for i, p := range people {
 			known[i] = redact.Person{Name: p.Name, Email: p.Email}
@@ -235,7 +237,10 @@ func (r *run) prepare(ctx context.Context) (messages []ai.Message, tools []ai.To
 	// The earlier questions with what they queried, never their answers or results.
 	var history []sqlcgen.ListQuestionsRow
 	for _, row := range before {
-		if row.ID != r.question.ID {
+		if row.ID == r.question.ID && row.WithholdText {
+			return nil, nil, refusal(Interrupted)
+		}
+		if row.ID != r.question.ID && !row.WithholdText {
 			history = append(history, row)
 		}
 	}

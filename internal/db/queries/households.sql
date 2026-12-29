@@ -83,3 +83,10 @@ SELECT EXISTS (
 
 -- name: LockActivePerson :one
 SELECT id FROM users WHERE id = @user_id AND email <> '' FOR SHARE;
+
+-- name: ListHouseholdPeople :many
+SELECT id, name FROM household_people
+WHERE space_id = @space_id AND user_id IS NULL ORDER BY created_at, id LIMIT 100;
+
+-- name: AddHouseholdPerson :exec
+INSERT INTO household_people (space_id, name) VALUES (@space_id, @name);

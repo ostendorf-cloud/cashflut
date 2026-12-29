@@ -10,6 +10,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const assignedPercent = `-- name: AssignedPercent :one
+SELECT (COALESCE((SELECT sum(percent) FROM account_shares s WHERE s.account_id = $1), 0)
+    + COALESCE((SELECT sum(percent) FROM household_person_shares s WHERE s.account_id = $1), 0))::text AS percent
+`
+
+func (q *Queries) AssignedPercent(ctx context.Context, accountID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, assignedPercent, accountID)
+	var percent string
+	err := row.Scan(&percent)
+	return percent, err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounts WHERE id = $1 AND managed_by = $2
 `
@@ -44,6 +56,15 @@ type DeleteManualTransactionParams struct {
 
 func (q *Queries) DeleteManualTransaction(ctx context.Context, arg DeleteManualTransactionParams) error {
 	_, err := q.db.Exec(ctx, deleteManualTransaction, arg.AccountID, arg.ID)
+	return err
+}
+
+const deletePersonShares = `-- name: DeletePersonShares :exec
+DELETE FROM household_person_shares WHERE account_id = $1
+`
+
+func (q *Queries) DeletePersonShares(ctx context.Context, accountID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deletePersonShares, accountID)
 	return err
 }
 
@@ -177,6 +198,28 @@ func (q *Queries) InsertManualTransaction(ctx context.Context, arg InsertManualT
 		arg.Purpose,
 		arg.RawPayload,
 		arg.KeyID,
+	)
+	return err
+}
+
+const insertPersonShare = `-- name: InsertPersonShare :exec
+INSERT INTO household_person_shares (space_id, account_id, person_id, percent)
+VALUES ($1, $2, $3, CAST($4::text AS numeric))
+`
+
+type InsertPersonShareParams struct {
+	SpaceID   uuid.UUID
+	AccountID uuid.UUID
+	PersonID  uuid.UUID
+	Percent   string
+}
+
+func (q *Queries) InsertPersonShare(ctx context.Context, arg InsertPersonShareParams) error {
+	_, err := q.db.Exec(ctx, insertPersonShare,
+		arg.SpaceID,
+		arg.AccountID,
+		arg.PersonID,
+		arg.Percent,
 	)
 	return err
 }
@@ -603,6 +646,40 @@ func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTr
 	return items, nil
 }
 
+const listPersonShares = `-- name: ListPersonShares :many
+SELECT a.id AS account_id, p.id AS person_id, COALESCE(s.percent, 0.00)::text AS percent
+FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id IS NULL
+LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
+WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+ORDER BY a.id, p.created_at, p.id LIMIT 100000
+`
+
+type ListPersonSharesRow struct {
+	AccountID uuid.UUID
+	PersonID  uuid.UUID
+	Percent   string
+}
+
+func (q *Queries) ListPersonShares(ctx context.Context, userID uuid.UUID) ([]ListPersonSharesRow, error) {
+	rows, err := q.db.Query(ctx, listPersonShares, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPersonSharesRow{}
+	for rows.Next() {
+		var i ListPersonSharesRow
+		if err := rows.Scan(&i.AccountID, &i.PersonID, &i.Percent); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSharesOfSpaces = `-- name: ListSharesOfSpaces :many
 SELECT sh.account_id, sh.user_id, u.name, u.email, sh.percent::text AS percent
 FROM account_shares sh
@@ -662,7 +739,7 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
            ORDER BY pm.kind DESC
        )::uuid[] AS project_ids,
        -- The own mark for the tax return.
-       tm.id AS tax_mark_id, matched.user_id AS matched_user_id,
+       tm.id AS tax_mark_id, t.withhold_text, matched.user_id AS matched_user_id,
        ((matched.user_id IS NOT NULL AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
 FROM transactions t
@@ -732,6 +809,7 @@ type ListTransactionsRow struct {
 	SuggestionSource     string
 	ProjectIds           []uuid.UUID
 	TaxMarkID            *uuid.UUID
+	WithholdText         bool
 	MatchedUserID        *uuid.UUID
 	ContributionConflict bool
 }
@@ -786,6 +864,7 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 			&i.SuggestionSource,
 			&i.ProjectIds,
 			&i.TaxMarkID,
+			&i.WithholdText,
 			&i.MatchedUserID,
 			&i.ContributionConflict,
 		); err != nil {

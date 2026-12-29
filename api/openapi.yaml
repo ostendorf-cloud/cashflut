@@ -176,6 +176,45 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people":
+    post:
+      operationId: "addHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Add someone without sign-in"
+      description: "A member can add a name without granting access. Returns invalid_request for an empty name or more than 100 entries."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdInput"
+      responses:
+        "201":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/households/{id}/leave":
     post:
       operationId: "leaveHousehold"
@@ -8182,6 +8221,25 @@ components:
           description: "Every member. All members are equal."
           items:
             $ref: "#/components/schemas/Person"
+        people:
+          type: "array"
+          description: "Entries without sign-in or access."
+          items:
+            $ref: "#/components/schemas/HouseholdPerson"
+    HouseholdPerson:
+      type: "object"
+      description: "A person without sign-in."
+      required: ["id", "name"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+          description: "The household entry."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        name:
+          type: "string"
+          description: "The name shown to members."
+          examples: ["Alex"]
     HouseholdInput:
       type: "object"
       description: "The name of a household."
@@ -9073,6 +9131,11 @@ components:
           $ref: "#/components/schemas/SpaceRef"
         managed_by:
           $ref: "#/components/schemas/Person"
+        person_shares:
+          type: "array"
+          description: "Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed."
+          items:
+            $ref: "#/components/schemas/PersonShare"
         shares:
           type: "array"
           description: "The shares of a household account. Empty for a personal account."
@@ -9187,6 +9250,21 @@ components:
           type: "string"
           format: "binary"
           description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side."
+    PersonShare:
+      type: "object"
+      description: "A percentage for one entry without sign-in."
+      required: ["person_id", "percent"]
+      properties:
+        person_id:
+          type: "string"
+          description: "The member."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        percent:
+          type: "string"
+          description: "The share in percent."
+          pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
+          examples: ["50.00"]
     ShareInput:
       type: "object"
       description: "A share to set."
@@ -9212,6 +9290,11 @@ components:
           description: "The household, or null to take the account back."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        person_shares:
+          type: "array"
+          description: "Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed."
+          items:
+            $ref: "#/components/schemas/PersonShare"
         shares:
           type: "array"
           description: "The shares. Left out on assignment, the members get equal parts."

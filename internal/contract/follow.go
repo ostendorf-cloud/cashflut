@@ -49,7 +49,8 @@ type Terms struct {
 type Contract struct {
 	ID, SpaceID uuid.UUID
 	// Household says that the account belongs to the household.
-	Household bool
+	Household    bool
+	WithholdText bool
 	// Share is the own part of the account, from 0 to 1.
 	Share *big.Rat
 	Terms

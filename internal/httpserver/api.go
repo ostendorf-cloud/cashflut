@@ -68,6 +68,11 @@ func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeRes
 
 func toHousehold(h household.Household) gen.Household {
 	out := gen.Household{Id: h.ID, Name: h.Name, Members: []gen.Person{}}
+	people := make([]gen.HouseholdPerson, 0, len(h.People))
+	for _, p := range h.People {
+		people = append(people, gen.HouseholdPerson{Id: p.ID, Name: p.Name})
+	}
+	out.People = &people
 	for _, m := range h.Members {
 		out.Members = append(out.Members, gen.Person{UserId: m.UserID, Name: m.Name, Email: m.Email})
 	}
@@ -102,6 +107,17 @@ func (a *api) UpdateHousehold(ctx context.Context, r gen.UpdateHouseholdRequestO
 		return nil, err
 	}
 	return gen.UpdateHousehold200JSONResponse(toHousehold(h)), nil
+}
+
+func (a *api) AddHouseholdPerson(ctx context.Context, r gen.AddHouseholdPersonRequestObject) (gen.AddHouseholdPersonResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	h, err := a.Households.AddPerson(ctx, userFrom(ctx).ID, r.Id, r.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddHouseholdPerson201JSONResponse(toHousehold(h)), nil
 }
 
 func (a *api) LeaveHousehold(ctx context.Context, r gen.LeaveHouseholdRequestObject) (gen.LeaveHouseholdResponseObject, error) {
@@ -369,6 +385,11 @@ func toAccount(x account.Account) gen.Account {
 	if x.BankKind != nil {
 		out.BankKind, out.KindOverridden = (*gen.AccountKind)(x.BankKind), x.KindOverridden
 	}
+	people := make([]gen.PersonShare, 0, len(x.PersonShares))
+	for _, p := range x.PersonShares {
+		people = append(people, gen.PersonShare{PersonId: p.PersonID, Percent: p.Percent})
+	}
+	out.PersonShares = &people
 	for _, s := range x.Shares {
 		out.Shares = append(out.Shares, gen.Share{UserId: s.UserID, Name: s.Name, Email: s.Email, Percent: s.Percent})
 	}
@@ -462,7 +483,14 @@ func (a *api) AssignAccount(ctx context.Context, r gen.AssignAccountRequestObjec
 			shares = append(shares, account.ShareInput{UserID: s.UserId, Percent: s.Percent})
 		}
 	}
-	x, err := a.Accounts.Assign(ctx, userFrom(ctx).ID, r.Id, r.Body.HouseholdId, shares)
+	var people []account.ShareInput
+	if r.Body.PersonShares != nil {
+		people = []account.ShareInput{}
+		for _, p := range *r.Body.PersonShares {
+			people = append(people, account.ShareInput{UserID: p.PersonId, Percent: p.Percent})
+		}
+	}
+	x, err := a.Accounts.Assign(ctx, userFrom(ctx).ID, r.Id, r.Body.HouseholdId, shares, people)
 	if err != nil {
 		return nil, err
 	}
