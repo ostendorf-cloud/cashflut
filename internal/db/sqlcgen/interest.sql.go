@@ -96,46 +96,34 @@ WITH bounds AS (
     FROM accounts a
     JOIN account_currencies units ON units.account_id = a.id
     WHERE a.id = ANY($3::uuid[])
-), tx_daily AS (
-    SELECT t.account_id, t.currency, t.booking_date,
-           sum(t.amount) AS all_amount,
-           COALESCE(sum(t.amount) FILTER (WHERE t.source <> 'bank' AND t.matched_key IS NULL), 0) AS manual_amount
-    FROM transactions t
-    JOIN own o ON o.id = t.account_id AND o.currency = t.currency
-    GROUP BY t.account_id, t.currency, t.booking_date
-), tx_cum AS (
-    SELECT account_id, currency, booking_date,
-           sum(all_amount) OVER (PARTITION BY account_id, currency ORDER BY booking_date) AS cum_all,
-           sum(manual_amount) OVER (PARTITION BY account_id, currency ORDER BY booking_date) AS cum_manual
-    FROM tx_daily
-), bal AS (
-    SELECT b.account_id, b.currency, b.as_of, b.amount,
-           COALESCE((SELECT c.cum_all FROM tx_cum c WHERE c.account_id = b.account_id AND c.currency = b.currency AND c.booking_date <= b.as_of ORDER BY c.booking_date DESC LIMIT 1), 0) AS cum_all,
-           COALESCE((SELECT c.cum_manual FROM tx_cum c WHERE c.account_id = b.account_id AND c.currency = b.currency AND c.booking_date <= b.as_of ORDER BY c.booking_date DESC LIMIT 1), 0) AS cum_manual
-    FROM balance_history b
-    JOIN own o ON o.id = b.account_id AND o.currency = b.currency
 ), points AS (
     SELECT o.id AS account_id, o.currency::text AS currency, d.day,
-           CASE WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
-                WHEN n.as_of IS NOT NULL THEN n.amount - (n.cum_all - COALESCE(td.cum_all, 0))
-                ELSE l.amount + (COALESCE(td.cum_manual, 0) - l.cum_manual)
+           CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
+                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
+                      AND t.source <> 'bank' AND t.matched_key IS NULL) END
+                WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
+                WHEN n.as_of IS NOT NULL THEN n.amount - (
+                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
+                ELSE v.amount + (
+                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
+                      AND t.source <> 'bank' AND t.matched_key IS NULL)
            END AS balance
     FROM own o CROSS JOIN days d
+    CROSS JOIN LATERAL cashflut_account_value(o.id, o.currency, d.day) AS v
+        (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source)
     LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount, b.cum_all FROM bal b
-        WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
+        SELECT b.as_of, b.amount FROM balance_history b WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of >= d.day AND (o.kind <> 'depot' OR b.as_of = d.day)
+          -- A balance from after the start of a later link says nothing about a day before it.
+          AND NOT EXISTS (
+              SELECT 1 FROM depot_links k
+              WHERE k.account_id = o.id AND k.currency = o.currency AND (k.started_at AT TIME ZONE 'UTC')::date > d.day
+                AND ((k.started_at AT TIME ZONE 'UTC')::date < b.as_of
+                     OR ((k.started_at AT TIME ZONE 'UTC')::date = b.as_of AND b.written_at >= k.started_at)))
         ORDER BY b.as_of LIMIT 1
-    ) n ON true
-    LEFT JOIN LATERAL (
-        SELECT b.as_of, b.amount, b.cum_manual FROM bal b
-        WHERE b.account_id = o.id AND b.currency = o.currency AND b.as_of < d.day
-        ORDER BY b.as_of DESC LIMIT 1
-    ) l ON true
-    LEFT JOIN LATERAL (
-        SELECT c.cum_all, c.cum_manual FROM tx_cum c
-        WHERE c.account_id = o.id AND c.currency = o.currency AND c.booking_date <= d.day
-        ORDER BY c.booking_date DESC LIMIT 1
-    ) td ON true
+    ) n ON NOT v.from_depot
 )
 SELECT account_id, currency, day::text AS day, balance::text AS balance
 FROM points
@@ -158,7 +146,8 @@ type ListDailyBalancesRow struct {
 }
 
 // Daily end-of-day balances of the given accounts between from_day and to_day (both inclusive).
-// Follows the same rule as ListAccounts and ListBalanceCourse in statistics.sql: keep all three the same.
+// Use depot values during a link and until a stored balance replaces them. Keep this rule in
+// sync with ListAccounts and the historical calculation in ListBalanceCourse (statistics.sql).
 func (q *Queries) ListDailyBalances(ctx context.Context, arg ListDailyBalancesParams) ([]ListDailyBalancesRow, error) {
 	rows, err := q.db.Query(ctx, listDailyBalances, arg.FromDay, arg.ToDay, arg.AccountIds)
 	if err != nil {

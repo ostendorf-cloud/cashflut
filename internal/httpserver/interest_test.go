@@ -10,7 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
 )
 
 func TestInterestCRUDPermissionsAndValidation(t *testing.T) {
@@ -163,7 +168,7 @@ func TestInterestCRUDPermissionsAndValidation(t *testing.T) {
 	}
 
 	// No log line holds a rate or an amount.
-	logs := f.log.String()
+	logs := searchable(t, f.log.String())
 	for _, sensitive := range []string{"2.375", "3.125", "50000", "10000"} {
 		if strings.Contains(logs, sensitive) {
 			t.Errorf("log holds sensitive value %q", sensitive)
@@ -219,4 +224,58 @@ func TestInterestTermLimitAndSuggestion(t *testing.T) {
 	anna.refused(http.MethodPost, "/v1/accounts/"+limited.Id.String()+"/interest-terms", map[string]any{
 		"valid_from": "2150-01-01", "rate": "2", "payout": "monthly",
 	}, http.StatusConflict, "limit_reached")
+}
+
+func TestDailyBalancesAcrossDepotLink(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Savings", "savings", "25")
+	start := f.clock.Now().UTC()
+	day := func(n int) string { return start.AddDate(0, 0, n).Format(time.DateOnly) }
+	_, path := p.connectDepot("client-sc", parqetstub.Portfolio{
+		ID: "sc", Name: "SC", Currency: "EUR", Broker: "scalablecapital",
+		Holdings: []parqetstub.Holding{cash("f", "Tagesgeld", "30")},
+	})
+	link := path + "/links/" + a.Id.String()
+	f.pass(t, 48*time.Hour)
+	p.do(http.MethodPut, link, partOf("sc", "cash:f", "savings"), http.StatusOK, nil)
+	f.readDepots(t)
+	f.pass(t, 24*time.Hour)
+	p.do(http.MethodDelete, link, nil, http.StatusNoContent, nil)
+	f.pass(t, 48*time.Hour)
+	p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/balance", map[string]any{"date": day(5), "amount": "40"}, http.StatusOK, nil)
+
+	ctx := t.Context()
+	err := db.InUserTx(ctx, f.pool, p.me.Id, func(q *sqlcgen.Queries) error {
+		daily, err := q.ListDailyBalances(ctx, sqlcgen.ListDailyBalancesParams{FromDay: day(0), ToDay: day(5), AccountIds: []uuid.UUID{a.Id}})
+		if err != nil {
+			return err
+		}
+		balances := map[string]string{}
+		for _, row := range daily {
+			balances[row.Day] = fixed(t, row.Balance)
+		}
+		// A manual balance is stored for the day before the date entered.
+		for i, want := range []string{"25.00", "25.00", "30.00", "30.00", "40.00", "40.00"} {
+			d := day(i)
+			rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{Month: d[:7] + "-01", Today: d, View: "person", UserID: p.me.Id})
+			if err != nil {
+				return err
+			}
+			var course string
+			for _, row := range rows {
+				if row.AccountID == a.Id.String() {
+					course = fixed(t, row.Balance)
+				}
+			}
+			if got := balances[d]; got != course || course != want {
+				t.Errorf("%s: daily %s, course %s, want %s", d, got, course, want)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
