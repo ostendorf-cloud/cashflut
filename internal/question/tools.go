@@ -527,7 +527,7 @@ type contractResult struct {
 	Name          string `json:"name"`
 	Amount        *named `json:"amount"`
 	Interval      string `json:"interval"`
-	IntervalCount int32  `json:"interval_count,omitempty"`
+	IntervalCount *named `json:"interval_count,omitempty"`
 	IntervalUnit  string `json:"interval_unit,omitempty"`
 	NextDue       *named `json:"next_due"`
 }
@@ -599,9 +599,13 @@ func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query 
 			NextDue: s.NextDue().Format(time.DateOnly),
 		}
 		query.Contracts = append(query.Contracts, item)
+		var count *named
+		if item.IntervalCount > 0 {
+			count = r.values.add(Part{Kind: countPart, Value: strconv.Itoa(int(item.IntervalCount))})
+		}
 		out.Contracts = append(out.Contracts, contractResult{
 			Name: r.clean(item.Name), Amount: r.values.add(Part{Kind: amountPart, Value: item.Amount, Currency: item.Currency}),
-			Interval: item.Interval, IntervalCount: item.IntervalCount, IntervalUnit: item.IntervalUnit, NextDue: r.values.date(item.NextDue),
+			Interval: item.Interval, IntervalCount: count, IntervalUnit: item.IntervalUnit, NextDue: r.values.date(item.NextDue),
 		})
 	}
 	out.ExpectedMonth = r.values.month(summary.Until.Format("2006-01"))
