@@ -928,7 +928,7 @@ func TestHouseholdDisclosure(t *testing.T) {
 		err := db.InUserTx(t.Context(), app, user, func(q *sqlcgen.Queries) error {
 			ok, err := q.AcknowledgeAutomation(t.Context(), sqlcgen.AcknowledgeAutomationParams{SpaceID: space, Revision: id})
 			if ok != want {
-				t.Error("wrong automation acknowledgement result")
+				t.Error("wrong automation acknowledgment result")
 			}
 			return err
 		})
@@ -937,7 +937,7 @@ func TestHouseholdDisclosure(t *testing.T) {
 		}
 	}
 	if _, err := as(t, app, first.id, `UPDATE space_members SET automation_revision=$1`, revision); !denied(err) {
-		t.Fatal("direct automation acknowledgement", err)
+		t.Fatal("direct automation acknowledgment", err)
 	}
 	acknowledge(other.id, revision, false)
 	acknowledge(first.id, revision, false)

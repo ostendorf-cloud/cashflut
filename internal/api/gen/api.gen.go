@@ -1928,7 +1928,7 @@ type AccountPictureInput struct {
 
 // AiConfirmation The disclosure you saw.
 type AiConfirmation struct {
-	// AcknowledgeAutomation Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged.
+	// AcknowledgeAutomation Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged.
 	//
 	// Examples: true
 	AcknowledgeAutomation *bool `json:"acknowledge_automation,omitempty"`

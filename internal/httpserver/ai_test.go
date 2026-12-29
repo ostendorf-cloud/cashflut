@@ -741,11 +741,11 @@ func TestOwnHouseholdModel(t *testing.T) {
 	b.do(http.MethodPut, path+"/confirmation", acknowledge, 200, &saved)
 	a.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
 	if *saved.AutomationPending || !*saved.AutomationConfirmed {
-		t.Fatal("legacy retry lost acknowledgement")
+		t.Fatal("legacy retry lost acknowledgment")
 	}
 	b.do(http.MethodPut, path, map[string]bool{"enabled": false}, 200, &saved)
 	if !*saved.AutomationPending || *saved.AutomationConfirmed {
-		t.Fatal("acknowledgement survived withdrawal")
+		t.Fatal("acknowledgment survived withdrawal")
 	}
 	a.refused(http.MethodPut, path+"/confirmation", confirm, 409, "ai_changed")
 	a.do(http.MethodDelete, path+"/model?revision="+saved.Revision.String(), nil, 200, &saved)

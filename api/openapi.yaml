@@ -9785,7 +9785,7 @@ components:
           examples: ["01970000-0000-7000-8000-000000000001"]
         acknowledge_automation:
           type: "boolean"
-          description: "Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged."
+          description: "Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged."
           examples: [true]
     AiDraft:
       type: "object"

@@ -5585,7 +5585,7 @@ export interface components {
              */
             revision: string;
             /**
-             * @description Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgement unchanged.
+             * @description Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged.
              * @example true
              */
             acknowledge_automation?: boolean;
