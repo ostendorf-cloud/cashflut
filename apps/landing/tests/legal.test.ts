@@ -45,7 +45,7 @@ describe('the own text of the privacy page', () => {
     for (const [index, section] of german.entries()) {
       expect(english[index]!.paragraphs.map(names), section.id).toEqual(section.paragraphs.map(names))
     }
-    expect(german.flatMap((section) => section.paragraphs.flatMap(names))).toHaveLength(5)
+    expect(german.flatMap((section) => section.paragraphs.flatMap(names))).toHaveLength(8)
   })
 
   it.each([

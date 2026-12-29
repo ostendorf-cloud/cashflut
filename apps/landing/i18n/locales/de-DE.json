@@ -116,7 +116,7 @@
     "eyebrow": "Selbsthosting und Lizenz",
     "title": "Du betreibst {product} selbst",
     "intro": "Mit Compose probierst du {product} auf deinem Rechner aus. Das Helm-Chart installiert es auf Kubernetes, mit einer PostgreSQL-Datenbank, die du stellst.",
-    "security": "Du meldest dich über deinen eigenen OpenID-Connect-Anbieter mit einer Liste erlaubter Adressen an, und Row-Level-Security in PostgreSQL trennt die Bereiche. Bankschlüssel, Sitzungs-IDs, die Rohantworten der Bank, Belege und Vertragsdokumente sind verschlüsselt, Umsätze sind in der Datenbank lesbar.",
+    "security": "Du meldest dich über deinen eigenen OpenID-Connect-Anbieter, mit einem Passkey oder mit einem Passwort an. Hinein kommt nur, wessen Adresse auf der Liste steht. Row-Level-Security in PostgreSQL trennt die Bereiche. Bankschlüssel, Sitzungs-IDs, die Geheimnisse der Authenticator-Apps, die Rohantworten der Bank, Belege und Vertragsdokumente sind verschlüsselt, Umsätze sind in der Datenbank lesbar.",
     "license": "Quellcode verfügbar unter der Elastic License 2.0"
   },
   "cta": {
