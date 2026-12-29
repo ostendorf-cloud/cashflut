@@ -34,6 +34,58 @@ for (const locale of ['en-US', 'de-DE'] as const) {
       await expect(page.getByText(de ? 'Einnahme · Oberste Ebene' : 'Income · Top level')).toBeVisible()
       await expect(page.getByText(de ? 'Ausgabe · Oberste Ebene' : 'Spending · Top level')).toBeVisible()
     })
+    test('returns to proposals after saving a rule from detail', async ({ page, context }) => {
+      await signIn(context)
+      const id = categoryId(personalSpace.id, 4)
+      const rule = { category_id: categoryId(personalSpace.id, 3), priority: 100, counterparty: 'Shop' }
+      const version = 'a'.repeat(64)
+      let pending = true
+      await page.route('**/v1/category-rules/preview', (route) =>
+        route.fulfill({ json: { matched: 2, changed: 2, items: [], version } }),
+      )
+      await page.route('**/v1/spaces/*/sorting**', (route) => {
+        const req = route.request()
+        if (req.method() === 'POST') {
+          const body = req.postDataJSON()
+          if (
+            body.id === id &&
+            body.action === 'approve' &&
+            body.preview_version === version &&
+            body.rule.counterparty === 'Shop'
+          )
+            pending = false
+          return route.fulfill({ status: 204 })
+        }
+        const params = new URL(req.url()).searchParams
+        if (params.has('reference') && (!pending || params.get('reference') !== id))
+          return route.fulfill({ status: 404 })
+        return route.fulfill({
+          json: {
+            since: '1970-01-01T00:00:00Z',
+            through: '2026-01-02T00:00:00Z',
+            unsorted: 0,
+            suggested: 0,
+            recent: 0,
+            proposals: pending ? 1 : 0,
+            items: [],
+            groups:
+              pending && params.get('section') === 'proposals'
+                ? [{ id, kind: 'rule', label: 'Shop', rule, count: 2, version }]
+                : [],
+          },
+        })
+      })
+      await page.goto('/' + locale + '/sorting?section=proposals&reference=' + id)
+      const preview = { name: de ? 'Vorschau zeigen' : 'Show preview' }
+      await page.getByRole('button', preview).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('button', preview).click()
+      await dialog.getByRole('button', { name: de ? 'Regel speichern' : 'Save rule' }).click()
+      await expect.poll(() => pending).toBe(false)
+      await expect(page).not.toHaveURL(/reference=/)
+      await expect(page).toHaveURL(/section=proposals/)
+      await expect(page.getByText(de ? 'Keine Einträge' : 'Nothing here')).toBeVisible()
+    })
     test('review automatic sorting', async ({ page, context }) => {
       await signIn(context)
       const run = categoryId(personalSpace.id, 3)
@@ -44,6 +96,10 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         ai_score: 95,
         ai_run_id: run,
       }
+      const nextRun = categoryId(personalSpace.id, 5)
+      const second = { ...item, id: categoryId(personalSpace.id, 6), ai_run_id: nextRun }
+      const third = { ...second, id: categoryId(personalSpace.id, 7) }
+      let corrected = false
       let single = true
       let active = true
       let acknowledged = false
@@ -53,11 +109,17 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         if (req.method() === 'POST') {
           const body = req.postDataJSON()
           if (body.action === 'acknowledge') acknowledged = true
-          if (body.run_id === run && body.transaction_id === item.id) single = false
-          else if (body.run_id === run && body.version === 'a'.repeat(64)) active = false
+          if (body.run_id === nextRun && body.transaction_id === second.id) single = false
+          else if (body.run_id === nextRun && !body.transaction_id && body.version === 'a'.repeat(64))
+            active = false
           return route.fulfill({ status: 204 })
         }
         const params = new URL(req.url()).searchParams
+        const later = (params.get('through') ?? through) === '2026-01-03T00:00:00Z'
+        const rows = later ? (active ? (single ? [second, third] : [third]) : []) : corrected ? [] : [item]
+        const id = later ? nextRun : run
+        const reference = params.get('reference')
+        if (reference && (reference !== id || !rows.length)) return route.fulfill({ status: 404 })
         const section = params.get('section')
         return route.fulfill({
           json: {
@@ -66,17 +128,16 @@ for (const locale of ['en-US', 'de-DE'] as const) {
             unsorted: 0,
             suggested: 0,
             proposals: 0,
-            recent: active ? 1 : 0,
-            items:
-              single && params.has('reference') && params.has('through') && params.has('since') ? [item] : [],
+            recent: rows.length,
+            items: reference && params.has('through') && params.has('since') ? rows : [],
             groups:
-              active && section === 'recent'
+              rows.length && section === 'recent'
                 ? [
                     {
-                      id: run,
+                      id,
                       label: '',
-                      applied_at: '2026-01-01T00:00:00Z',
-                      count: 1,
+                      applied_at: later ? '2026-01-02T12:00:00Z' : '2026-01-01T00:00:00Z',
+                      count: rows.length,
                       version: 'a'.repeat(64),
                     },
                   ]
@@ -98,11 +159,14 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         de ? 'Automatisch vom Modell zugeordnet. 95' : 'Applied automatically by the model. 95',
       )
       await expect(origin).toBeVisible()
+      await page.goBack()
+      await expect(page).toHaveURL(/through=/)
+      await page.getByRole('button', { name: de ? 'Umsätze anzeigen' : 'Show payments' }).click()
+      await expect(origin).toBeVisible()
       await page.getByRole('button', { name: de ? 'Kategorie ändern' : 'Change category' }).click()
       await expect(page.getByRole('dialog')).toContainText(
         de ? 'Automatisch vom Modell zugeordnet.' : 'Applied automatically by the model.',
       )
-      let corrected = false
       await page.route('**/v1/transactions/*/category', (route) => {
         corrected = route.request().postDataJSON().category_id === null
         return route.fulfill({
@@ -113,17 +177,22 @@ for (const locale of ['en-US', 'de-DE'] as const) {
       await page.getByRole('button', { name: de ? 'Kategorie speichern' : 'Save category' }).click()
       await expect.poll(() => corrected).toBe(true)
       await expect(page.getByRole('dialog')).toBeHidden()
-      await page.goBack()
-      await expect(page).toHaveURL(/through=/)
-      await page.getByRole('button', { name: de ? 'Umsätze anzeigen' : 'Show payments' }).click()
-      await page.getByRole('button', { name: de ? 'Rückgängig' : 'Undo', exact: true }).click()
-      await expect.poll(() => single).toBe(false)
-      await expect(origin).toBeHidden()
+      await expect(page).not.toHaveURL(/reference=/)
+      await expect(page.getByText(de ? 'Keine Einträge' : 'Nothing here')).toBeVisible()
       await page.getByRole('button', { name: de ? /^Unsortiert/ : /^Unsorted/ }).click()
       await expect(page).toHaveURL(/section=unsorted/)
       through = '2026-01-03T00:00:00Z'
       await page.getByRole('button', { name: de ? /Seit dem letzten Besuch/ : /Since last visit/ }).click()
       await expect(page).toHaveURL(/through=2026-01-03/)
+      await page.getByRole('button', { name: de ? 'Umsätze anzeigen' : 'Show payments' }).click()
+      await expect(origin).toHaveCount(2)
+      await page
+        .getByRole('button', { name: de ? 'Rückgängig' : 'Undo', exact: true })
+        .first()
+        .click()
+      await expect.poll(() => single).toBe(false)
+      await expect(page).not.toHaveURL(/reference=/)
+      await expect(page.getByRole('heading', { name: de ? /1 Umsatz$/ : /1 payment$/ })).toBeVisible()
       await expectAccessible(page)
       await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
       await expectNoSidewaysScroll(page)

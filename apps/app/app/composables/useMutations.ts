@@ -4,7 +4,7 @@ import { useMutation, useQueryCache } from '@pinia/colada'
 import type { CsvMapping, Language, Schemas } from '@cashflut/api-client'
 
 /** Every change the app makes. A change refreshes the reads it touches. */
-export function useMutations() {
+export function useMutations(onSorted?: () => Promise<void>) {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
   const session = useSessionStore()
@@ -373,6 +373,7 @@ export function useMutations() {
     mutation: async (input: { id: string; action: Schemas['SortingAction'] }) => {
       await $api.POST('/v1/spaces/{id}/sorting', { params: { path: { id: input.id } }, body: input.action })
     },
+    onSuccess: (_, input) => (input.action.action === 'acknowledge' ? undefined : onSorted?.()),
     onSettled: (_, __, input) =>
       input.action.action === 'acknowledge' ? refresh('sorting') : refreshSorting(),
   })
@@ -381,6 +382,7 @@ export function useMutations() {
       const { id, ...payload } = input
       await $api.POST('/v1/spaces/{id}/sorting/undo', { params: { path: { id } }, body: payload })
     },
+    onSuccess: () => onSorted?.(),
     onSettled: refreshSorting,
   })
   const createCategory = useMutation({
@@ -443,11 +445,13 @@ export function useMutations() {
           body: { category_id: input.categoryId },
         }),
       ),
+    onSuccess: () => onSorted?.(),
     onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
   const resetCategory = useMutation({
     mutation: async (id: string) =>
       body(await $api.DELETE('/v1/transactions/{id}/category', { params: { path: { id } } })),
+    onSuccess: () => onSorted?.(),
     onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
 

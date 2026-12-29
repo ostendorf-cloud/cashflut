@@ -12,7 +12,7 @@ const notify = useNotify()
 const { day, signedMoney } = useFormat()
 const { titleOf } = useTitle()
 const { name, options } = useCategories()
-const { reviewSorting, undoSorting } = useMutations()
+const { reviewSorting, undoSorting } = useMutations(returnToList)
 const sections = ['unsorted', 'suggested', 'proposals', 'recent', 'runs'] as const
 const spaces = computed(() => [
   { value: session.me?.personal_space_id ?? '', label: t('accounts.personal') },
@@ -91,6 +91,17 @@ watch(
   },
   { flush: 'post', immediate: true },
 )
+// Leave a resolved detail before mutation invalidation refetches its missing reference.
+async function returnToList() {
+  if (!param('reference')) return
+  await router.replace({
+    query: {
+      space: space.value,
+      section: section.value,
+      ...(section.value === 'recent' ? windowRange.value : {}),
+    },
+  })
+}
 async function change(g: Schemas['SortingGroup'], action: Schemas['SortingAction']['action']) {
   if (action === 'approve' && g.rule) {
     selected.value = g
@@ -108,7 +119,6 @@ async function change(g: Schemas['SortingGroup'], action: Schemas['SortingAction
       },
     })
     notify.success(t('sorting.saved'))
-    if (param('reference')) go(section.value)
   } catch (e) {
     notify.failure(e)
   }
@@ -122,7 +132,6 @@ async function undo(run_id: string, transaction_id?: string) {
       version: transaction_id ? undefined : selected.value?.version,
     })
     notify.success(t('sorting.saved'))
-    if (param('reference')) go(section.value)
   } catch (e) {
     notify.failure(e)
   }
@@ -266,8 +275,9 @@ function count(s: (typeof sections)[number]) {
       :draft="draft"
       :proposal="selected"
       require-preview
+      :after-save="returnToList"
     />
-    <CategoryFlow v-model:transaction="correcting" />
+    <CategoryFlow v-model:transaction="correcting" :after-save="returnToList" />
     <ConfirmDialog
       v-model:open="confirming"
       :title="t('sorting.undoRun')"

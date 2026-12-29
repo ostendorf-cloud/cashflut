@@ -5,6 +5,7 @@ import { emptyRule, ruleInput, type RuleErrors, type RuleForm } from '~/utils/ru
 
 // Creates or changes a rule of one space, with a preview of what saving it does.
 const props = defineProps<{
+  afterSave?: () => Promise<void>
   spaceId: string
   rule?: CategoryRule | null
   draft?: Partial<RuleForm>
@@ -17,7 +18,7 @@ const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney, decimal } = useFormat()
 const { options, name } = useCategories()
-const { saveRule, previewRule, reviewSorting } = useMutations()
+const { saveRule, previewRule, reviewSorting } = useMutations(props.afterSave)
 
 const form = reactive<RuleForm>({ ...emptyRule })
 const errors = ref<RuleErrors>({})
