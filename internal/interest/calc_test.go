@@ -510,3 +510,27 @@ func TestNetCompounding(t *testing.T) {
 		t.Fatal("tax was reinvested")
 	}
 }
+
+func TestMaturityUsesPaymentYear(t *testing.T) {
+	t.Parallel()
+	today := mustDay(t, "2026-01-01")
+	end := mustDay(t, "2028-01-01")
+	id := uuid.New()
+	l := FromSnapshots([]AccountSnapshot{{AccountID: id, Kind: KindFixedTerm, Balance: big.NewRat(10000, 1), Terms: []Term{{Kind: KindFixedTerm, ValidFrom: today, EndsOn: &end, Rate: big.NewRat(1, 1), Payout: PayoutAtEnd}}}}, today)
+	e := l.accounts[id]
+	e.row.Currency, e.row.MySharePercent, e.row.SpaceKind = "EUR", "50", "household"
+	l.settings = map[string]TaxSettings{
+		"personal":  {Enabled: true, Rate: "25", AnnualAllowance: "20", RemainingAllowance: "0"},
+		"household": {Enabled: true, Rate: "50", AnnualAllowance: "100", RemainingAllowance: "0"},
+	}
+	for _, tc := range []struct{ scope, net, tax string }{{"personal", "80.00", "20.00"}, {"household", "150.00", "50.00"}} {
+		early, ok := l.NetPayments(tc.scope, id, endOfYear(today))
+		if !ok || len(early) != 0 {
+			t.Fatal("interest paid before maturity")
+		}
+		p, _ := l.NetPayments(tc.scope, id, end)
+		if len(p) != 1 || p[0].Interest.FloatString(2) != tc.net || p[0].Tax.FloatString(2) != tc.tax || p[0].Principal.Cmp(e.balance) != 0 {
+			t.Fatal("wrong maturity amount", tc.scope)
+		}
+	}
+}

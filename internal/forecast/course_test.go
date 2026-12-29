@@ -117,3 +117,15 @@ func TestPointsWithInterestAndDeposits(t *testing.T) {
 		t.Errorf("month 3: int=%s dep=%s amt=%s", got[3].interest.FloatString(2), got[3].deposits.FloatString(2), got[3].amount.FloatString(2))
 	}
 }
+
+func TestNetInterestRange(t *testing.T) {
+	t.Parallel()
+	c := course{today: day(2026, time.June, 15), balance: rat(1000), net: rat(0), rest: rat(0), variance: rat(0), interest: []interestEvent{
+		{day: day(2026, time.June, 30), interest: rat(48), tax: rat(12)},
+		{day: day(2026, time.June, 30), interest: rat(32), tax: rat(8)},
+	}}
+	points := c.points()
+	if text(points[0]) != "2026-06 1080.00 1080.00 1080.00" || points[0].tax.Cmp(rat(20)) != 0 || points[1].tax.Sign() != 0 {
+		t.Fatal("net interest must affect the whole range once")
+	}
+}

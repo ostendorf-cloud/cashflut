@@ -147,7 +147,7 @@ func TestFiguresWithInterest(t *testing.T) {
 		got := goal.Figures(row, map[goal.AccountKey]sqlcgen.ListAccountsRow{{ID: savingsID, Currency: "EUR"}: acc}, rates, today)
 		// Half of 99.59 is 49.795 -> rounds half away from zero to 49.80.
 		// (1000 - 49.80) / 5 = 190.04.
-		if got.State != goal.Open || got.Interest != "49.80" || got.PerMonth != "190.04" {
+		if got.AfterTax || got.EstimatedTax != "0.00" || got.State != goal.Open || got.Interest != "49.80" || got.PerMonth != "190.04" {
 			t.Fatalf("got state=%s interest=%q perMonth=%q, want open 49.80 190.04", got.State, got.Interest, got.PerMonth)
 		}
 	})

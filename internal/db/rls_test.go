@@ -520,6 +520,9 @@ func TestPolicies(t *testing.T) {
 	})
 
 	t.Run("a household member reaches no private row", func(t *testing.T) {
+		if n, err := as(t, app, ben.id, "UPDATE interest_tax_settings SET rate=0 WHERE space_id=$1", anna.personal); err != nil || n != 0 {
+			t.Fatal("private settings update", n, err)
+		}
 		for _, sql := range []string{
 			`SELECT 1 FROM accounts WHERE id = $1`, `SELECT 1 FROM transactions WHERE account_id = $1`,
 			`UPDATE transactions SET purpose = 'x' WHERE account_id = $1`, `DELETE FROM balances WHERE account_id = $1`,
