@@ -665,6 +665,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{id}/interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The interest terms of an account
+         * @description Returns the stored interest terms for the current kind of the account, the rate in force today, the estimated interest of the running calendar year before tax and a calculated suggestion for savings accounts.
+         */
+        get: operations["getAccountInterest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/interest-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an interest term
+         * @description Adds an interest rate term to a savings account or fixed-term deposit with one currency. Only the person who manages the account.
+         */
+        post: operations["createInterestTerm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/interest-terms/{term_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change an interest term
+         * @description Replaces the fields of a stored interest term. Only the person who manages the account.
+         */
+        put: operations["updateInterestTerm"];
+        post?: never;
+        /**
+         * Delete an interest term
+         * @description Deletes a stored interest term. Only the person who manages the account.
+         */
+        delete: operations["deleteInterestTerm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts/{id}/import-preview": {
         parameters: {
             query?: never;
@@ -3256,7 +3320,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -5987,6 +6051,201 @@ export interface components {
             depot_valuations?: components["schemas"]["ExportDepotValuation"][];
             /** @description The bank or broker, or null. */
             institution: components["schemas"]["Institution"] | null;
+            /** @description The stored interest terms of every kind. */
+            interest_terms: components["schemas"]["ExportInterestTerm"][];
+        };
+        /**
+         * @description The account kind of a stored interest term.
+         * @enum {string}
+         */
+        InterestKind: "savings" | "fixed_term";
+        /**
+         * @description When interest is paid.
+         * @enum {string}
+         */
+        InterestPayout: "monthly" | "quarterly" | "yearly" | "at_end";
+        /** @description One stored interest rate term. */
+        InterestTerm: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description First day of the rate, or start of the fixed-term deposit.
+             * @example 2027-01-01
+             */
+            valid_from: string;
+            /**
+             * @description Interest rate in percent per year.
+             * @example 2.00
+             */
+            rate: string;
+            payout: components["schemas"]["InterestPayout"];
+            /**
+             * @description Last day of a savings offer, or the day a fixed-term deposit ends.
+             * @example 2027-06-30
+             */
+            ends_on: string | null;
+            /**
+             * @description Amount up to which the rate applies on a savings account, or null.
+             * @example 50000.00
+             */
+            amount_limit: string | null;
+            /**
+             * @description Rate above the limit and after an offer ends on a savings account, or null.
+             * @example 1.00
+             */
+            base_rate: string | null;
+        };
+        /** @description Fields of an interest rate term. */
+        InterestTermInput: {
+            /**
+             * @description First day of the rate, or start of the fixed-term deposit.
+             * @example 2027-01-01
+             */
+            valid_from: string;
+            /**
+             * @description Interest rate in percent per year.
+             * @example 2.00
+             */
+            rate: string;
+            payout: components["schemas"]["InterestPayout"];
+            /**
+             * @description Last day of a savings offer, or the day a fixed-term deposit ends.
+             * @example 2027-06-30
+             */
+            ends_on?: string | null;
+            /**
+             * @description Amount up to which the rate applies on a savings account, or null.
+             * @example 50000.00
+             */
+            amount_limit?: string | null;
+            /**
+             * @description Rate above the limit and after an offer ends on a savings account, or null.
+             * @example 1.00
+             */
+            base_rate?: string | null;
+        };
+        /** @description The interest rate in force today. */
+        InterestCurrent: {
+            /**
+             * Format: uuid
+             * @description The id of the term in force.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            term_id: string;
+            /**
+             * @description Rate in force today in percent per year.
+             * @example 2.00
+             */
+            rate: string;
+            payout: components["schemas"]["InterestPayout"];
+            /**
+             * @description First day of the rate in force.
+             * @example 2027-01-01
+             */
+            valid_from: string;
+            /**
+             * @description End date of the rate in force, or null.
+             * @example 2027-06-30
+             */
+            ends_on: string | null;
+            /**
+             * @description Amount up to which the rate applies, or null.
+             * @example 50000.00
+             */
+            amount_limit: string | null;
+            /**
+             * @description Rate above the limit and after the end, or null.
+             * @example 1.00
+             */
+            base_rate: string | null;
+        };
+        /** @description Estimated interest of the running calendar year before tax, for the whole account. */
+        InterestYear: {
+            /**
+             * @description First day of the running calendar year with both a rate and a known balance.
+             * @example 2027-01-01
+             */
+            from: string;
+            /**
+             * @description Estimated interest from the start day to today, before tax.
+             * @example 49.40
+             */
+            earned: string;
+            /**
+             * @description Estimated interest from the start day to 31 December, before tax.
+             * @example 200.00
+             */
+            expected: string;
+        };
+        /** @description A rate derived from booked interest and daily balances of a savings account. */
+        InterestSuggestion: {
+            /**
+             * @description Suggested interest rate in percent per year.
+             * @example 2.00
+             */
+            rate: string;
+            payout: components["schemas"]["InterestPayout"];
+            /**
+             * @description Start day of the oldest period with this rate.
+             * @example 2027-01-01
+             */
+            valid_from: string;
+            /**
+             * @description Number of interest payments the suggestion rests on.
+             * @example 3
+             */
+            payments: number;
+        };
+        /** @description Interest terms, yearly estimate and suggestion for an account. */
+        AccountInterest: {
+            /** @description Stored terms for the current kind of the account, newest first. */
+            terms: components["schemas"]["InterestTerm"][];
+            /** @description The rate in force today, or null. */
+            current: components["schemas"]["InterestCurrent"] | null;
+            /** @description Estimated interest of the running calendar year before tax, or null. */
+            year: components["schemas"]["InterestYear"] | null;
+            /** @description Suggested rate for a savings account, or null. */
+            suggestion: components["schemas"]["InterestSuggestion"] | null;
+        };
+        /** @description A stored interest term in the export. */
+        ExportInterestTerm: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            kind: components["schemas"]["InterestKind"];
+            /**
+             * @description First day of the rate, or start of the fixed-term deposit.
+             * @example 2027-01-01
+             */
+            valid_from: string;
+            /**
+             * @description Interest rate in percent per year.
+             * @example 2.00
+             */
+            rate: string;
+            payout: components["schemas"]["InterestPayout"];
+            /**
+             * @description Last day of a savings offer, or the day a fixed-term deposit ends.
+             * @example 2027-06-30
+             */
+            ends_on: string | null;
+            /**
+             * @description Amount up to which the rate applies, or null.
+             * @example 50000.00
+             */
+            amount_limit: string | null;
+            /**
+             * @description Rate above the limit and after an offer ends, or null.
+             * @example 1.00
+             */
+            base_rate: string | null;
         };
         /** @description The own share of a household account. */
         ExportShare: {
@@ -6315,6 +6574,11 @@ export interface components {
              * @example 150.00
              */
             per_month: string | null;
+            /**
+             * @description Expected interest up to the target date, before tax. Null without a date or a rate.
+             * @example 99.59
+             */
+            interest: string | null;
             state: components["schemas"]["GoalState"];
         };
         /** @description A page of Goal entries. */
@@ -6364,6 +6628,11 @@ export interface components {
             usual: components["schemas"]["ForecastUsual"] | null;
             /** @description The end of the running month and of the 12 months after it. Empty without enough history. */
             months: components["schemas"]["ForecastMonth"][];
+            /**
+             * @description Sum of expected interest over the shown months, before tax. Null when no counted account has a rate.
+             * @example 200.00
+             */
+            interest: string | null;
             /**
              * @description Usual income minus usual spending plus moved, minus the contracts that are no savings. Null without enough history.
              * @example 520.00
@@ -6432,6 +6701,16 @@ export interface components {
              * @example 20.00
              */
             contracts: string;
+            /**
+             * @description Expected interest due in this month, before tax.
+             * @example 16.99
+             */
+            interest: string;
+            /**
+             * @description Principal of fixed-term deposits returning in this month.
+             * @example 10000.00
+             */
+            deposits: string;
         };
         /** @description A savings goal. */
         ExportGoal: {
@@ -7272,6 +7551,16 @@ export interface components {
              */
             notice_date: boolean;
             /**
+             * @description A message when a fixed-term deposit ends soon.
+             * @example true
+             */
+            deposit_ending: boolean;
+            /**
+             * @description A message when an offer interest rate ends soon.
+             * @example true
+             */
+            offer_ending: boolean;
+            /**
              * @description The message about little money comes when less than this amount is left, in each currency.
              * @example 100.00
              */
@@ -7309,6 +7598,16 @@ export interface components {
              * @example true
              */
             notice_date?: boolean;
+            /**
+             * @description A message when a fixed-term deposit ends soon.
+             * @example true
+             */
+            deposit_ending?: boolean;
+            /**
+             * @description A message when an offer interest rate ends soon.
+             * @example true
+             */
+            offer_ending?: boolean;
             /**
              * @description The message about little money comes when less than this amount is left, in each currency.
              * @example 100.00
@@ -9683,6 +9982,141 @@ export interface operations {
             401: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    getAccountInterest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInterest"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    createInterestTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterestTermInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInterest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    updateInterestTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description The interest term.
+                 * @example 01970000-0000-7000-8000-000000000002
+                 */
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InterestTermInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountInterest"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    deleteInterestTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description The interest term.
+                 * @example 01970000-0000-7000-8000-000000000002
+                 */
+                term_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     previewImport: {

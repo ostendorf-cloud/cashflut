@@ -457,6 +457,61 @@ func (q *Queries) ExportImports(ctx context.Context, managedBy uuid.UUID) ([]Exp
 	return items, nil
 }
 
+const exportInterestTerms = `-- name: ExportInterestTerms :many
+SELECT t.id, t.account_id, t.kind, t.valid_from::text AS valid_from,
+       trim_scale(t.rate)::text AS rate, t.payout,
+       COALESCE(t.ends_on::text, '')::text AS ends_on,
+       COALESCE(trim_scale(t.amount_limit)::text, '')::text AS amount_limit,
+       COALESCE(trim_scale(t.base_rate)::text, '')::text AS base_rate
+FROM interest_terms t
+JOIN accounts a ON a.id = t.account_id
+WHERE a.managed_by = $1
+ORDER BY t.account_id, t.kind, t.valid_from DESC, t.id DESC
+LIMIT 100000
+`
+
+type ExportInterestTermsRow struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	Kind        string
+	ValidFrom   string
+	Rate        string
+	Payout      string
+	EndsOn      string
+	AmountLimit string
+	BaseRate    string
+}
+
+func (q *Queries) ExportInterestTerms(ctx context.Context, managedBy uuid.UUID) ([]ExportInterestTermsRow, error) {
+	rows, err := q.db.Query(ctx, exportInterestTerms, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportInterestTermsRow{}
+	for rows.Next() {
+		var i ExportInterestTermsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Kind,
+			&i.ValidFrom,
+			&i.Rate,
+			&i.Payout,
+			&i.EndsOn,
+			&i.AmountLimit,
+			&i.BaseRate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportProjectTransactions = `-- name: ExportProjectTransactions :many
 SELECT x.project_id, x.transaction_id
 FROM project_transactions x

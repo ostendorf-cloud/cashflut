@@ -2652,11 +2652,17 @@ test.describe('notifications', () => {
     await page.goto('/en-US/settings')
     const group = page.getByRole('group', { name: 'What you hear about' })
     const double = group.getByRole('switch', { name: 'A charge may have been booked twice' })
+    const depositEnding = group.getByRole('switch', { name: 'A fixed-term deposit ends soon' })
+    const offerEnding = group.getByRole('switch', { name: 'An offer interest rate ends soon' })
     const amount = group.getByLabel('Warn when less than this amount is left')
-    await expect(group.getByRole('switch')).toHaveCount(6)
+    await expect(group.getByRole('switch')).toHaveCount(8)
+    await expect(depositEnding).toBeChecked()
+    await expect(offerEnding).toBeChecked()
     await expect(amount).toHaveValue('0.00')
     await double.click()
     await expect(double).not.toBeChecked()
+    await depositEnding.click()
+    await expect(depositEnding).not.toBeChecked()
     await amount.fill('-1')
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
@@ -2665,6 +2671,8 @@ test.describe('notifications', () => {
     await expect(page.getByText('The amount is saved.')).toBeVisible()
     await page.reload()
     await expect(double).not.toBeChecked()
+    await expect(depositEnding).not.toBeChecked()
+    await expect(offerEnding).toBeChecked()
     await expect(amount).toHaveValue('250.50')
     await expectAccessible(page)
   })
@@ -2861,5 +2869,109 @@ test.describe('logos', () => {
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('button', { name: 'Choose logo' })).toHaveCount(0)
     await expectLogo(page.getByRole('main'), 'picture')
+  })
+})
+
+test.describe('interest rates', () => {
+  const sharedSavings = '01970000-0000-7000-8000-000000000104'
+
+  test.beforeEach(async ({ page, request }) => {
+    await signIn(page.context())
+    await mock(request, 'interest-demo')
+  })
+
+  test('takes over a suggestion, edits, deletes and manually enters a rate', async ({ page }) => {
+    await page.goto(`/en-US/accounts/${savings}`)
+    await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
+    await expect(page.getByText('Your last interest payments fit 2%.')).toBeVisible()
+    await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
+    await expectAccessible(page)
+
+    // Opening the suggestion fills the form without storing anything until saved.
+    await page.getByRole('button', { name: 'Use suggestion' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Add interest rate' })
+    await expect(dialog.getByLabel(/Interest rate/)).toHaveValue('2')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByText('No interest rate entered yet.')).toBeVisible()
+
+    // Saving stores the rate and shows the yearly estimate before tax.
+    await page.getByRole('button', { name: 'Use suggestion' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Add rate' }).click()
+    await expect(page.getByText('The interest rate is saved.')).toBeVisible()
+    await expect(page.getByText('Interest so far this year')).toBeVisible()
+    await expect(page.getByText('Expected for the whole year')).toBeVisible()
+    await expectAccessible(page)
+
+    const history = page.getByRole('listitem').filter({ hasText: '2%' })
+    await history.getByRole('button', { name: /^Change / }).click()
+    const edit = page.getByRole('dialog', { name: 'Change interest rate' })
+    await edit.getByLabel(/Interest rate/).fill('3')
+    await edit.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('3%', { exact: true })).toBeVisible()
+
+    // Delete the entered rate through the confirmation dialog.
+    await page
+      .getByRole('listitem')
+      .getByRole('button', { name: /^Delete / })
+      .click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete rate' }).click()
+    await expect(page.getByText('The interest rate is deleted.')).toBeVisible()
+
+    // Enter a rate manually.
+    await page.getByRole('button', { name: 'Add rate' }).click()
+    const addDialog = page.getByRole('dialog', { name: 'Add interest rate' })
+    await addDialog.getByLabel(/Interest rate/).fill('2.375')
+    await addDialog.getByRole('button', { name: 'Add rate' }).click()
+    await expect(page.getByText('2.375%').first()).toBeVisible()
+  })
+
+  test('shows the shared rate without editing buttons to a non-manager', async ({ page }) => {
+    await page.goto(`/en-US/accounts/${sharedSavings}`)
+    await expect(page.getByRole('heading', { level: 2, name: 'Interest' })).toBeVisible()
+    await expect(page.getByText('2.5%').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add rate' })).toHaveCount(0)
+    await expect(page.getByRole('listitem').getByRole('button', { name: /^Change / })).toHaveCount(0)
+    await expect(page.getByRole('listitem').getByRole('button', { name: /^Delete / })).toHaveCount(0)
+    await expectAccessible(page)
+  })
+
+  test('shows interest in forecast and goals in English at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+
+    await page.goto('/en-US/forecast')
+    await expect(page.getByText('Expected interest')).toBeVisible()
+    await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
+    await page.getByText('Show as table').click()
+    await expect(page.getByRole('columnheader', { name: 'Interest' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'Returning deposits' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+
+    await page.goto('/en-US/goals')
+    await expect(page.getByText(/Includes .* expected interest \(estimate before tax\)/)).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+  })
+
+  test('shows interest on accounts, forecast and goals in German at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 780 })
+    await page.goto(`/de-DE/accounts/${savings}`)
+    await expect(page.getByRole('heading', { level: 2, name: 'Zinsen' })).toBeVisible()
+    await expect(page.getByText('Schätzung vor Steuern')).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+
+    await page.goto('/de-DE/forecast')
+    await expect(page.getByText('Erwartete Zinsen')).toBeVisible()
+    await page.getByText('Als Tabelle zeigen').click()
+    await expect(page.getByRole('columnheader', { name: 'Zinsen' })).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: 'Fälliges Festgeld' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+
+    await page.goto('/de-DE/goals')
+    await expect(page.getByText(/Enthält .* erwartete Zinsen \(Schätzung vor Steuern\)/)).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
   })
 })

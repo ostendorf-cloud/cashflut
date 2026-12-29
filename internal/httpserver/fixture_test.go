@@ -50,6 +50,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/household"
 	"github.com/ostendorf-cloud/cashflut/internal/httpserver"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 	"github.com/ostendorf-cloud/cashflut/internal/logo"
 	"github.com/ostendorf-cloud/cashflut/internal/model"
 	"github.com/ostendorf-cloud/cashflut/internal/oidcstub"
@@ -302,7 +303,7 @@ func (f *fixture) build(t *testing.T, connections *connection.Service, allowed .
 	return httpserver.New(httpserver.Options{
 		Logger: f.logger, Pool: f.pool,
 		Auth:       f.auth,
-		Households: households, Accounts: account.New(f.pool, f.cipher, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
+		Households: households, Accounts: account.New(f.pool, f.cipher, f.clock.Now), Interests: interest.New(f.pool, f.clock.Now), Connections: connections, Depots: f.depots, Categories: category.New(f.pool), Contracts: contract.New(f.pool, f.clock.Now), Budgets: budget.New(f.pool, f.clock.Now), Goals: goal.New(f.pool, f.clock.Now), Projects: project.New(f.pool), Forecasts: forecast.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now), Statistics: statistics.New(f.pool, f.clock.Now),
 		Statements: statement.New(f.pool, f.cipher), Exports: export.New(f.pool), Push: f.push, Models: f.models, Suggestions: f.suggestions, Questions: f.questions,
 		Taxes: tax.New(f.pool, f.files), Documents: document.New(f.pool, f.files), Logos: f.logos(), Files: f.files,
 		Events: f.bus, KeepAlive: 20 * time.Millisecond, Now: f.clock.Now, AppURL: appURL, AllowedHosts: []string{"app.example.com"},

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 )
 
 // The states of a goal.
@@ -32,7 +33,7 @@ type Goal struct {
 	// Saved and Missing are empty when unlinked or unknown.
 	Saved, Missing string
 	// PerMonth is only set for an open goal with a date.
-	PerMonth, State string
+	PerMonth, Interest, State string
 }
 
 // Counts says whether a goal may count an account: it has the currency of the goal and is no loan,
@@ -45,29 +46,29 @@ func counts(spaceKind string, spaceID uuid.UUID, currency string, a sqlcgen.List
 	return a.Currency == currency && a.Kind != "loan" && (spaceKind == personal || a.SpaceID == spaceID)
 }
 
-// Figures computes a goal from its row and the accounts that the person sees.
-func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccountsRow, today time.Time) Goal {
+// Figures computes a goal from its row, the accounts that the person sees and any interest rates.
+func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccountsRow, rates *interest.Loaded, today time.Time) Goal {
 	g := Goal{
 		ID: row.ID, SpaceID: row.SpaceID, SpaceKind: row.SpaceKind, Name: row.Name, Amount: row.Amount,
 		Currency: row.Currency, DueOn: row.DueOn,
 	}
 	saved := row.SavedAmount
+	var linked sqlcgen.ListAccountsRow
 	// A goal without both lost its account.
 	if saved == "" {
-		var a sqlcgen.ListAccountsRow
 		ok := false
 		if row.AccountID != nil {
-			a, ok = accounts[AccountKey{ID: *row.AccountID, Currency: row.Currency}]
+			linked, ok = accounts[AccountKey{ID: *row.AccountID, Currency: row.Currency}]
 		}
-		if !ok || !Counts(row, a) {
+		if !ok || !Counts(row, linked) {
 			g.State = Unlinked
 			return g
 		}
 		g.AccountID = row.AccountID
 		if row.SpaceKind == personal {
-			saved = a.MyBalance
+			saved = linked.MyBalance
 		} else {
-			saved = a.Balance
+			saved = linked.Balance
 		}
 	}
 	have, ok := new(big.Rat).SetString(saved)
@@ -91,7 +92,23 @@ func Figures(row sqlcgen.ListGoalsRow, accounts map[AccountKey]sqlcgen.ListAccou
 		g.State = Overdue
 	default:
 		g.State = Open
-		g.PerMonth = perMonth(missing, fullMonths(today, due)).FloatString(2)
+		need := missing
+		if g.AccountID != nil && rates != nil {
+			share := big.NewRat(100, 1)
+			if row.SpaceKind == personal {
+				if parsed, ok := new(big.Rat).SetString(linked.MySharePercent); ok {
+					share = parsed
+				}
+			}
+			if expected, ok := rates.GoalInterest(*g.AccountID, due, share); ok {
+				g.Interest = expected.FloatString(2)
+				need = new(big.Rat).Sub(missing, expected)
+				if need.Sign() < 0 {
+					need = new(big.Rat)
+				}
+			}
+		}
+		g.PerMonth = perMonth(need, fullMonths(today, due)).FloatString(2)
 	}
 	return g
 }

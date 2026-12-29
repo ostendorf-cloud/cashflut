@@ -21,6 +21,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 )
 
 // The views.
@@ -71,6 +72,8 @@ type Currency struct {
 	// Usual is nil and Months is empty without enough history.
 	Usual  *Usual
 	Months []Month
+	// Interest is the sum over the shown months, or empty when no counted account has a rate.
+	Interest string
 	// LeftPerMonth, GoalsPerMonth and GoalsState are empty without enough history, the last two also
 	// without a goal that needs an amount per month.
 	LeftPerMonth, GoalsPerMonth, GoalsState string
@@ -80,7 +83,7 @@ type Currency struct {
 type Usual struct{ Income, Spending, Saved, Moved, Contracts string }
 
 // Month is the balance expected at the end of a month, as "2006-01".
-type Month struct{ Month, Amount, Low, High, Contracts string }
+type Month struct{ Month, Amount, Low, High, Contracts, Interest, Deposits string }
 
 // counted are the accounts of one currency.
 type counted struct {
@@ -96,6 +99,10 @@ type data struct {
 	flows    map[string]sqlcgen.ListUsualFlowsRow
 	// needs are the amounts per month of the goals, by currency.
 	needs map[string]*big.Rat
+	// interestEvents are projected interest and returning deposits per currency.
+	interestEvents map[string][]interestEvent
+	// hasRate marks currencies with at least one counted account that has an active or paying rate.
+	hasRate map[string]bool
 }
 
 func number(text string) (*big.Rat, error) {
@@ -164,19 +171,114 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 }
 
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
+	until := firstOfMonth(today).AddDate(0, horizon+1, -1)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		all, err := goal.Accounts(ctx, q, userID)
+		accountRows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
 		if err != nil {
-			return err
+			return fmt.Errorf("list the accounts: %w", err)
 		}
+		all := goal.IndexAccounts(accountRows)
 		eligible := map[goal.AccountKey]bool{}
 		currencies, ids, err := accounts(view, all, eligible)
 		if err != nil {
 			return err
 		}
-		out = data{currencies: currencies, eligible: eligible, flows: map[string]sqlcgen.ListUsualFlowsRow{}, needs: map[string]*big.Rat{}}
+		rates, err := interest.Load(ctx, q, userID, accountRows, today)
+		if err != nil {
+			return err
+		}
+
+		out = data{
+			currencies:     currencies,
+			eligible:       eligible,
+			flows:          map[string]sqlcgen.ListUsualFlowsRow{},
+			needs:          map[string]*big.Rat{},
+			interestEvents: map[string][]interestEvent{},
+			hasRate:        map[string]bool{},
+		}
+
+		// Collect interest events and accounts whose past interest bookings should be excluded.
+		interestAcctIDs := []uuid.UUID{}
+		depositCurrencies := map[string]bool{}
+		hundred := big.NewRat(100, 1)
+
+		for _, key := range slices.SortedFunc(maps.Keys(all), func(a, b goal.AccountKey) int { return slices.Compare(a.ID[:], b.ID[:]) }) {
+			a := all[key]
+			if view == Household && a.SpaceKind != Household {
+				continue
+			}
+			share := hundred
+			if view == Person {
+				var err error
+				share, err = number(a.MySharePercent)
+				if err != nil {
+					return err
+				}
+				if share.Sign() == 0 {
+					continue
+				}
+			}
+			isLiquidSavings := a.Kind == interest.KindSavings && eligible[key]
+			isVisibleDeposit := a.Kind == interest.KindFixedTerm && a.Balance != "" && currencies[a.Currency] != nil
+			if isLiquidSavings && rates.Current(a.ID) != nil {
+				interestAcctIDs = append(interestAcctIDs, a.ID)
+			}
+			if isVisibleDeposit && rates.DepositStillPays(a.ID) {
+				depositCurrencies[a.Currency] = true
+			}
+			if !isLiquidSavings && !isVisibleDeposit {
+				continue
+			}
+			if !rates.HasRateForHorizon(a.ID, until) {
+				continue
+			}
+			out.hasRate[a.Currency] = true
+			for _, p := range rates.Payments(a.ID, until) {
+				ev := interestEvent{
+					day:      p.Day,
+					interest: interest.Round2(new(big.Rat).Quo(new(big.Rat).Mul(p.Interest, share), hundred)),
+				}
+				if p.Principal != nil {
+					ev.deposit = interest.Round2(new(big.Rat).Quo(new(big.Rat).Mul(p.Principal, share), hundred))
+				}
+				out.interestEvents[a.Currency] = append(out.interestEvents[a.Currency], ev)
+			}
+		}
+
+		// When a deposit in a currency still pays interest, exclude interest bookings on current
+		// accounts in that currency as well, because fixed-term deposits pay there.
+		if len(depositCurrencies) > 0 {
+			for key := range eligible {
+				a := all[key]
+				if a.Kind == "current" && depositCurrencies[a.Currency] {
+					interestAcctIDs = append(interestAcctIDs, a.ID)
+				}
+			}
+		}
+
+		excludedIDs := append([]uuid.UUID{}, paidIDs...)
+		if len(interestAcctIDs) > 0 {
+			slices.SortFunc(interestAcctIDs, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+			interestAcctIDs = slices.Compact(interestAcctIDs)
+			since := firstOfMonth(today).AddDate(0, -history, 0)
+			bookings, err := q.ListInterestBookings(ctx, sqlcgen.ListInterestBookingsParams{
+				AccountIds: interestAcctIDs,
+				Since:      since.Format(time.DateOnly),
+			})
+			if err != nil {
+				return fmt.Errorf("read the interest bookings: %w", err)
+			}
+			for _, b := range bookings {
+				account := all[goal.AccountKey{ID: b.AccountID, Currency: b.Currency}]
+				if account.Kind == "current" && !depositCurrencies[b.Currency] {
+					continue
+				}
+				excludedIDs = append(excludedIDs, b.ID)
+			}
+		}
+
 		flows, err := q.ListUsualFlows(ctx, sqlcgen.ListUsualFlowsParams{
-			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountIds: ids, PaidIds: paidIDs,
+			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountIds: ids, ExcludedIds: excludedIDs,
 		})
 		if err != nil {
 			return fmt.Errorf("read the usual flows: %w", err)
@@ -193,13 +295,16 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 			if (row.SpaceKind == Household) != (view == Household) {
 				continue
 			}
-			g := goal.Figures(row, all, today)
+			g := goal.Figures(row, all, rates, today)
 			if g.PerMonth == "" {
 				continue
 			}
 			amount, err := number(g.PerMonth)
 			if err != nil {
 				return err
+			}
+			if amount.Sign() == 0 {
+				continue
 			}
 			if out.needs[g.Currency] == nil {
 				out.needs[g.Currency] = new(big.Rat)
@@ -236,11 +341,20 @@ func (d data) currency(code string, today time.Time, payments []contract.Payment
 		Income: income.FloatString(2), Spending: spending.FloatString(2), Saved: saved.FloatString(2),
 		Moved: moved.FloatString(2), Contracts: perMonth(payments, today, true).FloatString(2),
 	}
-	for _, p := range (course{today: today, balance: c.balance, net: net, rest: rest, variance: variance, payments: payments}).points() {
+	totalInterest := new(big.Rat)
+	for _, p := range (course{
+		today: today, balance: c.balance, net: net, rest: rest, variance: variance,
+		payments: payments, interest: d.interestEvents[code],
+	}).points() {
+		totalInterest.Add(totalInterest, p.interest)
 		out.Months = append(out.Months, Month{
 			Month: p.month.Format("2006-01"), Amount: p.amount.FloatString(2), Low: p.low.FloatString(2),
 			High: p.high.FloatString(2), Contracts: p.contracts.FloatString(2),
+			Interest: p.interest.FloatString(2), Deposits: p.deposits.FloatString(2),
 		})
+	}
+	if d.hasRate[code] {
+		out.Interest = totalInterest.FloatString(2)
 	}
 	remains := left(income, spending, moved, perMonth(payments, today, false))
 	out.LeftPerMonth = remains.FloatString(2)

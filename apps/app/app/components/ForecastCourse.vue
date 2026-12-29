@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import type { Schemas } from '@cashflut/api-client'
 import { VisArea, VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
+import { hasNonZeroAmount } from '~/utils/interest'
 import {
   ChartContainer,
   ChartCrosshair,
@@ -16,10 +17,16 @@ const props = defineProps<{
   balance: string
   months: Schemas['ForecastMonth'][]
   currency: string
+  hasInterest?: boolean
 }>()
 const { t } = useI18n()
 const { money, monthName, tick } = useFormat()
 const heading = useId()
+
+const showInterest = computed(
+  () => !!props.hasInterest || hasNonZeroAmount(props.months.map((item) => item.interest)),
+)
+const showDeposits = computed(() => hasNonZeroAmount(props.months.map((item) => item.deposits)))
 
 const config = computed<ChartConfig>(() => ({
   balance: { label: t('forecast.course.expected'), color: 'var(--chart-1)' },
@@ -140,7 +147,9 @@ const tooltip = (point: Point, at: number | Date) =>
         <ChartCrosshair :template="tooltip" color="transparent" />
       </VisXYContainer>
     </ChartContainer>
-    <p class="text-sm text-muted-foreground">{{ t('forecast.course.note') }}</p>
+    <p class="text-sm text-muted-foreground">
+      {{ showInterest ? t('forecast.course.noteWithInterest') : t('forecast.course.note') }}
+    </p>
     <details>
       <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
       <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="t('forecast.course.title')">
@@ -152,6 +161,12 @@ const tooltip = (point: Point, at: number | Date) =>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.course.low') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.course.high') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.based.contracts') }}</th>
+              <th v-if="showInterest" scope="col" class="p-2 text-right font-medium">
+                {{ t('forecast.course.interest') }}
+              </th>
+              <th v-if="showDeposits" scope="col" class="p-2 text-right font-medium">
+                {{ t('forecast.course.deposits') }}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -165,6 +180,12 @@ const tooltip = (point: Point, at: number | Date) =>
                 class="p-2 text-right whitespace-nowrap tabular-nums"
               >
                 {{ money(value, currency) }}
+              </td>
+              <td v-if="showInterest" class="p-2 text-right whitespace-nowrap tabular-nums">
+                {{ money(item.interest, currency) }}
+              </td>
+              <td v-if="showDeposits" class="p-2 text-right whitespace-nowrap tabular-nums">
+                {{ money(item.deposits, currency) }}
               </td>
             </tr>
           </tbody>

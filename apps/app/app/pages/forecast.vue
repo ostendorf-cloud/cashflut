@@ -89,7 +89,7 @@ const currencyOptions = computed(() =>
     </template>
 
     <template v-if="shown">
-      <dl class="grid gap-3 sm:grid-cols-3">
+      <dl class="grid gap-3 sm:grid-cols-3" :class="{ 'lg:grid-cols-4': shown.interest !== null }">
         <div class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
           <dt class="text-sm text-muted-foreground">{{ t('forecast.figure.balance') }}</dt>
           <dd class="text-lg font-semibold break-words tabular-nums">{{ amount(shown.balance) }}</dd>
@@ -110,6 +110,13 @@ const currencyOptions = computed(() =>
               {{ amount(shown.left_per_month) }}
             </dd>
           </div>
+          <div v-if="shown.interest !== null" class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+            <dt class="text-sm text-muted-foreground">{{ t('forecast.figure.interest') }}</dt>
+            <dd class="text-lg font-semibold break-words tabular-nums">
+              {{ amount(shown.interest) }}
+            </dd>
+            <dd class="text-sm break-words text-muted-foreground">{{ t('interest.beforeTax') }}</dd>
+          </div>
         </template>
       </dl>
       <p v-if="shown.accounts_missing > 0" class="text-sm text-muted-foreground">
@@ -122,6 +129,7 @@ const currencyOptions = computed(() =>
           :balance="shown.balance"
           :months="shown.months"
           :currency="currency"
+          :has-interest="shown.interest !== null"
         />
         <section class="flex min-w-0 flex-col gap-3" aria-labelledby="forecast-based">
           <h2 id="forecast-based" class="font-semibold">{{ t('forecast.based.title') }}</h2>

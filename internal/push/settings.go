@@ -18,15 +18,15 @@ var amountPattern = regexp.MustCompile(`^[0-9]{1,15}(\.[0-9]{1,4})?$`)
 
 // Settings is what a person wants to hear about, on all devices.
 type Settings struct {
-	ConsentEnding, SyncFailing, UnusualCharge, DoubleCharge, LowLeftover, NoticeDate bool
+	ConsentEnding, SyncFailing, UnusualCharge, DoubleCharge, LowLeftover, NoticeDate, DepositEnding, OfferEnding bool
 	// LowLeftoverBelow is a decimal: less than this left for the month is announced.
 	LowLeftoverBelow string
 }
 
 // Change are the settings to change. A nil field stays as it is.
 type Change struct {
-	ConsentEnding, SyncFailing, UnusualCharge, DoubleCharge, LowLeftover, NoticeDate *bool
-	LowLeftoverBelow                                                                 *string
+	ConsentEnding, SyncFailing, UnusualCharge, DoubleCharge, LowLeftover, NoticeDate, DepositEnding, OfferEnding *bool
+	LowLeftoverBelow                                                                                             *string
 }
 
 func ensureSettings(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) error {
@@ -43,7 +43,7 @@ func ReadSettings(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (Se
 	if db.IsNoRows(err) {
 		return Settings{
 			ConsentEnding: true, SyncFailing: true, UnusualCharge: true, DoubleCharge: true, LowLeftover: true,
-			NoticeDate: true, LowLeftoverBelow: "0",
+			NoticeDate: true, DepositEnding: true, OfferEnding: true, LowLeftoverBelow: "0",
 		}, nil
 	}
 	if err != nil {
@@ -52,7 +52,7 @@ func ReadSettings(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (Se
 	return Settings{
 		ConsentEnding: row.ConsentEnding, SyncFailing: row.SyncFailing, UnusualCharge: row.UnusualCharge,
 		DoubleCharge: row.DoubleCharge, LowLeftover: row.LowLeftover, NoticeDate: row.NoticeDate,
-		LowLeftoverBelow: row.LowLeftoverBelow,
+		DepositEnding: row.DepositEnding, OfferEnding: row.OfferEnding, LowLeftoverBelow: row.LowLeftoverBelow,
 	}, nil
 }
 
@@ -77,7 +77,7 @@ func (s *Service) SaveSettings(ctx context.Context, userID uuid.UUID, c Change) 
 		if err := q.UpdateNotificationSettings(ctx, sqlcgen.UpdateNotificationSettingsParams{
 			UserID: userID, ConsentEnding: c.ConsentEnding, SyncFailing: c.SyncFailing, UnusualCharge: c.UnusualCharge,
 			DoubleCharge: c.DoubleCharge, LowLeftover: c.LowLeftover, NoticeDate: c.NoticeDate,
-			LowLeftoverBelow: c.LowLeftoverBelow,
+			DepositEnding: c.DepositEnding, OfferEnding: c.OfferEnding, LowLeftoverBelow: c.LowLeftoverBelow,
 		}); err != nil {
 			return fmt.Errorf("change the settings: %w", err)
 		}

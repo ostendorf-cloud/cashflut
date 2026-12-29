@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 )
 
 const today = "2026-06-20"
@@ -261,6 +262,75 @@ func TestNoticeDate(t *testing.T) {
 			}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Error(diff)
+			}
+		})
+	}
+}
+
+func TestDepositAndOfferEnding(t *testing.T) {
+	t.Parallel()
+	termID := id(11)
+	nextID := id(12)
+	for name, tc := range map[string]struct {
+		kind      string
+		endsOn    string
+		hasLater  bool
+		wantDep   bool
+		wantOffer bool
+	}{
+		"deposit today":         {kind: interest.KindFixedTerm, endsOn: today, wantDep: true},
+		"deposit in 14 days":    {kind: interest.KindFixedTerm, endsOn: "2026-07-04", wantDep: true},
+		"deposit in 15 days":    {kind: interest.KindFixedTerm, endsOn: "2026-07-05"},
+		"deposit yesterday":     {kind: interest.KindFixedTerm, endsOn: "2026-06-19"},
+		"deposit renewed":       {kind: interest.KindFixedTerm, endsOn: "2026-07-01", hasLater: true},
+		"offer today":           {kind: interest.KindSavings, endsOn: today, wantOffer: true},
+		"offer in 14 days":      {kind: interest.KindSavings, endsOn: "2026-07-04", wantOffer: true},
+		"offer in 15 days":      {kind: interest.KindSavings, endsOn: "2026-07-05"},
+		"offer yesterday":       {kind: interest.KindSavings, endsOn: "2026-06-19"},
+		"offer with later term": {kind: interest.KindSavings, endsOn: "2026-07-01", hasLater: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			endDay := day(tc.endsOn)
+			payout := interest.PayoutAtEnd
+			if tc.kind == interest.KindSavings {
+				payout = interest.PayoutMonthly
+			}
+			terms := []interest.Term{
+				{ID: termID, Kind: tc.kind, ValidFrom: day("2026-01-01"), Rate: rat("3"), Payout: payout, EndsOn: &endDay},
+			}
+			if tc.hasLater {
+				laterEnd := day("2027-07-01")
+				terms = append(terms, interest.Term{
+					ID: nextID, Kind: tc.kind, ValidFrom: endDay, Rate: rat("2.5"), Payout: payout, EndsOn: &laterEnd,
+				})
+			}
+			loaded := interest.FromSnapshots([]interest.AccountSnapshot{
+				{AccountID: giro, Kind: tc.kind, Balance: rat("10000"), Terms: terms},
+			}, day(today))
+			got := evaluate(t, alert.Input{Interest: loaded}, alert.Wanted{DepositEnding: true, OfferEnding: true})
+			var want []alert.Alert
+			if tc.wantDep {
+				want = append(want, alert.Alert{Kind: alert.DepositEnding, Subjects: []string{termID.String() + ":" + tc.endsOn}})
+			}
+			if tc.wantOffer {
+				want = append(want, alert.Alert{Kind: alert.OfferEnding, Subjects: []string{termID.String() + ":" + tc.endsOn}})
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Error(diff)
+			}
+			// Each switch alone only emits its own kind.
+			if tc.wantDep {
+				onlyOffer := evaluate(t, alert.Input{Interest: loaded}, alert.Wanted{OfferEnding: true})
+				if len(onlyOffer) != 0 {
+					t.Errorf("offer-only switch emitted deposit alert: %+v", onlyOffer)
+				}
+			}
+			if tc.wantOffer {
+				onlyDep := evaluate(t, alert.Input{Interest: loaded}, alert.Wanted{DepositEnding: true})
+				if len(onlyDep) != 0 {
+					t.Errorf("deposit-only switch emitted offer alert: %+v", onlyDep)
+				}
 			}
 		})
 	}

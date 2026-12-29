@@ -17,7 +17,7 @@ func toGoal(g goal.Goal) gen.Goal {
 	return gen.Goal{
 		Id: g.ID, SpaceId: g.SpaceID, Name: g.Name, Amount: g.Amount, Currency: g.Currency, DueOn: optional(g.DueOn),
 		AccountId: g.AccountID, Saved: optional(g.Saved), Missing: optional(g.Missing), PerMonth: optional(g.PerMonth),
-		State: gen.GoalState(g.State),
+		Interest: optional(g.Interest), State: gen.GoalState(g.State),
 	}
 }
 

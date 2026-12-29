@@ -131,10 +131,15 @@ describe('the service worker', () => {
       'contracts',
       'Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen.',
     ],
+    ['deposit_ending', 'en-US', '', 'A fixed-term deposit ends soon. Check it in Cashflut.'],
+    ['deposit_ending', 'de-DE', '', 'Ein Festgeld läuft bald aus. Sieh in Cashflut nach.'],
+    ['offer_ending', 'en-US', '', 'An offer interest rate ends soon. Check it in Cashflut.'],
+    ['offer_ending', 'de-DE', '', 'Ein Aktionszins läuft bald aus. Sieh in Cashflut nach.'],
   ])('shows %s in %s and opens %s', (kind, locale, page, body) => {
     const note = buildNotification({ kind, locale }, texts, '/money/')
     expect(note.title).toBe(product)
-    expect(note.options).toMatchObject({ body, tag: kind, data: { url: `/money/${locale}/${page}` } })
+    const suffix = page ? `/${page}` : ''
+    expect(note.options).toMatchObject({ body, tag: kind, data: { url: `/money/${locale}${suffix}` } })
   })
 
   it.each(['budget_reached', 'constructor', ''])('opens the start page for the kind "%s"', (kind) => {

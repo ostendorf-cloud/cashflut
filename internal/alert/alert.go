@@ -21,6 +21,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
+	"github.com/ostendorf-cloud/cashflut/internal/interest"
 )
 
 // The kinds of an alert. They are also the kinds of the messages and of the stored marks.
@@ -29,6 +30,8 @@ const (
 	DoubleCharge  = "double_charge"
 	LowLeftover   = "low_leftover"
 	NoticeDate    = "notice_date"
+	DepositEnding = "deposit_ending"
+	OfferEnding   = "offer_ending"
 )
 
 const (
@@ -56,8 +59,9 @@ type Wanted struct {
 	Unusual, Double *time.Time
 	// LeftoverBelow is nil when the kind is off, else less than this amount left is announced, in
 	// each currency.
-	LeftoverBelow *big.Rat
-	Notice        bool
+	LeftoverBelow              *big.Rat
+	Notice                     bool
+	DepositEnding, OfferEnding bool
 }
 
 // Alert is one kind with what is due of it.
@@ -71,6 +75,8 @@ type Input struct {
 	Signals contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
 	Accounts map[goal.AccountKey]sqlcgen.ListAccountsRow
+	// Interest holds loaded interest terms of the visible accounts.
+	Interest *interest.Loaded
 	// Today is the UTC day.
 	Today time.Time
 }
@@ -120,6 +126,19 @@ func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
 			}
 			return nil
 		},
+		func() error {
+			if !wanted.DepositEnding && !wanted.OfferEnding {
+				return nil
+			}
+			deposits, offers := in.Interest.Expiring(noticeDays)
+			if wanted.DepositEnding {
+				add(DepositEnding, deposits)
+			}
+			if wanted.OfferEnding {
+				add(OfferEnding, offers)
+			}
+			return nil
+		},
 	}
 	for _, step := range steps {
 		if err := ctx.Err(); err != nil {
@@ -152,13 +171,27 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	y, m, d := s.now().UTC().Date()
 	in := Input{Today: time.Date(y, m, d, 0, 0, 0, 0, time.UTC)}
 	var err error
-	if in.Signals, err = s.contracts.Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)); err != nil {
-		return nil, fmt.Errorf("read what the alerts need: %w", err)
+	needSignals := wanted.Unusual != nil || wanted.Double != nil || wanted.LeftoverBelow != nil || wanted.Notice
+	if needSignals {
+		if in.Signals, err = s.contracts.Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)); err != nil {
+			return nil, fmt.Errorf("read what the alerts need: %w", err)
+		}
 	}
-	if wanted.LeftoverBelow != nil {
+	needAccounts := wanted.LeftoverBelow != nil || wanted.DepositEnding || wanted.OfferEnding
+	if needAccounts {
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-			in.Accounts, err = goal.Accounts(ctx, q, userID)
-			return err
+			rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+			if err != nil {
+				return fmt.Errorf("list the accounts: %w", err)
+			}
+			if wanted.LeftoverBelow != nil {
+				in.Accounts = goal.IndexAccounts(rows)
+			}
+			if wanted.DepositEnding || wanted.OfferEnding {
+				in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
+				return err
+			}
+			return nil
 		})
 		if err != nil {
 			return nil, fmt.Errorf("read the balances: %w", err)

@@ -13,8 +13,8 @@ import (
 func toForecastCurrency(c forecast.Currency) gen.ForecastCurrency {
 	out := gen.ForecastCurrency{
 		Currency: c.Currency, Balance: optional(c.Balance), AccountsMissing: c.AccountsMissing, FullMonths: c.FullMonths,
-		Months: []gen.ForecastMonth{}, LeftPerMonth: optional(c.LeftPerMonth), GoalsPerMonth: optional(c.GoalsPerMonth),
-		GoalsState: (*gen.GoalsState)(optional(c.GoalsState)),
+		Months: []gen.ForecastMonth{}, Interest: optional(c.Interest), LeftPerMonth: optional(c.LeftPerMonth),
+		GoalsPerMonth: optional(c.GoalsPerMonth), GoalsState: (*gen.GoalsState)(optional(c.GoalsState)),
 	}
 	if u := c.Usual; u != nil {
 		out.Usual = &gen.ForecastUsual{
@@ -22,7 +22,10 @@ func toForecastCurrency(c forecast.Currency) gen.ForecastCurrency {
 		}
 	}
 	for _, m := range c.Months {
-		out.Months = append(out.Months, gen.ForecastMonth{Month: m.Month, Amount: m.Amount, Low: m.Low, High: m.High, Contracts: m.Contracts})
+		out.Months = append(out.Months, gen.ForecastMonth{
+			Month: m.Month, Amount: m.Amount, Low: m.Low, High: m.High, Contracts: m.Contracts,
+			Interest: m.Interest, Deposits: m.Deposits,
+		})
 	}
 	return out
 }

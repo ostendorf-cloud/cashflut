@@ -174,6 +174,34 @@ export function useMutations() {
       ),
     onSettled: () => refresh('accounts', 'statistics', 'contracts'),
   })
+  const createInterestTerm = useMutation({
+    mutation: async (input: { accountId: string; term: Schemas['InterestTermInput'] }) =>
+      body(
+        await $api.POST('/v1/accounts/{id}/interest-terms', {
+          params: { path: { id: input.accountId } },
+          body: input.term,
+        }),
+      ),
+    onSettled: () => refresh('accounts'),
+  })
+  const updateInterestTerm = useMutation({
+    mutation: async (input: { accountId: string; termId: string; term: Schemas['InterestTermInput'] }) =>
+      body(
+        await $api.PUT('/v1/accounts/{id}/interest-terms/{term_id}', {
+          params: { path: { id: input.accountId, term_id: input.termId } },
+          body: input.term,
+        }),
+      ),
+    onSettled: () => refresh('accounts'),
+  })
+  const deleteInterestTerm = useMutation({
+    mutation: async (input: { accountId: string; termId: string }) => {
+      await $api.DELETE('/v1/accounts/{id}/interest-terms/{term_id}', {
+        params: { path: { id: input.accountId, term_id: input.termId } },
+      })
+    },
+    onSettled: () => refresh('accounts'),
+  })
   const addTransaction = useMutation({
     mutation: async (input: Schemas['TransactionCreateInput']) =>
       body(await $api.POST('/v1/transactions', { body: input })),
@@ -324,7 +352,8 @@ export function useMutations() {
     onSettled: refreshDepots,
   })
 
-  const refreshSorting = () => refresh('categories', 'rules', 'transactions', 'statistics', 'contracts')
+  const refreshSorting = () =>
+    refresh('accounts', 'categories', 'rules', 'transactions', 'statistics', 'contracts')
 
   const createCategory = useMutation({
     mutation: async (input: Schemas['CategoryInput']) =>
@@ -380,12 +409,12 @@ export function useMutations() {
           body: { category_id: input.categoryId },
         }),
       ),
-    onSettled: () => refresh('transactions', 'statistics', 'contracts'),
+    onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
   const resetCategory = useMutation({
     mutation: async (id: string) =>
       body(await $api.DELETE('/v1/transactions/{id}/category', { params: { path: { id } } })),
-    onSettled: () => refresh('transactions', 'statistics', 'contracts'),
+    onSettled: () => refresh('accounts', 'transactions', 'statistics', 'contracts'),
   })
 
   // Accepting and dismissing wait for the list: the focus goes to what is left of it.
@@ -696,6 +725,9 @@ export function useMutations() {
     assignAccount,
     createAccount,
     setBalance,
+    createInterestTerm,
+    updateInterestTerm,
+    deleteInterestTerm,
     addTransaction,
     changeTransaction,
     removeTransaction,

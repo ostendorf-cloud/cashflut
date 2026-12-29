@@ -42,6 +42,8 @@ const (
 	KindDoubleCharge  = alert.DoubleCharge
 	KindLowLeftover   = alert.LowLeftover
 	KindNoticeDate    = alert.NoticeDate
+	KindDepositEnding = alert.DepositEnding
+	KindOfferEnding   = alert.OfferEnding
 )
 
 const (
@@ -304,7 +306,7 @@ func (s *Service) claim(ctx context.Context, userID uuid.UUID) (out claimed, err
 func (s *Service) claimCheck(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID,
 	settings sqlcgen.GetNotificationSettingsRow, now time.Time,
 ) (*alert.Wanted, error) {
-	if s.o.Alerts == nil || (!settings.UnusualCharge && !settings.DoubleCharge && !settings.LowLeftover && !settings.NoticeDate) {
+	if s.o.Alerts == nil || (!settings.UnusualCharge && !settings.DoubleCharge && !settings.LowLeftover && !settings.NoticeDate && !settings.DepositEnding && !settings.OfferEnding) {
 		return nil, nil
 	}
 	n, err := q.ClaimAlertCheck(ctx, sqlcgen.ClaimAlertCheckParams{UserID: userID, At: now})
@@ -332,9 +334,11 @@ func (s *Service) claimCheck(ctx context.Context, q *sqlcgen.Queries, userID uui
 		return &since
 	}
 	wanted := &alert.Wanted{
-		Unusual: active(settings.UnusualCharge, settings.UnusualChargeSince),
-		Double:  active(settings.DoubleCharge, settings.DoubleChargeSince),
-		Notice:  settings.NoticeDate,
+		Unusual:       active(settings.UnusualCharge, settings.UnusualChargeSince),
+		Double:        active(settings.DoubleCharge, settings.DoubleChargeSince),
+		Notice:        settings.NoticeDate,
+		DepositEnding: settings.DepositEnding,
+		OfferEnding:   settings.OfferEnding,
 	}
 	if settings.LowLeftover {
 		below, ok := new(big.Rat).SetString(settings.LowLeftoverBelow)

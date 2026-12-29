@@ -158,7 +158,7 @@ func TestAddMonths(t *testing.T) {
 		{"2026-12-15", 1, "2027-01-15"},
 		{"2024-02-29", 12, "2025-02-28"},
 	} {
-		if got := addMonths(date(t, tc.from), tc.months).Format(time.DateOnly); got != tc.want {
+		if got := AddMonths(date(t, tc.from), tc.months).Format(time.DateOnly); got != tc.want {
 			t.Errorf("%s %+d: %s, want %s", tc.from, tc.months, got, tc.want)
 		}
 	}

@@ -586,6 +586,48 @@ func (e ImportFormat) Valid() bool {
 	}
 }
 
+// Defines values for InterestKind.
+const (
+	InterestKindFixedTerm InterestKind = "fixed_term"
+	InterestKindSavings   InterestKind = "savings"
+)
+
+// Valid indicates whether the value is a known member of the InterestKind enum.
+func (e InterestKind) Valid() bool {
+	switch e {
+	case InterestKindFixedTerm:
+		return true
+	case InterestKindSavings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InterestPayout.
+const (
+	InterestPayoutAtEnd     InterestPayout = "at_end"
+	InterestPayoutMonthly   InterestPayout = "monthly"
+	InterestPayoutQuarterly InterestPayout = "quarterly"
+	InterestPayoutYearly    InterestPayout = "yearly"
+)
+
+// Valid indicates whether the value is a known member of the InterestPayout enum.
+func (e InterestPayout) Valid() bool {
+	switch e {
+	case InterestPayoutAtEnd:
+		return true
+	case InterestPayoutMonthly:
+		return true
+	case InterestPayoutQuarterly:
+		return true
+	case InterestPayoutYearly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InvitationState.
 const (
 	InvitationStateAccepted  InvitationState = "accepted"
@@ -692,6 +734,7 @@ const (
 	ImportTooManyRows         ProblemCode = "import_too_many_rows"
 	ImportUnreadable          ProblemCode = "import_unreadable"
 	ImportWrongAccount        ProblemCode = "import_wrong_account"
+	InterestTermOverlaps      ProblemCode = "interest_term_overlaps"
 	Internal                  ProblemCode = "internal"
 	InvalidRequest            ProblemCode = "invalid_request"
 	LimitReached              ProblemCode = "limit_reached"
@@ -791,6 +834,8 @@ func (e ProblemCode) Valid() bool {
 	case ImportUnreadable:
 		return true
 	case ImportWrongAccount:
+		return true
+	case InterestTermOverlaps:
 		return true
 	case Internal:
 		return true
@@ -1405,6 +1450,21 @@ type AccountInput struct {
 	//
 	// Examples: true
 	ResetName *bool `json:"reset_name,omitempty"`
+}
+
+// AccountInterest Interest terms, yearly estimate and suggestion for an account.
+type AccountInterest struct {
+	// Current The rate in force today, or null.
+	Current *InterestCurrent `json:"current"`
+
+	// Suggestion Suggested rate for a savings account, or null.
+	Suggestion *InterestSuggestion `json:"suggestion"`
+
+	// Terms Stored terms for the current kind of the account, newest first.
+	Terms []InterestTerm `json:"terms"`
+
+	// Year Estimated interest of the running calendar year before tax, or null.
+	Year *InterestYear `json:"year"`
 }
 
 // AccountKind The kind of an account.
@@ -3391,6 +3451,9 @@ type ExportAccount struct {
 	// Institution The bank or broker, or null.
 	Institution *Institution `json:"institution"`
 
+	// InterestTerms The stored interest terms of every kind.
+	InterestTerms []ExportInterestTerm `json:"interest_terms"`
+
 	// Kind The kind of an account.
 	Kind AccountKind `json:"kind"`
 
@@ -3784,6 +3847,45 @@ type ExportImport struct {
 	UndoneAt *time.Time `json:"undone_at"`
 }
 
+// ExportInterestTerm A stored interest term in the export.
+type ExportInterestTerm struct {
+	// AmountLimit Amount up to which the rate applies, or null.
+	//
+	// Examples: 50000.00
+	AmountLimit *string `json:"amount_limit"`
+
+	// BaseRate Rate above the limit and after an offer ends, or null.
+	//
+	// Examples: 1.00
+	BaseRate *string `json:"base_rate"`
+
+	// EndsOn Last day of a savings offer, or the day a fixed-term deposit ends.
+	//
+	// Examples: 2027-06-30
+	EndsOn *string `json:"ends_on"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind The account kind of a stored interest term.
+	Kind InterestKind `json:"kind"`
+
+	// Payout When interest is paid.
+	Payout InterestPayout `json:"payout"`
+
+	// Rate Interest rate in percent per year.
+	//
+	// Examples: 2.00
+	Rate string `json:"rate"`
+
+	// ValidFrom First day of the rate, or start of the fixed-term deposit.
+	//
+	// Examples: 2027-01-01
+	ValidFrom string `json:"valid_from"`
+}
+
 // ExportPerson The person.
 type ExportPerson struct {
 	// DisplayName The display name of the profile, null without one.
@@ -4078,6 +4180,11 @@ type ForecastCurrency struct {
 	// GoalsState Whether what is left is enough for the goals. Null with goals_per_month.
 	GoalsState *GoalsState `json:"goals_state"`
 
+	// Interest Sum of expected interest over the shown months, before tax. Null when no counted account has a rate.
+	//
+	// Examples: 200.00
+	Interest *string `json:"interest"`
+
 	// LeftPerMonth Usual income minus usual spending plus moved, minus the contracts that are no savings. Null without enough history.
 	//
 	// Examples: 520.00
@@ -4102,10 +4209,20 @@ type ForecastMonth struct {
 	// Examples: 20.00
 	Contracts string `json:"contracts"`
 
+	// Deposits Principal of fixed-term deposits returning in this month.
+	//
+	// Examples: 10000.00
+	Deposits string `json:"deposits"`
+
 	// High The upper end of the range.
 	//
 	// Examples: 1100.71
 	High string `json:"high"`
+
+	// Interest Expected interest due in this month, before tax.
+	//
+	// Examples: 16.99
+	Interest string `json:"interest"`
 
 	// Low The lower end of the range.
 	//
@@ -4172,6 +4289,11 @@ type Goal struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
+
+	// Interest Expected interest up to the target date, before tax. Null without a date or a rate.
+	//
+	// Examples: 99.59
+	Interest *string `json:"interest"`
 
 	// Missing What is still to save, at least zero. Null with saved.
 	//
@@ -4602,6 +4724,154 @@ type Institution struct {
 	//
 	// Examples: Stub Bank
 	Name string `json:"name"`
+}
+
+// InterestCurrent The interest rate in force today.
+type InterestCurrent struct {
+	// AmountLimit Amount up to which the rate applies, or null.
+	//
+	// Examples: 50000.00
+	AmountLimit *string `json:"amount_limit"`
+
+	// BaseRate Rate above the limit and after the end, or null.
+	//
+	// Examples: 1.00
+	BaseRate *string `json:"base_rate"`
+
+	// EndsOn End date of the rate in force, or null.
+	//
+	// Examples: 2027-06-30
+	EndsOn *string `json:"ends_on"`
+
+	// Payout When interest is paid.
+	Payout InterestPayout `json:"payout"`
+
+	// Rate Rate in force today in percent per year.
+	//
+	// Examples: 2.00
+	Rate string `json:"rate"`
+
+	// TermId The id of the term in force.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TermId openapi_types.UUID `json:"term_id"`
+
+	// ValidFrom First day of the rate in force.
+	//
+	// Examples: 2027-01-01
+	ValidFrom string `json:"valid_from"`
+}
+
+// InterestKind The account kind of a stored interest term.
+type InterestKind string
+
+// InterestPayout When interest is paid.
+type InterestPayout string
+
+// InterestSuggestion A rate derived from booked interest and daily balances of a savings account.
+type InterestSuggestion struct {
+	// Payments Number of interest payments the suggestion rests on.
+	//
+	// Examples: 3
+	Payments int `json:"payments"`
+
+	// Payout When interest is paid.
+	Payout InterestPayout `json:"payout"`
+
+	// Rate Suggested interest rate in percent per year.
+	//
+	// Examples: 2.00
+	Rate string `json:"rate"`
+
+	// ValidFrom Start day of the oldest period with this rate.
+	//
+	// Examples: 2027-01-01
+	ValidFrom string `json:"valid_from"`
+}
+
+// InterestTerm One stored interest rate term.
+type InterestTerm struct {
+	// AmountLimit Amount up to which the rate applies on a savings account, or null.
+	//
+	// Examples: 50000.00
+	AmountLimit *string `json:"amount_limit"`
+
+	// BaseRate Rate above the limit and after an offer ends on a savings account, or null.
+	//
+	// Examples: 1.00
+	BaseRate *string `json:"base_rate"`
+
+	// EndsOn Last day of a savings offer, or the day a fixed-term deposit ends.
+	//
+	// Examples: 2027-06-30
+	EndsOn *string `json:"ends_on"`
+
+	// Id The id.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Payout When interest is paid.
+	Payout InterestPayout `json:"payout"`
+
+	// Rate Interest rate in percent per year.
+	//
+	// Examples: 2.00
+	Rate string `json:"rate"`
+
+	// ValidFrom First day of the rate, or start of the fixed-term deposit.
+	//
+	// Examples: 2027-01-01
+	ValidFrom string `json:"valid_from"`
+}
+
+// InterestTermInput Fields of an interest rate term.
+type InterestTermInput struct {
+	// AmountLimit Amount up to which the rate applies on a savings account, or null.
+	//
+	// Examples: 50000.00
+	AmountLimit *string `json:"amount_limit"`
+
+	// BaseRate Rate above the limit and after an offer ends on a savings account, or null.
+	//
+	// Examples: 1.00
+	BaseRate *string `json:"base_rate"`
+
+	// EndsOn Last day of a savings offer, or the day a fixed-term deposit ends.
+	//
+	// Examples: 2027-06-30
+	EndsOn *string `json:"ends_on"`
+
+	// Payout When interest is paid.
+	Payout InterestPayout `json:"payout"`
+
+	// Rate Interest rate in percent per year.
+	//
+	// Examples: 2.00
+	Rate string `json:"rate"`
+
+	// ValidFrom First day of the rate, or start of the fixed-term deposit.
+	//
+	// Examples: 2027-01-01
+	ValidFrom string `json:"valid_from"`
+}
+
+// InterestYear Estimated interest of the running calendar year before tax, for the whole account.
+type InterestYear struct {
+	// Earned Estimated interest from the start day to today, before tax.
+	//
+	// Examples: 49.40
+	Earned string `json:"earned"`
+
+	// Expected Estimated interest from the start day to 31 December, before tax.
+	//
+	// Examples: 200.00
+	Expected string `json:"expected"`
+
+	// From First day of the running calendar year with both a rate and a known balance.
+	//
+	// Examples: 2027-01-01
+	From string `json:"from"`
 }
 
 // Invitation An invitation of a household.
@@ -5183,6 +5453,11 @@ type PushSettings struct {
 	// Examples: true
 	ConsentEnding bool `json:"consent_ending"`
 
+	// DepositEnding A message when a fixed-term deposit ends soon.
+	//
+	// Examples: true
+	DepositEnding bool `json:"deposit_ending"`
+
 	// DoubleCharge A message when a charge may have been booked twice.
 	//
 	// Examples: true
@@ -5203,6 +5478,11 @@ type PushSettings struct {
 	// Examples: true
 	NoticeDate bool `json:"notice_date"`
 
+	// OfferEnding A message when an offer interest rate ends soon.
+	//
+	// Examples: true
+	OfferEnding bool `json:"offer_ending"`
+
 	// SyncFailing A message when a bank sync keeps failing.
 	//
 	// Examples: true
@@ -5220,6 +5500,11 @@ type PushSettingsInput struct {
 	//
 	// Examples: true
 	ConsentEnding *bool `json:"consent_ending,omitempty"`
+
+	// DepositEnding A message when a fixed-term deposit ends soon.
+	//
+	// Examples: true
+	DepositEnding *bool `json:"deposit_ending,omitempty"`
 
 	// DoubleCharge A message when a charge may have been booked twice.
 	//
@@ -5240,6 +5525,11 @@ type PushSettingsInput struct {
 	//
 	// Examples: true
 	NoticeDate *bool `json:"notice_date,omitempty"`
+
+	// OfferEnding A message when an offer interest rate ends soon.
+	//
+	// Examples: true
+	OfferEnding *bool `json:"offer_ending,omitempty"`
 
 	// SyncFailing A message when a bank sync keeps failing.
 	//
@@ -6736,6 +7026,12 @@ type PreviewImportMultipartRequestBody = ImportPreviewInput
 // CreateImportMultipartRequestBody defines body for CreateImport for multipart/form-data ContentType.
 type CreateImportMultipartRequestBody = ImportInput
 
+// CreateInterestTermJSONRequestBody defines body for CreateInterestTerm for application/json ContentType.
+type CreateInterestTermJSONRequestBody = InterestTermInput
+
+// UpdateInterestTermJSONRequestBody defines body for UpdateInterestTerm for application/json ContentType.
+type UpdateInterestTermJSONRequestBody = InterestTermInput
+
 // UploadAccountPictureMultipartRequestBody defines body for UploadAccountPicture for multipart/form-data ContentType.
 type UploadAccountPictureMultipartRequestBody = AccountPictureInput
 
@@ -6900,6 +7196,18 @@ type ServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, importId openapi_types.UUID)
+	// GetAccountInterest The interest terms of an account
+	// (GET /v1/accounts/{id}/interest)
+	GetAccountInterest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// CreateInterestTerm Add an interest term
+	// (POST /v1/accounts/{id}/interest-terms)
+	CreateInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// DeleteInterestTerm Delete an interest term
+	// (DELETE /v1/accounts/{id}/interest-terms/{term_id})
+	DeleteInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, termId openapi_types.UUID)
+	// UpdateInterestTerm Change an interest term
+	// (PUT /v1/accounts/{id}/interest-terms/{term_id})
+	UpdateInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, termId openapi_types.UUID)
 	// DeleteAccountPicture Remove the picture of an account
 	// (DELETE /v1/accounts/{id}/picture)
 	DeleteAccountPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -7635,6 +7943,128 @@ func (siw *ServerInterfaceWrapper) UndoImport(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UndoImport(w, r, id, importId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAccountInterest operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountInterest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccountInterest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateInterestTerm operation middleware
+func (siw *ServerInterfaceWrapper) CreateInterestTerm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateInterestTerm(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteInterestTerm operation middleware
+func (siw *ServerInterfaceWrapper) DeleteInterestTerm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "term_id" -------------
+	var termId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "term_id", r.PathValue("term_id"), &termId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "term_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteInterestTerm(w, r, id, termId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateInterestTerm operation middleware
+func (siw *ServerInterfaceWrapper) UpdateInterestTerm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "term_id" -------------
+	var termId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "term_id", r.PathValue("term_id"), &termId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "term_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateInterestTerm(w, r, id, termId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11908,6 +12338,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.DeleteAccountPicture)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.UploadAccountPicture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-pictures/{id}/content", wrapper.GetAccountPictureContent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/interest", wrapper.GetAccountInterest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/interest-terms", wrapper.CreateInterestTerm)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/interest-terms/{term_id}", wrapper.DeleteInterestTerm)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/interest-terms/{term_id}", wrapper.UpdateInterestTerm)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/import-preview", wrapper.PreviewImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.ListImports)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts/{id}/imports", wrapper.CreateImport)
@@ -13080,6 +13514,310 @@ func (response UndoImport404ApplicationProblemPlusJSONResponse) VisitUndoImportR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountInterestRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetAccountInterestResponseObject interface {
+	VisitGetAccountInterestResponse(w http.ResponseWriter) error
+}
+
+type GetAccountInterest200JSONResponse AccountInterest
+
+func (response GetAccountInterest200JSONResponse) VisitGetAccountInterestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountInterest401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAccountInterest401ApplicationProblemPlusJSONResponse) VisitGetAccountInterestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountInterest404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountInterest404ApplicationProblemPlusJSONResponse) VisitGetAccountInterestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTermRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *CreateInterestTermJSONRequestBody
+}
+
+type CreateInterestTermResponseObject interface {
+	VisitCreateInterestTermResponse(w http.ResponseWriter) error
+}
+
+type CreateInterestTerm201JSONResponse AccountInterest
+
+func (response CreateInterestTerm201JSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTerm400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateInterestTerm400ApplicationProblemPlusJSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTerm401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInterestTerm401ApplicationProblemPlusJSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTerm403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInterestTerm403ApplicationProblemPlusJSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTerm404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInterestTerm404ApplicationProblemPlusJSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateInterestTerm409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateInterestTerm409ApplicationProblemPlusJSONResponse) VisitCreateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInterestTermRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	TermId openapi_types.UUID `json:"term_id"`
+}
+
+type DeleteInterestTermResponseObject interface {
+	VisitDeleteInterestTermResponse(w http.ResponseWriter) error
+}
+
+type DeleteInterestTerm204Response struct {
+}
+
+func (response DeleteInterestTerm204Response) VisitDeleteInterestTermResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteInterestTerm401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteInterestTerm401ApplicationProblemPlusJSONResponse) VisitDeleteInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInterestTerm403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteInterestTerm403ApplicationProblemPlusJSONResponse) VisitDeleteInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteInterestTerm404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteInterestTerm404ApplicationProblemPlusJSONResponse) VisitDeleteInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTermRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	TermId openapi_types.UUID `json:"term_id"`
+	Body   *UpdateInterestTermJSONRequestBody
+}
+
+type UpdateInterestTermResponseObject interface {
+	VisitUpdateInterestTermResponse(w http.ResponseWriter) error
+}
+
+type UpdateInterestTerm200JSONResponse AccountInterest
+
+func (response UpdateInterestTerm200JSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTerm400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateInterestTerm400ApplicationProblemPlusJSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTerm401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateInterestTerm401ApplicationProblemPlusJSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTerm403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateInterestTerm403ApplicationProblemPlusJSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTerm404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateInterestTerm404ApplicationProblemPlusJSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateInterestTerm409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateInterestTerm409ApplicationProblemPlusJSONResponse) VisitUpdateInterestTermResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -22937,6 +23675,18 @@ type StrictServerInterface interface {
 	// UndoImport Undo an import
 	// (DELETE /v1/accounts/{id}/imports/{import_id})
 	UndoImport(ctx context.Context, request UndoImportRequestObject) (UndoImportResponseObject, error)
+	// GetAccountInterest The interest terms of an account
+	// (GET /v1/accounts/{id}/interest)
+	GetAccountInterest(ctx context.Context, request GetAccountInterestRequestObject) (GetAccountInterestResponseObject, error)
+	// CreateInterestTerm Add an interest term
+	// (POST /v1/accounts/{id}/interest-terms)
+	CreateInterestTerm(ctx context.Context, request CreateInterestTermRequestObject) (CreateInterestTermResponseObject, error)
+	// DeleteInterestTerm Delete an interest term
+	// (DELETE /v1/accounts/{id}/interest-terms/{term_id})
+	DeleteInterestTerm(ctx context.Context, request DeleteInterestTermRequestObject) (DeleteInterestTermResponseObject, error)
+	// UpdateInterestTerm Change an interest term
+	// (PUT /v1/accounts/{id}/interest-terms/{term_id})
+	UpdateInterestTerm(ctx context.Context, request UpdateInterestTermRequestObject) (UpdateInterestTermResponseObject, error)
 	// DeleteAccountPicture Remove the picture of an account
 	// (DELETE /v1/accounts/{id}/picture)
 	DeleteAccountPicture(ctx context.Context, request DeleteAccountPictureRequestObject) (DeleteAccountPictureResponseObject, error)
@@ -23703,6 +24453,126 @@ func (sh *strictHandler) UndoImport(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UndoImportResponseObject); ok {
 		if err := validResponse.VisitUndoImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAccountInterest operation middleware
+func (sh *strictHandler) GetAccountInterest(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetAccountInterestRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAccountInterest(ctx, request.(GetAccountInterestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccountInterest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccountInterestResponseObject); ok {
+		if err := validResponse.VisitGetAccountInterestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateInterestTerm operation middleware
+func (sh *strictHandler) CreateInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request CreateInterestTermRequestObject
+
+	request.Id = id
+
+	var body CreateInterestTermJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateInterestTerm(ctx, request.(CreateInterestTermRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateInterestTerm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateInterestTermResponseObject); ok {
+		if err := validResponse.VisitCreateInterestTermResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteInterestTerm operation middleware
+func (sh *strictHandler) DeleteInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, termId openapi_types.UUID) {
+	var request DeleteInterestTermRequestObject
+
+	request.Id = id
+	request.TermId = termId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteInterestTerm(ctx, request.(DeleteInterestTermRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteInterestTerm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteInterestTermResponseObject); ok {
+		if err := validResponse.VisitDeleteInterestTermResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateInterestTerm operation middleware
+func (sh *strictHandler) UpdateInterestTerm(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, termId openapi_types.UUID) {
+	var request UpdateInterestTermRequestObject
+
+	request.Id = id
+	request.TermId = termId
+
+	var body UpdateInterestTermJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateInterestTerm(ctx, request.(UpdateInterestTermRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateInterestTerm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateInterestTermResponseObject); ok {
+		if err := validResponse.VisitUpdateInterestTermResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

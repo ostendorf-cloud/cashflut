@@ -7,6 +7,7 @@
 // ask-on, depots, depot-old, no-application, connected-picture, broken-logo, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
+import { sameAmount } from '../app/utils/amount.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import { accounts, displayName, resetAccount, setProvider, signedIn, trusted } from './mock-accounts.ts'
 import {
@@ -428,6 +429,35 @@ function act(action: string) {
   if (action === 'savings-contract') {
     state.contracts.find((entry) => entry.id === id(400))!.account_id = id(102)
   }
+  if (action === 'interest-demo') {
+    state.interestSuggestions[id(102)] = {
+      rate: '2',
+      payout: 'monthly',
+      valid_from: '2026-01-01',
+      payments: 3,
+    }
+    const shared = state.accounts.find((entry) => entry.id === id(104))
+    if (shared) {
+      shared.kind = 'savings'
+      shared.balance = { amount: '10000.00', as_of: today() }
+      shared.my_balance = '5000.00'
+      shared.balances = [{ currency: 'EUR', balance: shared.balance, my_balance: '5000.00' }]
+      state.interestTerms[id(104)] = [
+        {
+          id: id(950),
+          valid_from: '2026-01-01',
+          rate: '2.5',
+          payout: 'monthly',
+          ends_on: null,
+          amount_limit: null,
+          base_rate: null,
+        },
+      ]
+    }
+    state.forecastInterest = true
+    const holidayGoal = state.goals.find((entry) => entry.id === id(700))
+    if (holidayGoal) holidayGoal.interest = '99.59'
+  }
   if (action === 'reset') {
     resetAccount()
     state = seed(Date.now())
@@ -682,6 +712,78 @@ createServer(async (request, response) => {
       account.picture_id = id(counter++)
       return send(response, 200, account)
     }
+    if (action === 'interest' || action === 'interest-terms') {
+      const interestAnswer = (): Schemas['AccountInterest'] => {
+        const terms = [...(state.interestTerms[account.id] ?? [])].sort((a, b) =>
+          b.valid_from.localeCompare(a.valid_from),
+        )
+        const nowDay = today()
+        const active =
+          account.kind === 'fixed_term'
+            ? (terms.find((t) => t.valid_from <= nowDay && t.ends_on !== null && nowDay < t.ends_on) ?? null)
+            : (terms.find((t) => t.valid_from <= nowDay) ?? null)
+        const current: Schemas['InterestCurrent'] | null = active
+          ? {
+              term_id: active.id,
+              rate: active.rate,
+              payout: active.payout,
+              valid_from: active.valid_from,
+              ends_on: active.ends_on,
+              amount_limit: active.amount_limit,
+              base_rate: active.base_rate,
+            }
+          : null
+        const year: Schemas['InterestYear'] | null =
+          current && account.balance
+            ? { from: `${nowDay.slice(0, 4)}-01-01`, earned: '82.19', expected: '164.00' }
+            : null
+        const rawSuggestion = state.interestSuggestions[account.id] ?? null
+        const suggestion =
+          rawSuggestion && (!current || !sameAmount(current.rate, rawSuggestion.rate)) ? rawSuggestion : null
+        return { terms, current, year, suggestion }
+      }
+      if (action === 'interest') {
+        if (failing) return problem(response, 500, 'internal')
+        return send(response, 200, interestAnswer())
+      }
+      if (account.managed_by.user_id !== alex.user_id) return problem(response, 403, 'not_manager')
+      const terms = (state.interestTerms[account.id] ??= [])
+      if (method === 'DELETE') {
+        const idx = terms.findIndex((t) => t.id === sub)
+        if (idx < 0) return problem(response, 404, 'not_found')
+        terms.splice(idx, 1)
+        return send(response, 204)
+      }
+      const input = body as unknown as Schemas['InterestTermInput']
+      const conflict = terms.some(
+        (t) =>
+          t.id !== sub &&
+          (account.kind === 'savings'
+            ? t.valid_from === input.valid_from
+            : t.ends_on !== null &&
+              typeof input.ends_on === 'string' &&
+              input.valid_from < t.ends_on &&
+              t.valid_from < input.ends_on),
+      )
+      if (conflict) return problem(response, 409, 'interest_term_overlaps')
+      const entry: Schemas['InterestTerm'] = {
+        id: sub || id(counter++),
+        valid_from: input.valid_from,
+        rate: input.rate,
+        payout: input.payout,
+        ends_on: input.ends_on ?? null,
+        amount_limit: input.amount_limit ?? null,
+        base_rate: input.base_rate ?? null,
+      }
+      if (method === 'PUT') {
+        const idx = terms.findIndex((t) => t.id === sub)
+        if (idx < 0) return problem(response, 404, 'not_found')
+        terms[idx] = entry
+        return send(response, 200, interestAnswer())
+      }
+      terms.push(entry)
+      return send(response, 201, interestAnswer())
+    }
     if (action === 'import-preview') return send(response, 200, previewOf(body))
     if (action === 'imports') {
       if (method === 'GET') {
@@ -928,7 +1030,7 @@ createServer(async (request, response) => {
     const view = url.searchParams.get('view') as 'person' | 'household'
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
-    const forecast = forecastOf(view, today(), state.accounts, state.goals)
+    const forecast = forecastOf(view, today(), state.accounts, state.goals, state.forecastInterest)
     if (short) {
       for (const entry of forecast.currencies) {
         Object.assign(entry, { full_months: 1, usual: null, months: [], left_per_month: null })
@@ -1036,6 +1138,7 @@ createServer(async (request, response) => {
       saved,
       missing: saved === null ? null : Math.max(Number(input.amount) - Number(saved), 0).toFixed(2),
       per_month: null,
+      interest: null,
       state: 'open',
     }
     if (before) state.goals[index] = changed

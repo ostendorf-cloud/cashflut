@@ -288,6 +288,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				return err
 			})
 		}
+		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
+			checkInterestTermsMigration(t, conn, provider, source.Version)
+		}
 		if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err != nil {
 			t.Fatalf("down %d: %v", source.Version, err)
 		}
@@ -561,5 +564,60 @@ func checkDepots(t *testing.T, conn *sql.DB, down func() error) {
 	var left int
 	if err := conn.QueryRowContext(t.Context(), "SELECT count(*) FROM depot_valuations").Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d snapshots left, %v", left, err)
+	}
+}
+
+func checkInterestTermsMigration(t *testing.T, conn *sql.DB, provider *goose.Provider, version int64) {
+	t.Helper()
+	// Valid savings and fixed_term rows.
+	for _, stmt := range []string{
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2027-01-01', 2.0, 'monthly' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on, amount_limit, base_rate)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2027-06-01', 3.5, 'quarterly', '2027-06-01', 50000, 1.0 FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2027-01-01', 3.0, 'at_end', '2028-01-01' FROM accounts LIMIT 1`,
+	} {
+		if _, err := conn.ExecContext(t.Context(), stmt); err != nil {
+			t.Fatalf("valid interest term rejected (%s): %v", stmt, err)
+		}
+	}
+	// Invalid rows per kind.
+	for _, stmt := range []string{
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2028-01-01', 2.0, 'at_end' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2028-02-01', 2.0, 'monthly', '2028-01-31' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, base_rate)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2028-03-01', 2.0, 'monthly', 1.0 FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, amount_limit)
+		 SELECT gen_random_uuid(), space_id, id, 'savings', '2028-04-01', 2.0, 'monthly', 0 FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2028-01-01', 3.0, 'yearly' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2028-01-01', 3.0, 'yearly', '2028-01-01' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2028-01-01', 3.0, 'monthly', '2029-01-01' FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on, amount_limit)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2028-01-01', 3.0, 'at_end', '2029-01-01', 1000 FROM accounts LIMIT 1`,
+		`INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on, base_rate)
+		 SELECT gen_random_uuid(), space_id, id, 'fixed_term', '2028-01-01', 3.0, 'at_end', '2029-01-01', 1.0 FROM accounts LIMIT 1`,
+	} {
+		if _, err := conn.ExecContext(t.Context(), stmt); err == nil {
+			t.Errorf("invalid interest term accepted: %s", stmt)
+		}
+	}
+	// New notification marks are accepted, and down is refused while interest_terms has rows.
+	for _, kind := range []string{"deposit_ending", "offer_ending"} {
+		if _, err := conn.ExecContext(t.Context(), `INSERT INTO notification_marks (id, user_id, kind, subject)
+			SELECT gen_random_uuid(), id, $1, 'sub' FROM users LIMIT 1`, kind); err != nil {
+			t.Fatalf("notification mark %s rejected: %v", kind, err)
+		}
+	}
+	if _, err := provider.ApplyVersion(t.Context(), version, false); err == nil {
+		t.Fatal("down migration succeeded while interest_terms had rows")
+	}
+	if _, err := conn.ExecContext(t.Context(), "DELETE FROM interest_terms"); err != nil {
+		t.Fatal(err)
 	}
 }

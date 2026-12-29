@@ -63,13 +63,13 @@ export function formatDecimal(locale: string, value: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: false }).format(exact(value))
 }
 
-/** A percentage given as a decimal string, for example `33.33`. */
+/** A percentage given as a decimal string, for example `33.33` or `2.375`. */
 export function formatPercent(locale: string, value: string): string {
   if (!decimal.test(value)) return value
   return new Intl.NumberFormat(locale, {
     style: 'unit',
     unit: 'percent',
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 4,
   }).format(exact(value))
 }
 

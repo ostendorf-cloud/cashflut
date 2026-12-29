@@ -172,7 +172,7 @@ func Detect(charges []*Charge, today time.Time) []*Series {
 		account         uuid.UUID
 		currency, party string
 	}
-	from := addMonths(today, -12*historyYears)
+	from := AddMonths(today, -12*historyYears)
 	sorted := slices.Clone(charges)
 	slices.SortFunc(sorted, compareCharges)
 	groups := map[key][]*Charge{}

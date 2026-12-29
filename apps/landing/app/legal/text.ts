@@ -67,7 +67,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'Zu einem Konto speichern wir Name, Art, Währung, IBAN und Salden sowie Name und Land der Bank. Die Bank stammt aus der Verbindung, oder Sie wählen sie bei einem Konto ohne Verbindung selbst. Zu einem Umsatz speichern wir die Daten der Buchung und der Wertstellung, Betrag, Währung, Name und IBAN der Gegenseite, Verwendungszweck, den Buchungscode der Bank und die Händlerkategorie, bei gebuchten Umsätzen außerdem die Rohantwort der Bank.',
         `Wenn Sie eine Datei importieren (CAMT.053 oder CSV), liest ${product} sie und bewahrt die Datei nicht auf. Gespeichert werden die Umsätze und Salden daraus, zu jeder Zeile ihr ursprünglicher Inhalt, der Zeitpunkt und der Zeitraum des Imports und Ihre Zuordnung der Spalten.`,
-        'Außerdem speichern wir, was Sie selbst anlegen: Konten und Depots von Hand, Kategorien und Regeln, Verträge mit Notizen, Budgets, Sparziele, Projekte und Steuermarkierungen mit Notizen. Eine Steuermarkierung enthält eine Kopie von Buchungstag, Betrag, Währung und Name der Gegenseite.',
+        'Außerdem speichern wir, was Sie selbst anlegen: Konten und Depots von Hand, Zinssätze mit Laufzeiten, Kategorien und Regeln, Verträge mit Notizen, Budgets, Sparziele, Projekte und Steuermarkierungen mit Notizen. Eine Steuermarkierung enthält eine Kopie von Buchungstag, Betrag, Währung und Name der Gegenseite.',
         `Die Rohantworten der Bank und den ursprünglichen Inhalt importierter Zeilen verschlüsseln wir mit AES-256-GCM. Die übrigen Angaben stehen lesbar in der Datenbank, damit ${product} darin suchen und rechnen kann. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.`,
       ],
     },
@@ -195,7 +195,7 @@ export const privacySections: Record<LegalLocale, readonly PrivacySection[]> = {
       paragraphs: [
         'For an account we store the name, kind, currency, IBAN and balances, and the name and country of the bank. The bank comes from the connection, or you choose it for an account without one. For a transaction we store the booking date and the value date, amount, currency, name and IBAN of the other side, purpose, the booking code of the bank and the merchant category, and for a booked transaction also the raw answer of the bank.',
         `If you import a file (CAMT.053 or CSV), ${product} reads it and does not keep the file. Stored are the transactions and balances in it, the original content of each row, the time and the period of the import and your assignment of the columns.`,
-        'We also store what you create yourself: accounts and depots kept by hand, categories and rules, contracts with notes, budgets, savings goals, projects and tax marks with notes. A tax mark holds a copy of the booking date, the amount, the currency and the name of the other side.',
+        'We also store what you create yourself: accounts and depots kept by hand, interest rates with terms, categories and rules, contracts with notes, budgets, savings goals, projects and tax marks with notes. A tax mark holds a copy of the booking date, the amount, the currency and the name of the other side.',
         `We encrypt the raw answers of the bank and the original content of imported rows with AES-256-GCM. The other data is readable in the database, so that ${product} can search it and calculate with it. The basis is Art. 6(1)(b) GDPR.`,
       ],
     },

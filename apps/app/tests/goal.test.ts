@@ -14,6 +14,7 @@ const goal = {
   saved: '600.5000',
   missing: '899.5000',
   per_month: '150.00',
+  interest: null,
   state: 'open' as const,
 }
 

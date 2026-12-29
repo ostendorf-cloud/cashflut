@@ -137,11 +137,13 @@ async function checkGuide(page: Page, language: typeof english, initial = false)
   await expect(links.last()).toHaveAttribute('href', section + 'import-a-file')
 }
 
-test('switch a guide twice in one document', async ({ page }) => {
+test('switch a guide repeatedly in one document', async ({ page }) => {
   await openGuide(page, english)
   await checkGuide(page, english, true)
   const document = await page.evaluateHandle(() => window.document)
   for (const [from, to] of [
+    [english, german],
+    [german, english],
     [english, german],
     [german, english],
   ] as const) {

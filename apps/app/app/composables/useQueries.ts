@@ -35,6 +35,17 @@ export function useAccountQuery(id: MaybeRefOrGetter<string>) {
   })
 }
 
+/** Interest terms, yearly estimate and suggestion for one savings or fixed-term account. */
+export function useAccountInterestQuery(id: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['accounts', 'interest', toValue(id)],
+    enabled: () => toValue(enabled),
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/accounts/{id}/interest', { params: { path: { id: toValue(id) } }, signal })),
+  })
+}
+
 /** The imports of an account. Only its manager may read them. */
 export function useImportsQuery(id: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
   const { $api } = useNuxtApp()

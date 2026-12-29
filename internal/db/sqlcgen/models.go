@@ -445,6 +445,21 @@ type Import struct {
 	UpdatedAt time.Time
 }
 
+type InterestTerm struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	AccountID   uuid.UUID
+	Kind        string
+	ValidFrom   string
+	Rate        pgtype.Numeric
+	Payout      string
+	EndsOn      pgtype.Date
+	AmountLimit pgtype.Numeric
+	BaseRate    pgtype.Numeric
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type LoginAttempt struct {
 	StateHash  []byte
 	NonceHash  []byte
@@ -479,6 +494,8 @@ type NotificationSetting struct {
 	CheckedAt          *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	DepositEnding      bool
+	OfferEnding        bool
 }
 
 type PendingTransaction struct {

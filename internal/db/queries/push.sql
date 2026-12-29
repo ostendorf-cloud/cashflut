@@ -66,6 +66,7 @@ ON CONFLICT (user_id) DO NOTHING;
 
 -- name: GetNotificationSettings :one
 SELECT consent_ending, sync_failing, unusual_charge, double_charge, low_leftover, notice_date,
+       deposit_ending, offer_ending,
        trim_scale(low_leftover_below)::text AS low_leftover_below, unusual_charge_since, double_charge_since
 FROM notification_settings WHERE user_id = @user_id;
 
@@ -80,6 +81,8 @@ UPDATE notification_settings SET
     double_charge_since = CASE WHEN NOT double_charge AND sqlc.narg('double_charge')::boolean THEN now() ELSE double_charge_since END,
     low_leftover = COALESCE(sqlc.narg('low_leftover'), low_leftover),
     notice_date = COALESCE(sqlc.narg('notice_date'), notice_date),
+    deposit_ending = COALESCE(sqlc.narg('deposit_ending'), deposit_ending),
+    offer_ending = COALESCE(sqlc.narg('offer_ending'), offer_ending),
     low_leftover_below = COALESCE(CAST(CAST(sqlc.narg('low_leftover_below') AS text) AS numeric), low_leftover_below),
     updated_at = now()
 WHERE user_id = sqlc.arg(user_id);

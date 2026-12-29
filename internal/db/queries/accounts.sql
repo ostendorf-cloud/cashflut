@@ -6,7 +6,7 @@
 -- its day that no bank entry stands for: a bank balance already holds the rows of the bank.
 -- A link to a depot takes the place of both: cashflut_account_value holds that rule.
 -- A personal account counts in full. numeric rounds half away from zero.
--- ListBalanceCourse follows the same rule for the newest balance: keep both the same.
+-- Keep the balance and depot rules in sync with ListBalanceCourse and ListDailyBalances.
 WITH page AS (
     SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
     WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))

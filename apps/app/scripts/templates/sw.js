@@ -15,6 +15,8 @@ const pages = {
   double_charge: 'transactions',
   low_leftover: 'contracts',
   notice_date: 'contracts',
+  deposit_ending: '',
+  offer_ending: '',
 }
 
 /** The language of the payload when the app has it, else the first one. */
@@ -32,7 +34,7 @@ function buildNotification(payload, texts, base = '/') {
   const kind = payload && typeof payload.kind === 'string' ? payload.kind : ''
   const locale = pickLocale(payload && payload.locale, texts)
   const text = texts && texts[locale] ? texts[locale][kind] : undefined
-  const page = Object.hasOwn(pages, kind) ? '/' + pages[kind] : ''
+  const page = Object.hasOwn(pages, kind) && pages[kind] ? '/' + pages[kind] : ''
   return {
     title: '{product}',
     options: {

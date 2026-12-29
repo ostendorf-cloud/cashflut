@@ -229,3 +229,61 @@ func TestNothingOldIsAnnouncedForADeviceWithoutSettings(t *testing.T) {
 	m.once(t)
 	m.want(t, push.KindLowLeftover, push.KindNoticeDate)
 }
+
+func TestDepositAndOfferEndingNotifications(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		acctKind string
+		payout   string
+		kind     string
+		enable   func(on bool) push.Change
+	}{
+		{
+			name: "deposit_ending alone", acctKind: "fixed_term", payout: "at_end", kind: push.KindDepositEnding,
+			enable: func(on bool) push.Change {
+				off := false
+				return push.Change{
+					ConsentEnding: &off, SyncFailing: &off, UnusualCharge: &off, DoubleCharge: &off,
+					LowLeftover: &off, NoticeDate: &off, DepositEnding: &on, OfferEnding: &off,
+				}
+			},
+		},
+		{
+			name: "offer_ending alone", acctKind: "savings", payout: "monthly", kind: push.KindOfferEnding,
+			enable: func(on bool) push.Change {
+				off := false
+				return push.Change{
+					ConsentEnding: &off, SyncFailing: &off, UnusualCharge: &off, DoubleCharge: &off,
+					LowLeftover: &off, NoticeDate: &off, DepositEnding: &off, OfferEnding: &on,
+				}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := newMoney(t)
+			noon := time.Now().UTC().Truncate(24 * time.Hour).Add(12 * time.Hour)
+			accID := uuid.New()
+			m.exec(t, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency) VALUES ($1, $2, $3, 'Secret Reserve', $4, 'EUR')`,
+				accID, m.space, m.user, tc.acctKind)
+			m.exec(t, `INSERT INTO balances (id, space_id, account_id, as_of, amount, currency) VALUES (gen_random_uuid(), $1, $2, current_date, 25000, 'EUR')`,
+				m.space, accID)
+			m.exec(t, `INSERT INTO interest_terms (id, space_id, account_id, kind, valid_from, rate, payout, ends_on)
+				VALUES (gen_random_uuid(), $1, $2, $3, $4, 3.75, $5, $6)`,
+				m.space, accID, tc.acctKind, noon.AddDate(0, -3, 0), tc.payout, noon.AddDate(0, 0, 7))
+			// Only the tested switch is enabled; claimCheck must still run.
+			m.save(t, tc.enable(true))
+			m.once(t)
+			m.want(t, tc.kind)
+			// One message per date: a second check an hour later does not repeat it.
+			m.later(t)
+			m.want(t, tc.kind)
+			for _, secret := range []string{"Secret Reserve", "25000", "3.75"} {
+				if strings.Contains(m.log.String(), secret) {
+					t.Errorf("log holds %q: %s", secret, m.log)
+				}
+			}
+		})
+	}
+}

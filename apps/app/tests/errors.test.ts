@@ -37,6 +37,7 @@ describe('errorMessage', () => {
     ['account_depot_linked', 'errors.code.accountDepotLinked'],
     ['depot_part_linked', 'errors.code.depotPartLinked'],
     ['depot_unavailable', 'errors.code.depotUnavailable'],
+    ['interest_term_overlaps', 'errors.code.interestTermOverlaps'],
   ])('has a text for %s', (code, key) => {
     expect(errorMessage(problem(code))).toEqual({ key, retryAt: null })
   })
