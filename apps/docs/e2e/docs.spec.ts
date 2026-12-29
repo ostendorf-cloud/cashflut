@@ -52,9 +52,69 @@ for (const [locale, scripts, root] of [
 
 // The static page shows both buttons before Vue has attached their handlers.
 async function openGuide(page: Page, language: typeof english) {
-  await page.goto('./' + language.code + '/guides/share-an-account/')
-  await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+  await openPage(page, language.code + '/guides/share-an-account/')
 }
+
+async function openPage(page: Page, path: string) {
+  const response = await page.goto('./' + path)
+  await page.waitForFunction(() => '__vue_app__' in document.querySelector('#__nuxt')!)
+  return response!
+}
+
+async function alternates(page: Page, html?: string) {
+  return page.evaluate((source) => {
+    const doc = source === undefined ? document : new DOMParser().parseFromString(source, 'text/html')
+    const links = doc.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]')
+    return Array.from(links, (link) => [link.hreflang, link.getAttribute('href')]).sort()
+  }, html)
+}
+
+function expectedAlternates(path: string) {
+  const en = site + '/en-US/' + path
+  const de = site + '/de-DE/' + path
+  const links = [
+    ['en', en],
+    ['en-US', en],
+    ['x-default', en],
+  ]
+  if (!path.startsWith('api/')) links.push(['de', de], ['de-DE', de])
+  return links.sort()
+}
+
+for (const [locale, path] of [
+  ['en-US', 'guides/connect-a-bank'],
+  ['de-DE', 'api/account/getme'],
+  ['de-DE', 'guides/share-an-account'],
+] as const) {
+  test(`hreflang links include the base path once on ${locale}/${path}`, async ({ page }) => {
+    // The served links can still be present when Vue mounts. Unhead writes the title
+    // and the alternate links together, even when the title text stays the same.
+    await page.addInitScript(() => {
+      const observer = new MutationObserver((changes) => {
+        const app = document.querySelector('#__nuxt')
+        if (!app || !('__vue_app__' in app)) return
+        if (!changes.some((change) => change.target === document.querySelector('title'))) return
+        observer.disconnect()
+        document.documentElement.dataset.headUpdated = 'true'
+      })
+      observer.observe(document, { childList: true, subtree: true })
+    })
+    const response = await openPage(page, locale + '/' + path + '/')
+    const expected = expectedAlternates(path)
+    expect(await alternates(page, await response.text())).toEqual(expected)
+    await expect(page.locator('html')).toHaveAttribute('data-head-updated', 'true')
+    expect(await alternates(page)).toEqual(expected)
+  })
+}
+
+test('hreflang links include the base path once after client navigation', async ({ page }) => {
+  await openGuide(page, german)
+  const original = await page.evaluateHandle(() => document)
+  await page.getByRole('navigation', { name: german.navigation }).locator('a').first().click()
+  await expect(page).toHaveURL(site + '/de-DE/guides/connect-a-bank')
+  expect(await original.evaluate((doc) => doc === document)).toBe(true)
+  await expect.poll(() => alternates(page)).toEqual(expectedAlternates('guides/connect-a-bank'))
+})
 
 async function checkGuide(page: Page, language: typeof english, initial = false) {
   const section = base + language.code + '/guides/'
