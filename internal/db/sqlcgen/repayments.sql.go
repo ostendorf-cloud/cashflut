@@ -557,15 +557,14 @@ func (q *Queries) SetRepaymentExpectation(ctx context.Context, arg SetRepaymentE
 	return result.RowsAffected(), nil
 }
 
-const undoRepayment = `-- name: UndoRepayment :execrows
+const undoRepayment = `-- name: UndoRepayment :one
 UPDATE repayment_allocations SET ended_at = now(), end_reason = 'undo', updated_at = now()
-WHERE id = $1 AND ended_at IS NULL
+WHERE id = $1 AND ended_at IS NULL RETURNING space_id
 `
 
-func (q *Queries) UndoRepayment(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, undoRepayment, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) UndoRepayment(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, undoRepayment, id)
+	var space_id uuid.UUID
+	err := row.Scan(&space_id)
+	return space_id, err
 }

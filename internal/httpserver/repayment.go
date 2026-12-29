@@ -26,12 +26,12 @@ func (a *api) AllocateRepayment(ctx context.Context, r gen.AllocateRepaymentRequ
 }
 
 func (a *api) UndoRepayment(ctx context.Context, r gen.UndoRepaymentRequestObject) (gen.UndoRepaymentResponseObject, error) {
-	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error { return repayment.Undo(ctx, q, r.Id) })
+	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error { return repayment.Undo(ctx, q, userFrom(ctx).ID, r.Id) })
 	return gen.UndoRepayment204Response{}, err
 }
 
 func (a *api) SetRepaymentExpectation(ctx context.Context, r gen.SetRepaymentExpectationRequestObject) (gen.SetRepaymentExpectationResponseObject, error) {
-	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error { return repayment.Expect(ctx, q, r.Id, r.Body) })
+	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error { return repayment.Expect(ctx, q, userFrom(ctx).ID, r.Id, r.Body) })
 	return gen.SetRepaymentExpectation204Response{}, err
 }
 
@@ -65,7 +65,12 @@ func (a *api) ConfirmRepayment(ctx context.Context, r gen.ConfirmRepaymentReques
 }
 
 func (a *api) SetRepaymentRule(ctx context.Context, r gen.SetRepaymentRuleRequestObject) (gen.SetRepaymentRuleResponseObject, error) {
-	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error { _, err := repayment.Rule(ctx, q, r.Body, false); return err })
+	err := db.InUserTx(ctx, a.Pool, userFrom(ctx).ID, func(q *sqlcgen.Queries) error {
+		if _, err := repayment.Rule(ctx, q, r.Body, false); err != nil {
+			return err
+		}
+		return repayment.Announce(ctx, q, userFrom(ctx).ID, r.Body.SpaceId)
+	})
 	return gen.SetRepaymentRule204Response{}, err
 }
 
@@ -99,7 +104,7 @@ func (a *api) SetRepaymentPayer(ctx context.Context, r gen.SetRepaymentPayerRequ
 		if n == 0 {
 			return fault.PreviewChanged
 		}
-		return nil
+		return repayment.Announce(ctx, q, userFrom(ctx).ID, in.SpaceId)
 	})
 	return gen.SetRepaymentPayer204Response{}, err
 }

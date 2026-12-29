@@ -155,7 +155,11 @@ func TestASumEqualsTheListBehindItsLink(t *testing.T) {
 	_, model, anna, ben, household, private, common := shared(t)
 	own := anna.category(anna.me.PersonalSpaceId, "living.groceries").Id
 	joint := anna.category(household.Id, "living.groceries").Id
-	anna.book(private.Id, "2026-06-10", "-10.01", "Shop", own)
+	purchase := anna.book(private.Id, "2026-06-10", "-10.01", "Shop", own)
+	// Personal statistics include the private link. Neither scoped model may see its effect.
+	receipt := anna.pay(common.Id, "30", "Work", "2026-09-01")
+	anna.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: purchase.SpaceId, PaymentId: receipt.Id, Parts: []gen.RepaymentPart{{PurchaseId: purchase.Id, Amount: "5"}}}, 204, nil)
+	equalAmounts(t, last(anna.currency("person", "2026-06", "EUR").Months).Spending, "5.01")
 	anna.book(common.Id, "2026-07-10", "-100.01", "Shop", joint)
 	anna.book(common.Id, "2026-08-31", "-0.02", "Shop", joint)
 	anna.book(private.Id, "2025-07-10", "-20", "Shop", own)

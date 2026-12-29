@@ -36,9 +36,9 @@ ON CONFLICT (space_id,payment_id,purchase_id) WHERE ended_at IS NULL
 DO UPDATE SET amount = repayment_allocations.amount + excluded.amount, source = excluded.source,
               confirmed = excluded.confirmed, updated_at = now();
 
--- name: UndoRepayment :execrows
+-- name: UndoRepayment :one
 UPDATE repayment_allocations SET ended_at = now(), end_reason = 'undo', updated_at = now()
-WHERE id = @id AND ended_at IS NULL;
+WHERE id = @id AND ended_at IS NULL RETURNING space_id;
 
 -- name: SetRepaymentExpectation :execrows
 INSERT INTO repayment_expectations(space_id,purchase_id,payer,cleared,source)

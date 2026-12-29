@@ -300,3 +300,49 @@ func TestLeavingWithSharedRepayment(t *testing.T) {
 		t.Fatal("link followed a receipt into another space")
 	}
 }
+
+func TestRepaymentEvidence(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	own := p.me.PersonalSpaceId
+	a := p.manualAccount("Cash", "cash", "100")
+	p.newAccount("Current", "EUR", giroIBAN)
+	purchase := p.pay(a.Id, "-10", "Shop", today())
+	receipt := p.pay(a.Id, "10", "Shop", today())
+	var list gen.RepaymentProposalList
+	p.get("/v1/repayment-suggestions", &list)
+	if len(list.Items) != 1 || list.Items[0].Allocation.Parts[0].PurchaseId != purchase.Id {
+		t.Fatal("no shop refund")
+	}
+	// A category override cannot make a transfer eligible.
+	f.exec(t, "UPDATE transactions SET counterparty_iban=$1 WHERE id=$2", giroIBAN, receipt.Id)
+	category := p.category(own, "living.groceries")
+	p.setCategory(receipt, &category.Id)
+	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+	p.get("/v1/repayment-suggestions", &list)
+	if len(list.Items) != 0 {
+		t.Fatal("transfer suggested as a refund")
+	}
+	rule := gen.RepaymentRule{SpaceId: own, Recipient: "SHOP", Payer: optionalText("Work")}
+	var preview gen.RepaymentPreview
+	p.do(http.MethodPost, "/v1/repayment-rules/preview", rule, 200, &preview)
+	if preview.Count != 1 {
+		t.Fatal("wrong preview count")
+	}
+	p.do(http.MethodPut, "/v1/repayment-rules", rule, 204, nil)
+	payment := p.pay(a.Id, "10", "Expenses", today())
+	edit := change("10", "Report for Shop")
+	edit["counterparty_name"] = "Expenses"
+	p.do(http.MethodPut, "/v1/transactions/"+payment.Id.String(), edit, 200, nil)
+	p.get("/v1/repayment-suggestions", &list)
+	if len(list.Items) != 1 || list.Items[0].Id != payment.Id {
+		t.Fatal("no match by purpose")
+	}
+	p.do(http.MethodPut, "/v1/transactions/"+purchase.Id.String()+"/repayment-expectation", gen.RepaymentExpectationInput{SpaceId: own}, 204, nil)
+	p.resort(own)
+	if d := p.repayment(purchase); d.Payer != nil {
+		t.Fatal("manual clear overwritten by rule")
+	}
+	p.refused(http.MethodPost, "/v1/repayment-suggestions/confirm", list.Items[0].Allocation, 409, "preview_changed")
+}

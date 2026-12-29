@@ -534,6 +534,26 @@ func TestPolicies(t *testing.T) {
 		}
 	})
 
+	t.Run("both ends of a repayment must belong to the chosen area", func(t *testing.T) {
+		var purchase uuid.UUID
+		if err := owner.QueryRow(t.Context(), "SELECT purchase_id FROM repayment_allocations WHERE space_id=$1", anna.personal).Scan(&purchase); err != nil {
+			t.Fatal(err)
+		}
+		for _, user := range []uuid.UUID{ben.id, stranger.id, uuid.Nil} {
+			if _, err := as(t, app, user, `INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source,mixed)
+			VALUES ($1,$2,$3,1,'manual',true)`, ben.personal, ben.sharedTransaction, purchase); !denied(err) {
+				t.Fatalf("foreign purchase: %v", err)
+			}
+		}
+		if _, err := as(t, app, anna.id, `UPDATE repayment_allocations SET payment_id=$1 WHERE space_id=$2`, ben.transaction, anna.personal); !denied(err) {
+			t.Fatalf("foreign payment: %v", err)
+		}
+		if _, err := as(t, app, anna.id, `INSERT INTO repayment_allocations(space_id,payment_id,purchase_id,amount,source,mixed)
+			VALUES ($1,$2,$3,1,'manual',true)`, household, ben.sharedTransaction, purchase); !denied(err) {
+			t.Fatalf("mixed link in household: %v", err)
+		}
+	})
+
 	t.Run("a household member reaches no private row", func(t *testing.T) {
 		if n, err := as(t, app, ben.id, "UPDATE interest_tax_settings SET rate=0 WHERE space_id=$1", anna.personal); err != nil || n != 0 {
 			t.Fatal("private settings update", n, err)

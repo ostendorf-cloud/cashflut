@@ -13,7 +13,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
 
@@ -31,6 +33,18 @@ func lock(ctx context.Context, q *sqlcgen.Queries, ids []uuid.UUID) error {
 		return fault.NotFound
 	}
 	return nil
+}
+
+// Announce refreshes only the owner for a private change.
+func Announce(ctx context.Context, q *sqlcgen.Queries, user, area uuid.UUID) error {
+	own, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: user, Kind: "personal"})
+	if err != nil {
+		return fmt.Errorf("find personal space: %w", err)
+	}
+	if own.ID == area {
+		return events.Tell(ctx, q, user)
+	}
+	return events.Announce(ctx, q, user)
 }
 
 // Allocate checks both ends together after waiting for earlier changes.
@@ -62,11 +76,14 @@ func Allocate(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, in *gen.R
 	if n == 0 {
 		return fault.PreviewChanged
 	}
+	if !automatic {
+		return Announce(ctx, q, user, in.SpaceId)
+	}
 	return nil
 }
 
 // Expect records a manual choice, including an explicit clear.
-func Expect(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, in *gen.RepaymentExpectationInput) error {
+func Expect(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID, in *gen.RepaymentExpectationInput) error {
 	if in == nil || in.Payer != nil && (strings.TrimSpace(*in.Payer) == "" || utf8.RuneCountInString(*in.Payer) > 200) {
 		return fault.Invalid
 	}
@@ -80,20 +97,20 @@ func Expect(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, in *gen.Repay
 	if n == 0 {
 		return fault.PreviewChanged
 	}
-	return nil
+	return Announce(ctx, q, user, in.SpaceId)
 }
 
 // Undo releases both bookings and retains the pair for matching.
-func Undo(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error {
+func Undo(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) error {
 	if _, err := q.LockRepaymentSpaces(ctx); err != nil {
 		return fmt.Errorf("lock spaces: %w", err)
 	}
-	n, err := q.UndoRepayment(ctx, id)
+	area, err := q.UndoRepayment(ctx, id)
+	if db.IsNoRows(err) {
+		return fault.NotFound
+	}
 	if err != nil {
 		return fmt.Errorf("undo payment: %w", err)
 	}
-	if n == 0 {
-		return fault.NotFound
-	}
-	return nil
+	return Announce(ctx, q, user, area)
 }
