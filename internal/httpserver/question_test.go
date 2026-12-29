@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -667,19 +668,22 @@ func TestARemovedConversationAsksTheModelNoMore(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f, model, anna, _, household, _, common := shared(t)
+			f, model, anna, asker, household, _, common := shared(t)
 			anna.book(common.Id, "2026-06-10", "-3", "Shop")
 			// A query with household data, so that leaving removes the conversation.
 			model.script(search, says("{{v1}}"))
-			id, _ := anna.ask("q", household.Id)
+			asker.switchAI(asker.me.PersonalSpaceId, true)
+			id, _ := asker.ask("q", household.Id)
 
 			c.answer.tokens = 10
 			used := f.used(t, household.Id)
-			asked, release := hold(model, c.answer)
-			anna.do(http.MethodPost, "/v1/conversations/"+id.String()+"/questions", map[string]any{"question": "q"},
+			asked, resume := hold(model, c.answer)
+			release := sync.OnceFunc(resume)
+			defer release()
+			asker.do(http.MethodPost, "/v1/conversations/"+id.String()+"/questions", map[string]any{"question": "q"},
 				http.StatusCreated, nil)
 			<-asked
-			c.remove(anna, household, id)
+			c.remove(asker, household, id)
 			release()
 			select {
 			case <-asked:
@@ -767,8 +771,8 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 	}
 	const space = "SELECT 1 FROM spaces WHERE id = $1 FOR UPDATE"
 	// running starts a question with household data whose last request waits for release.
-	running := func(t *testing.T) (f *fixture, anna *person, household gen.Household, id uuid.UUID, release func()) {
-		f, model, anna, _, household, _, common := shared(t)
+	running := func(t *testing.T) (f *fixture, asker *person, household gen.Household, id uuid.UUID, release func()) {
+		f, model, anna, asker, household, _, common := shared(t)
 		anna.book(common.Id, "2026-06-10", "-3", "Shop")
 		waiting, open := make(chan struct{}), make(chan struct{})
 		model.answer(func(n int) reply {
@@ -779,15 +783,16 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 			<-open
 			return says("{{v1}}")
 		})
-		id = anna.create("q", household.Id).Id
+		asker.switchAI(asker.me.PersonalSpaceId, true)
+		id = asker.create("q", household.Id).Id
 		<-waiting
-		return f, anna, household, id, func() { close(open) }
+		return f, asker, household, id, func() { close(open) }
 	}
 
 	// A change of the household locks it before the personal space of a member.
 	t.Run("a change of the household", func(t *testing.T) {
 		t.Parallel()
-		f, anna, household, id, release := running(t)
+		f, asker, household, id, release := running(t)
 		tx, err := f.owner.Begin(t.Context())
 		if err != nil {
 			t.Fatal(err)
@@ -796,11 +801,11 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 		lock(t, tx, space, household.Id)
 		release()
 		until(t, f.waitingForLocks(t, 1))
-		lock(t, tx, space, anna.me.PersonalSpaceId)
+		lock(t, tx, space, asker.me.PersonalSpaceId)
 		if err := tx.Commit(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if got := anna.finished(id); got.State != gen.QuestionStateAnswered || len(got.Queries) != 1 {
+		if got := asker.finished(id); got.State != gen.QuestionStateAnswered || len(got.Queries) != 1 {
 			t.Errorf("%+v", got)
 		}
 	})
@@ -808,15 +813,15 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 	// Storing locks the personal space before the question, and so does deleting the account.
 	t.Run("deleting the account", func(t *testing.T) {
 		t.Parallel()
-		f, anna, _, id, release := running(t)
+		f, asker, _, id, release := running(t)
 		defer release()
 		tx, err := f.owner.Begin(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
-		lock(t, tx, space, anna.me.PersonalSpaceId)
-		anna.requestDeletion()
+		lock(t, tx, space, asker.me.PersonalSpaceId)
+		asker.requestDeletion()
 		done := make(chan error, 1)
 		ctx := t.Context()
 		go func() { done <- f.auth.Maintain(ctx) }()
