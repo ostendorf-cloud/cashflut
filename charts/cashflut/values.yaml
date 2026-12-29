@@ -53,7 +53,7 @@ api:
   oidcClientId: ""
   # -- SMTP server. Leave the mail settings empty to disable delivery.
   smtpHost: ""
-  # -- SMTP port. Defaults to 587.
+  # -- SMTP port as a string, for example `"465"`. The server defaults to 587.
   smtpPort: ""
   # -- Sender address with optional display name.
   smtpFrom: ""
@@ -61,7 +61,7 @@ api:
   smtpTls: ""
   # -- SMTP login. Requires a password.
   smtpUser: ""
-  # -- Existing Secret holding the SMTP password.
+  # -- Existing Secret for `CASHFLUT_SMTP_PASSWORD`.
   smtpPasswordSecretName: ""
   # -- Key of the SMTP password in that Secret.
   smtpPasswordSecretKey: "password"

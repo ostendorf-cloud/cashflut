@@ -115,8 +115,8 @@ Kubernetes: `>=1.30.0-0`
 | api.smtpFrom | string | `""` | Sender address with optional display name. |
 | api.smtpHost | string | `""` | SMTP server. Leave the mail settings empty to disable delivery. |
 | api.smtpPasswordSecretKey | string | `"password"` | Key of the SMTP password in that Secret. |
-| api.smtpPasswordSecretName | string | `""` | Existing Secret holding the SMTP password. |
-| api.smtpPort | string | `""` | SMTP port. Defaults to 587. |
+| api.smtpPasswordSecretName | string | `""` | Existing Secret for `CASHFLUT_SMTP_PASSWORD`. |
+| api.smtpPort | string | `""` | SMTP port as a string, for example `"465"`. The server defaults to 587. |
 | api.smtpTls | string | `""` | Use starttls (default) or tls for implicit TLS. |
 | api.smtpUser | string | `""` | SMTP login. Requires a password. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
