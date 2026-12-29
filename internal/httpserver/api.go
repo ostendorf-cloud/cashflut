@@ -70,7 +70,7 @@ func toHousehold(h household.Household) gen.Household {
 	out := gen.Household{Id: h.ID, Name: h.Name, Members: []gen.Person{}}
 	people := make([]gen.HouseholdPerson, 0, len(h.People))
 	for _, p := range h.People {
-		people = append(people, gen.HouseholdPerson{Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
+		people = append(people, gen.HouseholdPerson{PictureId: p.PictureID, Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
 	}
 	out.People = &people
 	for _, m := range h.Members {

@@ -73,17 +73,7 @@ func (s *Service) Upload(ctx context.Context, userID, accountID uuid.UUID, read 
 	}); err != nil {
 		return err
 	}
-	if s.o.Files.State(ctx) != filestore.Ready {
-		return fault.FileStorageUnavailable
-	}
-	data, err := read()
-	if err != nil && !errors.Is(err, fault.TooLarge) {
-		return err
-	}
-	if err != nil || len(data) > MaxPicture {
-		return fault.PictureTooLarge
-	}
-	contentType, err := pictureType(data)
+	data, contentType, err := s.readPicture(ctx, read)
 	if err != nil {
 		return err
 	}
@@ -140,5 +130,98 @@ func (s *Service) RemovePicture(ctx context.Context, userID, accountID uuid.UUID
 			return fault.NotFound
 		}
 		return events.Announce(ctx, q, userID)
+	})
+}
+
+func (s *Service) readPicture(ctx context.Context, read func() ([]byte, error)) ([]byte, string, error) {
+	if s.o.Files.State(ctx) != filestore.Ready {
+		return nil, "", fault.FileStorageUnavailable
+	}
+	data, err := read()
+	if err != nil && !errors.Is(err, fault.TooLarge) {
+		return nil, "", err
+	}
+	if err != nil || len(data) > MaxPicture {
+		return nil, "", fault.PictureTooLarge
+	}
+	contentType, err := pictureType(data)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, contentType, nil
+}
+
+func lockEntry(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (uuid.UUID, error) {
+	space, err := q.LockPictureEntry(ctx, id)
+	if db.IsNoRows(err) {
+		return uuid.Nil, fault.NotFound
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("lock household entry: %w", err)
+	}
+	return space, nil
+}
+
+// UploadPerson replaces a household picture after checking membership again.
+func (s *Service) UploadPerson(ctx context.Context, user, id uuid.UUID, read func() ([]byte, error)) error {
+	if err := db.InUserTx(ctx, s.o.Pool, user, func(q *sqlcgen.Queries) error { _, err := lockEntry(ctx, q, id); return err }); err != nil {
+		return err
+	}
+	data, kind, err := s.readPicture(ctx, read)
+	if err != nil {
+		return err
+	}
+	return s.o.Files.Save(ctx, user, data, func(q *sqlcgen.Queries, key, keyID string) error {
+		space, err := lockEntry(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if _, err = q.DeletePersonPicture(ctx, sqlcgen.DeletePersonPictureParams{UserID: user, PersonID: id}); err != nil {
+			return fmt.Errorf("replace picture: %w", err)
+		}
+		if err = q.InsertPersonPicture(ctx, sqlcgen.InsertPersonPictureParams{
+			ID: uuid.Must(uuid.NewV7()), SpaceID: space, PersonID: id, ObjectKey: key, KeyID: keyID, ContentType: kind,
+			SizeBytes: int32(len(data)), //nolint:gosec // readPicture limits data to MaxPicture.
+		}); err != nil {
+			return fmt.Errorf("save picture: %w", err)
+		}
+		return events.Announce(ctx, q, user)
+	})
+}
+
+// PersonPicture reads a picture visible in the current household.
+func (s *Service) PersonPicture(ctx context.Context, user, id uuid.UUID) (file.Content, error) {
+	var row sqlcgen.GetPersonPictureRow
+	err := db.InUserTx(ctx, s.o.Pool, user, func(q *sqlcgen.Queries) (err error) {
+		row, err = q.GetPersonPicture(ctx, sqlcgen.GetPersonPictureParams{UserID: user, ID: id})
+		return err
+	})
+	if db.IsNoRows(err) {
+		return file.Content{}, fault.NotFound
+	}
+	if err != nil {
+		return file.Content{}, fmt.Errorf("read picture: %w", err)
+	}
+	name := "picture.png"
+	if row.ContentType == filestore.TypeJPEG {
+		name = "picture.jpg"
+	}
+	return s.o.Files.Load(ctx, row.ObjectKey, row.KeyID, name, row.ContentType)
+}
+
+// RemovePersonPicture queues the stored object for deletion.
+func (s *Service) RemovePersonPicture(ctx context.Context, user, id uuid.UUID) error {
+	return db.InUserTx(ctx, s.o.Pool, user, func(q *sqlcgen.Queries) error {
+		if _, err := lockEntry(ctx, q, id); err != nil {
+			return err
+		}
+		n, err := q.DeletePersonPicture(ctx, sqlcgen.DeletePersonPictureParams{UserID: user, PersonID: id})
+		if err != nil {
+			return fmt.Errorf("delete picture: %w", err)
+		}
+		if n == 0 {
+			return fault.NotFound
+		}
+		return events.Announce(ctx, q, user)
 	})
 }

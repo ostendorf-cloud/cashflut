@@ -745,6 +745,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/household-people/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a picture for a household entry
+         * @description A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Any household member may replace it.
+         */
+        put: operations["uploadHouseholdPersonPicture"];
+        post?: never;
+        /**
+         * Remove the picture of a household entry
+         * @description Any member may remove it. An entry without a picture answers 404.
+         */
+        delete: operations["deleteHouseholdPersonPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/household-person-pictures/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of a household entry
+         * @description For every person who sees the entry.
+         */
+        get: operations["getHouseholdPersonPictureContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{id}/interest-tax-settings": {
         parameters: {
             query?: never;
@@ -4018,6 +4062,12 @@ export interface components {
              * @example Alex
              */
             name: string;
+            /**
+             * Format: uuid
+             * @description The uploaded picture, when available.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            picture_id?: string;
             /**
              * Format: date-time
              * @description The revision read before editing.
@@ -12213,6 +12263,105 @@ export interface operations {
         };
     };
     getAccountPictureContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the picture.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer has a file name.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    uploadHouseholdPersonPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the entry.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AccountPictureInput"];
+            };
+        };
+        responses: {
+            /** @description Picture saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteHouseholdPersonPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the entry.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getHouseholdPersonPictureContent: {
         parameters: {
             query?: never;
             header?: never;

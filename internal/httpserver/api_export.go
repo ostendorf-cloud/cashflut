@@ -113,7 +113,7 @@ func toDataExport(data export.Data) gen.DataExport {
 	if data.Household != "" {
 		people := []gen.HouseholdPerson{}
 		for _, p := range data.People {
-			people = append(people, gen.HouseholdPerson{Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
+			people = append(people, gen.HouseholdPerson{PictureId: p.PictureID, Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
 		}
 		shares := []gen.AllocationChoice{}
 		for _, p := range data.PersonShares {

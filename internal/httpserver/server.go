@@ -59,7 +59,7 @@ const (
 )
 
 // uploadRoutes take a file.
-var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts", "POST /v1/contracts/{id}/documents", "PUT /v1/accounts/{id}/picture", pictureRoute}
+var uploadRoutes = []string{"POST /v1/accounts/{id}/import-preview", "POST /v1/accounts/{id}/imports", "POST /v1/tax-marks/{id}/receipts", "POST /v1/contracts/{id}/documents", "PUT /v1/accounts/{id}/picture", "PUT /v1/household-people/{id}/picture", pictureRoute}
 
 // downloadRoutes answer with a file that a slow client needs longer for, or that waits for the file
 // store before its first byte.

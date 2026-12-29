@@ -48,3 +48,20 @@ WHERE p.id = sqlc.arg(id) AND p.space_id IN (SELECT m.space_id FROM space_member
 -- name: DeleteAccountPicture :execrows
 DELETE FROM account_pictures p
 WHERE p.account_id = sqlc.arg(account_id) AND p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id));
+
+-- name: InsertPersonPicture :exec
+INSERT INTO household_person_pictures (id, space_id, person_id, object_key, key_id, content_type, size_bytes)
+VALUES (@id, @space_id, @person_id, @object_key, @key_id, @content_type, @size_bytes);
+
+-- name: GetPersonPicture :one
+SELECT p.object_key, p.key_id, p.content_type
+FROM household_person_pictures p
+WHERE p.id = sqlc.arg(id) AND p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id));
+
+-- name: DeletePersonPicture :execrows
+DELETE FROM household_person_pictures p
+WHERE p.person_id = sqlc.arg(person_id) AND p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id));
+
+-- name: LockPictureEntry :one
+SELECT p.space_id FROM household_people p JOIN spaces s ON s.id=p.space_id
+WHERE p.id = @id AND p.user_id IS NULL FOR UPDATE OF s,p;

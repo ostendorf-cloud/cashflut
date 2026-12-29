@@ -181,6 +181,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"/v1/categories/":         category.String(), "/v1/category-rules/": rule.String(),
 		"/v1/spaces/":    anna.me.PersonalSpaceId.String(),
 		"/v1/tax-kinds/": taxKind.Id.String(), "/v1/tax-marks/": taxMark.Id.String(), "/v1/tax-receipts/": taxReceipt.Id.String(),
+		"/v1/household-people/": cash.Id.String(), "/v1/household-person-pictures/": picture.String(),
 		"/v1/contract-documents/": contractDocument.Id.String(), "/v1/account-pictures/": picture.String(),
 		// The logos of the banks are for everybody who is signed in, so only a missing one is not found.
 		"/v1/bank-logos/": uuid.NewString(),
@@ -223,6 +224,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"POST /v1/tax-marks/{id}/receipts":                   upload{file: "%PDF-1.7"},
 		"POST /v1/contracts/{id}/documents":                  upload{file: "%PDF-1.7"},
 		"PUT /v1/accounts/{id}/picture":                      upload{file: pictureOf(t, "png", 1, 1)},
+		"PUT /v1/household-people/{id}/picture":              upload{file: pictureOf(t, "png", 1, 1)},
 	}
 	called := 0
 	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {

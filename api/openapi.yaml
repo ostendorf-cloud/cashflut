@@ -1533,6 +1533,112 @@ paths:
           $ref: "#/components/responses/Problem"
         "503":
           $ref: "#/components/responses/Problem"
+  "/v1/household-people/{id}/picture":
+    put:
+      operationId: "uploadHouseholdPersonPicture"
+      tags: ["households"]
+      summary: "Upload a picture for a household entry"
+      description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Any household member may replace it."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the entry."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "multipart/form-data":
+            schema:
+              $ref: "#/components/schemas/AccountPictureInput"
+      responses:
+        "204":
+          description: "Picture saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "deleteHouseholdPersonPicture"
+      tags: ["households"]
+      summary: "Remove the picture of a household entry"
+      description: "Any member may remove it. An entry without a picture answers 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the entry."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Removed."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/household-person-pictures/{id}/content":
+    get:
+      operationId: "getHouseholdPersonPictureContent"
+      tags: ["households"]
+      summary: "The picture of a household entry"
+      description: "For every person who sees the entry."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the picture."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The picture."
+          headers:
+            Content-Disposition:
+              description: "The answer has a file name."
+              schema:
+                type: "string"
+              example: "attachment"
+          content:
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+            "image/jpeg":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
   "/v1/spaces/{id}/interest-tax-settings":
     get:
       operationId: "getInterestTaxSettings"
@@ -8365,6 +8471,11 @@ components:
           type: "string"
           description: "The name shown to members."
           examples: ["Alex"]
+        picture_id:
+          type: "string"
+          description: "The uploaded picture, when available."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000003"]
         updated_at:
           type: "string"
           format: "date-time"

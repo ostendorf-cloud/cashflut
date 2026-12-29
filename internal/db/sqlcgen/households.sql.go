@@ -425,7 +425,7 @@ func (q *Queries) LeaveSpace(ctx context.Context, spaceID uuid.UUID) error {
 }
 
 const listHouseholdPeople = `-- name: ListHouseholdPeople :many
-SELECT p.id, p.name, p.color, p.updated_at, ARRAY(SELECT i.iban FROM household_person_ibans i WHERE i.person_id=p.id ORDER BY i.iban)::text[] AS ibans FROM household_people p
+SELECT p.id, p.name, p.color, p.updated_at, pic.id AS picture_id, ARRAY(SELECT i.iban FROM household_person_ibans i WHERE i.person_id=p.id ORDER BY i.iban)::text[] AS ibans FROM household_people p LEFT JOIN household_person_pictures pic ON pic.person_id=p.id
 WHERE p.space_id = $1 AND p.user_id IS NULL ORDER BY p.created_at, p.id LIMIT 100
 `
 
@@ -434,6 +434,7 @@ type ListHouseholdPeopleRow struct {
 	Name      string
 	Color     *string
 	UpdatedAt time.Time
+	PictureID *uuid.UUID
 	Ibans     []string
 }
 
@@ -451,6 +452,7 @@ func (q *Queries) ListHouseholdPeople(ctx context.Context, spaceID uuid.UUID) ([
 			&i.Name,
 			&i.Color,
 			&i.UpdatedAt,
+			&i.PictureID,
 			&i.Ibans,
 		); err != nil {
 			return nil, err

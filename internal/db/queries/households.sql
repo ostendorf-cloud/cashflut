@@ -90,7 +90,7 @@ SELECT EXISTS (
 SELECT id FROM users WHERE id = @user_id AND email <> '' FOR SHARE;
 
 -- name: ListHouseholdPeople :many
-SELECT p.id, p.name, p.color, p.updated_at, ARRAY(SELECT i.iban FROM household_person_ibans i WHERE i.person_id=p.id ORDER BY i.iban)::text[] AS ibans FROM household_people p
+SELECT p.id, p.name, p.color, p.updated_at, pic.id AS picture_id, ARRAY(SELECT i.iban FROM household_person_ibans i WHERE i.person_id=p.id ORDER BY i.iban)::text[] AS ibans FROM household_people p LEFT JOIN household_person_pictures pic ON pic.person_id=p.id
 WHERE p.space_id = @space_id AND p.user_id IS NULL ORDER BY p.created_at, p.id LIMIT 100;
 
 -- name: AddHouseholdPerson :exec

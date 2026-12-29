@@ -5381,6 +5381,11 @@ type HouseholdPerson struct {
 	// Examples: Alex
 	Name string `json:"name"`
 
+	// PictureId The uploaded picture, when available.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	PictureId *openapi_types.UUID `json:"picture_id,omitempty"`
+
 	// UpdatedAt The revision read before editing.
 	//
 	// Examples: 2026-01-01T00:00:00Z
@@ -9340,6 +9345,9 @@ type CreateGoalJSONRequestBody = GoalInput
 // UpdateGoalJSONRequestBody defines body for UpdateGoal for application/json ContentType.
 type UpdateGoalJSONRequestBody = GoalUpdate
 
+// UploadHouseholdPersonPictureMultipartRequestBody defines body for UploadHouseholdPersonPicture for multipart/form-data ContentType.
+type UploadHouseholdPersonPictureMultipartRequestBody = AccountPictureInput
+
 // CreateHouseholdJSONRequestBody defines body for CreateHousehold for application/json ContentType.
 type CreateHouseholdJSONRequestBody = HouseholdInput
 
@@ -9705,6 +9713,15 @@ type ServerInterface interface {
 	// UpdateGoal Change a savings goal
 	// (PUT /v1/goals/{id})
 	UpdateGoal(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// DeleteHouseholdPersonPicture Remove the picture of a household entry
+	// (DELETE /v1/household-people/{id}/picture)
+	DeleteHouseholdPersonPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UploadHouseholdPersonPicture Upload a picture for a household entry
+	// (PUT /v1/household-people/{id}/picture)
+	UploadHouseholdPersonPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetHouseholdPersonPictureContent The picture of a household entry
+	// (GET /v1/household-person-pictures/{id}/content)
+	GetHouseholdPersonPictureContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// CreateHousehold Create a household
 	// (POST /v1/households)
 	CreateHousehold(w http.ResponseWriter, r *http.Request)
@@ -12616,6 +12633,84 @@ func (siw *ServerInterfaceWrapper) UpdateGoal(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateGoal(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteHouseholdPersonPicture operation middleware
+func (siw *ServerInterfaceWrapper) DeleteHouseholdPersonPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteHouseholdPersonPicture(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadHouseholdPersonPicture operation middleware
+func (siw *ServerInterfaceWrapper) UploadHouseholdPersonPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadHouseholdPersonPicture(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHouseholdPersonPictureContent operation middleware
+func (siw *ServerInterfaceWrapper) GetHouseholdPersonPictureContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHouseholdPersonPictureContent(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15692,6 +15787,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.DeleteAccountPicture)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/picture", wrapper.UploadAccountPicture)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-pictures/{id}/content", wrapper.GetAccountPictureContent)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/household-people/{id}/picture", wrapper.DeleteHouseholdPersonPicture)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/household-people/{id}/picture", wrapper.UploadHouseholdPersonPicture)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/household-person-pictures/{id}/content", wrapper.GetHouseholdPersonPictureContent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/spaces/{id}/interest-tax-settings", wrapper.GetInterestTaxSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/spaces/{id}/interest-tax-settings", wrapper.PutInterestTaxSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}/interest", wrapper.GetAccountInterest)
@@ -22713,6 +22811,327 @@ func (response UpdateGoal409ApplicationProblemPlusJSONResponse) VisitUpdateGoalR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteHouseholdPersonPictureRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteHouseholdPersonPictureResponseObject interface {
+	VisitDeleteHouseholdPersonPictureResponse(w http.ResponseWriter) error
+}
+
+type DeleteHouseholdPersonPicture204Response struct {
+}
+
+func (response DeleteHouseholdPersonPicture204Response) VisitDeleteHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteHouseholdPersonPicture401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteHouseholdPersonPicture401ApplicationProblemPlusJSONResponse) VisitDeleteHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteHouseholdPersonPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteHouseholdPersonPicture403ApplicationProblemPlusJSONResponse) VisitDeleteHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteHouseholdPersonPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteHouseholdPersonPicture404ApplicationProblemPlusJSONResponse) VisitDeleteHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPictureRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *multipart.Reader
+}
+
+type UploadHouseholdPersonPictureResponseObject interface {
+	VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error
+}
+
+type UploadHouseholdPersonPicture204Response struct {
+}
+
+func (response UploadHouseholdPersonPicture204Response) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UploadHouseholdPersonPicture400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UploadHouseholdPersonPicture400ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture401ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture401ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture403ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture403ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture404ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture404ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture409ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture409ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture413ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture413ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture422ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture422ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture429ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture429ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadHouseholdPersonPicture503ApplicationProblemPlusJSONResponse Problem
+
+func (response UploadHouseholdPersonPicture503ApplicationProblemPlusJSONResponse) VisitUploadHouseholdPersonPictureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdPersonPictureContentRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetHouseholdPersonPictureContentResponseObject interface {
+	VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error
+}
+
+type GetHouseholdPersonPictureContent200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetHouseholdPersonPictureContent200ImagejpegResponse struct {
+	Body          io.Reader
+	Headers       GetHouseholdPersonPictureContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetHouseholdPersonPictureContent200ImagejpegResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/jpeg")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetHouseholdPersonPictureContent200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetHouseholdPersonPictureContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetHouseholdPersonPictureContent200ImagepngResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetHouseholdPersonPictureContent401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetHouseholdPersonPictureContent401ApplicationProblemPlusJSONResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdPersonPictureContent404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdPersonPictureContent404ApplicationProblemPlusJSONResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdPersonPictureContent503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdPersonPictureContent503ApplicationProblemPlusJSONResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -29975,6 +30394,15 @@ type StrictServerInterface interface {
 	// UpdateGoal Change a savings goal
 	// (PUT /v1/goals/{id})
 	UpdateGoal(ctx context.Context, request UpdateGoalRequestObject) (UpdateGoalResponseObject, error)
+	// DeleteHouseholdPersonPicture Remove the picture of a household entry
+	// (DELETE /v1/household-people/{id}/picture)
+	DeleteHouseholdPersonPicture(ctx context.Context, request DeleteHouseholdPersonPictureRequestObject) (DeleteHouseholdPersonPictureResponseObject, error)
+	// UploadHouseholdPersonPicture Upload a picture for a household entry
+	// (PUT /v1/household-people/{id}/picture)
+	UploadHouseholdPersonPicture(ctx context.Context, request UploadHouseholdPersonPictureRequestObject) (UploadHouseholdPersonPictureResponseObject, error)
+	// GetHouseholdPersonPictureContent The picture of a household entry
+	// (GET /v1/household-person-pictures/{id}/content)
+	GetHouseholdPersonPictureContent(ctx context.Context, request GetHouseholdPersonPictureContentRequestObject) (GetHouseholdPersonPictureContentResponseObject, error)
 	// CreateHousehold Create a household
 	// (POST /v1/households)
 	CreateHousehold(ctx context.Context, request CreateHouseholdRequestObject) (CreateHouseholdResponseObject, error)
@@ -32660,6 +33088,91 @@ func (sh *strictHandler) UpdateGoal(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateGoalResponseObject); ok {
 		if err := validResponse.VisitUpdateGoalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteHouseholdPersonPicture operation middleware
+func (sh *strictHandler) DeleteHouseholdPersonPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteHouseholdPersonPictureRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteHouseholdPersonPicture(ctx, request.(DeleteHouseholdPersonPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteHouseholdPersonPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteHouseholdPersonPictureResponseObject); ok {
+		if err := validResponse.VisitDeleteHouseholdPersonPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadHouseholdPersonPicture operation middleware
+func (sh *strictHandler) UploadHouseholdPersonPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UploadHouseholdPersonPictureRequestObject
+
+	request.Id = id
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadHouseholdPersonPicture(ctx, request.(UploadHouseholdPersonPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadHouseholdPersonPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadHouseholdPersonPictureResponseObject); ok {
+		if err := validResponse.VisitUploadHouseholdPersonPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHouseholdPersonPictureContent operation middleware
+func (sh *strictHandler) GetHouseholdPersonPictureContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetHouseholdPersonPictureContentRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHouseholdPersonPictureContent(ctx, request.(GetHouseholdPersonPictureContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHouseholdPersonPictureContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHouseholdPersonPictureContentResponseObject); ok {
+		if err := validResponse.VisitGetHouseholdPersonPictureContentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
