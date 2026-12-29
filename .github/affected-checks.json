@@ -254,6 +254,10 @@
     "ruff.toml"
   ],
   "scripts-test": [
+    "CONTRIBUTING.md",
+    ".github/workflows/codeql.yaml",
+    ".github/workflows/release.yaml",
+    ".github/workflows/release-checks.yaml",
     "charts/cashflut/values.schema.json",
     "charts/cashflut/ci/all-values.yaml",
     "**/*.py",

@@ -44,6 +44,10 @@ class Glob(unittest.TestCase):
 
 
 class Affected(unittest.TestCase):
+    def test_guide_alone_selects_script_tests(self) -> None:
+        jobs = affected_checks.affected(affected_checks.load_map(ROOT), ["CONTRIBUTING.md"])
+        self.assertIn("scripts-test", jobs)
+
     def test_compose_inputs_select_both_fixtures(self) -> None:
         checks = affected_checks.load_map(ROOT)
         for path in ("compose.yaml", "scripts/compose_images.py"):
@@ -73,7 +77,9 @@ class CheckJobs(unittest.TestCase):
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]
         ids = set(re.findall(r"^  ([A-Za-z0-9_-]+):[ \t]*$", jobs, re.MULTILINE))
         self.assertIn("affected", ids)
-        self.assertEqual(ids - {"affected"} - set(affected_checks.load_map(ROOT)), set())
+        self.assertEqual(
+            ids - {"affected", "fallback"} - set(affected_checks.load_map(ROOT)), set()
+        )
 
 
 class ChartInstall(unittest.TestCase):
@@ -171,6 +177,7 @@ class Main(unittest.TestCase):
             ("release-me/main", "", "o/r", False),
             ("release-me/main", "", "", False),
             ("release-me/other", "o/r", "o/r", False),
+            ("renovate/pkg", "o/r", "o/r", False),
             ("feat/x", "o/r", "o/r", False),
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -179,6 +186,9 @@ class Main(unittest.TestCase):
             for head_ref, head_repository, repository, every in cases:
                 with (
                     self.subTest(ref=head_ref, head=head_repository, repository=repository),
+                    unittest.mock.patch.object(
+                        affected_checks.release_checks.PullRequest, "require_label"
+                    ) as gate,
                     # git cannot say here, so the changed files come from a fake.
                     unittest.mock.patch.object(
                         affected_checks, "changed_files", return_value=["a"]
@@ -198,7 +208,86 @@ class Main(unittest.TestCase):
                         root,
                     )
                     self.assertEqual(code, 0)
+                    self.assertEqual(gate.call_count, int(every))
                     self.assertEqual(json.loads(out.getvalue()), ["a", "b"] if every else ["a"])
+
+    def test_release_uses_current_labels_and_head_on_every_attempt(self) -> None:
+        old, new = "a" * 40, "b" * 40
+        opt_in = [{"name": "ci: release"}]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            for sha, live, labels, allowed in (
+                (old, old, [], False),
+                (old, old, [{"name": "release: pending"}], False),
+                (old, old, opt_in, True),
+                (old, old, [], False),
+                (old, new, opt_in, False),
+                (new, new, opt_in, True),
+                (new, new, [], False),
+                (new, new, [*opt_in, {}], False),
+                (new, new, None, False),
+                (new, new, "error", False),
+            ):
+                output.write_text("", encoding="utf-8")
+                with (
+                    self.subTest(sha=sha, live=live, labels=labels),
+                    unittest.mock.patch.dict(
+                        os.environ, GITHUB_OUTPUT=str(output), GITHUB_ACTIONS="true", PR_NUMBER="4"
+                    ),
+                    unittest.mock.patch.object(
+                        affected_checks.release_checks,
+                        "api",
+                        return_value={"head": {"sha": live}, "labels": labels},
+                    ) as api,
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                ):
+                    if labels == "error":
+                        api.side_effect = affected_checks.release_checks.ReleaseError("Failed.")
+                    status = affected_checks.main(
+                        [
+                            "--head",
+                            sha,
+                            "--repository",
+                            "o/r",
+                            "--head-ref=release-me/main",
+                            "--head-repository=o/r",
+                        ]
+                    )
+                    api.assert_called_once_with("o/r", "pulls/4")
+                    expected = affected_checks.affected(affected_checks.load_map(ROOT), None)
+                    self.assertEqual(status, 0 if allowed else 1)
+                    self.assertEqual(json.loads(out.getvalue()), expected if allowed else [])
+                    self.assertEqual(output.read_text(encoding="utf-8"), "checks=" + out.getvalue())
+                    if not allowed:
+                        self.assertIn("::error::", err.getvalue())
+                        self.assertIn("ci: release", err.getvalue())
+
+    def test_other_events_never_read_labels(self) -> None:
+        for event in ("push", "merge_group", "schedule"):
+            with (
+                unittest.mock.patch.object(affected_checks.release_checks, "api") as api,
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                unittest.mock.patch.dict(os.environ, GITHUB_OUTPUT=""),
+            ):
+                self.assertEqual(
+                    affected_checks.main(
+                        [
+                            "--event",
+                            event,
+                            "--repository",
+                            "o/r",
+                            "--head-ref=release-me/main",
+                            "--head-repository=o/r",
+                        ]
+                    ),
+                    0,
+                )
+                api.assert_not_called()
+                self.assertEqual(
+                    json.loads(out.getvalue()),
+                    affected_checks.affected(affected_checks.load_map(ROOT), None),
+                )
 
     def test_wrong_usage_is_two(self):
         with contextlib.redirect_stderr(io.StringIO()):

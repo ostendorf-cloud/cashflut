@@ -2,9 +2,9 @@
 #
 # One job per check, named like the check. Each job runs exactly one task, the same one a person
 # runs locally. The first job lists the checks that the changed files can affect, and a check job
-# is skipped when it is not in the list. The release pull request, from the branch release-me/main
-# of this repository, runs every check. A push to the default branch runs every check, and so does
-# every run in which the first job does not succeed.
+# is skipped when it is not in the list.
+# Only a release pull request needs the ci: release label. If affected fails, other runs
+# fall back to every eligible check. A push to main always selects every check.
 #
 # Variables and secrets: none. The jobs use only the token of the run.
 name: check
@@ -24,10 +24,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The one job that runs no task: it reads .github/affected-checks*.json, see the script.
   affected:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       checks: ${{ steps.affected.outputs.checks }}
     steps:
@@ -44,6 +46,8 @@ jobs:
           --repository "$REPOSITORY" --head-ref="$HEAD_REF"
           --head-repository="$HEAD_REPOSITORY"
         env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_TOKEN: ${{ github.token }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           EVENT: ${{ github.event_name }}
@@ -51,9 +55,40 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
 
-  actions-lint:
+  # Actions compares strings without regard to case. Check the event independently
+  # because a failed affected job may have no outputs.
+  fallback:
     needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'actions-lint')) }}
+    if: ${{ !cancelled() && needs.affected.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: >-
+          python scripts/check_fallback.py --event "$EVENT"
+          --repository "$GITHUB_REPOSITORY" --head-ref="$HEAD_REF"
+          --head-repository="$HEAD_REPOSITORY" >> "$GITHUB_OUTPUT"
+
+  actions-lint:
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'actions-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -64,8 +99,13 @@ jobs:
       - run: task check:actions-lint
 
   agents-md:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'agents-md')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'agents-md')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -78,8 +118,13 @@ jobs:
   # GitHub reports every commit of the pull request as verified. The job asks the API, so it needs no
   # history. On a push to the default branch the script passes without a request.
   commit-signatures:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-signatures')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-signatures')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -96,8 +141,13 @@ jobs:
 
   # Every commit of the pull request has a Signed-off-by line. It needs the history.
   commit-signoff:
-    needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-signoff')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-signoff')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -113,8 +163,13 @@ jobs:
 
   # Every commit of the pull request has a Conventional Commit subject. Same checkout as above.
   commit-subjects:
-    needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'commit-subjects')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'commit-subjects')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -131,8 +186,13 @@ jobs:
   # The one job without a task: see the skill code-scanning. It fails a pull request that adds a
   # vulnerable dependency. A push has no pull request data, so the job is skipped there.
   dependency-review:
-    needs: affected
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'dependency-review')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'dependency-review')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -142,8 +202,13 @@ jobs:
           license-check: false
 
   gitignore:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'gitignore')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'gitignore')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -154,8 +219,13 @@ jobs:
       - run: task check:gitignore
 
   license-headers:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'license-headers')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'license-headers')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -166,8 +236,13 @@ jobs:
       - run: task check:license-headers
 
   license-spdx:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'license-spdx')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'license-spdx')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -178,8 +253,13 @@ jobs:
       - run: task check:license-spdx
 
   renovate-config:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'renovate-config')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'renovate-config')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -190,8 +270,13 @@ jobs:
       - run: task check:renovate-config
 
   scripts-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'scripts-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'scripts-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -202,8 +287,13 @@ jobs:
       - run: task check:scripts-lint
 
   scripts-test:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'scripts-test')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'scripts-test')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -214,8 +304,13 @@ jobs:
       - run: task check:scripts-test
 
   spelling:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'spelling')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'spelling')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -226,8 +321,13 @@ jobs:
       - run: task check:spelling
 
   wording:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'wording')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'wording')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -238,8 +338,13 @@ jobs:
       - run: task check:wording
 
   go-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -250,8 +355,13 @@ jobs:
       - run: task check:go-lint
 
   go-test:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-test')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-test')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -265,8 +375,13 @@ jobs:
           COMPOSE: docker compose
 
   go-vuln:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-vuln')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'go-vuln')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -277,8 +392,13 @@ jobs:
       - run: task check:go-vuln
 
   generate:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'generate')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'generate')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -289,8 +409,13 @@ jobs:
       - run: task check:generate
 
   api-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'api-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'api-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -301,8 +426,13 @@ jobs:
       - run: task check:api-lint
 
   image-build:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'image-build')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'image-build')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -316,8 +446,13 @@ jobs:
           COMPOSE: docker compose
 
   image-run:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'image-run')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'image-run')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -351,8 +486,13 @@ jobs:
           COMPOSE: docker compose
 
   web-build:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-build')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-build')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -363,8 +503,13 @@ jobs:
       - run: task check:web-build
 
   web-e2e:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-e2e')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-e2e')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -377,8 +522,13 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   web-format:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-format')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-format')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -389,8 +539,13 @@ jobs:
       - run: task check:web-format
 
   web-generate:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-generate')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-generate')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -401,8 +556,13 @@ jobs:
       - run: task check:web-generate
 
   web-i18n:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-i18n')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-i18n')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -413,8 +573,13 @@ jobs:
       - run: task check:web-i18n
 
   web-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -425,8 +590,13 @@ jobs:
       - run: task check:web-lint
 
   web-test:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-test')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-test')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -437,8 +607,13 @@ jobs:
       - run: task check:web-test
 
   web-typecheck:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'web-typecheck')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'web-typecheck')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -449,8 +624,13 @@ jobs:
       - run: task check:web-typecheck
 
   landing-build:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-build')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-build')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -461,8 +641,13 @@ jobs:
       - run: task check:landing-build
 
   landing-e2e:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-e2e')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-e2e')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -475,8 +660,13 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   landing-i18n:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-i18n')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-i18n')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -487,8 +677,13 @@ jobs:
       - run: task check:landing-i18n
 
   landing-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -499,8 +694,13 @@ jobs:
       - run: task check:landing-lint
 
   landing-test:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-test')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-test')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -511,8 +711,13 @@ jobs:
       - run: task check:landing-test
 
   landing-typecheck:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'landing-typecheck')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'landing-typecheck')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -523,8 +728,13 @@ jobs:
       - run: task check:landing-typecheck
 
   chart-docs:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-docs')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-docs')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -535,8 +745,13 @@ jobs:
       - run: task check:chart-docs
 
   chart-install:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-install')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-install')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -550,8 +765,13 @@ jobs:
           COMPOSE: docker compose
 
   chart-kubeconform:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-kubeconform')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-kubeconform')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -562,8 +782,13 @@ jobs:
       - run: task check:chart-kubeconform
 
   chart-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -574,8 +799,13 @@ jobs:
       - run: task check:chart-lint
 
   chart-unittest:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'chart-unittest')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'chart-unittest')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -586,8 +816,13 @@ jobs:
       - run: task check:chart-unittest
 
   docs-build:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-build')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-build')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -598,8 +833,13 @@ jobs:
       - run: task check:docs-build
 
   docs-e2e:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-e2e')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-e2e')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -612,8 +852,13 @@ jobs:
           COMPOSE: docker compose
 
   docs-i18n:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-i18n')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-i18n')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -624,8 +869,13 @@ jobs:
       - run: task check:docs-i18n
 
   docs-links:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-links')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-links')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -636,8 +886,13 @@ jobs:
       - run: task check:docs-links
 
   docs-lint:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-lint')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-lint')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -648,8 +903,13 @@ jobs:
       - run: task check:docs-lint
 
   docs-test:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-test')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-test')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -662,8 +922,13 @@ jobs:
           VERSION: 1.2.3-rc.1
 
   docs-typecheck:
-    needs: affected
-    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'docs-typecheck')) }}
+    needs: [affected, fallback]
+    if: >-
+      !cancelled() && (
+        (needs.affected.result == 'success' &&
+          contains(fromJSON(needs.affected.outputs.checks), 'docs-typecheck')) ||
+        (needs.fallback.result == 'success' && needs.fallback.outputs.run == 'true')
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

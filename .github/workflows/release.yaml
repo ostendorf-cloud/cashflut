@@ -85,6 +85,16 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || github.sha }}
           fetch-depth: 0
 
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python
+        if: github.event_name == 'push'
+      - name: Ensure the release checks label exists
+        if: github.event_name == 'push'
+        run: python scripts/release_checks.py ensure-label
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+
       - name: Open the release pull request, tag and release
         id: release-me
         uses: ostendorf-cloud/release-me/action@2a683ddaad360e964727ca25edf0a9123dbeb007 # v0.8.0
