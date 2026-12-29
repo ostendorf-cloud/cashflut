@@ -64,7 +64,7 @@ A release has signed images for amd64 and arm64 and a Helm chart as OCI. The gui
 
 ## 📚 Documentation
 
-The documentation is in [docs/](docs/index.md) and in German in [docs/de/](docs/de/index.md).
+The documentation is in [docs/](docs/01.getting-started/1.run-cashflut.md) and in German in [docs/de/](docs/de/01.getting-started/1.run-cashflut.md).
 
 ## 🛠️ Development
 

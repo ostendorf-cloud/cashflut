@@ -70,6 +70,22 @@
     "packages/theme/**",
     "packages/version.ts"
   ],
+  "docs-e2e": [
+    "scripts/docs_e2e.py",
+    "scripts/image_run.py",
+    "tests/test_docs_e2e.py",
+    ".dockerignore",
+    "apps/docs/**",
+    "docs/**",
+    "api/openapi.yaml",
+    "build/docs/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
+    "packages/theme/**",
+    "packages/version.ts"
+  ],
   "docs-i18n": [
     "apps/docs/**",
     "docs/**"

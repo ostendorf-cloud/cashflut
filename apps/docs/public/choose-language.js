@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // The root address has no content. This script sends the visitor to a language: the language of
-// the browser, or English, the default language. Without a script the page shows a link for each
-// language. Keep the codes in step with site.ts.
+// the browser, or English, the default language. Without a script the page opens English.
+// Keep the codes in step with site.ts.
 ;(function () {
   try {
     var languages = ['en-US', 'de-DE']
@@ -21,7 +21,9 @@
     }
     // The site may live below a path: the script sits at the root of the site.
     var base = new URL(document.currentScript.src).pathname.replace(/choose-language\.js$/, '')
-    window.location.replace(base + target + '/' + window.location.search + window.location.hash)
+    window.location.replace(
+      base + target + '/getting-started/run-cashflut' + window.location.search + window.location.hash,
+    )
   } catch (error) {
     // The links on the page still work.
   }

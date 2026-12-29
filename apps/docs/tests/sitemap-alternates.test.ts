@@ -15,8 +15,8 @@ test('pageOf names the page and its language for both prefixes, also with double
     locale: 'de-DE',
   })
   assert.deepEqual(pageOf(`${o}/en-US/guides/x`, locales), { key: `${o}/guides/x`, locale: 'en-US' })
-  assert.deepEqual(pageOf(`${o}/en-US`, locales), { key: o, locale: 'en-US' })
-  assert.deepEqual(pageOf(`${o}/de-DE/`, locales), { key: `${o}/`, locale: 'de-DE' })
+  assert.equal(pageOf(`${o}/en-US`, locales), undefined)
+  assert.equal(pageOf(`${o}/de-DE/`, locales), undefined)
 })
 
 test('withAlternates gives every address the links of all its languages and x-default', () => {

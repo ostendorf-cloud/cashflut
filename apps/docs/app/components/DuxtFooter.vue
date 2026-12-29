@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
-<!-- Adapted from @kirchdev/duxt 0.25.0, app/components/DuxtFooter.vue.
+<!-- Adapted from @kirchdev/duxt 0.29.0, app/components/DuxtFooter.vue.
 MIT License
 
 Copyright (c) 2026 Titus Kirch
@@ -38,14 +38,7 @@ const version = computed(() => {
 })
 const consent = useDuxtConsent()
 
-const poweredBy = computed(() =>
-  duxt.poweredBy !== false && duxt.layerVersion
-    ? {
-        version: duxt.layerVersion,
-        to: duxt.layerHomepage ?? duxt.layerRepository,
-      }
-    : undefined,
-)
+const attribution = useDuxtAttributionLink(duxt)
 
 const sidebarFoot = inject(duxtSidebarFootKey, undefined)
 
@@ -70,19 +63,25 @@ const legal = computed(() => duxtLegalLinks(duxt.legal, duxt.footer?.legal, (key
         <span v-if="duxt.footer?.copyright">{{ duxt.footer.copyright }}</span>
       </div>
 
-      <p v-if="poweredBy" class="sm:flex-1 sm:basis-0 sm:text-center" :class="{ 'lg:hidden': sidebarFoot }">
-        <a
-          :href="poweredBy.to"
-          target="_blank"
-          rel="noopener"
+      <p
+        v-if="duxt.poweredBy !== false && duxt.layerVersion"
+        class="sm:flex-1 sm:basis-0 sm:text-center"
+        :class="{ 'lg:hidden': sidebarFoot }"
+      >
+        <NuxtLink
+          :to="attribution.to"
+          :external="attribution.external"
+          :target="attribution.external ? '_blank' : undefined"
+          :rel="attribution.external ? 'noopener' : undefined"
           class="transition-colors hover:text-foreground"
+          @click="attribution.onClick?.($event)"
         >
           {{ $t('duxt.footer.poweredBy') }}
 
           <span class="font-medium text-foreground">duxt</span>&nbsp;<span class="font-mono"
-            >v{{ poweredBy.version }}</span
+            >v{{ duxt.layerVersion }}</span
           >
-        </a>
+        </NuxtLink>
       </p>
 
       <div

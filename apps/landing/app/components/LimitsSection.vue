@@ -4,7 +4,7 @@ import { product } from '../../shared/product'
 
 import { CircleMinus, Scale } from '@lucide/vue'
 
-// What the product leaves out, from CONCEPT.md, and what is not proven yet, from docs/index.md. The keys are written out, so the check for unused keys sees them.
+// What the product leaves out, from CONCEPT.md, and what is not proven yet, from docs/02.guides/01.connect-a-bank.md. The keys are written out, so the check for unused keys sees them.
 const { t } = useI18n()
 const limits = [
   'limits.payments',

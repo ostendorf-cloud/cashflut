@@ -1348,6 +1348,7 @@ test.describe('signed in', () => {
 
   test('deletes the own account after a confirmation', async ({ page }) => {
     await page.goto('/de-DE/settings')
+    await expect(page).toHaveTitle('Einstellungen - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Konto löschen' }).click()
