@@ -3,7 +3,13 @@
 import type { Schemas } from '@cashflut/api-client'
 
 // The accounts of the chosen month with what each one counts.
-defineProps<{ accounts: Schemas['NetWorthAccount'][]; currency: string; title?: string; text?: string }>()
+defineProps<{
+  order: string[]
+  accounts: Schemas['NetWorthAccount'][]
+  currency: string
+  title?: string
+  text?: string
+}>()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { money, day } = useFormat()
@@ -16,7 +22,7 @@ const heading = useId()
     <p v-if="text" class="text-sm text-muted-foreground">{{ text }}</p>
     <ul class="divide-y rounded-lg border">
       <li
-        v-for="account in accounts"
+        v-for="account in orderedRows(accounts, order)"
         :key="account.id"
         class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 hover:bg-accent/50"
       >

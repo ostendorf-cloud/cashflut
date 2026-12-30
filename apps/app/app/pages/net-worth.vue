@@ -21,6 +21,7 @@ const view = computed({
 })
 
 const netWorth = useNetWorthQuery(choice)
+const { order } = useAccountOrder()
 const currencies = computed(() => netWorth.data.value?.currencies ?? [])
 // Without a known balance there is no figure, not even zero. These accounts stand apart.
 const missing = computed(() => netWorth.data.value?.missing_currencies ?? [])
@@ -115,11 +116,12 @@ const currencyOptions = computed(() =>
         :chart-label="t('netWorth.course.chart')"
         :series-name="t('netWorth.figure.total')"
       />
-      <NetWorthAccounts :accounts="shown.accounts" :currency="currency" />
+      <NetWorthAccounts :order="order" :accounts="shown.accounts" :currency="currency" />
     </template>
     <NetWorthAccounts
       v-for="item in missing"
       :key="item.currency"
+      :order="order"
       :accounts="item.accounts"
       :currency="item.currency"
       :title="t('netWorth.unknown', { currency: item.currency })"

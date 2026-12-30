@@ -1,42 +1,175 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { UserPlus } from '@lucide/vue'
-import type { Account } from '@cashflut/api-client'
+import { ApiError, type Account } from '@cashflut/api-client'
 
-const { t } = useI18n()
+import type { Layout, Preferences } from '../../composables/useAccountOrder'
+
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const session = useSessionStore()
 useHead({ title: () => t('accounts.title') })
 
+function retry() {
+  return Promise.all([accounts.refetch(), preferences.refetch()])
+}
 const addOpen = ref(false)
-const accounts = useAccountsQuery()
+const { accounts, preferences, items, settings, groups } = useAccountOrder()
 const received = useReceivedInvitationsQuery()
-
-const items = computed(() => accounts.data.value?.items ?? [])
-const status = useViewState(accounts, () => items.value.length)
-const personal = computed(() => items.value.filter((account) => account.space.kind === 'personal'))
-const shared = computed(() => items.value.filter((account) => account.space.kind === 'household'))
 const invitations = computed(() => received.data.value?.items ?? [])
-
-const groups = computed(() => [
-  {
-    id: 'personal',
-    title: t('accounts.personal'),
-    items: personal.value,
-    empty: t('accounts.personalEmpty'),
-  },
-  ...(session.household || shared.value.length > 0
+const { money } = useFormat()
+const errorText = useErrorText()
+const status = computed(() =>
+  preferences.error.value
+    ? 'error'
+    : !settings.value
+      ? 'loading'
+      : pickViewStatus(accounts.status.value, items.value.length),
+)
+const shown = computed(() => groups.value.filter((g) => g.items.length))
+const current = computed(() => settings.value?.arrangements.find((a) => a.id === settings.value?.selected))
+const draft = ref<Layout>()
+const base = ref<Preferences>()
+const editor = useTemplateRef('editor')
+const saving = ref(false)
+const failure = ref('')
+const renamed = ref(false)
+const conflict = ref(false)
+function keepCopy() {
+  if (!settings.value || !draft.value) return
+  if (settings.value.arrangements.length >= 10) {
+    failure.value = t('arrange.limit')
+    return
+  }
+  base.value = settings.value
+  draft.value.id = crypto.randomUUID()
+  conflict.value = false
+  failure.value = ''
+  document.querySelector<HTMLInputElement>('#layout-name')?.select()
+}
+const saveLayout = useSaveLayout()
+function sum(rows: Account[]) {
+  const { amounts, incomplete } = totals(rows)
+  return amounts.length
     ? [
-        {
-          id: 'household',
-          title: session.household?.name ?? shared.value[0]?.space.name ?? '',
-          items: shared.value,
-          empty: t('accounts.householdEmpty'),
-        },
-      ]
-    : []),
+        ...amounts.map((a) => money(a.value, a.currency)),
+        ...(incomplete ? [t('arrange.incomplete')] : []),
+      ].join(' · ')
+    : t('arrange.missing')
+}
+const option = (value: string) => ({ value, label: t(`arrange.${value}`) })
+const menus = computed(() => [
+  { key: 'preset', label: t('arrange.group'), options: ['kind', 'bank', 'space'].map(option) },
+  {
+    key: 'custom',
+    label: t('arrange.custom'),
+    options: [
+      ...(settings.value?.arrangements ?? []).map((a) => ({ value: a.id, label: a.name })),
+      ...['new', ...(current.value ? ['edit', 'rename', 'delete'] : [])].map(option),
+    ],
+  },
+  {
+    key: 'sort',
+    label: t('arrange.sort'),
+    options: ['name', 'amount', ...(current.value ? ['manual'] : [])].map(option),
+  },
 ])
-
+function exit() {
+  conflict.value = false
+  draft.value = undefined
+  base.value = undefined
+  failure.value = ''
+  nextTick(() => document.querySelector<HTMLButtonElement>('#layout-menu button')?.focus())
+}
+async function save(value: Preferences) {
+  if (saving.value || accounts.error.value) return
+  saving.value = true
+  failure.value = ''
+  try {
+    await saveLayout.mutateAsync(value)
+    exit()
+  } catch (error) {
+    failure.value = errorText(error)
+    if (error instanceof ApiError && error.status === 409) {
+      conflict.value = !!draft.value
+      await preferences.refetch()
+    }
+  } finally {
+    saving.value = false
+  }
+}
+function select(key: string, value: string) {
+  const v = settings.value
+  if (!v || saving.value) return
+  if (key === 'sort') return save({ ...v, sort: value as Preferences['sort'] })
+  if (value === 'delete') {
+    if (window.confirm(t('arrange.confirm', { name: current.value?.name })))
+      return save({
+        ...v,
+        selected: 'kind',
+        sort: 'name',
+        arrangements: v.arrangements.filter((a) => a.id !== v.selected),
+      })
+    return
+  }
+  if (['new', 'edit', 'rename'].includes(value)) {
+    const copy = value === 'new'
+    if (copy && v.arrangements.length >= 10) {
+      failure.value = t('arrange.limit')
+      return
+    }
+    renamed.value = value === 'rename'
+    base.value = v
+    const source = copy
+      ? groups.value
+      : groupAccounts(items.value, { ...v, sort: 'manual' }, (key) => t(`arrange.${key}`), locale.value)
+    draft.value = {
+      id: copy ? crypto.randomUUID() : v.selected,
+      name: copy ? '' : current.value!.name,
+      groups: source
+        .filter((g) => g.id !== 'unsorted' && (g.items.length || g.bucket || current.value))
+        .map((g) => ({
+          id: copy ? crypto.randomUUID() : g.id,
+          name: g.name,
+          bucket: g.bucket,
+          accounts: g.items.map((a) => a.id),
+        })),
+      unsorted: source.find((g) => g.id === 'unsorted')?.items.map((a) => a.id) ?? [],
+    }
+    failure.value = ''
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('#layout-name')?.select())
+    return
+  }
+  return save({
+    ...v,
+    selected: value,
+    sort: key === 'custom' ? 'manual' : v.sort === 'manual' ? 'name' : v.sort,
+  })
+}
+function done() {
+  const v = base.value,
+    a = draft.value
+  if (!v || !a) return
+  const visible = new Set(items.value.map((item) => item.id))
+  const keep = (id: string) => visible.has(id)
+  const original = renamed.value ? v.arrangements.find((item) => item.id === a.id) : undefined
+  const source = original ?? a
+  const layout = {
+    ...source,
+    name: a.name.trim(),
+    unsorted: source.unsorted.filter(keep),
+    groups: source.groups.map((g) => ({ ...g, name: g.name.trim(), accounts: g.accounts.filter(keep) })),
+  }
+  const exists = v.arrangements.some((g) => g.id === a.id)
+  return save({
+    ...v,
+    selected: a.id,
+    sort: renamed.value ? v.sort : 'manual',
+    arrangements: exists
+      ? v.arrangements.map((g) => (g.id === a.id ? layout : g))
+      : [...v.arrangements, layout],
+  })
+}
 // The person who manages a household account is named when it is someone else.
 const managerName = (account: Account) =>
   account.managed_by.user_id === session.me?.id ? null : account.managed_by.name || account.managed_by.email
@@ -46,15 +179,63 @@ const managerName = (account: Account) =>
   <ViewFrame
     :title="t('accounts.title')"
     :status="status"
-    :error="accounts.error.value"
+    :error="accounts.error.value ?? preferences.error.value"
+    :description="
+      draft && !renamed
+        ? t('arrange.hint')
+        : status === 'content'
+          ? t('arrange.total', { amount: sum(items) })
+          : undefined
+    "
     :empty-title="t('accounts.empty.title')"
     :empty-text="t('accounts.empty.text')"
-    @retry="accounts.refetch()"
+    @retry="retry"
   >
     <template v-if="status !== 'empty'" #actions>
-      <UiButton class="max-md:h-11" @click="addOpen = true">{{ t('accounts.add.action') }}</UiButton>
+      <template v-if="draft">
+        <UiInput
+          id="layout-name"
+          v-model="draft.name"
+          class="w-48"
+          maxlength="200"
+          :aria-label="t('arrange.layout')"
+          :placeholder="t('arrange.layout')"
+        />
+        <UiButton v-if="!renamed" id="add-group" variant="outline" @click="editor?.add()">{{
+          t('arrange.add')
+        }}</UiButton>
+        <UiButton variant="outline" :disabled="saving" @click="exit">{{ t('arrange.cancel') }}</UiButton>
+        <UiButton
+          :disabled="
+            saving ||
+            conflict ||
+            !draft.name.trim() ||
+            draft.groups.some((g) => !g.name.trim()) ||
+            !!accounts.error.value
+          "
+          @click="done"
+          >{{ t('arrange.done') }}</UiButton
+        >
+      </template>
+      <template v-else>
+        <div
+          v-if="settings && status === 'content' && !accounts.error.value"
+          id="layout-menu"
+          class="max-w-full [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:break-all"
+        >
+          <CustomListMenu
+            :label="current?.name ?? option(settings.selected).label"
+            :groups="menus"
+            :selection="{ preset: settings.selected, custom: settings.selected, sort: settings.sort }"
+            @select="select"
+          />
+        </div>
+        <UiButton class="max-md:h-11" @click="addOpen = true">{{ t('accounts.add.action') }}</UiButton>
+      </template>
     </template>
-    <template #banner>
+    <template #banner
+      ><p v-if="failure" role="alert">{{ failure }}</p>
+      <UiButton v-if="conflict" variant="outline" @click="keepCopy">{{ t('arrange.keepCopy') }}</UiButton>
       <UiAlert v-if="invitations.length > 0">
         <UserPlus aria-hidden="true" />
         <UiAlertTitle>{{ t('accounts.invitation.title', invitations.length) }}</UiAlertTitle>
@@ -79,13 +260,19 @@ const managerName = (account: Account) =>
       <AddAccount v-model:open="addOpen" />
     </template>
 
-    <p v-if="accounts.data.value?.more" class="text-sm text-muted-foreground">
-      {{ t('accounts.truncated', { count: items.length }) }}
-    </p>
-    <div class="grid items-start gap-8" :class="{ '@6xl/page-frame:grid-cols-2': groups.length > 1 }">
-      <section v-for="group in groups" :key="group.id" :aria-labelledby="`group-${group.id}`">
-        <h2 :id="`group-${group.id}`" class="mb-2 font-semibold break-words">{{ group.title }}</h2>
-        <ul v-if="group.items.length > 0" class="divide-y overflow-hidden rounded-lg border bg-card">
+    <ArrangementEditor v-if="draft && !renamed" ref="editor" v-model="draft" :items="items" />
+    <div v-else class="grid items-start gap-6" :class="{ '@6xl/page-frame:grid-cols-2': shown.length > 1 }">
+      <section
+        v-for="group in shown"
+        :key="group.id"
+        class="min-w-0 overflow-hidden rounded-lg border bg-card"
+        :aria-label="group.name"
+      >
+        <header class="flex flex-wrap justify-between gap-2 border-b p-4 font-semibold">
+          <h2 class="break-all">{{ group.name }}</h2>
+          <span class="tabular-nums">{{ sum(group.items) }}</span>
+        </header>
+        <ul class="divide-y">
           <AccountRow
             v-for="account in group.items"
             :key="account.id"
@@ -94,7 +281,6 @@ const managerName = (account: Account) =>
             :manager="managerName(account)"
           />
         </ul>
-        <p v-else class="text-sm text-muted-foreground">{{ group.empty }}</p>
       </section>
     </div>
   </ViewFrame>
