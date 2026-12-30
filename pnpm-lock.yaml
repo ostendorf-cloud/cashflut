@@ -28,8 +28,8 @@ importers:
         specifier: 10.8.0
         version: 10.8.0(@nuxt/schema@4.7.1)(@oxc-project/types@0.163.0)(@pinia/colada@2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(vue@3.5.48(typescript@5.9.3)))(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.2)(jiti@2.7.0)(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))(vue@3.5.48(typescript@5.9.3))
       '@ostendorf-cloud/ui':
-        specifier: 0.16.0
-        version: 0.16.0(cf797e93563994abf8eae3dba7bb42ff)
+        specifier: 0.17.0
+        version: 0.17.0(cf797e93563994abf8eae3dba7bb42ff)
       '@pinia/colada':
         specifier: 2.0.4
         version: 2.0.4(pinia@4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3)))(vue@3.5.48(typescript@5.9.3))
@@ -1445,6 +1445,15 @@ packages:
 
   '@ostendorf-cloud/ui@0.16.0':
     resolution: {integrity: sha512-7y2M/fol6ShahpDyURnSp3Qp0buEyG2esW7Bfg981ujTZUgZDjR3CMolSn5NHamt6MzvfwgZOEZtbhrouP1Gzw==}
+    engines: {node: '>=26'}
+    hasBin: true
+    peerDependencies:
+      nuxt: ^4.7.1
+      typescript: '>=5.0.0 <7'
+      vue: ^3.5.0
+
+  '@ostendorf-cloud/ui@0.17.0':
+    resolution: {integrity: sha512-WxhOjY2Nld84bBtja5PGVMVlgWGLnP4TJ6qAXNLFYrTtJX9d4OhZbJD+puEOKoB3fGk+jwCSuJOTaUMVoVpg6A==}
     engines: {node: '>=26'}
     hasBin: true
     peerDependencies:
@@ -10150,7 +10159,7 @@ snapshots:
       - use-sync-external-store
       - vite
 
-  '@ostendorf-cloud/ui@0.16.0(cf797e93563994abf8eae3dba7bb42ff)':
+  '@ostendorf-cloud/ui@0.17.0(cf797e93563994abf8eae3dba7bb42ff)':
     dependencies:
       '@internationalized/date': 3.12.4
       '@lucide/vue': 1.96.0(vue@3.5.48(typescript@5.9.3))
