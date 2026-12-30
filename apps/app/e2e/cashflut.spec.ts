@@ -393,7 +393,8 @@ test.describe('signed in', () => {
       }
       // A purpose that is the title stands there once.
       const row = main.getByRole('listitem').filter({ hasText: 'Refund for a ticket' })
-      await expect(row.getByRole('paragraph').filter({ hasText: 'Refund for a ticket' })).toHaveCount(1)
+      await expect(row.getByRole('link', { name: 'Refund for a ticket', exact: true })).toBeVisible()
+      await expect(row.getByText('Refund for a ticket', { exact: true })).toHaveCount(1)
       await expectAccessible(page)
       await page.setViewportSize({ width: 390, height: 844 })
       await expectNoSidewaysScroll(page)
