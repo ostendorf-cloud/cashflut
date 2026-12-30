@@ -209,9 +209,10 @@ func TestResolveLateIncomePeriods(t *testing.T) {
 
 func TestResolveSharedCounterparty(t *testing.T) {
 	t.Parallel()
-	for _, same := range []bool{false, true} {
-		t.Run(fmt.Sprintf("equal=%t", same), func(t *testing.T) {
+	for _, name := range []string{"different", "equal", "outside window"} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			same, distant := name != "different", name == "outside window"
 			today := date(t, "2026-06-15")
 			in := input{patterns: map[uuid.UUID][]pattern{}, income: true}
 			for i := range maxContracts {
@@ -220,9 +221,16 @@ func TestResolveSharedCounterparty(t *testing.T) {
 					amount = "1"
 				}
 				c := monthlyContract(t, i, amount, "2026-06-15")
+				if distant {
+					c.Interval, c.Due, c.Party.IBAN = Yearly, date(t, "2026-12-15"), "shared"
+				}
 				in.contracts = append(in.contracts, c)
 				for j := range maxSpacePeriods / maxContracts {
-					in.patterns[c.ID] = append(in.patterns[c.ID], pattern{until: AddMonths(today, j+1), terms: c.Terms, share: c.Share})
+					until := AddMonths(today, j+1)
+					if distant {
+						until = today.AddDate(0, 0, j-60)
+					}
+					in.patterns[c.ID] = append(in.patterns[c.ID], pattern{until: until, terms: c.Terms, share: c.Share})
 				}
 			}
 			for i := range 100000 {
@@ -230,7 +238,13 @@ func TestResolveSharedCounterparty(t *testing.T) {
 				if same {
 					amount = "1.00"
 				}
-				in.charges = append(in.charges, &Charge{ID: uuid.MustParse(fmt.Sprintf("01970000-0000-7000-8001-%012d", i)), AccountID: testAccount, Currency: "EUR", Amount: rat(amount), Text: amount, Party: Party{Name: "Streaming"}, Date: today.AddDate(0, 0, i/250-399), Restricted: true})
+				party := Party{Name: "Streaming"}
+				day := today.AddDate(0, 0, i/250-399)
+				if distant {
+					party = Party{Name: fmt.Sprintf("Sender %d", i), IBAN: "shared"}
+					day = today.AddDate(0, 0, i/10000-9)
+				}
+				in.charges = append(in.charges, &Charge{ID: uuid.MustParse(fmt.Sprintf("01970000-0000-7000-8001-%012d", i)), AccountID: testAccount, Currency: "EUR", Amount: rat(amount), Text: amount, Party: party, Date: day, Restricted: true})
 			}
 			start := time.Now()
 			v := in.resolve(t.Context(), today)

@@ -699,12 +699,23 @@ func (in input) exactIndex(ctx context.Context) map[string]*Counterparties {
 
 const widestWindow = 45
 
-func (in input) exactDue(c Contract, payment *Charge, paid map[time.Time]*Charge) (time.Time, bool) {
-	due := in.nearestWithin(c, payment.Date, widestWindow)
+type exactSchedule struct {
+	Contract
+	nearest map[time.Time]time.Time
+	seen    *Charge
+}
+
+func (in input) exactDue(c *exactSchedule, payment *Charge, paid map[time.Time]*Charge) (time.Time, bool) {
+	// Only the calendar is shared. Eligibility still depends on the booking.
+	due, ok := c.nearest[payment.Date]
+	if !ok {
+		due = in.nearestWithin(c.Contract, payment.Date, widestWindow)
+		c.nearest[payment.Date] = due
+	}
 	if due.IsZero() || paid[due] != nil || due.Before(c.Starts) || c.final(due) {
 		return time.Time{}, false
 	}
-	t, period, _ := in.at(c, due)
+	t, period, _ := in.at(c.Contract, due)
 	window := t.window()
 	if in.income && t.Interval == Monthly && payment.Date.Before(due) {
 		window = 15
@@ -713,14 +724,14 @@ func (in input) exactDue(c Contract, payment *Charge, paid map[time.Time]*Charge
 	if distance > window || payment.AccountID != t.AccountID || payment.Currency != t.Currency || !t.Party.compared().same(payment.Party.compared()) || payment.Amount.Cmp(rat(t.Amount)) != 0 {
 		return time.Time{}, false
 	}
-	_, booked, _ := in.at(c, payment.Date)
+	_, booked, _ := in.at(c.Contract, payment.Date)
 	return due, payment.Restricted || distance > t.window() || in.income && booked != period
 }
 
 // A booking with two matches may also contest a third. Check only occurrences
 // that could otherwise be assigned, against the ambiguous bookings in range.
-func (in input) contested(c Contract, due time.Time, ambiguous map[string]*Counterparties) bool {
-	t, _, _ := in.at(c, due)
+func (in input) contested(c *exactSchedule, due time.Time, ambiguous map[string]*Counterparties) bool {
+	t, _, _ := in.at(c.Contract, due)
 	index := ambiguous[rat(t.Amount).RatString()]
 	if index == nil {
 		return false
@@ -745,9 +756,9 @@ func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, o
 	if len(in.contracts) == 0 || len(in.charges) == 0 {
 		return
 	}
-	byID := map[uuid.UUID]Contract{}
+	byID := map[uuid.UUID]*exactSchedule{}
 	for _, c := range in.contracts {
-		byID[c.ID] = c
+		byID[c.ID] = &exactSchedule{Contract: c, nearest: map[time.Time]time.Time{}}
 	}
 	index := in.exactIndex(ctx)
 	candidates := map[occurrence]*Charge{}
@@ -783,7 +794,6 @@ func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, o
 			}
 			continue
 		}
-		seen := map[uuid.UUID]bool{}
 		var match occurrence
 		var special bool
 	search:
@@ -792,11 +802,12 @@ func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, o
 				if ctx.Err() != nil {
 					return
 				}
-				if seen[entry.ID] {
+				schedule := byID[entry.ID]
+				if schedule.seen == payment {
 					continue
 				}
-				seen[entry.ID] = true
-				due, eligible := in.exactDue(byID[entry.ID], payment, occurrences[entry.ID])
+				schedule.seen = payment
+				due, eligible := in.exactDue(schedule, payment, occurrences[entry.ID])
 				if due.IsZero() {
 					continue
 				}
