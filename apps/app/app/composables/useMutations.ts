@@ -22,7 +22,10 @@ export function useMutations(onSorted?: () => Promise<void>) {
       all.add('overview')
     // A contract takes its documents along.
     if (all.has('transactions')) all.add('sorting')
-    if (all.has('contracts')) all.add('documents')
+    if (all.has('contracts')) {
+      all.add('documents')
+      all.add('transactions')
+    }
     return Promise.all([...all].map((root) => cache.invalidateQueries({ key: [root] })))
   }
 
@@ -762,6 +765,12 @@ export function useMutations(onSorted?: () => Promise<void>) {
     },
     onSuccess: () => reread('overview'),
   })
+  const choosePayment = useMutation({
+    mutation: async ({ id, choice }: { id: string; choice: Schemas['PaymentChoice'] }) => {
+      await $api.PUT('/v1/transactions/{id}/recurrence', { params: { path: { id } }, body: choice })
+    },
+    onSuccess: () => reread('contracts'),
+  })
   const saveIncome = useMutation({
     mutation: async ({ id, input }: { id?: string; input: Schemas['IncomeInput'] }) => {
       if (id) await $api.PUT('/v1/recurring-incomes/{id}', { params: { path: { id } }, body: input })
@@ -780,6 +789,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
   })
   return {
     saveOverview,
+    choosePayment,
     saveIncome,
     changeIncome,
     createHousehold,

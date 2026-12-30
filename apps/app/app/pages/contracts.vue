@@ -6,6 +6,7 @@ import type { RecurringFilter } from '~/composables/useQueries'
 import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
+const localePath = useLocalePath()
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
@@ -351,6 +352,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
               <p v-if="item.cancel_by && !item.ended" class="text-sm font-medium">
                 {{ t('contracts.cancelBy', { date: day(item.cancel_by) }) }}
               </p>
+              <NuxtLink class="underline" :to="localePath('/payments/' + item.id)">{{
+                t('payments.history')
+              }}</NuxtLink>
               <p v-if="item.price_note" class="text-sm break-words whitespace-pre-line">
                 {{ item.price_note }}
               </p>

@@ -2,7 +2,13 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
-import { contractForm, contractInput, emptyContract, suggestionForm } from '../app/utils/contract'
+import {
+  bookingForm,
+  contractForm,
+  contractInput,
+  emptyContract,
+  suggestionForm,
+} from '../app/utils/contract'
 
 const accounts = [
   { id: 'euro', currency: 'EUR' },
@@ -124,5 +130,17 @@ describe('the form of a contract', () => {
       'notice_count',
       'renewal_months',
     ])
+  })
+})
+
+it('keeps the booking amount exact and leaves an unknown interval open', () => {
+  const booking = { ...contract, booking_date: '2026-03-05', amount: '-12.3456' }
+  const form = bookingForm('de-DE', booking)
+  expect(form.interval).toBe('')
+  expect(contractInput('de-DE', form, accounts).errors.interval).toBe('form.required')
+  expect(contractInput('de-DE', bookingForm('de-DE', booking, 'quarterly'), accounts).input).toMatchObject({
+    amount: '12.3456',
+    interval: 'quarterly',
+    next_due_on: booking.booking_date,
   })
 })

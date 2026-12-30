@@ -3,8 +3,9 @@
 import { product } from '../../shared/product'
 
 import { amountInput } from '~/utils/amount'
-import type { Schemas, Account, Contract, ContractSuggestion } from '@cashflut/api-client'
+import type { Schemas, Transaction, Account, Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
+  bookingForm,
   contractForm,
   contractInput,
   emptyContract,
@@ -15,6 +16,8 @@ import {
 // Adds a contract by hand, changes one, or confirms a suggestion with its values.
 const props = defineProps<{
   accounts: Account[]
+  booking?: Transaction
+  detected?: Schemas['PaymentOptions']['interval']
   income?: Schemas['RecurringRow'] | null
   contract: Contract | null
   suggestion: ContractSuggestion | null
@@ -35,10 +38,24 @@ const shared = computed(
     props.accounts.find((a) => a.id === form.value.account_id)?.space.id === session.household?.id &&
     !!session.household,
 )
+const categories = useCategories()
+const category = ref('')
+const space = computed(() => props.accounts.find((a) => a.id === form.value.account_id)?.space.id)
+const choices = computed(() => [
+  { value: '', label: t('payments.fallback') },
+  ...categories.options(space.value ?? ''),
+])
+watch(space, (value, old) => {
+  if (old && value !== old && open.value && !choices.value.some((c) => c.value === category.value))
+    category.value = ''
+})
 watch(open, (value) => {
   if (!value) return
+  category.value =
+    props.booking?.category_id ?? props.contract?.category_id ?? props.income?.saved_category_id ?? ''
   target.value = props.income?.user_id ?? (props.income?.person_id ? 'person:' + props.income.person_id : '')
-  if (props.income) {
+  if (props.booking) form.value = bookingForm(locale.value, props.booking, props.detected)
+  else if (props.income) {
     const row = props.income
     form.value = {
       ...emptyContract(),
@@ -97,6 +114,7 @@ watch(
   },
 )
 const intervals = computed(() => [
+  ...(props.booking ? [{ value: '', label: t('payments.interval') }] : []),
   { value: 'monthly', label: t('contracts.interval.monthly') },
   { value: 'quarterly', label: t('contracts.interval.quarterly') },
   { value: 'custom', label: t('contracts.interval.custom') },
@@ -128,6 +146,13 @@ async function save() {
   errors.value = result.errors
   failure.value = null
   if (!result.input) return
+  const settings = {
+    transaction_id: props.booking?.id,
+    category_id: category.value || undefined,
+    clear_category:
+      (!category.value && !!(props.contract?.category_id || props.income?.saved_category_id)) || undefined,
+  }
+  Object.assign(result.input, settings)
   try {
     if (props.income !== undefined) {
       const {
@@ -156,6 +181,7 @@ async function save() {
           next_due_on,
           counterparty_name: shared.value && target.value ? '' : counterparty_name,
           counterparty_iban: shared.value && target.value ? '' : counterparty_iban,
+          ...settings,
           suggestion_id: props.income?.estimate ? props.income.id : undefined,
         },
       })
@@ -202,6 +228,7 @@ async function save() {
       :disabled="!!income"
       :error="errors.account_id"
     />
+    <SelectField v-if="space" v-model="category" :label="t('payments.category')" :options="choices" />
     <template v-if="transfer && destination">
       <p v-if="source?.user_id !== session.me?.id" role="alert">{{ t('errors.code.documentManager') }}</p>
       <UiField v-else orientation="horizontal">
@@ -226,7 +253,12 @@ async function save() {
         :maxlength="30"
         required
       />
-      <SelectField v-model="form.interval" :label="t('contracts.field.interval')" :options="intervals" />
+      <SelectField
+        v-model="form.interval"
+        :label="t('contracts.field.interval')"
+        :options="intervals"
+        :error="errors.interval"
+      />
     </div>
     <template v-if="form.interval === 'custom'">
       <TextField
@@ -246,7 +278,7 @@ async function save() {
       required
     />
     <SelectField
-      v-if="income !== undefined && shared && !income?.estimate"
+      v-if="income !== undefined && shared && !booking && !income?.estimate"
       v-model="target"
       :label="t('people.target')"
       :hint="t('people.schedule')"

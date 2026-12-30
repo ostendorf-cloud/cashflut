@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { alex, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
+import { alex, id as sampleId, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
   apiOrigin,
@@ -715,6 +715,34 @@ test.describe('signed in', () => {
       await page.goto('/en-US/accounts/01970000-0000-7000-8000-000000000999')
       await expect(page.getByText('This account is not there')).toBeVisible()
     })
+  })
+
+  test('assigns a cost, opens its payments and removes it', async ({ page }) => {
+    await page.goto('/en-US/transactions/' + sampleId(1000))
+    await page.getByRole('button', { name: 'Assign payment' }).click()
+    await page.getByLabel('Contract', { exact: true }).selectOption(sampleId(400))
+    await page.getByLabel('Which payments belong here?').selectOption('future')
+    await page.getByRole('button', { name: 'Save assignment' }).click()
+    await page.getByRole('link', { name: 'Phone plan' }).click()
+    await page.getByRole('link', { name: /Corner Bakery/ }).click()
+    await page.getByRole('button', { name: 'Remove assignment' }).click()
+    await expect(page.getByText(/Assignment removed/)).toBeVisible()
+  })
+
+  test('creates an income from a receipt on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/transactions/' + sampleId(1003))
+    await page.getByRole('button', { name: 'Assign payment' }).click()
+    await page.getByRole('button', { name: 'Create recurring income' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Example Employer')
+    await expect(dialog.getByLabel('Amount of one payment')).toHaveValue('2850.00')
+    await dialog.getByLabel('Name', { exact: true }).fill('Monthly salary')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('link', { name: 'Monthly salary' }).click()
+    await page.getByRole('button', { name: 'Add payment' }).click()
+    await expect(page.getByLabel('Booked payment', { exact: true })).toBeVisible()
+    await expectNoSidewaysScroll(page)
   })
 
   test('returns from a booking to the second page on a phone', async ({ page, context }) => {

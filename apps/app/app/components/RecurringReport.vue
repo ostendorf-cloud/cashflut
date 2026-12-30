@@ -9,6 +9,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ edit: [item: Schemas['RecurringRow']] }>()
 const { t } = useI18n()
+const localePath = useLocalePath()
 const { schedule, money, day } = useFormat()
 const notify = useNotify()
 const categories = useCategories()
@@ -116,6 +117,12 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
               item.name
             }}</a>
             <strong v-else>{{ item.name }}</strong>
+            <NuxtLink
+              v-if="!item.estimate"
+              class="block underline"
+              :to="localePath('/payments/' + item.id)"
+              >{{ t('payments.history') }}</NuxtLink
+            >
             <p>
               {{ item.account }} ·
               {{ item.category_id ? categories.name(item.category_id) : t('recurring.unsorted') }}

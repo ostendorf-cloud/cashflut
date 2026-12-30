@@ -786,6 +786,16 @@ createServer(async (request, response) => {
         saving: false,
         id: item || id(counter++),
       }
+      const booking = state.transactions.find((t) => t.id === input.transaction_id)
+      if (booking)
+        booking.recurring_link = {
+          income: true,
+          target_id: row.id,
+          name: row.name,
+          explicit: true,
+          active: true,
+          due_on: input.next_due_on,
+        }
       receipts = [...receipts.filter((r) => r.id !== item), row]
     }
     return send(response, 204)
@@ -1536,6 +1546,33 @@ createServer(async (request, response) => {
     return send(response, 200, entry)
   }
 
+  if (resource === 'recurring-payments') {
+    return send(response, 200, page(state.transactions.filter((t) => t.recurring_link?.target_id === item)))
+  }
+  if (resource === 'transactions' && action === 'recurrence') {
+    const booking = state.transactions.find((t) => t.id === item)!
+    const income = !booking.amount.startsWith('-')
+    const choices = income ? receipts : state.contracts.filter((t) => t.space_id === booking.space_id)
+    if (method === 'GET')
+      return send(response, 200, {
+        income,
+        interval: 'monthly',
+        items: choices.map((t) => ({ ...t, matches: false, due_on: t.next_due_on })),
+      })
+    const choice = body as Schemas['PaymentChoice']
+    const target = choices.find((t) => t.id === choice.target_id)
+    booking.recurring_link = target
+      ? {
+          income,
+          target_id: target.id,
+          name: target.name,
+          explicit: true,
+          active: true,
+          due_on: choice.due_on ?? booking.booking_date,
+        }
+      : { income, explicit: true, active: false, reason: 'removed' }
+    return send(response, 204)
+  }
   if (resource === 'transactions' && item) {
     const index = state.transactions.findIndex((entry) => entry.id === item)
     if (index < 0) return problem(response, 404, 'not_found')

@@ -104,6 +104,7 @@ function back() {
         </div>
       </dl>
       <template v-if="booked">
+        <PaymentPicker :booking="booked" :accounts="accounts.data.value?.items ?? []" />
         <p>
           {{
             booked.category_source ? t(`categorySource.${booked.category_source}`) : t('category.notSorted')
