@@ -976,6 +976,7 @@ test.describe('signed in', () => {
     const top = await page.evaluate(() => window.scrollY)
     await last.press('Enter')
     await expect(page).toHaveURL(/transactions\/[0-9a-f-]+$/)
+    await expect(page.getByRole('dialog', { name: 'Transaction details' })).toBeVisible()
     await page.getByRole('button', { name: /Copy.*Counterparty IBAN/ }).click()
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE89370400440532013000')
@@ -987,12 +988,26 @@ test.describe('signed in', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top)
   })
 
+  test('closes a booking panel and restores the filtered row', async ({ page }) => {
+    await page.goto('/en-US/transactions?q=Corner')
+    const row = page.getByRole('link', { name: /Corner Bakery/ }).first()
+    await row.click()
+    const panel = page.getByRole('dialog', { name: 'Transaction details' })
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page).toHaveURL('/en-US/transactions?q=Corner')
+    await expect(row).toBeFocused()
+  })
+
   test('opens a pending transaction after reload', async ({ page }) => {
     await page.goto('/en-US/transactions')
     await page.getByRole('link', { name: 'Night Cinema' }).click()
     await expect(page).toHaveURL(/transactions\/pending\/[0-9a-f-]+$/)
+    await expect(page.getByRole('dialog', { name: 'Transaction details' })).toBeVisible()
     await page.reload()
-    await expect(page.getByText('Two tickets')).toBeVisible()
+    await expect(
+      page.getByRole('dialog', { name: 'Transaction details' }).getByText('Two tickets'),
+    ).toBeVisible()
     await page.getByRole('button', { name: 'Back to transactions' }).click()
     await expect(page).toHaveURL('/en-US/transactions')
   })

@@ -31,6 +31,7 @@ const removing = ref(false)
 const warning = useTaxWarning(() => (removing.value ? { transaction_id: props.id } : null))
 const { removeTransaction } = useMutations()
 const notify = useNotify()
+const errorText = useErrorText()
 async function remove() {
   if (!editable.value) return
   try {
@@ -71,93 +72,97 @@ useHead({ title: () => t('detail.title') })
 function back() {
   if (session.returnRow?.detail === location.pathname && history.state?.back === session.returnRow.from)
     router.back()
-  else void router.push(localePath('/transactions'))
+  else void router.replace(localePath('/transactions'))
 }
 </script>
 
 <template>
-  <ViewFrame
-    :title="t('detail.title')"
-    :status="status"
-    :error="query.error.value"
-    :empty-title="t('detail.missing')"
-    :empty-text="t('detail.retry')"
-    @retry="query.refetch()"
-  >
-    <template #actions
-      ><UiButton variant="outline" @click="back">{{ t('detail.back') }}</UiButton></template
+  <div>
+    <TransactionsView behind-panel />
+    <CustomDetailPanel
+      :open="true"
+      :title="t('detail.title')"
+      :close-label="t('dialog.close')"
+      @update:open="!$event && back()"
     >
-    <article v-if="row" class="grid min-w-0 max-w-3xl gap-5">
-      <header class="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 class="min-w-0 text-xl font-semibold break-words">{{ titleOf(row) }}</h2>
-        <p class="text-xl font-semibold tabular-nums">
-          <SignedAmount :amount="row.amount" :currency="row.currency" :transfer="row.own_transfer" />
-        </p>
-      </header>
-      <p v-if="pending">{{ t('transactions.pending.text') }}</p>
-      <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />
-      <CopyBlock v-if="row.own_iban" :label="t('detail.own')" :value="row.own_iban" />
-      <dl class="divide-y">
-        <div v-for="[key, value] in fields" :key="key" class="grid gap-1 py-3 sm:grid-cols-[12rem_1fr]">
-          <dt class="text-sm text-muted-foreground">{{ t(`detail.${key}`) }}</dt>
-          <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
-        </div>
-      </dl>
-      <template v-if="booked">
-        <NuxtLink
-          v-if="booked.counterparty_name || booked.counterparty_iban"
-          class="underline"
-          :to="localePath('/recipients/' + booked.id)"
-          >{{ t('recipient.open') }}</NuxtLink
-        >
-        <PaymentPicker :booking="booked" :accounts="accounts.data.value?.items ?? []" />
-        <p>
-          {{
-            booked.category_source ? t(`categorySource.${booked.category_source}`) : t('category.notSorted')
-          }}
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <template v-if="editable">
-            <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
-            <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
-          </template>
-          <UiButton variant="outline" @click="correcting = booked"
-            >{{ t('category.of') }} {{ name(booked.category_id) }}</UiButton
+      <UiButton variant="outline" @click="back">{{ t('detail.back') }}</UiButton>
+      <UiSkeleton v-if="status === 'loading'" class="h-40" role="status" :aria-label="t('states.loading')" />
+      <div v-else-if="query.error.value || !row" role="alert">
+        <p>{{ query.error.value ? errorText(query.error.value) : t('detail.missing') }}</p>
+        <UiButton variant="outline" @click="query.refetch()">{{ t('states.error.retry') }}</UiButton>
+      </div>
+      <article v-if="row" class="grid min-w-0 gap-5">
+        <header class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="min-w-0 text-xl font-semibold break-words">{{ titleOf(row) }}</h2>
+          <p class="text-xl font-semibold tabular-nums">
+            <SignedAmount :amount="row.amount" :currency="row.currency" :transfer="row.own_transfer" />
+          </p>
+        </header>
+        <p v-if="pending">{{ t('transactions.pending.text') }}</p>
+        <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />
+        <CopyBlock v-if="row.own_iban" :label="t('detail.own')" :value="row.own_iban" />
+        <dl class="divide-y">
+          <div v-for="[key, value] in fields" :key="key" class="grid gap-1 py-3 sm:grid-cols-[12rem_1fr]">
+            <dt class="text-sm text-muted-foreground">{{ t(`detail.${key}`) }}</dt>
+            <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
+          </div>
+        </dl>
+        <template v-if="booked">
+          <NuxtLink
+            v-if="booked.counterparty_name || booked.counterparty_iban"
+            class="underline"
+            :to="localePath('/recipients/' + booked.id)"
+            >{{ t('recipient.open') }}</NuxtLink
           >
-          <UiButton variant="outline" @click="grouping = booked">{{ t('detail.projects') }}</UiButton>
-          <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
-            booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
-          }}</UiButton>
-          <UiButton v-if="!sameAmount(booked.amount, '0')" as-child variant="outline"
-            ><NuxtLink :to="{ path: localePath('/transactions'), query: { repayment: booked.id } }">{{
-              t('repayment.title')
-            }}</NuxtLink></UiButton
-          >
-        </div>
-        <CategorySuggestion :transaction="booked" :done="() => query.refetch()" />
-      </template>
-    </article>
-    <template #dialogs>
-      <template v-if="editable && booked">
-        <TransactionDialog v-model:open="editing" :account-id="booked.account_id" :transaction="booked" />
-        <ConfirmDialog
-          v-model:open="removing"
-          :title="t('transactions.confirmTitle', { date: day(booked.booking_date) })"
-          :description="
-            t('transactions.confirmText', {
-              amount: signedMoney(booked.amount, booked.currency),
-              name: titleOf(booked),
-            })
-          "
-          :confirm-label="t('transactions.remove')"
-          :note="warning.note.value"
-          :blocked="warning.blocked.value"
-          @confirm="remove"
-        />
-      </template>
-      <CategoryFlow v-model:transaction="correcting" />
-      <ProjectFlow v-model:transaction="grouping" />
-      <TaxMarkDialog v-model:target="marking" />
-    </template>
-  </ViewFrame>
+          <PaymentPicker :booking="booked" :accounts="accounts.data.value?.items ?? []" />
+          <p>
+            {{
+              booked.category_source ? t(`categorySource.${booked.category_source}`) : t('category.notSorted')
+            }}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <template v-if="editable">
+              <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
+              <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
+            </template>
+            <UiButton variant="outline" @click="correcting = booked"
+              >{{ t('category.of') }} {{ name(booked.category_id) }}</UiButton
+            >
+            <UiButton variant="outline" @click="grouping = booked">{{ t('detail.projects') }}</UiButton>
+            <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
+              booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
+            }}</UiButton>
+            <UiButton v-if="!sameAmount(booked.amount, '0')" as-child variant="outline"
+              ><NuxtLink :to="{ path: localePath('/transactions'), query: { repayment: booked.id } }">{{
+                t('repayment.title')
+              }}</NuxtLink></UiButton
+            >
+          </div>
+          <CategorySuggestion :transaction="booked" :done="() => query.refetch()" />
+        </template>
+      </article>
+      <div>
+        <template v-if="editable && booked">
+          <TransactionDialog v-model:open="editing" :account-id="booked.account_id" :transaction="booked" />
+          <ConfirmDialog
+            v-model:open="removing"
+            :title="t('transactions.confirmTitle', { date: day(booked.booking_date) })"
+            :description="
+              t('transactions.confirmText', {
+                amount: signedMoney(booked.amount, booked.currency),
+                name: titleOf(booked),
+              })
+            "
+            :confirm-label="t('transactions.remove')"
+            :note="warning.note.value"
+            :blocked="warning.blocked.value"
+            @confirm="remove"
+          />
+        </template>
+        <CategoryFlow v-model:transaction="correcting" />
+        <ProjectFlow v-model:transaction="grouping" />
+        <TaxMarkDialog v-model:target="marking" />
+      </div>
+    </CustomDetailPanel>
+  </div>
 </template>
