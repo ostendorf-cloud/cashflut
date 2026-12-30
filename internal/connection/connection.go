@@ -802,6 +802,13 @@ func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID, data bank.Requ
 		if row.State != "active" {
 			return fault.ConnectionNotActive
 		}
+		disabled, err := q.AllBankAccountsDisabled(ctx, sqlcgen.AllBankAccountsDisabledParams{UserID: userID, BankConnectionID: id})
+		if err != nil {
+			return fmt.Errorf("read enabled accounts: %w", err)
+		}
+		if disabled {
+			return nil
+		}
 		recent, err := recentRuns(ctx, q, userID, id)
 		if err != nil {
 			return err

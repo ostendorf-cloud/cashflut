@@ -41,6 +41,24 @@ func (q *Queries) ActivateConnection(ctx context.Context, arg ActivateConnection
 	return result.RowsAffected(), nil
 }
 
+const allBankAccountsDisabled = `-- name: AllBankAccountsDisabled :one
+SELECT COALESCE(bool_and(NOT a.enabled), false)::boolean AS disabled
+FROM account_links l JOIN accounts a ON a.id = l.account_id
+WHERE l.user_id = $1 AND l.bank_connection_id = $2
+`
+
+type AllBankAccountsDisabledParams struct {
+	UserID           uuid.UUID
+	BankConnectionID uuid.UUID
+}
+
+func (q *Queries) AllBankAccountsDisabled(ctx context.Context, arg AllBankAccountsDisabledParams) (bool, error) {
+	row := q.db.QueryRow(ctx, allBankAccountsDisabled, arg.UserID, arg.BankConnectionID)
+	var disabled bool
+	err := row.Scan(&disabled)
+	return disabled, err
+}
+
 const claimBankSession = `-- name: ClaimBankSession :one
 UPDATE pending_bank_sessions SET claimed = true, due_at = now() + interval '2 minutes', updated_at = now()
 WHERE id = $1 AND ((NOT claimed AND session_id IS NOT NULL) OR due_at <= now())
@@ -1033,7 +1051,7 @@ SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::t
        a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
-WHERE l.user_id = $1 AND l.bank_connection_id = $2
+WHERE l.user_id = $1 AND l.bank_connection_id = $2 AND a.enabled
 ORDER BY l.account_id
 LIMIT 200
 `
@@ -1527,7 +1545,7 @@ func (q *Queries) SetConnectionSynced(ctx context.Context, arg SetConnectionSync
 
 const setLinksFailed = `-- name: SetLinksFailed :exec
 UPDATE account_links SET fetch_state = 'failed', updated_at = now()
-WHERE user_id = $1 AND bank_connection_id = $2 AND NOT (account_id = ANY($3::uuid[]))
+WHERE user_id = $1 AND bank_connection_id = $2 AND account_id IN (SELECT id FROM accounts WHERE enabled) AND NOT (account_id = ANY($3::uuid[]))
 `
 
 type SetLinksFailedParams struct {

@@ -284,6 +284,9 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 	if err != nil {
 		return err
 	}
+	if len(links) == 0 {
+		return nil
+	}
 	if conn.ConsentExpiresAt != nil && !w.o.Now().Before(*conn.ConsentExpiresAt) {
 		return bank.ErrConsentExpired
 	}
@@ -308,6 +311,9 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 	r.client = client
 	for _, link := range links {
 		if err := w.account(ctx, client, *r, link); err != nil {
+			if errors.Is(err, errDisabled) {
+				continue
+			}
 			return err
 		}
 		r.read = append(r.read, link.AccountID)
@@ -502,6 +508,13 @@ func (w *Worker) write(ctx context.Context, r run, accountID uuid.UUID, rows int
 		if err != nil {
 			return fmt.Errorf("lock the account: %w", err)
 		}
+		enabled, err := q.AccountEnabled(ctx, accountID)
+		if err != nil {
+			return fmt.Errorf("check enabled account: %w", err)
+		}
+		if !enabled {
+			return errDisabled
+		}
 		if inserted, err = fn(q, spaceID); err != nil {
 			return fmt.Errorf("store a batch of %d rows: %w", rows, err)
 		}
@@ -660,3 +673,5 @@ func retryDeadline(now time.Time, err error) time.Time {
 	}
 	return now.UTC().Add(wait)
 }
+
+var errDisabled = errors.New("account switched off")

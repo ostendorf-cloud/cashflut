@@ -89,15 +89,14 @@ WHERE user_id = @user_id AND id = @id;
 DELETE FROM depot_connections WHERE user_id = @user_id;
 
 -- name: ListDepotMappings :many
-SELECT m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
+SELECT a.enabled, m.portfolio_name, m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
        l.kind, l.currency, l.started_at, l.failed_at
 FROM depot_mappings m
 JOIN depot_links l ON l.id = m.link_id
 JOIN accounts a ON a.id = l.account_id
 WHERE m.user_id = sqlc.arg(user_id) AND l.ended_at IS NULL
   AND (sqlc.narg('connection_id')::uuid IS NULL OR m.connection_id = sqlc.narg('connection_id'))
-ORDER BY l.account_id
-LIMIT 500;
+ORDER BY l.account_id;
 
 -- name: IsDepotLinked :one
 SELECT EXISTS (SELECT 1 FROM depot_links WHERE account_id = @account_id AND ended_at IS NULL);

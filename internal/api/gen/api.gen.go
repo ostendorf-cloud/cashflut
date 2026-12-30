@@ -1950,8 +1950,18 @@ type Account struct {
 	// Examples: true
 	Connected bool `json:"connected"`
 
+	// ConnectionId The parent connection in the management list.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+
 	// ConnectionState The state of the own connection, or null.
 	ConnectionState *ConnectionState `json:"connection_state"`
+
+	// CounterpartId Another enabled account that may represent the same money.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CounterpartId *openapi_types.UUID `json:"counterpart_id,omitempty"`
 
 	// Currency ISO 4217.
 	//
@@ -1962,6 +1972,11 @@ type Account struct {
 	//
 	// Examples: true
 	CurrencyDefaulted *bool `json:"currency_defaulted,omitempty"`
+
+	// Enabled Whether the account counts and is updated. Returned in the management list.
+	//
+	// Examples: true
+	Enabled *bool `json:"enabled,omitempty"`
 
 	// Iban The IBAN, or null.
 	//
@@ -2604,6 +2619,11 @@ type BankApplicationList struct {
 
 // BankConnection The connection of a person to a bank.
 type BankConnection struct {
+	// BankApplicationId Cashflut access for this connection.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	BankApplicationId *openapi_types.UUID `json:"bank_application_id,omitempty"`
+
 	// BankCountry The country as two letters.
 	//
 	// Examples: DE
@@ -9547,6 +9567,9 @@ type Limit = int
 
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
+	// Connections Only accounts you manage through connections, including disabled accounts after removal.
+	Connections *bool `form:"connections,omitempty" json:"connections,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9558,6 +9581,19 @@ type ListAccountsParams struct {
 type DeleteAccountParams struct {
 	// XDocumentSet Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
 	XDocumentSet *string `json:"X-Document-Set,omitempty"`
+}
+
+// SetAccountEnabledJSONBody defines body for SetAccountEnabled for application/json ContentType.
+type SetAccountEnabledJSONBody struct {
+	// ConnectionId The current bank or depot connection.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+
+	// Enabled The desired state.
+	//
+	// Examples: true
+	Enabled bool `json:"enabled"`
 }
 
 // ListImportsParams defines parameters for ListImports.
@@ -10150,6 +10186,9 @@ type AssignAccountJSONRequestBody = AssignmentInput
 // SetAccountBalanceJSONRequestBody defines body for SetAccountBalance for application/json ContentType.
 type SetAccountBalanceJSONRequestBody = BalanceInput
 
+// SetAccountEnabledJSONRequestBody defines body for SetAccountEnabled for application/json ContentType.
+type SetAccountEnabledJSONRequestBody SetAccountEnabledJSONBody
+
 // PreviewImportMultipartRequestBody defines body for PreviewImport for multipart/form-data ContentType.
 type PreviewImportMultipartRequestBody = ImportPreviewInput
 
@@ -10374,6 +10413,9 @@ type ServerInterface interface {
 	// SetAccountBalance Set the balance
 	// (PUT /v1/accounts/{id}/balance)
 	SetAccountBalance(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SetAccountEnabled Switch a connected account on or off
+	// (PUT /v1/accounts/{id}/enabled)
+	SetAccountEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// PreviewImport Preview an import
 	// (POST /v1/accounts/{id}/import-preview)
 	PreviewImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -10951,6 +10993,19 @@ func (siw *ServerInterfaceWrapper) ListAccounts(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAccountsParams
 
+	// ------------- Optional query parameter "connections" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "connections", r.URL.Query(), &params.Connections, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "connections"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connections", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -11147,6 +11202,32 @@ func (siw *ServerInterfaceWrapper) SetAccountBalance(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetAccountBalance(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAccountEnabled operation middleware
+func (siw *ServerInterfaceWrapper) SetAccountEnabled(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAccountEnabled(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17110,6 +17191,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.LinkDepotAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts", wrapper.CreateAccount)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/enabled", wrapper.SetAccountEnabled)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.DeleteAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.GetAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.UpdateAccount)
@@ -17933,6 +18015,81 @@ func (response SetAccountBalance409ApplicationProblemPlusJSONResponse) VisitSetA
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabledRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetAccountEnabledJSONRequestBody
+}
+
+type SetAccountEnabledResponseObject interface {
+	VisitSetAccountEnabledResponse(w http.ResponseWriter) error
+}
+
+type SetAccountEnabled204Response struct {
+}
+
+func (response SetAccountEnabled204Response) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetAccountEnabled400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetAccountEnabled400ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled401ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled403ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled404ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32501,6 +32658,9 @@ type StrictServerInterface interface {
 	// SetAccountBalance Set the balance
 	// (PUT /v1/accounts/{id}/balance)
 	SetAccountBalance(ctx context.Context, request SetAccountBalanceRequestObject) (SetAccountBalanceResponseObject, error)
+	// SetAccountEnabled Switch a connected account on or off
+	// (PUT /v1/accounts/{id}/enabled)
+	SetAccountEnabled(ctx context.Context, request SetAccountEnabledRequestObject) (SetAccountEnabledResponseObject, error)
 	// PreviewImport Preview an import
 	// (POST /v1/accounts/{id}/import-preview)
 	PreviewImport(ctx context.Context, request PreviewImportRequestObject) (PreviewImportResponseObject, error)
@@ -33304,6 +33464,39 @@ func (sh *strictHandler) SetAccountBalance(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAccountBalanceResponseObject); ok {
 		if err := validResponse.VisitSetAccountBalanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAccountEnabled operation middleware
+func (sh *strictHandler) SetAccountEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetAccountEnabledRequestObject
+
+	request.Id = id
+
+	var body SetAccountEnabledJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAccountEnabled(ctx, request.(SetAccountEnabledRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAccountEnabled")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAccountEnabledResponseObject); ok {
+		if err := validResponse.VisitSetAccountEnabledResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

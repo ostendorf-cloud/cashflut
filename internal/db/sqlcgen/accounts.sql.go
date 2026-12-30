@@ -10,6 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const accountEnabled = `-- name: AccountEnabled :one
+SELECT enabled FROM accounts WHERE id = $1
+`
+
+func (q *Queries) AccountEnabled(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, accountEnabled, id)
+	var enabled bool
+	err := row.Scan(&enabled)
+	return enabled, err
+}
+
 const assignedPercent = `-- name: AssignedPercent :one
 SELECT (COALESCE((SELECT sum(percent) FROM account_shares s WHERE s.account_id = $1), 0)
     + COALESCE((SELECT sum(percent) FROM household_person_shares s WHERE s.account_id = $1), 0))::text AS percent
@@ -344,9 +355,10 @@ WITH page AS (
     WHERE (a.enabled OR $2::boolean) AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
       AND ($3::uuid IS NULL OR a.id = $3)
     ORDER BY s.kind DESC, a.name, a.id
-    LIMIT 500
+    LIMIT CASE WHEN $2::boolean THEN NULL ELSE 500 END
+
 )
-SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+SELECT a.id, a.enabled, bl.bank_connection_id, dm.connection_id AS depot_connection_id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
        (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
            SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
        ))::boolean AS currency_defaulted,
@@ -362,6 +374,9 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        COALESCE(b.failed OR b.failed_now, false)::boolean AS depot_failed, COALESCE(b.as_of::text, '')::text AS valued_on,
        val.id AS valuation_id, val.fetched_at, val.broker_at, val.quoted_at
 FROM page JOIN accounts a ON a.id = page.id
+LEFT JOIN account_links bl ON bl.account_id = a.id AND bl.user_id = $1
+LEFT JOIN depot_links dl ON dl.account_id = a.id AND dl.ended_at IS NULL
+LEFT JOIN depot_mappings dm ON dm.link_id = dl.id AND dm.user_id = $1
 JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = $1
 JOIN spaces s ON s.id = a.space_id
@@ -388,6 +403,9 @@ type ListAccountsParams struct {
 
 type ListAccountsRow struct {
 	ID                     uuid.UUID
+	Enabled                bool
+	BankConnectionID       *uuid.UUID
+	DepotConnectionID      *uuid.UUID
 	Name                   string
 	Kind                   string
 	Currency               string
@@ -441,6 +459,9 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 		var i ListAccountsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Enabled,
+			&i.BankConnectionID,
+			&i.DepotConnectionID,
 			&i.Name,
 			&i.Kind,
 			&i.Currency,
@@ -1003,6 +1024,38 @@ type MoveAccountParams struct {
 func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error {
 	_, err := q.db.Exec(ctx, moveAccount, arg.SpaceID, arg.ID)
 	return err
+}
+
+const setAccountEnabled = `-- name: SetAccountEnabled :execrows
+UPDATE accounts a SET enabled = $1, updated_at = CASE WHEN enabled = $1 THEN updated_at ELSE now() END
+WHERE a.id = $2 AND a.managed_by = $3 AND (
+    EXISTS (SELECT FROM account_links b WHERE b.user_id = $3 AND b.account_id = a.id AND b.bank_connection_id = $4)
+    OR EXISTS (SELECT FROM depot_links d JOIN depot_mappings m ON m.link_id = d.id
+               WHERE d.account_id = a.id AND d.ended_at IS NULL AND m.user_id = $3 AND m.connection_id = $4)
+    OR ($4::uuid IS NULL AND $1 AND NOT a.enabled
+        AND NOT EXISTS (SELECT FROM account_links b WHERE b.account_id = a.id)
+        AND NOT EXISTS (SELECT FROM depot_links d WHERE d.account_id = a.id AND d.ended_at IS NULL))
+)
+`
+
+type SetAccountEnabledParams struct {
+	Enabled  bool
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	ParentID *uuid.UUID
+}
+
+func (q *Queries) SetAccountEnabled(ctx context.Context, arg SetAccountEnabledParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccountEnabled,
+		arg.Enabled,
+		arg.ID,
+		arg.UserID,
+		arg.ParentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setManualBalance = `-- name: SetManualBalance :execrows

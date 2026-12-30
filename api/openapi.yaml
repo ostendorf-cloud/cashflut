@@ -1229,6 +1229,12 @@ paths:
       summary: "The accounts"
       description: "The own accounts and those of the household."
       parameters:
+        - name: "connections"
+          in: "query"
+          description: "Only accounts you manage through connections, including disabled accounts after removal."
+          schema:
+            type: "boolean"
+          example: true
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -1270,6 +1276,49 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  "/v1/accounts/{id}/enabled":
+    put:
+      operationId: "setAccountEnabled"
+      tags: ["accounts"]
+      summary: "Switch a connected account on or off"
+      description: "Only the owner can change a switch. Supply the parent connection ID. Omit it only to restore a disconnected account."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The account."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required: ["enabled"]
+              properties:
+                enabled:
+                  type: "boolean"
+                  description: "The desired state."
+                  examples: [true]
+                connection_id:
+                  type: "string"
+                  format: "uuid"
+                  description: "The current bank or depot connection."
+                  examples: ["01970000-0000-7000-8000-000000000001"]
+      responses:
+        "204":
+          description: "The requested state is set."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
   "/v1/accounts/{id}":
     get:
@@ -9306,6 +9355,11 @@ components:
       description: "The connection of a person to a bank."
       required: ["id", "bank_name", "bank_country", "state", "consent_expires_at", "last_synced_at", "last_run", "next_sync_possible_at", "next_scheduled_sync_at", "logo_id"]
       properties:
+        bank_application_id:
+          type: "string"
+          format: "uuid"
+          description: "Cashflut access for this connection."
+          examples: ["01970000-0000-7000-8000-000000000001"]
         id:
           type: "string"
           description: "The id."
@@ -9879,6 +9933,20 @@ components:
       description: "A bank account."
       required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balances", "balance", "my_balance", "connected", "connection_state", "synced_at", "institution", "logo_id", "picture_id"]
       properties:
+        connection_id:
+          type: "string"
+          format: "uuid"
+          description: "The parent connection in the management list."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        counterpart_id:
+          type: "string"
+          format: "uuid"
+          description: "Another enabled account that may represent the same money."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        enabled:
+          type: "boolean"
+          description: "Whether the account counts and is updated. Returned in the management list."
+          examples: [true]
         id:
           type: "string"
           description: "The id."

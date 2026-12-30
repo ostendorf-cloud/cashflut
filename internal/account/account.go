@@ -41,6 +41,7 @@ type Share struct {
 
 // Account is an account as one person sees it.
 type Account struct {
+	Counterpart *uuid.UUID
 	sqlcgen.ListAccountsRow
 	Balances []sqlcgen.ListAccountsRow
 	// Shares has every member of the household, and is empty for a personal account.
@@ -109,8 +110,8 @@ func hundredths(percent string) (int, error) {
 
 func format(hundredths int) string { return fmt.Sprintf("%d.%02d", hundredths/100, hundredths%100) }
 
-func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Account, error) {
-	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, ID: id})
+func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID, management bool) ([]Account, error) {
+	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, ID: id, IncludeDisabled: management})
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
@@ -195,7 +196,7 @@ func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.U
 }
 
 func one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Account, error) {
-	all, err := list(ctx, q, userID, &id)
+	all, err := list(ctx, q, userID, &id, false)
 	if err != nil {
 		return Account{}, err
 	}
@@ -208,7 +209,7 @@ func one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Account
 // List returns the own accounts and those of the household.
 func (s *Service) List(ctx context.Context, userID uuid.UUID) (out []Account, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		out, err = list(ctx, q, userID, nil)
+		out, err = list(ctx, q, userID, nil, false)
 		s.judge(out)
 		return err
 	})

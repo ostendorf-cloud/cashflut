@@ -617,6 +617,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a connected account on or off
+         * @description Only the owner can change a switch. Supply the parent connection ID. Omit it only to restore a disconnected account.
+         */
+        put: operations["setAccountEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts/{id}": {
         parameters: {
             query?: never;
@@ -4590,6 +4610,12 @@ export interface components {
         BankConnection: {
             /**
              * Format: uuid
+             * @description Cashflut access for this connection.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            bank_application_id?: string;
+            /**
+             * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -5126,6 +5152,23 @@ export interface components {
         };
         /** @description A bank account. */
         Account: {
+            /**
+             * Format: uuid
+             * @description The parent connection in the management list.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            connection_id?: string;
+            /**
+             * Format: uuid
+             * @description Another enabled account that may represent the same money.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            counterpart_id?: string;
+            /**
+             * @description Whether the account counts and is updated. Returned in the management list.
+             * @example true
+             */
+            enabled?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -12796,6 +12839,11 @@ export interface operations {
         parameters: {
             query?: {
                 /**
+                 * @description Only accounts you manage through connections, including disabled accounts after removal.
+                 * @example true
+                 */
+                connections?: boolean;
+                /**
                  * @description The most entries of a page.
                  * @example 50
                  */
@@ -12851,6 +12899,50 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    setAccountEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The desired state.
+                     * @example true
+                     */
+                    enabled: boolean;
+                    /**
+                     * Format: uuid
+                     * @description The current bank or depot connection.
+                     * @example 01970000-0000-7000-8000-000000000001
+                     */
+                    connection_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The requested state is set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getAccount: {

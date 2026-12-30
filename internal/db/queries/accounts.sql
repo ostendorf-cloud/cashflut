@@ -12,9 +12,10 @@ WITH page AS (
     WHERE (a.enabled OR sqlc.arg(include_disabled)::boolean) AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
       AND (sqlc.narg('id')::uuid IS NULL OR a.id = sqlc.narg('id'))
     ORDER BY s.kind DESC, a.name, a.id
-    LIMIT 500
+    LIMIT CASE WHEN sqlc.arg(include_disabled)::boolean THEN NULL ELSE 500 END
+
 )
-SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+SELECT a.id, a.enabled, bl.bank_connection_id, dm.connection_id AS depot_connection_id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
        (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
            SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
        ))::boolean AS currency_defaulted,
@@ -30,6 +31,9 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        COALESCE(b.failed OR b.failed_now, false)::boolean AS depot_failed, COALESCE(b.as_of::text, '')::text AS valued_on,
        val.id AS valuation_id, val.fetched_at, val.broker_at, val.quoted_at
 FROM page JOIN accounts a ON a.id = page.id
+LEFT JOIN account_links bl ON bl.account_id = a.id AND bl.user_id = @user_id
+LEFT JOIN depot_links dl ON dl.account_id = a.id AND dl.ended_at IS NULL
+LEFT JOIN depot_mappings dm ON dm.link_id = dl.id AND dm.user_id = @user_id
 JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = sqlc.arg(user_id)
 JOIN spaces s ON s.id = a.space_id
@@ -315,3 +319,17 @@ FROM transactions t
 WHERE t.id = @id AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
 FOR SHARE;
+
+-- name: SetAccountEnabled :execrows
+UPDATE accounts a SET enabled = @enabled, updated_at = CASE WHEN enabled = @enabled THEN updated_at ELSE now() END
+WHERE a.id = @id AND a.managed_by = @user_id AND (
+    EXISTS (SELECT FROM account_links b WHERE b.user_id = @user_id AND b.account_id = a.id AND b.bank_connection_id = sqlc.narg(parent_id))
+    OR EXISTS (SELECT FROM depot_links d JOIN depot_mappings m ON m.link_id = d.id
+               WHERE d.account_id = a.id AND d.ended_at IS NULL AND m.user_id = @user_id AND m.connection_id = sqlc.narg(parent_id))
+    OR (sqlc.narg(parent_id)::uuid IS NULL AND @enabled AND NOT a.enabled
+        AND NOT EXISTS (SELECT FROM account_links b WHERE b.account_id = a.id)
+        AND NOT EXISTS (SELECT FROM depot_links d WHERE d.account_id = a.id AND d.ended_at IS NULL))
+);
+
+-- name: AccountEnabled :one
+SELECT enabled FROM accounts WHERE id = @id;

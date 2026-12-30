@@ -102,7 +102,7 @@ SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::t
        a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
-WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id
+WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id AND a.enabled
 ORDER BY l.account_id
 LIMIT 200;
 
@@ -191,7 +191,7 @@ WHERE user_id = @user_id AND id = @id;
 -- name: SetLinksFailed :exec
 -- The accounts that a failed run did not read to the end.
 UPDATE account_links SET fetch_state = 'failed', updated_at = now()
-WHERE user_id = @user_id AND bank_connection_id = @bank_connection_id AND NOT (account_id = ANY(@read_account_ids::uuid[]));
+WHERE user_id = @user_id AND bank_connection_id = @bank_connection_id AND account_id IN (SELECT id FROM accounts WHERE enabled) AND NOT (account_id = ANY(@read_account_ids::uuid[]));
 
 -- name: DropEnteredBalances :exec
 -- A balance of the bank takes the place of what a person entered for a later day while it gave none.
@@ -407,3 +407,8 @@ WHERE id = @id AND claimed AND due_at = @due_at AND due_at > clock_timestamp();
 
 -- name: PendingBankSessions :many
 SELECT id FROM pending_bank_sessions WHERE user_id = @user_id AND id > @after_id ORDER BY id LIMIT 50;
+
+-- name: AllBankAccountsDisabled :one
+SELECT COALESCE(bool_and(NOT a.enabled), false)::boolean AS disabled
+FROM account_links l JOIN accounts a ON a.id = l.account_id
+WHERE l.user_id = @user_id AND l.bank_connection_id = @bank_connection_id;

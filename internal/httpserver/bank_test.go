@@ -1529,3 +1529,36 @@ func TestSeparateBankAccesses(t *testing.T) {
 		t.Fatal("renewing one access must keep the other accounts separate")
 	}
 }
+
+func TestAccountSwitchIsPrivate(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	h := makeHousehold(t, p, other)
+	p.share(a.Id, h.Id, nil)
+	path := "/v1/accounts/" + a.Id.String() + "/enabled"
+	body := map[string]any{"enabled": false, "connection_id": uuid.New()}
+	p.refused(http.MethodPut, path, body, 404, "not_found")
+	body["connection_id"] = c.Id
+	other.refused(http.MethodPut, path, body, 404, "not_found")
+	for range 2 {
+		p.do(http.MethodPut, path, body, 204, nil)
+	}
+	syncNow(p, c.Id.String())
+	for _, viewer := range []*person{p, other} {
+		var rows gen.AccountList
+		viewer.get("/v1/accounts?connections=true", &rows)
+		found := slices.ContainsFunc(rows.Items, func(item gen.Account) bool { return item.Id == a.Id && item.Enabled != nil && !*item.Enabled })
+		if found != (viewer == p) {
+			t.Fatal("wrong management visibility")
+		}
+		viewer.refused(http.MethodGet, "/v1/accounts/"+a.Id.String(), nil, 404, "not_found")
+	}
+	body["enabled"] = true
+	p.do(http.MethodPut, path, body, 204, nil)
+	if !p.get1(a.Id).Connected {
+		t.Fatal("lost the account link")
+	}
+}

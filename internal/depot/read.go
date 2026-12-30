@@ -476,7 +476,7 @@ func (c *session) read(ctx context.Context, links []sqlcgen.ListDepotMappingsRow
 		return out, err
 	}
 	for _, l := range links {
-		if _, done := out[l.PortfolioID]; done {
+		if _, done := out[l.PortfolioID]; done || !l.Enabled {
 			continue
 		}
 		// Every link of a portfolio has its currency.
@@ -512,13 +512,13 @@ func (c *session) publish(ctx context.Context, before []sqlcgen.ListDepotMapping
 		}
 		known := map[uuid.UUID]bool{}
 		for _, l := range before {
-			known[l.LinkID] = true
+			known[l.LinkID] = l.Enabled
 		}
 		now := c.s.now()
 		failed, complete := []uuid.UUID{}, []uuid.UUID{}
 		for _, l := range current {
 			// A mapping never changes: another part makes another link.
-			if !known[l.LinkID] {
+			if !l.Enabled || !known[l.LinkID] {
 				continue
 			}
 			// The account may have moved to another space, so its row says where the value belongs.

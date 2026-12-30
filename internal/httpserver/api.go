@@ -301,7 +301,7 @@ func (a *api) ListBanks(ctx context.Context, r gen.ListBanksRequestObject) (gen.
 
 func toConnection(c connection.Connection) gen.BankConnection {
 	out := gen.BankConnection{
-		Id: c.ID, BankName: c.BankName, BankCountry: c.BankCountry, State: gen.ConnectionState(c.State),
+		BankApplicationId: c.BankApplicationID, Id: c.ID, BankName: c.BankName, BankCountry: c.BankCountry, State: gen.ConnectionState(c.State),
 		ConsentExpiresAt: c.ConsentExpiresAt, LastSyncedAt: c.LastSyncedAt, NextSyncPossibleAt: c.NextSync,
 		NextScheduledSyncAt: c.NextScheduled, LogoId: c.LogoID,
 	}
@@ -429,7 +429,12 @@ func toAccount(x account.Account) gen.Account {
 }
 
 func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject) (gen.ListAccountsResponseObject, error) {
-	rows, err := a.Accounts.List(ctx, userFrom(ctx).ID)
+	management := r.Params.Connections != nil && *r.Params.Connections
+	read := a.Accounts.List
+	if management {
+		read = a.Accounts.Connected
+	}
+	rows, err := read(ctx, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +444,13 @@ func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject)
 	}
 	out := gen.ListAccounts200JSONResponse{Items: []gen.Account{}, NextCursor: next}
 	for _, x := range rows {
-		out.Items = append(out.Items, toAccount(x))
+		item := toAccount(x)
+		if management {
+			item.Enabled = &x.Enabled
+			item.ConnectionId = x.Parent()
+			item.CounterpartId = x.Counterpart
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -696,4 +707,11 @@ func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdReques
 		out = append(out, item)
 	}
 	return out, nil
+}
+
+func (a *api) SetAccountEnabled(ctx context.Context, r gen.SetAccountEnabledRequestObject) (gen.SetAccountEnabledResponseObject, error) {
+	if err := a.Accounts.SetEnabled(ctx, userFrom(ctx).ID, r.Id, r.Body.ConnectionId, r.Body.Enabled); err != nil {
+		return nil, err
+	}
+	return gen.SetAccountEnabled204Response{}, nil
 }

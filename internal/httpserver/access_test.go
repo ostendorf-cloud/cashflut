@@ -242,6 +242,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	for _, op := range []string{"PUT /v1/spaces/{id}/ai/model", "POST /v1/spaces/{id}/ai/model/test"} {
 		bodies[op] = map[string]any{"revision": uuid.New(), "provider": "openai", "model": "small", "action": "keep", "endpoint": "https://ai.example.com"}
 	}
+	bodies["PUT /v1/accounts/{id}/enabled"] = map[string]any{"enabled": true}
 	bodies["PUT /v1/transactions/{id}/repayment-expectation"] = map[string]any{"space_id": manual.SpaceId, "payer": "Shop"}
 	bodies["PUT /v1/spaces/{id}/ai/confirmation"] = map[string]any{"revision": uuid.New()}
 	bodies["POST /v1/spaces/{id}/sorting/undo"] = map[string]any{"run_id": uuid.New()}
