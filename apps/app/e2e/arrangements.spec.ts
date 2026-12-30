@@ -281,7 +281,13 @@ test.describe('Net Worth ordering', () => {
       let failing = true
       await page.route(/\/v1\/(accounts|account-arrangements)(\?.*)?$/, async (route) => {
         const resource = new URL(route.request().url()).pathname.split('/').pop()
-        if (failing && resource === failed) return route.fulfill({ status: 500, json: { code: 'internal' } })
+        if (failing && resource === failed) {
+          return route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            json: { status: 500, title: 'Internal error', code: 'internal' },
+          })
+        }
         if (resource === 'accounts') return route.continue()
         return route.fulfill({
           json: {
