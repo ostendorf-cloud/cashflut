@@ -19,7 +19,6 @@ allowBuilds:
   vue-demi: true
 # Inline sign-in and page frames ship in this release.
 minimumReleaseAgeExclude:
-  - '@ostendorf-cloud/ui@0.17.0'
   - '@ostendorf-cloud/ui@0.16.0'
   # The app uses shared connection tiles and the detail panel.
   - '@ostendorf-cloud/ui@0.17.0'
