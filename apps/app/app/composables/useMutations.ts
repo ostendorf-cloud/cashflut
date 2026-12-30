@@ -151,6 +151,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     // Only the list: the page of the deleted account is still open and would ask for it once more.
     onSuccess: () => {
       void cache.invalidateQueries({ key: ['accounts', 'list'] })
+      void cache.invalidateQueries({ key: ['accounts', 'arrangements'] })
       refresh('transactions', 'pending', 'statistics', 'contracts', 'tax')
     },
   })

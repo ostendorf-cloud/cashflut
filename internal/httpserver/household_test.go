@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"bytes"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -154,6 +155,8 @@ func TestLeaveAndDelete(t *testing.T) {
 		t.Errorf("%d shares of the member who left", n)
 	}
 
+	anna.do(http.MethodPut, "/v1/account-arrangements", gen.AccountArrangements{Selected: "bank", Sort: "amount", Arrangements: []gen.AccountArrangement{}}, 200, nil)
+
 	// The last member ends the household, and the deletion removes every row of the person.
 	anna.deleteAccount()
 	if f.bank.EndedSessions() != 1 {
@@ -162,7 +165,7 @@ func TestLeaveAndDelete(t *testing.T) {
 	if rec := anna.send(http.MethodGet, "/v1/me", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("the session stays: %d", rec.Code)
 	}
-	for _, table := range []string{"interest_tax_settings", "users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
+	for _, table := range []string{"account_arrangement_settings", "interest_tax_settings", "users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
 		want := map[string]int{"users": 1, "spaces": 1, "space_members": 1, "accounts": 2, "bank_connections": 1, "bank_applications": 1}[table]
 		if got := f.count(t, "SELECT count(*) FROM "+table); got != want {
 			t.Errorf("%s: %d rows, want %d", table, got, want)
@@ -432,5 +435,225 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 	owner.get("/v1/accounts/"+a.Id.String(), &a)
 	if a.MySharePercent != "100.00" {
 		t.Fatal("missing replacement share")
+	}
+}
+
+func TestPersonalAccountArrangements(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	f := newFixture(t)
+	if r := f.send(t, call{method: "GET", path: path}); r.Code != 401 {
+		t.Fatal(r.Code)
+	}
+	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
+	anna.connect()
+	h := makeHousehold(t, anna, ben)
+	shared := anna.account(bankstub.CurrentIBAN).Id
+	anna.do("PUT", "/v1/accounts/"+shared.String()+"/assignment", assign(&h.Id), 200, nil)
+	var v gen.AccountArrangements
+	ben.get(path, &v)
+	if v.Revision != 0 || v.Selected != "kind" || v.Sort != "name" || v.Arrangements == nil {
+		t.Fatal("unexpected defaults")
+	}
+	id := uuid.New()
+	v.Selected = id.String()
+	v.Arrangements = []gen.AccountArrangement{{Id: id, Name: "First", Groups: []gen.AccountGroup{}, Unsorted: gen.AccountPlacements{anna.account(bankstub.SavingsIBAN).Id}}}
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	v.Arrangements[0].Unsorted = gen.AccountPlacements{shared, shared}
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	v.Arrangements[0].Unsorted = gen.AccountPlacements{shared}
+	c := call{method: "PUT", path: path, body: v, cookie: ben.cookies, csrf: ben.cookie("__Host-cashflut_csrf"), origin: "https://other.example"}
+	if r := f.send(t, c); r.Code != 403 {
+		t.Fatal(r.Code)
+	}
+	c.origin = appURL
+	for revision := range 2 {
+		c.body = v
+		results := make(chan int, 2)
+		for range 2 {
+			go func() { results <- f.send(t, c).Code }()
+		}
+		a, b := <-results, <-results
+		if min(a, b) != 200 || max(a, b) != 409 {
+			t.Fatalf("concurrent saves %d %d", a, b)
+		}
+		ben.get(path, &v)
+		if v.Revision != int64(revision+1) {
+			t.Fatal(v.Revision)
+		}
+	}
+	var own gen.AccountArrangements
+	anna.get(path, &own)
+	if len(own.Arrangements) != 0 {
+		t.Fatal("shared settings")
+	}
+	own = v
+	own.Revision = 0
+	own.Arrangements[0].Name = "Second"
+	anna.do("PUT", path, own, 200, nil)
+	ben.do("POST", "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	ben.get(path, &v)
+	if v.Arrangements[0].Name != "First" || len(v.Arrangements[0].Unsorted) != 0 {
+		t.Fatal("stale placement or wrong owner")
+	}
+	ben.do("PUT", path, v, 200, nil)
+	anna.get(path, &own)
+	if len(own.Arrangements[0].Unsorted) != 1 {
+		t.Fatal("lost placement")
+	}
+}
+
+func TestAccountPages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+ SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,501) WHERE id=$1`, a.Id)
+	f.exec(t, `UPDATE accounts SET currency='XXX' WHERE name='Same'`)
+	f.exec(t, `INSERT INTO balances (id,space_id,account_id,as_of,amount,currency)
+ SELECT uuidv7(),space_id,id,current_date-i,12,CASE WHEN i=1 THEN 'EUR' ELSE 'USD' END
+ FROM accounts CROSS JOIN generate_series(1,2) i WHERE name='Same'`)
+	seen := map[uuid.UUID]bool{}
+	cursor := ""
+	for {
+		var list gen.AccountList
+		p.get("/v1/accounts?limit=200"+cursor, &list)
+		for _, x := range list.Items {
+			if seen[x.Id] || len(x.Balances) == 0 || (x.Name == "Same" && len(x.Balances) != 2) {
+				t.Fatal("duplicate or split row")
+			}
+			seen[x.Id] = true
+		}
+		if list.NextCursor == nil {
+			break
+		}
+		cursor = "&cursor=" + *list.NextCursor
+	}
+	ids := make([]uuid.UUID, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	v := gen.AccountArrangements{Selected: "kind", Sort: "name"}
+	for range 4 {
+		v.Arrangements = append(v.Arrangements, gen.AccountArrangement{Id: uuid.New(), Name: "Large", Groups: []gen.AccountGroup{}, Unsorted: ids})
+	}
+	p.do("PUT", "/v1/account-arrangements", v, 200, nil)
+	if len(seen) != 503 {
+		t.Fatal(len(seen))
+	}
+}
+
+func TestDeletedAccountPlacement(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	gone := owner.manualAccount("Old", "cash", "5.00")
+	kept := owner.manualAccount("Current", "cash", "8.00")
+	layout := gen.AccountArrangement{Id: uuid.New(), Name: "Cash", Groups: []gen.AccountGroup{{Id: uuid.New(), Name: "Wallet", Accounts: []uuid.UUID{gone.Id, kept.Id}}}, Unsorted: []uuid.UUID{}}
+	v := gen.AccountArrangements{Selected: layout.Id.String(), Sort: "manual", Arrangements: []gen.AccountArrangement{layout}}
+	owner.do(http.MethodPut, path, v, 200, nil)
+	owner.do(http.MethodDelete, "/v1/accounts/"+gone.Id.String(), nil, 204, nil)
+	owner.get(path, &v)
+	if diff := cmp.Diff([]uuid.UUID{kept.Id}, v.Arrangements[0].Groups[0].Accounts); diff != "" {
+		t.Fatal(diff)
+	}
+	owner.do(http.MethodPut, path, v, 200, nil)
+	if f.count(t, `SELECT count(*) FROM account_arrangement_settings WHERE settings::text LIKE '%' || $1::text || '%'`, gone.Id.String()) != 0 {
+		t.Fatal("the deleted placement survived the next save")
+	}
+}
+
+func TestAccountSharePages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	var h gen.Household
+	p.do("POST", "/v1/households", map[string]string{"name": "Home"}, 201, &h)
+	a := p.account(bankstub.CurrentIBAN)
+	p.do("PUT", "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+ SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,100) WHERE id=$1`, a.Id)
+	f.exec(t, `INSERT INTO household_people(space_id,name) SELECT space_id,'Person '||i FROM accounts CROSS JOIN generate_series(1,50) i WHERE id=$1`, a.Id)
+	f.exec(t, `INSERT INTO household_person_shares(space_id,account_id,person_id,percent) SELECT a.space_id,a.id,p.id,1 FROM accounts a JOIN household_people p ON p.space_id=a.space_id WHERE p.user_id IS NULL AND a.name='Same'`)
+	var list gen.AccountList
+	p.get("/v1/accounts?limit=200", &list)
+	var total int
+	for _, item := range list.Items {
+		if item.PersonShares != nil {
+			total += len(*item.PersonShares)
+		}
+	}
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	if total != 5050 || len(*data.Household.PersonShares) != total {
+		t.Fatalf("listed %d, exported %d", total, len(*data.Household.PersonShares))
+	}
+}
+
+func TestArrangementRequestBody(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	const fields = `"selected":"bank","sort":"amount","arrangements":[]}`
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	const nested = `{"revision":0,"selected":"bank","sort":"amount","arrangements":[{"id":"01970000-0000-7000-8000-000000000001","name":"Saved","unsorted":[],"groups":[{"id":"01970000-0000-7000-8000-000000000002","name":"Group","accounts":[],"bucket":"daily"}]}]}`
+	for name, body := range map[string]string{
+		"missing revision": `{` + fields,
+		"null revision":    `{"revision":null,` + fields,
+		"extra field":      `{"revision":0,"user_id":null,` + fields,
+		"revision case":    `{"Revision":0,` + fields,
+		"arrangement case": strings.Replace(nested, `"groups"`, `"Groups"`, 1),
+		"group case":       strings.Replace(nested, `"accounts"`, `"Accounts"`, 1),
+		"null bucket":      strings.Replace(nested, `"daily"`, `null`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := *p
+			client.t = t
+			client.refused("PUT", path, body, 400, "invalid_request")
+			var settings gen.AccountArrangements
+			client.get(path, &settings)
+			if settings.Revision != 0 || settings.Selected != "kind" || settings.Sort != "name" || len(settings.Arrangements) != 0 {
+				t.Fatal("invalid request changed settings")
+			}
+		})
+	}
+	var saved gen.AccountArrangements
+	p.do("PUT", path, `{"revision":0,`+fields, 200, &saved)
+	if saved.Revision != 1 || saved.Selected != "bank" {
+		t.Fatal("explicit revision zero failed")
+	}
+}
+
+func TestDisabledAccountPlacement(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	manager, member := f.signIn(t, ada), f.signIn(t, grace)
+	connection := manager.connect()
+	id := manager.account(bankstub.CurrentIBAN).Id
+	household := makeHousehold(t, manager, member)
+	manager.share(id, household.Id, nil)
+
+	const path = "/v1/account-arrangements"
+	layout := gen.AccountArrangement{Id: uuid.New(), Name: "Home", Groups: []gen.AccountGroup{}, Unsorted: gen.AccountPlacements{id}}
+	settings := gen.AccountArrangements{Selected: layout.Id.String(), Sort: "manual", Arrangements: []gen.AccountArrangement{layout}}
+	var saved, visible gen.AccountArrangements
+	member.do(http.MethodPut, path, settings, 200, &saved)
+	manager.switchAccount(id, connection.Id, false)
+	member.get(path, &visible)
+	if len(visible.Arrangements[0].Unsorted) != 0 || visible.Revision != saved.Revision {
+		t.Fatal("disabled placement remained visible or changed the revision")
+	}
+	member.refused(http.MethodPut, path, saved, 400, "invalid_request")
+	member.refused(http.MethodGet, "/v1/accounts?cursor="+id.String(), nil, 400, "invalid_request")
+
+	manager.switchAccount(id, connection.Id, true)
+	member.get(path, &visible)
+	if diff := cmp.Diff(saved, visible); diff != "" {
+		t.Fatal(diff)
 	}
 }

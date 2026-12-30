@@ -19,36 +19,84 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccountArrangementsSort.
+const (
+	AccountArrangementsSortAmount AccountArrangementsSort = "amount"
+	AccountArrangementsSortManual AccountArrangementsSort = "manual"
+	AccountArrangementsSortName   AccountArrangementsSort = "name"
+)
+
+// Valid indicates whether the value is a known member of the AccountArrangementsSort enum.
+func (e AccountArrangementsSort) Valid() bool {
+	switch e {
+	case AccountArrangementsSortAmount:
+		return true
+	case AccountArrangementsSortManual:
+		return true
+	case AccountArrangementsSortName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountGroupBucket.
+const (
+	AccountGroupBucketDaily       AccountGroupBucket = "daily"
+	AccountGroupBucketInvestments AccountGroupBucket = "investments"
+	AccountGroupBucketLoans       AccountGroupBucket = "loans"
+	AccountGroupBucketOther       AccountGroupBucket = "other"
+	AccountGroupBucketSavings     AccountGroupBucket = "savings"
+)
+
+// Valid indicates whether the value is a known member of the AccountGroupBucket enum.
+func (e AccountGroupBucket) Valid() bool {
+	switch e {
+	case AccountGroupBucketDaily:
+		return true
+	case AccountGroupBucketInvestments:
+		return true
+	case AccountGroupBucketLoans:
+		return true
+	case AccountGroupBucketOther:
+		return true
+	case AccountGroupBucketSavings:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountKind.
 const (
-	Card      AccountKind = "card"
-	Cash      AccountKind = "cash"
-	Current   AccountKind = "current"
-	Depot     AccountKind = "depot"
-	FixedTerm AccountKind = "fixed_term"
-	Loan      AccountKind = "loan"
-	Other     AccountKind = "other"
-	Savings   AccountKind = "savings"
+	AccountKindCard      AccountKind = "card"
+	AccountKindCash      AccountKind = "cash"
+	AccountKindCurrent   AccountKind = "current"
+	AccountKindDepot     AccountKind = "depot"
+	AccountKindFixedTerm AccountKind = "fixed_term"
+	AccountKindLoan      AccountKind = "loan"
+	AccountKindOther     AccountKind = "other"
+	AccountKindSavings   AccountKind = "savings"
 )
 
 // Valid indicates whether the value is a known member of the AccountKind enum.
 func (e AccountKind) Valid() bool {
 	switch e {
-	case Card:
+	case AccountKindCard:
 		return true
-	case Cash:
+	case AccountKindCash:
 		return true
-	case Current:
+	case AccountKindCurrent:
 		return true
-	case Depot:
+	case AccountKindDepot:
 		return true
-	case FixedTerm:
+	case AccountKindFixedTerm:
 		return true
-	case Loan:
+	case AccountKindLoan:
 		return true
-	case Other:
+	case AccountKindOther:
 		return true
-	case Savings:
+	case AccountKindSavings:
 		return true
 	default:
 		return false
@@ -995,6 +1043,7 @@ const (
 	ApplicationInUse          ProblemCode = "application_in_use"
 	ApplicationMissing        ProblemCode = "application_missing"
 	ApplicationRejected       ProblemCode = "application_rejected"
+	ArrangementConflict       ProblemCode = "arrangement_conflict"
 	BalanceConflict           ProblemCode = "balance_conflict"
 	BankRateLimited           ProblemCode = "bank_rate_limited"
 	BankUnavailable           ProblemCode = "bank_unavailable"
@@ -1074,6 +1123,8 @@ func (e ProblemCode) Valid() bool {
 	case ApplicationMissing:
 		return true
 	case ApplicationRejected:
+		return true
+	case ArrangementConflict:
 		return true
 	case BalanceConflict:
 		return true
@@ -2065,6 +2116,27 @@ type Account struct {
 	Valuation *Valuation `json:"valuation,omitempty"`
 }
 
+// AccountArrangement defines model for AccountArrangement.
+type AccountArrangement struct {
+	Groups   []AccountGroup     `json:"groups"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	Unsorted AccountPlacements  `json:"unsorted"`
+}
+
+// AccountArrangements Example: {"arrangements":[],"revision":0,"selected":"kind","sort":"name"}
+type AccountArrangements struct {
+	Arrangements []AccountArrangement `json:"arrangements"`
+	Revision     int64                `json:"revision"`
+
+	// Selected kind, bank, space or the UUID of a saved arrangement.
+	Selected string                  `json:"selected"`
+	Sort     AccountArrangementsSort `json:"sort"`
+}
+
+// AccountArrangementsSort defines model for AccountArrangements.Sort.
+type AccountArrangementsSort string
+
 // AccountBalance The balance and own share in one currency.
 type AccountBalance struct {
 	// Balance Null before a balance is known.
@@ -2132,6 +2204,17 @@ type AccountCreateInput struct {
 	// Examples: Cash box
 	Name string `json:"name"`
 }
+
+// AccountGroup defines model for AccountGroup.
+type AccountGroup struct {
+	Accounts AccountPlacements   `json:"accounts"`
+	Bucket   *AccountGroupBucket `json:"bucket,omitempty"`
+	Id       openapi_types.UUID  `json:"id"`
+	Name     string              `json:"name"`
+}
+
+// AccountGroupBucket defines model for AccountGroup.Bucket.
+type AccountGroupBucket string
 
 // AccountInput Set at least one field or request a reset with true. Setting and resetting the same field or resetting without a bank default is invalid, and so is setting and clearing the institution.
 //
@@ -2201,6 +2284,9 @@ type AccountPictureInput struct {
 	// File A PNG or JPEG file of at most 1 MiB and 2000 pixels per side.
 	File openapi_types.File `json:"file"`
 }
+
+// AccountPlacements defines model for AccountPlacements.
+type AccountPlacements = []openapi_types.UUID
 
 // AiConfirmation The disclosure you saw.
 type AiConfirmation struct {
@@ -10179,6 +10265,9 @@ type ListTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// SetAccountArrangementsJSONRequestBody defines body for SetAccountArrangements for application/json ContentType.
+type SetAccountArrangementsJSONRequestBody = AccountArrangements
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = AccountCreateInput
 
@@ -10396,6 +10485,12 @@ type SetRepaymentExpectationJSONRequestBody = RepaymentExpectationInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAccountArrangements Read personal account arrangements
+	// (GET /v1/account-arrangements)
+	GetAccountArrangements(w http.ResponseWriter, r *http.Request)
+	// SetAccountArrangements Replace personal account arrangements
+	// (PUT /v1/account-arrangements)
+	SetAccountArrangements(w http.ResponseWriter, r *http.Request)
 	// GetAccountPictureContent The picture of an account
 	// (GET /v1/account-pictures/{id}/content)
 	GetAccountPictureContent(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -10963,6 +11058,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetAccountArrangements operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountArrangements(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAccountArrangements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAccountArrangements operation middleware
+func (siw *ServerInterfaceWrapper) SetAccountArrangements(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAccountArrangements(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetAccountPictureContent operation middleware
 func (siw *ServerInterfaceWrapper) GetAccountPictureContent(w http.ResponseWriter, r *http.Request) {
@@ -17227,6 +17350,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/sorting", wrapper.ReviewSorting)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/spaces/{id}/sorting/undo", wrapper.UndoSorting)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-arrangements", wrapper.GetAccountArrangements)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/account-arrangements", wrapper.SetAccountArrangements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview-settings", wrapper.GetOverviewSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/overview-settings", wrapper.SetOverviewSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recurring", wrapper.GetRecurring)
@@ -17314,6 +17439,221 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetAccountArrangementsRequestObject struct {
+}
+
+type GetAccountArrangementsResponseObject interface {
+	VisitGetAccountArrangementsResponse(w http.ResponseWriter) error
+}
+
+type GetAccountArrangements200JSONResponse AccountArrangements
+
+func (response GetAccountArrangements200JSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAccountArrangements400ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountArrangements401ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountArrangements403ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountArrangements404ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountArrangements409ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountArrangements429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountArrangements429ApplicationProblemPlusJSONResponse) VisitGetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangementsRequestObject struct {
+	Body *SetAccountArrangementsJSONRequestBody
+}
+
+type SetAccountArrangementsResponseObject interface {
+	VisitSetAccountArrangementsResponse(w http.ResponseWriter) error
+}
+
+type SetAccountArrangements200JSONResponse AccountArrangements
+
+func (response SetAccountArrangements200JSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetAccountArrangements400ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountArrangements401ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountArrangements403ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountArrangements404ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountArrangements409ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountArrangements429ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountArrangements429ApplicationProblemPlusJSONResponse) VisitSetAccountArrangementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetAccountPictureContentRequestObject struct {
 	Id openapi_types.UUID `json:"id"`
@@ -32585,6 +32925,12 @@ func (response SetRepaymentExpectation409ApplicationProblemPlusJSONResponse) Vis
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAccountArrangements Read personal account arrangements
+	// (GET /v1/account-arrangements)
+	GetAccountArrangements(ctx context.Context, request GetAccountArrangementsRequestObject) (GetAccountArrangementsResponseObject, error)
+	// SetAccountArrangements Replace personal account arrangements
+	// (PUT /v1/account-arrangements)
+	SetAccountArrangements(ctx context.Context, request SetAccountArrangementsRequestObject) (SetAccountArrangementsResponseObject, error)
 	// GetAccountPictureContent The picture of an account
 	// (GET /v1/account-pictures/{id}/content)
 	GetAccountPictureContent(ctx context.Context, request GetAccountPictureContentRequestObject) (GetAccountPictureContentResponseObject, error)
@@ -33184,6 +33530,61 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetAccountArrangements operation middleware
+func (sh *strictHandler) GetAccountArrangements(w http.ResponseWriter, r *http.Request) {
+	var request GetAccountArrangementsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAccountArrangements(ctx, request.(GetAccountArrangementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccountArrangements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAccountArrangementsResponseObject); ok {
+		if err := validResponse.VisitGetAccountArrangementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAccountArrangements operation middleware
+func (sh *strictHandler) SetAccountArrangements(w http.ResponseWriter, r *http.Request) {
+	var request SetAccountArrangementsRequestObject
+
+	var body SetAccountArrangementsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAccountArrangements(ctx, request.(SetAccountArrangementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAccountArrangements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAccountArrangementsResponseObject); ok {
+		if err := validResponse.VisitSetAccountArrangementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetAccountPictureContent operation middleware

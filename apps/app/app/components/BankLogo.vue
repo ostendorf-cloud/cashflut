@@ -49,7 +49,10 @@ watch(address, () => {
     class="relative inline-flex h-[40px] w-[80px] shrink-0 items-center justify-center overflow-hidden rounded-md border"
     :class="loaded ? 'bg-(--logo)' : 'bg-muted'"
   >
-    <component :is="icon" v-if="!loaded" class="size-5 text-muted-foreground" aria-hidden="true" />
+    <CustomMark v-if="!loaded && account" :color-key="account.institution?.name ?? account.id"
+      ><component :is="icon" class="size-5"
+    /></CustomMark>
+    <component :is="icon" v-else-if="!loaded" class="size-5 text-muted-foreground" aria-hidden="true" />
     <img
       v-if="address && !failed"
       :key="address"

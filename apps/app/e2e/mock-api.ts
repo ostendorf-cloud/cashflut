@@ -99,6 +99,13 @@ const germanBanks: Schemas['Bank'][] = [
   { name: 'München Stadtbank', country: 'DE', bic: 'STDTDEMM' },
 ]
 
+const defaults = (): Schemas['AccountArrangements'] => ({
+  revision: 0,
+  selected: 'kind',
+  sort: 'name',
+  arrangements: [],
+})
+let layouts = defaults()
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let personalGroups: Schemas['RecipientGroup'][] = []
 let receipts: Schemas['RecurringRow'][] = []
@@ -477,6 +484,7 @@ function act(action: string) {
   if (action === 'reset') {
     claim = undefined
     resetAccount()
+    layouts = defaults()
     settings = { horizon: 'month_end', choices: [] }
     personalGroups = []
     receipts = []
@@ -802,6 +810,14 @@ createServer(async (request, response) => {
     return action === 'accept' ? send(response, 200, state.household) : send(response, 204)
   }
 
+  if (resource === 'account-arrangements') {
+    if (method === 'PUT') {
+      const value = body as Schemas['AccountArrangements']
+      if (value.revision !== layouts.revision) return problem(response, 409, 'arrangement_conflict')
+      layouts = { ...value, revision: value.revision + 1 }
+    }
+    return send(response, 200, layouts)
+  }
   if (resource === 'overview-settings') {
     settings = body as Schemas['OverviewSettings']
     return send(response, 204)

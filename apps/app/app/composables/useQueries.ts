@@ -20,7 +20,7 @@ export function useAccountsQuery() {
   return useQuery({
     key: () => ['accounts', 'list'],
     query: ({ signal }) =>
-      collect(async (cursor) =>
+      collectCatalog(async (cursor) =>
         body(await $api.GET('/v1/accounts', { params: { query: { limit, cursor } }, signal })),
       ),
   })
@@ -762,5 +762,14 @@ export function useRecipientGroups() {
   return useQuery({
     key: ['statistics', 'recipient-groups'],
     query: async ({ signal }) => body(await $api.GET('/v1/recipient-groups', { signal })),
+  })
+}
+
+export function useAccountArrangementsQuery() {
+  const { $api } = useNuxtApp()
+  const session = useSessionStore()
+  return useQuery({
+    key: () => ['accounts', 'arrangements', session.me?.id ?? ''],
+    query: async ({ signal }) => body(await $api.GET('/v1/account-arrangements', { signal })),
   })
 }

@@ -28,7 +28,8 @@ const broken = computed(
           >
         </h3>
         <p class="text-sm text-muted-foreground">
-          {{ t(`accountKind.${account.kind}`) }}
+          {{ account.institution?.name ?? t(`accountKind.${account.kind}`) }}
+          <template v-if="shared"> · {{ t('arrange.household') }}</template>
           <template v-if="manager"> · {{ t('accounts.managedBy', { name: manager }) }}</template>
         </p>
         <p v-if="broken" class="flex items-center gap-1.5 text-sm text-destructive">
@@ -39,8 +40,11 @@ const broken = computed(
     </div>
     <div class="flex flex-col items-end gap-1 text-right tabular-nums">
       <template v-for="entry in account.balances" :key="entry.currency">
-        <template v-if="entry.balance">
-          <p class="font-semibold">{{ money(entry.balance.amount, entry.currency) }}</p>
+        <p v-if="entry.currency === 'XXX'">{{ t('arrange.missing') }}</p>
+        <template v-else-if="entry.balance">
+          <p class="font-semibold">
+            {{ money(signedBalance(account, entry.balance.amount), entry.currency) }}
+          </p>
           <p class="text-xs text-muted-foreground">
             {{ t('accounts.asOf', { date: day(entry.balance.as_of) }) }}
           </p>
@@ -58,8 +62,13 @@ const broken = computed(
         <template v-if="shared">
           <p class="text-sm">
             {{ t('accounts.ownShare', { percent: percent(account.my_share_percent) }) }}
-            <template v-if="entry.my_balance !== null">
-              · {{ t('accounts.ownPart', { amount: money(entry.my_balance, entry.currency) }) }}
+            <template v-if="entry.my_balance !== null && entry.currency !== 'XXX'">
+              ·
+              {{
+                t('accounts.ownPart', {
+                  amount: money(signedBalance(account, entry.my_balance), entry.currency),
+                })
+              }}
             </template>
           </p>
           <p v-if="!isZeroPercent(account.unassigned_percent)" class="text-sm text-muted-foreground">

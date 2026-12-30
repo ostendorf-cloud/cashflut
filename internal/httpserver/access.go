@@ -45,6 +45,9 @@ type guardedMux struct {
 }
 
 func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	if pattern == "PUT /v1/account-arrangements" {
+		h = checkArrangementBody(h)
+	}
 	g.mux.HandleFunc(pattern, g.server.guard(pattern, h))
 }
 

@@ -76,7 +76,12 @@ test.describe('sign-in', () => {
       await expectVersion(page, locale)
       await signIn(context)
       await page.goto(`/${locale}/accounts`)
-      await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+      await expect(
+        page.getByRole('heading', {
+          level: 2,
+          name: locale === 'de-DE' ? 'Tägliche Konten' : 'Daily accounts',
+        }),
+      ).toBeVisible()
       await expectVersion(page, locale)
     })
   }
@@ -548,38 +553,36 @@ test.describe('signed in', () => {
     await expect(page.getByText('€850.00')).toBeVisible()
   })
 
+  test('rejects a cycle without showing a partial total', async ({ page }) => {
+    await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), next_cursor: 'again' } })
+    })
+    await page.goto('/en-US/accounts')
+    await expect(page.getByRole('alert')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByRole('link', { name: 'Joint account' })).toHaveCount(0)
+    await expect(page.locator('#layout-menu')).toHaveCount(0)
+  })
   for (const household of [false, true]) {
-    test(`wide account groups fill the row with household=${household}`, async ({ page, request }) => {
+    test('wide account groups fill the row with household=' + household, async ({ page, request }) => {
       if (!household) await mock(request, 'no-household')
-      await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
-        const response = await route.fetch()
-        const items = new URL(route.request().url()).searchParams.has('cursor')
-          ? []
-          : (await response.json()).items
-        await route.fulfill({ response, json: { items, next_cursor: 'more' } })
-      })
       await page.goto('/en-US/accounts')
-      const notice = page.getByText(/The list shows the first/)
-      const personal = page.getByRole('region', { name: 'Personal' })
-      await expect(notice).toBeVisible()
-      await expect(personal).toBeVisible()
+      const daily = page.getByRole('region', { name: 'Daily accounts' })
+      await expect(daily).toBeVisible()
       for (const width of [1920, 2560]) {
         await page.setViewportSize({ width, height: 1080 })
-        const banner = (await notice.boundingBox())!
-        const first = (await personal.boundingBox())!
-        expect(first.y).toBeGreaterThanOrEqual(banner.y + banner.height)
-        expect(first.x).toBe(banner.x)
-        const last = household ? (await page.getByRole('region', { name: 'Home' }).boundingBox())! : first
+        const first = (await daily.boundingBox())!
+        const last = (await page.getByRole('region', { name: 'Savings' }).boundingBox())!
         expect(last.y).toBe(first.y)
-        expect(last.x + last.width).toBeCloseTo(banner.x + banner.width, 0)
-        expect(banner.width).toBeGreaterThan(width * 0.75)
+        expect(last.x + last.width - first.x).toBeGreaterThan(width * 0.75)
+        await expectNoSidewaysScroll(page)
       }
     })
   }
 
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US/accounts')
-    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Personal', 'Home'])
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Daily accounts', 'Savings'])
     const row = page.getByRole('listitem').filter({ hasText: 'Joint account' })
     await expect(row).toContainText('€3,456.78')
     await expect(row).toContainText('Your share 50%')

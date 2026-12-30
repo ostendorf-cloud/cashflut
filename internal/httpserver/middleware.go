@@ -3,10 +3,13 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -182,11 +185,45 @@ func bodyLimitMiddleware(route func(*http.Request) string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := int64(maxBodyBytes)
-			if slices.Contains(uploadRoutes, route(r)) {
+			pattern := route(r)
+			if pattern == "PUT /v1/account-arrangements" {
+				limit = 1 << 20
+			} else if slices.Contains(uploadRoutes, pattern) {
 				limit = maxUploadBytes
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// Validate before the generated decoder loses the difference between zero and a missing revision.
+func checkArrangementBody(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			requestError(w, r, err)
+			return
+		}
+		var input struct {
+			gen.AccountArrangements
+			Revision *int64 `json:"revision"`
+		}
+		bucket := json.UnmarshalFunc(func(data []byte, dst **gen.AccountGroupBucket) error {
+			if bytes.Equal(data, []byte("null")) {
+				return errors.New("null bucket")
+			}
+			return json.Unmarshal(data, dst)
+		})
+		if err := json.Unmarshal(raw, &input, json.RejectUnknownMembers(true), json.WithUnmarshalers(bucket)); err != nil {
+			requestError(w, r, err)
+			return
+		}
+		if input.Revision == nil {
+			requestError(w, r, errors.New("invalid arrangements body"))
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		next(w, r)
 	}
 }

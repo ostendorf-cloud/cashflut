@@ -3578,6 +3578,62 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/account-arrangements":
+    get:
+      operationId: "getAccountArrangements"
+      tags: ["accounts"]
+      summary: "Read personal account arrangements"
+      description: "Read personal account arrangements."
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AccountArrangements"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: "setAccountArrangements"
+      tags: ["accounts"]
+      summary: "Replace personal account arrangements"
+      description: "Save the complete layout with the current revision in at most 1 MiB. A stale revision returns 409. Names must be trimmed and nonempty. Each visible account and kind bucket may occur once per arrangement. IDs must be unique among siblings."
+      security: [{"session": [], "csrf": []}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/AccountArrangements"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/AccountArrangements"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
   "/v1/overview-settings":
     get:
       operationId: "getOverviewSettings"
@@ -8771,7 +8827,7 @@ components:
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
-      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "document_manager_required", "confirm_document_transfer", "documents_changed", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
+      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "document_manager_required", "confirm_document_transfer", "documents_changed", "balance_conflict", "arrangement_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
     Problem:
       type: "object"
       description: "An error, as application/problem+json."
@@ -12046,6 +12102,51 @@ components:
           type: "boolean"
           description: "Count this account."
           examples: [true]
+    AccountArrangements:
+      type: object
+      additionalProperties: false
+      required: [revision, selected, sort, arrangements]
+      example: {revision: 0, selected: kind, sort: name, arrangements: []}
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        selected:
+          type: string
+          description: "kind, bank, space or the UUID of a saved arrangement."
+          maxLength: 36
+        sort: {type: string, enum: [name, amount, manual]}
+        arrangements:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/AccountArrangement"
+    AccountArrangement:
+      type: object
+      additionalProperties: false
+      required: [id, name, groups, unsorted]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 200}
+        groups:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/AccountGroup"
+        unsorted:
+          $ref: "#/components/schemas/AccountPlacements"
+    AccountGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, accounts]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 200}
+        bucket: {type: string, enum: [daily, savings, investments, loans, other]}
+        accounts:
+          $ref: "#/components/schemas/AccountPlacements"
+    AccountPlacements:
+      type: array
+      maxItems: 10000
+      items: {type: string, format: uuid}
     OverviewSettings:
       type: "object"
       description: "Personal horizon and overrides. New liquid accounts count unless linked to a goal."

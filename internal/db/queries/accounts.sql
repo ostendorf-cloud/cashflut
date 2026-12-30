@@ -65,7 +65,7 @@ JOIN users u ON u.id = sh.user_id
 WHERE sh.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
   AND (sqlc.narg(ids)::uuid[] IS NULL OR sh.account_id = ANY(sqlc.narg(ids)::uuid[]))
 ORDER BY sh.account_id, u.name, sh.user_id
-LIMIT 5000;
+LIMIT sqlc.arg(batch_size)::int OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: LockAccount :one
 SELECT a.id, a.space_id, a.managed_by, a.external_id, a.name, a.kind, a.bank_name, a.bank_kind, a.name_overridden, a.kind_overridden, a.kind_confirmation_needed, a.iban, a.currency,
@@ -310,7 +310,8 @@ FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id
 LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
   AND (sqlc.narg(ids)::uuid[] IS NULL OR a.id = ANY(sqlc.narg(ids)::uuid[]))
-ORDER BY a.id, p.created_at, p.id LIMIT 100000;
+ORDER BY a.id, p.created_at, p.id
+LIMIT sqlc.arg(batch_size)::int OFFSET sqlc.arg(row_offset)::bigint;
 
 -- name: DeletePersonShares :exec
 DELETE FROM household_person_shares WHERE account_id = @account_id;

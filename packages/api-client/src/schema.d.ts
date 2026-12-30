@@ -1646,6 +1646,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/account-arrangements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read personal account arrangements
+         * @description Read personal account arrangements.
+         */
+        get: operations["getAccountArrangements"];
+        /**
+         * Replace personal account arrangements
+         * @description Save the complete layout with the current revision in at most 1 MiB. A stale revision returns 409. Names must be trimmed and nonempty. Each visible account and kind bucket may occur once per arrangement. IDs must be unique among siblings.
+         */
+        put: operations["setAccountArrangements"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/overview-settings": {
         parameters: {
             query?: never;
@@ -4073,7 +4097,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "document_manager_required" | "confirm_document_transfer" | "documents_changed" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "document_manager_required" | "confirm_document_transfer" | "documents_changed" | "balance_conflict" | "arrangement_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -7435,6 +7459,39 @@ export interface components {
              */
             included: boolean;
         };
+        /**
+         * @example {
+         *       "revision": 0,
+         *       "selected": "kind",
+         *       "sort": "name",
+         *       "arrangements": []
+         *     }
+         */
+        AccountArrangements: {
+            /** Format: int64 */
+            revision: number;
+            /** @description kind, bank, space or the UUID of a saved arrangement. */
+            selected: string;
+            /** @enum {string} */
+            sort: "name" | "amount" | "manual";
+            arrangements: components["schemas"]["AccountArrangement"][];
+        };
+        AccountArrangement: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            groups: components["schemas"]["AccountGroup"][];
+            unsorted: components["schemas"]["AccountPlacements"];
+        };
+        AccountGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            bucket?: "daily" | "savings" | "investments" | "loans" | "other";
+            accounts: components["schemas"]["AccountPlacements"];
+        };
+        AccountPlacements: string[];
         /** @description Personal horizon and overrides. New liquid accounts count unless linked to a goal. */
         OverviewSettings: {
             /**
@@ -15121,6 +15178,62 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getAccountArrangements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountArrangements"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    setAccountArrangements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountArrangements"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountArrangements"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     getOverviewSettings: {
