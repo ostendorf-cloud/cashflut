@@ -192,15 +192,16 @@ test.describe('language and color mode', () => {
     await page.goto('/en-US')
     const color = page.locator('meta[name="theme-color"]')
     await expect(color).toHaveAttribute('content', '#296944')
-    await page.getByRole('button', { name: /Open your menu/ }).click()
-    await page.getByRole('menuitem', { name: 'Color mode' }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
+    await page.getByRole('menuitem', { name: 'Your account' }).click()
+    await page.getByRole('button', { name: /Theme/ }).click()
     await page.getByRole('menuitemradio', { name: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(color).toHaveAttribute('content', '#88d1a2')
     // The choice may leave the menu open.
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
     const button = page.getByRole('button', { name: 'Color mode' })
@@ -213,27 +214,26 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
-  test('keeps the settings link when switching language by keyboard', async ({ page }) => {
-    await page.goto('/en-US/settings?tab=ai#ai')
-    await page.getByRole('button', { name: /Open your menu/ }).press('Enter')
-    await page.getByRole('menuitem', { name: 'Language' }).press('ArrowRight')
+  test('switches the account page when switching language by keyboard', async ({ page }) => {
+    await page.goto('/en-US/account')
+    await page.getByRole('button', { name: /Language/ }).press('Enter')
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).press('Enter')
-    await expect(page).toHaveURL('/de-DE/settings?tab=ai#ai')
+    await expect(page).toHaveURL('/de-DE/account')
     await page.reload()
-    await expect(page.getByRole('link', { name: 'KI', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'Dein Konto' })).toBeVisible()
   })
 
   test('leaves the deletion dialog behind when going back', async ({ page }) => {
-    await page.goto('/en-US/settings')
-    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.goto('/en-US/account')
+    await page.getByRole('button', { name: 'Review account deletion' }).click()
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(page.getByRole('dialog')).toContainText('Parqet')
     await page.goBack()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
   for (const [language, groups] of [
-    ['en-US', ['General', 'AI', 'Data']],
-    ['de-DE', ['Allgemein', 'KI', 'Daten']],
+    ['en-US', ['General', 'AI']],
+    ['de-DE', ['Allgemein', 'KI']],
   ] as const) {
     test('settings groups in ' + language, async ({ page }) => {
       await page.goto('/' + language + '/settings?tab=unknown')
@@ -246,14 +246,14 @@ test.describe('signed in', () => {
       await page.reload()
       await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
       await expectAccessible(page)
-      await links.last().click()
+      await links.first().click()
       await expectAccessible(page)
       await page.goBack()
       await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
       await page.goForward()
-      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await expect(links.first()).toHaveAttribute('aria-current', 'page')
       await page.goto('/' + language + '/settings#export')
-      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await expect(page).toHaveURL('/' + language + '/account?panel=export')
     })
   }
 
@@ -2284,7 +2284,7 @@ test.describe('signed in', () => {
   })
 
   test('downloads the three exports', async ({ page }) => {
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/settings#export')
     await expect(page.getByText(/including balances and IBANs/)).toBeVisible()
     await expect(page.getByText(/lists transactions from the accounts you manage/)).toBeVisible()
     await expect(
@@ -2405,9 +2405,9 @@ test.describe('signed in', () => {
       /^\?import_id=[\w-]+$/,
       'Also deleted: 1 tax mark.',
     )
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/account?panel=delete')
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('dialog')).toContainText('Also deleted: 3 tax marks and 1 receipt.')
+    await expect(page.getByRole('dialog').last()).toContainText('Also deleted: 3 tax marks and 1 receipt.')
   })
 
   test.describe('when the marks cannot be counted', () => {
@@ -2425,7 +2425,7 @@ test.describe('signed in', () => {
           body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
         }),
       )
-      await page.goto('/en-US/settings?tab=data')
+      await page.goto('/en-US/account?panel=delete')
       await expect(page.getByText('Cashflut could not count the tax marks', { exact: false })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
     })
@@ -2447,11 +2447,11 @@ test.describe('signed in', () => {
   })
 
   test('deletes the own account after a confirmation', async ({ page }) => {
-    await page.goto('/de-DE/settings?tab=data')
-    await expect(page).toHaveTitle('Einstellungen - Cashflut')
+    await page.goto('/de-DE/account?panel=delete')
+    await expect(page).toHaveTitle('Dein Konto - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
-    const proof = page.getByRole('dialog')
+    const proof = page.getByRole('dialog').last()
     await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
     await proof.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
@@ -2771,9 +2771,9 @@ test.describe('signed in', () => {
     await counted(() => page.getByRole('button', { name: 'Delete Phone plan' }).click())
     await page.goto(`/en-US/accounts/${savings}`)
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/account?panel=delete')
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('dialog')).toContainText('Also deleted: 1 contract document.')
+    await expect(page.getByRole('dialog').last()).toContainText('Also deleted: 1 contract document.')
   })
 
   test.describe('when the documents cannot be counted', () => {
@@ -3364,7 +3364,7 @@ test.describe('signed in', () => {
           '/connections',
           '/settings',
           '/settings?tab=ai',
-          '/settings?tab=data',
+          '/account?panel=delete',
         ]) {
           await page.goto(`/${locale}${path}`)
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -3473,17 +3473,15 @@ test.describe('a new version', () => {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => Object.assign(window, { before: true }))
     // Nuxt has fetched the pages of the visible links already. The settings are behind a menu.
-    // The first file it asks for stays gone until the app loads a document again.
-    let gone: string | undefined
+    // Both menu links can prefetch chunks. The old build stays gone until a document reload.
     let reloaded = false
     page.on('request', (request) => {
       if (request.resourceType() === 'document') reloaded = true
     })
     await page.route('**/_nuxt/*.js', (route) => {
-      gone ??= route.request().url()
-      return !reloaded && route.request().url() === gone ? route.fulfill({ status: 404 }) : route.continue()
+      return !reloaded ? route.fulfill({ status: 404 }) : route.continue()
     })
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
     await expect(page).toHaveURL(/\/en-US\/settings$/)
@@ -3554,7 +3552,7 @@ test.describe('notifications', () => {
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
-    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('link', { name: 'AI', exact: true }).click()
     await page.getByRole('link', { name: 'General', exact: true }).click()
     await expect(amount).toHaveValue('250.50')
     await group.getByRole('button', { name: 'Save amount' }).click()
@@ -3575,7 +3573,7 @@ test.describe('notifications', () => {
     const deleted = page.waitForRequest(
       (request) => request.method() === 'DELETE' && request.url().includes('/v1/push/subscriptions/'),
     )
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await deleted
     await expect(page).toHaveURL(/sign-in/)

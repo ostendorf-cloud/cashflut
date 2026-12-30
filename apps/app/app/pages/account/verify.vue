@@ -45,8 +45,8 @@ async function confirm() {
       <NuxtLink
         v-if="phase === 'verified'"
         class="underline"
-        :to="localePath({ path: '/settings', query: { tab: 'data' } })"
-        >{{ t('nav.settings') }}</NuxtLink
+        :to="localePath({ path: '/account', query: { panel: 'delete' } })"
+        >{{ t('settings.account.title') }}</NuxtLink
       >
     </section>
   </CustomPageFrame>

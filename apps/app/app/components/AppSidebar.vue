@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { accountPath, settingsPath } from '#ui/account-page'
 import { product } from '../../shared/product'
 
 import {
@@ -92,7 +93,6 @@ function active(path: string): boolean {
   const start = localePath('/').replace(/\/$/, '')
   return here === start
 }
-const { languages, language } = useAppearance()
 const session = useSessionStore()
 const notify = useNotify()
 const name = computed(() => session.me?.name || session.me?.email || '')
@@ -124,13 +124,15 @@ async function signOut() {
       </div>
       <CustomUserMenu
         v-if="session.me"
-        v-model="language"
         variant="sidebar"
         :account-id="session.me.id"
         :name="name"
         :picture-url="session.pictureUrl"
-        :locales="languages"
-        :settings-to="localePath('/settings')"
+        :account-navigation="{
+          accountTo: localePath(accountPath),
+          settingsTo: localePath(settingsPath),
+          label: t('settings.account.title'),
+        }"
         :labels="{
           menu: t('userMenu.label'),
           language: t('preferences.language'),
