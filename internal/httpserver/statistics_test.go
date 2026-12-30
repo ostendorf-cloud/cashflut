@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -657,4 +658,52 @@ func TestRecipientAccessEndsWithSharing(t *testing.T) {
 	if len(groups.Items) != 1 || len(groups.Items[0].Aliases) != 0 || data.RecipientGroups == nil || len((*data.RecipientGroups)[0].Aliases) != 0 {
 		t.Fatal("alias visible after account left")
 	}
+}
+
+func TestRecipientGroupLimits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	account := p.manualAccount("Cash", "cash", "100")
+	const path = "/v1/recipient-groups"
+	input := func(start, count int) gen.RecipientGroupInput {
+		t.Helper()
+		add := make([]gen.RecipientSeed, count)
+		for i := range add {
+			tx := p.book(account.Id, "2025-01-03", "-1", "Shop "+strconv.Itoa(start+i))
+			add[i] = gen.RecipientSeed{TransactionId: tx.Id, Kind: "name"}
+		}
+		return gen.RecipientGroupInput{Name: "Group " + strconv.Itoa(start), Add: &add}
+	}
+	var group gen.RecipientGroup
+	for i := range 100 {
+		p.do(http.MethodPost, path, input(i, 1), 201, &group)
+	}
+	extra := input(100, 1)
+	p.refused(http.MethodPost, path, extra, 409, "limit_reached")
+	item := path + "/" + group.Id.String()
+	for _, start := range []int{101, 151} {
+		p.do(http.MethodPut, item, input(start, 50), 200, &group)
+	}
+	p.refused(http.MethodPut, item, extra, 409, "limit_reached")
+	var groups gen.RecipientGroups
+	p.get(path, &groups)
+	if len(groups.Items) != 100 || !slices.ContainsFunc(groups.Items, func(g gen.RecipientGroup) bool {
+		return g.Id == group.Id && g.Name == group.Name && len(g.Aliases) == 101
+	}) {
+		t.Fatal("refused edit changed the stored groups")
+	}
+	p.do(http.MethodPut, item, gen.RecipientGroupInput{Name: "Renamed"}, 200, &group)
+	if group.Name != "Renamed" {
+		t.Fatal("rename at capacity failed")
+	}
+	remove := []uuid.UUID{group.Aliases[0].Id}
+	extra.Remove = &remove
+	p.do(http.MethodPut, item, extra, 200, &group)
+	if len(group.Aliases) != 101 || slices.ContainsFunc(group.Aliases, func(a gen.RecipientAlias) bool { return a.Id == remove[0] }) {
+		t.Fatal("replacement at capacity failed")
+	}
+	p.do(http.MethodDelete, item, nil, 204, nil)
+	extra.Remove = nil
+	p.do(http.MethodPost, path, extra, 201, &group)
 }

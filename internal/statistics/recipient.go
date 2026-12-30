@@ -16,6 +16,11 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
 
+const (
+	maxRecipientGroups  = 100
+	maxRecipientAliases = 200
+)
+
 // Seed selects the name or IBAN of a visible transaction.
 type Seed struct {
 	Transaction uuid.UUID
@@ -54,6 +59,9 @@ func (s *Service) SaveGroup(ctx context.Context, user uuid.UUID, id *uuid.UUID, 
 		return nil, fault.Invalid
 	}
 	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
+		if _, e := q.LockUser(ctx, user); e != nil {
+			return e
+		}
 		if id == nil {
 			created, e := q.CreateRecipientGroup(ctx, sqlcgen.CreateRecipientGroupParams{UserID: user, Name: name})
 			if e != nil {
@@ -99,7 +107,13 @@ func (s *Service) SaveGroup(ctx context.Context, user uuid.UUID, id *uuid.UUID, 
 				return fault.Invalid
 			}
 		}
-		var e error
+		counts, e := q.RecipientGroupCounts(ctx, user)
+		if e != nil {
+			return e
+		}
+		if counts.GroupsCount > maxRecipientGroups || counts.AliasesCount > maxRecipientAliases {
+			return fault.LimitReached
+		}
 		rows, e = q.RecipientGroups(ctx, sqlcgen.RecipientGroupsParams{UserID: user, GroupID: id})
 		if e != nil {
 			return e

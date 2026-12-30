@@ -28,7 +28,13 @@ func toRecipientGroups(rows []sqlcgen.RecipientGroupsRow) []gen.RecipientGroup {
 }
 
 func (a *api) ListRecipientGroups(ctx context.Context, _ gen.ListRecipientGroupsRequestObject) (gen.ListRecipientGroupsResponseObject, error) {
-	rows, err := a.Statistics.Groups(ctx, userFrom(ctx).ID)
+	user := userFrom(ctx).ID
+	leave, err := a.turn(ctx, a.limits.statistics, user)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	rows, err := a.Statistics.Groups(ctx, user)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +54,13 @@ func (a *api) saveRecipientGroup(ctx context.Context, id *uuid.UUID, body *gen.R
 	if body.Remove != nil {
 		change.Remove = *body.Remove
 	}
-	rows, err := a.Statistics.SaveGroup(ctx, userFrom(ctx).ID, id, change)
+	user := userFrom(ctx).ID
+	leave, err := a.turn(ctx, a.limits.statistics, user)
+	if err != nil {
+		return gen.RecipientGroup{}, err
+	}
+	defer leave()
+	rows, err := a.Statistics.SaveGroup(ctx, user, id, change)
 	if err != nil {
 		return gen.RecipientGroup{}, err
 	}

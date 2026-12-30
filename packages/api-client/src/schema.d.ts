@@ -3382,13 +3382,13 @@ export interface paths {
         };
         /**
          * List personal groups and their visible aliases
-         * @description List personal groups and their visible aliases. Groups belong only to the signed-in person. Aliases require a visible booking.
+         * @description List personal groups and their visible aliases. Groups belong only to the signed-in person. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
          */
         get: operations["listRecipientGroups"];
         put?: never;
         /**
          * Group names and IBANs from bookings
-         * @description Group names and IBANs from bookings. Groups belong only to the signed-in person. Aliases require a visible booking.
+         * @description Each person can keep 100 groups and 200 aliases across all groups. Exceeding either limit returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
          */
         post: operations["createRecipientGroup"];
         delete?: never;
@@ -3407,7 +3407,7 @@ export interface paths {
         get?: never;
         /**
          * Rename a group and add or remove selected aliases
-         * @description Rename a group and add or remove selected aliases. Groups belong only to the signed-in person. Aliases require a visible booking.
+         * @description Each person can keep 200 aliases across all groups, including hidden aliases. Exceeding this limit after removals returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
          */
         put: operations["updateRecipientGroup"];
         post?: never;

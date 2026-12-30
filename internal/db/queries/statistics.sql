@@ -325,6 +325,10 @@ LEFT JOIN recipient_aliases a ON a.group_id=g.id AND a.user_id=g.user_id AND EXI
 WHERE g.user_id = @user_id AND (sqlc.narg('group_id')::uuid IS NULL OR g.id=sqlc.narg('group_id'))
 ORDER BY g.name,g.id,a.kind,a.value;
 
+-- name: RecipientGroupCounts :one
+SELECT (SELECT count(*) FROM recipient_groups g WHERE g.user_id = @user_id) AS groups_count,
+       (SELECT count(*) FROM recipient_aliases a WHERE a.user_id = @user_id) AS aliases_count;
+
 -- name: CreateRecipientGroup :one
 INSERT INTO recipient_groups (user_id,name) VALUES (@user_id,@name) RETURNING id;
 

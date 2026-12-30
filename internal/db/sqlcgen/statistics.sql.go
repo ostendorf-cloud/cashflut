@@ -877,6 +877,23 @@ func (q *Queries) RecipientCourse(ctx context.Context, arg RecipientCourseParams
 	return items, nil
 }
 
+const recipientGroupCounts = `-- name: RecipientGroupCounts :one
+SELECT (SELECT count(*) FROM recipient_groups g WHERE g.user_id = $1) AS groups_count,
+       (SELECT count(*) FROM recipient_aliases a WHERE a.user_id = $1) AS aliases_count
+`
+
+type RecipientGroupCountsRow struct {
+	GroupsCount  int64
+	AliasesCount int64
+}
+
+func (q *Queries) RecipientGroupCounts(ctx context.Context, userID uuid.UUID) (RecipientGroupCountsRow, error) {
+	row := q.db.QueryRow(ctx, recipientGroupCounts, userID)
+	var i RecipientGroupCountsRow
+	err := row.Scan(&i.GroupsCount, &i.AliasesCount)
+	return i, err
+}
+
 const recipientGroups = `-- name: RecipientGroups :many
 SELECT g.id,g.name,a.id AS alias_id,COALESCE(a.kind,'')::text AS kind,COALESCE(a.value,'')::text AS value
 FROM recipient_groups g

@@ -1034,7 +1034,7 @@
       "importTooManyRows": "Die Datei hat mehr als 10.000 Zeilen. Exportiere bei deiner Bank einen kürzeren Zeitraum.",
       "categoryInUse": "Umsätze oder Regeln benutzen diese Kategorie. Wähle eine Kategorie, die übernimmt.",
       "categoryFixed": "Umbuchungen und Beiträge haben keine Unterkategorien und lassen sich nicht löschen.",
-      "limitReached": "Die Grenze ist erreicht. Ein Bereich fasst je 200 Kategorien, Regeln und Verträge, 100 Budgets, 100 Sparziele und 100 Projekte. Du kannst 200 Gespräche mit je 50 Fragen und 50 eigene Arten für die Steuer behalten, eine Steuermarkierung fasst 20 Belege und ein Vertrag 20 Dokumente. Lösche, was du nicht mehr brauchst.",
+      "limitReached": "Die Grenze ist erreicht. Ein Bereich fasst je 200 Kategorien, Regeln und Verträge, 100 Budgets, 100 Sparziele und 100 Projekte. Du kannst 100 Gruppen mit insgesamt 200 Namen und IBANs anlegen. Du kannst 200 Gespräche mit je 50 Fragen und 50 eigene Arten für die Steuer behalten, eine Steuermarkierung fasst 20 Belege und ein Vertrag 20 Dokumente. Lösche, was du nicht mehr brauchst.",
       "budgetExists": "Diese Kategorie hat für Zeitraum und Währung schon ein Budget. Ändere das vorhandene.",
       "aiUnavailable": "Wer diese Installation betreibt, hat kein Modell eingerichtet. Deshalb gibt es keine Vorschläge und keine Fragen.",
       "aiSwitchedOff": "Schalte das Modell für diesen Bereich in den Einstellungen ein.",
