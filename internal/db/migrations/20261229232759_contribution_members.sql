@@ -33,7 +33,8 @@ CREATE FUNCTION cashflut_contribution_members(p_space_id uuid)
 RETURNS TABLE(transaction_id uuid, user_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-    SELECT * FROM public.cashflut_private_matches(p_space_id)
+    SELECT m.transaction_id, m.user_id
+    FROM public.cashflut_private_matches(p_space_id) AS m
     WHERE p_space_id IN (SELECT public.cashflut_current_spaces())
 $$;
 -- +goose StatementEnd
