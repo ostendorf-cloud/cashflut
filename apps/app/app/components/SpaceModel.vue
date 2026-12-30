@@ -180,6 +180,8 @@ async function send(
   <div class="space-y-3 border-t py-4">
     <p class="text-sm text-muted-foreground">{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
     <p v-if="space.has_key">{{ t('settings.ai.supplier', { name: supplier }) }}</p>
+    <p v-if="space.destination" class="break-all">{{ labels.current }} {{ space.destination }}</p>
+    <p v-if="space.confirmed && space.pending">{{ labels.on }}</p>
     <template v-if="space.has_key && space.source !== 'own'">
       <p v-if="space.allow_own">{{ t('settings.ai.unreadable') }}</p>
       <UiButton variant="outline" @click="removeOpen = true">{{ labels.remove }}</UiButton>
