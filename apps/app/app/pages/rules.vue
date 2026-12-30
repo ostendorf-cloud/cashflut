@@ -68,7 +68,6 @@ async function remove() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('rules.title')"
     :description="t('rules.description')"
     :status="status"
@@ -129,7 +128,7 @@ async function remove() {
           </ul>
           <p class="text-sm text-muted-foreground">{{ t('rules.priority', { value: rule.priority }) }}</p>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <UiButton variant="outline" size="sm" class="max-md:h-11" @click="edit(rule)">
             {{ t('rules.edit') }}
             <span class="sr-only">{{ name(rule.category_id) }}</span>

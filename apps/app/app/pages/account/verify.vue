@@ -26,26 +26,28 @@ async function confirm() {
 }
 </script>
 <template>
-  <section class="space-y-4">
-    <h1 tabindex="-1" class="text-xl font-semibold">{{ t('settings.delete.confirm') }}</h1>
-    <p role="status">
-      {{
-        phase === 'verified'
-          ? t('settings.delete.verified')
-          : phase === 'invalid'
-            ? t('settings.delete.invalid')
-            : phase === 'failed'
-              ? t('security.error')
-              : t('settings.delete.verify')
-      }}
-    </p>
-    <UiButton v-if="phase === 'ready'" @click="confirm">{{ t('settings.delete.confirm') }}</UiButton>
-    <UiButton v-else-if="phase === 'failed'" @click="confirm">{{ t('security.retry') }}</UiButton>
-    <NuxtLink
-      v-if="phase === 'verified'"
-      class="underline"
-      :to="localePath({ path: '/settings', query: { tab: 'data' } })"
-      >{{ t('nav.settings') }}</NuxtLink
-    >
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="space-y-4">
+      <h1 tabindex="-1" class="text-xl font-semibold">{{ t('settings.delete.confirm') }}</h1>
+      <p role="status">
+        {{
+          phase === 'verified'
+            ? t('settings.delete.verified')
+            : phase === 'invalid'
+              ? t('settings.delete.invalid')
+              : phase === 'failed'
+                ? t('security.error')
+                : t('settings.delete.verify')
+        }}
+      </p>
+      <UiButton v-if="phase === 'ready'" @click="confirm">{{ t('settings.delete.confirm') }}</UiButton>
+      <UiButton v-else-if="phase === 'failed'" @click="confirm">{{ t('security.retry') }}</UiButton>
+      <NuxtLink
+        v-if="phase === 'verified'"
+        class="underline"
+        :to="localePath({ path: '/settings', query: { tab: 'data' } })"
+        >{{ t('nav.settings') }}</NuxtLink
+      >
+    </section>
+  </CustomPageFrame>
 </template>

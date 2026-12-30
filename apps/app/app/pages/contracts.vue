@@ -165,7 +165,6 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('contracts.title')"
     :description="t('contracts.description')"
     :status="status"
@@ -201,7 +200,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     >
       <h2 class="font-semibold">{{ t('contracts.sums.title') }}</h2>
       <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
-        <dl class="grid gap-3 sm:grid-cols-2">
+        <dl class="grid gap-3 sm:grid-cols-2 @5xl/page-frame:grid-cols-4">
           <div>
             <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerMonth') }}</dt>
             <dd class="text-lg font-semibold tabular-nums">
@@ -286,7 +285,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
               <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
             </div>
           </div>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <UiButton size="sm" class="max-md:h-11" @click="edit(null, item)">
               {{ t('contracts.suggestions.confirm') }}
               <span class="sr-only">{{ item.name }}</span>
@@ -313,8 +312,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <li
             v-for="item in group.items"
             :id="`contract-${item.id}`"
-            tabindex="-1"
             :key="item.id"
+            tabindex="-1"
             class="flex flex-wrap items-start justify-between gap-3 p-4"
           >
             <div class="flex min-w-0 flex-col gap-1">

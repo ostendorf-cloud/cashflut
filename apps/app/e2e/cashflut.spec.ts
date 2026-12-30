@@ -106,6 +106,7 @@ test.describe('language and color mode', () => {
       await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
       await page.getByRole('menuitemradio', { name: 'English' }).click()
       await expect(page).toHaveURL('/en-US/sign-in')
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
       await page.goto('/')
       await expect(page).toHaveURL('/en-US/sign-in')
     })
@@ -537,6 +538,35 @@ test.describe('signed in', () => {
     await mock(request, 'new-transaction')
     await expect(page.getByText('€850.00')).toBeVisible()
   })
+
+  for (const household of [false, true]) {
+    test(`wide account groups fill the row with household=${household}`, async ({ page, request }) => {
+      if (!household) await mock(request, 'no-household')
+      await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const items = new URL(route.request().url()).searchParams.has('cursor')
+          ? []
+          : (await response.json()).items
+        await route.fulfill({ response, json: { items, next_cursor: 'more' } })
+      })
+      await page.goto('/en-US/accounts')
+      const notice = page.getByText(/The list shows the first/)
+      const personal = page.getByRole('region', { name: 'Personal' })
+      await expect(notice).toBeVisible()
+      await expect(personal).toBeVisible()
+      for (const width of [1920, 2560]) {
+        await page.setViewportSize({ width, height: 1080 })
+        const banner = (await notice.boundingBox())!
+        const first = (await personal.boundingBox())!
+        expect(first.y).toBeGreaterThanOrEqual(banner.y + banner.height)
+        expect(first.x).toBe(banner.x)
+        const last = household ? (await page.getByRole('region', { name: 'Home' }).boundingBox())! : first
+        expect(last.y).toBe(first.y)
+        expect(last.x + last.width).toBeCloseTo(banner.x + banner.width, 0)
+        expect(banner.width).toBeGreaterThan(width * 0.75)
+      }
+    })
+  }
 
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US/accounts')
@@ -2046,8 +2076,7 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Konto löschen' }).click()
     const proof = page.getByRole('dialog')
     await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
-    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'Example ID' })
-    await proof.getByRole('button', { name: 'Konto löschen' }).click()
+    await proof.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
     await page.getByRole('dialog').getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/de-DE/sign-in')
@@ -2896,6 +2925,16 @@ test.describe('signed in', () => {
           await page.waitForLoadState('load')
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
           await expectNoSidewaysScroll(page)
+          await page.evaluate(async () => {
+            document.documentElement.style.fontSize = '200%'
+            await document.fonts.ready
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            )
+          })
+          await test.step(`check ${path || '/'} at 200% text size`, async () => {
+            await expectNoSidewaysScroll(page)
+          })
         }
       })
       for (const path of [

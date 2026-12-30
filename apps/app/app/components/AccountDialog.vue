@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import type { AccountPanel } from '../composables/useAccountPanel'
 
-// The dialog of a sign-in or of a change of the account: its fields, the proof, the setup of an
+// The dialog for an account change: its fields, the proof, the setup of an
 // authenticator app and the recovery codes, which appear once.
 const props = defineProps<{ panel: AccountPanel }>()
 const { t } = useI18n()

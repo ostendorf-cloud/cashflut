@@ -106,7 +106,6 @@ async function leave() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('household.title')"
     :description="t('household.description')"
     :status="status"
@@ -130,7 +129,7 @@ async function leave() {
       <UiButton class="max-md:h-11" @click="openName">{{ t('household.create.action') }}</UiButton>
     </template>
 
-    <div v-if="data" class="flex flex-col gap-6">
+    <div v-if="data" class="grid grid-cols-1 items-start gap-6 @5xl/page-frame:grid-cols-2">
       <UiCard>
         <UiCardHeader>
           <h2 class="leading-none font-semibold break-words">{{ data.name }}</h2>

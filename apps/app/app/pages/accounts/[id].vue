@@ -329,33 +329,6 @@ async function remove() {
           @project="grouping = rows.find((row) => row.id === $event) ?? null"
         />
       </section>
-
-      <ImportList v-if="manager" :account-id="account.id" />
-
-      <section v-if="manager" aria-labelledby="account-delete" class="flex max-w-2xl flex-col gap-2">
-        <h2 id="account-delete" class="font-semibold">{{ t('account.delete.title') }}</h2>
-        <template v-if="account.connected || account.valuation?.linked">
-          <p class="text-sm text-muted-foreground">
-            {{ account.connected ? t('account.delete.connected') : t('account.delete.linked') }}
-          </p>
-          <p>
-            <NuxtLink
-              :to="localePath('/bank-access')"
-              class="inline-block py-1 text-sm underline underline-offset-4"
-            >
-              {{ t('account.delete.toBankAccess') }}
-            </NuxtLink>
-          </p>
-        </template>
-        <template v-else>
-          <p class="text-sm text-muted-foreground">{{ t('account.delete.text', { product }) }}</p>
-          <div>
-            <UiButton variant="destructive" class="max-md:h-11" @click="deleteOpen = true">
-              {{ t('account.delete.action') }}
-            </UiButton>
-          </div>
-        </template>
-      </section>
     </div>
 
     <template #dialogs>
@@ -446,6 +419,34 @@ async function remove() {
       <UiButton as-child variant="outline">
         <NuxtLink :to="localePath('/accounts')">{{ t('account.back') }}</NuxtLink>
       </UiButton>
+    </template>
+    <template v-if="account && manager" #aside>
+      <ImportList :account-id="account.id" />
+
+      <section aria-labelledby="account-delete" class="flex flex-col gap-2">
+        <h2 id="account-delete" class="font-semibold">{{ t('account.delete.title') }}</h2>
+        <template v-if="account.connected || account.valuation?.linked">
+          <p class="text-sm text-muted-foreground">
+            {{ account.connected ? t('account.delete.connected') : t('account.delete.linked') }}
+          </p>
+          <p>
+            <NuxtLink
+              :to="localePath('/bank-access')"
+              class="inline-block py-1 text-sm underline underline-offset-4"
+            >
+              {{ t('account.delete.toBankAccess') }}
+            </NuxtLink>
+          </p>
+        </template>
+        <template v-else>
+          <p class="text-sm text-muted-foreground">{{ t('account.delete.text', { product }) }}</p>
+          <div>
+            <UiButton variant="destructive" class="max-md:h-11" @click="deleteOpen = true">
+              {{ t('account.delete.action') }}
+            </UiButton>
+          </div>
+        </template>
+      </section>
     </template>
   </ViewFrame>
 </template>

@@ -22,60 +22,69 @@ const errorText = computed(() => textOf(props.error))
 </script>
 
 <template>
-  <section class="flex flex-col gap-6" :aria-busy="status === 'loading'">
-    <slot name="back" />
-    <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex max-w-2xl min-w-0 flex-col gap-1">
-        <h1 tabindex="-1" class="text-xl font-semibold break-words outline-none">{{ title }}</h1>
-        <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
+  <CustomPageFrame :kind="$slots.aside ? 'split' : 'full'" :aria-busy="status === 'loading'">
+    <template #header>
+      <div class="flex min-w-0 flex-col gap-6">
+        <slot name="back" />
+        <header class="flex flex-wrap items-end justify-between gap-4">
+          <div class="flex max-w-2xl min-w-0 flex-col gap-1">
+            <h1 tabindex="-1" class="text-xl font-semibold break-words outline-none">{{ title }}</h1>
+            <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
+          </div>
+          <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
+            <slot name="actions" />
+          </div>
+        </header>
       </div>
-      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
-        <slot name="actions" />
+    </template>
+    <div class="flex min-w-0 flex-col gap-6">
+      <slot name="banner" />
+      <slot name="filters" />
+
+      <div v-if="status === 'loading'" role="status" class="flex flex-col gap-3">
+        <span class="sr-only">{{ t('states.loading') }}</span>
+        <UiSkeleton v-for="n in 3" :key="n" class="h-16" />
       </div>
-    </header>
-    <slot name="banner" />
-    <slot name="filters" />
 
-    <div v-if="status === 'loading'" role="status" class="flex flex-col gap-3">
-      <span class="sr-only">{{ t('states.loading') }}</span>
-      <UiSkeleton v-for="n in 3" :key="n" class="h-16" />
-    </div>
-
-    <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
-      <CircleAlert />
-      <UiAlertTitle>{{ t('states.error.title') }}</UiAlertTitle>
-      <UiAlertDescription>
-        <p>{{ errorText }}</p>
-        <UiButton variant="outline" size="sm" class="mt-3" @click="emit('retry')">
-          <RefreshCw />
-          {{ t('states.error.retry') }}
-        </UiButton>
-      </UiAlertDescription>
-    </UiAlert>
-
-    <UiEmpty v-else-if="status === 'empty'" class="border border-dashed">
-      <UiEmptyHeader>
-        <UiEmptyTitle>{{ emptyTitle }}</UiEmptyTitle>
-        <UiEmptyDescription>{{ emptyText }}</UiEmptyDescription>
-      </UiEmptyHeader>
-      <UiEmptyContent v-if="$slots['empty-action']">
-        <slot name="empty-action" />
-      </UiEmptyContent>
-    </UiEmpty>
-
-    <template v-else>
-      <UiAlert v-if="error" variant="destructive" role="alert">
+      <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
         <CircleAlert />
+        <UiAlertTitle>{{ t('states.error.title') }}</UiAlertTitle>
         <UiAlertDescription>
           <p>{{ errorText }}</p>
           <UiButton variant="outline" size="sm" class="mt-3" @click="emit('retry')">
+            <RefreshCw />
             {{ t('states.error.retry') }}
           </UiButton>
         </UiAlertDescription>
       </UiAlert>
-      <slot />
+
+      <UiEmpty v-else-if="status === 'empty'" class="border border-dashed">
+        <UiEmptyHeader>
+          <UiEmptyTitle>{{ emptyTitle }}</UiEmptyTitle>
+          <UiEmptyDescription>{{ emptyText }}</UiEmptyDescription>
+        </UiEmptyHeader>
+        <UiEmptyContent v-if="$slots['empty-action']">
+          <slot name="empty-action" />
+        </UiEmptyContent>
+      </UiEmpty>
+
+      <template v-else>
+        <UiAlert v-if="error" variant="destructive" role="alert">
+          <CircleAlert />
+          <UiAlertDescription>
+            <p>{{ errorText }}</p>
+            <UiButton variant="outline" size="sm" class="mt-3" @click="emit('retry')">
+              {{ t('states.error.retry') }}
+            </UiButton>
+          </UiAlertDescription>
+        </UiAlert>
+        <slot />
+      </template>
+      <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
+      <slot name="dialogs" />
+    </div>
+    <template v-if="$slots.aside && status === 'content'" #aside>
+      <div class="flex min-w-0 flex-col gap-6"><slot name="aside" /></div>
     </template>
-    <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
-    <slot name="dialogs" />
-  </section>
+  </CustomPageFrame>
 </template>

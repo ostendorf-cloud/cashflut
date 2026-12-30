@@ -18,9 +18,8 @@ const dialog = (page: Page) => page.getByRole('dialog')
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 /** Confirms a change with a sign-in at the provider. The page comes back with the dialog open. */
-async function proveAtProvider(page: Page, action: string) {
-  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
-  await dialog(page).getByRole('button', { name: action, exact: true }).click()
+async function proveAtProvider(page: Page) {
+  await dialog(page).getByRole('button', { name: 'Example ID' }).click()
   await expect(page).toHaveURL(/\/account\/return$/)
   await expect(dialog(page)).toBeVisible()
 }
@@ -33,19 +32,16 @@ async function enter(page: Page, code: string) {
 async function setPassword(page: Page) {
   await page.goto('/en-US/settings')
   await button(page, 'Set password').click()
-  // The library asks for the password before the way to the provider too, and forgets it there.
-  await dialog(page).getByLabel('New password').fill(mockPassword)
-  await proveAtProvider(page, 'Set password')
+  await proveAtProvider(page)
   await dialog(page).getByLabel('New password').fill(mockPassword)
   await dialog(page).getByRole('button', { name: 'Set password' }).click()
   await expect(page).toHaveURL('/en-US/sign-in')
 }
 
 async function signInWithPassword(page: Page, password = mockPassword) {
-  await button(page, 'Sign in with a password').click()
-  await dialog(page).getByLabel('Email').fill('alex@example.com')
-  await dialog(page).getByLabel('Password').fill(password)
-  await dialog(page).getByRole('button', { name: 'Sign in with a password' }).click()
+  await page.getByLabel('Email').fill('alex@example.com')
+  await page.getByLabel('Password').fill(password)
+  await button(page, 'Sign in').click()
 }
 
 const home = (page: Page) => page.getByRole('heading', { level: 2, name: 'Left this month' })
@@ -64,10 +60,31 @@ test.describe('a sign-in at the provider', () => {
       await expect(page).toHaveURL('/account/return')
       await expect(page.getByRole('main').getByRole('status')).toContainText(text)
       await expectAccessible(page)
-      await button(page, 'Back').click()
+      await button(page, 'Try again').click()
       await expect(page).toHaveURL('/en-US/sign-in')
     })
   }
+
+  test('shows progress for a pending provider result and redeems it once', async ({ page }) => {
+    const gate = Promise.withResolvers<undefined>()
+    let requests = 0
+    await page.route('**/v1/oidc/results', async (route) => {
+      requests++
+      await gate.promise
+      await route.continue()
+    })
+    await page.goto('/de-DE/sign-in')
+    const pending = page.waitForRequest('**/v1/oidc/results')
+    await button(page, 'Mit Example ID anmelden').click()
+    await pending
+    try {
+      await expect(page.getByRole('main').getByRole('status')).toHaveText('Wird geladen')
+    } finally {
+      gate.resolve(undefined)
+    }
+    await expect(page).toHaveURL('/de-DE')
+    expect(requests).toBe(1)
+  })
 
   test('keeps the language on the page without one and asks for the second factor', async ({
     page,
@@ -75,20 +92,41 @@ test.describe('a sign-in at the provider', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await request.post(`${apiOrigin}/__mock/provider?factor`)
+    let consumed = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/v1/oidc/results')) consumed++
+    })
     await page.goto('/de-DE/sign-in')
     await button(page, 'Mit Example ID anmelden').click()
     await expect(page).toHaveURL('/account/return')
-    await expect(dialog(page)).toContainText('Gib den Code aus deiner Authenticator-App ein')
+    await expect(page.getByRole('main')).toContainText('Gib den Code aus deiner Authenticator-App ein')
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
+    await page.getByRole('textbox').first().focus()
     await page.keyboard.type(mockCode)
-    await dialog(page).getByRole('button', { name: 'Anmeldung bestätigen' }).click()
+    await button(page, 'Anmeldung bestätigen').click()
     await expect(page).toHaveURL('/de-DE')
+    expect(consumed).toBe(1)
+  })
+
+  test('offers credentials and providers inline with one language control', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/en-US/sign-in')
+    const email = page.getByLabel('Email')
+    await expect(email).toBeVisible()
+    await email.focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Password')).toBeFocused()
+    await expect(page.getByRole('button', { name: /^Language:/ })).toHaveCount(1)
+    await expect(page.getByText('Forgot password?')).toHaveCount(0)
+    await expect(dialog(page)).toHaveCount(0)
+    await expect(button(page, 'Sign in with Example ID')).toBeEnabled()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
   })
 
   test('leads on when the page of the return is opened without a start', async ({ page }) => {
     await page.goto('/account/return')
-    await page.getByRole('link', { name: 'Go to the start page' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
   })
 })
@@ -97,14 +135,19 @@ test.describe('the own account', () => {
   test.use({ allowStatuses: [401, 403] })
   test.beforeEach(({ context }) => signIn(context))
 
+  test('keeps a signed-in session on an empty directory return', async ({ page }) => {
+    await page.goto('/account/return/')
+    await expect(home(page)).toBeVisible()
+  })
+
   test('sets a password after a proof and signs in with it', async ({ page }) => {
     await setPassword(page)
     await expect(page.getByText('Saved. Sign in again.')).toBeVisible()
     await signInWithPassword(page, 'another password')
-    await expect(dialog(page)).toContainText('The sign-in details or the code are wrong.')
-    await dialog(page).getByLabel('Email').fill('alex@example.com')
-    await dialog(page).getByLabel('Password').fill(mockPassword)
-    await dialog(page).getByRole('button', { name: 'Sign in with a password' }).click()
+    await expect(page.getByRole('main')).toContainText('The sign-in details or the code are wrong.')
+    await page.getByLabel('Email').fill('alex@example.com')
+    await page.getByLabel('Password').fill(mockPassword)
+    await button(page, 'Sign in').click()
     await expect(home(page)).toBeVisible()
   })
 
@@ -134,7 +177,7 @@ test.describe('the own account', () => {
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await signInWithPassword(page)
     await button(page, 'Recovery code').click()
-    await dialog(page).getByLabel('Recovery code').fill('mocka-00001')
+    await page.getByLabel('Recovery code').fill('mocka-00001')
     await button(page, 'Confirm sign-in').click()
     await expect(home(page)).toBeVisible()
   })
@@ -145,22 +188,21 @@ test.describe('the own account', () => {
     await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
     await expect(unlink).toHaveCount(0)
     await page.getByRole('button', { name: /^Connect/ }).click()
-    await proveAtProvider(page, 'Connect')
+    await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Connect' }).click()
     await expect(page).toHaveURL('/en-US/settings')
     await expect(unlink).toHaveCount(2)
 
     await unlink.last().click()
     await request.post(`${apiOrigin}/__mock/provider?refused`)
-    await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Example ID' })
-    await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
+    await dialog(page).getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
-    await button(page, 'Back').click()
+    await button(page, 'Try again').click()
     await expect(unlink).toHaveCount(2)
 
     await request.post(`${apiOrigin}/__mock/provider?ok`)
     await unlink.last().click()
-    await proveAtProvider(page, 'Disconnect')
+    await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
     await expect(page).toHaveURL('/en-US/settings')
     await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
@@ -214,7 +256,7 @@ test.describe('the own account', () => {
     })
     await page.goto(`${origin}/en-US/settings`)
     await button(page, 'Add passkey').click()
-    await proveAtProvider(page, 'Add passkey')
+    await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Add passkey' }).click()
     await expect(page).toHaveURL(`${origin}/en-US/settings`)
     await expect(page.getByRole('button', { name: /^Remove passkey/ })).toBeVisible()
@@ -264,22 +306,35 @@ test('verifies the address and previews deletion without consuming the link', as
   await button(page, 'Send verification link').click()
   await expect(page.getByText('Check your inbox, then refresh here.')).toBeVisible()
   const fragment = '#' + 'A'.repeat(43)
-  await page.goto('/en-US/account/verify' + fragment)
+  async function checkAction(path: string, label: string) {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(path + fragment)
+    await expect(page).toHaveURL(path)
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    const action = button(page, label)
+    await expect(action).toBeVisible()
+    await action.scrollIntoViewIfNeeded()
+    await expect(action).toBeInViewport({ ratio: 1 })
+    await expectNoSidewaysScroll(page)
+  }
+  await checkAction('/de-DE/account/verify', 'E-Mail-Adresse bestätigen')
+  await checkAction('/en-US/account/verify', 'Verify email address')
+  await page.setViewportSize({ width: 1280, height: 720 })
   await expect(page).toHaveURL('/en-US/account/verify')
   await button(page, 'Verify email address').click()
   await expect(page.getByText(/Address verified/)).toBeVisible()
   await page.goto('/en-US/settings?tab=data')
   await button(page, 'Delete account').click()
-  await proveAtProvider(page, 'Send link')
+  await proveAtProvider(page)
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
   await expect(dialog(page)).toBeHidden()
   await page.goto('/en-US/settings?tab=data')
   await expect(button(page, 'Withdraw request')).toBeVisible()
   await context.clearCookies()
-  await page.goto('/de-DE/account/delete' + fragment)
+  await checkAction('/de-DE/account/delete', 'Konto endgültig löschen')
   await expect(page).toHaveURL('/de-DE/account/delete')
   await expect(page.getByText('alex@example.com')).toBeVisible()
-  await page.goto('/en-US/account/delete' + fragment)
+  await checkAction('/en-US/account/delete', 'Delete account for good')
   await button(page, 'Delete account for good').click()
   await expect(page.getByText('Your account is closed.')).toBeVisible()
 })

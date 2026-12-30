@@ -17,7 +17,6 @@ const dialogOpen = ref(false)
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('projects.title')"
     :description="t('projects.description')"
     :status="status"

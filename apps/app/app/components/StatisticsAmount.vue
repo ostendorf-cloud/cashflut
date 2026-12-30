@@ -9,7 +9,7 @@ defineProps<{ to: string; label: string }>()
   <NuxtLink
     :to="to"
     :aria-label="label"
-    class="inline-flex min-h-6 items-center tabular-nums underline underline-offset-4 max-md:min-h-11"
+    class="inline-flex max-w-full wrap-anywhere min-h-6 items-center tabular-nums underline underline-offset-4 max-md:min-h-11"
   >
     <slot />
   </NuxtLink>

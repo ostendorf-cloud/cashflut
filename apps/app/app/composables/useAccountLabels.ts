@@ -27,8 +27,8 @@ export function useAccountLabels() {
   return computed<AccountLabels>(() => ({
     ...unused,
     accountDeletion: accountDeletionLabels[locale.value],
-    login: t('security.login'),
-    provider: t('security.provider'),
+    login: t('signIn.title'),
+    provider: t('signIn.provider', { provider: '{provider}' }),
     passkey: t('security.passkey'),
     complete: t('security.complete'),
     confirmTotp: t('security.confirmTotp'),
