@@ -154,6 +154,8 @@ func TestLeaveAndDelete(t *testing.T) {
 		t.Errorf("%d shares of the member who left", n)
 	}
 
+	anna.do(http.MethodPut, "/v1/account-arrangements", gen.AccountArrangements{Selected: "bank", Sort: "amount", Arrangements: []gen.AccountArrangement{}}, 200, nil)
+
 	// The last member ends the household, and the deletion removes every row of the person.
 	anna.deleteAccount()
 	if f.bank.EndedSessions() != 1 {
@@ -162,7 +164,7 @@ func TestLeaveAndDelete(t *testing.T) {
 	if rec := anna.send(http.MethodGet, "/v1/me", nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("the session stays: %d", rec.Code)
 	}
-	for _, table := range []string{"interest_tax_settings", "users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
+	for _, table := range []string{"account_arrangement_settings", "interest_tax_settings", "users", "spaces", "space_members", "accounts", "bank_connections", "bank_applications"} {
 		want := map[string]int{"users": 1, "spaces": 1, "space_members": 1, "accounts": 2, "bank_connections": 1, "bank_applications": 1}[table]
 		if got := f.count(t, "SELECT count(*) FROM "+table); got != want {
 			t.Errorf("%s: %d rows, want %d", table, got, want)
@@ -540,5 +542,26 @@ func TestAccountPages(t *testing.T) {
 	p.do("PUT", "/v1/account-arrangements", v, 200, nil)
 	if len(seen) != 503 {
 		t.Fatal(len(seen))
+	}
+}
+
+func TestDeletedAccountPlacement(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	gone := owner.manualAccount("Old", "cash", "5.00")
+	kept := owner.manualAccount("Current", "cash", "8.00")
+	layout := gen.AccountArrangement{Id: uuid.New(), Name: "Cash", Groups: []gen.AccountGroup{{Id: uuid.New(), Name: "Wallet", Accounts: []uuid.UUID{gone.Id, kept.Id}}}, Unsorted: []uuid.UUID{}}
+	v := gen.AccountArrangements{Selected: layout.Id.String(), Sort: "manual", Arrangements: []gen.AccountArrangement{layout}}
+	owner.do(http.MethodPut, path, v, 200, nil)
+	owner.do(http.MethodDelete, "/v1/accounts/"+gone.Id.String(), nil, 204, nil)
+	owner.get(path, &v)
+	if diff := cmp.Diff([]uuid.UUID{kept.Id}, v.Arrangements[0].Groups[0].Accounts); diff != "" {
+		t.Fatal(diff)
+	}
+	owner.do(http.MethodPut, path, v, 200, nil)
+	if f.count(t, `SELECT count(*) FROM account_arrangement_settings WHERE settings::text LIKE '%' || $1::text || '%'`, gone.Id.String()) != 0 {
+		t.Fatal("the deleted placement survived the next save")
 	}
 }
