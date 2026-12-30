@@ -24,7 +24,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
-- A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
+- A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and lets Cashflut create accounts for securities and cash. Cashflut reads the positions and values on connection and once a day.
+- Each connection owns its accounts. Existing portfolio links stay in place. Possible duplicates count separately until the manager switches one account off. Switching it on restores its history.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Overview opens after sign-in. It shows personal money left by currency through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
 - Members assign a booking to a contract or recurring income in the same space. They can cover one due date or change future terms from the booking date. The record has its own optional category and a payment history.
