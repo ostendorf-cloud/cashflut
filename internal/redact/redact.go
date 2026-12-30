@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	ibanStart  = regexp.MustCompile(`(?i)\b[a-z][ .-]?[a-z](?:[ .-]?[0-9]){2}(?:[ .-]?[a-z0-9]){11,30}`)
+	ibanStart  = regexp.MustCompile(`(?i)[a-z][ \p{P}]*[a-z](?:[ \p{P}]*[0-9]){2}(?:[ \p{P}]*[a-z0-9]){11,30}`)
 	maskedCard = regexp.MustCompile(`(?i)(?:[0-9][0-9 -]{0,7})?(?:[x*•]{2,}[ -]?)+[0-9]{2,6}\b`)
 	longNumber = regexp.MustCompile(`[0-9](?:[ ./-]{0,2}[0-9]){7,}`)
 	word       = regexp.MustCompile(`[\p{L}\p{M}]+`)
@@ -42,8 +42,9 @@ type Person struct {
 
 // Redactor removes IBANs, card numbers, long numbers and the names of people from a text.
 type Redactor struct {
-	known   map[string]bool
-	symbols []string
+	known    map[string]bool
+	prefixes map[string]bool
+	symbols  []string
 }
 
 // spellings are the two forms in which words are compared: without marks, and with umlauts written
@@ -64,13 +65,19 @@ func unmarked(s string) string {
 
 // New builds a Redactor that knows these people.
 func New(people []Person) *Redactor {
-	r := &Redactor{known: map[string]bool{}}
+	r := &Redactor{known: map[string]bool{}, prefixes: map[string]bool{}}
 	add := func(w string, letters int) {
 		if utf8.RuneCountInString(w) < letters {
 			return
 		}
 		for _, s := range spellings(w) {
 			r.known[s] = true
+			if letters == 2 {
+				continue
+			}
+			for i := range s {
+				r.prefixes[s[:i]] = true
+			}
 		}
 	}
 	for _, p := range people {
@@ -110,14 +117,40 @@ func (r *Redactor) Clean(text string) string {
 	for _, name := range r.symbols {
 		text = strings.ReplaceAll(text, name, namePlaceholder)
 	}
-	return word.ReplaceAllStringFunc(text, func(w string) string {
-		for _, s := range spellings(w) {
-			if r.known[s] {
-				return namePlaceholder
+	// A name may span several runs of letters. Check every possible
+	// start so an overlapping shorter name cannot expose the rest.
+	words := word.FindAllStringIndex(text, -1)
+	var out strings.Builder
+	done := 0
+	for i, start := range words {
+		var joined [2]string
+		end := 0
+		for _, part := range words[i:] {
+			if strings.IndexFunc(text[start[0]:part[0]], unicode.IsDigit) >= 0 {
+				break
+			}
+			more := false
+			for k, spelling := range spellings(text[part[0]:part[1]]) {
+				joined[k] += spelling
+				if r.known[joined[k]] {
+					end = part[1]
+				}
+				more = more || r.prefixes[joined[k]]
+			}
+			if !more {
+				break
 			}
 		}
-		return w
-	})
+		if end > done {
+			if start[0] >= done {
+				out.WriteString(text[done:start[0]])
+				out.WriteString(namePlaceholder)
+			}
+			done = end
+		}
+	}
+	out.WriteString(text[done:])
+	return out.String()
 }
 
 func alphanumeric(b byte) bool {
@@ -136,7 +169,7 @@ func removeIBANs(text string) string {
 		}
 		start, end := from+at[0], from+at[1]
 		// The search begins inside the text, so the start of a word is checked here.
-		if start > 0 && (alphanumeric(text[start-1]) || text[start-1] == '_') {
+		if start > 0 && (alphanumeric(text[start-1])) {
 			from = start + 1
 			continue
 		}

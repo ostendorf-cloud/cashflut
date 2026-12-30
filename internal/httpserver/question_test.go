@@ -993,3 +993,29 @@ func TestModelTextAfterLeavingHousehold(t *testing.T) {
 		}
 	}
 }
+
+func TestFormattedHouseholdDataInModelRequests(t *testing.T) {
+	t.Parallel()
+	f, model, anna, _, h, _, common := shared(t)
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	const formatted = "A-l-e-x DE89_3704_0044_0532_0130_00"
+	anna.enter(common.Id, "-10", formatted, "Shopping "+formatted)
+	f.sweep(t)
+	if len(model.requests()) == 0 {
+		t.Fatal("missing sorting request")
+	}
+	model.script(says("OK"))
+	conversation, _ := anna.ask("Shopping " + formatted)
+	model.script(tool("search_transactions", `{"text":"Shopping"}`), says("{{v1}}"))
+	if result := anna.followUp(conversation, "Shopping again "+formatted); len(result.Queries) != 1 {
+		t.Fatal("missing search")
+	}
+	if len(model.requests()) < 4 {
+		t.Fatal("missing question requests")
+	}
+	for _, payload := range model.requests() {
+		if strings.Contains(payload, "A-l-e-x") || strings.Contains(payload, "3704_0044") {
+			t.Fatal("formatted household data reached model")
+		}
+	}
+}
