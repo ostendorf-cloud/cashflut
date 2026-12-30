@@ -883,3 +883,39 @@ func TestCategoriesBeyondCreationLimit(t *testing.T) {
 		t.Fatal("wrong last page")
 	}
 }
+
+func TestContributionAfterDeparture(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"leave", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			a, b := f.signIn(t, ada), f.signIn(t, grace)
+			a.connect()
+			b.connect()
+			h := makeHousehold(t, a, b)
+			savings := a.account(bankstub.SavingsIBAN).Id
+			a.do(http.MethodPut, "/v1/accounts/"+savings.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+			rows := a.entries(savings, bankstub.SavingPurpose)
+			f.exec(t, "UPDATE transactions SET category_id=NULL,category_source=NULL WHERE id=$1", rows[0].Id)
+			transfers := a.category(h.Id, "transfers").Id
+			a.setCategory(rows[1], &transfers)
+			a.resort(h.Id)
+			a.sorted(rows[0].Id, nil, "")
+			if a.transaction(rows[0].Id).MatchedUserId != nil {
+				t.Fatal("ambiguous owner")
+			}
+			if action == "leave" {
+				b.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+			} else {
+				b.deleteAccount()
+			}
+			contributions := a.category(h.Id, "contributions").Id
+			a.sorted(rows[0].Id, &contributions, "transfer")
+			a.sorted(rows[1].Id, &transfers, "manual")
+			if got := a.transaction(rows[0].Id); got.MatchedUserId == nil || *got.MatchedUserId != a.me.Id {
+				t.Fatal("remaining owner not recognized")
+			}
+		})
+	}
+}
