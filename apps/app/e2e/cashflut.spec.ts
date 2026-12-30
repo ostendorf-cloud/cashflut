@@ -718,6 +718,34 @@ test.describe('signed in', () => {
     })
   })
 
+  test('keeps a converted income removable without linking to unavailable history', async ({ page }) => {
+    const path = '/v1/transactions/' + sampleId(1003)
+    const target = sampleId(400)
+    await page.route('**' + path, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          recurring_link: {
+            income: true,
+            target_id: target,
+            name: 'Monthly contribution',
+            active: false,
+            explicit: true,
+            reason: 'ineligible',
+            history_unavailable: true,
+          },
+        },
+      })
+    })
+    await page.goto('/en-US' + path.slice(3))
+    await expect(page.getByText('Monthly contribution', { exact: true })).toBeVisible()
+    await expect(page.locator('a[href$="/payments/' + target + '"]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Remove assignment' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Change assignment' })).toBeEnabled()
+  })
+
   for (const income of [false, true]) {
     for (const kind of ['automatic', 'inactive', 'explicit']) {
       test(

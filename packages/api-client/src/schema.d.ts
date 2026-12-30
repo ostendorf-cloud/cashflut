@@ -5819,6 +5819,11 @@ export interface components {
              */
             active: boolean;
             /**
+             * @description The linked schedule settles through household contributions and has no individual payment history.
+             * @example true
+             */
+            history_unavailable?: boolean;
+            /**
              * @description Chosen by a person.
              * @example true
              */

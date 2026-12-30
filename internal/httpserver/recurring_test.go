@@ -230,6 +230,69 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	check(550)
 }
 
+func TestIncomeConvertedToContribution(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	owner.do(http.MethodPost, path, map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	person := (*h.People)[0]
+	a := owner.manualAccount("Shared", "current", "0")
+	allocation := assign(&h.Id, share{owner.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": person.Id, "percent": "40"}}
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", allocation, http.StatusOK, nil)
+	booking := owner.pay(a.Id, "50", "Employer", today())
+	input := incomeBody(a.Id, "50", today())
+	input.TransactionId = &booking.Id
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	link := owner.transaction(booking.Id).RecurringLink
+	if link == nil || link.TargetId == nil || !link.Active || !link.Explicit {
+		t.Fatal("missing initial income assignment")
+	}
+	id := *link.TargetId
+	input.TransactionId = nil
+	edit := func(contribution bool) {
+		t.Helper()
+		input.PersonId = nil
+		if contribution {
+			input.PersonId = &person.Id
+		}
+		owner.do(http.MethodPut, "/v1/recurring-incomes/"+id.String(), input, 204, nil)
+	}
+	checkContribution := func() {
+		t.Helper()
+		got := owner.transaction(booking.Id).RecurringLink
+		if got == nil || !got.Explicit || !got.Income || got.Active || got.TargetId == nil || *got.TargetId != id ||
+			got.Name == nil || *got.Name != input.Name || got.Reason == nil || *got.Reason != "ineligible" ||
+			got.HistoryUnavailable == nil || !*got.HistoryUnavailable {
+			t.Fatal("converted income lost its inactive assignment or offered unavailable history")
+		}
+		owner.refused(http.MethodGet, "/v1/recurring-payments/"+id.String(), nil, 404, "not_found")
+	}
+	edit(true)
+	checkContribution()
+	edit(false)
+	got := owner.transaction(booking.Id).RecurringLink
+	if got == nil || !got.Active || !got.Explicit || got.TargetId == nil || *got.TargetId != id || got.HistoryUnavailable != nil {
+		t.Fatal("ordinary income did not regain the assignment")
+	}
+	var history gen.TransactionList
+	owner.get("/v1/recurring-payments/"+id.String(), &history)
+	if len(history.Items) != 1 || history.Items[0].Id != booking.Id {
+		t.Fatal("restored history is missing the booking")
+	}
+	edit(true)
+	checkContribution()
+	owner.do(http.MethodPut, "/v1/transactions/"+booking.Id.String()+"/recurrence", gen.PaymentChoice{}, 204, nil)
+	edit(false)
+	got = owner.transaction(booking.Id).RecurringLink
+	if got == nil || got.TargetId != nil || got.Reason == nil || *got.Reason != "removed" {
+		t.Fatal("removed assignment came back")
+	}
+}
+
 func TestContributionSchedule(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

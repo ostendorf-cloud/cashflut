@@ -18,6 +18,9 @@ func toLink(link *contract.Link) *gen.RecurringLink {
 		return nil
 	}
 	out := &gen.RecurringLink{Explicit: link.Explicit, Income: link.Income, Active: link.Reason == "", DueOn: contractDay(link.Due), Name: optional(link.Name), Reason: (*gen.RecurringLinkReason)(optional(link.Reason))}
+	if link.HistoryUnavailable {
+		out.HistoryUnavailable = &link.HistoryUnavailable
+	}
 	if link.Target != uuid.Nil {
 		out.TargetId = &link.Target
 	}

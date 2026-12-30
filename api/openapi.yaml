@@ -10480,6 +10480,7 @@ components:
         target_id: { type: "string", format: "uuid", description: "Contract or income.", examples: ["01970000-0000-7000-8000-000000000001"] }
         name: { type: "string", description: "Name of the record.", examples: ["Rent"] }
         active: { type: "boolean", description: "Counts as paid.", examples: [true] }
+        history_unavailable: { type: "boolean", description: "The linked schedule settles through household contributions and has no individual payment history.", examples: [true] }
         explicit: { type: "boolean", description: "Chosen by a person.", examples: [true] }
         income: { type: "boolean", description: "Incoming booking.", examples: [true] }
         due_on: { type: "string", description: "The occurrence this payment satisfies.", examples: ["2026-01-15"] }

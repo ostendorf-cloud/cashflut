@@ -678,6 +678,7 @@ const readPayment = `-- name: ReadPayment :one
 SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount)::text AS amount,t.currency,t.amount>0 AS income,
  t.counterparty_name,t.counterparty_iban,COALESCE(a.iban,'')::text AS account_iban,
  p.contract_id, p.recurring_income_id, COALESCE(c.name, r.name, '')::text AS target_name,
+ (r.person_id IS NOT NULL)::boolean AS contribution,
  (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
 FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
 LEFT JOIN payment_assignments p ON p.transaction_id=t.id AND p.space_id=t.space_id
@@ -704,6 +705,7 @@ type ReadPaymentRow struct {
 	ContractID        *uuid.UUID
 	RecurringIncomeID *uuid.UUID
 	TargetName        string
+	Contribution      bool
 	Eligible          bool
 }
 
@@ -723,6 +725,7 @@ func (q *Queries) ReadPayment(ctx context.Context, arg ReadPaymentParams) (ReadP
 		&i.ContractID,
 		&i.RecurringIncomeID,
 		&i.TargetName,
+		&i.Contribution,
 		&i.Eligible,
 	)
 	return i, err

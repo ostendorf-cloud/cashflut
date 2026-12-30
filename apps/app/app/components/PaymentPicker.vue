@@ -105,11 +105,12 @@ async function save(remove = false) {
     <h2 class="font-semibold">{{ income ? t('payments.income') : t('payments.cost') }}</h2>
     <template v-if="link && !target">
       <NuxtLink
-        v-if="link.target_id"
+        v-if="link.target_id && !link.history_unavailable"
         class="wrap-anywhere underline"
         :to="localePath('/payments/' + link.target_id)"
         >{{ link.name }}</NuxtLink
       >
+      <p v-else-if="link.name" class="wrap-anywhere">{{ link.name }}</p>
       <p v-if="link.reason" role="status">
         {{
           link.reason === 'removed'

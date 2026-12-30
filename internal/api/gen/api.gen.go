@@ -7868,6 +7868,11 @@ type RecurringLink struct {
 	// Examples: true
 	Explicit bool `json:"explicit"`
 
+	// HistoryUnavailable The linked schedule settles through household contributions and has no individual payment history.
+	//
+	// Examples: true
+	HistoryUnavailable *bool `json:"history_unavailable,omitempty"`
+
 	// Income Incoming booking.
 	//
 	// Examples: true

@@ -19,10 +19,11 @@ import (
 
 // Link identifies the schedule and occurrence a payment belongs to. Reason explains an inactive choice.
 type Link struct {
-	Target           uuid.UUID
-	Name, Reason     string
-	Income, Explicit bool
-	Due              time.Time
+	Target             uuid.UUID
+	Name, Reason       string
+	Income, Explicit   bool
+	HistoryUnavailable bool
+	Due                time.Time
 }
 
 type pattern struct {
@@ -307,8 +308,10 @@ func (s *Service) options(ctx context.Context, user, id uuid.UUID, candidates bo
 		return out, err
 	}
 	if link, ok := v.links[id]; ok {
-		// The booking may have changed direction since the last explicit choice.
-		if link.Reason == "ineligible" && link.Target == uuid.Nil && row.TargetName != "" {
+		// A reversal or conversion to a contribution can put the saved target
+		// outside the schedules considered for this booking.
+		if link.Reason == "ineligible" && row.TargetName != "" {
+			link.HistoryUnavailable = row.Contribution
 			link.Name = row.TargetName
 			link.Income = row.RecurringIncomeID != nil
 			link.Target = value(row.ContractID)
