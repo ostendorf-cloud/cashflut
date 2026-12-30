@@ -56,7 +56,7 @@ const shots = [
     path: '/accounts/01970000-0000-7000-8000-000000000103',
     width: 1280,
   },
-  { name: 'bank-access-360', max: 2400, locale: 'en-US', mode: 'light', path: '/bank-access', width: 360 },
+  { name: 'connections-360', max: 2400, locale: 'en-US', mode: 'light', path: '/connections', width: 360 },
   { name: 'household-en-light', max: 2000, locale: 'en-US', mode: 'light', path: '/household', width: 1280 },
 ] as const
 

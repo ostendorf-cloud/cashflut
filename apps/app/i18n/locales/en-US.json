@@ -238,7 +238,7 @@
     "statistics": "Statistics",
     "netWorth": "Net worth",
     "household": "Household",
-    "bankAccess": "Bank access",
+    "bankAccess": "Connections",
     "settings": "Settings",
     "categories": "Categories",
     "rules": "Rules",
@@ -398,11 +398,11 @@
   "accounts": {
     "title": "Accounts",
     "personal": "Personal",
-    "personalEmpty": "You have no personal account. Add one, or connect a bank on the page Bank access.",
+    "personalEmpty": "You have no personal account. Add one, or connect a bank on the page Connections.",
     "householdEmpty": "No account belongs to the household yet. Open one of your accounts to add it.",
     "truncated": "The list shows the first {count} accounts.",
     "managedBy": "managed by {name}",
-    "consentEnded": "The bank consent has ended. Renew it on the page Bank access.",
+    "consentEnded": "The bank consent has ended. Renew it on the page Connections.",
     "asOf": "as of {date}",
     "noBalance": "No balance yet ({currency})",
     "ownShare": "Your share {percent}",
@@ -474,7 +474,7 @@
         "saved": "The account shows the logo of {bank} if the bank has one.",
         "remove": "Remove bank",
         "removed": "The bank is removed from the account.",
-        "noApplication": "The list of banks comes from Enable Banking. To choose from it, add your own application on the page Bank access."
+        "noApplication": "The list of banks comes from Enable Banking. To choose from it, add your own application on the page Connections."
       },
       "picture": {
         "title": "Own picture",
@@ -496,7 +496,7 @@
       "title": "Delete the account",
       "text": "Removes this account with its balances and transactions from {product}. An account at a bank is not touched.",
       "connected": "A bank connection still reads this account. Remove the connection first, then you can delete the account.",
-      "toBankAccess": "Go to Bank access",
+      "toBankAccess": "Go to Connections",
       "action": "Delete account",
       "confirmTitle": "Delete the account {name}?",
       "confirmText": "Its balances and transactions are deleted. This cannot be undone.",
@@ -727,7 +727,7 @@
     }
   },
   "banks": {
-    "title": "Bank access",
+    "title": "Connections",
     "description": "{product} reads your accounts through your own application at Enable Banking. It can only read, never pay.",
     "steps": {
       "register": "Register a production application at Enable Banking with this redirect address.",
@@ -813,7 +813,7 @@
       "label": "Consent of your banks",
       "ending": "{bank}: the consent ends on {time}. Renew it now.",
       "ended": "{bank}: the consent has ended. {product} reads nothing new until you renew it.",
-      "action": "Open Bank access"
+      "action": "Open Connections"
     }
   },
   "consentResult": {
@@ -1020,7 +1020,7 @@
       "sharesExceed": "The shares are more than 100 percent together. Lower one of them.",
       "applicationExists": "An application is already stored. Delete it first to enter another.",
       "applicationInUse": "A connection still uses the application. Remove the connections first.",
-      "applicationMissing": "There is no application yet. Add it on the page Bank access.",
+      "applicationMissing": "There is no application yet. Add it on the page Connections.",
       "applicationRejected": "Enable Banking refused the application. Check the ID, the key file and that the application is active.",
       "connectionNotActive": "The connection has no valid consent. Renew it.",
       "syncLimitReached": "The bank declined the manual sync. Try again on {time}.",
@@ -1055,7 +1055,7 @@
       "aiForbidden": "Check the model policy or enter your own key.",
       "aiUnconfirmed": "Every member must confirm this recipient in settings.",
       "aiLimit": "Try again after midnight UTC.",
-      "accountDepotLinked": "The value of this account comes from Parqet. Unlink it on the page Bank access first.",
+      "accountDepotLinked": "The value of this account comes from Parqet. Unlink it on the page Connections first.",
       "depotBusy": "Parqet is being read right now. Try again in a moment.",
       "depotPartLinked": "This part of the portfolio already gives the value of another account. Unlink that account first.",
       "depotPartUnavailable": "Parqet gives no complete value for this part right now. Check the portfolio in Parqet, then try again.",

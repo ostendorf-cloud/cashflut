@@ -32,7 +32,7 @@ const status = useViewState(overview, () => overview.data.value?.defaults.length
     <template #empty-action>
       <div class="flex flex-wrap gap-3">
         <UiButton as-child
-          ><NuxtLink :to="localePath('/bank-access')">{{ t('accounts.empty.action') }}</NuxtLink></UiButton
+          ><NuxtLink :to="localePath('/connections')">{{ t('accounts.empty.action') }}</NuxtLink></UiButton
         >
         <UiButton variant="outline" as-child
           ><NuxtLink :to="localePath('/accounts')">{{ t('nav.accounts') }}</NuxtLink></UiButton

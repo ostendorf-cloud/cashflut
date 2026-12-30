@@ -89,10 +89,10 @@ describe('the switch', () => {
 
 describe('the service worker', () => {
   it.each([
-    ['consent_ending', 'en-US', 'bank-access', 'A bank consent ends soon. Renew it in Cashflut.'],
-    ['consent_ending', 'de-DE', 'bank-access', 'Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.'],
-    ['sync_failing', 'en-US', 'bank-access', 'A bank sync keeps failing. See what is wrong in Cashflut.'],
-    ['sync_failing', 'de-DE', 'bank-access', 'Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.'],
+    ['consent_ending', 'en-US', 'connections', 'A bank consent ends soon. Renew it in Cashflut.'],
+    ['consent_ending', 'de-DE', 'connections', 'Eine Bank-Zustimmung endet bald. Erneuere sie in Cashflut.'],
+    ['sync_failing', 'en-US', 'connections', 'A bank sync keeps failing. See what is wrong in Cashflut.'],
+    ['sync_failing', 'de-DE', 'connections', 'Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.'],
     ['unusual_charge', 'en-US', 'transactions', 'A charge is much higher than usual. Check it in Cashflut.'],
     [
       'unusual_charge',
@@ -155,7 +155,7 @@ describe('the service worker', () => {
   })
 
   it('takes over no window that shows something else', () => {
-    const target = 'https://app.example.com/en-US/bank-access'
+    const target = 'https://app.example.com/en-US/connections'
     const other = { url: 'https://app.example.com/en-US/transactions' }
     const open = { url: `${target}?result=connected` }
     expect(findWindow([other], target)).toBeNull()

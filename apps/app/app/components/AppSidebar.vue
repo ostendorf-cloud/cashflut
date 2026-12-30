@@ -51,7 +51,7 @@ const items = [
   { to: '/categories', icon: Tags, labelKey: 'nav.categories' },
   { to: '/rules', icon: ListFilter, labelKey: 'nav.rules' },
   { to: '/household', icon: Users, labelKey: 'nav.household' },
-  { to: '/bank-access', icon: Landmark, labelKey: 'nav.bankAccess' },
+  { to: '/connections', icon: Landmark, labelKey: 'nav.bankAccess' },
 ]
 
 // The page of one account belongs to the accounts, the list behind a figure to the statistics, a

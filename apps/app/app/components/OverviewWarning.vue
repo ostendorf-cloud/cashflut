@@ -32,7 +32,7 @@ const open = ref(false)
         t('account.setBalance.action')
       }}</UiButton>
       <UiButton as-child variant="outline"
-        ><NuxtLink :to="localePath('/bank-access')">{{ t('nav.bankAccess') }}</NuxtLink></UiButton
+        ><NuxtLink :to="localePath('/connections')">{{ t('nav.bankAccess') }}</NuxtLink></UiButton
       >
     </div>
     <BalanceDialog v-if="canSet && account" v-model:open="open" :account="account" :missing="line.currency" />

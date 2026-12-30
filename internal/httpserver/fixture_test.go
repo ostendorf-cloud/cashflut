@@ -565,7 +565,7 @@ func (p *person) callback(back *url.URL) string {
 	p.t.Helper()
 	rec := p.f.send(p.t, call{method: http.MethodGet, path: back.RequestURI(), cookie: p.cookies})
 	to, err := url.Parse(rec.Header().Get("Location"))
-	if rec.Code != http.StatusFound || err != nil || to.Path != "/de-DE/bank-access" {
+	if rec.Code != http.StatusFound || err != nil || to.Path != "/de-DE/connections" {
 		p.t.Fatalf("callback = %d to %s", rec.Code, rec.Header().Get("Location"))
 	}
 	return to.Query().Get("result")

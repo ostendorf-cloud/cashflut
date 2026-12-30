@@ -142,7 +142,7 @@ async function remove() {
           <p class="text-sm text-muted-foreground">{{ t('account.logo.bank.noApplication') }}</p>
           <p>
             <NuxtLink
-              :to="localePath('/bank-access')"
+              :to="localePath('/connections')"
               class="inline-block py-1 text-sm underline underline-offset-4"
             >
               {{ t('account.delete.toBankAccess') }}

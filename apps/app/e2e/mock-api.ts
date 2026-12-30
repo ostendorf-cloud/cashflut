@@ -1874,7 +1874,7 @@ createServer(async (request, response) => {
       connection.state = 'active'
       connection.error_code = null
       return send(response, 200, {
-        authorization_url: `${appOrigin}/${String(body.locale)}/bank-access?depot=connected`,
+        authorization_url: `${appOrigin}/${String(body.locale)}/connections?depot=connected`,
       })
     }
     if (action === 'portfolios') {
@@ -1977,7 +1977,7 @@ createServer(async (request, response) => {
     if (action === 'authorize') {
       // The bank is not part of the test: its page is the return to the app.
       return send(response, 200, {
-        authorization_url: `${appOrigin}/${String(body.locale)}/bank-access?result=connected`,
+        authorization_url: `${appOrigin}/${String(body.locale)}/connections?result=connected`,
       })
     }
     if (action === 'sync') {

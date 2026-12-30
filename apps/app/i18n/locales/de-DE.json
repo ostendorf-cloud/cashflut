@@ -202,7 +202,7 @@
     "income": "Einnahmen",
     "spending": "Ausgaben",
     "tight": "Ein Budget wird knapp oder ist überschritten",
-    "expired": "Bankzugang erneuern"
+    "expired": "Bankverbindung erneuern"
   },
   "sorting": {
     "top": "Oberste Ebene",
@@ -238,7 +238,7 @@
     "statistics": "Auswertungen",
     "netWorth": "Vermögen",
     "household": "Haushalt",
-    "bankAccess": "Bankzugang",
+    "bankAccess": "Verbindungen",
     "settings": "Einstellungen",
     "categories": "Kategorien",
     "rules": "Regeln",
@@ -398,11 +398,11 @@
   "accounts": {
     "title": "Konten",
     "personal": "Persönlich",
-    "personalEmpty": "Du hast kein persönliches Konto. Lege eins an oder verbinde eine Bank auf der Seite Bankzugang.",
+    "personalEmpty": "Du hast kein persönliches Konto. Lege eins an oder verbinde eine Bank auf der Seite Verbindungen.",
     "householdEmpty": "Noch gehört kein Konto zum Haushalt. Öffne eines deiner Konten, um es hinzuzufügen.",
     "truncated": "Die Liste zeigt die ersten {count} Konten.",
     "managedBy": "verwaltet von {name}",
-    "consentEnded": "Die Zustimmung bei der Bank ist beendet. Erneuere sie auf der Seite Bankzugang.",
+    "consentEnded": "Die Zustimmung bei der Bank ist beendet. Erneuere sie auf der Seite Verbindungen.",
     "asOf": "Stand {date}",
     "noBalance": "Noch kein Kontostand ({currency})",
     "ownShare": "Dein Anteil {percent}",
@@ -474,7 +474,7 @@
         "saved": "Das Konto zeigt das Logo von {bank}, wenn es eines gibt.",
         "remove": "Bank entfernen",
         "removed": "Die Bank ist vom Konto entfernt.",
-        "noApplication": "Die Liste der Banken kommt von Enable Banking. Damit du daraus wählen kannst, trage auf der Seite Bankzugang deine eigene Anwendung ein."
+        "noApplication": "Die Liste der Banken kommt von Enable Banking. Damit du daraus wählen kannst, trage auf der Seite Verbindungen deine eigene Anwendung ein."
       },
       "picture": {
         "title": "Eigenes Bild",
@@ -496,7 +496,7 @@
       "title": "Konto löschen",
       "text": "Entfernt dieses Konto mit Kontoständen und Umsätzen aus {product}. Ein Konto bei einer Bank bleibt unberührt.",
       "connected": "Eine Bankverbindung ruft dieses Konto noch ab. Entferne zuerst die Verbindung, dann kannst du das Konto löschen.",
-      "toBankAccess": "Zum Bankzugang",
+      "toBankAccess": "Zu den Verbindungen",
       "action": "Konto löschen",
       "confirmTitle": "Konto {name} löschen?",
       "confirmText": "Kontostände und Umsätze werden gelöscht. Das lässt sich nicht rückgängig machen.",
@@ -727,7 +727,7 @@
     }
   },
   "banks": {
-    "title": "Bankzugang",
+    "title": "Verbindungen",
     "description": "{product} ruft deine Konten über deine eigene Anwendung bei Enable Banking ab. Es kann nur lesen und nie zahlen.",
     "steps": {
       "register": "Registriere bei Enable Banking eine Produktivanwendung mit dieser Weiterleitungsadresse.",
@@ -813,7 +813,7 @@
       "label": "Zustimmung deiner Banken",
       "ending": "{bank}: Die Zustimmung endet am {time}. Erneuere sie jetzt.",
       "ended": "{bank}: Die Zustimmung ist beendet. {product} ruft nichts Neues ab, bis du sie erneuerst.",
-      "action": "Zum Bankzugang"
+      "action": "Zu den Verbindungen"
     }
   },
   "consentResult": {
@@ -1020,7 +1020,7 @@
       "sharesExceed": "Die Anteile ergeben zusammen mehr als 100 Prozent. Verringere einen davon.",
       "applicationExists": "Eine Anwendung ist schon gespeichert. Lösche sie zuerst, um eine andere einzugeben.",
       "applicationInUse": "Eine Verbindung nutzt die Anwendung noch. Entferne zuerst die Verbindungen.",
-      "applicationMissing": "Es gibt noch keine Anwendung. Trage sie auf der Seite Bankzugang ein.",
+      "applicationMissing": "Es gibt noch keine Anwendung. Trage sie auf der Seite Verbindungen ein.",
       "applicationRejected": "Enable Banking hat die Anwendung abgelehnt. Prüfe die ID, die Schlüsseldatei und ob die Anwendung aktiv ist.",
       "connectionNotActive": "Die Verbindung hat keine gültige Zustimmung. Erneuere sie.",
       "syncLimitReached": "Die Bank hat den manuellen Abruf abgelehnt. Versuche es ab {time} erneut.",
@@ -1055,7 +1055,7 @@
       "aiForbidden": "Prüfe die Freigabe oder gib deinen eigenen Schlüssel ein.",
       "aiUnconfirmed": "Alle Mitglieder müssen den Empfänger in den Einstellungen bestätigen.",
       "aiLimit": "Versuche es nach Mitternacht UTC erneut.",
-      "accountDepotLinked": "Der Wert dieses Kontos kommt aus Parqet. Löse zuerst die Verknüpfung auf der Seite Bankzugang.",
+      "accountDepotLinked": "Der Wert dieses Kontos kommt aus Parqet. Löse zuerst die Verknüpfung auf der Seite Verbindungen.",
       "depotBusy": "Parqet wird gerade abgerufen. Versuche es gleich erneut.",
       "depotPartLinked": "Dieser Teil des Portfolios liefert schon den Wert eines anderen Kontos. Löse dort zuerst die Verknüpfung.",
       "depotPartUnavailable": "Parqet liefert für diesen Teil gerade keinen vollständigen Wert. Prüfe das Portfolio in Parqet und versuche es dann erneut.",

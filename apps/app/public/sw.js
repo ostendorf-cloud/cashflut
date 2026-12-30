@@ -9,8 +9,8 @@
 
 /** The page a click on each kind of message opens. */
 const pages = {
-  consent_ending: 'bank-access',
-  sync_failing: 'bank-access',
+  consent_ending: 'connections',
+  sync_failing: 'connections',
   unusual_charge: 'transactions',
   double_charge: 'transactions',
   low_leftover: '',
