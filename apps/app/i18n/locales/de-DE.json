@@ -31,6 +31,7 @@
     "target": "Beitrag von",
     "generic": "Keine Zuordnung",
     "rule": "Wähle die Kategorie für Beiträge. Die Regel gilt nur für Buchungen ohne IBAN.",
+    "firstDue": "Erste Fälligkeit",
     "schedule": "Wähle einen monatlichen Rhythmus. Der erste Fälligkeitstag legt den Beginn fest.",
     "late": "Überfällig",
     "outstanding": "Diesen Monat offen {amount} · Frühere Monate {arrears}",

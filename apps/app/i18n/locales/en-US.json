@@ -31,6 +31,7 @@
     "target": "Contribution from",
     "generic": "No assignment",
     "rule": "Choose the contributions category. The rule applies only to bookings without an IBAN.",
+    "firstDue": "First due date",
     "schedule": "Use a monthly interval. The first due date starts the schedule.",
     "late": "Overdue",
     "outstanding": "Still due this month {amount} · Earlier months {arrears}",

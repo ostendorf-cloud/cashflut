@@ -258,4 +258,9 @@ func TestContributionSchedule(t *testing.T) {
 	if len(result.Upcoming) != 0 {
 		t.Fatal("settled contribution is still expected")
 	}
+	owner.get("/v1/recurring", &report)
+	item = report.Groups[0].Items[0]
+	if item.FirstDueOn == nil || *item.FirstDueOn != input.NextDueOn || item.NextDueOn <= input.NextDueOn {
+		t.Fatal("settlement changed the start of the schedule or left the next due date behind")
+	}
 }

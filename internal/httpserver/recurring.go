@@ -174,15 +174,16 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			x.IntervalCount = &g.Count
 		}
 		for _, e := range g.Items {
-			var due, arrears *string
+			var first, due, arrears *string
 			if e.Outstanding != nil {
+				first = optional(e.Due.Format(time.DateOnly))
 				due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
 				if e.MemberID != nil {
 					e.PersonID = nil
 				}
 			}
 			x.Items = append(x.Items, gen.RecurringRow{
-				PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
+				FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 				FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
 				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,

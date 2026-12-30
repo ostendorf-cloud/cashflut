@@ -11422,6 +11422,10 @@ components:
           format: "uuid"
           description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
           examples: ["01970000-0000-7000-8000-000000000003"]
+        first_due_on:
+          type: "string"
+          description: "Original due date of a monthly contribution. Keep this date when editing to preserve the schedule."
+          examples: ["2026-01-31"]
         late:
           type: "boolean"
           description: "A contribution is still unpaid after its due date."

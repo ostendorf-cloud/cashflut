@@ -49,7 +49,7 @@ watch(open, (value) => {
       amount: amountInput(locale.value, row.full_amount),
       counterparty_name: row.counterparty_name,
       counterparty_iban: row.counterparty_iban,
-      next_due_on: row.next_due_on,
+      next_due_on: row.first_due_on ?? row.next_due_on,
       interval: row.interval,
       interval_count: String(row.interval_count ?? 6),
       interval_unit: row.interval_unit ?? 'month',
@@ -207,7 +207,7 @@ async function save() {
     <TextField
       v-model="form.next_due_on"
       type="date"
-      :label="t('contracts.field.nextDue')"
+      :label="target && shared ? t('people.firstDue') : t('contracts.field.nextDue')"
       :error="errors.next_due_on"
       required
     />

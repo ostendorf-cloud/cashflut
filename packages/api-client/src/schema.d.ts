@@ -6951,6 +6951,11 @@ export interface components {
              */
             user_id?: string;
             /**
+             * @description Original due date of a monthly contribution. Keep this date when editing to preserve the schedule.
+             * @example 2026-01-31
+             */
+            first_due_on?: string;
+            /**
              * @description A contribution is still unpaid after its due date.
              * @example true
              */
