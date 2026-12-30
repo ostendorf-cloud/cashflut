@@ -66,7 +66,10 @@ const warning = computed(() => move.value && !!docs.data.value?.documents)
 watch(
   candidate,
   (c) => {
-    due.value = link.value?.target_id === c?.id && link.value?.due_on ? link.value.due_on : (c?.due_on ?? '')
+    due.value =
+      link.value?.explicit && link.value.target_id === c?.id && link.value?.due_on
+        ? link.value.due_on
+        : (c?.due_on ?? '')
     mode.value = 'once'
   },
   { immediate: true },

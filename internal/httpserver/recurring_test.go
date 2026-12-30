@@ -415,3 +415,80 @@ func TestIncomeOriginalAfterSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentOccurrenceAcrossSwitch(t *testing.T) {
+	t.Parallel()
+	for _, income := range []bool{false, true} {
+		f := newFixture(t)
+		f.clock.Advance(time.Until(time.Date(2026, 4, 26, 12, 0, 0, 0, time.UTC)))
+		p := f.signIn(t, ada)
+		var a gen.Account
+		p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Cash", "kind": "cash", "currency": "EUR", "balance": "1000", "date": "2026-04-26"}, 201, &a)
+		amount := "-10"
+		if income {
+			amount = "10"
+			input := incomeBody(a.Id, "10", "2026-01-01")
+			input.CounterpartyName = "Shop"
+			p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+		} else {
+			body := contractBody(a.Id, "Lease", "10", "monthly", "2026-01-01")
+			body["counterparty_name"] = "Shop"
+			p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+		}
+		p.pay(a.Id, amount, "Shop", "2026-01-03")
+		feb := p.pay(a.Id, amount, "Shop", "2026-02-03")
+		path := "/v1/transactions/" + feb.Id.String()
+		var automatic gen.Transaction
+		p.get(path, &automatic)
+		if l := automatic.RecurringLink; l == nil || l.Explicit || l.DueOn == nil || *l.DueOn != "2026-02-03" {
+			t.Fatal("expected shifted automatic match")
+		}
+		var options gen.PaymentOptions
+		p.get(path+"/recurrence", &options)
+		id := options.Items[0].Id
+		due := options.Items[0].DueOn
+		if due != "2026-02-01" {
+			t.Fatal("wrong scheduled date")
+		}
+		p.do(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &id, DueOn: &due}, 204, nil)
+		check := func(booking uuid.UUID, want, next string, count int) {
+			t.Helper()
+			var detail gen.Transaction
+			p.get("/v1/transactions/"+booking.String(), &detail)
+			if l := detail.RecurringLink; l == nil || !l.Explicit || !l.Active || l.DueOn == nil || *l.DueOn != want {
+				t.Fatal("wrong reserved occurrence")
+			}
+			var history gen.TransactionList
+			p.get("/v1/recurring-payments/"+id.String(), &history)
+			found := false
+			for _, row := range history.Items {
+				if row.Id == booking {
+					found = true
+				}
+			}
+			if !found || len(history.Items) != count {
+				t.Fatal("wrong history", len(history.Items))
+			}
+			var report gen.RecurringReport
+			p.get("/v1/recurring", &report)
+			if got := report.Groups[0].Items[0].NextDueOn; got != next {
+				t.Fatal("wrong next date", got)
+			}
+		}
+		check(feb.Id, due, "2026-05-01", 2)
+		change := p.pay(a.Id, amount, "New", "2026-04-25")
+		p.do(http.MethodPut, "/v1/transactions/"+change.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+		early := p.pay(a.Id, amount, "Other", "2026-04-23")
+		path = "/v1/transactions/" + early.Id.String() + "/recurrence"
+		var choices gen.PaymentOptions
+		p.get(path, &choices)
+		if choices.Items[0].DueOn != "2026-04-25" {
+			t.Fatal("candidate outside its period")
+		}
+		p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id}, 204, nil)
+		check(early.Id, "2026-04-25", "2026-05-25", 4)
+		invalid := "2026-05-01"
+		p.refused(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &invalid}, 400, "invalid_request")
+		check(early.Id, "2026-04-25", "2026-05-25", 4)
+	}
+}
