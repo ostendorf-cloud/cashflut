@@ -69,18 +69,12 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 // expectedPayments lists what the contracts still expect until a day, as the scope counts it.
 func expectedPayments(states []State, scope Scope, until time.Time) (out []Payment) {
 	for _, state := range states {
+		if len(state.schedule) > 0 {
+			out = append(out, expectedPayments(state.schedule, scope, until)...)
+			continue
+		}
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
-			for _, change := range state.Changes {
-				if due.Before(change.Effective) {
-					break
-				}
-				amount = rat(change.Amount)
-				if scope == Person {
-					amount.Mul(amount, state.Share)
-				}
-				amount = round2(amount)
-			}
 			out = append(out, Payment{
 				Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
@@ -165,7 +159,7 @@ func (s *State) expected(scope Scope, until time.Time) (amount *big.Rat, dues []
 	}
 	for n := 0; ; n++ {
 		due := s.due(n)
-		if due.After(until) || s.final(due) {
+		if due.After(until) || s.final(due) || !s.until.IsZero() && !due.Before(s.until) {
 			return amount, dues
 		}
 		if s.paid[due] == nil {

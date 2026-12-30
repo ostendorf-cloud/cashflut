@@ -23,8 +23,10 @@ const (
 
 // AmountChange applies to occurrences from Effective onward.
 type AmountChange struct {
-	Effective time.Time
-	Amount    string
+	share        *big.Rat
+	ScopedAmount string
+	Effective    time.Time
+	Amount       string
 }
 
 // Terms are the values of a contract that a person enters.
@@ -71,6 +73,7 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	schedule             []State
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
 	Late                 bool
@@ -283,7 +286,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 //
 // Only the charges nearest to the amount are looked at, on each day of the window.
 func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
-	if due.Before(s.Starts) || due.Before(f.start) || s.final(due) {
+	if due.Before(s.Starts) || due.Before(f.start) || !f.end.IsZero() && !due.Before(f.end) || s.final(due) {
 		return nil
 	}
 	if charge := f.paid[due]; charge != nil {

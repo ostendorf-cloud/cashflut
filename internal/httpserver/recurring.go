@@ -199,7 +199,7 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			if len(e.Changes) > 0 {
 				list := make([]gen.IncomeChange, 0, len(e.Changes))
 				for _, change := range e.Changes {
-					list = append(list, gen.IncomeChange{EffectiveOn: change.Effective.Format(time.DateOnly), Amount: change.Amount})
+					list = append(list, gen.IncomeChange{EffectiveOn: change.Effective.Format(time.DateOnly), Amount: change.Amount, ScopedAmount: &change.ScopedAmount})
 				}
 				changes = &list
 			}

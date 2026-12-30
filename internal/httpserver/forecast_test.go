@@ -489,3 +489,34 @@ func TestForecastLeavesPairedAndContestedTransfersAlone(t *testing.T) {
 		t.Fatal("ambiguous receipt or one side of a transfer removed")
 	}
 }
+
+func TestForecastTransferScope(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	joint := owner.manualAccount("Joint", "cash", "0")
+	owner.share(joint.Id, h.Id, nil)
+	transfer := owner.category(h.Id, "transfers").Id
+	owner.history(joint.Id, 3, map[string]string{"Rent": "-900"}, transfer)
+	rent := contractBody(joint.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	owner.do(http.MethodPost, "/v1/contracts", rent, 201, nil)
+	private := owner.manualAccount("Private", "cash", "0")
+	owner.history(private.Id, 3, map[string]string{"Incoming": "900"}, owner.category(owner.me.PersonalSpaceId, "transfers").Id)
+	for _, p := range []*person{owner, member} {
+		if got := p.euros("household"); got.Usual.Moved != "0.00" || text(got.LeftPerMonth) != "-900.00" {
+			t.Fatal("private transfer affected household rent")
+		}
+	}
+	f.exec(t, "DELETE FROM balances WHERE account_id = $1", private.Id)
+	if owner.euros("person").Usual.Moved != "0.00" {
+		t.Fatal("missing balance paired")
+	}
+	other := member.manualAccount("Other", "cash", "0")
+	member.share(other.Id, h.Id, map[uuid.UUID]string{member.me.Id: "100", owner.me.Id: "0"})
+	member.history(other.Id, 3, map[string]string{"Incoming": "900"}, transfer)
+	if owner.euros("person").Usual.Moved != "0.00" {
+		t.Fatal("zero share paired")
+	}
+}

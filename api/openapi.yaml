@@ -11688,6 +11688,7 @@ components:
       properties:
         effective_on: { type: "string", description: "First day with this amount.", examples: ["2026-07-01"] }
         amount: { type: "string", description: "Positive decimal amount.", examples: ["2000.00"] }
+        scoped_amount: { type: "string", description: "Amount for the selected view in a recurring report. The editable amount remains in amount.", examples: ["1000.00"], readOnly: true }
     ForecastPayment:
       type: "object"
       description: "One scheduled receipt or cost for this view."
@@ -11836,7 +11837,6 @@ components:
         amount_changes:
           type: "array"
           description: "Changes by effective date. Omitted dates keep their terms."
-          maxItems: 120
           items:
             $ref: "#/components/schemas/IncomeChange"
         person_id:
@@ -11948,7 +11948,6 @@ components:
         amount_changes:
           type: "array"
           description: "Changes by effective date. Omitted dates keep their terms."
-          maxItems: 120
           items:
             $ref: "#/components/schemas/IncomeChange"
         person_id:

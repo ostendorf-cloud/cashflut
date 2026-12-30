@@ -183,18 +183,21 @@ async function save() {
         counterparty_name,
         counterparty_iban,
       } = result.input
+      const targeted = shared.value && target.value
       const change = parseEnteredAmount(locale.value, raised.value)
-      if (effective.value && (!change || !/[1-9]/.test(change))) {
+      if (!targeted && effective.value && (!change || !/[1-9]/.test(change))) {
         changeError.value = messageKey('contracts.error.amount')
         return
       }
       await saveIncome.mutateAsync({
         id: props.income?.estimate ? undefined : props.income?.id,
         input: {
-          starts_on: starts.value,
-          ends_on: ends.value,
+          starts_on: targeted ? undefined : starts.value,
+          ends_on: targeted ? undefined : ends.value,
           amount_changes:
-            effective.value && change ? [{ effective_on: effective.value, amount: change }] : undefined,
+            !targeted && effective.value && change
+              ? [{ effective_on: effective.value, amount: change }]
+              : undefined,
           ...contributionTarget(shared.value ? target.value : ''),
           account_id,
           name,

@@ -143,7 +143,7 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
             <p v-if="item.starts_on">{{ t('recurring.starts') }} · {{ day(item.starts_on) }}</p>
             <p v-if="item.ends_on">{{ t('recurring.ends') }} · {{ day(item.ends_on) }}</p>
             <p v-for="term in item.amount_changes" :key="term.effective_on">
-              {{ day(term.effective_on) }} · {{ money(term.amount, item.currency) }}
+              {{ day(term.effective_on) }} · {{ money(term.scoped_amount ?? term.amount, item.currency) }}
             </p>
             <p v-if="item.estimate">{{ t('overview.kind.estimate') }}</p>
             <p v-if="item.saving">{{ t('overview.kind.saving') }}</p>

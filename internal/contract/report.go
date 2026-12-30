@@ -142,6 +142,13 @@ func group(in Signals, f Filter) Report {
 		if part.Sign() == 0 {
 			return
 		}
+		for i, change := range state.Changes {
+			amount := rat(change.Amount)
+			if f.Scope == Person {
+				amount.Mul(amount, change.share)
+			}
+			state.Changes[i].ScopedAmount = amount.FloatString(2)
+		}
 		e := Entry{State: state, Account: accounts[state.AccountID].Name, Estimate: estimate, Part: part}
 		category := "unsorted"
 		if state.SavedCategory != nil {

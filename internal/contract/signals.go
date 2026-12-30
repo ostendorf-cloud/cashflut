@@ -62,10 +62,10 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 		if err := needs(ctx, userID, scope)(q); err != nil {
 			return err
 		}
-		if in, err = fixed.fetch(ctx, q, userID); err != nil {
+		if in, err = fixed.fetch(ctx, q, userID, scope); err != nil {
 			return err
 		}
-		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today); err != nil {
+		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope); err != nil {
 			return err
 		}
 		if out.Accounts, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
@@ -176,8 +176,8 @@ func (in Signals) Upcoming(until time.Time) []Payment {
 }
 
 // incomes reads the incoming payments of the spaces of a person from a day on.
-func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time) ([]*Charge, error) {
-	params := sqlcgen.ListIncomeParams{UserID: userID, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
+func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time, scope Scope) ([]*Charge, error) {
+	params := sqlcgen.ListIncomeParams{UserID: userID, Household: scope == Household, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
 	var out []*Charge
 	for {
 		rows, err := q.ListIncome(ctx, params)

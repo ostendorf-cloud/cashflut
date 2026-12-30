@@ -241,7 +241,13 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
            SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
-           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+           JOIN spaces sp ON sp.id = counterpart.space_id
+           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = $1
+           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
+           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+           WHERE (CASE WHEN $2::boolean THEN sp.kind = 'household'
+                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+             AND other.booking_date = t.booking_date AND other.amount = -t.amount
              AND other.currency = t.currency AND other.account_id <> t.account_id
              AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
        ) ELSE false END::boolean AS paired,
@@ -256,15 +262,16 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount < 0
-  AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND ($3::text IS NULL
-       OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
+  AND (t.booking_date >= CAST(CAST($3 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
+  AND ($4::text IS NULL
+       OR (t.booking_date, t.id) > (CAST(CAST($4 AS text) AS date), $5::uuid))
 ORDER BY t.booking_date, t.id
-LIMIT $5
+LIMIT $6
 `
 
 type ListChargesParams struct {
 	UserID    uuid.UUID
+	Household bool
 	FromDate  string
 	AfterDate *string
 	AfterID   *uuid.UUID
@@ -294,6 +301,7 @@ type ListChargesRow struct {
 func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]ListChargesRow, error) {
 	rows, err := q.db.Query(ctx, listCharges,
 		arg.UserID,
+		arg.Household,
 		arg.FromDate,
 		arg.AfterDate,
 		arg.AfterID,
@@ -483,7 +491,13 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
            SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
-           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+           JOIN spaces sp ON sp.id = counterpart.space_id
+           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = $1
+           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
+           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+           WHERE (CASE WHEN $2::boolean THEN sp.kind = 'household'
+                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+             AND other.booking_date = t.booking_date AND other.amount = -t.amount
              AND other.currency = t.currency AND other.account_id <> t.account_id
              AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
        ) ELSE false END::boolean AS paired,
@@ -494,15 +508,16 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount > 0
-  AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND ($3::text IS NULL
-       OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
+  AND (t.booking_date >= CAST(CAST($3 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
+  AND ($4::text IS NULL
+       OR (t.booking_date, t.id) > (CAST(CAST($4 AS text) AS date), $5::uuid))
 ORDER BY t.booking_date, t.id
-LIMIT $5
+LIMIT $6
 `
 
 type ListIncomeParams struct {
 	UserID    uuid.UUID
+	Household bool
 	FromDate  string
 	AfterDate *string
 	AfterID   *uuid.UUID
@@ -529,6 +544,7 @@ type ListIncomeRow struct {
 func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListIncomeRow, error) {
 	rows, err := q.db.Query(ctx, listIncome,
 		arg.UserID,
+		arg.Household,
 		arg.FromDate,
 		arg.AfterDate,
 		arg.AfterID,
@@ -632,9 +648,12 @@ func (q *Queries) ReadChoices(ctx context.Context, arg ReadChoicesParams) ([]Rea
 
 const readPatterns = `-- name: ReadPatterns :many
 SELECT h.id,h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
- h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit,
+ (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::text AS my_share_percent
 FROM recurring_pattern_history h
-WHERE h.space_id IN (SELECT space_id FROM space_members WHERE user_id = $1)
+JOIN spaces s ON s.id = h.space_id
+LEFT JOIN account_shares sh ON sh.account_id = h.account_id AND sh.user_id = $1
+WHERE h.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
  AND ($2::uuid IS NULL OR h.id>$2)
 ORDER BY h.id LIMIT $3
 `
@@ -659,6 +678,7 @@ type ReadPatternsRow struct {
 	BillingInterval   string
 	IntervalCount     *int32
 	IntervalUnit      *string
+	MySharePercent    string
 }
 
 func (q *Queries) ReadPatterns(ctx context.Context, arg ReadPatternsParams) ([]ReadPatternsRow, error) {
@@ -684,6 +704,7 @@ func (q *Queries) ReadPatterns(ctx context.Context, arg ReadPatternsParams) ([]R
 			&i.BillingInterval,
 			&i.IntervalCount,
 			&i.IntervalUnit,
+			&i.MySharePercent,
 		); err != nil {
 			return nil, err
 		}

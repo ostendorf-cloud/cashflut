@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 
@@ -27,6 +28,7 @@ type Link struct {
 }
 
 type pattern struct {
+	share *big.Rat
 	id    uuid.UUID
 	until time.Time
 	terms Terms
@@ -70,7 +72,7 @@ func (in *input) loadChoices(ctx context.Context, q *sqlcgen.Queries, user uuid.
 				return from, err
 			}
 			t := Terms{AccountID: row.AccountID, Amount: row.Amount, Currency: row.Currency, Due: due, Party: Party{Name: row.CounterpartyName, IBAN: row.CounterpartyIban}, Interval: Interval(row.BillingInterval), IntervalUnit: value(row.IntervalUnit), IntervalCount: value(row.IntervalCount)}
-			in.patterns[*target] = append(in.patterns[*target], pattern{id: row.ID, until: until, terms: t})
+			in.patterns[*target] = append(in.patterns[*target], pattern{share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)), id: row.ID, until: until, terms: t})
 			if first := t.step(due, -1).AddDate(0, 0, -t.window()); first.Before(from) {
 				from = first
 			}
@@ -150,34 +152,47 @@ func (in input) resolve(today time.Time) view {
 	for _, c := range in.contracts {
 		f.paid = occurrences[c.ID]
 		f.start = time.Time{}
-		for i, old := range in.patterns[c.ID] {
-			if in.income {
-				next := c.Amount
-				if i+1 < len(in.patterns[c.ID]) {
-					next = in.patterns[c.ID][i+1].terms.Amount
+		history := in.patterns[c.ID]
+		if in.income {
+			for i, old := range history {
+				amount, share := c.Amount, c.Share
+				if i+1 < len(history) {
+					amount, share = history[i+1].terms.Amount, history[i+1].share
 				}
-				c.Changes = append(c.Changes, AmountChange{Effective: old.until, Amount: next})
-				if old.until.After(today) {
-					continue
-				}
+				c.Changes = append(c.Changes, AmountChange{Effective: old.until, Amount: amount, share: share})
 			}
+		}
+		first := len(periods)
+		active := first
+		for _, old := range history {
 			previous := c
-			previous.Terms = old.terms
-			previous.Starts, previous.Ends = c.Starts, c.Ends
+			previous.Terms, previous.Share = old.terms, old.share
+			previous.Starts, previous.Ends, previous.Changes = c.Starts, c.Ends, c.Changes
+			previous.Name, previous.SavedCategory, previous.CategoryName = c.Name, c.SavedCategory, c.CategoryName
 			f.end = old.until
-			periods = append(periods, f.follow(previous, old.until.AddDate(0, 0, -1)))
+			asOf := old.until.AddDate(0, 0, -1)
+			if in.income {
+				asOf = today
+			}
+			periods = append(periods, f.follow(previous, asOf))
+			if !in.income || !old.until.After(today) {
+				active++
+			}
 			f.start = old.until
 		}
 		f.end = time.Time{}
-		if in.income {
-			t, _, _ := in.at(c, today)
-			c.Amount = t.Amount
+		periods = append(periods, f.follow(c, today))
+		if in.income && len(history) > 0 {
+			// Follow bookings for settlement, but retain the agreed price of each period.
+			for i, old := range history {
+				periods[first+i].Amount = old.terms.Amount
+			}
+			periods[len(periods)-1].Amount = c.Amount
 		}
-		current := f.follow(c, today)
-		if in.income && len(c.Changes) > 0 {
-			current.Amount = c.Amount
+		current := periods[active]
+		if in.income && len(history) > 0 {
+			current.schedule = periods[first:]
 		}
-		periods = append(periods, current)
 		out.states = append(out.states, current)
 	}
 	if len(automatic) > 0 {
@@ -270,9 +285,9 @@ func nearest(t Terms, date time.Time) time.Time {
 
 func (s *Service) paymentInput(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, income bool) (input, error) {
 	if !income {
-		return s.fetch(ctx, q, user)
+		return s.fetch(ctx, q, user, Person)
 	}
-	in, _, err := readIncome(ctx, q, user, s.today())
+	in, _, err := readIncome(ctx, q, user, s.today(), Person)
 	return in, err
 }
 
@@ -578,7 +593,11 @@ func linkNew(ctx context.Context, q *sqlcgen.Queries, user, target, space uuid.U
 	if err != nil {
 		return err
 	}
-	return savePayment(ctx, q, *t.Booking, target, row, nearest(t, date))
+	due := nearest(t, date)
+	if due.Before(t.Starts) || t.final(due) {
+		return fault.Invalid
+	}
+	return savePayment(ctx, q, *t.Booking, target, row, due)
 }
 
 func lockPayment(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.ReadPaymentRow, error) {
@@ -619,8 +638,13 @@ func (in input) reserveExact(reserved map[uuid.UUID]bool, occurrences map[uuid.U
 			continue
 		}
 		matches := map[occurrence]bool{}
+		seen := map[uuid.UUID]bool{}
 		for _, list := range index.Lists(payment) {
 			for _, entry := range list {
+				if seen[entry.ID] {
+					continue
+				}
+				seen[entry.ID] = true
 				c := byID[entry.ID]
 				due := in.nearestOccurrence(c, payment.Date)
 				t, _, _ := in.at(c, due)
@@ -635,7 +659,9 @@ func (in input) reserveExact(reserved map[uuid.UUID]bool, occurrences map[uuid.U
 				if distance > window || !in.hasOccurrence(c, due) || occurrences[c.ID][due] != nil {
 					continue
 				}
-				matches[occurrence{c.ID, due}] = payment.Restricted || distance > t.window()
+				_, bookedPeriod, _ := in.at(c, payment.Date)
+				_, duePeriod, _ := in.at(c, due)
+				matches[occurrence{c.ID, due}] = payment.Restricted || distance > t.window() || in.income && bookedPeriod != duePeriod
 			}
 		}
 		for key, special := range matches {

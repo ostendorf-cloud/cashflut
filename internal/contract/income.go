@@ -91,7 +91,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	})
 }
 
-func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
+func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
 	rows, err := q.ListRecurringIncomes(ctx, user)
 	if err != nil {
 		return in, nil, err
@@ -172,7 +172,7 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 	if err != nil {
 		return in, nil, err
 	}
-	in.charges, err = incomes(ctx, q, user, from)
+	in.charges, err = incomes(ctx, q, user, from, scope)
 	return in, dismissed, err
 }
 
@@ -184,7 +184,7 @@ func pending(v view, today time.Time) []*Series {
 
 func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.InsertIncomeRejectionParams, error) {
 	var match sqlcgen.InsertIncomeRejectionParams
-	in, _, err := readIncome(ctx, q, user, s.today())
+	in, _, err := readIncome(ctx, q, user, s.today(), Person)
 	if err != nil {
 		return match, err
 	}
@@ -222,7 +222,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 		if err != nil {
 			return err
 		}
-		if target != nil && (t.Booking != nil || t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
+		if target != nil && (len(t.Changes) != 0 || value(t.StartEdit) != "" || value(t.EndEdit) != "" || t.Booking != nil || t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
 			return fault.Invalid
 		}
 		if err := validateCategory(ctx, q, space, t); err != nil {
@@ -232,7 +232,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
-			if err := prepareIncome(ctx, q, *id, &t, s.today()); err != nil {
+			if err := prepareIncome(ctx, q, *id, &t, s.today(), target != nil); err != nil {
 				return err
 			}
 			if err := changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
@@ -244,7 +244,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			})); err != nil {
 				return err
 			}
-			return saveDates(ctx, q, *id, space, t)
+			return saveDates(ctx, q, *id, space, &t)
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
 		if err != nil {
@@ -273,7 +273,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
 		if err == nil {
-			err = saveDates(ctx, q, key, space, t)
+			err = saveDates(ctx, q, key, space, &t)
 		}
 		if err == nil {
 			err = linkNew(ctx, q, user, key, space, t, true)
@@ -380,7 +380,7 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 }
 
 // prepareIncome edits the amount in force today without replacing a later raise.
-func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Terms, today time.Time) error {
+func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Terms, today time.Time, contribution bool) error {
 	old, err := q.IncomeBounds(ctx, id)
 	if db.IsNoRows(err) {
 		return fault.NotFound
@@ -398,6 +398,9 @@ func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Ter
 	if err != nil {
 		return err
 	}
+	if contribution && (len(periods) > 0 || value(t.StartEdit) != "" || value(t.EndEdit) != "") {
+		return fault.Invalid
+	}
 	for _, p := range periods {
 		if p.UntilOn > today.Format(time.DateOnly) {
 			err = q.SetPeriodAmount(ctx, sqlcgen.SetPeriodAmountParams{ID: p.ID, Amount: t.Amount})
@@ -408,13 +411,18 @@ func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Ter
 	return nil
 }
 
-func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t Terms) error {
+func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms) error {
 	start, end := value(t.StartEdit), value(t.EndEdit)
-	for _, date := range []string{start, end} {
+	for i, date := range []string{start, end} {
 		if date != "" {
 			day, err := parseDay(date)
 			if err != nil || !validDay(day) {
 				return fault.Invalid
+			}
+			if i == 0 {
+				t.Starts = day
+			} else {
+				t.Ends = day
 			}
 		}
 	}

@@ -7081,6 +7081,11 @@ export interface components {
              * @example 2000.00
              */
             amount: string;
+            /**
+             * @description Amount for the selected view in a recurring report. The editable amount remains in amount.
+             * @example 1000.00
+             */
+            readonly scoped_amount?: string;
         };
         /** @description One scheduled receipt or cost for this view. */
         ForecastPayment: {

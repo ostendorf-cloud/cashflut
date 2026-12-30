@@ -6106,6 +6106,11 @@ type IncomeChange struct {
 	//
 	// Examples: 2026-07-01
 	EffectiveOn string `json:"effective_on"`
+
+	// ScopedAmount Amount for the selected view in a recurring report. The editable amount remains in amount.
+	//
+	// Examples: 1000.00
+	ScopedAmount *string `json:"scoped_amount,omitempty"`
 }
 
 // IncomeInput A positive receipt. Set suggestion_id on creation to confirm an estimate.

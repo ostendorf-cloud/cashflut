@@ -30,7 +30,13 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
            SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
-           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+           JOIN spaces sp ON sp.id = counterpart.space_id
+           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
+           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
+           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+           WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
+                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+             AND other.booking_date = t.booking_date AND other.amount = -t.amount
              AND other.currency = t.currency AND other.account_id <> t.account_id
              AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
        ) ELSE false END::boolean AS paired,
@@ -57,7 +63,13 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
            SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
-           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+           JOIN spaces sp ON sp.id = counterpart.space_id
+           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
+           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
+           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+           WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
+                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+             AND other.booking_date = t.booking_date AND other.amount = -t.amount
              AND other.currency = t.currency AND other.account_id <> t.account_id
              AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
        ) ELSE false END::boolean AS paired,
@@ -122,9 +134,12 @@ ORDER BY p.transaction_id LIMIT @max_rows;
 
 -- name: ReadPatterns :many
 SELECT h.id,h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
- h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit,
+ (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::text AS my_share_percent
 FROM recurring_pattern_history h
-WHERE h.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id)
+JOIN spaces s ON s.id = h.space_id
+LEFT JOIN account_shares sh ON sh.account_id = h.account_id AND sh.user_id = @user_id
+WHERE h.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
  AND (sqlc.narg('after_id')::uuid IS NULL OR h.id>sqlc.narg('after_id'))
 ORDER BY h.id LIMIT @max_rows;
 
