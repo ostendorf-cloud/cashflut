@@ -22,13 +22,23 @@ WITH chosen AS (
     JOIN spaces s ON s.id = a.space_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $3
     WHERE a.id = ANY($4::uuid[])
+), activity AS (
+    SELECT o.id, o.currency, date_trunc('month', t.booking_date)::date AS booked_month
+    FROM own o JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency
+    CROSS JOIN chosen
+    WHERE o.percent > 0 AND t.booking_date <= chosen.today
+    GROUP BY o.id, o.currency, date_trunc('month', t.booking_date)::date
+), coverage AS (
+    -- An account contributes through the first gap, excluding its oldest month.
+    SELECT a.currency, a.id, COALESCE(min(g.n - 1) FILTER (
+        WHERE b.id IS NULL OR b.booked_month = a.first_month), 12)::int AS covered
+    FROM (SELECT id, currency, min(booked_month) AS first_month FROM activity GROUP BY id, currency) a
+    CROSS JOIN chosen CROSS JOIN generate_series(1, 12) AS g(n)
+    LEFT JOIN activity b ON b.id = a.id AND b.currency = a.currency
+        AND b.booked_month = chosen.month - make_interval(months => g.n)
+    GROUP BY a.currency, a.id
 ), spans AS (
-    -- The month of the oldest booking is seldom complete, so the average starts after it.
-    SELECT f.currency, LEAST(12, GREATEST(0, (extract(year FROM age(chosen.month, f.first)) * 12
-               + extract(month FROM age(chosen.month, f.first)))::int - 1)) AS full_months
-    FROM (SELECT o.currency, date_trunc('month', min(t.booking_date))::date AS first
-          FROM own o JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency
-          GROUP BY o.currency) f CROSS JOIN chosen
+    SELECT currency, min(covered)::int AS full_months FROM coverage GROUP BY currency
 ), booked AS (
     SELECT o.currency, date_trunc('month', t.booking_date)::date AS month,
            sum(CASE WHEN o.percent = 100 THEN t.amount ELSE round(t.amount * o.percent / 100, 2) END) AS net,

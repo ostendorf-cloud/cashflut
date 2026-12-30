@@ -365,3 +365,32 @@ func TestForecastKeepsInterestInOtherCurrencies(t *testing.T) {
 		t.Errorf("usual income (-want +got):\n%s", diff)
 	}
 }
+
+func TestForecastCommonHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.clock.Advance(time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
+	p := f.signIn(t, ada)
+	var bills, pay gen.Account
+	for name, a := range map[string]*gen.Account{"Bills": &bills, "Pay": &pay} {
+		p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": name, "kind": "current", "currency": "EUR", "balance": "500", "date": "2026-06-15"}, 201, a)
+	}
+	for _, m := range []string{"01", "02", "03", "04", "05"} {
+		p.book(bills.Id, "2026-"+m+"-01", "-900", "Rent")
+		if m > "02" {
+			p.book(pay.Id, "2026-"+m+"-25", "1000", "Employer")
+		}
+	}
+	rent := contractBody(bills.Id, "Rent", "900", "monthly", "2026-07-01")
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	got := p.euros("person")
+	if got.FullMonths != 2 || got.LeftPerMonth != nil || len(got.Months) != 0 {
+		t.Errorf("short history %d %s %+v", got.FullMonths, text(got.LeftPerMonth), got.Usual)
+	}
+	p.book(pay.Id, "2026-02-25", "1000", "Employer")
+	got = p.euros("person")
+	if got.FullMonths != 3 || text(got.LeftPerMonth) != "100.00" {
+		t.Errorf("common history %d %s", got.FullMonths, text(got.LeftPerMonth))
+	}
+}
