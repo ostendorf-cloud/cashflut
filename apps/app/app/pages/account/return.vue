@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { takeProviderReturn } from '#ui/accounts'
+import { takeProviderReturn, type ProviderReturn } from '#ui/accounts'
 import { preferredLocale } from '#ui/locale'
 
 // The provider leads the browser here after a sign-in, a new link or a proof. The page ends what was
@@ -16,8 +16,12 @@ useHead({ title: () => t('signIn.title') })
 
 // The person may be another one now, so nothing that was read before stays.
 useSessionStore().clear()
-const handoff = await takeProviderReturn(useRouter(), $accounts)
-if (!handoff) await navigateTo(localePath('/', locale.value), { replace: true })
+const router = useRouter()
+const handoff = shallowRef<ProviderReturn>()
+onMounted(async () => {
+  handoff.value = await takeProviderReturn(router, $accounts)
+  if (!handoff.value) await router.replace(localePath('/', locale.value))
+})
 </script>
 
 <template>

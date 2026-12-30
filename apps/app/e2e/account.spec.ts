@@ -65,6 +65,27 @@ test.describe('a sign-in at the provider', () => {
     })
   }
 
+  test('shows progress for a pending provider result and redeems it once', async ({ page }) => {
+    const gate = Promise.withResolvers<undefined>()
+    let requests = 0
+    await page.route('**/v1/oidc/results', async (route) => {
+      requests++
+      await gate.promise
+      await route.continue()
+    })
+    await page.goto('/de-DE/sign-in')
+    const pending = page.waitForRequest('**/v1/oidc/results')
+    await button(page, 'Mit Example ID anmelden').click()
+    await pending
+    try {
+      await expect(page.getByRole('main').getByRole('status')).toHaveText('Wird geladen')
+    } finally {
+      gate.resolve(undefined)
+    }
+    await expect(page).toHaveURL('/de-DE')
+    expect(requests).toBe(1)
+  })
+
   test('keeps the language on the page without one and asks for the second factor', async ({
     page,
     request,
@@ -285,7 +306,20 @@ test('verifies the address and previews deletion without consuming the link', as
   await button(page, 'Send verification link').click()
   await expect(page.getByText('Check your inbox, then refresh here.')).toBeVisible()
   const fragment = '#' + 'A'.repeat(43)
-  await page.goto('/en-US/account/verify' + fragment)
+  async function checkAction(path: string, label: string) {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(path + fragment)
+    await expect(page).toHaveURL(path)
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    const action = button(page, label)
+    await expect(action).toBeVisible()
+    await action.scrollIntoViewIfNeeded()
+    await expect(action).toBeInViewport({ ratio: 1 })
+    await expectNoSidewaysScroll(page)
+  }
+  await checkAction('/de-DE/account/verify', 'E-Mail-Adresse bestätigen')
+  await checkAction('/en-US/account/verify', 'Verify email address')
+  await page.setViewportSize({ width: 1280, height: 720 })
   await expect(page).toHaveURL('/en-US/account/verify')
   await button(page, 'Verify email address').click()
   await expect(page.getByText(/Address verified/)).toBeVisible()
@@ -297,10 +331,10 @@ test('verifies the address and previews deletion without consuming the link', as
   await page.goto('/en-US/settings?tab=data')
   await expect(button(page, 'Withdraw request')).toBeVisible()
   await context.clearCookies()
-  await page.goto('/de-DE/account/delete' + fragment)
+  await checkAction('/de-DE/account/delete', 'Konto endgültig löschen')
   await expect(page).toHaveURL('/de-DE/account/delete')
   await expect(page.getByText('alex@example.com')).toBeVisible()
-  await page.goto('/en-US/account/delete' + fragment)
+  await checkAction('/en-US/account/delete', 'Delete account for good')
   await button(page, 'Delete account for good').click()
   await expect(page.getByText('Your account is closed.')).toBeVisible()
 })
