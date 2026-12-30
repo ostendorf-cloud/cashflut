@@ -992,3 +992,34 @@ func TestCategoryMarks(t *testing.T) {
 		t.Fatal("incorrect month boundaries or parent totals")
 	}
 }
+
+func TestBookingTotalsFollowAccountVisibility(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	first := p.bankBooking(c.Id, bankstub.CurrentAccount, "VisibilityFirst", "-8.40")
+	second := p.bankBooking(c.Id, bankstub.SavingsAccount, "VisibilitySecond", "-3.20")
+	category := p.addCategory(map[string]any{"space_id": first.SpaceId, "name": "Garden", "kind": "spending"})
+	for _, row := range []gen.Transaction{first, second} {
+		p.setCategory(row, &category.Id)
+		f.exec(t, "UPDATE transactions SET booking_date=(now() AT TIME ZONE 'UTC')::date WHERE id=$1", row.Id)
+	}
+	for _, enabled := range []bool{true, false, true} {
+		p.switchAccount(second.AccountId, c.Id, enabled)
+		count, total := 1, "-8.4"
+		if enabled {
+			count, total = 2, "-11.6"
+		}
+		items := p.transactions("&q=Visibility")
+		marks := p.category(first.SpaceId, "Garden")
+		if len(items) != count || marks.MonthCount == nil || *marks.MonthCount != count {
+			t.Fatal("category and booking counts must follow account visibility")
+		}
+		for _, item := range items {
+			if item.FilteredCount == nil || *item.FilteredCount != count || item.DayTotal == nil || strings.TrimRight(*item.DayTotal, "0") != total {
+				t.Fatal("daily totals must follow account visibility")
+			}
+		}
+	}
+}
