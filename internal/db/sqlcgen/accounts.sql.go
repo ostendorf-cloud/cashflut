@@ -306,6 +306,7 @@ SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreada
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = $1 AND l.account_id = ANY($2::uuid[])
+ORDER BY l.account_id
 LIMIT 201
 `
 
@@ -561,6 +562,7 @@ JOIN LATERAL (
     ORDER BY candidate.name, candidate.id LIMIT 1
 ) match ON true
 WHERE own.id = ANY($1::uuid[])
+ORDER BY own.id
 LIMIT 201
 `
 

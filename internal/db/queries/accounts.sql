@@ -123,6 +123,7 @@ SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreada
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
 WHERE l.user_id = @user_id AND l.account_id = ANY(@ids::uuid[])
+ORDER BY l.account_id
 LIMIT 201;
 
 -- name: ListTransactions :many
@@ -378,4 +379,5 @@ JOIN LATERAL (
     ORDER BY candidate.name, candidate.id LIMIT 1
 ) match ON true
 WHERE own.id = ANY(@ids::uuid[])
+ORDER BY own.id
 LIMIT 201;
