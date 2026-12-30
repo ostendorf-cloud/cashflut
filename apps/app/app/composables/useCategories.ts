@@ -30,5 +30,8 @@ export function useCategories() {
   const inSpace = (spaceId: string) => items.value.filter((item) => item.space_id === spaceId)
   const options = (spaceId: string) => categoryOptions(inSpace(spaceId), label)
 
-  return { query, items, label, path, name, inSpace, options }
+  const byId = computed(() => new Map(items.value.map((item) => [item.id, item])))
+  const mark = (id?: string | null) => (id ? byId.value.get(id) : undefined)
+
+  return { mark, query, items, label, path, name, inSpace, options }
 }

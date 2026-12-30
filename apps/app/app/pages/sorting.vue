@@ -11,7 +11,7 @@ const session = useSessionStore()
 const notify = useNotify()
 const { day } = useFormat()
 const { titleOf } = useTitle()
-const { name, options } = useCategories()
+const { name, mark, options } = useCategories()
 const { reviewSorting, undoSorting } = useMutations(returnToList)
 const sections = ['unsorted', 'suggested', 'proposals', 'recent', 'runs'] as const
 const spaces = computed(() => [
@@ -191,9 +191,10 @@ function count(s: (typeof sections)[number]) {
         </h2>
         <p v-if="g.category_kind">
           {{ t(`categoryKind.${g.category_kind}`) }} ·
+          <CategoryMark :mark="mark(g.category_id)" />
           {{ g.category_id ? name(g.category_id) : t('sorting.top') }}
         </p>
-        <p v-else-if="g.category_id">{{ name(g.category_id) }}</p>
+        <p v-else-if="g.category_id"><CategoryMark :mark="mark(g.category_id)" />{{ name(g.category_id) }}</p>
         <div class="flex flex-wrap items-end gap-2">
           <UiButton
             v-if="!param('reference')"
@@ -245,10 +246,12 @@ function count(s: (typeof sections)[number]) {
             <p>{{ titleOf(item) }} · {{ day(item.booking_date) }}</p>
             <p>
               <SignedAmount :amount="item.amount" :currency="item.currency" :transfer="item.own_transfer" /> ·
+              <CategoryMark :mark="mark(item.category_id)" />
               {{ name(item.category_id) }}
             </p>
             <p v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }} {{ item.ai_score }}</p>
             <p v-if="item.suggestion">
+              <CategoryMark :mark="mark(item.suggestion.category_id)" />
               {{ name(item.suggestion.category_id) }} {{ item.suggestion.ai_score }}
             </p>
           </div>

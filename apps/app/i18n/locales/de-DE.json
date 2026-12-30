@@ -1275,6 +1275,38 @@
     }
   },
   "categories": {
+    "icon": "Symbol",
+    "color": "Farbe",
+    "count": "Buchungen in diesem Monat",
+    "inherited": "Farbe und Symbol kommen von der Hauptkategorie.",
+    "colors": {
+      "orange": "Orange",
+      "blue": "Blau",
+      "green": "Grün",
+      "violet": "Violett",
+      "pink": "Rosa",
+      "teal": "Türkis",
+      "amber": "Bernstein",
+      "slate": "Schiefergrau"
+    },
+    "icons": {
+      "cart": "Einkaufswagen",
+      "house": "Haus",
+      "bike": "Fahrrad",
+      "film": "Film",
+      "heart": "Herz",
+      "zap": "Blitz",
+      "banknote": "Geldschein",
+      "sun": "Sonne",
+      "umbrella": "Regenschirm",
+      "users": "Personen",
+      "landmark": "Bank",
+      "file": "Dokument",
+      "tag": "Etikett",
+      "disc": "Schallplatte",
+      "smartphone": "Smartphone",
+      "more": "Drei Punkte"
+    },
     "title": "Kategorien",
     "description": "Jeder Bereich hat eigene Kategorien.",
     "space": "Bereich",
@@ -1294,10 +1326,10 @@
     },
     "rename": {
       "action": "Umbenennen",
-      "title": "{name} umbenennen",
+      "title": "{name} bearbeiten",
       "text": "Ein eigener Name gilt in jeder Sprache.",
       "reset": "Standardnamen verwenden",
-      "saved": "Die Kategorie ist umbenannt."
+      "saved": "Die Kategorie ist gespeichert."
     },
     "delete": {
       "action": "Löschen",

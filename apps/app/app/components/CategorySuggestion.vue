@@ -15,7 +15,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { titleOf } = useTitle()
-const { name } = useCategories()
+const { name, mark } = useCategories()
 const { day } = useFormat()
 const notify = useNotify()
 const { acceptSuggestion, dismissSuggestion } = useMutations()
@@ -50,6 +50,7 @@ async function dismiss() {
 <template>
   <div v-if="transaction.suggestion" class="mt-1.5 flex flex-col gap-1.5">
     <p class="text-sm break-words">
+      <CategoryMark :mark="mark(transaction.suggestion.category_id)" />
       {{ t('category.suggestion.text', { category: name(transaction.suggestion.category_id) }) }}
     </p>
     <div class="flex flex-wrap gap-2">

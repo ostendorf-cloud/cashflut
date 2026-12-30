@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { categoryColors } from '../app/utils/categoryMarks'
 import { readFileSync } from 'node:fs'
 import { browserColor } from '@cashflut/theme/browser'
 import { describe, expect, it } from 'vitest'
@@ -94,6 +95,11 @@ describe.each([
   ['dark', '.dark'],
 ])('the %s theme', (_name, selector) => {
   const theme = tokens(selector)
+  it.each(categoryColors)('keeps the %s category mark legible', (color) => {
+    expect(
+      contrast(theme['category-' + color]!, theme['category-' + color + '-background']!),
+    ).toBeGreaterThanOrEqual(4.5)
+  })
 
   it('defines every token it checks', () => {
     for (const name of [...textPairs, ...controlPairs].flat()) expect(theme[name], name).toBeDefined()

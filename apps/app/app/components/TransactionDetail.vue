@@ -6,7 +6,7 @@ const props = defineProps<{ id: string; pending?: boolean }>()
 const { t } = useI18n()
 const { day, signedMoney } = useFormat()
 const { titleOf } = useTitle()
-const { name } = useCategories()
+const { name, mark } = useCategories()
 const localePath = useLocalePath()
 const router = useRouter()
 const session = useSessionStore()
@@ -125,8 +125,9 @@ function back() {
               <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
               <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
             </template>
-            <UiButton variant="outline" @click="correcting = booked"
-              >{{ t('category.of') }} {{ name(booked.category_id) }}</UiButton
+            <UiButton variant="outline" @click="correcting = booked">
+              <CategoryMark :mark="mark(booked.category_id)" />{{ t('category.of') }}
+              {{ name(booked.category_id) }}</UiButton
             >
             <UiButton variant="outline" @click="grouping = booked">{{ t('detail.projects') }}</UiButton>
             <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{

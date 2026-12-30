@@ -1380,7 +1380,28 @@ createServer(async (request, response) => {
   if (resource === 'category-review') return send(response, 200, { category_ids: [] })
   if (resource === 'categories') {
     if (!item) {
-      if (method === 'GET') return send(response, 200, page(state.categories))
+      if (method === 'GET')
+        return send(
+          response,
+          200,
+          page(
+            state.categories.map((entry) => {
+              const main = state.categories.find((c) => c.id === entry.parent_id) ?? entry
+              return {
+                ...entry,
+                icon: main.icon ?? 'tag',
+                color: main.color ?? 'slate',
+                month_count: state.transactions.filter(
+                  (row) =>
+                    row.category_id === entry.id ||
+                    state.categories.some(
+                      (child) => child.id === row.category_id && child.parent_id === entry.id,
+                    ),
+                ).length,
+              }
+            }),
+          ),
+        )
       const parent = state.categories.find((entry) => entry.id === body.parent_id)
       const category = {
         id: id(counter++),
@@ -1389,6 +1410,8 @@ createServer(async (request, response) => {
         key: null,
         name: String(body.name),
         kind: parent?.kind ?? (body.kind as 'spending'),
+        color: body.color as Schemas['CategoryColor'],
+        icon: body.icon as Schemas['CategoryIcon'],
       }
       state.categories.push(category)
       return send(response, 201, category)
@@ -1397,6 +1420,8 @@ createServer(async (request, response) => {
     if (!category) return problem(response, 404, 'not_found')
     if (method === 'PATCH') {
       category.name = body.name === null ? null : String(body.name)
+      if (body.color) category.color = body.color as Schemas['CategoryColor']
+      if (body.icon) category.icon = body.icon as Schemas['CategoryIcon']
       return send(response, 200, category)
     }
     const gone = state.categories

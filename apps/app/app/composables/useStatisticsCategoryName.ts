@@ -8,17 +8,19 @@
 export function useStatisticsCategoryName(view: MaybeRefOrGetter<StatisticsView>) {
   const { t } = useI18n()
   const session = useSessionStore()
-  const { items, label, query } = useCategories()
+  const { items, label, query, mark: lookup } = useCategories()
+
+  const mark = (ids: string[]) =>
+    lookup(orderCategoryIds(ids, items.value, session.me?.personal_space_id ?? '')[0])
 
   function name(ids: string[]): string {
     if (ids.length === 0) return t('category.unsorted')
-    const ordered = orderCategoryIds(ids, items.value, session.me?.personal_space_id ?? '')
-    const found = items.value.find((item) => item.id === ordered[0])
+    const found = mark(ids)
     if (!found) return query.status.value === 'error' ? t('category.unavailable') : t('states.loading')
     const household = session.me?.household
     const elsewhere = toValue(view) === 'person' && found.name && found.space_id === household?.id
     return elsewhere ? `${label(found)} · ${household.name}` : label(found)
   }
 
-  return { name }
+  return { name, mark }
 }

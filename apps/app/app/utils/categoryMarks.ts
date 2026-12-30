@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Elastic-2.0
+import type { Schemas } from '@cashflut/api-client'
+import {
+  ShoppingCart,
+  House,
+  Bike,
+  Film,
+  Heart,
+  Zap,
+  Banknote,
+  Sun,
+  Umbrella,
+  Users,
+  Landmark,
+  File,
+  Tag,
+  Disc,
+  Smartphone,
+  Ellipsis,
+} from '@lucide/vue'
+export const categoryIcons = {
+  cart: ShoppingCart,
+  house: House,
+  bike: Bike,
+  film: Film,
+  heart: Heart,
+  zap: Zap,
+  banknote: Banknote,
+  sun: Sun,
+  umbrella: Umbrella,
+  users: Users,
+  landmark: Landmark,
+  file: File,
+  tag: Tag,
+  disc: Disc,
+  smartphone: Smartphone,
+  more: Ellipsis,
+} satisfies Record<Schemas['CategoryIcon'], unknown>
+export const categoryColors = [
+  'orange',
+  'blue',
+  'green',
+  'violet',
+  'pink',
+  'teal',
+  'amber',
+  'slate',
+] as const satisfies readonly Schemas['CategoryColor'][]

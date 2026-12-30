@@ -22,6 +22,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
       all.add('overview')
     // A contract takes its documents along.
     if (all.has('transactions')) all.add('sorting')
+    if (all.has('transactions')) all.add('categories')
     if (all.has('contracts')) {
       all.add('documents')
       all.add('transactions')
@@ -406,11 +407,11 @@ export function useMutations(onSorted?: () => Promise<void>) {
     onSettled: refreshSorting,
   })
   const renameCategory = useMutation({
-    mutation: async (input: { id: string; name: string | null }) =>
+    mutation: async ({ id, ...input }: { id: string } & Schemas['CategoryUpdate']) =>
       body(
         await $api.PATCH('/v1/categories/{id}', {
-          params: { path: { id: input.id } },
-          body: { name: input.name },
+          params: { path: { id } },
+          body: input,
         }),
       ),
     onSettled: refreshSorting,

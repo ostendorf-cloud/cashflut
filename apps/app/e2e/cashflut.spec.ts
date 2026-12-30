@@ -1499,7 +1499,8 @@ test.describe('signed in', () => {
     test('is deleted only with a replacement', async ({ page }) => {
       await page.goto('/en-US/categories')
       await expectAccessible(page)
-      await page.getByRole('button', { name: 'Delete Mobility' }).click()
+      await page.getByRole('button', { name: /^Mobility/ }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: 'Delete category' }).click()
       await expect(dialog.getByRole('alert')).toContainText('Choose a category that takes over.')
@@ -1509,7 +1510,7 @@ test.describe('signed in', () => {
         .selectOption('01970000-0000-7000-8000-000000000205')
       await dialog.getByRole('button', { name: 'Delete category' }).click()
       await expect(dialog).toBeHidden()
-      await expect(page.getByRole('heading', { level: 2, name: 'Mobility' })).toHaveCount(0)
+      await expect(page.getByRole('heading', { level: 3, name: /^Mobility/ })).toHaveCount(0)
     })
   })
 
@@ -1518,18 +1519,37 @@ test.describe('signed in', () => {
     await page.getByRole('combobox', { name: 'Area' }).selectOption({ label: 'Home' })
     await expect(page).toHaveURL(/\?space=/)
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Transfers between household accounts' }),
+      page.getByRole('heading', { level: 3, name: /Transfers between household accounts/ }),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Add subcategory Health' }).click()
+    await page.getByRole('button', { name: /^Health/ }).click()
+    await page.getByRole('button', { name: 'Add subcategory' }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('Pharmacy')
     await page.getByRole('dialog').getByRole('button', { name: 'Create category' }).click()
+    await page.getByRole('button', { name: /^Health/ }).press('Enter')
+    await page.getByRole('button', { name: 'Violet', exact: true }).click()
+    await page.getByRole('button', { name: 'Sun', exact: true }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.reload()
+    await page.getByRole('button', { name: /^Health/ }).click()
+    await expect(page.getByRole('button', { name: 'Violet', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.getByRole('button', { name: 'Sun', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(page.getByRole('button', { name: 'Rename Pharmacy' })).toBeVisible()
-    await page.getByRole('button', { name: 'Rename Health' }).click()
+    await page.getByRole('button', { name: 'Rename Pharmacy' }).click()
+    await expect(page.getByText('The main category sets the color and icon.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Violet' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Health/ }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('Body')
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-    await page.getByRole('button', { name: 'Rename Body' }).click()
+    await page.getByRole('button', { name: /^Body/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Use the standard name' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Health' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: /^Health/ })).toBeVisible()
   })
 
   test('lists, changes and deletes rules', async ({ page, request }) => {

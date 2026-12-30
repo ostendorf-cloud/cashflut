@@ -12,7 +12,15 @@ useHead({ title: () => t('categories.title') })
 const tree = computed(() => categoryTree(inSpace(spaceId.value)))
 const status = computed(() => pickViewStatus(query.status.value, tree.value.length))
 
-// One dialog adds a main category and a subcategory.
+const { count } = useFormat()
+const textOf = useErrorText()
+const icon = ref<Schemas['CategoryIcon']>()
+const color = ref<Schemas['CategoryColor']>()
+const groups = computed(() =>
+  (['spending', 'income', 'saving', 'transfer', 'contribution'] as const)
+    .map((key) => ({ key, rows: tree.value.filter((node) => node.category.kind === key) }))
+    .filter((group) => group.rows.length),
+)
 const createOpen = ref(false)
 const parent = ref<Category | null>(null)
 const kind = ref<'income' | 'spending' | 'saving'>('spending')
@@ -33,6 +41,9 @@ function clear(value: string) {
 
 function startCreate(main: Category | null) {
   parent.value = main
+  renameOpen.value = false
+  icon.value = undefined
+  color.value = undefined
   kind.value = 'spending'
   clear('')
   createOpen.value = true
@@ -45,7 +56,7 @@ async function create() {
   failure.value = null
   const input: Schemas['CategoryInput'] = parent.value
     ? { space_id: spaceId.value, parent_id: parent.value.id, name: value }
-    : { space_id: spaceId.value, kind: kind.value, name: value }
+    : { space_id: spaceId.value, kind: kind.value, name: value, icon: icon.value, color: color.value }
   try {
     await createCategory.mutateAsync(input)
     createOpen.value = false
@@ -60,6 +71,8 @@ const renaming = ref<Category | null>(null)
 
 function startRename(category: Category) {
   renaming.value = category
+  icon.value = category.icon
+  color.value = category.color
   clear(label(category))
   renameOpen.value = true
 }
@@ -68,7 +81,17 @@ async function saveName(value: string | null) {
   if (!renaming.value) return
   failure.value = null
   try {
-    await renameCategory.mutateAsync({ id: renaming.value.id, name: value })
+    const current = renaming.value
+    await renameCategory.mutateAsync({
+      id: current.id,
+      name: value,
+      ...(current.parent_id
+        ? {}
+        : {
+            icon: icon.value === current.icon ? undefined : icon.value,
+            color: color.value === current.color ? undefined : color.value,
+          }),
+    })
     renameOpen.value = false
     notify.success(t('categories.rename.saved'))
   } catch (error) {
@@ -81,11 +104,12 @@ async function rename() {
   nameError.value = value ? undefined : messageKey('form.required')
   if (!value || !renaming.value) return
   // An unchanged translated name stays translated.
-  if (value === label(renaming.value)) {
+  const unchanged = value === label(renaming.value)
+  if (unchanged && icon.value === renaming.value.icon && color.value === renaming.value.color) {
     renameOpen.value = false
     return
   }
-  await saveName(value)
+  await saveName(unchanged ? renaming.value.name : value)
 }
 
 const deleteOpen = ref(false)
@@ -106,6 +130,7 @@ const deleteText = computed(() =>
 
 function startDelete(category: Category) {
   deleting.value = category
+  renameOpen.value = false
   replacement.value = ''
   failure.value = null
   deleteOpen.value = true
@@ -125,6 +150,20 @@ async function remove() {
     failure.value = error
   }
 }
+const children = computed(
+  () => tree.value.find((node) => node.category.id === renaming.value?.id)?.children ?? [],
+)
+const inherited = computed(() =>
+  createOpen.value ? parent.value : items.value.find((item) => item.id === renaming.value?.parent_id),
+)
+function close() {
+  renameOpen.value = false
+  createOpen.value = false
+}
+watch(spaceId, () => {
+  close()
+  deleteOpen.value = false
+})
 </script>
 
 <template>
@@ -147,105 +186,107 @@ async function remove() {
       <UiButton class="max-md:h-11" @click="startCreate(null)">{{ t('categories.create.action') }}</UiButton>
     </template>
 
-    <ul class="flex flex-col gap-4">
-      <li v-for="node in tree" :key="node.category.id" class="rounded-lg border bg-card">
-        <div class="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div class="min-w-0">
-            <h2 class="font-semibold break-words">{{ label(node.category) }}</h2>
-            <p class="text-sm text-muted-foreground">{{ t(`categoryKind.${node.category.kind}`) }}</p>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <UiButton
-              v-if="!isFixed(node.category)"
-              variant="outline"
-              size="sm"
-              class="max-md:h-11"
-              @click="startCreate(node.category)"
-            >
-              {{ t('categories.create.sub') }}
-              <span class="sr-only">{{ label(node.category) }}</span>
-            </UiButton>
-            <UiButton variant="outline" size="sm" class="max-md:h-11" @click="startRename(node.category)">
-              {{ t('categories.rename.action') }}
-              <span class="sr-only">{{ label(node.category) }}</span>
-            </UiButton>
-            <UiButton
-              v-if="!isFixed(node.category)"
-              variant="outline"
-              size="sm"
-              class="max-md:h-11"
-              @click="startDelete(node.category)"
-            >
-              {{ t('categories.delete.action') }}
-              <span class="sr-only">{{ label(node.category) }}</span>
-            </UiButton>
-          </div>
-        </div>
-        <ul v-if="node.children.length > 0" class="divide-y border-t">
-          <li
-            v-for="child in node.children"
-            :key="child.id"
-            class="flex flex-wrap items-center justify-between gap-3 py-3 pr-4 pl-8"
-          >
-            <span class="min-w-0 break-words">{{ label(child) }}</span>
-            <div class="flex flex-wrap gap-2">
-              <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="startRename(child)">
-                {{ t('categories.rename.action') }}
-                <span class="sr-only">{{ label(child) }}</span>
-              </UiButton>
-              <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="startDelete(child)">
-                {{ t('categories.delete.action') }}
-                <span class="sr-only">{{ label(child) }}</span>
-              </UiButton>
-            </div>
+    <div class="grid items-start gap-4 xl:grid-cols-2">
+      <section v-for="group in groups" :key="group.key" class="rounded-xl border bg-card p-4">
+        <header class="flex flex-wrap items-baseline justify-between gap-2 pb-2">
+          <h2 class="font-semibold">{{ t(`categoryKind.${group.key}`) }}</h2>
+          <p class="text-sm text-muted-foreground">{{ t('categories.count') }}</p>
+        </header>
+        <ul class="divide-y">
+          <li v-for="node in group.rows" :key="node.category.id">
+            <h3>
+              <button
+                type="button"
+                class="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+                @click="startRename(node.category)"
+              >
+                <CategoryMark :mark="node.category" />
+                <span class="min-w-0 flex-1 break-words"
+                  ><span class="block font-medium">{{ label(node.category) }}</span>
+                  <span v-if="node.children.length" class="block text-sm text-muted-foreground">{{
+                    node.children.map((child) => label(child)).join(', ')
+                  }}</span></span
+                >
+                <span class="tabular-nums">{{ count(node.category.month_count ?? 0) }}</span>
+              </button>
+            </h3>
           </li>
         </ul>
-      </li>
-    </ul>
-
+      </section>
+    </div>
     <template #dialogs>
-      <FormDialog
-        v-model:open="createOpen"
+      <CustomDetailPanel
+        :open="createOpen || renameOpen"
         :title="
-          parent ? t('categories.create.subTitle', { name: label(parent) }) : t('categories.create.action')
+          createOpen
+            ? parent
+              ? t('categories.create.subTitle', { name: label(parent) })
+              : t('categories.create.action')
+            : t('categories.rename.title', { name: renaming ? path(renaming) : '' })
         "
-        :description="parent ? t('categories.create.subText') : t('categories.create.text')"
-        :submit-label="t('categories.create.action')"
-        :busy="createCategory.isLoading.value"
-        :failure="failure"
-        @submit="create"
+        :description="
+          createOpen
+            ? parent
+              ? t('categories.create.subText')
+              : t('categories.create.text')
+            : t('categories.rename.text')
+        "
+        :close-label="t('dialog.close')"
+        @update:open="close"
       >
-        <TextField
-          v-model="name"
-          :label="t('categories.name')"
-          :error="nameError"
-          :maxlength="100"
-          required
-        />
-        <SelectField v-if="!parent" v-model="kind" :label="t('categories.kind')" :options="kinds" />
-      </FormDialog>
-      <FormDialog
-        v-model:open="renameOpen"
-        :title="t('categories.rename.title', { name: renaming ? path(renaming) : '' })"
-        :description="t('categories.rename.text')"
-        :submit-label="t('form.save')"
-        :busy="renameCategory.isLoading.value"
-        :failure="failure"
-        @submit="rename"
-      >
-        <TextField
-          v-model="name"
-          :label="t('categories.name')"
-          :error="nameError"
-          :maxlength="100"
-          required
-        />
-        <div v-if="renaming?.key && renaming.name">
-          <UiButton type="button" variant="outline" class="max-md:h-11" @click="saveName(null)">
-            {{ t('categories.rename.reset') }}
-          </UiButton>
-        </div>
-      </FormDialog>
+        <form class="grid min-w-0 gap-4" novalidate @submit.prevent="createOpen ? create() : rename()">
+          <p v-if="failure" role="alert">{{ textOf(failure) }}</p>
+          <TextField
+            v-model="name"
+            :label="t('categories.name')"
+            :error="nameError"
+            :maxlength="100"
+            required
+          />
+          <SelectField
+            v-if="createOpen && !parent"
+            v-model="kind"
+            :label="t('categories.kind')"
+            :options="kinds"
+          />
+          <p v-if="inherited" class="flex items-center gap-2">
+            <CategoryMark :mark="inherited" /> {{ t('categories.inherited') }}
+          </p>
+          <CategoryStyle v-else v-model:icon="icon" v-model:color="color" />
+          <UiButton
+            v-if="renameOpen && renaming?.key && renaming.name"
+            type="button"
+            variant="outline"
+            @click="saveName(null)"
+            >{{ t('categories.rename.reset') }}</UiButton
+          >
+          <UiButton
+            type="submit"
+            :disabled="createCategory.isLoading.value || renameCategory.isLoading.value"
+            >{{ createOpen ? t('categories.create.action') : t('form.save') }}</UiButton
+          >
+        </form>
+        <template v-if="renameOpen && renaming && !isFixed(renaming)">
+          <template v-if="!renaming.parent_id">
+            <UiButton
+              v-for="child in children"
+              :key="child.id"
+              variant="ghost"
+              class="flex h-auto min-h-11 w-full justify-start gap-2 whitespace-normal"
+              @click="startRename(child)"
+            >
+              <CategoryMark :mark="child" /><span class="sr-only">{{ t('categories.rename.action') }}</span
+              >{{ label(child) }}<span class="ml-auto">{{ count(child.month_count ?? 0) }}</span>
+            </UiButton>
+            <UiButton variant="outline" @click="startCreate(renaming)">{{
+              t('categories.create.sub')
+            }}</UiButton>
+          </template>
+          <UiButton variant="destructive" @click="startDelete(renaming)">{{
+            t('categories.delete.action')
+          }}</UiButton>
+        </template>
+      </CustomDetailPanel>
       <FormDialog
         v-model:open="deleteOpen"
         :title="t('categories.delete.title', { name: deleting ? path(deleting) : '' })"

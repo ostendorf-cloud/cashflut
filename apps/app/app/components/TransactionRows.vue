@@ -72,7 +72,7 @@ const { t } = useI18n()
 const entryPrefix = 'person:'
 const localePath = useLocalePath()
 const { titleOf, purposeOf } = useTitle()
-const { name } = useCategories()
+const { name, mark } = useCategories()
 const { day, signedMoney } = useFormat()
 
 function select(id: string, on: boolean) {
@@ -288,6 +288,7 @@ onUnmounted(cancelPress)
               @click="emit('categorize', item.id)"
             >
               <span class="sr-only">{{ t('category.of') }}</span>
+              <CategoryMark :mark="mark(item.category_id)" />
               {{ name(item.category_id) }}
               <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
               <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>

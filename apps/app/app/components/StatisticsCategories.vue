@@ -14,7 +14,7 @@ const emit = defineEmits<{ compare: [value: string] }>()
 const { t } = useI18n()
 const { money, monthName } = useFormat()
 const { list } = useStatisticsLinks(() => props.choice)
-const { name } = useStatisticsCategoryName(() => props.choice.view)
+const { name, mark } = useStatisticsCategoryName(() => props.choice.view)
 
 const options = computed(() => [
   { value: 'previous', label: t('statistics.categories.previous') },
@@ -45,6 +45,7 @@ function row(item: Schemas['StatisticsSubcategory']) {
   return {
     key: item.category_ids.join() || 'unsorted',
     name: title,
+    mark: mark(item.category_ids),
     spent: link(month, month, monthName(month), item.spent),
     before:
       before === null || !span.value ? null : link(span.value.from, span.value.to, spanName.value, before),
@@ -81,7 +82,7 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
     <ul v-else class="divide-y rounded-lg border bg-card" :aria-label="t('statistics.categories.title')">
       <li v-for="item in rows" :key="item.key" class="flex flex-col gap-2 p-4">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-          <p class="min-w-0 font-medium break-words">{{ item.name }}</p>
+          <p class="min-w-0 font-medium break-words"><CategoryMark :mark="item.mark" />{{ item.name }}</p>
           <p class="font-semibold">
             <StatisticsAmount :to="item.spent.to" :label="item.spent.label">{{
               item.spent.text
@@ -103,7 +104,7 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
         >
           <li v-for="sub in item.subcategories" :key="sub.key" class="flex flex-col">
             <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-              <p class="min-w-0 break-words">{{ sub.name }}</p>
+              <p class="min-w-0 break-words"><CategoryMark :mark="sub.mark" />{{ sub.name }}</p>
               <p>
                 <StatisticsAmount :to="sub.spent.to" :label="sub.spent.label">{{
                   sub.spent.text

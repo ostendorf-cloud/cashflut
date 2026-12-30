@@ -1275,6 +1275,38 @@
     }
   },
   "categories": {
+    "icon": "Icon",
+    "color": "Color",
+    "count": "Transactions this month",
+    "inherited": "The main category sets the color and icon.",
+    "colors": {
+      "orange": "Orange",
+      "blue": "Blue",
+      "green": "Green",
+      "violet": "Violet",
+      "pink": "Pink",
+      "teal": "Teal",
+      "amber": "Amber",
+      "slate": "Slate"
+    },
+    "icons": {
+      "cart": "Shopping cart",
+      "house": "House",
+      "bike": "Bicycle",
+      "film": "Film",
+      "heart": "Heart",
+      "zap": "Lightning",
+      "banknote": "Banknote",
+      "sun": "Sun",
+      "umbrella": "Umbrella",
+      "users": "People",
+      "landmark": "Bank",
+      "file": "Document",
+      "tag": "Tag",
+      "disc": "Record",
+      "smartphone": "Smartphone",
+      "more": "Three dots"
+    },
     "title": "Categories",
     "description": "Each area has its own categories.",
     "space": "Area",
@@ -1294,10 +1326,10 @@
     },
     "rename": {
       "action": "Rename",
-      "title": "Rename {name}",
+      "title": "Edit {name}",
       "text": "A name you choose is the same in every language.",
       "reset": "Use the standard name",
-      "saved": "The category is renamed."
+      "saved": "The category is saved."
     },
     "delete": {
       "action": "Delete",
