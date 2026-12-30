@@ -982,6 +982,8 @@
       "failed": "The settings of the suggestions did not load.",
       "world": "Processing may be worldwide",
       "local": "Germany or local",
+      "disclosure": "What does the model receive?",
+      "details": "Operator access and key supplier",
       "identifier": "Space ID for operator access: {id}",
       "unreadable": "Cashflut cannot read the saved key. Sending is off. Enter a new key or remove the model.",
       "supplier": "Key supplied by {name}. Sending stops if this person leaves.",

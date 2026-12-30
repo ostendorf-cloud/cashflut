@@ -982,6 +982,8 @@
       "failed": "Die Einstellungen der Vorschläge wurden nicht geladen.",
       "world": "Verarbeitung weltweit möglich",
       "local": "Deutschland oder lokal",
+      "disclosure": "Was bekommt das Modell?",
+      "details": "Betreiberzugriff und Schlüssel",
       "identifier": "Bereichs-ID für die Freigabe durch den Betreiber: {id}",
       "unreadable": "Cashflut kann den gespeicherten Schlüssel nicht lesen. Der Versand ist aus. Gib einen neuen Schlüssel ein oder entferne das Modell.",
       "supplier": "Schlüssel von {name}. Verlässt diese Person den Haushalt, endet der Versand.",

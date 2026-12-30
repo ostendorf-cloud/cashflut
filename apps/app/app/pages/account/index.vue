@@ -80,9 +80,29 @@ const panels = computed(() => ({
       <template #second-factor><SettingsSecurity :panel="panel" method="second-factor" /></template>
       <template #linked-sign-ins><SettingsSecurity :panel="panel" method="linked-sign-ins" /></template>
       <template #passkeys><SettingsSecurity :panel="panel" method="passkeys" /></template>
-      <template #appearance
-        ><CustomSettingsAppearance v-model:locale="language" :labels="labels" :locales="languages"
-      /></template>
+      <template #appearance>
+        <div class="divide-y [&_button]:min-h-11" data-ui-account-part="language and appearance">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            {{ labels.language }}
+            <CustomLanguageSwitch
+              v-model="language"
+              show-name
+              :locales="languages"
+              :label="labels.language"
+            />
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            {{ labels.theme }}
+            <CustomThemeSwitch
+              show-name
+              :label="labels.theme"
+              :light-label="labels.light"
+              :dark-label="labels.dark"
+              :system-label="labels.system"
+            />
+          </div>
+        </div>
+      </template>
       <template #export><SettingsExport /></template>
       <template #delete><DeletionReview :panel="panel" active /></template>
     </CustomAccountPage>
