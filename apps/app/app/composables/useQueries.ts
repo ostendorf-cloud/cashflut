@@ -206,8 +206,17 @@ export function useApplicationsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['applications'],
-    query: async ({ signal }) =>
-      body(await $api.GET('/v1/bank-applications', { params: { query: { limit } }, signal })),
+    query: async ({ signal }) => {
+      let redirect = ''
+      const result = await collectCatalog(async (cursor) => {
+        const page = body(
+          await $api.GET('/v1/bank-applications', { params: { query: { limit, cursor } }, signal }),
+        )
+        redirect = page.redirect_url
+        return page
+      })
+      return { ...result, redirect_url: redirect }
+    },
   })
 }
 
@@ -276,7 +285,12 @@ export function useBankCountriesQuery(registration: string) {
     key: () => ['bank-countries', registration],
     query: ({ signal }) =>
       collectCatalog(async (cursor) =>
-        body(await $api.GET('/v1/bank-countries', { params: { query: { limit, cursor } }, signal })),
+        body(
+          await $api.GET('/v1/bank-countries', {
+            params: { query: { bank_application_id: registration, limit, cursor } },
+            signal,
+          }),
+        ),
       ),
   })
 }
@@ -292,7 +306,7 @@ export function useBanksQuery(registration: string, country: MaybeRefOrGetter<st
       return collectCatalog(async (cursor) =>
         body(
           await $api.GET('/v1/banks', {
-            params: { query: { country: code, limit, cursor } },
+            params: { query: { bank_application_id: registration, country: code, limit, cursor } },
             signal,
           }),
         ),

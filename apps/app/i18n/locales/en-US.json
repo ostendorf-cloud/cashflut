@@ -736,6 +736,11 @@
       "enter": "Enter the application ID and choose the file with the private key."
     },
     "application": {
+      "name": "Access name",
+      "rename": "Rename access",
+      "choose": "Choose an Enable Banking access",
+      "count": "{count} bank | {count} banks",
+      "another": "Add another access",
       "title": "Enable Banking application",
       "text": "The application belongs to you, and only you use it.",
       "redirect": "Redirect address",

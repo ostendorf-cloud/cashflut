@@ -1822,6 +1822,12 @@ createServer(async (request, response) => {
       state.applications = []
       return send(response, 204)
     }
+    if (method === 'PATCH') {
+      const access = state.applications.find((access) => access.id === item)
+      if (!access) return problem(response, 404, 'not_found')
+      access.name = String(body.name)
+      return send(response, 204)
+    }
     if (String(body.application_id).startsWith('wrong')) {
       return problem(response, 422, 'application_rejected')
     }
@@ -1833,7 +1839,7 @@ createServer(async (request, response) => {
       application_id: String(body.application_id),
       created_at: new Date().toISOString(),
     }
-    state.applications = [application]
+    state.applications.push(application)
     return send(response, 201, application)
   }
 

@@ -292,6 +292,12 @@ export function useMutations(onSorted?: () => Promise<void>) {
       body(await $api.POST('/v1/bank-applications', { body: input })),
     onSettled: () => refresh('applications', 'bank-countries', 'banks'),
   })
+  const renameApplication = useMutation({
+    mutation: async ({ id, name }: { id: string; name: string }) => {
+      await $api.PATCH('/v1/bank-applications/{id}', { params: { path: { id } }, body: { name } })
+    },
+    onSettled: () => refresh('applications', 'connections'),
+  })
   const deleteApplication = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/v1/bank-applications/{id}', { params: { path: { id } } })
@@ -301,7 +307,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
   const addConnection = useMutation({
     mutation: async (input: Schemas['BankConnectionInput']) =>
       body(await $api.POST('/v1/bank-connections', { body: input })),
-    onSettled: () => refresh('connections'),
+    onSettled: () => refresh('applications', 'connections'),
   })
   const authorizeConnection = useMutation({
     mutation: async (input: { id: string; locale: Language }) =>
@@ -316,13 +322,13 @@ export function useMutations(onSorted?: () => Promise<void>) {
     mutation: async (id: string) => {
       await $api.POST('/v1/bank-connections/{id}/sync', { params: { path: { id } } })
     },
-    onSettled: () => refresh('connections'),
+    onSettled: () => refresh('applications', 'connections'),
   })
   const removeConnection = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/v1/bank-connections/{id}', { params: { path: { id } } })
     },
-    onSettled: () => refresh('connections', 'accounts', 'pending', 'statistics', 'contracts'),
+    onSettled: () => refresh('applications', 'connections', 'accounts', 'pending', 'statistics', 'contracts'),
   })
 
   const refreshDepots = () => refresh('depots', 'accounts', 'statistics', 'contracts')
@@ -827,6 +833,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     createImport,
     undoImport,
     addApplication,
+    renameApplication,
     deleteApplication,
     addConnection,
     authorizeConnection,

@@ -1760,7 +1760,11 @@ test.describe('signed in', () => {
       (req) => req.method() === 'POST' && req.url().endsWith('/v1/bank-connections'),
     )
     await page.getByRole('button', { name: 'Connect bank' }).click()
-    expect((await posted).postDataJSON()).toEqual({ bank_country: 'DE', bank_name: 'München Stadtbank' })
+    expect((await posted).postDataJSON()).toEqual({
+      bank_application_id: expect.any(String),
+      bank_country: 'DE',
+      bank_name: 'München Stadtbank',
+    })
     await expect(page).toHaveURL('/en-US/bank-access?result=connected')
     await expect(page.getByText('Bank connected')).toBeVisible()
     await expect(page.getByRole('heading', { level: 3, name: /München Stadtbank/ })).toBeVisible()

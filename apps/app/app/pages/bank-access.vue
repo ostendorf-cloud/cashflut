@@ -27,7 +27,12 @@ const unclear = computed(() =>
     (item) => item.kind_confirmation_needed && item.managed_by.user_id === session.me?.id,
   ),
 )
-const application = computed(() => applications.data.value?.items[0] ?? null)
+const selected = ref('')
+const adding = ref(false)
+const accesses = computed(() => applications.data.value?.items ?? [])
+const application = computed(() =>
+  accesses.value.length === 1 ? accesses.value[0] : accesses.value.find((item) => item.id === selected.value),
+)
 const rows = computed(() => connections.data.value?.items ?? [])
 
 const status = computed<ViewStatus>(() => {
@@ -83,9 +88,37 @@ function dismiss() {
         <h2 id="unclear-title" class="font-semibold">{{ t('account.kindPrompt.section') }}</h2>
         <KindPrompt v-for="item in unclear" :key="item.id" :account="item" />
       </section>
+      <section v-if="accesses.length > 1" class="flex flex-col items-start gap-3">
+        <h2 class="font-semibold">{{ t('banks.application.choose') }}</h2>
+        <UiButton
+          v-for="access in accesses"
+          :key="access.id"
+          :variant="application?.id === access.id ? 'default' : 'outline'"
+          :aria-pressed="application?.id === access.id"
+          @click="selected = access.id"
+        >
+          {{ access.name }} · {{ t('banks.application.count', access.connection_count) }}
+        </UiButton>
+      </section>
       <BankApplicationSection
+        v-if="application"
+        :key="application.id"
         :application="application"
         :redirect-url="applications.data.value.redirect_url"
+      />
+      <UiButton
+        v-if="accesses.length"
+        class="self-start"
+        variant="outline"
+        :aria-expanded="adding"
+        @click="adding = !adding"
+        >{{ t('banks.application.another') }}</UiButton
+      >
+      <BankApplicationSection
+        v-if="!accesses.length || adding"
+        :application="null"
+        :redirect-url="applications.data.value.redirect_url"
+        @saved="adding = false"
       />
       <section v-if="application || rows.length > 0" aria-labelledby="connections-title">
         <h2 id="connections-title" class="mb-2 font-semibold">{{ t('banks.connections.title') }}</h2>

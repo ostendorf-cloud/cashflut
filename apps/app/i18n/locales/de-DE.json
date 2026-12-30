@@ -736,6 +736,11 @@
       "enter": "Gib die ID der Anwendung ein und wähle die Datei mit dem privaten Schlüssel."
     },
     "application": {
+      "name": "Name des Zugangs",
+      "rename": "Zugang umbenennen",
+      "choose": "Zugang bei Enable Banking wählen",
+      "count": "{count} Bank | {count} Banken",
+      "another": "Weiteren Zugang anlegen",
       "title": "Anwendung bei Enable Banking",
       "text": "Die Anwendung gehört dir, und nur du nutzt sie.",
       "redirect": "Weiterleitungsadresse",
