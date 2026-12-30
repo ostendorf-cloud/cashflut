@@ -959,3 +959,32 @@ func TestIncomePeriodLimit(t *testing.T) {
 		t.Fatal("correction at the history limit failed")
 	}
 }
+
+func TestRecurringLegacyDueDate(t *testing.T) {
+	t.Parallel()
+	const due = "2050-01-01"
+	for _, path := range []string{"/v1/contracts", "/v1/recurring-incomes"} {
+		t.Run(strings.TrimPrefix(path, "/v1/"), func(t *testing.T) {
+			t.Parallel()
+			p := newFixture(t).signIn(t, ada)
+			a := p.manualAccount("Cash", "cash", "0")
+			body := contractBody(a.Id, "Original", "100", "monthly", due)
+			create, update := http.StatusCreated, http.StatusOK
+			if path == "/v1/recurring-incomes" {
+				body = map[string]any{"account_id": a.Id, "name": "Original", "amount": "100", "currency": "EUR", "interval": "monthly", "next_due_on": due}
+				create, update = http.StatusNoContent, http.StatusNoContent
+			}
+			p.do(http.MethodPost, path, body, create, nil)
+			var before, after gen.RecurringReport
+			p.get("/v1/recurring", &before)
+			item := before.Groups[0].Items[0]
+			body["name"] = "Renamed"
+			p.do(http.MethodPut, path+"/"+item.Id.String(), body, update, nil)
+			p.get("/v1/recurring", &after)
+			got := after.Groups[0].Items[0]
+			if got.Id != item.Id || got.Name != "Renamed" || got.NextDueOn != due {
+				t.Fatal("rename did not preserve the schedule")
+			}
+		})
+	}
+}

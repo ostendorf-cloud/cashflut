@@ -3500,7 +3500,7 @@ type ContractInput struct {
 	// Examples: Streaming
 	Name string `json:"name"`
 
-	// NextDueOn The next due date, at most 10 years in the past or 20 years ahead. The payments are followed from it.
+	// NextDueOn The next due date, at most 10 years in the past. The payments are followed from it.
 	//
 	// Examples: 2026-01-15
 	NextDueOn string `json:"next_due_on"`
@@ -6113,7 +6113,7 @@ type IncomeChange struct {
 	ScopedAmount *string `json:"scoped_amount,omitempty"`
 }
 
-// IncomeInput A positive receipt. Set suggestion_id on creation to confirm an estimate. Due dates, bounds and amount changes may be at most 20 years ahead. Each income allows 2000 changes including switches. A space allows 24000 changes across income and contracts.
+// IncomeInput A positive receipt. Set suggestion_id on creation to confirm an estimate. Bounds and amount changes may be at most 20 years ahead. Each income allows 2000 changes including switches. A space allows 24000 changes across income and contracts.
 type IncomeInput struct {
 	// AccountId The receiving account.
 	//

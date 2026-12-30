@@ -391,7 +391,7 @@ func (t Terms) check(today time.Time) (Terms, error) {
 		!amountPattern.MatchString(t.Amount) || rat(t.Amount).Sign() <= 0,
 		!currencyPattern.MatchString(t.Currency),
 		!interval,
-		!validDay(t.Due) || t.Due.After(AddMonths(today, 12*maxFutureYears)) || t.Due.Before(AddMonths(today, -12*maxDueAgeYears)),
+		!validDay(t.Due) || t.Due.Before(AddMonths(today, -12*maxDueAgeYears)),
 		!t.Ends.IsZero() && !validDay(t.Ends),
 		t.NoticeCount < 0 || t.NoticeCount > 365,
 		(t.NoticeCount == 0) != (t.NoticeUnit == ""),
