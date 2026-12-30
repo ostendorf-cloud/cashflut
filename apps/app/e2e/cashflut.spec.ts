@@ -2468,9 +2468,9 @@ test.describe('signed in', () => {
       await expect(chart).not.toContainText(running)
       const box = (await chart.boundingBox())!
       // The chart answers a moving pointer, and only once it has wired its events: move until it does.
-      let x = box.width - 20
+      let x = box.width - 36
       await expect(async () => {
-        x = x === box.width - 20 ? box.width - 24 : box.width - 20
+        x = x === box.width - 32 ? box.width - 36 : box.width - 32
         await chart.hover({ position: { x, y: box.height / 2 } })
         await expect(chart).toContainText(running, { timeout: 500 })
       }).toPass()
