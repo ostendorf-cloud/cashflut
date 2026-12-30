@@ -487,6 +487,8 @@ test.describe('signed in', () => {
     await dialog.getByLabel('Amount of one payment').fill('320')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toBeHidden()
+    await page.reload()
+    await expect(page.getByText('Mar 1, 2027 · €350.00', { exact: true })).toBeVisible()
     await expect(page.getByText('€320.00 per month', { exact: true })).toBeVisible()
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download CSV' }).click()
