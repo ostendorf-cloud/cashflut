@@ -1874,6 +1874,33 @@ test.describe('signed in', () => {
       },
     ],
   ] as const) {
+    test(`shared renewal shows the portfolios in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'empty')
+      await page.goto(`/${locale}/connections`)
+      await page.getByRole('button', { name: 'Depot Parqet' }).click()
+      const clientId = page.getByLabel('Client', { exact: false }).last()
+      await expect(page.getByText('https://api.example.com/v1/depot-callback')).toBeVisible()
+      await clientId.fill('client-sc')
+      await clientId.press('Enter')
+      await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
+      await page.route('**/v1/depot-connections*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const connection = data.items[0]
+        connection.state = 'reconnect'
+        connection.links[1].portfolio_id = 'second'
+        connection.links[1].portfolio_name = 'Second portfolio'
+        await route.fulfill({ response, json: data })
+      })
+      await page.reload()
+      const renew = locale === 'en-US' ? 'Renew access' : 'Zugriff erneuern'
+      await page.getByRole('button', { name: renew }).first().click()
+      const panel = page.getByRole('dialog')
+      await expect(panel).toContainText('Scalable Capital')
+      await expect(panel).toContainText('Second portfolio')
+      await expect(panel.getByRole('button', { name: renew })).toBeVisible()
+    })
+
     test(`links two depots through Parqet in ${locale}`, async ({ page, request }) => {
       await mock(request, 'depots')
       await page.goto(`/${locale}/connections`)

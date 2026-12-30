@@ -11,6 +11,15 @@ const notify = useNotify()
 const { syncDepot, removeDepot } = useMutations()
 const access = useDepotAccess()
 const id = useId()
+const router = useRouter()
+const route = useRoute()
+
+function renew(address: string) {
+  if (portfolios.value.length > 1) {
+    return router.push({ query: { ...route.query, connection: address } })
+  }
+  return access.start(props.connection.id)
+}
 
 const readable = computed(() => props.connection.state === 'active' || props.connection.state === 'paused')
 const blockedUntil = computed(() => depotBlockedUntil(props.connection, props.now))
@@ -59,7 +68,7 @@ async function remove() {
       :expired="connection.state === 'reconnect'"
       :active="connection.state === 'active'"
       :action="connection.state === 'reconnect' ? t('depots.card.renew') : undefined"
-      @renew="access.start(connection.id)"
+      @renew="renew(group.ids[0] ?? connection.id)"
     >
       <template #mark><CustomMark color-key="Parqet" initials="P" /></template>
       <p v-if="portfolios.length > 1">

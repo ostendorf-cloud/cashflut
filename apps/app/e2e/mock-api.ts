@@ -1907,8 +1907,13 @@ createServer(async (request, response) => {
         for (const [index, part] of portfolio.parts.entries()) {
           if (!part.amount) continue
           const target = connection.client_id === 'client-tr' ? [111, 115] : [112, 113, 114]
-          const account = state.accounts.find((a) => a.id === id(target[index] ?? 0))
-          if (!account) continue
+          const accountId = id(target[index] ?? 0)
+          let account = state.accounts.find((a) => a.id === accountId)
+          if (!account) {
+            account = depotAccounts(Date.now()).find((a) => a.id === accountId)
+            if (!account) continue
+            state.accounts.push(account)
+          }
           account.enabled = true
           account.connection_id = connection.id
           const at = new Date().toISOString()
