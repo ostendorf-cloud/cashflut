@@ -14,7 +14,7 @@ WITH own AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
     FROM transactions t
-    JOIN accounts a ON a.id = t.account_id
+    JOIN accounts a ON a.id = t.account_id AND a.enabled
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id

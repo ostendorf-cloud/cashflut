@@ -131,7 +131,7 @@ type Contract struct {
 }
 
 func managed(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]sqlcgen.ListAccountsRow, error) {
-	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, IncludeDisabled: true})
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}

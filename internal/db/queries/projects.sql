@@ -7,7 +7,7 @@ WITH links AS MATERIALIZED (
     SELECT x.project_id, x.transaction_id, CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END AS view
     FROM project_transactions x
     JOIN spaces s ON s.id = x.space_id
-    JOIN transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
+    JOIN enabled_transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
     WHERE x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
       AND (sqlc.narg('id')::uuid IS NULL OR x.project_id = sqlc.narg('id'))
 ), held AS (
@@ -73,7 +73,7 @@ WITH links AS MATERIALIZED (
     SELECT x.transaction_id, t.booking_date, CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END AS view
     FROM project_transactions x
     JOIN spaces s ON s.id = x.space_id
-    JOIN transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
+    JOIN enabled_transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
     WHERE x.project_id = @project_id
       AND x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
       AND (sqlc.narg('after_date')::text IS NULL

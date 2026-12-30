@@ -528,7 +528,7 @@ UPDATE transactions t
 SET category_id = CASE WHEN t.category_source = 'transfer' THEN $1::uuid ELSE m.to_id END,
     category_source = CASE WHEN t.category_source IN ('manual', 'transfer') THEN t.category_source END,
     updated_at = now()
-FROM transactions o
+FROM enabled_transactions o
 LEFT JOIN (SELECT unnest($3::uuid[]) AS from_id, unnest($4::uuid[]) AS to_id) m
     ON m.from_id = o.category_id AND o.category_source = 'manual'
 WHERE o.account_id = $2 AND t.id = o.id AND t.category_source IS NOT NULL
@@ -650,7 +650,7 @@ WITH own AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
     FROM transactions t
-    JOIN accounts a ON a.id = t.account_id
+    JOIN accounts a ON a.id = t.account_id AND a.enabled
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id

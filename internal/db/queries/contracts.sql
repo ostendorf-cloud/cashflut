@@ -28,7 +28,7 @@ LIMIT 5000;
 -- The booked outgoing payments from a day on that can be part of a contract: restricted rows need an exact match. saving says that the category is one of saving.
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
            JOIN spaces sp ON sp.id = counterpart.space_id
            LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
@@ -46,7 +46,7 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        (CASE WHEN t.source = 'manual' THEN 'manual'
              WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
              ELSE t.import_id::text END)::text AS origin
-FROM transactions t
+FROM enabled_transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
@@ -61,7 +61,7 @@ LIMIT sqlc.arg(max_rows);
 -- The incoming payments, with the exclusions, paging and order of ListCharges.
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
            JOIN spaces sp ON sp.id = counterpart.space_id
            LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
@@ -75,7 +75,7 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        ) ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
-FROM transactions t
+FROM enabled_transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
@@ -155,14 +155,14 @@ SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount
  p.contract_id, p.recurring_income_id, COALESCE(c.name, r.name, '')::text AS target_name,
  (r.person_id IS NOT NULL)::boolean AS contribution,
  (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
-FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
+FROM enabled_transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
 LEFT JOIN payment_assignments p ON p.transaction_id=t.id AND p.space_id=t.space_id
 LEFT JOIN contracts c ON c.id=p.contract_id AND c.space_id=p.space_id
 LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id AND r.space_id=p.space_id
 WHERE t.id = @id AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);
 
 -- name: LockPayment :one
-SELECT t.id FROM transactions t
+SELECT t.id FROM enabled_transactions t
 WHERE t.id = @id AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id)
 FOR UPDATE;
 

@@ -79,8 +79,8 @@ WITH chosen AS (
     SELECT a.id, units.currency, a.name, a.kind,
            CASE WHEN $3::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent,
            (SELECT min(b.as_of) FROM balance_history b WHERE b.account_id = a.id AND b.currency = units.currency) AS first_stored,
-           (SELECT min(t.booking_date) FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency) AS first_booked
-    FROM accounts a JOIN account_currencies units ON units.account_id = a.id
+           (SELECT min(t.booking_date) FROM enabled_transactions t WHERE t.account_id = a.id AND t.currency = units.currency) AS first_booked
+    FROM accounts a JOIN account_currencies units ON units.account_id = a.id AND a.enabled
     JOIN spaces s ON s.id = a.space_id
     JOIN space_members m ON m.space_id = a.space_id AND m.user_id = $4
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
@@ -89,15 +89,15 @@ WITH chosen AS (
     SELECT o.currency, o.id, o.name, o.kind, d.month, o.percent,
            d.day < o.first_stored AND NOT v.from_depot AS computed,
            CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
                     WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
                       AND t.source <> 'bank' AND t.matched_key IS NULL) END
                 WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
                 WHEN n.as_of IS NOT NULL THEN n.amount - (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
                     WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
                 ELSE v.amount + (
-                    SELECT COALESCE(sum(t.amount), 0) FROM transactions t
+                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
                     WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
                       AND t.source <> 'bank' AND t.matched_key IS NULL)
            END AS balance,
@@ -898,7 +898,7 @@ const recipientGroups = `-- name: RecipientGroups :many
 SELECT g.id,g.name,a.id AS alias_id,COALESCE(a.kind,'')::text AS kind,COALESCE(a.value,'')::text AS value
 FROM recipient_groups g
 LEFT JOIN recipient_aliases a ON a.group_id=g.id AND a.user_id=g.user_id AND EXISTS (
-    SELECT FROM transactions t JOIN space_members m ON m.space_id=t.space_id AND m.user_id=g.user_id
+    SELECT FROM enabled_transactions t JOIN space_members m ON m.space_id=t.space_id AND m.user_id=g.user_id
     WHERE (a.kind='name' AND a.value=lower(btrim(t.counterparty_name)))
        OR (a.kind='iban' AND a.value=upper(replace(t.counterparty_iban,' ',''))))
 WHERE g.user_id = $1 AND ($2::uuid IS NULL OR g.id=$2)
@@ -948,7 +948,7 @@ const recipientSeed = `-- name: RecipientSeed :one
 SELECT g.id AS group_id, COALESCE(g.name,nullif(btrim(t.counterparty_name),''),t.counterparty_iban)::text AS label,
        cashflut_recipient(g.id,t.counterparty_name,t.counterparty_iban,t.id)::text AS identity_key,
        lower(btrim(t.counterparty_name))::text AS normalized_name, upper(replace(t.counterparty_iban,' ',''))::text AS iban
-FROM transactions t
+FROM enabled_transactions t
 LEFT JOIN recipient_aliases i ON i.user_id = $1 AND i.kind='iban' AND i.value=upper(replace(t.counterparty_iban,' ',''))
 LEFT JOIN recipient_aliases n ON n.user_id = $1 AND n.kind='name' AND n.value=lower(btrim(t.counterparty_name))
 LEFT JOIN recipient_groups g ON g.user_id = $1 AND g.id=COALESCE(i.group_id,n.group_id)
@@ -1026,7 +1026,7 @@ WHERE v.user_id = $2 AND v.view = $3::text
   AND ($4::text IS NULL OR v.booking_date >= CAST(CAST($4 AS text) AS date))
   AND ($5::text IS NULL OR v.booking_date <= CAST(CAST($5 AS text) AS date))
   AND v.transaction_id = ANY(ARRAY(
-      SELECT t.id FROM transactions t
+      SELECT t.id FROM enabled_transactions t
       WHERE t.space_id = $1::uuid
         AND (t.counterparty_name ILIKE $6::text OR t.purpose ILIKE $6::text
              OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $6::text)))

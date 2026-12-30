@@ -81,7 +81,7 @@ func (q *Queries) ConfirmModel(ctx context.Context, arg ConfirmModelParams) (boo
 }
 
 const currentSuggestionInput = `-- name: CurrentSuggestionInput :one
-SELECT EXISTS (SELECT FROM transactions WHERE id = $1 AND space_id = $2
+SELECT EXISTS (SELECT FROM enabled_transactions WHERE id = $1 AND space_id = $2
     AND updated_at = $3::timestamptz AND category_source IS NULL AND suggestion_source IS NULL)
 `
 
@@ -273,13 +273,13 @@ func (q *Queries) ModelUsage(ctx context.Context, arg ModelUsageParams) (int64, 
 
 const nextUnaskedTransaction = `-- name: NextUnaskedTransaction :one
 SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at, withhold_text
-FROM transactions
+FROM enabled_transactions transactions
 WHERE transactions.space_id = $1 AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
        -- The direction alone says no more than the sign of the amount.
        OR title_fallback IS NOT NULL OR title_kind NOT IN ('income', 'expense'))
   AND NOT EXISTS (
-    SELECT FROM transactions failed WHERE failed.id = ANY($2::uuid[])
+    SELECT FROM enabled_transactions failed WHERE failed.id = ANY($2::uuid[])
     AND failed.space_id=transactions.space_id AND (failed.id=transactions.id OR
       CASE WHEN cashflut_iban(failed.counterparty_iban) <> ''
         THEN cashflut_iban(transactions.counterparty_iban)=cashflut_iban(failed.counterparty_iban)

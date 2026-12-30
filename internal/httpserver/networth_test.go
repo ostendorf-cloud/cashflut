@@ -234,3 +234,35 @@ func TestNetWorthRefusals(t *testing.T) {
 		p.refused(http.MethodGet, "/v1/net-worth?"+query, nil, 400, "invalid_request")
 	}
 }
+
+func TestDisabledAccountKeepsHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	first := p.manualAccount("First", "current", "100")
+	second := p.manualAccount("Second", "current", "100")
+	row := p.pay(second.Id, "-1", "Test", "2026-01-01")
+	store := f.storedOnly(t)
+	store(first.Id, "2026-02-01", "100")
+	store(second.Id, "2026-02-01", "100")
+	for _, step := range []struct {
+		enabled bool
+		amount  string
+	}{{true, "200.00"}, {false, "100.00"}, {true, "200.00"}} {
+		f.exec(t, "UPDATE accounts SET enabled=$2 WHERE id=$1", second.Id, step.enabled)
+		for _, month := range []string{"2026-03", thisMonth()} {
+			currencies := p.netWorth("person", month)
+			if len(currencies) != 1 || len(currencies[0].Months) == 0 {
+				t.Fatal("missing history")
+			}
+			points := currencies[0].Months
+			if fixed(t, points[len(points)-1].Amount) != step.amount {
+				t.Errorf("wrong total for %s with enabled=%t", month, step.enabled)
+			}
+		}
+		rows := p.transactions("&account_id=" + second.Id.String())
+		if step.enabled && (len(rows) != 1 || rows[0].Id != row.Id) || !step.enabled && len(rows) > 0 {
+			t.Fatal("account visibility changed the booking history")
+		}
+	}
+}

@@ -15,7 +15,7 @@ SELECT t.id, t.updated_at,
       AND lower(btrim(t.purpose)) = lower(btrim(r.purpose))
       AND t.title_fallback IS NOT DISTINCT FROM r.title_fallback
       AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible
-FROM transactions r JOIN transactions t ON t.space_id = r.space_id
+FROM enabled_transactions r JOIN enabled_transactions t ON t.space_id = r.space_id
 WHERE r.space_id = @space_id AND r.id = @representative
   AND r.updated_at = @read_at::timestamptz AND r.category_source IS NULL AND r.suggestion_source IS NULL
   AND t.category_source IS NULL AND t.suggestion_source IS NULL AND t.id > @after_id::uuid
@@ -32,7 +32,7 @@ WITH recipients AS (
        THEN cashflut_iban(t.counterparty_iban) = cashflut_iban(r.counterparty_iban)
        ELSE cashflut_iban(t.counterparty_iban) = '' AND btrim(r.counterparty_name) <> ''
          AND lower(btrim(t.counterparty_name)) = lower(btrim(r.counterparty_name)) END) AS is_manual
-    FROM transactions r JOIN transactions t ON t.space_id = r.space_id
+    FROM enabled_transactions r JOIN enabled_transactions t ON t.space_id = r.space_id
     WHERE r.id = @representative AND r.space_id = @space_id
         AND (t.ai_run_id IS NOT NULL OR t.category_source = 'manual')
 )
@@ -70,7 +70,7 @@ SELECT t.id, t.updated_at, t.counterparty_name, cashflut_iban(t.counterparty_iba
     t.merchant_category_code, (t.amount < 0)::boolean AS outgoing, t.ai_run_id, t.ai_applied_at,
     t.category_id, t.suggested_category_id, COALESCE(t.category_source,'')::text AS source,
     p.id AS proposal_id, COALESCE(p.kind,'')::text AS proposal_kind
-FROM transactions t LEFT JOIN category_proposals p
+FROM enabled_transactions t LEFT JOIN category_proposals p
     ON p.id=t.proposal_id AND p.space_id=t.space_id AND p.state='pending'
 WHERE t.space_id = @space_id AND t.id > @after_id::uuid
   AND (t.category_source IS NULL OR t.category_source='ai' OR p.id IS NOT NULL)
@@ -101,7 +101,7 @@ UPDATE transactions SET proposal_id=NULL, updated_at=now() WHERE space_id = @spa
 WITH closed AS (
 UPDATE category_proposals p SET state='closed', draft='{}', target_category_id=NULL, updated_at=now()
 WHERE p.space_id = @space_id AND p.state='pending' AND (@disabled::boolean
- OR (SELECT count(*) FROM transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
+ OR (SELECT count(*) FROM enabled_transactions t WHERE t.space_id=p.space_id AND t.proposal_id=p.id
     AND (p.kind='rule' OR t.category_source IS NULL)) < CASE WHEN p.kind='rule' THEN 2 ELSE 1 END
  OR (p.kind='rule' AND EXISTS (SELECT FROM category_rules r WHERE r.space_id=p.space_id
     AND r.category_id=p.target_category_id AND r.purpose IS NULL AND r.amount_min IS NULL
@@ -118,7 +118,7 @@ SELECT count(*) FILTER (WHERE t.category_source IS NULL AND t.suggested_category
     count(*) FILTER (WHERE t.category_source IS NULL AND (t.suggested_category_id IS NOT NULL OR p.id IS NOT NULL)) AS suggested,
     count(*) FILTER (WHERE t.category_source='ai' AND t.ai_applied_at > @since_at::timestamptz AND t.ai_applied_at <= @through_at::timestamptz) AS recent,
     (SELECT count(*) FROM category_proposals c WHERE c.space_id = @space_id AND c.state='pending')::bigint AS proposals
-FROM transactions t LEFT JOIN category_proposals p ON p.space_id=t.space_id AND p.id=t.proposal_id
+FROM enabled_transactions t LEFT JOIN category_proposals p ON p.space_id=t.space_id AND p.id=t.proposal_id
     AND p.kind='category' AND p.state='pending'
 WHERE t.space_id = @space_id AND (t.category_source IS NULL OR t.category_source='ai');
 
@@ -134,6 +134,6 @@ RETURNING id;
 -- so a late commit cannot hide behind a newer timestamp.
 -- name: PreviewEvidence :one
 SELECT (SELECT sha256(convert_to(COALESCE(string_agg(t.id::text || ':' || t.xmin::text, ',' ORDER BY t.id), ''), 'UTF8'))
-        FROM transactions t WHERE t.space_id = @space_id)::bytea AS bookings,
+        FROM transactions t JOIN accounts a ON a.id=t.account_id AND a.enabled WHERE t.space_id = @space_id)::bytea AS bookings,
        (SELECT sha256(convert_to(COALESCE(string_agg(r.id::text || ':' || r.xmin::text, ',' ORDER BY r.id), ''), 'UTF8'))
         FROM category_rules r WHERE r.space_id = @space_id)::bytea AS rules;

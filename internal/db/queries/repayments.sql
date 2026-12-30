@@ -5,7 +5,7 @@ SELECT s.id FROM spaces s WHERE s.id IN (SELECT cashflut_current_spaces())
 ORDER BY s.kind, s.id LIMIT 2 FOR UPDATE;
 
 -- name: LockRepaymentBookings :many
-SELECT t.id FROM transactions t WHERE t.id = ANY(@ids::uuid[])
+SELECT t.id FROM enabled_transactions t WHERE t.id = ANY(@ids::uuid[])
 ORDER BY t.id LIMIT 51 FOR UPDATE;
 
 -- name: AllocateRepayment :execrows
@@ -43,7 +43,7 @@ WHERE id = @id AND ended_at IS NULL RETURNING space_id;
 -- name: SetRepaymentExpectation :execrows
 INSERT INTO repayment_expectations(space_id,purchase_id,payer,cleared,source)
 SELECT t.space_id, t.id, sqlc.narg(payer)::text, sqlc.narg(payer)::text IS NULL, 'manual'
-FROM transactions t WHERE t.id = @purchase AND t.space_id = @area AND t.amount < 0
+FROM enabled_transactions t WHERE t.id = @purchase AND t.space_id = @area AND t.amount < 0
 ON CONFLICT (space_id,purchase_id) DO UPDATE
 SET payer = excluded.payer, cleared = excluded.cleared, source = 'manual', updated_at = now();
 
@@ -63,7 +63,7 @@ WHERE b.id = @booking AND b.user_id = @person;
 -- name: RepaymentLinks :many
 SELECT r.id, r.space_id, r.amount::text AS amount, r.source, t.id AS transaction_id, t.booking_date::text AS booking_date
 FROM repayment_allocations r
-JOIN transactions t ON t.id = CASE WHEN r.payment_id = @booking THEN r.purchase_id ELSE r.payment_id END
+JOIN enabled_transactions t ON t.id = CASE WHEN r.payment_id = @booking THEN r.purchase_id ELSE r.payment_id END
 WHERE @booking IN (r.payment_id,r.purchase_id) AND r.ended_at IS NULL
 ORDER BY t.booking_date, r.id LIMIT 1000;
 
@@ -91,7 +91,7 @@ WHERE s.space_id = @area AND s.payer = @payer::text AND s.recipient IS NULL
 ON CONFLICT (space_id,payer) DO UPDATE SET enabled = excluded.enabled, updated_at = now();
 
 -- name: PreviewRepaymentRule :one
-SELECT count(*) FROM transactions t WHERE t.space_id = @area AND t.amount < 0
+SELECT count(*) FROM enabled_transactions t WHERE t.space_id = @area AND t.amount < 0
 AND lower(btrim(t.counterparty_name)) = lower(btrim(@recipient::text))
 AND NOT EXISTS (SELECT 1 FROM repayment_expectations e WHERE e.purchase_id = t.id AND e.source = 'manual');
 
@@ -105,12 +105,12 @@ DELETE FROM repayment_rules WHERE space_id = @area AND recipient = lower(btrim(@
 -- name: RemoveOldExpectations :exec
 DELETE FROM repayment_expectations e WHERE e.space_id = @area AND e.source = 'rule'
 AND NOT EXISTS (
-    SELECT 1 FROM transactions t JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
+    SELECT 1 FROM enabled_transactions t JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
     WHERE t.id = e.purchase_id AND t.amount < 0 AND r.payer = e.payer);
 
 -- name: ApplyRepaymentRules :exec
 INSERT INTO repayment_expectations(space_id,purchase_id,payer,source)
-SELECT t.space_id,t.id,r.payer,'rule' FROM transactions t
+SELECT t.space_id,t.id,r.payer,'rule' FROM enabled_transactions t
 JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
 WHERE t.space_id = @area AND t.amount < 0
 ON CONFLICT (space_id,purchase_id) DO NOTHING;

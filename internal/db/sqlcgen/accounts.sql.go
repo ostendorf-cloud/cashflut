@@ -341,8 +341,8 @@ const listAccounts = `-- name: ListAccounts :many
 
 WITH page AS (
     SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
-    WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-      AND ($2::uuid IS NULL OR a.id = $2)
+    WHERE (a.enabled OR $2::boolean) AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+      AND ($3::uuid IS NULL OR a.id = $3)
     ORDER BY s.kind DESC, a.name, a.id
     LIMIT 500
 )
@@ -381,8 +381,9 @@ ORDER BY s.kind DESC, a.name, a.id, units.currency
 `
 
 type ListAccountsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID          uuid.UUID
+	IncludeDisabled bool
+	ID              *uuid.UUID
 }
 
 type ListAccountsRow struct {
@@ -430,7 +431,7 @@ type ListAccountsRow struct {
 // A personal account counts in full. numeric rounds half away from zero.
 // Keep the balance and depot rules in sync with ListBalanceCourse and ListDailyBalances.
 func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]ListAccountsRow, error) {
-	rows, err := q.db.Query(ctx, listAccounts, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listAccounts, arg.UserID, arg.IncludeDisabled, arg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -551,7 +552,7 @@ func (q *Queries) ListMonetaryCurrencies(ctx context.Context, accountID uuid.UUI
 const listOverviewAccounts = `-- name: ListOverviewAccounts :many
 SELECT a.id, u.currency, cashflut_account_availability(a.id, u.currency)::text AS availability,
        EXISTS (SELECT FROM goals g WHERE g.account_id = a.id) AS earmarked
-FROM accounts a JOIN account_currencies u ON u.account_id = a.id
+FROM accounts a JOIN account_currencies u ON u.account_id = a.id AND a.enabled
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
 ORDER BY a.id, u.currency
 LIMIT 5000
@@ -602,7 +603,7 @@ SELECT p.id, p.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
        p.title_fallback, p.title_kind
 FROM pending_transactions p
-JOIN accounts a ON a.id = p.account_id
+JOIN accounts a ON a.id = p.account_id AND a.enabled
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR p.id = $2)
   AND ($3::uuid IS NULL OR p.account_id = $3)
@@ -791,7 +792,7 @@ SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
 FROM transactions t
-JOIN accounts a ON a.id = t.account_id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $1

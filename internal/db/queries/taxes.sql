@@ -42,7 +42,7 @@ SELECT sqlc.arg(id)::uuid, sqlc.arg(user_id)::uuid, t.id, sqlc.narg(kind_key)::t
        sqlc.arg(note)::text, sqlc.narg(tax_year)::integer, t.booking_date, t.amount, t.currency, t.counterparty_name,
        CASE WHEN t.amount < 0 THEN b.personal END,
        CASE WHEN t.amount < 0 THEN b.personal - b.personal_available END
-FROM transactions t JOIN accounts a ON a.id = t.account_id
+FROM enabled_transactions t JOIN accounts a ON a.id = t.account_id
 JOIN repayment_balances b ON b.id = t.id AND b.user_id = sqlc.arg(user_id)
 WHERE t.id = sqlc.arg(transaction_id)
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id)) FOR SHARE OF a;
@@ -68,7 +68,7 @@ SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visibl
        m.kind_key, m.kind_id, k.name AS kind_name, m.note, m.tax_year,
        COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer)::integer AS year
 FROM tax_marks m
-LEFT JOIN transactions t ON t.id = m.transaction_id
+LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
 LEFT JOIN accounts a ON a.id = t.account_id
 LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
@@ -96,7 +96,7 @@ FROM (
     SELECT COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) AS year,
            (SELECT count(*) FROM tax_receipts r WHERE r.user_id = m.user_id AND r.tax_mark_id = m.id) AS receipts
     FROM tax_marks m
-    LEFT JOIN transactions t ON t.id = m.transaction_id
+    LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
          AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
     WHERE m.user_id = sqlc.arg(user_id)
 ) y
