@@ -1096,7 +1096,7 @@ func TestMixedAccountAtListLimit(t *testing.T) {
 	f.exec(t, "UPDATE accounts SET name = CASE WHEN id=$1 THEN 'B' ELSE 'C' END", a.Id)
 	f.exec(t, `INSERT INTO accounts (id, space_id, managed_by, name, kind, currency)
  SELECT uuidv7(), $1, $2, 'A', 'current', 'EUR' FROM generate_series(1,499)`, p.me.PersonalSpaceId, p.me.Id)
-	const path = "/v1/accounts?limit=200"
+	const path = "/v1/accounts?limit=100"
 	next := path
 	var got []gen.Account
 	for len(got) < 501 {
@@ -1106,13 +1106,13 @@ func TestMixedAccountAtListLimit(t *testing.T) {
 		if page.NextCursor == nil {
 			break
 		}
-		if len(page.Items) != 200 || len(got) >= 501 {
+		if len(page.Items) != 100 || len(got) >= 501 {
 			t.Fatal("unexpected account cursor")
 		}
 		next = path + "&cursor=" + *page.NextCursor
 	}
-	if len(got) != 501 || got[499].Id != a.Id || len(got[499].Balances) != 2 {
-		t.Fatal("last account was split or omitted")
+	if len(got) != 501 || got[500].Name != "C" || got[499].Id != a.Id || len(got[499].Balances) != 2 {
+		t.Fatal("mixed account was split or the following account was omitted")
 	}
 }
 
