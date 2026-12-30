@@ -806,12 +806,15 @@ FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id
 LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid[] IS NULL OR a.id = ANY($2::uuid[]))
-ORDER BY a.id, p.created_at, p.id LIMIT 100000
+ORDER BY a.id, p.created_at, p.id
+LIMIT $4::int OFFSET $3::bigint
 `
 
 type ListPersonSharesParams struct {
-	UserID uuid.UUID
-	Ids    []uuid.UUID
+	UserID    uuid.UUID
+	Ids       []uuid.UUID
+	RowOffset int64
+	BatchSize int32
 }
 
 type ListPersonSharesRow struct {
@@ -821,7 +824,12 @@ type ListPersonSharesRow struct {
 }
 
 func (q *Queries) ListPersonShares(ctx context.Context, arg ListPersonSharesParams) ([]ListPersonSharesRow, error) {
-	rows, err := q.db.Query(ctx, listPersonShares, arg.UserID, arg.Ids)
+	rows, err := q.db.Query(ctx, listPersonShares,
+		arg.UserID,
+		arg.Ids,
+		arg.RowOffset,
+		arg.BatchSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -847,12 +855,14 @@ JOIN users u ON u.id = sh.user_id
 WHERE sh.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid[] IS NULL OR sh.account_id = ANY($2::uuid[]))
 ORDER BY sh.account_id, u.name, sh.user_id
-LIMIT 5000
+LIMIT $4::int OFFSET $3::bigint
 `
 
 type ListSharesOfSpacesParams struct {
-	UserID uuid.UUID
-	Ids    []uuid.UUID
+	UserID    uuid.UUID
+	Ids       []uuid.UUID
+	RowOffset int64
+	BatchSize int32
 }
 
 type ListSharesOfSpacesRow struct {
@@ -864,7 +874,12 @@ type ListSharesOfSpacesRow struct {
 }
 
 func (q *Queries) ListSharesOfSpaces(ctx context.Context, arg ListSharesOfSpacesParams) ([]ListSharesOfSpacesRow, error) {
-	rows, err := q.db.Query(ctx, listSharesOfSpaces, arg.UserID, arg.Ids)
+	rows, err := q.db.Query(ctx, listSharesOfSpaces,
+		arg.UserID,
+		arg.Ids,
+		arg.RowOffset,
+		arg.BatchSize,
+	)
 	if err != nil {
 		return nil, err
 	}

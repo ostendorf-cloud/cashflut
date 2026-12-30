@@ -263,7 +263,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 			if out.People, err = q.ListHouseholdPeople(ctx, household.ID); err != nil {
 				return fmt.Errorf("export household entries: %w", err)
 			}
-			if out.PersonShares, err = q.ListPersonShares(ctx, sqlcgen.ListPersonSharesParams{UserID: userID}); err != nil {
+			if out.PersonShares, err = db.ListPersonShares(ctx, q, userID, nil); err != nil {
 				return fmt.Errorf("export household allocations: %w", err)
 			}
 			if out.Registrations, err = q.ListMemberRegistrations(ctx, household.ID); err != nil {
@@ -302,7 +302,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		if out.Depots, err = depots(ctx, q, userID); err != nil {
 			return err
 		}
-		shares, err := q.ListSharesOfSpaces(ctx, sqlcgen.ListSharesOfSpacesParams{UserID: userID})
+		shares, err := db.ListSharesOfSpaces(ctx, q, userID, nil)
 		if err != nil {
 			return fmt.Errorf("list the shares: %w", err)
 		}

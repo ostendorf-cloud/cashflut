@@ -565,3 +565,31 @@ func TestDeletedAccountPlacement(t *testing.T) {
 		t.Fatal("the deleted placement survived the next save")
 	}
 }
+
+func TestAccountSharePages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	var h gen.Household
+	p.do("POST", "/v1/households", map[string]string{"name": "Home"}, 201, &h)
+	a := p.account(bankstub.CurrentIBAN)
+	p.do("PUT", "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+ SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,100) WHERE id=$1`, a.Id)
+	f.exec(t, `INSERT INTO household_people(space_id,name) SELECT space_id,'Person '||i FROM accounts CROSS JOIN generate_series(1,50) i WHERE id=$1`, a.Id)
+	f.exec(t, `INSERT INTO household_person_shares(space_id,account_id,person_id,percent) SELECT a.space_id,a.id,p.id,1 FROM accounts a JOIN household_people p ON p.space_id=a.space_id WHERE p.user_id IS NULL AND a.name='Same'`)
+	var list gen.AccountList
+	p.get("/v1/accounts?limit=200", &list)
+	var total int
+	for _, item := range list.Items {
+		if item.PersonShares != nil {
+			total += len(*item.PersonShares)
+		}
+	}
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	if total != 5050 || len(*data.Household.PersonShares) != total {
+		t.Fatalf("listed %d, exported %d", total, len(*data.Household.PersonShares))
+	}
+}

@@ -119,7 +119,7 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 	for i, row := range rows {
 		ids[i] = row.ID
 	}
-	people, err := q.ListPersonShares(ctx, sqlcgen.ListPersonSharesParams{UserID: userID, Ids: ids})
+	people, err := db.ListPersonShares(ctx, q, userID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read household allocations: %w", err)
 	}
@@ -127,7 +127,7 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UU
 	for _, p := range people {
 		byAccount[p.AccountID] = append(byAccount[p.AccountID], p)
 	}
-	shares, err := q.ListSharesOfSpaces(ctx, sqlcgen.ListSharesOfSpacesParams{UserID: userID, Ids: ids})
+	shares, err := db.ListSharesOfSpaces(ctx, q, userID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list the shares: %w", err)
 	}
