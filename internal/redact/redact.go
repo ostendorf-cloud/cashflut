@@ -169,11 +169,6 @@ func removeIBANs(text string) string {
 			break
 		}
 		start, end := from+at[0], from+at[1]
-		// The search begins inside the text, so the start of a word is checked here.
-		if start > 0 && alphanumeric(text[start-1]) {
-			from = start + 1
-			continue
-		}
 		for end > start && (!alphanumeric(text[end-1]) || !validIBAN(text[start:end])) {
 			end--
 		}

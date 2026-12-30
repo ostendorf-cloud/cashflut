@@ -16,6 +16,7 @@ func TestClean(t *testing.T) {
 		{Email: "ben.becker@example.com"},
 	})
 	for text, want := range map[string]string{
+		"IBANDE89+3704+0044+0532+0130+00":                           "IBAN[number]",
 		"DE89+3704+0044+0532+0130+00":                               "[number]",
 		"ANNALENAMU-ELLER":                                          "[name]",
 		"MÜLLERAN-NALENA":                                           "[name]",

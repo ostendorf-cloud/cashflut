@@ -1002,7 +1002,8 @@ func TestFormattedHouseholdDataInModelRequests(t *testing.T) {
 	anna.do(http.MethodPut, "/v1/households/"+h.Id.String()+"/people/"+entry.Id.String(), map[string]any{
 		"name": "Alex Smith", "updated_at": entry.UpdatedAt, "ibans": []string{"DE89370400440532013000"},
 	}, http.StatusOK, nil)
-	const formatted = "A-l-e-x DE89_3704_0044_0532_0130_00 ALEXSM-ITH DE89+3704+0044+0532+0130+00"
+	const formatted = "IBANDE89+3704+0044+0532+0130+00 " +
+		"A-l-e-x DE89_3704_0044_0532_0130_00 ALEXSM-ITH DE89+3704+0044+0532+0130+00"
 	anna.enter(common.Id, "-10", formatted, "Shopping "+formatted)
 	f.sweep(t)
 	if len(model.requests()) == 0 {
