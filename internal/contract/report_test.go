@@ -74,3 +74,25 @@ func TestMissingBooking(t *testing.T) {
 		})
 	}
 }
+
+func TestPageOrderAndShares(t *testing.T) {
+	t.Parallel()
+	due := date(t, "2027-01-31")
+	a := State{anchor: due, Contract: Contract{ID: uuid.MustParse("01970000-0000-7000-8000-000000000001"), Share: big.NewRat(1, 2), Terms: Terms{Due: due, Interval: Quarterly, Amount: "12.99", Currency: "EUR"}}}
+	b := a
+	b.ID = uuid.MustParse("01970000-0000-7000-8000-000000000002")
+	b.Interval = Monthly
+	c := a
+	c.ID = uuid.New()
+	c.anchor = date(t, "2027-01-30")
+	c.Currency = "USD"
+	in := Signals{States: []State{b, c, a}}
+	report := group(in, Filter{Layout: "page", Scope: Person})
+	if len(report.Page) != 3 || report.Page[0].Currency != "USD" || report.Page[1].Items[0].ID != a.ID || report.Confirmed[0].Fixed.FloatString(2) != "8.67" {
+		t.Fatal("expected ascending date across schedules, ID ties and rounded shares")
+	}
+	desc := group(in, Filter{Layout: "page", Scope: Person, Order: "desc"})
+	if desc.Page[0].Items[0].ID != a.ID || desc.Page[2].Currency != "USD" {
+		t.Fatal("descending dates reversed the tie")
+	}
+}

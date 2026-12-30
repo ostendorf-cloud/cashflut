@@ -74,6 +74,8 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	Renews               time.Time
+	Evidence             int
 	schedule             []State
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
@@ -293,6 +295,12 @@ func (f *follower) follow(ctx context.Context, c Contract, today time.Time) Stat
 	}
 	s.Ended = s.final(today)
 	s.CancelBy = cancelBy(c.Terms, today)
+	if c.RenewalMonths > 0 && !c.Ends.IsZero() {
+		s.Renews = c.Ends
+		for term := 1; s.Renews.Before(today); term++ {
+			s.Renews = AddMonths(c.Ends, term*c.RenewalMonths)
+		}
+	}
 	return s
 }
 

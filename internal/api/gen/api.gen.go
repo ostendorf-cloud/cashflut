@@ -3555,6 +3555,11 @@ type Contract struct {
 	// Examples: 12
 	RenewalMonths *int `json:"renewal_months"`
 
+	// RenewsOn Next term boundary of an automatically renewing contract.
+	//
+	// Examples: 2027-01-31
+	RenewsOn *string `json:"renews_on,omitempty"`
+
 	// Saving Money saved and not spent: it has its own sums.
 	//
 	// Examples: false
@@ -3857,6 +3862,11 @@ type ContractSuggestion struct {
 	//
 	// Examples: 12.99
 	Amount string `json:"amount"`
+
+	// CategoryId Category of the last matching booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
 
 	// Charges The number of payments.
 	//
@@ -8255,6 +8265,11 @@ type RecurringRow struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
 
+	// Charges Matching bookings behind a suggestion.
+	//
+	// Examples: 3
+	Charges *int `json:"charges,omitempty"`
+
 	// CounterpartyIban IBAN to match, if known.
 	//
 	// Examples:
@@ -8332,6 +8347,11 @@ type RecurringRow struct {
 	//
 	// Examples: 120.00
 	Monthly string `json:"monthly"`
+
+	// MyAmount Personal part of the payment.
+	//
+	// Examples: 50.00
+	MyAmount *string `json:"my_amount,omitempty"`
 
 	// Name Name of the income.
 	//

@@ -231,7 +231,7 @@ func recurringGroup(g *contract.Group) gen.RecurringGroup {
 			changes = &list
 		}
 		x.Items = append(x.Items, gen.RecurringRow{
-			LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
+			MyAmount: optional(e.MyAmount()), Charges: optionalNumber(e.Evidence), LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
 			FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 			SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 			CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,

@@ -7512,6 +7512,16 @@ export interface components {
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
             /**
+             * @description Personal part of the payment.
+             * @example 50.00
+             */
+            my_amount?: string;
+            /**
+             * @description Matching bookings behind a suggestion.
+             * @example 3
+             */
+            charges?: number;
+            /**
              * @description Cost or receipt.
              * @example cost
              * @enum {string}
@@ -7926,6 +7936,11 @@ export interface components {
         /** @description A contract with its current amount and due date. */
         Contract: {
             /**
+             * @description Next term boundary of an automatically renewing contract.
+             * @example 2027-01-31
+             */
+            renews_on?: string;
+            /**
              * Format: uuid
              * @description Saved category or category of the latest payment.
              * @example 01970000-0000-7000-8000-000000000001
@@ -8147,6 +8162,12 @@ export interface components {
         };
         /** @description A recurring payment that is no contract yet. */
         ContractSuggestion: {
+            /**
+             * Format: uuid
+             * @description Category of the last matching booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
             /**
              * Format: uuid
              * @description The id of its latest transaction.
