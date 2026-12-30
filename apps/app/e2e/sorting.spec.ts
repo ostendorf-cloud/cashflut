@@ -97,8 +97,14 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         ai_run_id: run,
       }
       const nextRun = categoryId(personalSpace.id, 5)
-      const second = { ...item, id: categoryId(personalSpace.id, 6), ai_run_id: nextRun }
-      const third = { ...second, id: categoryId(personalSpace.id, 7) }
+      const second = {
+        ...item,
+        own_transfer: true,
+        amount: '123.45',
+        id: categoryId(personalSpace.id, 6),
+        ai_run_id: nextRun,
+      }
+      const third = { ...second, amount: '-678.90', id: categoryId(personalSpace.id, 7) }
       let corrected = false
       let single = true
       let active = true
@@ -186,6 +192,18 @@ for (const locale of ['en-US', 'de-DE'] as const) {
       await expect(page).toHaveURL(/through=2026-01-03/)
       await page.getByRole('button', { name: de ? 'Umsätze anzeigen' : 'Show payments' }).click()
       await expect(origin).toHaveCount(2)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+        await expect(page.locator('html')).toHaveClass(colorScheme === 'dark' ? /dark/ : /^((?!dark).)*$/)
+        for (const amount of [/123[.,]45/, /678[.,]90/]) {
+          const value = page.getByText(amount)
+          await expect(value).toBeVisible()
+          await expect(value).toHaveCSS(
+            'color',
+            await value.evaluate((el) => getComputedStyle(document.body).color),
+          )
+        }
+      }
       await page
         .getByRole('button', { name: de ? 'Rückgängig' : 'Undo', exact: true })
         .first()

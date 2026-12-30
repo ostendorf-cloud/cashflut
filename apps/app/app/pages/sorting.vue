@@ -244,7 +244,8 @@ function count(s: (typeof sections)[number]) {
           <div class="min-w-0 break-words">
             <p>{{ titleOf(item) }} · {{ day(item.booking_date) }}</p>
             <p>
-              <SignedAmount :amount="item.amount" :currency="item.currency" /> · {{ name(item.category_id) }}
+              <SignedAmount :amount="item.amount" :currency="item.currency" :transfer="item.own_transfer" /> ·
+              {{ name(item.category_id) }}
             </p>
             <p v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }} {{ item.ai_score }}</p>
             <p v-if="item.suggestion">
