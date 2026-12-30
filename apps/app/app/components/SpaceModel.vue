@@ -178,6 +178,9 @@ async function send(
 </script>
 <template>
   <div class="space-y-3 border-t py-4">
+    <h3 class="font-semibold">{{ label }}</h3>
+    <p v-if="space.confirmed && space.pending" role="status">{{ t('settings.ai.pending') }}</p>
+    <p v-if="space.destination" class="break-all">{{ labels.current }} · {{ space.destination }}</p>
     <p class="text-sm text-muted-foreground">{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
     <p v-if="space.has_key">{{ t('settings.ai.supplier', { name: supplier }) }}</p>
     <p v-if="space.destination" class="break-all">{{ labels.current }} {{ space.destination }}</p>

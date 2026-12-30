@@ -195,27 +195,28 @@ onUnmounted(cancelPress)
       class="divide-y overflow-hidden rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :aria-label="label"
     >
-      <template v-for="(item, index) in items" :key="item.id">
-        <li
+      <li
+        v-for="(item, index) in items"
+        :key="item.id"
+        :ref="(element) => keepRow(item.id, element)"
+        tabindex="-1"
+        class="group outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        @pointerdown="press($event, item.id)"
+        @pointermove="cancelPress"
+        @pointercancel="cancelPress"
+        @pointerup="cancelPress"
+        @click.capture="suppress($event, item.id)"
+      >
+        <h3
           v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
-          role="presentation"
           class="flex flex-wrap justify-between gap-2 p-3 font-semibold"
         >
           <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
           <span v-for="[unit, total] in totals.get(item.booking_date)" :key="unit">{{
             signedMoney(total, unit)
           }}</span>
-        </li>
-        <li
-          :ref="(element) => keepRow(item.id, element)"
-          tabindex="-1"
-          class="group flex items-start justify-between gap-4 p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          @pointerdown="press($event, item.id)"
-          @pointermove="cancelPress"
-          @pointercancel="cancelPress"
-          @pointerup="cancelPress"
-          @click.capture="suppress($event, item.id)"
-        >
+        </h3>
+        <div class="flex items-start justify-between gap-4 p-4">
           <label
             v-if="selectable"
             :class="
@@ -395,8 +396,8 @@ onUnmounted(cancelPress)
               {{ t('statistics.booked', { amount: signedMoney(item.amount, item.currency) }) }}
             </p>
           </div>
-        </li>
-      </template>
+        </div>
+      </li>
     </ul>
     <UiButton
       v-if="more"
