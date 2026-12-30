@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import type { Transaction } from '@cashflut/api-client'
-const props = defineProps<{ space?: string; currency?: string; income?: boolean }>()
+const props = defineProps<{ space?: string; currency?: string; direction?: 'income' | 'cost' }>()
 const selected = defineModel<Transaction | null>({ required: true })
 const { t } = useI18n()
 const { day, signedMoney } = useFormat()
@@ -14,12 +14,15 @@ const rows = computed(
       .filter(
         (row) =>
           (!props.currency || row.currency === props.currency) &&
-          (props.income === undefined || props.income !== isNegative(row.amount)),
+          (props.direction === undefined || (props.direction === 'income') !== isNegative(row.amount)),
       ) ?? [],
 )
 const options = computed(() => [
   { value: '', label: t('payments.select') },
-  ...rows.value.map((row) => ({
+  ...[
+    ...(selected.value && !rows.value.some((row) => row.id === selected.value?.id) ? [selected.value] : []),
+    ...rows.value,
+  ].map((row) => ({
     value: row.id,
     label: [
       titleOf(row),

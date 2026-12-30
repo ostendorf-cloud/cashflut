@@ -12,6 +12,7 @@ import {
   figureQuery,
   orderCategoryIds,
   parseChoice,
+  recipientFilter,
   parseFigure,
 } from '../app/utils/statistics'
 
@@ -100,4 +101,25 @@ it('keeps settled purchases distinct from exclusions and zero bookings', () => {
   expect(fullyRepaid('-10', null)).toBe(false)
   expect(fullyRepaid('0.00', '0.00')).toBe(false)
   expect(fullyRepaid('10', '0.00')).toBe(false)
+})
+
+it('opens one recipient without putting a name or IBAN in the filters', () => {
+  expect(
+    recipientFilter(
+      { view: 'household', from: '2010-03', currency: '123', counterparty: 'Market' },
+      '2026-03-05',
+      '-0.01',
+      'CHF',
+      false,
+    ),
+  ).toEqual({ view: 'person', currency: 'CHF', from: '2025-04', to: '2026-03', side: 'spending' })
+  expect(
+    recipientFilter(
+      { view: 'household', from: '2025-03', to: '2025-03', currency: 'EUR' },
+      '2026-03-05',
+      '10',
+      'USD',
+      true,
+    ),
+  ).toEqual({ view: 'household', from: '2025-03', to: '2025-03', currency: 'EUR', side: 'income' })
 })

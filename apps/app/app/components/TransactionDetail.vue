@@ -104,6 +104,12 @@ function back() {
         </div>
       </dl>
       <template v-if="booked">
+        <NuxtLink
+          v-if="booked.counterparty_name || booked.counterparty_iban"
+          class="underline"
+          :to="localePath('/recipients/' + booked.id)"
+          >{{ t('recipient.open') }}</NuxtLink
+        >
         <PaymentPicker :booking="booked" :accounts="accounts.data.value?.items ?? []" />
         <p>
           {{

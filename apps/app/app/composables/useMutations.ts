@@ -765,6 +765,14 @@ export function useMutations(onSorted?: () => Promise<void>) {
     },
     onSuccess: () => reread('overview'),
   })
+  const changeRecipient = useMutation({
+    mutation: async ({ id, input }: { id?: string; input?: Schemas['RecipientGroupInput'] }) => {
+      if (id && input) await $api.PUT('/v1/recipient-groups/{id}', { params: { path: { id } }, body: input })
+      else if (id) await $api.DELETE('/v1/recipient-groups/{id}', { params: { path: { id } } })
+      else if (input) await $api.POST('/v1/recipient-groups', { body: input })
+    },
+    onSuccess: () => reread('statistics'),
+  })
   const choosePayment = useMutation({
     mutation: async ({ id, choice }: { id: string; choice: Schemas['PaymentChoice'] }) => {
       await $api.PUT('/v1/transactions/{id}/recurrence', { params: { path: { id } }, body: choice })
@@ -789,6 +797,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
   })
   return {
     saveOverview,
+    changeRecipient,
     choosePayment,
     saveIncome,
     changeIncome,

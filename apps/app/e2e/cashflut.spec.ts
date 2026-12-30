@@ -745,6 +745,30 @@ test.describe('signed in', () => {
     await expectNoSidewaysScroll(page)
   })
 
+  test('groups a recipient privately and reloads by booking ID', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/transactions/' + sampleId(1000))
+    await page.getByRole('link', { name: 'View recipient' }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Corner Bakery' })).toBeVisible()
+    await page.getByRole('button', { name: 'Manage groups' }).click()
+    await page.getByLabel('Group name', { exact: true }).fill('Daily errands')
+    await page.getByRole('button', { name: 'Include name' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Daily errands' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Daily errands' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    const persisted = await page.evaluate(async () => {
+      const keys = await caches.keys()
+      const requests = await Promise.all(
+        keys.map(async (key) => (await (await caches.open(key)).keys()).map((r) => r.url)),
+      )
+      return JSON.stringify([localStorage, sessionStorage, location.href, requests])
+    })
+    expect(persisted).not.toMatch(/Corner Bakery|Daily errands|v1\/(transactions|recipients)/)
+  })
+
   test('returns from a booking to the second page on a phone', async ({ page, context }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])

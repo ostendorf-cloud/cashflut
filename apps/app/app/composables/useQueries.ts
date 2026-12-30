@@ -730,3 +730,31 @@ export function usePayments(id: MaybeRefOrGetter<string>) {
     getNextPageParam: (lastPage) => lastPage.next_cursor,
   })
 }
+
+export function useRecipient(id: MaybeRefOrGetter<string>, filter: MaybeRefOrGetter<RecipientFilter | null>) {
+  const { $api } = useNuxtApp()
+  return useInfiniteQuery({
+    key: () => ['statistics', 'recipient', toValue(id), JSON.stringify(toValue(filter))],
+    enabled: () => !!toValue(filter),
+    initialPageParam: '',
+    query: async ({ signal, pageParam }) =>
+      body(
+        await $api.GET('/v1/recipients/{id}', {
+          params: {
+            path: { id: toValue(id) },
+            query: { ...toValue(filter)!, limit: 30, cursor: pageParam || undefined },
+          },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.payments.next_cursor,
+  })
+}
+
+export function useRecipientGroups() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: ['statistics', 'recipient-groups'],
+    query: async ({ signal }) => body(await $api.GET('/v1/recipient-groups', { signal })),
+  })
+}

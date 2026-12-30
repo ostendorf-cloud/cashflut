@@ -100,6 +100,7 @@ const germanBanks: Schemas['Bank'][] = [
 ]
 
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
+let personalGroups: Schemas['RecipientGroup'][] = []
 let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
@@ -477,6 +478,7 @@ function act(action: string) {
     claim = undefined
     resetAccount()
     settings = { horizon: 'month_end', choices: [] }
+    personalGroups = []
     receipts = []
     state = seed(Date.now())
     limited = null
@@ -1076,6 +1078,35 @@ createServer(async (request, response) => {
     return send(response, 200, netWorthOf(view, url.searchParams.get('month')!, state.accounts))
   }
 
+  if (resource === 'recipient-groups') {
+    if (method === 'GET') return send(response, 200, { items: personalGroups })
+    const input = body as Schemas['RecipientGroupInput']
+    const group = {
+      id: id(counter++),
+      name: input.name,
+      aliases: (input.add ?? []).map((seed) => ({
+        id: id(counter++),
+        kind: seed.kind,
+        value: state.transactions.find((t) => t.id === seed.transaction_id)!.counterparty_name.toLowerCase(),
+      })),
+    }
+    personalGroups.push(group)
+    return send(response, 201, group)
+  }
+  if (resource === 'recipients') {
+    const transaction = state.transactions.find((t) => t.id === item)!
+    const group = personalGroups[0]
+    const month = url.searchParams.get('to')
+    return send(response, 200, {
+      name: group?.name ?? transaction.counterparty_name,
+      group_id: group?.id,
+      count: 1,
+      total: transaction.amount,
+      average_months: 0,
+      months: [{ month, total: transaction.amount, eligible: false }],
+      payments: page([{ transaction, counted_amount: transaction.amount }]),
+    })
+  }
   if (resource === 'statistics') {
     const query = url.searchParams
     const view = query.get('view') as 'person' | 'household'
