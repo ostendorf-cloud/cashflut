@@ -200,7 +200,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
           await expect(value).toBeVisible()
           await expect(value).toHaveCSS(
             'color',
-            await value.evaluate((el) => getComputedStyle(document.body).color),
+            await page.evaluate(() => getComputedStyle(document.body).color),
           )
         }
       }
