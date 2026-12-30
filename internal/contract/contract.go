@@ -141,8 +141,8 @@ func stored(row sqlcgen.ListContractsRow) (Contract, error) {
 }
 
 // charges reads the outgoing payments of the spaces of a person from a day on.
-func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time) ([]*Charge, error) {
-	params := sqlcgen.ListChargesParams{UserID: userID, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
+func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time, scope Scope) ([]*Charge, error) {
+	params := sqlcgen.ListChargesParams{UserID: userID, Household: scope == Household, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
 	var out []*Charge
 	for {
 		rows, err := q.ListCharges(ctx, params)
@@ -156,7 +156,7 @@ func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			}
 			out = append(out, &Charge{
 				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
-				Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
+				Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
 				Stored: row.CreatedAt, Origin: row.Origin,
 			})
 		}
@@ -190,6 +190,7 @@ func rejections(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Re
 
 // input is what a view is computed from.
 type input struct {
+	through       time.Time
 	contributions []State
 	patterns      map[uuid.UUID][]pattern
 	choices       []sqlcgen.ReadChoicesRow
@@ -201,7 +202,7 @@ type input struct {
 
 // fetch reads the rows of a person. The computation is not part of it, so that it can run without a
 // database connection and without a lock.
-func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (in input, err error) {
+func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, scope Scope) (in input, err error) {
 	rows, err := q.ListContracts(ctx, userID)
 	if err != nil {
 		return in, fmt.Errorf("list the contracts: %w", err)
@@ -226,7 +227,7 @@ func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if err != nil {
 		return in, err
 	}
-	in.charges, err = charges(ctx, q, userID, from)
+	in.charges, err = charges(ctx, q, userID, from, scope)
 	return in, err
 }
 
@@ -236,7 +237,7 @@ func (s *Service) compute(ctx context.Context, in input) (v view, err error) {
 	if err := ctx.Err(); err != nil {
 		return v, fmt.Errorf("follow the contracts: %w", err)
 	}
-	v = in.resolve(s.today())
+	v = in.resolve(ctx, s.today())
 	if err := ctx.Err(); err != nil {
 		return v, err
 	}
@@ -245,7 +246,7 @@ func (s *Service) compute(ctx context.Context, in input) (v view, err error) {
 
 // read computes the view of a person after the transaction has ended. check runs inside it first,
 // when it is not nil.
-func (s *Service) read(ctx context.Context, userID uuid.UUID, check func(*sqlcgen.Queries) error) (v view, err error) {
+func (s *Service) read(ctx context.Context, userID uuid.UUID, scope Scope, check func(*sqlcgen.Queries) error) (v view, err error) {
 	var in input
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if check != nil {
@@ -253,7 +254,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, check func(*sqlcge
 				return err
 			}
 		}
-		in, err = s.fetch(ctx, q, userID)
+		in, err = s.fetch(ctx, q, userID, scope)
 		return err
 	})
 	if err != nil {
@@ -271,7 +272,7 @@ func inSpace[T any](items []T, spaceID *uuid.UUID, space func(T) uuid.UUID) []T 
 
 // List returns the contracts of the own spaces, or of one of them.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]State, error) {
-	v, err := s.read(ctx, userID, nil)
+	v, err := s.read(ctx, userID, Person, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list the contracts: %w", err)
 	}
@@ -295,7 +296,7 @@ func suggestion(series *Series) Suggestion {
 
 // Suggestions returns the recurring payments that are no contract yet.
 func (s *Service) Suggestions(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]Suggestion, error) {
-	v, err := s.read(ctx, userID, nil)
+	v, err := s.read(ctx, userID, Person, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list the suggestions: %w", err)
 	}
@@ -340,7 +341,7 @@ func (s *Service) Summary(ctx context.Context, userID uuid.UUID, scope Scope) (o
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.read(ctx, userID, needs(ctx, userID, scope))
+	v, err := s.read(ctx, userID, scope, needs(ctx, userID, scope))
 	if err != nil {
 		return out, err
 	}
@@ -362,7 +363,7 @@ func (s *Service) overview(ctx context.Context, userID uuid.UUID, scope Scope, w
 	if scope != Person && scope != Household {
 		return nil, Summary{}, fault.Invalid
 	}
-	v, err := s.read(ctx, userID, nil)
+	v, err := s.read(ctx, userID, scope, nil)
 	if err != nil {
 		return nil, Summary{}, fmt.Errorf("list the contracts: %w", err)
 	}
@@ -501,7 +502,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Terms) (out S
 		if err := linkNew(ctx, q, userID, id, spaceID, in, false); err != nil {
 			return err
 		}
-		rows, err = s.fetch(ctx, q, userID)
+		rows, err = s.fetch(ctx, q, userID, Person)
 		return err
 	})
 	if err != nil {
@@ -605,7 +606,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms, re
 		}); err != nil {
 			return fmt.Errorf("change the contract: %w", err)
 		}
-		rows, err = s.fetch(ctx, q, userID)
+		rows, err = s.fetch(ctx, q, userID, Person)
 		return err
 	})
 	if err != nil {
@@ -630,7 +631,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 // Reject turns a suggestion down, by the ID it has now. The suggestion is found before the spaces
 // are locked, so that the others of a household do not wait for the computation.
 func (s *Service) Reject(ctx context.Context, userID, id uuid.UUID) error {
-	v, err := s.read(ctx, userID, nil)
+	v, err := s.read(ctx, userID, Person, nil)
 	if err != nil {
 		return fmt.Errorf("find the suggestion: %w", err)
 	}

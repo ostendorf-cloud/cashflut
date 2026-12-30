@@ -59,6 +59,16 @@ func (a *api) saveIncome(ctx context.Context, id *uuid.UUID, b *gen.IncomeInput)
 		return err
 	}
 	defer leave()
+	t.StartEdit, t.EndEdit = b.StartsOn, b.EndsOn
+	if b.AmountChanges != nil {
+		for _, change := range *b.AmountChanges {
+			day, err := time.Parse(time.DateOnly, change.EffectiveOn)
+			if err != nil {
+				return fault.Invalid
+			}
+			t.Changes = append(t.Changes, contract.AmountChange{Effective: day, Amount: change.Amount})
+		}
+	}
 	return a.Contracts.SaveIncome(ctx, user, id, b.SuggestionId, b.PersonId, b.UserId, t)
 }
 
@@ -114,6 +124,7 @@ func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
 			r.PersonID = nil
 		}
 		saved = append(saved, gen.SavedIncome{
+			StartsOn: optional(r.StartsOn), EndsOn: optional(r.EndsOn),
 			PersonId: r.PersonID, UserId: r.MemberID,
 			CategoryId: r.CategoryID, Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
 			Interval:     gen.ContractInterval(r.BillingInterval),
@@ -175,14 +186,25 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 		}
 		for _, e := range g.Items {
 			var first, due, arrears *string
+			if g.Income && !e.Estimate {
+				first = contractDay(e.Due)
+			}
 			if e.Outstanding != nil {
-				first = optional(e.Due.Format(time.DateOnly))
 				due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
 				if e.MemberID != nil {
 					e.PersonID = nil
 				}
 			}
+			var changes *[]gen.IncomeChange
+			if len(e.Changes) > 0 {
+				list := make([]gen.IncomeChange, 0, len(e.Changes))
+				for _, change := range e.Changes {
+					list = append(list, gen.IncomeChange{EffectiveOn: change.Effective.Format(time.DateOnly), Amount: change.Amount, ScopedAmount: &change.ScopedAmount})
+				}
+				changes = &list
+			}
 			x.Items = append(x.Items, gen.RecurringRow{
+				StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
 				FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 				SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,

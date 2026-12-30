@@ -2527,7 +2527,7 @@ paths:
       operationId: "setPaymentChoice"
       tags: ["contracts"]
       summary: "Choose how a booking pays a recurring record"
-      description: "Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded."
+      description: "Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded. Switches may be at most 20 years ahead and count toward the history limits."
       parameters:
         - name: "id"
           in: "path"
@@ -3678,6 +3678,17 @@ paths:
           "application/json":
             schema:
               $ref: "#/components/schemas/IncomeInput"
+            example:
+              name: Salary
+              account_id: "01970000-0000-7000-8000-000000000001"
+              counterparty_name: Employer
+              counterparty_iban: ""
+              interval: monthly
+              currency: EUR
+              amount: "1000.00"
+              next_due_on: "2026-06-25"
+              starts_on: "2026-06-01"
+              amount_changes: [{ effective_on: "2026-07-01", amount: "2000.00" }]
       responses:
         "204":
           description: "The result."
@@ -3698,7 +3709,7 @@ paths:
       operationId: "updateIncome"
       tags: ["contracts"]
       summary: "Correct a saved receipt on the same account"
-      description: "Correct a saved receipt on the same account."
+      description: "Omit bounds to keep them or send an empty string to clear a bound. Dates must be ordered. Supply at most one positive amount per effective day."
       security: [{"session": [], "csrf": []}]
       parameters: [{"name": "id", "in": "path", "required": true, "description": "The identifier.", "schema": {"type": "string", "format": "uuid"}, "example": "01970000-0000-7000-8000-000000000001"}]
       requestBody:
@@ -3707,6 +3718,17 @@ paths:
           "application/json":
             schema:
               $ref: "#/components/schemas/IncomeInput"
+            example:
+              name: Salary
+              account_id: "01970000-0000-7000-8000-000000000001"
+              counterparty_name: Employer
+              counterparty_iban: ""
+              interval: monthly
+              currency: EUR
+              amount: "1000.00"
+              next_due_on: "2026-06-25"
+              starts_on: "2026-06-01"
+              amount_changes: [{ effective_on: "2026-07-01", amount: "2000.00" }]
       responses:
         "204":
           description: "The result."
@@ -11659,11 +11681,36 @@ components:
       type: "string"
       description: "Whose contracts are summed up."
       enum: ["person", "household"]
+    IncomeChange:
+      type: "object"
+      description: "An amount in force from one day until the following change."
+      required: ["effective_on", "amount"]
+      properties:
+        effective_on: { type: "string", description: "First day with this amount.", examples: ["2026-07-01"] }
+        amount: { type: "string", description: "Positive decimal amount.", examples: ["2000.00"] }
+        scoped_amount: { type: "string", description: "Amount for the selected view in a recurring report. The editable amount remains in amount.", examples: ["1000.00"], readOnly: true }
+    ForecastPayment:
+      type: "object"
+      description: "One scheduled receipt or cost for this view."
+      required: ["name", "due_on", "amount", "income"]
+      properties:
+        name: { type: "string", description: "Name of the entry.", examples: ["Salary"] }
+        due_on: { type: "string", description: "Original due date.", examples: ["2026-06-30"] }
+        amount: { type: "string", description: "Positive amount for this view.", examples: ["1000.00"] }
+        income: { type: "boolean", description: "True for a receipt, false for a cost.", examples: [true] }
     IncomeInput:
       type: "object"
-      description: "A positive receipt. Set suggestion_id on creation to confirm an estimate."
+      description: "A positive receipt. Set suggestion_id on creation to confirm an estimate. Bounds and amount changes may be at most 20 years ahead. Each income allows 2000 changes including switches. A space allows 24000 changes across income and contracts."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on"]
       properties:
+        starts_on: { type: "string", description: "First eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2026-01-01"] }
+        ends_on: { type: "string", description: "Last eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2027-01-01"] }
+        amount_changes:
+          type: "array"
+          description: "Changes by effective date. Omitted dates keep their terms."
+          maxItems: 120
+          items:
+            $ref: "#/components/schemas/IncomeChange"
         person_id:
           type: "string"
           format: "uuid"
@@ -11785,6 +11832,13 @@ components:
       description: "Original entries before following bookings."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id"]
       properties:
+        starts_on: { type: "string", description: "First eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2026-01-01"] }
+        ends_on: { type: "string", description: "Last eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2027-01-01"] }
+        amount_changes:
+          type: "array"
+          description: "Changes by effective date. Omitted dates keep their terms."
+          items:
+            $ref: "#/components/schemas/IncomeChange"
         person_id:
           type: "string"
           format: "uuid"
@@ -11889,6 +11943,13 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        starts_on: { type: "string", description: "First eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2026-01-01"] }
+        ends_on: { type: "string", description: "Last eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2027-01-01"] }
+        amount_changes:
+          type: "array"
+          description: "Changes by effective date. Omitted dates keep their terms."
+          items:
+            $ref: "#/components/schemas/IncomeChange"
         person_id:
           type: "string"
           format: "uuid"
@@ -11901,7 +11962,7 @@ components:
           examples: ["01970000-0000-7000-8000-000000000003"]
         first_due_on:
           type: "string"
-          description: "Original due date of a monthly contribution. Keep this date when editing to preserve the schedule."
+          description: "Original due date of a saved receipt. Keep this date when editing to preserve the schedule."
           examples: ["2026-01-31"]
         late:
           type: "boolean"
@@ -13692,6 +13753,13 @@ components:
       description: "The forecast of one currency."
       required: ["currency", "balance", "accounts_missing", "full_months", "usual", "months", "interest", "left_per_month", "goals_per_month", "goals_state", "after_tax", "estimated_tax"]
       properties:
+        suggest_income: { type: "boolean", description: "Income suggestions available without scheduled receipts.", examples: [true] }
+        receipts_per_month: { type: "string", description: "Average scheduled receipts over the next twelve full months.", examples: ["1200.00"] }
+        schedule:
+          type: "array"
+          description: "Outstanding payments in this currency, including overdue payments."
+          items:
+            $ref: "#/components/schemas/ForecastPayment"
         after_tax:
           type: "boolean"
           description: "Whether interest includes the estimated deduction."
@@ -13717,7 +13785,7 @@ components:
           examples: [0]
         full_months:
           type: "integer"
-          description: "The full months of history the averages cover, at most 12."
+          description: "Consecutive months through last month with bookings on every active account, excluding each first month, at most 12."
           minimum: 0
           examples: [12]
         usual:
@@ -13737,7 +13805,7 @@ components:
           examples: ["200.00"]
         left_per_month:
           type: ["string", "null"]
-          description: "Usual income minus usual spending plus moved, minus the contracts that are no savings. Null without enough history."
+          description: "Usual income plus scheduled receipts minus usual spending plus moved, minus non-savings contracts. Null without enough history."
           pattern: "^-?[0-9]{1,19}\\.[0-9]{2}$"
           examples: ["520.00"]
         goals_per_month:
@@ -13757,7 +13825,7 @@ components:
       properties:
         income:
           type: "string"
-          description: "Average income without the payments of contracts."
+          description: "Average income excluding settled recurring payments."
           pattern: "^-?[0-9]{1,19}\\.[0-9]{2}$"
           examples: ["3000.00"]
         spending:
@@ -13785,6 +13853,7 @@ components:
       description: "The balance expected at the end of a month."
       required: ["month", "amount", "low", "high", "contracts", "interest", "deposits", "after_tax", "estimated_tax"]
       properties:
+        receipts: { type: "string", description: "Scheduled income included this month.", examples: ["1200.00"] }
         after_tax:
           type: "boolean"
           description: "Whether interest includes the estimated deduction."

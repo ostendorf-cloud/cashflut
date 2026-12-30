@@ -85,3 +85,24 @@ func TestContributionArrears(t *testing.T) {
 		}
 	}
 }
+
+func TestIncomeBoundsKeepTheAnchorAndClaims(t *testing.T) {
+	t.Parallel()
+	c := monthlyContract(t, 1, "1000", "2026-01-31")
+	c.Starts = date(t, "2026-02-28")
+	c.Ends = date(t, "2026-04-30")
+	entries := payments(t, "2026-01-31 1000", "2026-02-28 1000")
+	in := input{income: true, contracts: []Contract{c}, charges: entries}
+	v := in.resolve(t.Context(), date(t, "2026-03-15"))
+	if v.claimed[entries[0].ID] || !v.claimed[entries[1].ID] {
+		t.Fatal("incorrect claims at start")
+	}
+	got := expectedPayments(v.states, Person, date(t, "2026-05-31"))
+	if len(got) != 2 || got[0].Due != date(t, "2026-03-31") || got[1].Due != c.Ends {
+		t.Fatal("month end anchor or inclusive end lost")
+	}
+	ended := in.resolve(t.Context(), date(t, "2026-05-15"))
+	if !ended.claimed[entries[1].ID] || len(expectedPayments(ended.states, Person, date(t, "2026-07-01"))) != 0 {
+		t.Fatal("ended income changed past claims")
+	}
+}

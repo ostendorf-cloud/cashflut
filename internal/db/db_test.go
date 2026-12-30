@@ -194,6 +194,13 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if contributions {
 			seedContributionUpgrade(t, conn)
 		}
+		bounds := strings.HasSuffix(source.Path, "_income_bounds.sql")
+		if bounds {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO recurring_incomes(id,space_id,account_id,name,amount,currency,billing_interval,due_on)
+ SELECT uuidv7(),space_id,id,'legacy income',10,'EUR','monthly',current_date FROM accounts LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		before := schema(t, conn)
 		purchaseShares := strings.HasSuffix(source.Path, "_tax_purchase_shares.sql")
 		if purchaseShares {
@@ -227,6 +234,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if bounds {
+			if _, err := conn.ExecContext(t.Context(), "UPDATE recurring_incomes SET starts_on='2027-01-02',ends_on='2027-01-01'"); err == nil {
+				t.Fatal("accepted reversed bounds")
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE recurring_incomes SET starts_on=current_date WHERE starts_on IS NULL AND ends_on IS NULL"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "populated income dates") {
+				t.Fatal("expected protection for income dates", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE recurring_incomes SET starts_on=NULL"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if contributions {
 			checkContributionUpgrade(t, conn)
 		}

@@ -86,6 +86,7 @@ func TestForecastOfAPersonAndAHousehold(t *testing.T) {
 		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
 		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
 	} {
+		want.Receipts = new("0.00")
 		if diff := cmp.Diff(want, got.Months[i]); diff != "" {
 			t.Errorf("month %d: %s", i, diff)
 		}
@@ -363,5 +364,159 @@ func TestForecastKeepsInterestInOtherCurrencies(t *testing.T) {
 	}
 	if diff := cmp.Diff(map[string]string{"EUR": "0.00", "USD": "40.00"}, got); diff != "" {
 		t.Errorf("usual income (-want +got):\n%s", diff)
+	}
+}
+
+func TestForecastCommonHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.clock.Advance(time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
+	p := f.signIn(t, ada)
+	var bills, pay gen.Account
+	for name, a := range map[string]*gen.Account{"Bills": &bills, "Pay": &pay} {
+		p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": name, "kind": "current", "currency": "EUR", "balance": "500", "date": "2026-06-15"}, 201, a)
+	}
+	for _, m := range []string{"01", "02", "03", "04", "05"} {
+		p.book(bills.Id, "2026-"+m+"-01", "-900", "Rent")
+		if m > "02" {
+			p.book(pay.Id, "2026-"+m+"-25", "1000", "Employer")
+		}
+	}
+	rent := contractBody(bills.Id, "Rent", "900", "monthly", "2026-07-01")
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	got := p.euros("person")
+	if got.FullMonths != 2 || got.LeftPerMonth != nil || len(got.Months) != 0 {
+		t.Errorf("short history %d %s %+v", got.FullMonths, text(got.LeftPerMonth), got.Usual)
+	}
+	p.book(pay.Id, "2026-02-25", "1000", "Employer")
+	got = p.euros("person")
+	if got.FullMonths != 3 || text(got.LeftPerMonth) != "100.00" {
+		t.Errorf("common history %d %s", got.FullMonths, text(got.LeftPerMonth))
+	}
+	p.book(pay.Id, "2026-06-10", "1000", "Employer")
+	input := incomeBody(pay.Id, "1000", "2026-06-25")
+	input.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = p.euros("person")
+	if got.Months[0].Amount != text(got.Balance) || got.Months[1].Amount != "1100.00" {
+		t.Errorf("early receipt %s %s %+v", got.Months[0].Amount, got.Months[1].Amount, got.Usual)
+	}
+}
+
+func TestForecastTransferRent(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Cash", "current", "0")
+	p.history(a.Id, 4, map[string]string{"Employer": "1000"})
+	p.history(a.Id, 4, map[string]string{"Rent": "-900"}, p.category(p.me.PersonalSpaceId, "transfers").Id)
+	rent := contractBody(a.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	got := p.euros("person")
+	if text(got.LeftPerMonth) != "100.00" {
+		t.Errorf("rent %s %+v", text(got.LeftPerMonth), got.Usual)
+	}
+}
+
+func TestForecastGapAndPrivateSuggestion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	makeHousehold(t, owner, member)
+	private := owner.manualAccount("Pay", "current", "100")
+	for _, m := range []int{-5, -4, -2, -1} {
+		owner.book(private.Id, monthStart(m)[:8]+"28", "1000", "Employer")
+	}
+	got := owner.euros("person")
+	if got.FullMonths != 2 || len(got.Months) > 0 {
+		t.Fatal("gap filled as zero")
+	}
+	owner.book(private.Id, monthStart(-3)[:8]+"28", "1000", "Employer")
+	got = owner.euros("person")
+	if got.SuggestIncome == nil || !*got.SuggestIncome || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("missing suggestion or unconfirmed income")
+	}
+	input := incomeBody(private.Id, "1000", monthStart(1)[:8]+"28")
+	input.CounterpartyName = "Employer"
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = owner.euros("person")
+	if got.SuggestIncome != nil || got.Schedule == nil || got.Usual.Income != "0.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("confirmed salary counted twice")
+	}
+	if len(member.forecast("household")) != 0 || len(member.forecast("person")) != 0 {
+		t.Fatal("private income visible to member")
+	}
+}
+
+func TestForecastLabeledSalary(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Pay", "current", "100")
+	p.history(a.Id, 3, map[string]string{"Employer": "1000"}, p.category(p.me.PersonalSpaceId, "transfers").Id)
+	got := p.euros("person")
+	if got.SuggestIncome != nil || got.Usual.Moved != "1000.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("unconfirmed transfer changed")
+	}
+	input := incomeBody(a.Id, "1000", monthStart(1))
+	input.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = p.euros("person")
+	if got.Usual.Moved != "0.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("confirmed transfer counted twice")
+	}
+}
+
+func TestForecastLeavesPairedAndContestedTransfersAlone(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	current := p.manualAccount("Current", "current", "100")
+	savings := p.manualAccount("Savings", "savings", "100")
+	transfer := p.category(p.me.PersonalSpaceId, "transfers").Id
+	p.history(current.Id, 3, map[string]string{"Rent": "-900", "Employer": "1000"}, transfer)
+	p.history(savings.Id, 3, map[string]string{"Rent": "900"}, transfer)
+	rent := contractBody(current.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	input := incomeBody(current.Id, "1000", monthStart(1))
+	input.CounterpartyName = "Employer"
+	for _, name := range []string{"Salary", "Other salary"} {
+		input.Name = name
+		p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	}
+	got := p.euros("person")
+	if got.Usual.Moved != "1000.00" {
+		t.Fatal("ambiguous receipt or one side of a transfer removed")
+	}
+}
+
+func TestForecastTransferScope(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	joint := owner.manualAccount("Joint", "cash", "0")
+	owner.share(joint.Id, h.Id, nil)
+	transfer := owner.category(h.Id, "transfers").Id
+	owner.history(joint.Id, 3, map[string]string{"Rent": "-900"}, transfer)
+	rent := contractBody(joint.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	owner.do(http.MethodPost, "/v1/contracts", rent, 201, nil)
+	private := owner.manualAccount("Private", "cash", "0")
+	owner.history(private.Id, 3, map[string]string{"Incoming": "900"}, owner.category(owner.me.PersonalSpaceId, "transfers").Id)
+	for _, p := range []*person{owner, member} {
+		if got := p.euros("household"); got.Usual.Moved != "0.00" || text(got.LeftPerMonth) != "-900.00" {
+			t.Fatal("private transfer affected household rent")
+		}
+	}
+	f.exec(t, "DELETE FROM balances WHERE account_id = $1", private.Id)
+	if owner.euros("person").Usual.Moved != "0.00" {
+		t.Fatal("missing balance paired")
+	}
+	other := member.manualAccount("Other", "cash", "0")
+	member.share(other.Id, h.Id, map[uuid.UUID]string{member.me.Id: "100", owner.me.Id: "0"})
+	member.history(other.Id, 3, map[string]string{"Incoming": "900"}, transfer)
+	if owner.euros("person").Usual.Moved != "0.00" {
+		t.Fatal("zero share paired")
 	}
 }

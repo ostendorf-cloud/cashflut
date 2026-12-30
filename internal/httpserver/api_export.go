@@ -8,6 +8,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"mime"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -112,8 +116,12 @@ func toDataExport(data export.Data) gen.DataExport {
 	for _, x := range data.Assignments {
 		assignments = append(assignments, gen.ExportAssignment{TransactionId: x.TransactionID, ContractId: x.ContractID, RecurringIncomeId: x.RecurringIncomeID, DueOn: optional(x.DueOn)})
 	}
+	periods := map[uuid.UUID][]gen.IncomeChange{}
 	patterns := []gen.ExportPattern{}
 	for _, x := range data.Patterns {
+		if x.RecurringIncomeID != nil {
+			periods[*x.RecurringIncomeID] = append(periods[*x.RecurringIncomeID], gen.IncomeChange{EffectiveOn: x.UntilOn, Amount: x.Amount})
+		}
 		patterns = append(patterns, gen.ExportPattern{ContractId: x.ContractID, RecurringIncomeId: x.RecurringIncomeID, UntilOn: x.UntilOn, AccountId: x.AccountID, Amount: x.Amount, Currency: x.Currency, CounterpartyName: x.CounterpartyName, CounterpartyIban: x.CounterpartyIban, DueOn: x.DueOn, Interval: gen.ContractInterval(x.BillingInterval), IntervalCount: x.IntervalCount, IntervalUnit: x.IntervalUnit})
 	}
 	out.RecipientGroups, out.PaymentAssignments, out.RecurringPatternHistory = &groups, &assignments, &patterns
@@ -220,6 +228,20 @@ func toDataExport(data export.Data) gen.DataExport {
 	}
 	for _, x := range data.Accounts {
 		incomes, rejected := exportIncome(x)
+		for i, r := range incomes {
+			changes := periods[r.Id]
+			if len(changes) == 0 {
+				continue
+			}
+			slices.SortFunc(changes, func(a, b gen.IncomeChange) int { return strings.Compare(a.EffectiveOn, b.EffectiveOn) })
+			for j := range changes {
+				changes[j].Amount = r.Amount
+				if j+1 < len(changes) {
+					changes[j].Amount = changes[j+1].Amount
+				}
+			}
+			incomes[i].AmountChanges = &changes
+		}
 		acc := gen.ExportAccount{
 			RecurringIncomes: &incomes, IncomeRejections: &rejected,
 			Id: x.ID, Name: x.Name, Kind: gen.AccountKind(x.Kind), Currency: x.Currency, Iban: x.Iban,

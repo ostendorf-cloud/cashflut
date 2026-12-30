@@ -5,8 +5,10 @@ package contract
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,7 +92,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	})
 }
 
-func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
+func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
 	rows, err := q.ListRecurringIncomes(ctx, user)
 	if err != nil {
 		return in, nil, err
@@ -108,6 +110,18 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 				Name: r.CounterpartyName,
 				IBAN: r.CounterpartyIban,
 			},
+		}
+		if r.StartsOn != "" {
+			t.Starts, err = parseDay(r.StartsOn)
+			if err != nil {
+				return in, nil, err
+			}
+		}
+		if r.EndsOn != "" {
+			t.Ends, err = parseDay(r.EndsOn)
+			if err != nil {
+				return in, nil, err
+			}
 		}
 		c := Contract{
 			ID: r.ID, SpaceID: r.SpaceID, Household: r.SpaceKind == "household",
@@ -159,7 +173,7 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 	if err != nil {
 		return in, nil, err
 	}
-	in.charges, err = incomes(ctx, q, user, from)
+	in.charges, err = incomes(ctx, q, user, from, scope)
 	return in, dismissed, err
 }
 
@@ -171,7 +185,7 @@ func pending(v view, today time.Time) []*Series {
 
 func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.InsertIncomeRejectionParams, error) {
 	var match sqlcgen.InsertIncomeRejectionParams
-	in, _, err := readIncome(ctx, q, user, s.today())
+	in, _, err := readIncome(ctx, q, user, s.today(), Person)
 	if err != nil {
 		return match, err
 	}
@@ -196,7 +210,8 @@ func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id 
 // SaveIncome stores a manual entry, confirmation or correction. A correction
 // leaves the initial match on the account that supplied it.
 func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestionID, person, member *uuid.UUID, t Terms) error {
-	t, err := t.check(s.today())
+	today := s.today()
+	t, err := t.check(today)
 	if err != nil {
 		return err
 	}
@@ -209,7 +224,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 		if err != nil {
 			return err
 		}
-		if target != nil && (t.Booking != nil || t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
+		if target != nil && (len(t.Changes) != 0 || value(t.StartEdit) != "" || value(t.EndEdit) != "" || t.Booking != nil || t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
 			return fault.Invalid
 		}
 		if err := validateCategory(ctx, q, space, t); err != nil {
@@ -219,13 +234,19 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
-			return changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
+			if err := prepareIncome(ctx, q, *id, space, &t, today, target != nil); err != nil {
+				return err
+			}
+			if err := changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
 				CategoryID: t.SavedCategory, ClearCategory: t.ClearCategory, ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
 				Currency: t.Currency, BillingInterval: string(t.Interval),
 				IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
 				PersonID: target, CounterpartyIban: t.Party.IBAN,
-			}))
+			})); err != nil {
+				return err
+			}
+			return saveDates(ctx, q, *id, space, &t, today)
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
 		if err != nil {
@@ -253,6 +274,9 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
 			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
+		if err == nil {
+			err = saveDates(ctx, q, key, space, &t, today)
+		}
 		if err == nil {
 			err = linkNew(ctx, q, user, key, space, t, true)
 		}
@@ -356,3 +380,143 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 		}
 	}
 }
+
+// prepareIncome edits the active period and keeps the latest terms for later changes.
+func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms, today time.Time, contribution bool) error {
+	old, err := q.IncomeBounds(ctx, id)
+	if db.IsNoRows(err) {
+		return fault.NotFound
+	}
+	if err != nil {
+		return err
+	}
+	if t.StartEdit == nil {
+		t.StartEdit = &old.StartsOn
+	}
+	if t.EndEdit == nil {
+		t.EndEdit = &old.EndsOn
+	}
+	periods, err := q.IncomePeriods(ctx, &id)
+	if err != nil {
+		return err
+	}
+	if contribution && (len(periods) > 0 || value(t.StartEdit) != "" || value(t.EndEdit) != "") {
+		return fault.Invalid
+	}
+	for _, p := range periods {
+		if p.UntilOn > today.Format(time.DateOnly) {
+			if err := changed(q.UpdateIncomePeriod(ctx, sqlcgen.UpdateIncomePeriodParams{
+				ID: p.ID, SpaceID: space, AccountID: t.AccountID, Amount: t.Amount, Currency: t.Currency,
+				BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
+				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN,
+			})); err != nil {
+				return err
+			}
+			t.AccountID, t.Amount, t.Currency = old.AccountID, old.Amount, old.Currency
+			t.Interval, t.IntervalCount, t.IntervalUnit = Interval(old.BillingInterval), value(old.IntervalCount), value(old.IntervalUnit)
+			t.Party = Party{Name: old.CounterpartyName, IBAN: old.CounterpartyIban}
+			t.Due, err = parseDay(old.DueOn)
+			return err
+		}
+	}
+	return nil
+}
+
+const (
+	maxFutureYears  = 20
+	maxPeriods      = 2000
+	maxSpacePeriods = maxContracts * 120
+)
+
+// The caller holds the space lock across the count and the inserts.
+func historyRoom(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, added int) error {
+	if added == 0 {
+		return nil
+	}
+	count, err := q.CountPatternHistory(ctx, space)
+	if err != nil {
+		return fmt.Errorf("count previous terms: %w", err)
+	}
+	if count+int64(added) > maxSpacePeriods {
+		return fault.LimitReached
+	}
+	return nil
+}
+
+func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms, today time.Time) error {
+	latest := AddMonths(today, 12*maxFutureYears)
+	start, end := value(t.StartEdit), value(t.EndEdit)
+	for i, date := range []string{start, end} {
+		if date != "" {
+			day, err := parseDay(date)
+			if err != nil || !validDay(day) || day.After(latest) {
+				return fault.Invalid
+			}
+			if i == 0 {
+				t.Starts = day
+			} else {
+				t.Ends = day
+			}
+		}
+	}
+	if end != "" && start > end || len(t.Changes) > 120 {
+		return fault.Invalid
+	}
+	if err := q.SetIncomeBounds(ctx, sqlcgen.SetIncomeBoundsParams{ID: id, StartsOn: start, EndsOn: end}); err != nil {
+		return err
+	}
+	if len(t.Changes) == 0 {
+		return nil
+	}
+	periods, err := q.IncomePeriods(ctx, &id)
+	if err != nil {
+		return err
+	}
+	added := 0
+	for _, change := range t.Changes {
+		if _, exists := slices.BinarySearchFunc(periods, change.Effective.Format(time.DateOnly), comparePeriod); !exists {
+			added++
+		}
+	}
+	if len(periods)+added > maxPeriods {
+		return fault.LimitReached
+	}
+	if err := historyRoom(ctx, q, space, added); err != nil {
+		return err
+	}
+	slices.SortFunc(t.Changes, func(a, b AmountChange) int { return a.Effective.Compare(b.Effective) })
+	for i, change := range t.Changes {
+		if !validDay(change.Effective) || change.Effective.After(latest) || i > 0 && change.Effective.Equal(t.Changes[i-1].Effective) || !amountPattern.MatchString(change.Amount) || rat(change.Amount).Sign() <= 0 {
+			return fault.Invalid
+		}
+		day := change.Effective.Format(time.DateOnly)
+		index, boundary := slices.BinarySearchFunc(periods, day, comparePeriod)
+		if boundary {
+			index++
+		}
+		if index < len(periods) {
+			p := periods[index]
+			if !boundary {
+				if err := q.SplitIncomePeriod(ctx, sqlcgen.SplitIncomePeriodParams{Target: id, ID: p.ID, Boundary: day}); err != nil {
+					return err
+				}
+			}
+			if err := q.SetPeriodAmount(ctx, sqlcgen.SetPeriodAmountParams{ID: p.ID, Amount: change.Amount}); err != nil {
+				return err
+			}
+			continue
+		}
+		if !boundary {
+			if err := q.SavePattern(ctx, sqlcgen.SavePatternParams{SpaceID: space, RecurringIncomeID: &id, UntilOn: day, AccountID: t.AccountID, Amount: t.Amount, Currency: t.Currency, CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN, DueOn: t.Due.Format(time.DateOnly), BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit)}); err != nil {
+				return err
+			}
+		}
+		t.Amount = change.Amount
+		if err := q.SetLastAmount(ctx, sqlcgen.SetLastAmountParams{ID: id, Amount: t.Amount}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func comparePeriod(p sqlcgen.IncomePeriodsRow, d string) int { return strings.Compare(p.UntilOn, d) }

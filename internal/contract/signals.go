@@ -20,6 +20,8 @@ const minIncomes = 3
 
 // Signals is what the notifications of a person are computed from.
 type Signals struct {
+	claimed      []*Charge
+	targets      map[uuid.UUID]uuid.UUID
 	Preferences  Preferences
 	Cutoff       time.Time
 	Fallback     bool
@@ -43,7 +45,7 @@ type Signals struct {
 
 // Signals computes both directions from the same clock and visible accounts.
 func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time) (Signals, error) {
-	return s.recurring(ctx, userID, Person, until)
+	return s.recurring(ctx, userID, Person, until, until)
 }
 
 // SignalsAt uses the caller's clock for the calendar month and for following bookings.
@@ -52,7 +54,7 @@ func (s *Service) SignalsAt(ctx context.Context, userID uuid.UUID, now time.Time
 	return New(s.pool, func() time.Time { return now }).Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC))
 }
 
-func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until time.Time) (out Signals, err error) {
+func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time) (out Signals, err error) {
 	today := s.today()
 	fixed := New(s.pool, func() time.Time { return today })
 	var in, incoming input
@@ -60,10 +62,10 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 		if err := needs(ctx, userID, scope)(q); err != nil {
 			return err
 		}
-		if in, err = fixed.fetch(ctx, q, userID); err != nil {
+		if in, err = fixed.fetch(ctx, q, userID, scope); err != nil {
 			return err
 		}
-		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today); err != nil {
+		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope); err != nil {
 			return err
 		}
 		if out.Accounts, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
@@ -82,9 +84,23 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 	if err != nil {
 		return out, err
 	}
+	incoming.through = through
+	if !until.IsZero() && out.Preferences.Horizon == "salary" {
+		// The salary cutoff is known only after matching the next receipt.
+		incoming.through = AddMonths(today, 12*maxFutureYears)
+	}
 	receipts, err := fixed.compute(ctx, incoming)
 	if err != nil {
 		return out, err
+	}
+	out.targets = map[uuid.UUID]uuid.UUID{}
+	for _, v := range []view{costs, receipts} {
+		for _, c := range v.charges {
+			if v.claimed[c.ID] {
+				out.claimed = append(out.claimed, c)
+				out.targets[c.ID] = v.links[c.ID].Target
+			}
+		}
 	}
 	out.States, out.Charges, out.Receipts = costs.states, costs.charges, slices.Concat(receipts.states, incoming.contributions)
 	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
@@ -121,6 +137,9 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 			due := salary.NextDue()
 			for n := 1; !due.After(today) || salary.paid[due] != nil; n++ {
 				due = salary.due(n)
+			}
+			if salary.final(due) {
+				continue
 			}
 			out.Cutoff = due.AddDate(0, 0, -1)
 			out.Fallback = false
@@ -162,8 +181,8 @@ func (in Signals) Upcoming(until time.Time) []Payment {
 }
 
 // incomes reads the incoming payments of the spaces of a person from a day on.
-func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time) ([]*Charge, error) {
-	params := sqlcgen.ListIncomeParams{UserID: userID, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
+func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from time.Time, scope Scope) ([]*Charge, error) {
+	params := sqlcgen.ListIncomeParams{UserID: userID, Household: scope == Household, FromDate: from.Format(time.DateOnly), MaxRows: pageRows}
 	var out []*Charge
 	for {
 		rows, err := q.ListIncome(ctx, params)
@@ -177,7 +196,7 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			}
 			out = append(out, &Charge{
 				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
-				Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
+				Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
 			})
 		}
 		if len(rows) < pageRows {

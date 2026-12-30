@@ -65,9 +65,12 @@ type Forecast struct {
 
 // Currency is the forecast of one currency.
 type Currency struct {
-	AfterTax     bool
-	EstimatedTax string
-	Currency     string
+	Receipts, Payments []contract.Payment
+	SuggestIncome      bool
+	ReceiptsPerMonth   string
+	AfterTax           bool
+	EstimatedTax       string
+	Currency           string
 	// Balance is empty when no account has a known balance.
 	Balance                     string
 	AccountsMissing, FullMonths int
@@ -86,6 +89,7 @@ type Usual struct{ Income, Spending, Saved, Moved, Contracts string }
 
 // Month is the balance expected at the end of a month, as "2006-01".
 type Month struct {
+	Receipts                                                string
 	EstimatedTax                                            string
 	Month, Amount, Low, High, Contracts, Interest, Deposits string
 }
@@ -98,8 +102,9 @@ type counted struct {
 
 // data is what one read of the database returns.
 type data struct {
-	afterTax   bool
-	currencies map[string]*counted
+	interestIDs []uuid.UUID
+	afterTax    bool
+	currencies  map[string]*counted
 	// eligible holds the accounts with known balances for each currency.
 	eligible map[goal.AccountKey]bool
 	flows    map[string]sqlcgen.ListUsualFlowsRow
@@ -133,9 +138,9 @@ func numbers(texts ...string) ([]*big.Rat, error) {
 
 // accounts picks the ones of liquid money in a view and adds up their balances. It returns the IDs of
 // those with a known balance.
-func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, eligible map[goal.AccountKey]bool) (map[string]*counted, []uuid.UUID, error) {
+func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, eligible map[goal.AccountKey]bool) (map[string]*counted, []string, error) {
 	// Never nil: the database reads a missing list as one that matches nothing.
-	ids := []uuid.UUID{}
+	units := []string{}
 	out := map[string]*counted{}
 	for _, id := range slices.SortedFunc(maps.Keys(all), func(a, b goal.AccountKey) int { return slices.Compare(a.ID[:], b.ID[:]) }) {
 		a := all[id]
@@ -171,9 +176,9 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 		}
 		c.balance.Add(c.balance, amount)
 		eligible[id] = true
-		ids = append(ids, id.ID)
+		units = append(units, id.ID.String()+"/"+id.Currency)
 	}
-	return out, slices.Compact(ids), nil
+	return out, units, nil
 }
 
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
@@ -185,7 +190,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		}
 		all := goal.IndexAccounts(accountRows)
 		eligible := map[goal.AccountKey]bool{}
-		currencies, ids, err := accounts(view, all, eligible)
+		currencies, units, err := accounts(view, all, eligible)
 		if err != nil {
 			return err
 		}
@@ -292,12 +297,15 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 				if account.Kind == "current" && !depositCurrencies[b.Currency] {
 					continue
 				}
+				out.interestIDs = append(out.interestIDs, b.ID)
 				excludedIDs = append(excludedIDs, b.ID)
 			}
 		}
 
+		slices.SortFunc(excludedIDs, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+		excludedIDs = slices.Compact(excludedIDs)
 		flows, err := q.ListUsualFlows(ctx, sqlcgen.ListUsualFlowsParams{
-			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountIds: ids, ExcludedIds: excludedIDs,
+			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountUnits: units, ExcludedIds: excludedIDs,
 		})
 		if err != nil {
 			return fmt.Errorf("read the usual flows: %w", err)
@@ -336,7 +344,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 }
 
 // currency puts the forecast of one currency together.
-func (d data) currency(code string, today time.Time, payments []contract.Payment) (Currency, error) {
+func (d data) currency(code string, today time.Time, payments, receipts []contract.Payment) (Currency, error) {
 	c := d.currencies[code]
 	out := Currency{EstimatedTax: "0.00", Currency: code, AccountsMissing: c.missing, Months: []Month{}}
 	if c.balance == nil {
@@ -356,6 +364,9 @@ func (d data) currency(code string, today time.Time, payments []contract.Payment
 		return out, err
 	}
 	net, rest, variance, income, spending, saved, moved := n[0], n[1], n[2], n[3], n[4], n[5], n[6]
+	average := perMonth(receipts, today, true)
+	out.Receipts, out.Payments = receipts, payments
+	out.ReceiptsPerMonth = average.FloatString(2)
 	out.Usual = &Usual{
 		Income: income.FloatString(2), Spending: spending.FloatString(2), Saved: saved.FloatString(2),
 		Moved: moved.FloatString(2), Contracts: perMonth(payments, today, true).FloatString(2),
@@ -364,12 +375,12 @@ func (d data) currency(code string, today time.Time, payments []contract.Payment
 	totalInterest := new(big.Rat)
 	for _, p := range (course{
 		today: today, balance: c.balance, net: net, rest: rest, variance: variance,
-		payments: payments, interest: d.interestEvents[code],
+		payments: payments, receipts: receipts, interest: d.interestEvents[code],
 	}).points() {
 		totalTax.Add(totalTax, p.tax)
 		totalInterest.Add(totalInterest, p.interest)
 		out.Months = append(out.Months, Month{
-			Month: p.month.Format("2006-01"), Amount: p.amount.FloatString(2), Low: p.low.FloatString(2),
+			Receipts: p.receipts.FloatString(2), Month: p.month.Format("2006-01"), Amount: p.amount.FloatString(2), Low: p.low.FloatString(2),
 			High: p.high.FloatString(2), Contracts: p.contracts.FloatString(2),
 			EstimatedTax: p.tax.FloatString(2), Interest: p.interest.FloatString(2), Deposits: p.deposits.FloatString(2),
 		})
@@ -379,7 +390,7 @@ func (d data) currency(code string, today time.Time, payments []contract.Payment
 		out.EstimatedTax = totalTax.FloatString(2)
 		out.Interest = totalInterest.FloatString(2)
 	}
-	remains := left(income, spending, moved, perMonth(payments, today, false))
+	remains := left(new(big.Rat).Add(income, average), spending, moved, perMonth(payments, today, false))
 	out.LeftPerMonth = remains.FloatString(2)
 	if need := d.needs[code]; need != nil {
 		out.GoalsPerMonth, out.GoalsState = need.FloatString(2), verdict(need, remains)
@@ -405,16 +416,27 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 	if err != nil {
 		return out, err
 	}
-	// Only the contracts of the counted accounts.
-	payments := map[string][]contract.Payment{}
-	for _, p := range outlook.Payments {
-		if got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
-			payments[p.Currency] = append(payments[p.Currency], p)
+	// A confirmed series of interest bookings is already projected from the rate.
+	interestTargets := map[uuid.UUID]bool{}
+	for _, id := range got.interestIDs {
+		if target, ok := outlook.Targets[id]; ok {
+			interestTargets[target] = true
 		}
 	}
+	eligible := func(items []contract.Payment) map[string][]contract.Payment {
+		payments := map[string][]contract.Payment{}
+		for _, p := range items {
+			if !interestTargets[p.Target] && got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
+				payments[p.Currency] = append(payments[p.Currency], p)
+			}
+		}
+		return payments
+	}
+	payments, receipts, hints := eligible(outlook.Payments), eligible(outlook.Receipts), eligible(outlook.Suggestions)
 	out = Forecast{View: view, Today: today, Currencies: []Currency{}}
 	for _, code := range slices.Sorted(maps.Keys(got.currencies)) {
-		c, err := got.currency(code, today, payments[code])
+		c, err := got.currency(code, today, payments[code], receipts[code])
+		c.SuggestIncome = len(hints[code]) > 0 && len(receipts[code]) == 0
 		if err != nil {
 			return out, err
 		}

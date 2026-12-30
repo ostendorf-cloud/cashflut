@@ -487,7 +487,28 @@ function act(action: string) {
     sent = null
     answers = 'sentence'
   }
-  if (action === 'short-history') short = true
+  if (action === 'short-history') {
+    short = true
+    receipts = [
+      {
+        id: id(counter++),
+        name: 'New salary',
+        account_id: state.accounts[0]!.id,
+        account: state.accounts[0]!.name,
+        category: '',
+        currency: 'EUR',
+        amount: '1000.00',
+        full_amount: '1000.00',
+        monthly: '1000.00',
+        interval: 'monthly',
+        next_due_on: today(),
+        estimate: true,
+        saving: false,
+        counterparty_name: 'Employer',
+        counterparty_iban: '',
+      },
+    ]
+  }
   if (action === 'empty') {
     state = { ...state, accounts: [], transactions: [], pending: [], applications: [], connections: [] }
     Object.assign(state, { contracts: [], suggestions: [], rejections: [], budgets: [], goals: [] })
@@ -774,6 +795,10 @@ createServer(async (request, response) => {
     settings = body as Schemas['OverviewSettings']
     return send(response, 204)
   }
+  if (resource === 'income-suggestions' && method === 'POST') {
+    receipts = receipts.filter((row) => row.id !== item)
+    return send(response, 204)
+  }
   if (resource === 'recurring-incomes') {
     if (method === 'DELETE') receipts = receipts.filter((row) => row.id !== item)
     else {
@@ -798,7 +823,7 @@ createServer(async (request, response) => {
           active: true,
           due_on: input.next_due_on,
         }
-      receipts = [...receipts.filter((r) => r.id !== item), row]
+      receipts = [...receipts.filter((r) => r.id !== item && r.id !== input.suggestion_id), row]
     }
     return send(response, 204)
   }
@@ -1294,7 +1319,15 @@ createServer(async (request, response) => {
     }
     if (short) {
       for (const entry of forecast.currencies) {
-        Object.assign(entry, { full_months: 1, usual: null, months: [], left_per_month: null })
+        Object.assign(entry, {
+          suggest_income: receipts.some((r) => r.estimate && r.currency === entry.currency),
+          schedule: [],
+          receipts_per_month: undefined,
+          full_months: 1,
+          usual: null,
+          months: [],
+          left_per_month: null,
+        })
         Object.assign(entry, { goals_per_month: null, goals_state: null })
       }
     }

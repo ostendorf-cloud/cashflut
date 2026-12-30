@@ -106,7 +106,7 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 			return Report{}, fault.Invalid
 		}
 	}
-	in, err := s.recurring(ctx, user, f.Scope, time.Time{})
+	in, err := s.recurring(ctx, user, f.Scope, time.Time{}, time.Time{})
 	if err != nil {
 		return Report{}, err
 	}
@@ -141,6 +141,13 @@ func group(in Signals, f Filter) Report {
 		part = round2(part)
 		if part.Sign() == 0 {
 			return
+		}
+		for i, change := range state.Changes {
+			amount := rat(change.Amount)
+			if f.Scope == Person {
+				amount.Mul(amount, change.share)
+			}
+			state.Changes[i].ScopedAmount = amount.FloatString(2)
 		}
 		e := Entry{State: state, Account: accounts[state.AccountID].Name, Estimate: estimate, Part: part}
 		category := "unsorted"

@@ -41,6 +41,7 @@ var intervalRules = map[Interval]intervalRule{
 
 // Charge is a booked outgoing payment.
 type Charge struct {
+	Restricted, Paired     bool
 	CategoryID             *uuid.UUID
 	Category               string
 	ID, AccountID, SpaceID uuid.UUID

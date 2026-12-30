@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 func day(year int, month time.Month, d int) time.Time {
@@ -127,5 +128,31 @@ func TestNetInterestRange(t *testing.T) {
 	points := c.points()
 	if text(points[0]) != "2026-06 1080.00 1080.00 1080.00" || points[0].tax.Cmp(rat(20)) != 0 || points[1].tax.Sign() != 0 {
 		t.Fatal("net interest must affect the whole range once")
+	}
+}
+
+func TestScheduledBonus(t *testing.T) {
+	t.Parallel()
+	c := course{
+		today: day(2026, time.June, 15), balance: rat(100), net: rat(-10), rest: rat(0), variance: rat(0),
+		receipts: []contract.Payment{payment(day(2026, time.June, 10), 100), payment(day(2027, time.February, 28), 1200)},
+	}
+	points := c.points()
+	if points[0].amount.Cmp(rat(200)) != 0 || points[8].low.Cmp(rat(1320)) != 0 || points[12].high.Cmp(rat(1280)) != 0 || perMonth(c.receipts, c.today, true).Cmp(rat(100)) != 0 {
+		t.Fatal("incorrect overdue or annual payment")
+	}
+}
+
+func TestReceiptChangesGoalVerdict(t *testing.T) {
+	t.Parallel()
+	d := data{currencies: map[string]*counted{"EUR": {balance: rat(100)}}, needs: map[string]*big.Rat{"EUR": rat(90)}, flows: map[string]sqlcgen.ListUsualFlowsRow{"EUR": {FullMonths: 3, Net: "-10", Rest: "0", Income: "0", Spending: "10", Variance: "0", Saved: "0", Moved: "0"}}}
+	today := day(2026, time.June, 15)
+	before, err := d.currency("EUR", today, nil, nil)
+	if err != nil || before.GoalsState != Short {
+		t.Fatal("expected shortfall", err)
+	}
+	after, err := d.currency("EUR", today, nil, []contract.Payment{payment(day(2027, time.February, 28), 1200)})
+	if err != nil || after.GoalsState != Enough || after.LeftPerMonth != "90.00" || after.Months[12].Low != "1180.00" || after.Months[12].High != "1180.00" {
+		t.Fatal("wrong range or goal verdict", err)
 	}
 }

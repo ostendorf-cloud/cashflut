@@ -521,7 +521,7 @@ func TestReservedDates(t *testing.T) {
 	charges := payments(t, "2027-01-03 10", "2027-02-01 10", "2027-02-10 30 Other")
 	due := date(t, "2027-02-01")
 	f := follower{charges: newIndex(charges[:2], nil), claimed: map[uuid.UUID]bool{}, paid: map[time.Time]*Charge{due: charges[2]}}
-	state := f.follow(c, due)
+	state := f.follow(t.Context(), c, due)
 	if f.claimed[charges[1].ID] || dayText(state.NextDue()) != "2027-03-01" || state.Amount != "10" {
 		t.Fatal("late automatic claim shifted an explicit occurrence")
 	}

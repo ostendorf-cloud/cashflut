@@ -14,13 +14,14 @@ import {
 
 // The balance of today and the one expected at the end of each month, with its range as an area.
 const props = defineProps<{
+  payments?: Schemas['ForecastPayment'][]
   balance: string
   months: Schemas['ForecastMonth'][]
   currency: string
   hasInterest?: boolean
 }>()
 const { t } = useI18n()
-const { money, monthName, tick } = useFormat()
+const { money, monthName, tick, day } = useFormat()
 const heading = useId()
 
 const showInterest = computed(
@@ -167,6 +168,7 @@ const tooltip = (point: Point, at: number | Date) =>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.course.low') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.course.high') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.based.contracts') }}</th>
+              <th scope="col" class="p-2 text-right font-medium">{{ t('forecast.receipts') }}</th>
               <th v-if="showInterest" scope="col" class="p-2 text-right font-medium">
                 {{ t('forecast.course.interest') }}
               </th>
@@ -181,7 +183,13 @@ const tooltip = (point: Point, at: number | Date) =>
                 {{ monthName(item.month) }}
               </th>
               <td
-                v-for="(value, index) in [item.amount, item.low, item.high, item.contracts]"
+                v-for="(value, index) in [
+                  item.amount,
+                  item.low,
+                  item.high,
+                  item.contracts,
+                  item.receipts ?? '0.00',
+                ]"
                 :key="index"
                 class="p-2 text-right whitespace-nowrap tabular-nums"
               >
@@ -199,6 +207,21 @@ const tooltip = (point: Point, at: number | Date) =>
             </tr>
           </tbody>
         </table>
+        <details v-for="group in scheduledMonths(months, payments)" :key="group.month" class="border-b p-3">
+          <summary class="cursor-pointer font-medium">
+            {{ monthName(group.month) }} · {{ t('forecast.schedule') }}
+          </summary>
+          <ul>
+            <li
+              v-for="(payment, index) in group.items"
+              :key="index"
+              class="flex flex-wrap justify-between gap-2 py-2"
+            >
+              <span>{{ day(payment.due_on) }} · {{ payment.name }}</span>
+              <SignedAmount :amount="payment.amount" :currency="currency" :expense="!payment.income" />
+            </li>
+          </ul>
+        </details>
       </div>
     </details>
   </section>

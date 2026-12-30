@@ -4,6 +4,7 @@ package contract
 
 import (
 	"cmp"
+	"context"
 	"math/big"
 	"slices"
 	"time"
@@ -21,14 +22,25 @@ const (
 	Month NoticeUnit = "month"
 )
 
+// AmountChange applies to occurrences from Effective onward.
+type AmountChange struct {
+	share        *big.Rat
+	ScopedAmount string
+	Effective    time.Time
+	Amount       string
+}
+
 // Terms are the values of a contract that a person enters.
 type Terms struct {
-	SavedCategory *uuid.UUID
-	CategoryName  string
-	ClearCategory bool
-	Booking       *uuid.UUID
-	AccountID     uuid.UUID
-	Name          string
+	Starts             time.Time
+	Changes            []AmountChange
+	StartEdit, EndEdit *string
+	SavedCategory      *uuid.UUID
+	CategoryName       string
+	ClearCategory      bool
+	Booking            *uuid.UUID
+	AccountID          uuid.UUID
+	Name               string
 	// Amount is a decimal string above zero.
 	Amount        string
 	Currency      string
@@ -62,6 +74,7 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	schedule             []State
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
 	Late                 bool
@@ -221,12 +234,12 @@ func Follow(contracts []Contract, charges []*Charge, series []*Series, today tim
 	slices.SortFunc(sorted, func(a, b Contract) int { return slices.Compare(a.ID[:], b.ID[:]) })
 	out := make([]State, 0, len(sorted))
 	for _, c := range sorted {
-		out = append(out, f.follow(c, today))
+		out = append(out, f.follow(context.Background(), c, today))
 	}
 	return out, f.claimed
 }
 
-func (f *follower) follow(c Contract, today time.Time) State {
+func (f *follower) follow(ctx context.Context, c Contract, today time.Time) State {
 	s := State{Contract: c, anchor: c.Due, paid: f.paid, start: f.start, until: f.end}
 	// A later explicit occurrence fixes the schedule through that date.
 	var lastReserved time.Time
@@ -237,10 +250,23 @@ func (f *follower) follow(c Contract, today time.Time) State {
 	}
 	window := c.window()
 	party := c.Party.compared()
+	start := c.Starts
+	if start.Before(f.start) {
+		start = f.start
+	}
+	if start.After(c.Due) {
+		s.steps = stepAt(c.Terms, start)
+		if s.NextDue().Before(start) {
+			s.steps++
+		}
+	}
 	if charge := f.claim(&s, party, c.step(c.Due, -1)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
 	for due := s.NextDue(); !s.final(due) && (f.end.IsZero() || due.Before(f.end)); due = s.NextDue() {
+		if ctx.Err() != nil {
+			return State{}
+		}
 		if paid := f.paid[due]; paid != nil {
 			s.Latest, s.LastCharge = paid, paid.Date
 			s.steps++
@@ -248,7 +274,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 		}
 		if charge := f.claim(&s, party, due); charge != nil {
 			s.Amount, s.LastCharge = charge.Text, charge.Date
-			if due.Before(lastReserved) {
+			if due.Before(lastReserved) || due.Equal(charge.Date) || f.income && len(c.Changes) > 0 {
 				s.steps++
 			} else {
 				s.anchor, s.steps = charge.Date, 1
@@ -271,6 +297,9 @@ func (f *follower) follow(c Contract, today time.Time) State {
 //
 // Only the charges nearest to the amount are looked at, on each day of the window.
 func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
+	if due.Before(s.Starts) || due.Before(f.start) || !f.end.IsZero() && !due.Before(f.end) || s.final(due) {
+		return nil
+	}
 	if charge := f.paid[due]; charge != nil {
 		s.Latest = charge
 		return charge

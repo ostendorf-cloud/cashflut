@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Vermögen und Prognose",
-      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt erwarteten Zinsen, fälligem Festgeld und einer Spanne. Den Wert deiner Depots kann es aus deinem eigenen Parqet-Konto lesen."
+      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt geplanten Einnahmen und Ausgaben, erwarteten Zinsen, fälligem Festgeld und einer Spanne. Den Wert deiner Depots kann es aus deinem eigenen Parqet-Konto lesen."
     },
     "model": {
       "title": "Optionales Modell",

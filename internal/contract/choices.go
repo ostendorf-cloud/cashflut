@@ -6,7 +6,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math/big"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,6 +29,7 @@ type Link struct {
 }
 
 type pattern struct {
+	share *big.Rat
 	id    uuid.UUID
 	until time.Time
 	terms Terms
@@ -70,7 +73,7 @@ func (in *input) loadChoices(ctx context.Context, q *sqlcgen.Queries, user uuid.
 				return from, err
 			}
 			t := Terms{AccountID: row.AccountID, Amount: row.Amount, Currency: row.Currency, Due: due, Party: Party{Name: row.CounterpartyName, IBAN: row.CounterpartyIban}, Interval: Interval(row.BillingInterval), IntervalUnit: value(row.IntervalUnit), IntervalCount: value(row.IntervalCount)}
-			in.patterns[*target] = append(in.patterns[*target], pattern{id: row.ID, until: until, terms: t})
+			in.patterns[*target] = append(in.patterns[*target], pattern{share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)), id: row.ID, until: until, terms: t})
 			if first := t.step(due, -1).AddDate(0, 0, -t.window()); first.Before(from) {
 				from = first
 			}
@@ -86,18 +89,25 @@ func (in *input) loadChoices(ctx context.Context, q *sqlcgen.Queries, user uuid.
 	return from, nil
 }
 
+func periodAt(history []pattern, date time.Time) int {
+	return sort.Search(len(history), func(i int) bool { return history[i].until.After(date) })
+}
+
 func (in input) at(c Contract, date time.Time) (Terms, uuid.UUID, bool) {
-	boundary := false
-	for _, p := range in.patterns[c.ID] {
-		if date.Before(p.until) {
-			return p.terms, p.id, boundary
-		}
-		boundary = date.Equal(p.until)
+	history := in.patterns[c.ID]
+	i := periodAt(history, date)
+	boundary := i > 0 && date.Equal(history[i-1].until)
+	if i < len(history) {
+		return history[i].terms, history[i].id, boundary
 	}
 	return c.Terms, uuid.Nil, boundary
 }
 
-func (in input) resolve(today time.Time) view {
+func (in input) resolve(ctx context.Context, today time.Time) view {
+	through := in.through
+	if through.Before(today) {
+		through = today
+	}
 	out := view{charges: in.charges, rejections: in.rejections, links: map[uuid.UUID]Link{}, claimed: map[uuid.UUID]bool{}}
 	byID := map[uuid.UUID]Contract{}
 	for _, c := range in.contracts {
@@ -105,11 +115,20 @@ func (in input) resolve(today time.Time) view {
 	}
 	booked := map[uuid.UUID]*Charge{}
 	for _, payment := range in.charges {
+		if ctx.Err() != nil {
+			return view{}
+		}
+		if payment.Date.After(through) {
+			through = payment.Date
+		}
 		booked[payment.ID] = payment
 	}
 	reserved := map[uuid.UUID]bool{}
 	occurrences := map[uuid.UUID]map[time.Time]*Charge{}
 	for _, row := range in.choices {
+		if ctx.Err() != nil {
+			return view{}
+		}
 		id := row.TransactionID
 		reserved[id] = true
 		target := value(row.ContractID)
@@ -142,27 +161,67 @@ func (in input) resolve(today time.Time) view {
 		}
 		out.links[id] = link
 	}
-	automatic := slices.DeleteFunc(slices.Clone(in.charges), func(c *Charge) bool { return reserved[c.ID] })
+	in.reserveExact(ctx, reserved, occurrences, &out)
+	if ctx.Err() != nil {
+		return view{}
+	}
+	automatic := slices.DeleteFunc(slices.Clone(in.charges), func(c *Charge) bool { return c.Restricted || reserved[c.ID] })
 	series := Detect(automatic, today)
 	f := follower{charges: newIndex(automatic, series), claimed: out.claimed, links: out.links, income: in.income}
 	var periods []State
 	for _, c := range in.contracts {
 		f.paid = occurrences[c.ID]
 		f.start = time.Time{}
-		for _, old := range in.patterns[c.ID] {
-			previous := c
-			previous.Terms = old.terms
-			f.end = old.until
-			periods = append(periods, f.follow(previous, old.until.AddDate(0, 0, -1)))
-			f.start = old.until
+		history := in.patterns[c.ID]
+		if in.income {
+			for i, old := range history {
+				amount, share := c.Amount, c.Share
+				if i+1 < len(history) {
+					amount, share = history[i+1].terms.Amount, history[i+1].share
+				}
+				c.Changes = append(c.Changes, AmountChange{Effective: old.until, Amount: amount, share: share})
+			}
 		}
-		f.end = time.Time{}
-		current := f.follow(c, today)
-		periods = append(periods, current)
+		first := len(periods)
+		active := first
+		for i := 0; i <= len(history); i++ {
+			if ctx.Err() != nil {
+				return view{}
+			}
+			if in.income && f.start.After(through) {
+				break
+			}
+			previous := c
+			asOf := today
+			f.end = time.Time{}
+			if i < len(history) {
+				old := history[i]
+				previous.Terms, previous.Share = old.terms, old.share
+				previous.Starts, previous.Ends, previous.Changes = c.Starts, c.Ends, c.Changes
+				previous.Name, previous.SavedCategory, previous.CategoryName = c.Name, c.SavedCategory, c.CategoryName
+				f.end = old.until
+				if !in.income {
+					asOf = old.until.AddDate(0, 0, -1)
+				}
+				if !in.income || !old.until.After(today) {
+					active++
+				}
+			}
+			state := f.follow(ctx, previous, asOf)
+			if in.income && len(history) > 0 {
+				state.Amount = previous.Amount
+			}
+			periods = append(periods, state)
+			f.start = f.end
+		}
+		current := periods[active]
+		if in.income && len(history) > 0 {
+			current.schedule = periods[first:]
+		}
 		out.states = append(out.states, current)
 	}
 	if len(automatic) > 0 {
-		matchEarlier(periods, automatic, out.claimed, automatic[0].Date, out.links, in.income)
+		matchEarlier(ctx, periods, automatic, out.claimed, automatic[0].Date, out.links, in.income)
 	}
 	// A manual assignment can predate the normal matching window or a later
 	// change of terms. The fallback category still comes from the newest claim.
@@ -182,10 +241,10 @@ func (in input) resolve(today time.Time) view {
 	return out
 }
 
-func surrounding(t Terms, date time.Time) (time.Time, time.Time) {
+func stepAt(t Terms, date time.Time) int {
 	n := ((date.Year()-t.Due.Year())*12 + int(date.Month()-t.Due.Month())) / max(1, t.months())
 	if t.IntervalUnit == "week" {
-		n = days(t.Due, date) / (7 * int(t.IntervalCount))
+		n = int((date.Unix()-t.Due.Unix())/86400) / (7 * int(t.IntervalCount))
 	}
 	for t.step(t.Due, n).After(date) {
 		n--
@@ -193,18 +252,29 @@ func surrounding(t Terms, date time.Time) (time.Time, time.Time) {
 	for !t.step(t.Due, n+1).After(date) {
 		n++
 	}
+	return n
+}
+
+func surrounding(t Terms, date time.Time) (time.Time, time.Time) {
+	n := stepAt(t, date)
 	return t.step(t.Due, n), t.step(t.Due, n+1)
 }
 
 func (in input) hasOccurrence(c Contract, date time.Time) bool {
 	terms, _, _ := in.at(c, date)
 	before, _ := surrounding(terms, date)
-	return before.Equal(date) && !c.final(date)
+	return before.Equal(date) && !date.Before(c.Starts) && !c.final(date)
 }
 
 // A payment near a switch may be closer to an occurrence on the other schedule.
 func (in input) nearestOccurrence(c Contract, date time.Time) time.Time {
-	if len(in.patterns[c.ID]) == 0 {
+	return in.nearestWithin(c, date, 0)
+}
+
+// A zero window asks for the nearest occurrence even outside automatic matching.
+func (in input) nearestWithin(c Contract, date time.Time, window int) time.Time {
+	history := in.patterns[c.ID]
+	if len(history) == 0 {
 		return nearest(c.Terms, date)
 	}
 	var start, best time.Time
@@ -231,8 +301,18 @@ func (in input) nearestOccurrence(c Contract, date time.Time) time.Time {
 		}
 		start = until
 	}
-	for _, p := range in.patterns[c.ID] {
+	if window > 0 {
+		i := periodAt(history, date.AddDate(0, 0, -window))
+		if i > 0 {
+			start = history[i-1].until
+		}
+		history = history[i:]
+	}
+	for _, p := range history {
 		consider(p.terms, p.until)
+		if window > 0 && start.After(date.AddDate(0, 0, window)) {
+			return best
+		}
 	}
 	consider(c.Terms, time.Time{})
 	return best
@@ -251,9 +331,9 @@ func nearest(t Terms, date time.Time) time.Time {
 
 func (s *Service) paymentInput(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, income bool) (input, error) {
 	if !income {
-		return s.fetch(ctx, q, user)
+		return s.fetch(ctx, q, user, Person)
 	}
-	in, _, err := readIncome(ctx, q, user, s.today())
+	in, _, err := readIncome(ctx, q, user, s.today(), Person)
 	return in, err
 }
 
@@ -354,7 +434,7 @@ func (s *Service) options(ctx context.Context, user, id uuid.UUID, candidates bo
 	// Only evidence available on the booking date should prefill a new schedule.
 	var earlier []*Charge
 	for _, payment := range in.charges {
-		if payment.AccountID == row.AccountID && payment.Currency == row.Currency && !payment.Date.After(date) && (payment.ID == id || !v.links[payment.ID].Explicit) {
+		if !payment.Restricted && payment.AccountID == row.AccountID && payment.Currency == row.Currency && !payment.Date.After(date) && (payment.ID == id || !v.links[payment.ID].Explicit) {
 			earlier = append(earlier, payment)
 		}
 	}
@@ -411,8 +491,11 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 			}
 			due := in.nearestOccurrence(c, date)
 			if choice.Future {
-				if choice.Due != nil || c.final(date) || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) {
+				if choice.Due != nil || date.Before(c.Starts) || c.final(date) || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) || date.After(AddMonths(s.today(), 12*maxFutureYears)) {
 					return fault.Invalid
+				}
+				if row.Income && !boundary && len(in.patterns[c.ID]) >= maxPeriods {
+					return fault.LimitReached
 				}
 				due = date
 				if err := switchPattern(ctx, q, user, c, terms, version, boundary, row, choice); err != nil {
@@ -423,6 +506,9 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 				if err != nil || !validDay(due) || !in.hasOccurrence(c, due) {
 					return fault.Invalid
 				}
+			}
+			if due.Before(c.Starts) || c.final(due) {
+				return fault.Invalid
 			}
 			return savePayment(ctx, q, id, c.ID, row, due)
 		}
@@ -447,6 +533,9 @@ func switchPattern(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, c Co
 		}
 	}
 	if !boundary {
+		if err := historyRoom(ctx, q, c.SpaceID, 1); err != nil {
+			return err
+		}
 		p := sqlcgen.SavePatternParams{SpaceID: c.SpaceID, UntilOn: row.BookingDate, AccountID: t.AccountID, Amount: t.Amount, Currency: t.Currency, CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN, DueOn: t.Due.Format(time.DateOnly), BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit)}
 		if row.Income {
 			p.RecurringIncomeID = &c.ID
@@ -556,7 +645,11 @@ func linkNew(ctx context.Context, q *sqlcgen.Queries, user, target, space uuid.U
 	if err != nil {
 		return err
 	}
-	return savePayment(ctx, q, *t.Booking, target, row, nearest(t, date))
+	due := nearest(t, date)
+	if due.Before(t.Starts) || t.final(due) {
+		return fault.Invalid
+	}
+	return savePayment(ctx, q, *t.Booking, target, row, due)
 }
 
 func lockPayment(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.ReadPaymentRow, error) {
@@ -564,4 +657,204 @@ func lockPayment(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (s
 		return sqlcgen.ReadPaymentRow{}, err
 	}
 	return q.ReadPayment(ctx, sqlcgen.ReadPaymentParams{ID: id, UserID: user})
+}
+
+type occurrence struct {
+	id  uuid.UUID
+	due time.Time
+}
+
+// Index former accounts too, but only once per distinct set of matching terms.
+func (in input) exactIndex(ctx context.Context) map[string]*Counterparties {
+	type evidence struct {
+		account          uuid.UUID
+		currency, amount string
+		party            compared
+	}
+	groups := map[string][]*Charge{}
+	for _, c := range in.contracts {
+		if ctx.Err() != nil {
+			return nil
+		}
+		seen := map[evidence]bool{}
+		add := func(t Terms) {
+			amount := rat(t.Amount).RatString()
+			key := evidence{t.AccountID, t.Currency, amount, t.Party.compared()}
+			if !seen[key] {
+				groups[amount] = append(groups[amount], &Charge{ID: c.ID, AccountID: t.AccountID, Currency: t.Currency, Party: t.Party})
+				seen[key] = true
+			}
+		}
+		add(c.Terms)
+		for _, p := range in.patterns[c.ID] {
+			add(p.terms)
+		}
+	}
+	index := make(map[string]*Counterparties, len(groups))
+	for amount, entries := range groups {
+		index[amount] = ByCounterparty(entries)
+	}
+	return index
+}
+
+const widestWindow = 45
+
+type exactSchedule struct {
+	Contract
+	nearest map[time.Time]time.Time
+	seen    *Charge
+}
+
+func (in input) exactDue(c *exactSchedule, payment *Charge, paid map[time.Time]*Charge) (time.Time, bool) {
+	// Only the calendar is shared. Eligibility still depends on the booking.
+	due, ok := c.nearest[payment.Date]
+	if !ok {
+		due = in.nearestWithin(c.Contract, payment.Date, widestWindow)
+		c.nearest[payment.Date] = due
+	}
+	if due.IsZero() || paid[due] != nil || due.Before(c.Starts) || c.final(due) {
+		return time.Time{}, false
+	}
+	t, period, _ := in.at(c.Contract, due)
+	window := t.window()
+	if in.income && t.Interval == Monthly && payment.Date.Before(due) {
+		window = 15
+	}
+	distance := abs(days(due, payment.Date))
+	if distance > window || payment.AccountID != t.AccountID || payment.Currency != t.Currency || !t.Party.compared().same(payment.Party.compared()) || payment.Amount.Cmp(rat(t.Amount)) != 0 {
+		return time.Time{}, false
+	}
+	_, booked, _ := in.at(c.Contract, payment.Date)
+	return due, payment.Restricted || distance > t.window() || in.income && booked != period
+}
+
+// A booking with two matches may also contest a third. Check only occurrences
+// that could otherwise be assigned, against the ambiguous bookings in range.
+func (in input) contested(c *exactSchedule, due time.Time, ambiguous map[string]*Counterparties) bool {
+	t, _, _ := in.at(c.Contract, due)
+	index := ambiguous[rat(t.Amount).RatString()]
+	if index == nil {
+		return false
+	}
+	from, to := due.AddDate(0, 0, -widestWindow), due.AddDate(0, 0, widestWindow)
+	for _, list := range index.Lists(&Charge{AccountID: t.AccountID, Currency: t.Currency, Party: t.Party}) {
+		i := sort.Search(len(list), func(i int) bool { return !list[i].Date.Before(from) })
+		for i < len(list) && !list[i].Date.After(to) {
+			if other, _ := in.exactDue(c, list[i], nil); other.Equal(due) {
+				return true
+			}
+			day := list[i].Date
+			i += sort.Search(len(list)-i, func(j int) bool { return list[i+j].Date.After(day) })
+		}
+	}
+	return false
+}
+
+// reserveExact keeps labeled movements out of detection. Only a unique
+// counterparty, amount and occurrence can settle a confirmed entry.
+func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, occurrences map[uuid.UUID]map[time.Time]*Charge, out *view) {
+	if len(in.contracts) == 0 || len(in.charges) == 0 {
+		return
+	}
+	byID := map[uuid.UUID]*exactSchedule{}
+	for _, c := range in.contracts {
+		byID[c.ID] = &exactSchedule{Contract: c, nearest: map[time.Time]time.Time{}}
+	}
+	index := in.exactIndex(ctx)
+	candidates := map[occurrence]*Charge{}
+	conflicts := map[string][]*Charge{}
+	// Identical evidence on one day can only contest the first booking.
+	type booking struct {
+		account          uuid.UUID
+		currency, amount string
+		party            compared
+	}
+	var day time.Time
+	repeated := map[booking]occurrence{}
+	for _, payment := range in.charges {
+		if ctx.Err() != nil {
+			return
+		}
+		if reserved[payment.ID] || payment.Paired {
+			continue
+		}
+		amount := payment.Amount.RatString()
+		group := index[amount]
+		if group == nil {
+			continue
+		}
+		if !day.Equal(payment.Date) {
+			day = payment.Date
+			clear(repeated)
+		}
+		lists := group.Lists(payment)
+		key := booking{payment.AccountID, payment.Currency, amount, payment.Party.compared()}
+		// A name can distinguish bookings with the same IBAN only when
+		// some matching terms omit the IBAN.
+		if key.party.iban != "" && len(lists[1]) == 0 {
+			key.party.name = ""
+		}
+		if prior, ok := repeated[key]; ok {
+			if !prior.due.IsZero() {
+				candidates[prior] = nil
+			}
+			continue
+		}
+		var match occurrence
+		var special bool
+	search:
+		for _, list := range lists {
+			for _, entry := range list {
+				if ctx.Err() != nil {
+					return
+				}
+				schedule := byID[entry.ID]
+				if schedule.seen == payment {
+					continue
+				}
+				schedule.seen = payment
+				due, eligible := in.exactDue(schedule, payment, occurrences[entry.ID])
+				if due.IsZero() {
+					continue
+				}
+				if !match.due.IsZero() {
+					conflicts[amount] = append(conflicts[amount], payment)
+					special = false
+					break search
+				}
+				match, special = occurrence{entry.ID, due}, eligible
+			}
+		}
+		repeated[key] = match
+		if !match.due.IsZero() {
+			if _, exists := candidates[match]; exists || !special {
+				candidates[match] = nil
+			} else {
+				candidates[match] = payment
+			}
+		}
+	}
+	ambiguous := map[string]*Counterparties{}
+	for key, payment := range candidates {
+		if ctx.Err() != nil {
+			return
+		}
+		if payment == nil {
+			continue
+		}
+		amount := payment.Amount.RatString()
+		if len(conflicts[amount]) > 0 && ambiguous[amount] == nil {
+			ambiguous[amount] = ByCounterparty(conflicts[amount])
+		}
+		if in.contested(byID[key.id], key.due, ambiguous) {
+			continue
+		}
+		if occurrences[key.id] == nil {
+			occurrences[key.id] = map[time.Time]*Charge{}
+		}
+		occurrences[key.id][key.due] = payment
+		reserved[payment.ID] = true
+		out.claimed[payment.ID] = true
+		out.links[payment.ID] = Link{Target: key.id, Name: byID[key.id].Name, Income: in.income, Due: key.due}
+	}
 }
