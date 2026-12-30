@@ -254,6 +254,15 @@ func (s *Service) options(ctx context.Context, user, id uuid.UUID, candidates bo
 		return out, err
 	}
 	if link, ok := v.links[id]; ok {
+		// The booking may have changed direction since the last explicit choice.
+		if link.Reason == "ineligible" && link.Target == uuid.Nil && row.TargetName != "" {
+			link.Name = row.TargetName
+			link.Income = row.RecurringIncomeID != nil
+			link.Target = value(row.ContractID)
+			if link.Income {
+				link.Target = *row.RecurringIncomeID
+			}
+		}
 		out.Link = &link
 	}
 	if !candidates || !row.Eligible {

@@ -569,6 +569,18 @@ func TestOnePaymentAcrossEdits(t *testing.T) {
 			check(true, "")
 		}
 	}
+	// An edit can reverse direction. Keep the choice visible and removable
+	// without treating the payment as income for another schedule.
+	p.do(http.MethodPut, path, change("25", "Refund"), 200, nil)
+	check(false, "ineligible")
+	var reversed gen.Transaction
+	p.get(path, &reversed)
+	l := reversed.RecurringLink
+	if l.TargetId == nil || *l.TargetId != c.Id || l.Income || l.Name == nil || *l.Name != "Lease" {
+		t.Fatal("inactive cost lost its identity")
+	}
+	p.do(http.MethodPut, path, change("-25", "Market"), 200, nil)
+	check(true, "")
 	other := p.contract(b.Id, "Other")
 	set(&other.Id)
 	check(false, "moved") // previous target has no payments

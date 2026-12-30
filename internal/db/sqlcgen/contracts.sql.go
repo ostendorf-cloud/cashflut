@@ -677,8 +677,12 @@ func (q *Queries) ReadPatterns(ctx context.Context, arg ReadPatternsParams) ([]R
 const readPayment = `-- name: ReadPayment :one
 SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount)::text AS amount,t.currency,t.amount>0 AS income,
  t.counterparty_name,t.counterparty_iban,COALESCE(a.iban,'')::text AS account_iban,
+ p.contract_id, p.recurring_income_id, COALESCE(c.name, r.name, '')::text AS target_name,
  (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
 FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
+LEFT JOIN payment_assignments p ON p.transaction_id=t.id AND p.space_id=t.space_id
+LEFT JOIN contracts c ON c.id=p.contract_id AND c.space_id=p.space_id
+LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id AND r.space_id=p.space_id
 WHERE t.id = $1 AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = $2)
 `
 
@@ -688,16 +692,19 @@ type ReadPaymentParams struct {
 }
 
 type ReadPaymentRow struct {
-	SpaceID          uuid.UUID
-	AccountID        uuid.UUID
-	BookingDate      string
-	Amount           string
-	Currency         string
-	Income           bool
-	CounterpartyName string
-	CounterpartyIban string
-	AccountIban      string
-	Eligible         bool
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	BookingDate       string
+	Amount            string
+	Currency          string
+	Income            bool
+	CounterpartyName  string
+	CounterpartyIban  string
+	AccountIban       string
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	TargetName        string
+	Eligible          bool
 }
 
 func (q *Queries) ReadPayment(ctx context.Context, arg ReadPaymentParams) (ReadPaymentRow, error) {
@@ -713,6 +720,9 @@ func (q *Queries) ReadPayment(ctx context.Context, arg ReadPaymentParams) (ReadP
 		&i.CounterpartyName,
 		&i.CounterpartyIban,
 		&i.AccountIban,
+		&i.ContractID,
+		&i.RecurringIncomeID,
+		&i.TargetName,
 		&i.Eligible,
 	)
 	return i, err
