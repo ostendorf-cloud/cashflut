@@ -1572,11 +1572,24 @@ test.describe('signed in', () => {
     await mock(request, 'reset')
     await mock(request, 'no-household')
     await page.reload()
-    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
     await page.getByRole('dialog').getByLabel('Name des Haushalts').fill('Zuhause')
     await page.getByRole('dialog').getByRole('button', { name: 'Haushalt anlegen' }).click()
     await expect(page.getByRole('heading', { level: 2, name: 'Zuhause' })).toBeVisible()
+  })
+
+  test('keeps the language and query and uses only the chosen access', async ({ page, request }) => {
+    await mock(request, 'accesses')
+    await page.goto('/en-US/bank-access?country=AT&keep=yes')
+    await expect(page).toHaveURL(/en-US\/connections\?country=AT&keep=yes/)
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
+    await expect(page.getByRole('combobox', { name: 'Country' })).toHaveCount(0)
+    const lookup = page.waitForRequest('**/v1/banks?*')
+    await page.getByRole('button', { name: 'Use access' }).last().click()
+    expect(new URL((await lookup).url()).searchParams.get('bank_application_id')).toBe(sampleId(41))
+    await page.getByRole('button', { name: 'Demo Bank' }).click()
+    await expect(page.getByRole('switch', { name: 'Rücklagen' })).not.toBeChecked()
+    await expect(page.getByRole('switch', { name: 'Gemeinschaftskonto' })).toHaveCount(0)
   })
 
   test('searches the virtual bank list without another request', async ({ page }) => {

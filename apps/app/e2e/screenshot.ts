@@ -86,6 +86,14 @@ try {
     })
     await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
     const page = await context.newPage()
+    if (shot.name.startsWith('connection')) {
+      await fetch(`${api}/__mock/reset`, { method: 'POST' })
+      await fetch(`${api}/__mock/accesses`, { method: 'POST' })
+      await page.route('**/v1/me', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), name: 'Demo' } })
+      })
+    }
     await page.goto(`${app}/${shot.locale}${shot.path}`)
     await page.getByRole('main').getByRole('heading', { level: 2 }).first().waitFor()
     if (shot.name.startsWith('connection-open')) await page.getByRole('button', { name: 'Demo Bank' }).click()

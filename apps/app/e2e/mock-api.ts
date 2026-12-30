@@ -557,6 +557,17 @@ function act(action: string) {
     ]
   }
   if (action === 'limit') limited = new Date(Date.now() + 3 * 3_600_000).toISOString()
+  if (action === 'accesses') {
+    const first = state.applications[0]!
+    first.name = 'Privat'
+    state.applications.push({ ...first, name: 'Haushalt', id: id(41), application_id: id(42) })
+    state.connections[0]!.bank_application_id = first.id
+    state.connections[1]!.bank_application_id = id(41)
+    const [current, joint] = state.accounts.filter((a) => a.connected)
+    Object.assign(current!, { name: 'Girokonto', connection_id: id(50) })
+    Object.assign(joint!, { name: 'Gemeinschaftskonto', connection_id: id(51) })
+    state.accounts.push({ ...current!, name: 'Rücklagen', id: id(180), enabled: false, iban: null })
+  }
   if (action === 'ending') {
     state.connections[0]!.consent_expires_at = new Date(Date.now() + 10 * 86_400_000).toISOString()
   }
