@@ -43,6 +43,28 @@ func (q *Queries) ActivateDepotConnection(ctx context.Context, arg ActivateDepot
 	return result.RowsAffected(), nil
 }
 
+const canReadPortfolio = `-- name: CanReadPortfolio :one
+SELECT COALESCE(bool_or(a.enabled), true)::boolean AS readable
+FROM depot_mappings m
+JOIN depot_links l ON l.id = m.link_id
+JOIN accounts a ON a.id = l.account_id
+WHERE m.user_id = $1 AND m.connection_id = $2 AND l.ended_at IS NULL
+  AND m.portfolio_id = $3
+`
+
+type CanReadPortfolioParams struct {
+	UserID       uuid.UUID
+	ConnectionID uuid.UUID
+	PortfolioID  string
+}
+
+func (q *Queries) CanReadPortfolio(ctx context.Context, arg CanReadPortfolioParams) (bool, error) {
+	row := q.db.QueryRow(ctx, canReadPortfolio, arg.UserID, arg.ConnectionID, arg.PortfolioID)
+	var readable bool
+	err := row.Scan(&readable)
+	return readable, err
+}
+
 const claimDueDepotConnection = `-- name: ClaimDueDepotConnection :one
 SELECT id::uuid AS id, user_id::uuid AS user_id
 FROM cashflut_claim_depot_connection($1::timestamptz, $2::integer, $3::uuid)
@@ -346,13 +368,16 @@ SELECT id, provider, client_id, state, error_code, last_attempt_at, last_success
 FROM depot_connections
 WHERE user_id = $1 AND deleted_at IS NULL
   AND ($2::uuid IS NULL OR id = $2)
+  AND ($3::uuid IS NULL OR id > $3)
 ORDER BY id
-LIMIT 100
+LIMIT $4::int
 `
 
 type ListDepotConnectionsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID  uuid.UUID
+	ID      *uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
 }
 
 type ListDepotConnectionsRow struct {
@@ -372,7 +397,12 @@ type ListDepotConnectionsRow struct {
 
 // SPDX-License-Identifier: Elastic-2.0
 func (q *Queries) ListDepotConnections(ctx context.Context, arg ListDepotConnectionsParams) ([]ListDepotConnectionsRow, error) {
-	rows, err := q.db.Query(ctx, listDepotConnections, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listDepotConnections,
+		arg.UserID,
+		arg.ID,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -412,12 +442,16 @@ JOIN depot_links l ON l.id = m.link_id
 JOIN accounts a ON a.id = l.account_id
 WHERE m.user_id = $1 AND l.ended_at IS NULL
   AND ($2::uuid IS NULL OR m.connection_id = $2)
-ORDER BY l.account_id
+  AND ($3::uuid[] IS NULL OR m.connection_id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL OR l.account_id > $4)
+ORDER BY l.account_id LIMIT 200
 `
 
 type ListDepotMappingsParams struct {
 	UserID       uuid.UUID
 	ConnectionID *uuid.UUID
+	Ids          []uuid.UUID
+	AfterID      *uuid.UUID
 }
 
 type ListDepotMappingsRow struct {
@@ -438,7 +472,12 @@ type ListDepotMappingsRow struct {
 }
 
 func (q *Queries) ListDepotMappings(ctx context.Context, arg ListDepotMappingsParams) ([]ListDepotMappingsRow, error) {
-	rows, err := q.db.Query(ctx, listDepotMappings, arg.UserID, arg.ConnectionID)
+	rows, err := q.db.Query(ctx, listDepotMappings,
+		arg.UserID,
+		arg.ConnectionID,
+		arg.Ids,
+		arg.AfterID,
+	)
 	if err != nil {
 		return nil, err
 	}

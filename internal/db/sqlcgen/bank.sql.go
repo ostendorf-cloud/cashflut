@@ -824,8 +824,15 @@ const listBankApplications = `-- name: ListBankApplications :many
 
 SELECT a.id, a.provider, a.application_id, a.created_at, a.name,
        (SELECT count(*) FROM bank_connections c WHERE c.user_id = a.user_id AND c.bank_application_id = a.id AND c.deleted_at IS NULL)::int AS connection_count
-FROM bank_applications a WHERE a.user_id = $1 ORDER BY a.id
+FROM bank_applications a WHERE a.user_id = $1 AND ($2::uuid IS NULL OR a.id > $2)
+ORDER BY a.id LIMIT $3::int
 `
+
+type ListBankApplicationsParams struct {
+	UserID  uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
+}
 
 type ListBankApplicationsRow struct {
 	ID              uuid.UUID
@@ -837,8 +844,8 @@ type ListBankApplicationsRow struct {
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-func (q *Queries) ListBankApplications(ctx context.Context, userID uuid.UUID) ([]ListBankApplicationsRow, error) {
-	rows, err := q.db.Query(ctx, listBankApplications, userID)
+func (q *Queries) ListBankApplications(ctx context.Context, arg ListBankApplicationsParams) ([]ListBankApplicationsRow, error) {
+	rows, err := q.db.Query(ctx, listBankApplications, arg.UserID, arg.AfterID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -871,13 +878,17 @@ FROM bank_connections c
 LEFT JOIN bank_logos logo ON logo.bank_country = c.bank_country AND logo.bank_name = c.bank_name AND logo.source_url IS NOT NULL
 WHERE c.user_id = $1 AND c.deleted_at IS NULL
   AND ($2::uuid IS NULL OR c.id = $2)
+  AND ($3::uuid IS NULL OR (c.bank_name,c.id) >
+      (SELECT b.bank_name,b.id FROM bank_connections b WHERE b.user_id = $1 AND b.id = $3))
 ORDER BY c.bank_name, c.id
-LIMIT 100
+LIMIT $4::int
 `
 
 type ListConnectionsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID  uuid.UUID
+	ID      *uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
 }
 
 type ListConnectionsRow struct {
@@ -894,7 +905,12 @@ type ListConnectionsRow struct {
 }
 
 func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams) ([]ListConnectionsRow, error) {
-	rows, err := q.db.Query(ctx, listConnections, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listConnections,
+		arg.UserID,
+		arg.ID,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -957,10 +973,15 @@ func (q *Queries) ListIdleConnections(ctx context.Context, idleSeconds int32) ([
 const listLatestRuns = `-- name: ListLatestRuns :many
 SELECT DISTINCT ON (bank_connection_id) bank_connection_id, state, error_code, inserted, finished_at
 FROM sync_runs
-WHERE user_id = $1
+WHERE user_id = $1 AND bank_connection_id = ANY($2::uuid[])
 ORDER BY bank_connection_id, created_at DESC, id DESC
-LIMIT 200
+LIMIT 201
 `
+
+type ListLatestRunsParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListLatestRunsRow struct {
 	BankConnectionID uuid.UUID
@@ -970,8 +991,8 @@ type ListLatestRunsRow struct {
 	FinishedAt       *time.Time
 }
 
-func (q *Queries) ListLatestRuns(ctx context.Context, userID uuid.UUID) ([]ListLatestRunsRow, error) {
-	rows, err := q.db.Query(ctx, listLatestRuns, userID)
+func (q *Queries) ListLatestRuns(ctx context.Context, arg ListLatestRunsParams) ([]ListLatestRunsRow, error) {
+	rows, err := q.db.Query(ctx, listLatestRuns, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

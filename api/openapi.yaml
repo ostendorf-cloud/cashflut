@@ -1107,7 +1107,7 @@ paths:
       operationId: "listDepotPortfolios"
       tags: ["depots"]
       summary: "The portfolios and their parts"
-      description: "Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. No part is linked by itself."
+      description: "Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. Cashflut links each part to its own account and keeps existing mappings."
       parameters:
         - name: "id"
           in: "path"
@@ -1256,6 +1256,9 @@ paths:
   "/v1/accounts/{id}/enabled":
     put:
       operationId: "setAccountEnabled"
+      security:
+        - session: []
+          csrf: []
       tags: ["accounts"]
       summary: "Switch a connected account on or off"
       description: "Only the owner can change a switch. Supply the parent connection ID. Omit it only to restore a disconnected account."
@@ -9631,7 +9634,7 @@ components:
           examples: ["EUR"]
         amount:
           type: ["string", "null"]
-          description: "Its value now. Null when Parqet gives no complete one, and then it cannot be linked."
+          description: "Its value now. Null when Parqet gives no complete value. The account stays linked."
           pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
           examples: ["1234.56"]
         positions:
@@ -9640,7 +9643,7 @@ components:
           examples: [12]
         excluded_by_default:
           type: "boolean"
-          description: "True for the cash of Trade Republic, which often already comes from the bank connection."
+          description: "Always false. Cash holdings count until the owner switches the account off."
           examples: [false]
         linked_account_id:
           type: ["string", "null"]

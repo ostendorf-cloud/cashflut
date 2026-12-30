@@ -305,9 +305,14 @@ SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreada
        l.fetch_state, l.balance_currencies
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
-WHERE l.user_id = $1
-LIMIT 500
+WHERE l.user_id = $1 AND l.account_id = ANY($2::uuid[])
+LIMIT 201
 `
+
+type ListAccountStatesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListAccountStatesRow struct {
 	AccountID         uuid.UUID
@@ -320,8 +325,8 @@ type ListAccountStatesRow struct {
 }
 
 // Whether the own accounts are connected, and how the connection does.
-func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]ListAccountStatesRow, error) {
-	rows, err := q.db.Query(ctx, listAccountStates, userID)
+func (q *Queries) ListAccountStates(ctx context.Context, arg ListAccountStatesParams) ([]ListAccountStatesRow, error) {
+	rows, err := q.db.Query(ctx, listAccountStates, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -354,8 +359,15 @@ WITH page AS (
     SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
     WHERE (a.enabled OR $2::boolean) AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
       AND ($3::uuid IS NULL OR a.id = $3)
+    AND (NOT $4::boolean OR (a.managed_by = $1 AND (NOT a.enabled OR
+        EXISTS (SELECT 1 FROM account_links l WHERE l.account_id = a.id AND l.user_id = $1) OR
+        EXISTS (SELECT 1 FROM depot_links l JOIN depot_mappings m ON m.link_id = l.id
+                WHERE l.account_id = a.id AND l.ended_at IS NULL AND m.user_id = $1))))
+    AND ($5::uuid IS NULL OR (s.kind = 'household',a.name,a.id) > (
+        SELECT sp.kind = 'household',prev.name,prev.id FROM accounts prev JOIN spaces sp ON sp.id = prev.space_id
+        WHERE prev.id = $5))
     ORDER BY s.kind DESC, a.name, a.id
-    LIMIT CASE WHEN $2::boolean THEN NULL ELSE 500 END
+    LIMIT $6::int
 
 )
 SELECT a.id, a.enabled, bl.bank_connection_id, dm.connection_id AS depot_connection_id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
@@ -399,6 +411,9 @@ type ListAccountsParams struct {
 	UserID          uuid.UUID
 	IncludeDisabled bool
 	ID              *uuid.UUID
+	ConnectedOnly   bool
+	AfterID         *uuid.UUID
+	MaxRows         int32
 }
 
 type ListAccountsRow struct {
@@ -449,7 +464,14 @@ type ListAccountsRow struct {
 // A personal account counts in full. numeric rounds half away from zero.
 // Keep the balance and depot rules in sync with ListBalanceCourse and ListDailyBalances.
 func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]ListAccountsRow, error) {
-	rows, err := q.db.Query(ctx, listAccounts, arg.UserID, arg.IncludeDisabled, arg.ID)
+	rows, err := q.db.Query(ctx, listAccounts,
+		arg.UserID,
+		arg.IncludeDisabled,
+		arg.ID,
+		arg.ConnectedOnly,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -496,6 +518,74 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.BrokerAt,
 			&i.QuotedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCounterparts = `-- name: ListCounterparts :many
+WITH connected AS NOT MATERIALIZED (
+    SELECT a.id, a.name, a.kind, a.institution_country, lower(btrim(a.institution_name)) AS institution,
+           cashflut_iban(a.iban) AS iban, COALESCE(bl.bank_connection_id,dm.connection_id) AS parent,
+           units.currency, b.amount + m.total AS balance
+    FROM accounts a
+    LEFT JOIN account_links bl ON bl.account_id = a.id AND bl.user_id = $2
+    LEFT JOIN depot_links dl ON dl.account_id = a.id AND dl.ended_at IS NULL
+    LEFT JOIN depot_mappings dm ON dm.link_id = dl.id AND dm.user_id = $2
+    JOIN account_currencies units ON units.account_id = a.id
+    LEFT JOIN LATERAL cashflut_account_value(a.id, units.currency, 'infinity') AS b
+        (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source) ON true
+    LEFT JOIN LATERAL (
+        SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
+        WHERE t.account_id = a.id AND NOT b.covered AND t.booking_date > b.booked_until AND t.currency = units.currency
+          AND t.source <> 'bank' AND t.matched_key IS NULL
+    ) m ON true
+    WHERE a.enabled AND a.managed_by = $2 AND btrim(a.institution_name) <> ''
+      AND (bl.bank_connection_id IS NOT NULL OR dm.connection_id IS NOT NULL)
+      AND units.currency NOT IN ('','XXX')
+      AND NOT EXISTS (SELECT 1 FROM account_currencies other WHERE other.account_id = a.id AND other.currency <> units.currency)
+)
+SELECT own.id, match.id AS counterpart_id
+FROM connected own
+JOIN LATERAL (
+    SELECT candidate.id FROM connected candidate
+    WHERE candidate.parent <> own.parent AND candidate.kind = own.kind
+      AND candidate.currency = own.currency AND candidate.institution = own.institution
+      AND (candidate.institution_country IS NULL OR own.institution_country IS NULL OR candidate.institution_country = own.institution_country)
+      AND ((own.iban <> '' AND own.iban = candidate.iban) OR own.balance = candidate.balance)
+    ORDER BY candidate.name, candidate.id LIMIT 1
+) match ON true
+WHERE own.id = ANY($1::uuid[])
+LIMIT 201
+`
+
+type ListCounterpartsParams struct {
+	Ids    []uuid.UUID
+	UserID uuid.UUID
+}
+
+type ListCounterpartsRow struct {
+	ID            uuid.UUID
+	CounterpartID uuid.UUID
+}
+
+// Only the requested accounts need a counterpart. Find the first matching owner link
+// across all pages, using the same single-currency balance as ListAccounts.
+func (q *Queries) ListCounterparts(ctx context.Context, arg ListCounterpartsParams) ([]ListCounterpartsRow, error) {
+	rows, err := q.db.Query(ctx, listCounterparts, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCounterpartsRow{}
+	for rows.Next() {
+		var i ListCounterpartsRow
+		if err := rows.Scan(&i.ID, &i.CounterpartID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -713,8 +803,14 @@ SELECT a.id AS account_id, p.id AS person_id, COALESCE(s.percent, 0.00)::text AS
 FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id IS NULL
 LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND ($2::uuid[] IS NULL OR a.id = ANY($2::uuid[]))
 ORDER BY a.id, p.created_at, p.id LIMIT 100000
 `
+
+type ListPersonSharesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListPersonSharesRow struct {
 	AccountID uuid.UUID
@@ -722,8 +818,8 @@ type ListPersonSharesRow struct {
 	Percent   string
 }
 
-func (q *Queries) ListPersonShares(ctx context.Context, userID uuid.UUID) ([]ListPersonSharesRow, error) {
-	rows, err := q.db.Query(ctx, listPersonShares, userID)
+func (q *Queries) ListPersonShares(ctx context.Context, arg ListPersonSharesParams) ([]ListPersonSharesRow, error) {
+	rows, err := q.db.Query(ctx, listPersonShares, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -747,9 +843,15 @@ SELECT sh.account_id, sh.user_id, u.name, u.email, sh.percent::text AS percent
 FROM account_shares sh
 JOIN users u ON u.id = sh.user_id
 WHERE sh.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND ($2::uuid[] IS NULL OR sh.account_id = ANY($2::uuid[]))
 ORDER BY sh.account_id, u.name, sh.user_id
 LIMIT 5000
 `
+
+type ListSharesOfSpacesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListSharesOfSpacesRow struct {
 	AccountID uuid.UUID
@@ -759,8 +861,8 @@ type ListSharesOfSpacesRow struct {
 	Percent   string
 }
 
-func (q *Queries) ListSharesOfSpaces(ctx context.Context, userID uuid.UUID) ([]ListSharesOfSpacesRow, error) {
-	rows, err := q.db.Query(ctx, listSharesOfSpaces, userID)
+func (q *Queries) ListSharesOfSpaces(ctx context.Context, arg ListSharesOfSpacesParams) ([]ListSharesOfSpacesRow, error) {
+	rows, err := q.db.Query(ctx, listSharesOfSpaces, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

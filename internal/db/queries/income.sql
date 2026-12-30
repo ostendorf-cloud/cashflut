@@ -8,6 +8,7 @@ SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::te
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM recurring_incomes c
+JOIN accounts a ON a.id = c.account_id AND (a.enabled OR sqlc.arg(include_disabled)::boolean)
 LEFT JOIN household_people hp ON hp.id=c.person_id
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
@@ -59,7 +60,7 @@ DELETE FROM income_rejections WHERE id = @id AND income_id IS NULL;
 
 -- name: GetOverviewSettings :one
 SELECT s.horizon, i.id AS salary_income_id
-FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
+FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND a.enabled)
     AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
          OR EXISTS (SELECT FROM account_shares sh WHERE sh.account_id = i.account_id AND sh.user_id = s.user_id AND sh.percent > 0))
 WHERE s.user_id = @user_id;

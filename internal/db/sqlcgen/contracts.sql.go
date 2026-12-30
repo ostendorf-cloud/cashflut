@@ -416,13 +416,19 @@ SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM contracts c
+JOIN accounts a ON a.id = c.account_id AND (a.enabled OR $1::boolean)
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
-LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
-WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $2
+WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
 ORDER BY c.id
 LIMIT 2000
 `
+
+type ListContractsParams struct {
+	IncludeDisabled bool
+	UserID          uuid.UUID
+}
 
 type ListContractsRow struct {
 	ID               uuid.UUID
@@ -453,8 +459,8 @@ type ListContractsRow struct {
 // SPDX-License-Identifier: Elastic-2.0
 // The contracts of the spaces of a person, each with the own share of its account. A personal
 // account counts in full. The order is the one the contracts are followed in.
-func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListContractsRow, error) {
-	rows, err := q.db.Query(ctx, listContracts, userID)
+func (q *Queries) ListContracts(ctx context.Context, arg ListContractsParams) ([]ListContractsRow, error) {
+	rows, err := q.db.Query(ctx, listContracts, arg.IncludeDisabled, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

@@ -939,3 +939,20 @@ func TestContributionAfterDeparture(t *testing.T) {
 		})
 	}
 }
+
+func TestHiddenRulePreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	booking := p.bankBooking(c.Id, bankstub.CurrentAccount, "OnlyThisBooking", "-10.00")
+	body := ruleBody(p.category(booking.SpaceId, "donations").Id, 1, map[string]any{"counterparty": "OnlyThisBooking"})
+	for _, on := range []bool{true, false, true} {
+		p.switchAccount(a.Id, c.Id, on)
+		preview := p.previewRule(body)
+		if preview.Matched != len(preview.Items) || preview.Matched != map[bool]int{true: 1, false: 0}[on] {
+			t.Fatal("wrong rule matches", preview)
+		}
+	}
+}

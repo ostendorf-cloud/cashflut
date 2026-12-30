@@ -56,7 +56,7 @@ SELECT abs(b.amount)::text AS booked, (abs(b.amount)-b.available)::text AS alloc
                  AND NOT EXISTS (SELECT 1 FROM repayment_allocations newer
                    WHERE newer.space_id = old.space_id AND b.id IN (newer.payment_id,newer.purchase_id)
                      AND newer.created_at > old.ended_at))::boolean AS needs_review
-FROM repayment_balances b
+FROM recipient_balances b
 LEFT JOIN repayment_expectations e ON e.purchase_id = b.id AND e.space_id = b.space_id
 WHERE b.id = @booking AND b.user_id = @person;
 
@@ -105,7 +105,7 @@ DELETE FROM repayment_rules WHERE space_id = @area AND recipient = lower(btrim(@
 -- name: RemoveOldExpectations :exec
 DELETE FROM repayment_expectations e WHERE e.space_id = @area AND e.source = 'rule'
 AND NOT EXISTS (
-    SELECT 1 FROM enabled_transactions t JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
+    SELECT 1 FROM transactions t JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
     WHERE t.id = e.purchase_id AND t.amount < 0 AND r.payer = e.payer);
 
 -- name: ApplyRepaymentRules :exec

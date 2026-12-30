@@ -3,7 +3,8 @@
 -- name: ListBankApplications :many
 SELECT a.id, a.provider, a.application_id, a.created_at, a.name,
        (SELECT count(*) FROM bank_connections c WHERE c.user_id = a.user_id AND c.bank_application_id = a.id AND c.deleted_at IS NULL)::int AS connection_count
-FROM bank_applications a WHERE a.user_id = @user_id ORDER BY a.id;
+FROM bank_applications a WHERE a.user_id = @user_id AND (sqlc.narg(after_id)::uuid IS NULL OR a.id > sqlc.narg(after_id))
+ORDER BY a.id LIMIT @max_rows::int;
 
 -- name: RenameBankApplication :execrows
 UPDATE bank_applications SET name = @name, updated_at = now() WHERE user_id = @user_id AND id = @id;
@@ -34,8 +35,10 @@ FROM bank_connections c
 LEFT JOIN bank_logos logo ON logo.bank_country = c.bank_country AND logo.bank_name = c.bank_name AND logo.source_url IS NOT NULL
 WHERE c.user_id = sqlc.arg(user_id) AND c.deleted_at IS NULL
   AND (sqlc.narg('id')::uuid IS NULL OR c.id = sqlc.narg('id'))
+  AND (sqlc.narg(after_id)::uuid IS NULL OR (c.bank_name,c.id) >
+      (SELECT b.bank_name,b.id FROM bank_connections b WHERE b.user_id = @user_id AND b.id = sqlc.narg(after_id)))
 ORDER BY c.bank_name, c.id
-LIMIT 100;
+LIMIT @max_rows::int;
 
 -- name: LockConnection :one
 SELECT id, bank_application_id, bank_name, bank_country, state, session_id, key_id, consent_expires_at, last_synced_at
@@ -271,9 +274,9 @@ SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_idle_connections(@
 -- name: ListLatestRuns :many
 SELECT DISTINCT ON (bank_connection_id) bank_connection_id, state, error_code, inserted, finished_at
 FROM sync_runs
-WHERE user_id = @user_id
+WHERE user_id = @user_id AND bank_connection_id = ANY(@ids::uuid[])
 ORDER BY bank_connection_id, created_at DESC, id DESC
-LIMIT 200;
+LIMIT 201;
 
 -- name: ClaimSyncRun :one
 SELECT id::uuid AS id, user_id::uuid AS user_id FROM cashflut_claim_sync_run(@lease_seconds::integer, true);

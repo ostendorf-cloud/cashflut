@@ -213,11 +213,15 @@ func toApplication(id uuid.UUID, provider, applicationID string, created time.Ti
 }
 
 func (a *api) ListBankApplications(ctx context.Context, r gen.ListBankApplicationsRequestObject) (gen.ListBankApplicationsResponseObject, error) {
-	rows, err := a.Connections.Applications(ctx, userFrom(ctx).ID)
+	after, limit, err := page.Bounds(r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(x sqlcgen.ListBankApplicationsRow) uuid.UUID { return x.ID })
+	rows, err := a.Connections.Applications(ctx, userFrom(ctx).ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, next, err := page.Cut(r.Params.Limit, nil, rows, func(x sqlcgen.ListBankApplicationsRow) uuid.UUID { return x.ID })
 	if err != nil {
 		return nil, err
 	}
@@ -312,11 +316,15 @@ func toConnection(c connection.Connection) gen.BankConnection {
 }
 
 func (a *api) ListBankConnections(ctx context.Context, r gen.ListBankConnectionsRequestObject) (gen.ListBankConnectionsResponseObject, error) {
-	rows, err := a.Connections.Connections(ctx, userFrom(ctx).ID)
+	after, limit, err := page.Bounds(r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(c connection.Connection) uuid.UUID { return c.ID })
+	rows, err := a.Connections.Connections(ctx, userFrom(ctx).ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, next, err := page.Cut(r.Params.Limit, nil, rows, func(c connection.Connection) uuid.UUID { return c.ID })
 	if err != nil {
 		return nil, err
 	}
@@ -434,11 +442,15 @@ func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject)
 	if management {
 		read = a.Accounts.Connected
 	}
-	rows, err := read(ctx, userFrom(ctx).ID)
+	after, limit, err := page.Bounds(r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(x account.Account) uuid.UUID { return x.ID })
+	rows, err := read(ctx, userFrom(ctx).ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, next, err := page.Cut(r.Params.Limit, nil, rows, func(x account.Account) uuid.UUID { return x.ID })
 	if err != nil {
 		return nil, err
 	}

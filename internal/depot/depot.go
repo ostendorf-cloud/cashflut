@@ -112,12 +112,16 @@ func (s *Service) tx(ctx context.Context, userID uuid.UUID, fn func(q *sqlcgen.Q
 	})
 }
 
-func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {
-	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID, ID: id})
+func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id, after *uuid.UUID, limit int32) ([]Connection, error) {
+	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID, ID: id, AfterID: after, MaxRows: limit})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot connections: %w", err)
 	}
-	links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: id})
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	links, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot links: %w", err)
 	}
@@ -141,7 +145,7 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 func held(until *time.Time, now time.Time) bool { return until != nil && until.After(now) }
 
 func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Connection, error) {
-	all, err := s.list(ctx, q, userID, &id)
+	all, err := s.list(ctx, q, userID, &id, nil, 1)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -152,9 +156,9 @@ func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.U
 }
 
 // List returns the own connections.
-func (s *Service) List(ctx context.Context, userID uuid.UUID) (out []Connection, err error) {
+func (s *Service) List(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (out []Connection, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		out, err = s.list(ctx, q, userID, nil)
+		out, err = s.list(ctx, q, userID, nil, after, limit)
 		return err
 	})
 	return out, err
@@ -182,7 +186,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, clientID string)
 		if _, err := q.LockUser(ctx, userID); err != nil {
 			return fmt.Errorf("lock the account: %w", err)
 		}
-		all, err := s.list(ctx, q, userID, nil)
+		all, err := s.list(ctx, q, userID, nil, nil, maxConnections)
 		if err != nil {
 			return err
 		}
@@ -386,7 +390,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		if err := account.LockSpaces(ctx, q, userID); err != nil {
 			return err
 		}
-		links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
+		links, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
 		if err != nil {
 			return fmt.Errorf("list the depot links: %w", err)
 		}

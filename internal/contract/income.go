@@ -51,7 +51,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	}
 	return s.write(ctx, user, func(q *sqlcgen.Queries) error {
 		if p.Salary != nil {
-			rows, err := q.ListRecurringIncomes(ctx, user)
+			rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 			if err != nil {
 				return err
 			}
@@ -93,7 +93,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 }
 
 func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
-	rows, err := q.ListRecurringIncomes(ctx, user)
+	rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 	if err != nil {
 		return in, nil, err
 	}

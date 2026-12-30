@@ -68,7 +68,7 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope); err != nil {
 			return err
 		}
-		if out.Accounts, err = q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
+		if out.Accounts, err = db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
 			return err
 		}
 		if out.Availability, err = q.ListOverviewAccounts(ctx, userID); err != nil {

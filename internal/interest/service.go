@@ -236,7 +236,7 @@ func (s *Service) Create(ctx context.Context, userID, accountID uuid.UUID, in In
 		if acct.Kind != KindSavings && acct.Kind != KindFixedTerm {
 			return fault.Invalid
 		}
-		acctRows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
+		acctRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
 		if err != nil {
 			return fmt.Errorf("read the account: %w", err)
 		}
@@ -290,7 +290,7 @@ func (s *Service) Update(ctx context.Context, userID, accountID, termID uuid.UUI
 		if acct.Kind != KindSavings && acct.Kind != KindFixedTerm {
 			return fault.Invalid
 		}
-		acctRows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
+		acctRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
 		if err != nil {
 			return fmt.Errorf("read the account: %w", err)
 		}
@@ -380,7 +380,7 @@ func loadTerms(ctx context.Context, q *sqlcgen.Queries, userID, accountID uuid.U
 }
 
 func (s *Service) read(ctx context.Context, q *sqlcgen.Queries, userID, accountID uuid.UUID) (AccountView, error) {
-	acctRows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
+	acctRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID, ID: &accountID})
 	if err != nil {
 		return AccountView{}, fmt.Errorf("read the account: %w", err)
 	}
@@ -497,7 +497,7 @@ func (s *Service) read(ctx context.Context, q *sqlcgen.Queries, userID, accountI
 	}
 
 	if acct.Currency == "EUR" && len(terms) > 0 && todayBalance != nil {
-		rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+		rows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
 		if err != nil {
 			return AccountView{}, fmt.Errorf("read accounts for interest: %w", err)
 		}

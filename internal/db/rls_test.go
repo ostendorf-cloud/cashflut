@@ -851,6 +851,22 @@ func TestPolicies(t *testing.T) {
 		}
 	})
 
+	t.Run("enabled transactions respect both roles", func(t *testing.T) {
+		signIn := connect(t, dbtest.AccountsURL(t, url))
+		if _, err := as(t, signIn, anna.id, "SELECT 1 FROM enabled_transactions"); !denied(err) {
+			t.Fatal("sign-in role can read bookings", err)
+		}
+		for user, want := range map[uuid.UUID]int64{anna.id: 2, ben.id: 0, stranger.id: 0, uuid.Nil: 0} {
+			if n, err := as(t, app, user, "SELECT 1 FROM enabled_transactions WHERE account_id=$1", anna.account); err != nil || n != want {
+				t.Fatal("unexpected visibility", n, err)
+			}
+		}
+		exec(t, owner, "UPDATE accounts SET enabled=false WHERE id=$1", anna.account)
+		if n, err := as(t, app, anna.id, "SELECT 1 FROM enabled_transactions WHERE account_id=$1", anna.account); err != nil || n != 0 {
+			t.Fatal("disabled bookings visible", n, err)
+		}
+		exec(t, owner, "UPDATE accounts SET enabled=true WHERE id=$1", anna.account)
+	})
 	t.Run("the view of the statistics", func(t *testing.T) {
 		// Every account has two transactions, and its manager a share of 50 % of it. A private one is
 		// only in the view person of its owner.

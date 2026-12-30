@@ -4279,7 +4279,7 @@ type DepotLinkInput struct {
 
 // DepotPart A part of a portfolio that can give the value of one account.
 type DepotPart struct {
-	// Amount Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+	// Amount Its value now. Null when Parqet gives no complete value. The account stays linked.
 	//
 	// Examples: 1234.56
 	Amount *string `json:"amount"`
@@ -4289,7 +4289,7 @@ type DepotPart struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
-	// ExcludedByDefault True for the cash of Trade Republic, which often already comes from the bank connection.
+	// ExcludedByDefault Always false. Cash holdings count until the owner switches the account off.
 	//
 	// Examples: false
 	ExcludedByDefault bool `json:"excluded_by_default"`

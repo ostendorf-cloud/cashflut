@@ -139,7 +139,7 @@ func (q *Queries) DeleteRecurringIncome(ctx context.Context, id uuid.UUID) (int6
 
 const getOverviewSettings = `-- name: GetOverviewSettings :one
 SELECT s.horizon, i.id AS salary_income_id
-FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
+FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND a.enabled)
     AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
          OR EXISTS (SELECT FROM account_shares sh WHERE sh.account_id = i.account_id AND sh.user_id = s.user_id AND sh.percent > 0))
 WHERE s.user_id = $1
@@ -405,14 +405,20 @@ SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::te
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM recurring_incomes c
+JOIN accounts a ON a.id = c.account_id AND (a.enabled OR $1::boolean)
 LEFT JOIN household_people hp ON hp.id=c.person_id
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
-LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
-WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $2
+WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
 ORDER BY c.id
 LIMIT 2000
 `
+
+type ListRecurringIncomesParams struct {
+	IncludeDisabled bool
+	UserID          uuid.UUID
+}
 
 type ListRecurringIncomesRow struct {
 	StartsOn         string
@@ -440,8 +446,8 @@ type ListRecurringIncomesRow struct {
 // SPDX-License-Identifier: Elastic-2.0
 // The recurring_incomes of the spaces of a person, each with the own share of its account. A personal
 // account counts in full. The order is the one the recurring_incomes are followed in.
-func (q *Queries) ListRecurringIncomes(ctx context.Context, userID uuid.UUID) ([]ListRecurringIncomesRow, error) {
-	rows, err := q.db.Query(ctx, listRecurringIncomes, userID)
+func (q *Queries) ListRecurringIncomes(ctx context.Context, arg ListRecurringIncomesParams) ([]ListRecurringIncomesRow, error) {
+	rows, err := q.db.Query(ctx, listRecurringIncomes, arg.IncludeDisabled, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

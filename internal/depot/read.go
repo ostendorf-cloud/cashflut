@@ -469,7 +469,7 @@ func (c *session) prepare(ctx context.Context) (links []sqlcgen.ListDepotMapping
 		if allowed = c.s.o.Allowed == nil || c.s.o.Allowed(email); !allowed {
 			return nil
 		}
-		if links, err = q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id}); err != nil {
+		if links, err = db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id}); err != nil {
 			return fmt.Errorf("list the depot links: %w", err)
 		}
 		opened, err := c.s.open(c.userID, c.leaseID, row)
@@ -480,6 +480,16 @@ func (c *session) prepare(ctx context.Context) (links []sqlcgen.ListDepotMapping
 		return nil
 	})
 	return links, allowed, err
+}
+
+func (c *session) canReadPortfolio(ctx context.Context, portfolio string) (bool, error) {
+	var readable bool
+	err := c.s.tx(ctx, c.userID, func(q *sqlcgen.Queries) error {
+		var err error
+		readable, err = q.CanReadPortfolio(ctx, sqlcgen.CanReadPortfolioParams{UserID: c.userID, ConnectionID: c.id, PortfolioID: portfolio})
+		return err
+	})
+	return readable, err
 }
 
 func enabledPortfolios(links []sqlcgen.ListDepotMappingsRow) (map[string]bool, bool) {
@@ -508,6 +518,13 @@ func (c *session) read(ctx context.Context, links []sqlcgen.ListDepotMappingsRow
 		if on, known := active[p.ID]; known && !on {
 			continue
 		}
+		readable, err := c.canReadPortfolio(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !readable {
+			continue
+		}
 		parts, err := c.parts(ctx, p.ID, p.Currency)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
@@ -534,7 +551,7 @@ func (c *session) publish(ctx context.Context, before []sqlcgen.ListDepotMapping
 		if err := account.LockSpaces(ctx, q, c.userID); err != nil {
 			return err
 		}
-		current, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
+		current, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
 		if err != nil {
 			return fmt.Errorf("list the depot links: %w", err)
 		}
@@ -546,7 +563,7 @@ func (c *session) publish(ctx context.Context, before []sqlcgen.ListDepotMapping
 			if err := c.discover(ctx, q, current, read); err != nil {
 				return err
 			}
-			current, err = q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
+			current, err = db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
 			if err != nil {
 				return fmt.Errorf("read discovered links: %w", err)
 			}

@@ -27,7 +27,7 @@ JOIN space_members m ON m.user_id = own.user_id AND m.created_at < s.category_re
 JOIN categories c ON c.space_id = m.space_id
 WHERE s.kind = 'personal' AND own.user_id = $1
   AND c.key IN ('living.eating_out', 'mobility.car', 'mobility.fuel', 'leisure.subscriptions', 'gifts')
-  AND EXISTS (SELECT 1 FROM transactions t WHERE t.space_id = c.space_id
+  AND EXISTS (SELECT 1 FROM enabled_transactions t WHERE t.space_id = c.space_id
       AND t.category_id = c.id AND t.created_at < s.category_review_before)
 ORDER BY c.space_id, c.position, c.id LIMIT 10
 `
@@ -466,7 +466,7 @@ func (q *Queries) ListManualCategoriesOfAccount(ctx context.Context, accountID u
 
 const listRuleMatches = `-- name: ListRuleMatches :many
 WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
-FROM transactions t
+FROM enabled_transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = $3
 WHERE t.space_id = $4
   AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')

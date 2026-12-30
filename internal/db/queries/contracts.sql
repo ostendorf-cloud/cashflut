@@ -9,6 +9,7 @@ SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM contracts c
+JOIN accounts a ON a.id = c.account_id AND (a.enabled OR sqlc.arg(include_disabled)::boolean)
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = sqlc.arg(user_id)

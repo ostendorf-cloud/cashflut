@@ -228,7 +228,7 @@ SELECT $1::uuid, $2::uuid, t.id, $3::text, $4::uuid,
        CASE WHEN t.amount < 0 THEN b.personal END,
        CASE WHEN t.amount < 0 THEN b.personal - b.personal_available END
 FROM enabled_transactions t JOIN accounts a ON a.id = t.account_id
-JOIN repayment_balances b ON b.id = t.id AND b.user_id = $2
+JOIN recipient_balances b ON b.id = t.id AND b.user_id = $2
 WHERE t.id = $7
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2) FOR SHARE OF a
 `
@@ -381,13 +381,14 @@ FROM tax_marks m
 LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
 LEFT JOIN accounts a ON a.id = t.account_id
-LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
+LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id AND $2::boolean
+LEFT JOIN recipient_balances visible ON visible.id = t.id AND visible.user_id = m.user_id AND NOT $2::boolean
 CROSS JOIN LATERAL (
     SELECT CASE WHEN COALESCE(t.amount, m.amount) >= 0 THEN NULL
                 WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
-                ELSE b.personal
+                ELSE COALESCE(visible.personal,b.personal)
            END AS personal,
-           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE b.personal - b.personal_available END AS repaid
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE COALESCE(visible.personal - visible.personal_available,b.personal - b.personal_available) END AS repaid
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1

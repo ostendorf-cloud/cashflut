@@ -34,6 +34,23 @@ func Limit(limit *int) (int, error) {
 	return *limit, nil
 }
 
+// Bounds reads a UUID cursor and asks for one extra item to detect the next page.
+func Bounds(limit *int, cursor *string) (*uuid.UUID, int32, error) {
+	n, err := Limit(limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	rows := int32(n + 1) //nolint:gosec // Limit validates 1 through 200.
+	if cursor == nil || *cursor == "" {
+		return nil, rows, nil
+	}
+	id, err := uuid.Parse(*cursor)
+	if err != nil || id.String() != *cursor {
+		return nil, 0, ErrInvalid
+	}
+	return &id, rows, nil
+}
+
 // Cut returns the page of items that follows the cursor, and the cursor of the next page or nil.
 func Cut[T any](limit *int, cursor *string, items []T, id func(T) uuid.UUID) ([]T, *string, error) {
 	n, err := Limit(limit)

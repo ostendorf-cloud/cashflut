@@ -6,8 +6,9 @@ SELECT id, provider, client_id, state, error_code, last_attempt_at, last_success
 FROM depot_connections
 WHERE user_id = sqlc.arg(user_id) AND deleted_at IS NULL
   AND (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id'))
+  AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id))
 ORDER BY id
-LIMIT 100;
+LIMIT @max_rows::int;
 
 -- name: InsertDepotConnection :exec
 INSERT INTO depot_connections (id, user_id, provider, client_id) VALUES (@id, @user_id, @provider, @client_id);
@@ -96,7 +97,17 @@ JOIN depot_links l ON l.id = m.link_id
 JOIN accounts a ON a.id = l.account_id
 WHERE m.user_id = sqlc.arg(user_id) AND l.ended_at IS NULL
   AND (sqlc.narg('connection_id')::uuid IS NULL OR m.connection_id = sqlc.narg('connection_id'))
-ORDER BY l.account_id;
+  AND (sqlc.narg(ids)::uuid[] IS NULL OR m.connection_id = ANY(sqlc.narg(ids)::uuid[]))
+  AND (sqlc.narg(after_id)::uuid IS NULL OR l.account_id > sqlc.narg(after_id))
+ORDER BY l.account_id LIMIT 200;
+
+-- name: CanReadPortfolio :one
+SELECT COALESCE(bool_or(a.enabled), true)::boolean AS readable
+FROM depot_mappings m
+JOIN depot_links l ON l.id = m.link_id
+JOIN accounts a ON a.id = l.account_id
+WHERE m.user_id = @user_id AND m.connection_id = @connection_id AND l.ended_at IS NULL
+  AND m.portfolio_id = @portfolio_id;
 
 -- name: IsDepotLinked :one
 SELECT EXISTS (SELECT 1 FROM depot_links WHERE account_id = @account_id AND ended_at IS NULL);

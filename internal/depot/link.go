@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/account"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
@@ -77,7 +78,7 @@ func (s *Service) Portfolios(ctx context.Context, userID, id uuid.UUID, limit *i
 
 func (s *Service) links(ctx context.Context, userID, id uuid.UUID) (rows []sqlcgen.ListDepotMappingsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
+		rows, err = db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
 		return err
 	})
 	if err != nil {
@@ -106,6 +107,13 @@ func (c *session) contents(ctx context.Context, n int, after string, links []sql
 		}
 		if len(out) == n {
 			return out, &out[n-1].ID, nil
+		}
+		readable, err := c.canReadPortfolio(ctx, p.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !readable {
+			continue
 		}
 		parts, err := c.parts(ctx, p.ID, p.Currency)
 		if err != nil {

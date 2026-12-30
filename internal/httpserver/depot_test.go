@@ -879,3 +879,49 @@ func TestDiscoveryRetriesWithoutNewConsent(t *testing.T) {
 		t.Fatal("retry duplicated accounts")
 	}
 }
+
+func TestUnknownCashStaysMapped(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	foreign := cash("c", "Cash", "10")
+	foreign.Currency = "USD"
+	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{foreign}})
+	var found gen.DepotPortfolioList
+	p.get(path+"/portfolios", &found)
+	part := found.Items[0].Parts[1]
+	if part.Amount != nil || part.LinkedAccountId == nil || part.ExcludedByDefault {
+		t.Fatal("unknown cash must have a mapping without an amount")
+	}
+}
+
+func TestSwitchBetweenPortfolioReads(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := parqetstub.Portfolio{ID: "a", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", "")}}
+	b := parqetstub.Portfolio{ID: "b", Currency: "EUR", Holdings: []parqetstub.Holding{stock("b", "20", "")}}
+	id, path := p.connectDepot("client", a, b)
+	links := p.depot(path).Links
+	second := links[0].AccountId
+	if links[0].PortfolioId != "b" {
+		second = links[1].AccountId
+	}
+	b.Holdings[0] = stock("b", "99", "")
+	f.parqet.Set("client", a, b)
+	p.do(http.MethodPost, path+"/sync", nil, 202, nil)
+	var requests atomic.Int32
+	f.duringDepotRead(t, func() {
+		p.switchAccount(second, uuid.MustParse(id), false)
+		f.parqet.Fail(func(_ http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path == "/performance" {
+				requests.Add(1)
+			}
+			return false
+		})
+	})
+	p.switchAccount(second, uuid.MustParse(id), true)
+	if value, _ := p.valuation(second); requests.Load() != 0 || fixed(t, value) != "20.00" {
+		t.Fatal("read the disabled portfolio", requests.Load(), value)
+	}
+}

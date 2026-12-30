@@ -605,11 +605,15 @@ func (p *person) connection() gen.BankConnection {
 // duringSync runs the next queued sync, holds it before the bank answers the second page, calls
 // meanwhile and lets the sync go on.
 func (f *fixture) duringSync(t *testing.T, meanwhile func()) {
+	f.pauseBankRead(t, func(r *http.Request) bool { return r.URL.Query().Get("continuation_key") != "" }, meanwhile)
+}
+
+func (f *fixture) pauseBankRead(t *testing.T, pause func(*http.Request) bool, meanwhile func()) {
 	t.Helper()
 	reached, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	hold := func(r *http.Request) {
-		if r.URL.Query().Get("continuation_key") == "" {
+		if !pause(r) {
 			return
 		}
 		once.Do(func() {

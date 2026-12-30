@@ -46,11 +46,15 @@ func toDepotConnection(c depot.Connection) gen.DepotConnection {
 }
 
 func (a *api) ListDepotConnections(ctx context.Context, r gen.ListDepotConnectionsRequestObject) (gen.ListDepotConnectionsResponseObject, error) {
-	rows, err := a.Depots.List(ctx, userFrom(ctx).ID)
+	after, limit, err := page.Bounds(r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(c depot.Connection) uuid.UUID { return c.ID })
+	rows, err := a.Depots.List(ctx, userFrom(ctx).ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	rows, next, err := page.Cut(r.Params.Limit, nil, rows, func(c depot.Connection) uuid.UUID { return c.ID })
 	if err != nil {
 		return nil, err
 	}

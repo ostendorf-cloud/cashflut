@@ -130,9 +130,9 @@ func (s *Service) bankError(ctx context.Context, what string, err error) error {
 }
 
 // Applications lists the own applications.
-func (s *Service) Applications(ctx context.Context, userID uuid.UUID) (rows []sqlcgen.ListBankApplicationsRow, err error) {
+func (s *Service) Applications(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (rows []sqlcgen.ListBankApplicationsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListBankApplications(ctx, userID)
+		rows, err = q.ListBankApplications(ctx, sqlcgen.ListBankApplicationsParams{UserID: userID, AfterID: after, MaxRows: limit})
 		return err
 	})
 	return rows, err
@@ -338,12 +338,16 @@ func (s *Service) RefreshBank(ctx context.Context, userID uuid.UUID, client bank
 	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error { return events.Announce(ctx, q, userID) })
 }
 
-func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {
-	rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: id})
+func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id, after *uuid.UUID, limit int32) ([]Connection, error) {
+	rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: id, AfterID: after, MaxRows: limit})
 	if err != nil {
 		return nil, fmt.Errorf("list the connections: %w", err)
 	}
-	runs, err := q.ListLatestRuns(ctx, userID)
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	runs, err := q.ListLatestRuns(ctx, sqlcgen.ListLatestRunsParams{UserID: userID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("list the syncs: %w", err)
 	}
@@ -374,9 +378,9 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 }
 
 // Connections lists the own connections.
-func (s *Service) Connections(ctx context.Context, userID uuid.UUID) (out []Connection, err error) {
+func (s *Service) Connections(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (out []Connection, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		out, err = s.list(ctx, q, userID, nil)
+		out, err = s.list(ctx, q, userID, nil, after, limit)
 		return err
 	})
 	return out, err
@@ -412,7 +416,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, country st
 		}); err != nil {
 			return fmt.Errorf("store the connection: %w", err)
 		}
-		all, err := s.list(ctx, q, userID, &id)
+		all, err := s.list(ctx, q, userID, &id, nil, 1)
 		if err != nil {
 			return err
 		}
@@ -472,7 +476,7 @@ func (s *Service) Authorize(ctx context.Context, userID, id uuid.UUID, locale st
 
 func (s *Service) find(ctx context.Context, userID, id uuid.UUID) (c sqlcgen.ListConnectionsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: &id})
+		rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: &id, MaxRows: 1})
 		if err != nil {
 			return fmt.Errorf("find the connection: %w", err)
 		}
@@ -666,7 +670,11 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	}
 	// Only the limit counts here, not the wait after a rate limit: many banks give old history only
 	// right after the consent.
-	if s.pending(limitFrees(recent)) == nil {
+	disabled, err := q.AllBankAccountsDisabled(ctx, sqlcgen.AllBankAccountsDisabledParams{UserID: userID, BankConnectionID: id})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("read enabled accounts: %w", err)
+	}
+	if !disabled && s.pending(limitFrees(recent)) == nil {
 		if _, err := q.InsertSyncRun(ctx, sqlcgen.InsertSyncRunParams{ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id}); err != nil {
 			return uuid.Nil, fmt.Errorf("queue the sync: %w", err)
 		}

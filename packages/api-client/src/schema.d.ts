@@ -558,7 +558,7 @@ export interface paths {
         };
         /**
          * The portfolios and their parts
-         * @description Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. No part is linked by itself.
+         * @description Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. Cashflut links each part to its own account and keeps existing mappings.
          */
         get: operations["listDepotPortfolios"];
         put?: never;
@@ -4889,7 +4889,7 @@ export interface components {
              */
             currency: string;
             /**
-             * @description Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+             * @description Its value now. Null when Parqet gives no complete value. The account stays linked.
              * @example 1234.56
              */
             amount: string | null;
@@ -4899,7 +4899,7 @@ export interface components {
              */
             positions: number;
             /**
-             * @description True for the cash of Trade Republic, which often already comes from the bank connection.
+             * @description Always false. Cash holdings count until the owner switches the account off.
              * @example false
              */
             excluded_by_default: boolean;
