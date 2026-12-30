@@ -15,6 +15,13 @@ const notify = useNotify()
 const categories = useCategories()
 const route = useRoute()
 const router = useRouter()
+const suggestions = computed(() =>
+  route.query.suggestions === 'income'
+    ? props.report.groups
+        .flatMap((g) => g.items)
+        .filter((item) => item.currency === route.query.currency && item.estimate)
+    : [],
+)
 const download = useRecurringDownload()
 const { changeIncome } = useMutations()
 const pending = ref<Schemas['RecurringRow']>()
@@ -57,6 +64,12 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
 </script>
 <template>
   <div class="flex flex-col gap-5">
+    <section v-if="suggestions.length">
+      <h2 class="font-semibold">{{ t('forecast.review') }} · {{ route.query.currency }}</h2>
+      <UiButton v-for="item in suggestions" :key="item.id" variant="outline" @click="emit('edit', item)"
+        >{{ item.name }} · {{ money(item.amount, item.currency) }}</UiButton
+      >
+    </section>
     <section v-for="total in report.totals" :key="total.currency" class="rounded-lg border bg-card p-4">
       <h2 class="font-semibold">{{ t('recurring.monthly') }}</h2>
       <dl class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -126,6 +139,11 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
             <p>
               {{ item.account }} ·
               {{ item.category_id ? categories.name(item.category_id) : t('recurring.unsorted') }}
+            </p>
+            <p v-if="item.starts_on">{{ t('recurring.starts') }} · {{ day(item.starts_on) }}</p>
+            <p v-if="item.ends_on">{{ t('recurring.ends') }} · {{ day(item.ends_on) }}</p>
+            <p v-for="change in item.amount_changes" :key="change.effective_on">
+              {{ day(change.effective_on) }} · {{ money(change.amount, item.currency) }}
             </p>
             <p v-if="item.estimate">{{ t('overview.kind.estimate') }}</p>
             <p v-if="item.saving">{{ t('overview.kind.saving') }}</p>

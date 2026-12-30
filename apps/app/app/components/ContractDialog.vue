@@ -2,7 +2,8 @@
 <script setup lang="ts">
 import { product } from '../../shared/product'
 
-import { amountInput } from '~/utils/amount'
+import { messageKey } from '~/utils/message-key'
+import { amountInput, parseEnteredAmount } from '~/utils/amount'
 import type { Schemas, Transaction, Account, Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
   bookingForm,
@@ -31,6 +32,15 @@ const form = ref(emptyContract())
 const errors = ref<ContractErrors>({})
 const failure = ref<unknown>(null)
 
+const starts = ref('')
+const ends = ref('')
+const effective = ref('')
+const raised = ref('')
+function editChange(change: Schemas['IncomeChange']) {
+  effective.value = change.effective_on
+  raised.value = amountInput(locale.value, change.amount)
+}
+const changeError = ref('')
 const target = ref('')
 const { choices: targets, session } = useHouseholdEntries()
 const shared = computed(
@@ -51,6 +61,11 @@ watch(space, (value, old) => {
 })
 watch(open, (value) => {
   if (!value) return
+  starts.value = props.income?.starts_on ?? ''
+  ends.value = props.income?.ends_on ?? ''
+  effective.value = ''
+  raised.value = ''
+  changeError.value = ''
   category.value =
     props.booking?.category_id ?? props.contract?.category_id ?? props.income?.saved_category_id ?? ''
   target.value = props.income?.user_id ?? (props.income?.person_id ? 'person:' + props.income.person_id : '')
@@ -167,9 +182,18 @@ async function save() {
         counterparty_name,
         counterparty_iban,
       } = result.input
+      const change = parseEnteredAmount(locale.value, raised.value)
+      if (effective.value && (!change || !/[1-9]/.test(change))) {
+        changeError.value = messageKey('contracts.error.amount')
+        return
+      }
       await saveIncome.mutateAsync({
         id: props.income?.estimate ? undefined : props.income?.id,
         input: {
+          starts_on: starts.value,
+          ends_on: ends.value,
+          amount_changes:
+            effective.value && change ? [{ effective_on: effective.value, amount: change }] : undefined,
           ...contributionTarget(shared.value ? target.value : ''),
           account_id,
           name,
@@ -298,6 +322,31 @@ async function save() {
       :error="errors.counterparty_iban"
       :maxlength="50"
     />
+    <template v-if="income !== undefined && !(shared && target)">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <TextField v-model="starts" type="date" :label="t('recurring.starts')" />
+        <TextField v-model="ends" type="date" :label="t('recurring.ends')" />
+      </div>
+      <UiButton
+        v-for="change in income?.amount_changes"
+        :key="change.effective_on"
+        type="button"
+        variant="outline"
+        @click="editChange(change)"
+      >
+        {{ change.effective_on }} · {{ amountInput(locale, change.amount) }} {{ income?.currency }}
+      </UiButton>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <TextField v-model="effective" type="date" :required="!!raised" :label="t('recurring.effective')" />
+        <TextField
+          v-model="raised"
+          inputmode="decimal"
+          :required="!!effective"
+          :label="t('recurring.changed')"
+          :error="changeError"
+        />
+      </div>
+    </template>
     <template v-if="income === undefined"
       ><div class="grid gap-4 sm:grid-cols-2">
         <TextField

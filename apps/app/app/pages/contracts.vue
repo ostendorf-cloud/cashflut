@@ -1,5 +1,11 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '#ui/components/ui/dropdown-menu'
 import { product } from '../../shared/product'
 
 import type { RecurringFilter } from '~/composables/useQueries'
@@ -175,18 +181,19 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     @retry="retry"
   >
     <template #actions>
-      <UiButton variant="outline" @click="editIncome(null)">{{ t('recurring.add') }}</UiButton>
-      <UiButton v-if="status === 'content'" class="max-md:h-11" @click="edit(null)">
-        {{ t('contracts.add') }}
-      </UiButton>
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child
+          ><UiButton>{{ t('recurring.addEntry') }}</UiButton></DropdownMenuTrigger
+        >
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem @select="editIncome(null)">{{ t('recurring.add') }}</DropdownMenuItem>
+          <DropdownMenuItem @select="edit(null)">{{ t('contracts.add') }}</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </template>
     <template v-if="session.household" #filters>
       <SelectField v-model="view" class="max-w-xs" :label="t('contracts.view.label')" :options="views" />
     </template>
-    <template #empty-action>
-      <UiButton class="max-md:h-11" @click="edit(null)">{{ t('contracts.add') }}</UiButton>
-    </template>
-
     <RecurringReport
       v-if="recurring.data.value"
       :report="recurring.data.value"

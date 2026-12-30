@@ -2016,7 +2016,12 @@
       "saved": "Gespart",
       "moved": "Von oder auf diese Konten verschoben",
       "contracts": "Verträge"
-    }
+    },
+    "receipts": "Geplante Einnahmen",
+    "schedule": "Fällige Zahlungen",
+    "review": "Vorgeschlagene Einnahmen prüfen",
+    "coverage": "Monate in Folge mit Buchungen auf jedem aktiven Konto bis zum Vormonat: {count}. Der erste Monat zählt nicht. Prüfe fehlende Importe oder warte auf drei volle Monate.",
+    "residual": "Die Durchschnitte enthalten keine bereits zugeordneten Zahlungen. Umbuchungen zählen zu den Geldbewegungen. Im laufenden Monat zählen nur die durchschnittliche Veränderung nach dem heutigen Tag und offene Zahlungen."
   },
   "taxKind": {
     "work": "Arbeit",
@@ -2321,6 +2326,11 @@
       "fixed": "Fixkosten",
       "savings": "Sparen",
       "remaining": "Übrig"
-    }
+    },
+    "addEntry": "Hinzufügen",
+    "starts": "Frühestens ab",
+    "ends": "Spätestens bis",
+    "effective": "Gültig ab",
+    "changed": "Neuer Betrag"
   }
 }

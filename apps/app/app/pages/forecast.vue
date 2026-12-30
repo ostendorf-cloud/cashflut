@@ -41,6 +41,7 @@ const based = computed(() => {
     { name: t('forecast.based.spending'), value: usual.spending },
     { name: t('forecast.based.saved'), value: usual.saved },
     { name: t('forecast.based.moved'), value: usual.moved },
+    { name: t('forecast.receipts'), value: shown.value?.receipts_per_month ?? '0.00' },
     { name: t('forecast.based.contracts'), value: usual.contracts },
   ]
 })
@@ -129,18 +130,26 @@ const currencyOptions = computed(() =>
         {{ t('forecast.missing', shown.accounts_missing) }}
       </p>
 
+      <p v-if="shown.balance !== null">{{ t('forecast.coverage', { count: shown.full_months }) }}</p>
+      <NuxtLink
+        v-if="shown.suggest_income"
+        class="underline"
+        :to="localePath({ path: '/contracts', query: { view, currency, suggestions: 'income' } })"
+        >{{ t('forecast.review') }}</NuxtLink
+      >
       <template v-if="shown.months.length > 0 && shown.balance !== null">
         <ForecastCourse
           :key="currency"
           :balance="shown.balance"
           :months="shown.months"
+          :payments="shown.schedule"
           :currency="currency"
           :has-interest="shown.interest !== null"
         />
         <section class="flex min-w-0 flex-col gap-3" aria-labelledby="forecast-based">
           <h2 id="forecast-based" class="font-semibold">{{ t('forecast.based.title') }}</h2>
           <p class="text-sm text-muted-foreground">
-            {{ t('forecast.based.text', shown.full_months) }}
+            {{ t('forecast.based.text', shown.full_months) }} {{ t('forecast.residual') }}
           </p>
           <dl class="divide-y rounded-lg border bg-card">
             <div v-for="item in based" :key="item.name" class="flex flex-wrap justify-between gap-x-4 p-3">

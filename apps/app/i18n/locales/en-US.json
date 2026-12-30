@@ -2016,7 +2016,12 @@
       "saved": "Saved",
       "moved": "Moved out of or into these accounts",
       "contracts": "Contracts"
-    }
+    },
+    "receipts": "Scheduled income",
+    "schedule": "Payments due",
+    "review": "Review income suggestions",
+    "coverage": "Consecutive months with bookings on each active account through last month: {count}. The first month is excluded. Check for missing imports or wait for three full months.",
+    "residual": "The averages exclude payments listed in the schedule. Moved includes transfers. This month only includes the average change after today and outstanding payments."
   },
   "taxKind": {
     "work": "Work",
@@ -2321,6 +2326,11 @@
       "fixed": "Fixed costs",
       "savings": "Savings",
       "remaining": "Left"
-    }
+    },
+    "addEntry": "Add",
+    "starts": "First eligible date",
+    "ends": "Last eligible date",
+    "effective": "Effective date",
+    "changed": "New amount"
   }
 }
