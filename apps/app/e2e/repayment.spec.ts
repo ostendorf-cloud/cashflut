@@ -125,3 +125,13 @@ for (const locale of ['en-US', 'de-DE']) {
     expect(linked).toBe(false)
   })
 }
+
+test('opens repayments for the booking shown in the side panel', async ({ page, context }) => {
+  await signIn(context)
+  await page.goto('/en-US/transactions')
+  const booking = page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first()
+  const id = await booking.getAttribute('data-booking')
+  await booking.press('Enter')
+  await page.getByRole('dialog').getByRole('link', { name: 'Repayments' }).click()
+  await expect(page).toHaveURL('/en-US/transactions?repayment=' + id)
+})

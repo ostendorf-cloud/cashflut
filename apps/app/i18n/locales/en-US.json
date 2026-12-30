@@ -248,7 +248,7 @@
     "no": "Always exclude",
     "saved": "Overview saved",
     "fallback": "No next payday is available. The cutoff is month end.",
-    "upcoming": "Still due this month"
+    "upcoming": "Personal payments still due this month"
   },
   "sorting": {
     "top": "Top level",
@@ -983,6 +983,15 @@
       "failed": "The settings of the suggestions did not load.",
       "world": "Processing may be worldwide",
       "local": "Germany or local",
+      "choice": "Which model?",
+      "sent": "Sent",
+      "payments": "Payment details and categories",
+      "queries": "Questions, queries and results",
+      "masked": "Masked",
+      "identifiers": "Known names, IBANs, card numbers and long numbers",
+      "never": "Never sent as payment fields",
+      "credentials": "Bank credentials and passwords",
+      "more": "What else to check",
       "disclosure": "What does the model receive?",
       "details": "Operator access and key supplier",
       "identifier": "Space ID for operator access: {id}",

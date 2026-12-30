@@ -592,12 +592,76 @@ test.describe('signed in', () => {
     await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
   })
 
+  test('opens the selected account and payment in both views', async ({ page, request }) => {
+    await mock(request, 'shared-income')
+    for (const view of ['person', 'household']) {
+      await page.goto('/en-US?view=' + view + '&account_id=' + joint)
+      const payment = page.getByRole('link', { name: /Home internet/ })
+      const total = view === 'person' ? '€20.00' : '€40.00'
+      await expect(payment).toContainText(total)
+      await expect(page.getByRole('link', { name: /Shared income/ })).toContainText(
+        view === 'person' ? '€50.00' : '€100.00',
+      )
+      await expect(page.getByRole('link', { name: /Settled income/ })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toContainText(total)
+      await expect(page.getByRole('link', { name: /Phone plan/ })).toHaveCount(0)
+      await payment.click()
+      await expect(page).toHaveURL(new RegExp('view=' + view))
+      await expect(page.getByRole('dialog')).toContainText('Home internet')
+    }
+  })
+
+  test.describe('overview retries', () => {
+    test.use({ allowStatuses: [401, 503] })
+    for (const endpoint of ['spaces/*/sorting', 'budgets', 'bank-connections', 'recurring', 'overview']) {
+      test('retries ' + endpoint, async ({ page }) => {
+        let fail = true
+        await page.route('**/v1/spaces/*/sorting*', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: { ...(await response.json()), unsorted: 2, suggested: 1 } })
+        })
+        await page.route('**/v1/' + endpoint + '*', (route) =>
+          fail ? route.fulfill({ status: 503, json: { code: 'unavailable' } }) : route.fallback(),
+        )
+        await page.goto('/en-US')
+        const retry = page
+          .getByRole('main')
+          .getByRole('button', { name: /Try again/ })
+          .first()
+        await expect(retry).toBeVisible()
+        const renewal = page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })
+        if (endpoint === 'overview') await expect(renewal).toHaveCount(1)
+        fail = false
+        await retry.click()
+        await expect(retry).toBeHidden()
+        await expect(renewal).toHaveCount(1)
+        await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toHaveText(/6$/)
+        await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toBeVisible()
+      })
+    }
+  })
+
+  test('keeps a parent mark on a child booking after reload', async ({ page }) => {
+    await page.goto('/en-US/categories?space=' + householdSpace.id)
+    await page
+      .getByRole('button', { name: /^Living/ })
+      .first()
+      .click()
+    await page.getByRole('button', { name: 'Violet', exact: true }).click()
+    await page.getByRole('button', { name: 'Sun', exact: true }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await page.goto('/en-US/transactions')
+    await page.reload()
+    const row = page.getByRole('listitem').filter({ hasText: 'Green Grocer' }).first()
+    await expect(row.locator('[style*="category-violet"] svg.lucide-sun')).toHaveCount(1)
+  })
+
   test('keeps the personal cutoff when switching the report month', async ({ page }) => {
+    await page.goto('/en-US')
+    await expect(page.getByText('€716.60').first()).toBeVisible()
     await page.goto('/en-US?month=2025-12')
-    await expect(page.getByRole('link', { name: '€716.60' }).first()).toHaveAttribute(
-      'href',
-      /figure=after_saving/,
-    )
+    await expect(page.getByText('€716.60')).toHaveCount(0)
     await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
     await page.getByRole('button', { name: /December 2025/ }).click()
     await page.getByRole('button', { name: 'Previous month' }).click()
@@ -708,7 +772,7 @@ test.describe('signed in', () => {
     })
     await page.goto('/en-US')
     await expect(page.getByText(/No accounts selected/)).toBeVisible()
-    await page.getByText('Still due this month', { exact: true }).press('Enter')
+    await page.getByText('Personal payments still due this month', { exact: true }).press('Enter')
     await expect(page.locator('details').getByRole('link', { name: /Rent/ })).toBeVisible()
     await expect(page.getByText('No accounts to show')).toHaveCount(0)
     await page.getByRole('button', { name: 'Dates and accounts' }).click()
@@ -1034,10 +1098,13 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     const list = page.getByRole('list', { name: 'Booked' })
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(50)
-    await expect(list.getByRole('heading', { level: 3 }).last()).toContainText('€10.00')
+    const header = list.getByRole('heading', { level: 3 }).nth(49)
+    await expect(header).toContainText('€5.00')
+    await expect(header).toContainText('$5.00')
+    const original = await header.textContent()
     await page.getByRole('button', { name: 'Load more' }).click()
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(59)
-    await expect(list.getByRole('heading', { level: 3 }).nth(49)).toContainText('€10.00')
+    expect(await header.textContent()).toBe(original)
   })
 
   test('filters the transactions through the address and loads more', async ({ page, request }) => {

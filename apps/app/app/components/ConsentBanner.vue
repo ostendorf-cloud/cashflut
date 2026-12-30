@@ -26,7 +26,12 @@ const notices = computed(() => {
 </script>
 
 <template>
-  <section v-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">
+  <UiSkeleton v-if="overview && connections.status.value === 'pending'" class="h-10" />
+  <div v-else-if="overview && connections.error.value">
+    <NuxtLink class="underline" :to="localePath('/connections')">{{ t('banks.consent.action') }}</NuxtLink>
+    <UiButton @click="connections.refetch()">{{ t('states.error.retry') }}</UiButton>
+  </div>
+  <section v-else-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">
     <UiAlert role="note">
       <TriangleAlert aria-hidden="true" />
       <UiAlertDescription>

@@ -248,7 +248,7 @@
     "no": "Immer auslassen",
     "saved": "Übersicht gespeichert",
     "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
-    "upcoming": "Diesen Monat noch fällig"
+    "upcoming": "Meine fälligen Zahlungen in diesem Monat"
   },
   "sorting": {
     "top": "Oberste Ebene",
@@ -983,6 +983,15 @@
       "failed": "Die Einstellungen der Vorschläge wurden nicht geladen.",
       "world": "Verarbeitung weltweit möglich",
       "local": "Deutschland oder lokal",
+      "choice": "Welches Modell?",
+      "sent": "Gesendet",
+      "payments": "Zahlungsdaten und Kategorien",
+      "queries": "Fragen, Abfragen und Ergebnisse",
+      "masked": "Vorher ersetzt",
+      "identifiers": "Bekannte Namen, IBANs, Karten- und lange Nummern",
+      "never": "Nie als Zahlungsfelder gesendet",
+      "credentials": "Bankzugänge und Passwörter",
+      "more": "Weitere Hinweise",
       "disclosure": "Was bekommt das Modell?",
       "details": "Betreiberzugriff und Schlüssel",
       "identifier": "Bereichs-ID für die Freigabe durch den Betreiber: {id}",

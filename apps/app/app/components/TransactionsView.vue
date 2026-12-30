@@ -9,11 +9,6 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 const session = useSessionStore()
-const personal = useSortingQuery(() => session.me?.personal_space_id ?? '')
-const shared = useSortingQuery(() => session.me?.household?.id ?? '')
-const badge = computed(() =>
-  sortingBadge(personal.data.value, session.me?.household ? shared.data.value : undefined),
-)
 if (!props.behindPanel) useHead({ title: () => t('transactions.title') })
 
 // The filters live in the address, so a reload and a shared link show the same list.
@@ -237,9 +232,7 @@ onMounted(async () => {
     @retry="retry"
   >
     <template #actions>
-      <UiButton as-child
-        ><NuxtLink :to="localePath('/sorting')">{{ t('nav.sorting') }} {{ badge }}</NuxtLink></UiButton
-      >
+      <SortingLink />
       <UiButton variant="outline" @click="showRepayment('list')">{{ t('repayment.title') }}</UiButton>
     </template>
     <template #banner>

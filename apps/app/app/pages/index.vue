@@ -38,6 +38,7 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
     :empty-text="t('overview.choose')"
     @retry="overview.refetch()"
   >
+    <template #banner><ConsentBanner v-if="!overview.data.value" overview /></template>
     <template #actions>
       <SelectField
         v-if="session.household"

@@ -530,6 +530,36 @@ function act(action: string) {
       },
     ]
   }
+  if (action === 'shared-income') {
+    const account = state.accounts.find((a) => a.id === id(103))!
+    const income: Schemas['RecurringRow'] = {
+      id: id(751),
+      account_id: account.id,
+      account: account.name,
+      category: '',
+      name: 'Shared income',
+      currency: 'EUR',
+      amount: '50.00',
+      monthly: '50.00',
+      full_amount: '100.00',
+      interval: 'monthly',
+      next_due_on: today(),
+      estimate: false,
+      saving: false,
+      counterparty_name: 'Employer',
+      counterparty_iban: '',
+    }
+    const settled = { ...income, id: id(752), name: 'Settled income' }
+    receipts = [income, settled]
+    state.transactions[1]!.recurring_link = {
+      income: true,
+      target_id: settled.id,
+      name: settled.name,
+      explicit: true,
+      active: true,
+      due_on: today(),
+    }
+  }
   if (action === 'empty') {
     state = { ...state, accounts: [], transactions: [], pending: [], applications: [], connections: [] }
     Object.assign(state, { contracts: [], suggestions: [], rejections: [], budgets: [], goals: [] })
@@ -609,6 +639,7 @@ function act(action: string) {
   if (action === 'fail') failing = true
   if (action === 'recover') failing = false
   if (action === 'split-day') {
+    state.transactions[50]!.currency = 'USD'
     for (const row of state.transactions.slice(49, 51)) {
       row.booking_date = state.transactions[49]!.booking_date
       row.amount = '-5.00'
@@ -894,7 +925,21 @@ createServer(async (request, response) => {
         amount: household ? c.amount : c.my_amount,
         monthly: household ? c.amount : c.my_amount,
       }))
-    const entries = [...costs, ...receipts.map((r) => ({ ...r, direction: 'income' }))].filter(
+    const entries = [
+      ...costs,
+      ...receipts
+        .filter(
+          (r) =>
+            !household ||
+            state.accounts.some((a) => a.id === r.account_id && a.space.id === householdSpace.id),
+        )
+        .map((r) => ({
+          ...r,
+          amount: household ? r.full_amount : r.amount,
+          monthly: household ? r.full_amount : r.monthly,
+          direction: 'income',
+        })),
+    ].filter(
       (row) =>
         (!q.get('account_id') || row.account_id === q.get('account_id')) &&
         (!q.get('category') || (row.category_id ?? 'unsorted') === q.get('category')),
@@ -965,24 +1010,61 @@ createServer(async (request, response) => {
     const view = url.searchParams.get('view') === 'household' ? 'household' : 'person'
     const accountId = url.searchParams.get('account_id')
     const figures = statisticsOf(view, month).currencies[0]
-    const rows = state.transactions.filter((row) => !accountId || row.account_id === accountId)
+    const visible = (id: string) =>
+      (!accountId || id === accountId) &&
+      state.accounts.some((a) => a.id === id && (view === 'person' || a.space.id === householdSpace.id))
+    const rows = state.transactions.filter(
+      (row) => visible(row.account_id) && row.booking_date.startsWith(month),
+    )
+    const next = [
+      ...state.contracts
+        .filter((c) => !c.ended)
+        .map((c) => ({ ...c, kind: 'payment', amount: '-' + (view === 'person' ? c.my_amount : c.amount) })),
+      ...receipts.map((r) => ({
+        ...r,
+        amount: view === 'household' ? r.full_amount : r.amount,
+        kind: 'income',
+      })),
+    ]
+      .filter(
+        (r) =>
+          visible(r.account_id) &&
+          r.next_due_on >= today() &&
+          !state.transactions.some(
+            (t) => t.recurring_link?.target_id === r.id && t.recurring_link.due_on === r.next_due_on,
+          ),
+      )
+      .sort((a, b) => a.next_due_on.localeCompare(b.next_due_on))
+      .slice(0, 4)
+      .map((r) => ({ ...r, target_id: r.id, due: r.next_due_on }))
+    const example = !accountId && view === 'person' && month === today().slice(0, 7)
+    const income = example
+      ? '2965.00'
+      : rows
+          .filter((r) => !r.amount.startsWith('-'))
+          .reduce((n, r) => amountChange(n, '-' + r.amount), '0.00')
+    const spending = example
+      ? '1948.40'
+      : rows.filter((r) => r.amount.startsWith('-')).reduce((n, r) => amountChange(n, r.amount), '0.00')
+    const saved = example ? '300.00' : '0.00'
     const account = state.accounts[0]
     return send(response, 200, {
       settings,
-      monthly: account
-        ? [
-            {
-              currency: 'EUR',
-              income: '2965.00',
-              spending: '1948.40',
-              saved: '300.00',
-              remainder: '716.60',
-              categories: figures?.categories ?? [],
-            },
-          ]
-        : [],
+      monthly:
+        account && (example || rows.length)
+          ? [
+              {
+                currency: 'EUR',
+                income,
+                spending,
+                saved,
+                remainder: amountChange(amountChange(income, spending), saved),
+                categories: example ? (figures?.categories ?? []) : [],
+              },
+            ]
+          : [],
       recent: rows.slice(0, 4).map((transaction) => ({ transaction, counted_amount: transaction.amount })),
-      next: [],
+      next,
       defaults: state.accounts.map((a) => ({ account_id: a.id, included: true })),
       fallback: false,
       upcoming: [],
@@ -1419,10 +1501,11 @@ createServer(async (request, response) => {
                 color: main.color ?? 'slate',
                 month_count: state.transactions.filter(
                   (row) =>
-                    row.category_id === entry.id ||
-                    state.categories.some(
-                      (child) => child.id === row.category_id && child.parent_id === entry.id,
-                    ),
+                    row.booking_date.startsWith(today().slice(0, 7)) &&
+                    (row.category_id === entry.id ||
+                      state.categories.some(
+                        (child) => child.id === row.category_id && child.parent_id === entry.id,
+                      )),
                 ).length,
               }
             }),
@@ -1977,6 +2060,11 @@ createServer(async (request, response) => {
       items: items.slice(start, end).map((row) => ({
         ...row,
         filtered_count: items.length,
+        day_totals: Object.fromEntries(
+          [...totals]
+            .filter(([key]) => key.startsWith(row.booking_date))
+            .map(([key, value]) => [key.slice(10), value]),
+        ),
         day_total: totals.get(row.booking_date + row.currency),
       })),
       next_cursor: end < items.length ? String(end) : null,

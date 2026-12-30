@@ -42,6 +42,7 @@ async function saveAutomation() {
     notify.failure(error)
   }
 }
+const disclosureId = useId()
 const removeOpen = ref(false)
 watch(
   () => props.active,
@@ -181,6 +182,44 @@ async function send(
     <h3 class="font-semibold">{{ label }}</h3>
     <p v-if="space.confirmed && space.pending" role="status">{{ t('settings.ai.pending') }}</p>
     <p v-if="space.destination" class="break-all">{{ labels.current }} · {{ space.destination }}</p>
+    <CustomAiSettings
+      :settings="settings"
+      :presentation="{
+        purpose: labels.editor,
+        consent: t('settings.ai.text'),
+        modelHeading: t('settings.ai.choice'),
+        connect: labels.draft,
+        edit: labels.draft,
+        sharing: {
+          heading: t('settings.ai.disclosure'),
+          sent: {
+            label: t('settings.ai.sent'),
+            items: [t('settings.ai.payments'), t('settings.ai.queries')],
+          },
+          replaced: { label: t('settings.ai.masked'), items: [t('settings.ai.identifiers')] },
+          never: { label: t('settings.ai.never'), items: [t('settings.ai.credentials')] },
+          documentation: { href: '#' + disclosureId, label: t('settings.ai.more') },
+        },
+      }"
+      :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"
+      :labels="labels"
+      :locale="locale"
+      :presets="[]"
+      :usage="{ today: space.tokens_used ?? 0, limit: space.daily_tokens ?? null }"
+      :status="status"
+      :disclosure="{ selection: space.revision!, data: t('settings.ai.text') }"
+      :draft-disclosure="draft ? { ...draft, provider: draft.endpoint, data: labels.cost } : undefined"
+      @draft="draft = $event"
+      @enable="send('enable', $event)"
+      @disable="send('disable', $event)"
+      @test="send('test', $event)"
+      @remove="send('remove', $event)"
+      @save="send('save', $event)"
+    />
+    <details class="text-sm text-muted-foreground">
+      <summary class="cursor-pointer py-2">{{ t('settings.ai.more') }}</summary>
+      <p :id="disclosureId" tabindex="-1">{{ t('settings.ai.text') }}</p>
+    </details>
     <details class="text-sm text-muted-foreground">
       <summary class="cursor-pointer py-2">{{ t('settings.ai.details') }}</summary>
       <p>{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
@@ -228,22 +267,5 @@ async function send(
         t('form.save')
       }}</UiButton>
     </form>
-    <CustomAiSettings
-      :settings="settings"
-      :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"
-      :labels="labels"
-      :locale="locale"
-      :presets="[]"
-      :usage="{ today: space.tokens_used ?? 0, limit: space.daily_tokens ?? null }"
-      :status="status"
-      :disclosure="{ selection: space.revision!, data: t('settings.ai.text') }"
-      :draft-disclosure="draft ? { ...draft, provider: draft.endpoint, data: labels.cost } : undefined"
-      @draft="draft = $event"
-      @enable="send('enable', $event)"
-      @disable="send('disable', $event)"
-      @test="send('test', $event)"
-      @remove="send('remove', $event)"
-      @save="send('save', $event)"
-    />
   </div>
 </template>

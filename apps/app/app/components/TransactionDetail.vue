@@ -109,6 +109,22 @@ function back() {
           </p>
         </header>
         <p v-if="pending">{{ t('transactions.pending.text') }}</p>
+        <div v-if="booked" class="grid min-w-0 gap-2 sm:grid-cols-2">
+          <UiButton
+            class="h-auto min-h-11 whitespace-normal wrap-anywhere"
+            variant="outline"
+            @click="correcting = booked"
+          >
+            <CategoryMark :mark="mark(booked.category_id)" />{{ t('category.of') }}
+            {{ name(booked.category_id) }}</UiButton
+          >
+          <UiButton
+            class="h-auto min-h-11 whitespace-normal wrap-anywhere"
+            variant="outline"
+            @click="grouping = booked"
+            >{{ t('detail.projects') }}</UiButton
+          >
+        </div>
         <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />
         <CopyBlock v-if="row.own_iban" :label="t('detail.own')" :value="row.own_iban" />
         <dl class="divide-y">
@@ -143,11 +159,6 @@ function back() {
               <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
               <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
             </template>
-            <UiButton variant="outline" @click="correcting = booked">
-              <CategoryMark :mark="mark(booked.category_id)" />{{ t('category.of') }}
-              {{ name(booked.category_id) }}</UiButton
-            >
-            <UiButton variant="outline" @click="grouping = booked">{{ t('detail.projects') }}</UiButton>
             <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
               booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
             }}</UiButton>
