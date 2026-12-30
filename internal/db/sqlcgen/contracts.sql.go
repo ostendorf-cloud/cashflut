@@ -238,6 +238,13 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 
 const listCharges = `-- name: ListCharges :many
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       CASE WHEN k.kind = 'transfer' THEN EXISTS (
+           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           JOIN accounts counterpart ON counterpart.id = other.account_id
+           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+             AND other.currency = t.currency AND other.account_id <> t.account_id
+             AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
+       ) ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
@@ -266,6 +273,7 @@ type ListChargesParams struct {
 
 type ListChargesRow struct {
 	Restricted       bool
+	Paired           bool
 	ID               uuid.UUID
 	AccountID        uuid.UUID
 	SpaceID          uuid.UUID
@@ -300,6 +308,7 @@ func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]Lis
 		var i ListChargesRow
 		if err := rows.Scan(
 			&i.Restricted,
+			&i.Paired,
 			&i.ID,
 			&i.AccountID,
 			&i.SpaceID,
@@ -471,6 +480,13 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 
 const listIncome = `-- name: ListIncome :many
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       CASE WHEN k.kind = 'transfer' THEN EXISTS (
+           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           JOIN accounts counterpart ON counterpart.id = other.account_id
+           WHERE other.booking_date = t.booking_date AND other.amount = -t.amount
+             AND other.currency = t.currency AND other.account_id <> t.account_id
+             AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
+       ) ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
 FROM transactions t
@@ -495,6 +511,7 @@ type ListIncomeParams struct {
 
 type ListIncomeRow struct {
 	Restricted       bool
+	Paired           bool
 	ID               uuid.UUID
 	AccountID        uuid.UUID
 	SpaceID          uuid.UUID
@@ -526,6 +543,7 @@ func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListI
 		var i ListIncomeRow
 		if err := rows.Scan(
 			&i.Restricted,
+			&i.Paired,
 			&i.ID,
 			&i.AccountID,
 			&i.SpaceID,

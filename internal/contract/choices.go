@@ -373,7 +373,7 @@ func (s *Service) options(ctx context.Context, user, id uuid.UUID, candidates bo
 	// Only evidence available on the booking date should prefill a new schedule.
 	var earlier []*Charge
 	for _, payment := range in.charges {
-		if payment.AccountID == row.AccountID && payment.Currency == row.Currency && !payment.Date.After(date) && (payment.ID == id || !v.links[payment.ID].Explicit) {
+		if !payment.Restricted && payment.AccountID == row.AccountID && payment.Currency == row.Currency && !payment.Date.After(date) && (payment.ID == id || !v.links[payment.ID].Explicit) {
 			earlier = append(earlier, payment)
 		}
 	}
@@ -588,47 +588,67 @@ func lockPayment(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (s
 	return q.ReadPayment(ctx, sqlcgen.ReadPaymentParams{ID: id, UserID: user})
 }
 
-// reserveExact keeps labelled movements out of detection. Only a unique
+// reserveExact keeps labeled movements out of detection. Only a unique
 // counterparty, amount and occurrence can settle a confirmed entry.
 func (in input) reserveExact(reserved map[uuid.UUID]bool, occurrences map[uuid.UUID]map[time.Time]*Charge, out *view) {
 	type occurrence struct {
 		id  uuid.UUID
 		due time.Time
 	}
+	if len(in.contracts) == 0 {
+		return
+	}
+	// Index the schedules, including former accounts. Matching must not scan
+	// every booking for every contract in a household.
+	var terms []*Charge
+	byID := map[uuid.UUID]Contract{}
+	for _, c := range in.contracts {
+		byID[c.ID] = c
+		add := func(t Terms) {
+			terms = append(terms, &Charge{ID: c.ID, AccountID: t.AccountID, Currency: t.Currency, Party: t.Party, Amount: rat(t.Amount)})
+		}
+		add(c.Terms)
+		for _, p := range in.patterns[c.ID] {
+			add(p.terms)
+		}
+	}
+	index := ByCounterparty(terms)
 	candidates := map[occurrence][]*Charge{}
-	names := map[uuid.UUID]string{}
 	for _, payment := range in.charges {
-		if reserved[payment.ID] || (!payment.Restricted && !in.income) {
+		if reserved[payment.ID] || payment.Paired {
 			continue
 		}
-		var matches []occurrence
-		for _, c := range in.contracts {
-			t, _, _ := in.at(c, payment.Date)
-			if payment.AccountID != t.AccountID || payment.Currency != t.Currency || !t.Party.compared().same(payment.Party.compared()) || payment.Amount.Cmp(rat(t.Amount)) != 0 {
-				continue
+		matches := map[occurrence]bool{}
+		for _, list := range index.Lists(payment) {
+			for _, entry := range list {
+				c := byID[entry.ID]
+				due := in.nearestOccurrence(c, payment.Date)
+				t, _, _ := in.at(c, due)
+				if payment.AccountID != t.AccountID || payment.Currency != t.Currency || !t.Party.compared().same(payment.Party.compared()) || payment.Amount.Cmp(rat(t.Amount)) != 0 {
+					continue
+				}
+				distance := abs(days(due, payment.Date))
+				window := t.window()
+				if in.income && t.Interval == Monthly && payment.Date.Before(due) {
+					window = 15
+				}
+				if distance > window || !in.hasOccurrence(c, due) || occurrences[c.ID][due] != nil {
+					continue
+				}
+				matches[occurrence{c.ID, due}] = payment.Restricted || distance > t.window()
 			}
-			due := in.nearestOccurrence(c, payment.Date)
-			distance := abs(days(due, payment.Date))
-			window := t.window()
-			if in.income && t.Interval == Monthly && payment.Date.Before(due) {
-				window = 15
-			}
-			if distance > window || !in.hasOccurrence(c, due) || occurrences[c.ID][due] != nil {
-				continue
-			}
-			if !payment.Restricted && distance <= t.window() {
-				continue
-			}
-			matches = append(matches, occurrence{c.ID, due})
-			names[c.ID] = c.Name
 		}
-		if len(matches) == 1 {
-			key := matches[0]
-			candidates[key] = append(candidates[key], payment)
+		for key, special := range matches {
+			if len(matches) == 1 && special {
+				candidates[key] = append(candidates[key], payment)
+			} else {
+				// Leave the occurrence to ordinary matching when another exact booking competes.
+				candidates[key] = append(candidates[key], nil)
+			}
 		}
 	}
 	for key, list := range candidates {
-		if len(list) != 1 {
+		if len(list) != 1 || list[0] == nil {
 			continue
 		}
 		payment := list[0]
@@ -638,6 +658,6 @@ func (in input) reserveExact(reserved map[uuid.UUID]bool, occurrences map[uuid.U
 		occurrences[key.id][key.due] = payment
 		reserved[payment.ID] = true
 		out.claimed[payment.ID] = true
-		out.links[payment.ID] = Link{Target: key.id, Name: names[key.id], Income: in.income, Due: key.due}
+		out.links[payment.ID] = Link{Target: key.id, Name: byID[key.id].Name, Income: in.income, Due: key.due}
 	}
 }

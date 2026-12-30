@@ -260,7 +260,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 		}
 		if charge := f.claim(&s, party, due); charge != nil {
 			s.Amount, s.LastCharge = charge.Text, charge.Date
-			if due.Before(lastReserved) || f.income && len(c.Changes) > 0 {
+			if due.Before(lastReserved) || due.Equal(charge.Date) || f.income && len(c.Changes) > 0 {
 				s.steps++
 			} else {
 				s.anchor, s.steps = charge.Date, 1

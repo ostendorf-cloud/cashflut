@@ -2,7 +2,7 @@
 
 -- name: ListUsualFlows :many
 -- What usually changes the balance of the given accounts per month, without the excluded
--- transactions (payments of contracts and interest bookings of accounts with a rate in force):
+-- transactions (scheduled payments and interest bookings of accounts with a rate in force):
 -- the average of up to 12 full months before the running one, per currency. net holds
 -- every booking, so it also has the transfers and contributions that counted_transactions leaves
 -- out. moved is that part. rest is the part of net after this day of the month. variance is the one
@@ -17,7 +17,7 @@ WITH chosen AS (
     FROM accounts a JOIN account_currencies units ON units.account_id = a.id
     JOIN spaces s ON s.id = a.space_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = @user_id
-    WHERE a.id = ANY(@account_ids::uuid[])
+    WHERE a.id::text || '/' || units.currency = ANY(@account_units::text[])
 ), activity AS (
     SELECT o.id, o.currency, date_trunc('month', t.booking_date)::date AS booked_month
     FROM own o JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency

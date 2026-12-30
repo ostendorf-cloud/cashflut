@@ -191,7 +191,7 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			}
 			out = append(out, &Charge{
 				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
-				Restricted: row.Restricted, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
+				Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
 			})
 		}
 		if len(rows) < pageRows {

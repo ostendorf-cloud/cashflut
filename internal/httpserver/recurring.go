@@ -186,8 +186,10 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 		}
 		for _, e := range g.Items {
 			var first, due, arrears *string
+			if g.Income && !e.Estimate {
+				first = contractDay(e.Due)
+			}
 			if e.Outstanding != nil {
-				first = optional(e.Due.Format(time.DateOnly))
 				due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
 				if e.MemberID != nil {
 					e.PersonID = nil

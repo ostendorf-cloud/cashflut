@@ -418,3 +418,74 @@ func TestForecastTransferRent(t *testing.T) {
 		t.Errorf("rent %s %+v", text(got.LeftPerMonth), got.Usual)
 	}
 }
+
+func TestForecastGapAndPrivateSuggestion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	makeHousehold(t, owner, member)
+	private := owner.manualAccount("Pay", "current", "100")
+	for _, m := range []int{-5, -4, -2, -1} {
+		owner.book(private.Id, monthStart(m)[:8]+"28", "1000", "Employer")
+	}
+	got := owner.euros("person")
+	if got.FullMonths != 2 || len(got.Months) > 0 {
+		t.Fatal("gap filled as zero")
+	}
+	owner.book(private.Id, monthStart(-3)[:8]+"28", "1000", "Employer")
+	got = owner.euros("person")
+	if got.SuggestIncome == nil || !*got.SuggestIncome || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("missing suggestion or unconfirmed income")
+	}
+	input := incomeBody(private.Id, "1000", monthStart(1)[:8]+"28")
+	input.CounterpartyName = "Employer"
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = owner.euros("person")
+	if got.SuggestIncome != nil || got.Schedule == nil || got.Usual.Income != "0.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("confirmed salary counted twice")
+	}
+	if len(member.forecast("household")) != 0 || len(member.forecast("person")) != 0 {
+		t.Fatal("private income visible to member")
+	}
+}
+
+func TestForecastLabeledSalary(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Pay", "current", "100")
+	p.history(a.Id, 3, map[string]string{"Employer": "1000"}, p.category(p.me.PersonalSpaceId, "transfers").Id)
+	got := p.euros("person")
+	if got.SuggestIncome != nil || got.Usual.Moved != "1000.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("unconfirmed transfer changed")
+	}
+	input := incomeBody(a.Id, "1000", monthStart(1))
+	input.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = p.euros("person")
+	if got.Usual.Moved != "0.00" || text(got.LeftPerMonth) != "1000.00" {
+		t.Fatal("confirmed transfer counted twice")
+	}
+}
+
+func TestForecastLeavesPairedAndContestedTransfersAlone(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	current := p.manualAccount("Current", "current", "100")
+	savings := p.manualAccount("Savings", "savings", "100")
+	transfer := p.category(p.me.PersonalSpaceId, "transfers").Id
+	p.history(current.Id, 3, map[string]string{"Rent": "-900", "Employer": "1000"}, transfer)
+	p.history(savings.Id, 3, map[string]string{"Rent": "900"}, transfer)
+	rent := contractBody(current.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	input := incomeBody(current.Id, "1000", monthStart(1))
+	input.CounterpartyName = "Employer"
+	for _, name := range []string{"Salary", "Other salary"} {
+		input.Name = name
+		p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	}
+	got := p.euros("person")
+	if got.Usual.Moved != "1000.00" {
+		t.Fatal("ambiguous receipt or one side of a transfer removed")
+	}
+}

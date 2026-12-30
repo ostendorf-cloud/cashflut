@@ -8038,7 +8038,7 @@ type RecurringRow struct {
 	// Examples: true
 	Estimate bool `json:"estimate"`
 
-	// FirstDueOn Original due date of a monthly contribution. Keep this date when editing to preserve the schedule.
+	// FirstDueOn Original due date of a saved receipt. Keep this date when editing to preserve the schedule.
 	//
 	// Examples: 2026-01-31
 	FirstDueOn *string `json:"first_due_on,omitempty"`

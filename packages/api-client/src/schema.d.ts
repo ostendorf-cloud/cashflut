@@ -1719,7 +1719,7 @@ export interface paths {
         get?: never;
         /**
          * Correct a saved receipt on the same account
-         * @description Correct a saved receipt on the same account.
+         * @description Omit bounds to keep them or send an empty string to clear a bound. Dates must be ordered. Supply at most one positive amount per effective day.
          */
         put: operations["updateIncome"];
         post?: never;
@@ -7404,7 +7404,7 @@ export interface components {
              */
             user_id?: string;
             /**
-             * @description Original due date of a monthly contribution. Keep this date when editing to preserve the schedule.
+             * @description Original due date of a saved receipt. Keep this date when editing to preserve the schedule.
              * @example 2026-01-31
              */
             first_due_on?: string;
@@ -15157,6 +15157,25 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "name": "Salary",
+                 *       "account_id": "01970000-0000-7000-8000-000000000001",
+                 *       "counterparty_name": "Employer",
+                 *       "counterparty_iban": "",
+                 *       "interval": "monthly",
+                 *       "currency": "EUR",
+                 *       "amount": "1000.00",
+                 *       "next_due_on": "2026-06-25",
+                 *       "starts_on": "2026-06-01",
+                 *       "amount_changes": [
+                 *         {
+                 *           "effective_on": "2026-07-01",
+                 *           "amount": "2000.00"
+                 *         }
+                 *       ]
+                 *     }
+                 */
                 "application/json": components["schemas"]["IncomeInput"];
             };
         };
@@ -15191,6 +15210,25 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "name": "Salary",
+                 *       "account_id": "01970000-0000-7000-8000-000000000001",
+                 *       "counterparty_name": "Employer",
+                 *       "counterparty_iban": "",
+                 *       "interval": "monthly",
+                 *       "currency": "EUR",
+                 *       "amount": "1000.00",
+                 *       "next_due_on": "2026-06-25",
+                 *       "starts_on": "2026-06-01",
+                 *       "amount_changes": [
+                 *         {
+                 *           "effective_on": "2026-07-01",
+                 *           "amount": "2000.00"
+                 *         }
+                 *       ]
+                 *     }
+                 */
                 "application/json": components["schemas"]["IncomeInput"];
             };
         };

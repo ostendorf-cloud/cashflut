@@ -3678,6 +3678,17 @@ paths:
           "application/json":
             schema:
               $ref: "#/components/schemas/IncomeInput"
+            example:
+              name: Salary
+              account_id: "01970000-0000-7000-8000-000000000001"
+              counterparty_name: Employer
+              counterparty_iban: ""
+              interval: monthly
+              currency: EUR
+              amount: "1000.00"
+              next_due_on: "2026-06-25"
+              starts_on: "2026-06-01"
+              amount_changes: [{ effective_on: "2026-07-01", amount: "2000.00" }]
       responses:
         "204":
           description: "The result."
@@ -3698,7 +3709,7 @@ paths:
       operationId: "updateIncome"
       tags: ["contracts"]
       summary: "Correct a saved receipt on the same account"
-      description: "Correct a saved receipt on the same account."
+      description: "Omit bounds to keep them or send an empty string to clear a bound. Dates must be ordered. Supply at most one positive amount per effective day."
       security: [{"session": [], "csrf": []}]
       parameters: [{"name": "id", "in": "path", "required": true, "description": "The identifier.", "schema": {"type": "string", "format": "uuid"}, "example": "01970000-0000-7000-8000-000000000001"}]
       requestBody:
@@ -3707,6 +3718,17 @@ paths:
           "application/json":
             schema:
               $ref: "#/components/schemas/IncomeInput"
+            example:
+              name: Salary
+              account_id: "01970000-0000-7000-8000-000000000001"
+              counterparty_name: Employer
+              counterparty_iban: ""
+              interval: monthly
+              currency: EUR
+              amount: "1000.00"
+              next_due_on: "2026-06-25"
+              starts_on: "2026-06-01"
+              amount_changes: [{ effective_on: "2026-07-01", amount: "2000.00" }]
       responses:
         "204":
           description: "The result."
@@ -11941,7 +11963,7 @@ components:
           examples: ["01970000-0000-7000-8000-000000000003"]
         first_due_on:
           type: "string"
-          description: "Original due date of a monthly contribution. Keep this date when editing to preserve the schedule."
+          description: "Original due date of a saved receipt. Keep this date when editing to preserve the schedule."
           examples: ["2026-01-31"]
         late:
           type: "boolean"

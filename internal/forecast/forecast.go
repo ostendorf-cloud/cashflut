@@ -138,9 +138,9 @@ func numbers(texts ...string) ([]*big.Rat, error) {
 
 // accounts picks the ones of liquid money in a view and adds up their balances. It returns the IDs of
 // those with a known balance.
-func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, eligible map[goal.AccountKey]bool) (map[string]*counted, []uuid.UUID, error) {
+func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, eligible map[goal.AccountKey]bool) (map[string]*counted, []string, error) {
 	// Never nil: the database reads a missing list as one that matches nothing.
-	ids := []uuid.UUID{}
+	units := []string{}
 	out := map[string]*counted{}
 	for _, id := range slices.SortedFunc(maps.Keys(all), func(a, b goal.AccountKey) int { return slices.Compare(a.ID[:], b.ID[:]) }) {
 		a := all[id]
@@ -176,9 +176,9 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 		}
 		c.balance.Add(c.balance, amount)
 		eligible[id] = true
-		ids = append(ids, id.ID)
+		units = append(units, id.ID.String()+"/"+id.Currency)
 	}
-	return out, slices.Compact(ids), nil
+	return out, units, nil
 }
 
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
@@ -190,7 +190,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		}
 		all := goal.IndexAccounts(accountRows)
 		eligible := map[goal.AccountKey]bool{}
-		currencies, ids, err := accounts(view, all, eligible)
+		currencies, units, err := accounts(view, all, eligible)
 		if err != nil {
 			return err
 		}
@@ -305,7 +305,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		slices.SortFunc(excludedIDs, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 		excludedIDs = slices.Compact(excludedIDs)
 		flows, err := q.ListUsualFlows(ctx, sqlcgen.ListUsualFlowsParams{
-			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountIds: ids, ExcludedIds: excludedIDs,
+			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountUnits: units, ExcludedIds: excludedIDs,
 		})
 		if err != nil {
 			return fmt.Errorf("read the usual flows: %w", err)
