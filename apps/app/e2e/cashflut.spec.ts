@@ -725,6 +725,7 @@ test.describe('signed in', () => {
         async ({ page }) => {
           const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
           const id = sampleId(400)
+          let saved = ''
           await page.route('**' + path, async (route) => {
             const response = await route.fetch()
             await route.fulfill({
@@ -735,15 +736,14 @@ test.describe('signed in', () => {
                   income,
                   target_id: id,
                   name: 'Monthly',
-                  active: kind !== 'inactive',
-                  explicit: kind !== 'automatic',
-                  reason: kind === 'inactive' ? 'ineligible' : undefined,
-                  due_on: kind === 'automatic' ? '2026-02-03' : '2026-05-01',
+                  active: !!saved || kind !== 'inactive',
+                  explicit: !!saved || kind !== 'automatic',
+                  reason: !saved && kind === 'inactive' ? 'ineligible' : undefined,
+                  due_on: saved || (kind === 'automatic' ? '2026-02-03' : '2026-05-01'),
                 },
               },
             })
           })
-          let saved = ''
           await page.route('**' + path + '/recurrence', (route) => {
             if (route.request().method() === 'PUT') {
               saved = route.request().postDataJSON().due_on
@@ -770,10 +770,15 @@ test.describe('signed in', () => {
           })
           await page.goto('/en-US' + path.slice(3))
           await page.getByRole('button', { name: 'Change assignment' }).click()
+          const refreshed = page.waitForResponse('**' + path)
           await page.getByRole('button', { name: 'Save assignment' }).click()
           const expected =
             kind === 'explicit' ? '2026-05-01' : kind === 'inactive' ? '2026-04-25' : '2026-02-01'
-          await expect.poll(() => saved).toBe(expected)
+          expect((await refreshed).ok()).toBe(true)
+          expect(saved).toBe(expected)
+          await expect(page.getByRole('button', { name: 'Save assignment' })).toBeHidden()
+          await page.getByRole('button', { name: 'Change assignment' }).click()
+          await expect(page.getByLabel('Due date this payment covers')).toHaveValue(expected)
         },
       )
     }
