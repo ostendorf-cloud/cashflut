@@ -3,10 +3,13 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -191,5 +194,32 @@ func bodyLimitMiddleware(route func(*http.Request) string) Middleware {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// Validate before the generated decoder loses the difference between zero and a missing revision.
+func checkArrangementBody(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			requestError(w, r, err)
+			return
+		}
+		var input struct {
+			gen.AccountArrangements
+			Revision *int64 `json:"revision"`
+		}
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil {
+			requestError(w, r, err)
+			return
+		}
+		if input.Revision == nil || decoder.Decode(new(any)) != io.EOF {
+			requestError(w, r, errors.New("invalid arrangements body"))
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		next(w, r)
 	}
 }

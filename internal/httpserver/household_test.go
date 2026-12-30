@@ -593,3 +593,24 @@ func TestAccountSharePages(t *testing.T) {
 		t.Fatalf("listed %d, exported %d", total, len(*data.Household.PersonShares))
 	}
 }
+
+func TestArrangementRequestBody(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	const fields = `"selected":"bank","sort":"amount","arrangements":[]}`
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	for _, prefix := range []string{`{`, `{"revision":null,`, `{"revision":0,"user_id":null,`} {
+		p.refused("PUT", path, prefix+fields, 400, "invalid_request")
+		var settings gen.AccountArrangements
+		p.get(path, &settings)
+		if settings.Revision != 0 || settings.Selected != "kind" {
+			t.Fatal("invalid request changed settings")
+		}
+	}
+	var saved gen.AccountArrangements
+	p.do("PUT", path, `{"revision":0,`+fields, 200, &saved)
+	if saved.Revision != 1 || saved.Selected != "bank" {
+		t.Fatal("explicit revision zero failed")
+	}
+}
