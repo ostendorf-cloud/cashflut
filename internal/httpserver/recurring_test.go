@@ -370,125 +370,139 @@ func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
 
 func TestIncomeOriginalAfterSwitch(t *testing.T) {
 	t.Parallel()
-	for _, shared := range []bool{false, true} {
-		f := newFixture(t)
-		p := f.signIn(t, ada)
-		other := p
-		if shared {
-			other = f.signIn(t, grace)
-		}
-		a := p.manualAccount("Old", "cash", "1000")
-		b := other.manualAccount("New", "cash", "1000")
-		if shared {
-			h := makeHousehold(t, p, other)
-			p.share(a.Id, h.Id, nil)
-			other.share(b.Id, h.Id, nil)
-		}
-		p.monthly(a.Id, "300", "Employer")
-		var report gen.RecurringReport
-		p.get("/v1/recurring", &report)
-		item := report.Groups[0].Items[0]
-		input := incomeBody(a.Id, "300", item.NextDueOn)
-		input.SuggestionId = &item.Id
-		input.CounterpartyName = item.CounterpartyName
-		p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
-		var saved gen.RecurringReport
-		p.get("/v1/recurring", &saved)
-		id := saved.Groups[0].Items[0].Id
-		tx := other.pay(b.Id, "350", "New employer", today())
-		other.do(http.MethodPut, "/v1/transactions/"+tx.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
-		var data gen.DataExport
-		other.get("/v1/exports/data", &data)
-		var all []gen.SavedIncome
-		for _, account := range data.Accounts {
-			all = append(all, (*account.RecurringIncomes)...)
-			if len(*account.IncomeRejections) != 0 {
-				t.Fatal("original exported as rejection")
+	for _, tc := range []struct {
+		name   string
+		shared bool
+	}{{"same manager", false}, {"different managers", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			shared := tc.shared
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			other := p
+			if shared {
+				other = f.signIn(t, grace)
 			}
-		}
-		if len(all) != 1 || all[0].Id != id || all[0].AccountId != b.Id {
-			t.Fatal("missing switched income")
-		}
-		original := all[0].Original
-		if shared && original != nil || !shared && (original == nil || original.AccountId != a.Id) {
-			t.Fatal("incorrect original for managed accounts")
-		}
+			a := p.manualAccount("Old", "cash", "1000")
+			b := other.manualAccount("New", "cash", "1000")
+			if shared {
+				h := makeHousehold(t, p, other)
+				p.share(a.Id, h.Id, nil)
+				other.share(b.Id, h.Id, nil)
+			}
+			p.monthly(a.Id, "300", "Employer")
+			var report gen.RecurringReport
+			p.get("/v1/recurring", &report)
+			item := report.Groups[0].Items[0]
+			input := incomeBody(a.Id, "300", item.NextDueOn)
+			input.SuggestionId = &item.Id
+			input.CounterpartyName = item.CounterpartyName
+			p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+			var saved gen.RecurringReport
+			p.get("/v1/recurring", &saved)
+			id := saved.Groups[0].Items[0].Id
+			tx := other.pay(b.Id, "350", "New employer", today())
+			other.do(http.MethodPut, "/v1/transactions/"+tx.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+			var data gen.DataExport
+			other.get("/v1/exports/data", &data)
+			var all []gen.SavedIncome
+			for _, account := range data.Accounts {
+				all = append(all, (*account.RecurringIncomes)...)
+				if len(*account.IncomeRejections) != 0 {
+					t.Fatal("original exported as rejection")
+				}
+			}
+			if len(all) != 1 || all[0].Id != id || all[0].AccountId != b.Id {
+				t.Fatal("missing switched income")
+			}
+			original := all[0].Original
+			if shared && original != nil || !shared && (original == nil || original.AccountId != a.Id) {
+				t.Fatal("incorrect original for managed accounts")
+			}
+		})
 	}
 }
 
 func TestPaymentOccurrenceAcrossSwitch(t *testing.T) {
 	t.Parallel()
-	for _, income := range []bool{false, true} {
-		f := newFixture(t)
-		f.clock.Advance(time.Until(time.Date(2026, 4, 26, 12, 0, 0, 0, time.UTC)))
-		p := f.signIn(t, ada)
-		var a gen.Account
-		p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Cash", "kind": "cash", "currency": "EUR", "balance": "1000", "date": "2026-04-26"}, 201, &a)
-		amount := "-10"
-		if income {
-			amount = "10"
-			input := incomeBody(a.Id, "10", "2026-01-01")
-			input.CounterpartyName = "Shop"
-			p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
-		} else {
-			body := contractBody(a.Id, "Lease", "10", "monthly", "2026-01-01")
-			body["counterparty_name"] = "Shop"
-			p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
-		}
-		p.pay(a.Id, amount, "Shop", "2026-01-03")
-		feb := p.pay(a.Id, amount, "Shop", "2026-02-03")
-		path := "/v1/transactions/" + feb.Id.String()
-		var automatic gen.Transaction
-		p.get(path, &automatic)
-		if l := automatic.RecurringLink; l == nil || l.Explicit || l.DueOn == nil || *l.DueOn != "2026-02-03" {
-			t.Fatal("expected shifted automatic match")
-		}
-		var options gen.PaymentOptions
-		p.get(path+"/recurrence", &options)
-		id := options.Items[0].Id
-		due := options.Items[0].DueOn
-		if due != "2026-02-01" {
-			t.Fatal("wrong scheduled date")
-		}
-		p.do(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &id, DueOn: &due}, 204, nil)
-		check := func(booking uuid.UUID, want, next string, count int) {
-			t.Helper()
-			var detail gen.Transaction
-			p.get("/v1/transactions/"+booking.String(), &detail)
-			if l := detail.RecurringLink; l == nil || !l.Explicit || !l.Active || l.DueOn == nil || *l.DueOn != want {
-				t.Fatal("wrong reserved occurrence")
+	for _, tc := range []struct {
+		name   string
+		income bool
+	}{{"expense", false}, {"income", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			income := tc.income
+			f := newFixture(t)
+			f.clock.Advance(time.Until(time.Date(2026, 4, 26, 12, 0, 0, 0, time.UTC)))
+			p := f.signIn(t, ada)
+			var a gen.Account
+			p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Cash", "kind": "cash", "currency": "EUR", "balance": "1000", "date": "2026-04-26"}, 201, &a)
+			amount := "-10"
+			if income {
+				amount = "10"
+				input := incomeBody(a.Id, "10", "2026-01-01")
+				input.CounterpartyName = "Shop"
+				p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+			} else {
+				body := contractBody(a.Id, "Lease", "10", "monthly", "2026-01-01")
+				body["counterparty_name"] = "Shop"
+				p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
 			}
-			var history gen.TransactionList
-			p.get("/v1/recurring-payments/"+id.String(), &history)
-			found := false
-			for _, row := range history.Items {
-				if row.Id == booking {
-					found = true
+			p.pay(a.Id, amount, "Shop", "2026-01-03")
+			feb := p.pay(a.Id, amount, "Shop", "2026-02-03")
+			path := "/v1/transactions/" + feb.Id.String()
+			var automatic gen.Transaction
+			p.get(path, &automatic)
+			if l := automatic.RecurringLink; l == nil || l.Explicit || l.DueOn == nil || *l.DueOn != "2026-02-03" {
+				t.Fatal("expected shifted automatic match")
+			}
+			var options gen.PaymentOptions
+			p.get(path+"/recurrence", &options)
+			id := options.Items[0].Id
+			due := options.Items[0].DueOn
+			if due != "2026-02-01" {
+				t.Fatal("wrong scheduled date")
+			}
+			p.do(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &id, DueOn: &due}, 204, nil)
+			check := func(booking uuid.UUID, want, next string, count int) {
+				t.Helper()
+				var detail gen.Transaction
+				p.get("/v1/transactions/"+booking.String(), &detail)
+				if l := detail.RecurringLink; l == nil || !l.Explicit || !l.Active || l.DueOn == nil || *l.DueOn != want {
+					t.Fatal("wrong reserved occurrence")
+				}
+				var history gen.TransactionList
+				p.get("/v1/recurring-payments/"+id.String(), &history)
+				found := false
+				for _, row := range history.Items {
+					if row.Id == booking {
+						found = true
+					}
+				}
+				if !found || len(history.Items) != count {
+					t.Fatal("wrong history", len(history.Items))
+				}
+				var report gen.RecurringReport
+				p.get("/v1/recurring", &report)
+				if got := report.Groups[0].Items[0].NextDueOn; got != next {
+					t.Fatal("wrong next date", got)
 				}
 			}
-			if !found || len(history.Items) != count {
-				t.Fatal("wrong history", len(history.Items))
+			check(feb.Id, due, "2026-05-01", 2)
+			change := p.pay(a.Id, amount, "New", "2026-04-25")
+			p.do(http.MethodPut, "/v1/transactions/"+change.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+			early := p.pay(a.Id, amount, "Other", "2026-04-23")
+			path = "/v1/transactions/" + early.Id.String() + "/recurrence"
+			var choices gen.PaymentOptions
+			p.get(path, &choices)
+			if choices.Items[0].DueOn != "2026-04-25" {
+				t.Fatal("candidate outside its period")
 			}
-			var report gen.RecurringReport
-			p.get("/v1/recurring", &report)
-			if got := report.Groups[0].Items[0].NextDueOn; got != next {
-				t.Fatal("wrong next date", got)
-			}
-		}
-		check(feb.Id, due, "2026-05-01", 2)
-		change := p.pay(a.Id, amount, "New", "2026-04-25")
-		p.do(http.MethodPut, "/v1/transactions/"+change.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
-		early := p.pay(a.Id, amount, "Other", "2026-04-23")
-		path = "/v1/transactions/" + early.Id.String() + "/recurrence"
-		var choices gen.PaymentOptions
-		p.get(path, &choices)
-		if choices.Items[0].DueOn != "2026-04-25" {
-			t.Fatal("candidate outside its period")
-		}
-		p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id}, 204, nil)
-		check(early.Id, "2026-04-25", "2026-05-25", 4)
-		invalid := "2026-05-01"
-		p.refused(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &invalid}, 400, "invalid_request")
-		check(early.Id, "2026-04-25", "2026-05-25", 4)
+			p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id}, 204, nil)
+			check(early.Id, "2026-04-25", "2026-05-25", 4)
+			invalid := "2026-05-01"
+			p.refused(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &invalid}, 400, "invalid_request")
+			check(early.Id, "2026-04-25", "2026-05-25", 4)
+		})
 	}
 }
