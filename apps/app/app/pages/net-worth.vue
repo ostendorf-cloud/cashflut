@@ -21,7 +21,7 @@ const view = computed({
 })
 
 const netWorth = useNetWorthQuery(choice)
-const { order } = useAccountOrder()
+const { order, accounts, preferences } = useAccountOrder()
 const currencies = computed(() => netWorth.data.value?.currencies ?? [])
 // Without a known balance there is no figure, not even zero. These accounts stand apart.
 const missing = computed(() => netWorth.data.value?.missing_currencies ?? [])
@@ -41,7 +41,17 @@ const figures = computed(() => {
     { name: t('netWorth.figure.debts'), value: month.debts },
   ]
 })
-const status = useViewState(netWorth, () => currencies.value.length + missing.value.length)
+const statisticsStatus = useViewState(netWorth, () => currencies.value.length + missing.value.length)
+
+const error = computed(() => netWorth.error.value ?? accounts.error.value ?? preferences.error.value)
+const status = computed(() => {
+  if (accounts.error.value || preferences.error.value) return 'error'
+  if (!accounts.data.value || !preferences.data.value) return 'loading'
+  return statisticsStatus.value
+})
+function retry() {
+  return Promise.all([netWorth.refetch(), accounts.refetch(), preferences.refetch()])
+}
 
 const viewOptions = computed(() => [
   { value: 'person', label: t('statistics.filter.person') },
@@ -56,10 +66,10 @@ const currencyOptions = computed(() =>
   <ViewFrame
     :title="t('netWorth.title')"
     :status="status"
-    :error="netWorth.error.value"
+    :error="error"
     :empty-title="t('netWorth.empty.title')"
     :empty-text="t('netWorth.empty.text')"
-    @retry="netWorth.refetch()"
+    @retry="retry"
   >
     <template #filters>
       <div role="group" :aria-label="t('netWorth.filter')" class="flex flex-wrap items-end gap-3">

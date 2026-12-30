@@ -5,7 +5,7 @@ import type { Account } from '@cashflut/api-client'
 import type { Layout } from '../composables/useAccountOrder'
 
 const layout = defineModel<Layout>({ required: true })
-const props = defineProps<{ items: Account[] }>()
+const props = defineProps<{ items: Account[]; busy: boolean }>()
 const { t } = useI18n()
 const accounts = computed(() => new Map(props.items.map((a) => [a.id, a])))
 const groups = computed(() => [
@@ -68,17 +68,27 @@ function drop(group: string, id?: string) {
   source.value = ''
 }
 function add() {
-  const id = crypto.randomUUID()
+  const id = arrangementId()
   layout.value.groups.push({ id, name: '', accounts: [] })
   focus('name-' + id)
 }
-function remove(id: string) {
+const deleting = ref(false)
+const target = ref('')
+const targetGroup = computed(() => layout.value.groups.find((g) => g.id === target.value))
+function askRemove(id: string) {
+  target.value = id
+  deleting.value = true
+}
+watch(deleting, (open) => {
+  if (!open) requestAnimationFrame(() => focus(targetGroup.value ? 'delete-' + target.value : 'add-group'))
+})
+function remove() {
+  const id = target.value
   const index = layout.value.groups.findIndex((g) => g.id === id)
   const group = layout.value.groups[index]
-  if (!group || !window.confirm(t('arrange.confirm', { name: group.name }))) return
+  if (!group) return
   layout.value.unsorted.push(...group.accounts)
   layout.value.groups.splice(index, 1)
-  focus('add-group')
 }
 watch(panel, (open) => {
   if (!open) focus('move-' + (row.value || source.value))
@@ -86,7 +96,14 @@ watch(panel, (open) => {
 defineExpose({ add })
 </script>
 <template>
-  <div class="grid items-start gap-5 @6xl/page-frame:grid-cols-2">
+  <ConfirmDialog
+    v-model:open="deleting"
+    :title="t('arrange.remove')"
+    :description="t('arrange.confirm', { name: targetGroup?.name })"
+    :confirm-label="t('arrange.delete')"
+    @confirm="remove"
+  />
+  <div :inert="busy" class="grid items-start gap-5 @6xl/page-frame:grid-cols-2">
     <section
       v-for="group in groups"
       :key="group.id"
@@ -116,10 +133,11 @@ defineExpose({ add })
             maxlength="200"
           />
           <UiButton
+            :id="'delete-' + group.id"
             variant="ghost"
             class="size-11"
             :aria-label="t('arrange.remove')"
-            @click="remove(group.id)"
+            @click="askRemove(group.id)"
             ><Trash2
           /></UiButton>
         </template>
