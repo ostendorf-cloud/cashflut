@@ -230,7 +230,7 @@ func TestResolveSharedCounterparty(t *testing.T) {
 				if same {
 					amount = "1.00"
 				}
-				in.charges = append(in.charges, &Charge{ID: uuid.Must(uuid.NewV7()), AccountID: testAccount, Currency: "EUR", Amount: rat(amount), Text: amount, Party: Party{Name: "Streaming"}, Date: today.AddDate(0, 0, i/250-399), Restricted: true})
+				in.charges = append(in.charges, &Charge{ID: uuid.MustParse(fmt.Sprintf("01970000-0000-7000-8001-%012d", i)), AccountID: testAccount, Currency: "EUR", Amount: rat(amount), Text: amount, Party: Party{Name: "Streaming"}, Date: today.AddDate(0, 0, i/250-399), Restricted: true})
 			}
 			start := time.Now()
 			v := in.resolve(t.Context(), today)
