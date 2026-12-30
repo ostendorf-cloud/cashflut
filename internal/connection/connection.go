@@ -238,6 +238,9 @@ func (s *Service) Client(ctx context.Context, userID uuid.UUID, access *uuid.UUI
 		return err
 	})
 	if db.IsNoRows(err) {
+		if access != nil {
+			return nil, uuid.Nil, fault.NotFound
+		}
 		return nil, uuid.Nil, fault.ApplicationMissing
 	}
 	if err != nil {
@@ -388,6 +391,9 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, country st
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		app, err := q.GetBankApplication(ctx, sqlcgen.GetBankApplicationParams{AccessID: access, UserID: userID, Provider: bank.ProviderEnableBanking})
 		if db.IsNoRows(err) {
+			if access != nil {
+				return fault.NotFound
+			}
 			return fault.ApplicationMissing
 		}
 		if err != nil {

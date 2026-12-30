@@ -1510,6 +1510,11 @@ func TestSeparateBankAccesses(t *testing.T) {
 	first := p.connect()
 	var app gen.BankApplication
 	p.do(http.MethodPost, "/v1/bank-applications", map[string]any{"name": "Second", "application_id": "second", "private_key": f.key}, 201, &app)
+	other := f.signIn(t, grace)
+	for _, id := range []uuid.UUID{app.Id, uuid.New()} {
+		other.refused(http.MethodGet, "/v1/banks?country=DE&bank_application_id="+id.String(), nil, 404, "not_found")
+		other.refused(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry, "bank_application_id": id}, 404, "not_found")
+	}
 	p.refused(http.MethodGet, "/v1/banks?country=DE", nil, 409, "application_missing")
 	p.do(http.MethodPatch, "/v1/bank-applications/"+app.Id.String(), map[string]any{"name": "Joint"}, 204, nil)
 	var second gen.BankConnection

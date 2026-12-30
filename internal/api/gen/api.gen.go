@@ -19526,6 +19526,20 @@ func (response CreateBankConnection403ApplicationProblemPlusJSONResponse) VisitC
 	return err
 }
 
+type CreateBankConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBankConnection404ApplicationProblemPlusJSONResponse) VisitCreateBankConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateBankConnection409ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateBankConnection409ApplicationProblemPlusJSONResponse) VisitCreateBankConnectionResponse(w http.ResponseWriter) error {
@@ -19863,6 +19877,20 @@ func (response ListBankCountries401ApplicationProblemPlusJSONResponse) VisitList
 	return err
 }
 
+type ListBankCountries404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries404ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBankCountries409ApplicationProblemPlusJSONResponse Problem
 
 func (response ListBankCountries409ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
@@ -20039,6 +20067,20 @@ func (response ListBanks401ApplicationProblemPlusJSONResponse) VisitListBanksRes
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBanks404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBanks404ApplicationProblemPlusJSONResponse) VisitListBanksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
