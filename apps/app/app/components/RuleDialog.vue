@@ -16,7 +16,7 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const { titleOf } = useTitle()
 const notify = useNotify()
-const { day, signedMoney, decimal } = useFormat()
+const { day, decimal } = useFormat()
 const { options, name } = useCategories()
 const { saveRule, previewRule, reviewSorting } = useMutations(props.afterSave)
 
@@ -216,7 +216,11 @@ async function save() {
               {{ titleOf(item.transaction) }}
             </span>
             <span class="tabular-nums">
-              {{ signedMoney(item.transaction.amount, item.transaction.currency) }}
+              <SignedAmount
+                :amount="item.transaction.amount"
+                :currency="item.transaction.currency"
+                :transfer="item.transaction.own_transfer"
+              />
             </span>
           </p>
           <p class="text-muted-foreground">

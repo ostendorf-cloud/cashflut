@@ -39,6 +39,9 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Data is everything of a person besides who they are.
 type Data struct {
+	RecipientGroups   []sqlcgen.RecipientGroupsRow
+	Assignments       []sqlcgen.ExportAssignmentsRow
+	Patterns          []sqlcgen.ExportPatternsRow
 	TaxSettings       []sqlcgen.ExportInterestTaxSettingsRow
 	Repayments        []sqlcgen.ExportRepaymentsRow
 	Expectations      []sqlcgen.ExportExpectationsRow
@@ -240,6 +243,15 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 // Data is everything of a person.
 func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if out.RecipientGroups, err = q.RecipientGroups(ctx, sqlcgen.RecipientGroupsParams{UserID: userID}); err != nil {
+			return err
+		}
+		if out.Assignments, err = q.ExportAssignments(ctx, userID); err != nil {
+			return err
+		}
+		if out.Patterns, err = q.ExportPatterns(ctx, userID); err != nil {
+			return err
+		}
 		out.TaxSettings, err = q.ExportInterestTaxSettings(ctx, userID)
 		if err != nil {
 			return fmt.Errorf("export interest tax settings: %w", err)
@@ -457,8 +469,10 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	if err != nil {
 		return nil, err
 	}
+	incomeAccounts := make(map[uuid.UUID]*Account, len(incomes))
 	for _, r := range incomes {
 		if a := byID[r.AccountID]; a != nil {
+			incomeAccounts[r.ID] = a
 			a.Incomes = append(a.Incomes, r)
 		}
 	}
@@ -467,7 +481,15 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 		return nil, err
 	}
 	for _, r := range rejected {
-		if a := byID[r.AccountID]; a != nil {
+		a := byID[r.AccountID]
+		if a == nil {
+			continue
+		}
+		// An accepted suggestion belongs with its income only when both accounts are managed.
+		if r.IncomeID != nil {
+			a = incomeAccounts[*r.IncomeID]
+		}
+		if a != nil {
 			a.IncomeRejections = append(a.IncomeRejections, r)
 		}
 	}

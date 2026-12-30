@@ -4,10 +4,12 @@ import type { Schemas } from '@cashflut/api-client'
 
 // The counterparties with the most spending in the chosen month.
 const props = defineProps<{
+  recipients?: Schemas['StatisticsRecipient'][]
   counterparties: Schemas['StatisticsCounterparty'][]
   currency: string
   choice: StatisticsChoice
 }>()
+const localePath = useLocalePath()
 const { t } = useI18n()
 const { money, monthName } = useFormat()
 const { list } = useStatisticsLinks(() => props.choice)
@@ -45,5 +47,27 @@ const rows = computed(() => {
       </li>
     </ul>
     <p class="text-sm text-muted-foreground">{{ t('statistics.counterparties.note') }}</p>
+  </section>
+  <section v-if="recipients?.length" class="grid min-w-0 gap-3">
+    <h2 class="font-semibold">{{ t('recipient.title') }}</h2>
+    <template v-for="side in ['income', 'spending'] as const" :key="side">
+      <template v-if="recipients.some((r) => r.side === side)">
+        <h3 class="font-medium">{{ t(`statistics.figure.${side}`) }}</h3>
+        <ul class="divide-y rounded-lg border">
+          <li v-for="r in recipients.filter((row) => row.side === side)" :key="r.transaction_id">
+            <NuxtLink
+              class="flex flex-wrap justify-between gap-2 p-4"
+              :to="{
+                path: localePath('/recipients/' + r.transaction_id),
+                query: { view: choice.view, from: choice.month, to: choice.month, side, currency },
+              }"
+            >
+              <span class="min-w-0 wrap-anywhere underline">{{ r.name }}</span>
+              <SignedAmount :amount="r.total" :currency="currency" />
+            </NuxtLink>
+          </li>
+        </ul>
+      </template>
+    </template>
   </section>
 </template>

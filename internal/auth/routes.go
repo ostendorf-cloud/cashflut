@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -36,6 +37,10 @@ const (
 func (s *Service) routes(library http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", library)
+	mux.HandleFunc("POST /v1/accounts/current/deletion", func(w http.ResponseWriter, r *http.Request) {
+		ctx := context.WithValue(r.Context(), warningKey{}, r.Header.Get("X-Document-Set"))
+		library.ServeHTTP(w, r.WithContext(ctx))
+	})
 	mux.HandleFunc("GET /callback", s.callback)
 	mux.HandleFunc("GET /v1/sign-in-methods", s.offeredMethods)
 	mux.HandleFunc("GET /v1/accounts/current/sign-in-methods", s.accountMethods)

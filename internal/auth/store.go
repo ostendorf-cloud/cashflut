@@ -4,6 +4,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"time"
@@ -84,7 +85,20 @@ func (s *store) SaveDisplayName(ctx context.Context, c accounts.Credential, sess
 	return p, nil
 }
 
+type (
+	warningKey   struct{}
+	linkKey      struct{}
+	deletionLink struct {
+		binding []byte
+		confirm bool
+	}
+)
+
 func (s *store) RequestDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, v accounts.DeletionIntent) (bool, error) {
+	if v.Link != nil {
+		binding := sha256.Sum256(v.Link.Digest[:])
+		ctx = context.WithValue(ctx, linkKey{}, deletionLink{binding: binding[:]})
+	}
 	pending, err := s.backend.RequestDeletion(ctx, c, h, clock, v)
 	if err == nil && !pending {
 		s.wake(ctx, c.ID)
@@ -93,6 +107,8 @@ func (s *store) RequestDeletion(ctx context.Context, c accounts.Credential, h [3
 }
 
 func (s *store) ConfirmDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, check accounts.DeletionCheck) error {
+	binding := sha256.Sum256(h[:])
+	ctx = context.WithValue(ctx, linkKey{}, deletionLink{binding: binding[:], confirm: true})
 	if err := s.backend.ConfirmDeletion(ctx, c, h, clock, check); err != nil {
 		return err
 	}

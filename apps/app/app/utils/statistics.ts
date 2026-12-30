@@ -159,3 +159,35 @@ export function barLengths(amounts: string[]): number[] {
 export function fullyRepaid(booked: string, counted?: string | null) {
   return booked.startsWith('-') && /[1-9]/.test(booked) && !!counted && /^0(?:\.0+)?$/.test(counted)
 }
+
+export interface RecipientFilter {
+  currency: string
+  side: 'income' | 'spending' | 'saved'
+  view: StatisticsView
+  from: string
+  to: string
+}
+
+/** A direct visit starts with a year ending in the booking month. */
+export function recipientFilter(
+  query: Record<string, unknown>,
+  date: string,
+  amount: string,
+  unit: string,
+  household: boolean,
+): RecipientFilter {
+  const to = isMonth(first(query.to)) ? first(query.to) : date.slice(0, 7)
+  const start = first(query.from)
+  const from = isMonth(start) && start <= to && addMonths(start, 120) > to ? start : addMonths(to, -11)
+  return {
+    from,
+    to,
+    view: household && first(query.view) === 'household' ? 'household' : 'person',
+    currency: /^[A-Z]{3}$/.test(first(query.currency)) ? first(query.currency) : unit,
+    side: oneOf(
+      first(query.side),
+      ['income', 'spending', 'saved'] as const,
+      amount.startsWith('-') ? 'spending' : 'income',
+    ),
+  }
+}

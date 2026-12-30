@@ -102,7 +102,7 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 			return in, nil, err
 		}
 		t := Terms{
-			AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			SavedCategory: r.CategoryID, CategoryName: r.CategoryName, AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
 			Interval: Interval(r.BillingInterval), IntervalUnit: value(r.IntervalUnit),
 			IntervalCount: value(r.IntervalCount), Due: due, Party: Party{
 				Name: r.CounterpartyName,
@@ -155,6 +155,10 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 			dismissed = append(dismissed, r)
 		}
 	}
+	from, err = in.loadChoices(ctx, q, user, true, from)
+	if err != nil {
+		return in, nil, err
+	}
 	in.charges, err = incomes(ctx, q, user, from)
 	return in, dismissed, err
 }
@@ -205,15 +209,18 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 		if err != nil {
 			return err
 		}
-		if target != nil && (t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
+		if target != nil && (t.Booking != nil || t.Interval != Monthly || t.Party.Name != "" || t.Party.IBAN != "" || suggestionID != nil) {
 			return fault.Invalid
 		}
+		if err := validateCategory(ctx, q, space, t); err != nil {
+			return err
+		}
 		if id != nil {
-			if suggestionID != nil {
+			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
 			return changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
-				ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
+				CategoryID: t.SavedCategory, ClearCategory: t.ClearCategory, ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
 				Currency: t.Currency, BillingInterval: string(t.Interval),
 				IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
@@ -240,12 +247,15 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			match.IncomeID = &key
 		}
 		err = q.InsertRecurringIncome(ctx, sqlcgen.InsertRecurringIncomeParams{
-			ID: key, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
+			CategoryID: t.SavedCategory, ID: key, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
 			Currency: t.Currency, BillingInterval: string(t.Interval),
 			IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 			DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
 			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
+		if err == nil {
+			err = linkNew(ctx, q, user, key, space, t, true)
+		}
 		if err != nil || suggestionID == nil {
 			return err
 		}

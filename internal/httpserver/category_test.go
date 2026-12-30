@@ -316,6 +316,25 @@ func TestAManualValueStays(t *testing.T) {
 	p.sorted(coffee[1].Id, &rule.CategoryId, "rule")
 }
 
+func TestManualCategoryKeepsTransferDirection(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	savings := p.account(bankstub.SavingsIBAN).Id
+	row := p.entries(savings, bankstub.SavingPurpose)[0]
+	category := p.category(p.me.PersonalSpaceId, "living").Id
+	p.setCategory(row, &category)
+	var detail gen.Transaction
+	p.get("/v1/transactions/"+row.Id.String(), &detail)
+	if detail.OwnTransfer == nil || !*detail.OwnTransfer || detail.CategoryId == nil || *detail.CategoryId != category {
+		t.Fatal("manual category lost the transfer flag or was overwritten")
+	}
+	if mark := p.mark(row.Id, nil); mark.OwnTransfer == nil || !*mark.OwnTransfer {
+		t.Fatal("tax mark lost transfer classification")
+	}
+}
+
 func TestTransfersAndContributions(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

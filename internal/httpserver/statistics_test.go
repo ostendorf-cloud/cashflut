@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -566,4 +567,143 @@ func TestDeliveryAndEatingOut(t *testing.T) {
 			t.Fatal("eating out total")
 		}
 	}
+}
+
+func (p *person) recipient(id uuid.UUID, query string) gen.RecipientReport {
+	p.t.Helper()
+	var report gen.RecipientReport
+	p.get("/v1/recipients/"+id.String()+"?"+query, &report)
+	return report
+}
+
+func TestRecipientMembership(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	p.book(a.Id, "2025-01-03", "15", "Other")
+	x := p.book(a.Id, "2025-02-05", "-10", "Market")
+	y := p.book(a.Id, "2025-04-04", "-3", "Stall")
+	z := p.book(a.Id, "2025-04-06", "-5", " MARKET ")
+	bare := p.book(a.Id, "2025-04-08", "-2", "")
+	f.exec(t, "UPDATE transactions SET counterparty_iban=$1 WHERE id IN ($2,$3)", giroIBAN, z.Id, bare.Id)
+	p.book(a.Id, "2025-04-01", "20", "Market")
+	usd := p.newAccount("Dollar", "USD", "")
+	p.book(usd.Id, "2025-04-02", "-60", "Market")
+	query := "view=person&currency=EUR&side=spending&from=2025-01&to=2025-04&limit=1"
+	if r := p.recipient(x.Id, query); r.Count != 2 || fixed(t, r.Total) != "-15.00" || r.AverageMonths != 3 || rounded(t, r.Average) != "-5.00" || fixed(t, r.Months[2].Total) != "0.00" {
+		t.Fatal("wrong name, side, currency or month selection")
+	}
+	if r := p.recipient(bare.Id, query); r.Count != 1 {
+		t.Fatal("named booking included by bare IBAN")
+	}
+	seed := func(tx gen.Transaction, kind string) gen.RecipientSeed {
+		return gen.RecipientSeed{TransactionId: tx.Id, Kind: gen.RecipientSeedKind(kind)}
+	}
+	var names, iban gen.RecipientGroup
+	add := []gen.RecipientSeed{seed(x, "name"), seed(y, "name")}
+	p.do(http.MethodPost, "/v1/recipient-groups", gen.RecipientGroupInput{Name: "Groceries", Add: &add}, 201, &names)
+	add = []gen.RecipientSeed{seed(z, "iban")}
+	p.do(http.MethodPost, "/v1/recipient-groups", gen.RecipientGroupInput{Name: "Bank", Add: &add}, 201, &iban)
+	r := p.recipient(x.Id, query)
+	if r.Name != "Groceries" || r.Count != 2 || fixed(t, r.Total) != "-13.00" || r.Payments.NextCursor == nil || r.Payments.Items[0].Transaction.Id != y.Id {
+		t.Fatal("overlapping groups double counted")
+	}
+	next := p.recipient(x.Id, query+"&cursor="+url.QueryEscape(*r.Payments.NextCursor))
+	if len(next.Payments.Items) != 1 || next.Payments.NextCursor != nil || next.Payments.Items[0].Transaction.Id != x.Id || fixed(t, next.Payments.Items[0].CountedAmount) != "-10.00" {
+		t.Fatal("wrong counted page")
+	}
+	if r = p.recipient(z.Id, query); r.Name != "Bank" || r.Count != 2 || fixed(t, r.Total) != "-7.00" {
+		t.Fatal("IBAN group must take priority")
+	}
+	c := p.currency("person", "2025-04", "EUR")
+	if c.Recipients == nil || len(*c.Recipients) != 3 || len(c.Counterparties) != 2 {
+		t.Fatal("missing recipient sides or legacy counterparties")
+	}
+	p.do(http.MethodDelete, "/v1/recipient-groups/"+iban.Id.String(), nil, 204, nil)
+	if r = p.recipient(x.Id, query); r.Count != 3 {
+		t.Fatal("name did not take over")
+	}
+	remove := []uuid.UUID{names.Aliases[1].Id}
+	p.do(http.MethodPut, "/v1/recipient-groups/"+names.Id.String(), gen.RecipientGroupInput{Name: "New", Remove: &remove}, 200, &names)
+	if r = p.recipient(x.Id, query); r.Count != 2 || r.Name != "New" {
+		t.Fatal("unjoin or rename failed")
+	}
+}
+
+func TestRecipientAccessEndsWithSharing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, p, member)
+	a := p.manualAccount("Joint", "cash", "100")
+	p.share(a.Id, h.Id, nil)
+	x := p.book(a.Id, "2025-05-01", "-9.99", "Example")
+	var g gen.RecipientGroup
+	member.do(http.MethodPost, "/v1/recipient-groups", map[string]any{"name": "Private", "add": []any{map[string]any{"transaction_id": x.Id, "kind": "name"}}}, 201, &g)
+	query := "currency=EUR&side=spending&from=2025-05&to=2025-05&view="
+	r := member.recipient(x.Id, query+"person")
+	if r.Count != 1 || r.Average != nil || fixed(t, r.Total) != "-5.00" || r.Payments.Items[0].CountedAmount != r.Total {
+		t.Fatal("missing partial month or rounded share")
+	}
+	if r = p.recipient(x.Id, query+"household"); r.GroupId != nil || r.Name != "Example" || fixed(t, r.Total) != "-9.99" {
+		t.Fatal("personal grouping affected another member")
+	}
+	p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", map[string]any{"household_id": nil}, 200, nil)
+	member.refused(http.MethodGet, "/v1/recipients/"+x.Id.String()+"?"+query+"person", nil, 404, "not_found")
+	var groups gen.RecipientGroups
+	member.get("/v1/recipient-groups", &groups)
+	var data gen.DataExport
+	member.get("/v1/exports/data", &data)
+	if len(groups.Items) != 1 || len(groups.Items[0].Aliases) != 0 || data.RecipientGroups == nil || len((*data.RecipientGroups)[0].Aliases) != 0 {
+		t.Fatal("alias visible after account left")
+	}
+}
+
+func TestRecipientGroupLimits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	account := p.manualAccount("Cash", "cash", "100")
+	const path = "/v1/recipient-groups"
+	input := func(start, count int) gen.RecipientGroupInput {
+		t.Helper()
+		add := make([]gen.RecipientSeed, count)
+		for i := range add {
+			tx := p.book(account.Id, "2025-01-03", "-1", "Shop "+strconv.Itoa(start+i))
+			add[i] = gen.RecipientSeed{TransactionId: tx.Id, Kind: "name"}
+		}
+		return gen.RecipientGroupInput{Name: "Group " + strconv.Itoa(start), Add: &add}
+	}
+	var group gen.RecipientGroup
+	for i := range 100 {
+		p.do(http.MethodPost, path, input(i, 1), 201, &group)
+	}
+	extra := input(100, 1)
+	p.refused(http.MethodPost, path, extra, 409, "limit_reached")
+	item := path + "/" + group.Id.String()
+	for _, start := range []int{101, 151} {
+		p.do(http.MethodPut, item, input(start, 50), 200, &group)
+	}
+	p.refused(http.MethodPut, item, extra, 409, "limit_reached")
+	var groups gen.RecipientGroups
+	p.get(path, &groups)
+	if len(groups.Items) != 100 || !slices.ContainsFunc(groups.Items, func(g gen.RecipientGroup) bool {
+		return g.Id == group.Id && g.Name == group.Name && len(g.Aliases) == 101
+	}) {
+		t.Fatal("refused edit changed the stored groups")
+	}
+	p.do(http.MethodPut, item, gen.RecipientGroupInput{Name: "Renamed"}, 200, &group)
+	if group.Name != "Renamed" {
+		t.Fatal("rename at capacity failed")
+	}
+	remove := []uuid.UUID{group.Aliases[0].Id}
+	extra.Remove = &remove
+	p.do(http.MethodPut, item, extra, 200, &group)
+	if len(group.Aliases) != 101 || slices.ContainsFunc(group.Aliases, func(a gen.RecipientAlias) bool { return a.Id == remove[0] }) {
+		t.Fatal("replacement at capacity failed")
+	}
+	p.do(http.MethodDelete, item, nil, 204, nil)
+	extra.Remove = nil
+	p.do(http.MethodPost, path, extra, 201, &group)
 }

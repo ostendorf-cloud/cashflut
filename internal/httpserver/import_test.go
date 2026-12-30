@@ -255,6 +255,9 @@ func TestSyncAfterAnImportAddsNoDouble(t *testing.T) {
 		t.Fatal("no incoming payment")
 	}
 	receipt := original[i]
+	recurring := incomeBody(account.Id, "100", today())
+	recurring.TransactionId = &receipt.Id
+	p.do(http.MethodPost, "/v1/recurring-incomes", recurring, 204, nil)
 	cash := p.manualAccount("Cash", "cash", "1")
 	ticket := p.pay(cash.Id, "-1", "Rail", today())
 	p.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: receipt.SpaceId, PaymentId: receipt.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "0.01"}}}, 204, nil)
@@ -284,6 +287,11 @@ func TestSyncAfterAnImportAddsNoDouble(t *testing.T) {
 
 	// The undo keeps what the bank has confirmed, and the next sync adds nothing.
 	p.undo(id, imported)
+	var confirmed gen.Transaction
+	p.get("/v1/transactions/"+receipt.Id.String(), &confirmed)
+	if link := confirmed.RecurringLink; link == nil || !link.Active || !link.Explicit || !link.Income {
+		t.Fatal("bank takeover lost the recurring income")
+	}
 	if got := p.repayment(ticket); len(got.Links) != 1 || got.Links[0].TransactionId != receipt.Id {
 		t.Fatal("bank takeover lost the manual link")
 	}
@@ -320,11 +328,19 @@ func TestUndoRemovesRowsAndBalance(t *testing.T) {
 	id := account.Id.String()
 	f.exec(t, "DELETE FROM balances")
 	imported := p.importFile(id, camtFile("70.00", [2]string{ago(7), "-5.00"}))
+	target := p.contract(account.Id, "Service")
+	booking := p.transactions("")[0]
+	p.do(http.MethodPut, "/v1/transactions/"+booking.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &target.Id}, 204, nil)
 	// The closing balance of the file, and no row after its day.
 	if got := p.get1(account.Id).Balance; got == nil || got.Amount != "70.0000" || got.AsOf != ago(5) {
 		t.Errorf("balance %+v", got)
 	}
 	p.undo(id, imported)
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	if data.PaymentAssignments == nil || len(*data.PaymentAssignments) > 0 {
+		t.Fatal("unmatched undo kept a choice")
+	}
 	if len(p.transactions("")) != 0 || p.balance(account.Id) != "" || len(p.imports(id)) != 0 {
 		t.Error("the undo leaves something")
 	}

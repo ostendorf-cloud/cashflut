@@ -378,11 +378,6 @@ func checkDeletion(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error 
 	return nil
 }
 
-// CheckDeletion reads only. DeletePerson repeats the decision under the write locks.
-func CheckDeletion(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) error {
-	return db.InUserTx(ctx, pool, id, func(q *sqlcgen.Queries) error { return checkDeletion(ctx, q, id) })
-}
-
 func lockDeletion(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error {
 	for _, kind := range []string{"household", "personal"} {
 		row, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: id, Kind: kind})
@@ -415,6 +410,9 @@ func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 			return fmt.Errorf("lock the account: %w", err)
 		}
 		if err := lockDeletion(ctx, q, userID); err != nil {
+			return err
+		}
+		if err := savedDocuments(ctx, q, userID, nil, false); err != nil {
 			return err
 		}
 		for _, step := range []func(context.Context, uuid.UUID) error{

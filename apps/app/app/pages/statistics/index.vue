@@ -96,6 +96,7 @@ const currencyOptions = computed(() =>
       />
       <StatisticsBalances :key="currency" :balances="shown.balances" :currency="currency" />
       <StatisticsCounterparties
+        :recipients="shown.recipients"
         :counterparties="shown.counterparties"
         :currency="currency"
         :choice="linked"

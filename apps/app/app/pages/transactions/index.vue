@@ -175,6 +175,40 @@ watch(repayment, async () => {
   await nextTick()
   heading.value?.focus()
 })
+
+onBeforeRouteLeave((to, from) => {
+  const id = to.params.id
+  if (typeof id === 'string' && to.path.startsWith(localePath('/transactions') + '/')) {
+    session.returnRow = {
+      from: from.fullPath,
+      detail: to.path,
+      id,
+      top: window.scrollY,
+      pages: transactions.data.value?.pages.length ?? 1,
+    }
+  } else session.returnRow = undefined
+})
+onMounted(async () => {
+  const saved = session.returnRow
+  if (!saved || saved.from !== route.fullPath) return
+  session.returnRow = undefined
+  if (!transactions.data.value) await transactions.refresh()
+  for (
+    let page = transactions.data.value?.pages.length ?? 0;
+    page < saved.pages && transactions.hasNextPage.value;
+    page++
+  ) {
+    await transactions.loadNextPage()
+  }
+  await nextTick()
+  requestAnimationFrame(() => {
+    if (route.fullPath !== saved.from) return
+    document
+      .querySelector<HTMLElement>(`[data-booking="${CSS.escape(saved.id)}"]`)
+      ?.focus({ preventScroll: true })
+    window.scrollTo(0, saved.top)
+  })
+})
 </script>
 
 <template>

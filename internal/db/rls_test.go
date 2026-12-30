@@ -196,6 +196,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, due_on)
 			VALUES ($3, $1, $2, 'c', 1, 'EUR', 'monthly', current_date)`, space, account, contract)
+		exec(t, owner, `INSERT INTO payment_assignments(space_id,transaction_id,contract_id,due_on) VALUES($1,$2,$3,current_date)`, space, purchase, contract)
+		exec(t, owner, `INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date,1,'EUR','','',current_date,'monthly')`, space, account, contract)
 		exec(t, owner, `INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES ($1, $2, $3, 'files/' || gen_random_uuid(), 'k', 'c.pdf', 'application/pdf', 1)`, document, space, contract)
 		exec(t, owner, `INSERT INTO goals (id, space_id, name, amount, currency, account_id)
@@ -207,6 +209,9 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		// The household has one switch, whoever is seeded first.
 		exec(t, owner, `INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true) ON CONFLICT (space_id) DO NOTHING`, space)
 	}
+	exec(t, owner, `WITH g AS (INSERT INTO recipient_groups(user_id,name) VALUES($1,'example') RETURNING id)
+ INSERT INTO recipient_aliases(user_id,group_id,kind,value) SELECT $1,id,'name','example' FROM g`, p.id)
+	exec(t, owner, `INSERT INTO deletion_confirmations(user_id,document_set) VALUES($1,repeat('a',64))`, p.id)
 	exec(t, owner, `INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`, p.id)
 	exec(t, owner, `INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`, p.id, p.account)
 	exec(t, owner, `INSERT INTO account_links (id, user_id, bank_connection_id, account_id, provider_uid)
@@ -416,21 +421,26 @@ func TestPolicies(t *testing.T) {
 		"sorting_visits":     {anna.id: 2, ben.id: 2, stranger.id: 1},
 		"category_rules":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 
-		"budgets":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"goals":                    {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"budget_limits":            {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"projects":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"project_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"overview_settings":        {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"overview_account_choices": {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"recurring_incomes":        {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"income_rejections":        {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contracts":                {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_rejections":      {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_documents":       {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"tax_kinds":                {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_marks":                {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_receipts":             {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"budgets":                   {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"goals":                     {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"budget_limits":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"projects":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"project_transactions":      {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"recipient_groups":          {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"recipient_aliases":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"deletion_confirmations":    {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"overview_settings":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"overview_account_choices":  {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"recurring_incomes":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"income_rejections":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contracts":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_rejections":       {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"payment_assignments":       {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"recurring_pattern_history": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_documents":        {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"tax_kinds":                 {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_marks":                 {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_receipts":              {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// Nobody reads it: the server reaches it through four functions.
 		"file_deletions": {},
 		// One per space.
@@ -499,6 +509,9 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`:                                                                                                                                {anna.personal, anna.id},
 			`INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending','x','{}')`:                                                                                               {anna.personal},
 			`INSERT INTO category_rules (id, space_id, category_id, priority, purpose) VALUES (gen_random_uuid(), $1, $2, 1, 'x')`:                                                                                         {anna.personal, anna.category},
+			`INSERT INTO recipient_groups(user_id,name) VALUES($1,'group')`:                                                                                                                                                {anna.id},
+			`INSERT INTO recipient_aliases(user_id,group_id,kind,value) VALUES($1,gen_random_uuid(),'name','alias')`:                                                                                                       {anna.id},
+			`INSERT INTO deletion_confirmations(user_id,document_set) VALUES($1,repeat('a',64))`:                                                                                                                           {anna.id},
 			`INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`:                                                                                                                                     {anna.id},
 			`INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`:                                                                                                  {anna.id, anna.account},
 			`INSERT INTO recurring_incomes (id,space_id,account_id,name,amount,currency,billing_interval,due_on) VALUES (gen_random_uuid(),$1,$2,'x',1,'EUR','monthly',current_date)`:                                      {anna.personal, anna.account},
@@ -510,6 +523,8 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key) VALUES ('foreign','openai','https://example.com','test','x')`] = nil
 		statements[`INSERT INTO ai_subject_totals(subject_id,source,day) VALUES ('foreign','own',current_date)`] = nil
 		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
+		statements[`INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`] = []any{anna.personal, anna.transaction}
+		statements[`INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date+1,1,'EUR','','',current_date,'monthly')`] = []any{anna.personal, anna.account, anna.contract}
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
 		statements[`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
@@ -1097,5 +1112,48 @@ func TestBankSessionClaims(t *testing.T) {
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRecurringForeignKeys(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	h := uuid.New()
+	exec(t, owner, `INSERT INTO spaces(id,kind,name) VALUES($1,'household','h')`, h)
+	p, other := newPerson(), newPerson()
+	seed(t, owner, p, h)
+	seed(t, owner, other, uuid.Nil)
+	ctx := t.Context()
+	var group uuid.UUID
+	if err := owner.QueryRow(ctx, `SELECT id FROM recipient_groups WHERE user_id=$1`, other.id).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, sql string
+		args      []any
+	}{
+		{"booking", `INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`, []any{h, p.transaction}},
+		{"contract", `INSERT INTO payment_assignments(space_id,transaction_id,contract_id,due_on) VALUES($1,$2,$3,current_date)`, []any{h, p.sharedTransaction, p.contract}},
+		{"income", `INSERT INTO payment_assignments(space_id,transaction_id,recurring_income_id,due_on) SELECT $1,$2,id,current_date FROM recurring_incomes WHERE space_id=$3`, []any{h, p.sharedTransaction, p.personal}},
+		{"contract category", `UPDATE contracts SET category_id=$1 WHERE space_id=$2`, []any{p.category, h}},
+		{"income category", `UPDATE recurring_incomes SET category_id=$1 WHERE space_id=$2`, []any{p.category, h}},
+		{"history account", `UPDATE recurring_pattern_history SET account_id=$1 WHERE space_id=$2`, []any{p.account, h}},
+		{"history target", `UPDATE recurring_pattern_history SET contract_id=$1, until_on=current_date+1 WHERE space_id=$2`, []any{p.contract, h}},
+		{"alias", `INSERT INTO recipient_aliases(user_id,group_id,kind,value) VALUES($1,$2,'name','other')`, []any{p.id, group}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := pgx.BeginFunc(ctx, app, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", p.id.String()); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, tc.sql, tc.args...)
+				return err
+			})
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+				t.Fatalf("expected foreign key violation, got %v", err)
+			}
+		})
 	}
 }

@@ -1290,6 +1290,13 @@ paths:
       summary: "Delete an account"
       description: "Deletes its balances and transactions. Refused while a bank connection reads it or a depot link gives its value."
       parameters:
+        - name: "X-Document-Set"
+          in: "header"
+          description: "Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict."
+          schema:
+            type: "string"
+            pattern: "^[0-9a-f]{64}$"
+          example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         - name: "id"
           in: "path"
           required: true
@@ -2458,6 +2465,137 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "401":
+          $ref: "#/components/responses/Problem"
+  "/v1/pending-transactions/{id}":
+    get:
+      operationId: "getPendingTransaction"
+      tags: ["transactions"]
+      summary: "A pending transaction"
+      description: "Returns the current pending entry. A replaced entry or one outside your spaces returns 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PendingTransaction"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/transactions/{id}/recurrence":
+    get:
+      operationId: "getPaymentOptions"
+      tags: ["contracts"]
+      summary: "Find recurring records for this booking"
+      description: "Find recurring records for this booking in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentOptions" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: "setPaymentChoice"
+      tags: ["contracts"]
+      summary: "Choose how a booking pays a recurring record"
+      description: "Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentChoice" }
+      responses:
+        "204":
+          description: "Payment choice stored."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/recurring-payments/{id}":
+    get:
+      operationId: "listRecurringPayments"
+      tags: ["contracts"]
+      summary: "List payments of a contract or recurring income"
+      description: "List payments of a contract or recurring income in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "limit"
+          in: "query"
+          description: "Maximum page size."
+          schema: {type: "integer", minimum: 1, maximum: 200, examples: [50]}
+        - name: "cursor"
+          in: "query"
+          description: "Cursor returned by the previous page."
+          schema: {type: "string", maxLength: 128, examples: ["next"]}
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionList" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
           $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}":
     get:
@@ -5780,6 +5918,13 @@ paths:
           csrf: []
           csrfCookie: []
       parameters:
+        - name: "X-Document-Set"
+          in: "header"
+          description: "Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict."
+          schema:
+            type: "string"
+            pattern: "^[0-9a-f]{64}$"
+          example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         - $ref: "#/components/parameters/AuthOrigin"
       requestBody:
         description: "Supply the current password or a deletion challenge and any required second factor."
@@ -6995,6 +7140,202 @@ paths:
                 type: "string"
               example: "event: accounts\ndata: {}\n\n"
         "401":
+          $ref: "#/components/responses/Problem"
+  "/v1/recipients/{id}":
+    get:
+      operationId: "getRecipient"
+      tags: ["statistics"]
+      summary: "Show a recipient from a booking over up to 120 months"
+      description: "Show a recipient from a booking over up to 120 months. Groups belong only to the signed-in person. Aliases require a visible booking."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "view"
+          in: "query"
+          required: true
+          description: "Whose figures."
+          schema:
+            $ref: "#/components/schemas/StatisticsView"
+          example: "person"
+        - name: "currency"
+          in: "query"
+          required: true
+          description: "ISO 4217."
+          schema:
+            type: "string"
+            pattern: "^[A-Z]{3}$"
+          example: "EUR"
+        - name: "side"
+          in: "query"
+          required: true
+          description: "What the transactions add up to."
+          schema:
+            type: "string"
+            enum: ["income", "spending", "saved"]
+          example: "spending"
+        - name: "from"
+          in: "query"
+          required: true
+          description: "The first month."
+          schema:
+            type: "string"
+            pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          example: "2026-01"
+        - name: "to"
+          in: "query"
+          required: true
+          description: "The last month, which is included."
+          schema:
+            type: "string"
+            pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          example: "2026-01"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecipientReport" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/recipient-groups":
+    get:
+      operationId: "listRecipientGroups"
+      tags: ["statistics"]
+      summary: "List personal groups and their visible aliases"
+      description: "List personal groups and their visible aliases. Groups belong only to the signed-in person. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited."
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecipientGroups" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: "createRecipientGroup"
+      tags: ["statistics"]
+      summary: "Group names and IBANs from bookings"
+      description: "Each person can keep 100 groups and 200 aliases across all groups. Exceeding either limit returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited."
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecipientGroupInput" }
+      responses:
+        "201":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecipientGroup" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/recipient-groups/{id}":
+    put:
+      operationId: "updateRecipientGroup"
+      tags: ["statistics"]
+      summary: "Rename a group and add or remove selected aliases"
+      description: "Each person can keep 200 aliases across all groups, including hidden aliases. Exceeding this limit after removals returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecipientGroupInput" }
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecipientGroup" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "deleteRecipientGroup"
+      tags: ["statistics"]
+      summary: "Ungroup all names and IBANs"
+      description: "Ungroup all names and IBANs. Groups belong only to the signed-in person. Aliases require a visible booking."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      security:
+        - session: []
+          csrf: []
+      responses:
+        "204":
+          description: "The result."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
           $ref: "#/components/responses/Problem"
   "/v1/statistics":
     get:
@@ -8324,7 +8665,7 @@ components:
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
-      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
+      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "document_manager_required", "confirm_document_transfer", "documents_changed", "balance_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
     Problem:
       type: "object"
       description: "An error, as application/problem+json."
@@ -10131,11 +10472,127 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/RepaymentLink"
+    RecurringLink:
+      type: "object"
+      description: "The effective target or an explicit removal."
+      required: [active, explicit, income]
+      properties:
+        target_id: { type: "string", format: "uuid", description: "Contract or income.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        name: { type: "string", description: "Name of the record.", examples: ["Rent"] }
+        active: { type: "boolean", description: "Counts as paid.", examples: [true] }
+        history_unavailable: { type: "boolean", description: "The linked schedule settles through household contributions and has no individual payment history.", examples: [true] }
+        explicit: { type: "boolean", description: "Chosen by a person.", examples: [true] }
+        income: { type: "boolean", description: "Incoming booking.", examples: [true] }
+        due_on: { type: "string", description: "The occurrence this payment satisfies.", examples: ["2026-01-15"] }
+        reason: {type: "string", description: "Reason for an inactive link.", enum: ["removed","currency","ineligible"], examples: ["currency"]}
+    PaymentChoice:
+      type: "object"
+      description: "Assign or move one payment. Omit the target to reserve it against automatic matching."
+      required: [future]
+      properties:
+        target_id: { type: "string", format: "uuid", description: "The new contract or income.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        future: { type: "boolean", description: "Use this booking as the new pattern from its date.", examples: [true] }
+        due_on: { type: "string", description: "Choose a due date for this payment. Defaults to the nearest occurrence, earlier on a tie.", examples: ["2026-01-15"] }
+        document_recipient_id: { type: "string", format: "uuid", description: "Confirm the new manager of the documents.", examples: ["01970000-0000-7000-8000-000000000001"] }
+    PaymentCandidate:
+      type: "object"
+      description: "A compatible recurring record."
+      required: [id, name, account_id, amount, due_on, matches]
+      properties:
+        id: { type: "string", format: "uuid", description: "Record identifier.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        name: { type: "string", description: "Name.", examples: ["Rent"] }
+        account_id: { type: "string", format: "uuid", description: "Paying or receiving account.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        amount: { type: "string", description: "Expected amount.", examples: ["120.00"] }
+        due_on: { type: "string", description: "Nearest scheduled date.", examples: ["2026-01-15"] }
+        matches: { type: "boolean", description: "Matches the current pattern.", examples: [true] }
+    PaymentOptions:
+      type: "object"
+      description: "Ranked candidates and suggested interval. Use the booking to prefill the other fields."
+      required: [items, income]
+      properties:
+        income: { type: "boolean", description: "An incoming booking.", examples: [true] }
+        interval: {type: "string", description: "Detected interval.", enum: ["monthly","quarterly","yearly"], examples: ["monthly"]}
+        items:
+          type: "array"
+          description: "Candidates, strongest match first."
+          items: { $ref: "#/components/schemas/PaymentCandidate" }
+    BankDetails:
+      type: "object"
+      description: "Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings."
+      properties:
+        debtor_name:
+          type: "string"
+          description: "The debtor name supplied by the bank."
+          examples: ["Example payer"]
+        creditor_name:
+          type: "string"
+          description: "The creditor name supplied by the bank."
+          examples: ["Example recipient"]
+        transaction_date:
+          type: "string"
+          description: "The transaction date supplied by the bank."
+          examples: ["2026-03-01"]
+        reference_number:
+          type: "string"
+          description: "The reference number supplied by the bank."
+          examples: ["12345"]
+        entry_reference:
+          type: "string"
+          description: "The entry reference supplied by the bank."
+          examples: ["ABC"]
+        end_to_end_id:
+          type: "string"
+          description: "The end to end id supplied by the bank."
+          examples: ["AB1"]
+        bank_description:
+          type: "string"
+          description: "The bank description supplied by the bank."
+          examples: ["Standing order"]
+        bank_subcode:
+          type: "string"
+          description: "The bank subcode supplied by the bank."
+          examples: ["STO"]
+        note:
+          type: "string"
+          description: "The note supplied by the bank."
+          examples: ["Invoice"]
+        original_amount:
+          type: "string"
+          description: "The original amount supplied by the bank."
+          examples: ["24.50"]
+        original_currency:
+          type: "string"
+          description: "The original currency supplied by the bank."
+          examples: ["USD"]
+        exchange_rate:
+          type: "string"
+          description: "The exchange rate supplied by the bank."
+          examples: ["1.023456"]
+        unit_currency:
+          type: "string"
+          description: "The unit currency supplied by the bank."
+          examples: ["EUR"]
+        rate_type:
+          type: "string"
+          description: "The rate type supplied by the bank."
+          examples: ["SPOT"]
+        balance_after:
+          type: "string"
+          description: "The balance after supplied by the bank."
+          examples: ["125.00"]
+        balance_currency:
+          type: "string"
+          description: "The balance currency supplied by the bank."
+          examples: ["EUR"]
     Transaction:
       type: "object"
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        recurring_link:
+          $ref: "#/components/schemas/RecurringLink"
+        bank_details:
+          $ref: "#/components/schemas/BankDetails"
         repayment:
           $ref: "#/components/schemas/RepaymentDetails"
         id:
@@ -10148,6 +10605,14 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_transfer:
+          type: "boolean"
+          description: "Whether the payment moves money between own accounts, independently of manual categorization."
+          examples: [false]
+        own_iban:
+          type: "string"
+          description: "The IBAN of the account when known."
+          examples: ["DE89370400440532013000"]
         account_name:
           type: "string"
           description: "Its name."
@@ -10734,6 +11199,10 @@ components:
       description: "A row of a file."
       required: ["row", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         row:
           type: "integer"
           description: "The line of a CSV file or the number of a CAMT entry."
@@ -10781,6 +11250,10 @@ components:
       description: "A stored transaction that a row resembles."
       required: ["id", "booking_date", "amount", "currency", "counterparty_name", "purpose", "source"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id."
@@ -11201,6 +11674,9 @@ components:
           format: "uuid"
           description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
           examples: ["01970000-0000-7000-8000-000000000003"]
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        clear_category: { type: "boolean", description: "Clear the saved category. Otherwise omitting category_id preserves it.", examples: [true] }
+        transaction_id: { type: "string", format: "uuid", description: "On creation link this booking in the same operation.", examples: ["01970000-0000-7000-8000-000000000001"] }
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11319,6 +11795,7 @@ components:
           format: "uuid"
           description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
           examples: ["01970000-0000-7000-8000-000000000003"]
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11438,6 +11915,7 @@ components:
           type: "string"
           description: "Unpaid contributions from earlier months."
           examples: ["50.00"]
+        saved_category_id: { type: "string", format: "uuid", description: "The category before any fallback to the last payment.", examples: ["01970000-0000-7000-8000-000000000001"] }
         full_amount:
           type: "string"
           description: "Full amount before applying a share, for editing."
@@ -11694,6 +12172,14 @@ components:
       description: "A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar."
       required: ["account_id", "name", "amount", "currency", "interval", "next_due_on", "price_note", "saving", "counterparty_name", "counterparty_iban"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        clear_category: { type: "boolean", description: "Clear the saved category. Otherwise omitting category_id preserves it.", examples: [true] }
+        transaction_id: { type: "string", format: "uuid", description: "On creation link this booking in the same operation.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        document_recipient_id:
+          type: "string"
+          format: "uuid"
+          description: "On an edit moving a contract with documents to another manager, the current manager must confirm the new manager after reviewing the disclosure warning."
+          examples: ["01970000-0000-7000-8000-000000000001"]
         account_id:
           type: "string"
           description: "The account that pays."
@@ -11778,6 +12264,7 @@ components:
       description: "A contract with its current amount and due date."
       required: ["id", "space_id", "account_id", "name", "amount", "currency", "interval", "next_due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "my_amount", "last_charge_on", "cancel_by", "ended"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
           description: "The id."
@@ -11957,6 +12444,11 @@ components:
       description: "Documents that go with a deletion."
       required: ["documents"]
       properties:
+        document_set:
+          type: "string"
+          description: "Opaque identifier of the exact set of affected files."
+          pattern: "^[0-9a-f]{64}$"
+          examples: ["0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]
         documents:
           type: "integer"
           description: "The contract documents, whoever added them."
@@ -12240,6 +12732,7 @@ components:
       description: "A stored contract. The amount and the due date are the ones that were entered."
       required: ["id", "name", "amount", "currency", "interval", "due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "documents"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
           description: "The id."
@@ -13382,6 +13875,21 @@ components:
       description: "The own data."
       required: ["person", "household", "bank_applications", "bank_connections", "accounts", "shares", "budgets", "goals", "projects", "tax_kinds", "tax_marks", "repayments", "repayment_expectations", "repayment_settings", "conversations", "notification_settings", "interest_tax_settings"]
       properties:
+        recipient_groups:
+          description: "Personal recipient groups."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RecipientGroup"
+        payment_assignments:
+          description: "Payment choices on managed accounts."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ExportAssignment"
+        recurring_pattern_history:
+          description: "Earlier terms on managed accounts."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ExportPattern"
         interest_tax_settings:
           type: "array"
           description: "One entry per applicable space."
@@ -13584,6 +14092,10 @@ components:
       description: "A transaction a person marked for their tax return."
       required: ["id", "transaction_id", "transaction_visible", "booking_date", "amount", "currency", "counterparty_name", "account_name", "purpose", "kind_key", "kind_id", "kind_name", "note", "tax_year", "year", "receipts"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id."
@@ -14239,6 +14751,14 @@ components:
           description: "The account."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        own_transfer:
+          type: "boolean"
+          description: "Whether the payment moves money between own accounts, independently of manual categorization."
+          examples: [false]
+        own_iban:
+          type: "string"
+          description: "The IBAN of the account when known."
+          examples: ["DE89370400440532013000"]
         account_name:
           type: "string"
           description: "Its name."
@@ -14773,11 +15293,132 @@ components:
           description: "One entry per currency. Nothing is converted."
           items:
             $ref: "#/components/schemas/StatisticsCurrency"
+    RecipientSeed:
+      type: "object"
+      description: "A field of one booking."
+      required: ["transaction_id", "kind"]
+      properties:
+        transaction_id: { description: "Visible booking.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        kind: { description: "Which field to match.", type: "string", enum: ["name", "iban"], examples: ["name"] }
+    RecipientAlias:
+      type: "object"
+      description: "One normalized name or IBAN."
+      required: ["id", "kind", "value"]
+      properties:
+        id: { description: "Alias identifier.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        kind: { description: "Which field to match.", type: "string", enum: ["name", "iban"], examples: ["name"] }
+        value: { description: "Normalized value.", type: "string", examples: ["Bakery"] }
+    RecipientGroup:
+      type: "object"
+      description: "Personal grouping."
+      required: ["id", "name", "aliases"]
+      properties:
+        id: { description: "Group identifier.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        name: { description: "Personal display name.", type: "string", examples: ["Bakery"], minLength: 1, maxLength: 100 }
+        aliases:
+          description: "Visible members."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RecipientAlias"
+    RecipientGroups:
+      type: "object"
+      description: "Personal groups."
+      required: ["items"]
+      properties:
+        items:
+          description: "The groups."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RecipientGroup"
+    RecipientGroupInput:
+      type: "object"
+      description: "Supply at least one seed on creation. Omitted members stay as they are."
+      required: ["name"]
+      properties:
+        name: { description: "Personal display name.", type: "string", examples: ["Bakery"], minLength: 1, maxLength: 100 }
+        add:
+          description: "New members."
+          type: "array"
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/RecipientSeed"
+        remove:
+          description: "Alias identifiers to remove."
+          type: "array"
+          maxItems: 100
+          items: { type: "string", format: "uuid" }
+    RecipientMonth:
+      type: "object"
+      description: "The counted amount in one month."
+      required: ["month", "total", "eligible"]
+      properties:
+        month: { description: "Calendar month.", type: "string", examples: ["2026-01"] }
+        total: { description: "Signed sum of the counted payments.", type: "string", examples: ["-12.40"] }
+        eligible: { description: "Included in the average.", type: "boolean", examples: [true] }
+    RecipientReport:
+      type: "object"
+      description: "Signed amounts for one recipient in the selected view and period."
+      required: ["name", "count", "total", "average_months", "months", "payments"]
+      properties:
+        name: { description: "Display name or IBAN.", type: "string", examples: ["Bakery"] }
+        group_id: { description: "Personal group when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        count: { description: "Number of payments.", type: "integer", minimum: 0, examples: [2] }
+        total: { description: "Signed sum of the counted payments.", type: "string", examples: ["-12.40"] }
+        average: { description: "Signed average over eligible months.", type: "string", examples: ["-12.40"] }
+        average_months: { description: "Complete months after the first month of history.", type: "integer", minimum: 0, examples: [2] }
+        months:
+          description: "Monthly course including zero months."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/RecipientMonth"
+        payments:
+          $ref: "#/components/schemas/StatisticsTransactionList"
+    StatisticsRecipient:
+      type: "object"
+      description: "One of the largest recipients on either side."
+      required: ["transaction_id", "side", "name", "total"]
+      properties:
+        transaction_id: { description: "Visible booking.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        side: { description: "Side of the statistics.", type: "string", enum: ["income", "spending", "saved"], examples: ["spending"] }
+        name: { description: "Display name or IBAN.", type: "string", examples: ["Bakery"] }
+        total: { description: "Signed sum of the counted payments.", type: "string", examples: ["-12.40"] }
+    ExportAssignment:
+      type: "object"
+      description: "A payment choice. No target means removed."
+      required: ["transaction_id"]
+      properties:
+        transaction_id: { description: "Visible booking.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        contract_id: { description: "Contract when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        recurring_income_id: { description: "Income when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        due_on: { description: "Reserved occurrence.", type: "string", examples: ["2026-01-15"] }
+    ExportPattern:
+      type: "object"
+      description: "Earlier terms before a switch."
+      required: ["account_id", "until_on", "amount", "currency", "counterparty_name", "counterparty_iban", "due_on", "interval"]
+      properties:
+        contract_id: { description: "Contract when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        recurring_income_id: { description: "Income when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        until_on: { description: "Exclusive end.", type: "string", examples: ["2026-01-15"] }
+        due_on: { description: "Scheduled anchor.", type: "string", examples: ["2026-01-15"] }
+        account_id: { description: "Previous account.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
+        amount: { description: "Payment amount.", type: "string", examples: ["-12.40"] }
+        currency: { description: "ISO 4217.", type: "string", examples: ["EUR"] }
+        counterparty_name: { description: "Name to match.", type: "string", examples: ["Bakery"] }
+        counterparty_iban: { description: "IBAN to match.", type: "string", examples: [""] }
+        interval:
+          $ref: "#/components/schemas/ContractInterval"
+        interval_count: { description: "Custom interval count.", type: "integer", format: "int32", examples: [2] }
+        interval_unit: { description: "Custom interval unit.", type: "string", examples: ["week"] }
     StatisticsCurrency:
       type: "object"
       description: "The figures of one currency."
       required: ["currency", "months", "average_months", "categories", "counterparties", "balances"]
       properties:
+        recipients:
+          description: "Top recipients by income and spending."
+          type: "array"
+          items:
+            $ref: "#/components/schemas/StatisticsRecipient"
         currency:
           type: "string"
           description: "ISO 4217."
@@ -15491,6 +16132,10 @@ components:
       description: "A found transaction."
       required: ["id", "booking_date", "counterparty_name", "purpose", "amount", "currency"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id of the transaction."

@@ -878,3 +878,13 @@ func TestEndSessionConfirmation(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredDetails(t *testing.T) {
+	t.Parallel()
+	p := enablebanking.New("", nil)
+	got := p.StoredDetails([]byte(`{"debtor":{"name":"Sender"},"creditor":{"name":"Receiver"},"exchange_rate":{"unit_currency":"EUR","exchange_rate":"1.012345678901","rate_type":"SPOT"},"original_amount":{"amount":"14.05","currency":"USD"},"end_to_end_id":"invoice","note":"Purchase","balance_after_transaction":{"amount":"bad","currency":"EUR"},"transaction_id":"internal"}`))
+	want := bank.Details{DebtorName: "Sender", CreditorName: "Receiver", ExchangeRate: "1.012345678901", UnitCurrency: "EUR", RateType: "SPOT", OriginalAmount: "14.05", OriginalCurrency: "USD", EndToEndID: "invoice", Note: "Purchase"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Error(diff)
+	}
+}

@@ -19,6 +19,7 @@
       matched_person_id?: string
       contribution_conflict?: boolean
       counterparty_iban?: string
+      own_transfer?: boolean
       source?: Transaction['source']
       category_id?: Transaction['category_id']
       category_source?: Transaction['category_source']
@@ -44,6 +45,7 @@ import type { Transaction } from '@cashflut/api-client'
 const props = defineProps<{
   items: Row[]
   label: string
+  pending?: boolean
   more?: boolean
   busy?: boolean
   showAccount?: boolean
@@ -66,6 +68,7 @@ const emit = defineEmits<{
 const selected = defineModel<string[]>('selected', { default: () => [] })
 const { t } = useI18n()
 const entryPrefix = 'person:'
+const localePath = useLocalePath()
 const { titleOf, purposeOf } = useTitle()
 const { name } = useCategories()
 const { day, signedMoney } = useFormat()
@@ -178,9 +181,13 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
           </span>
         </label>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p class="font-medium break-words">
+          <NuxtLink
+            :to="localePath(pending ? '/transactions/pending/' + item.id : '/transactions/' + item.id)"
+            :data-booking="item.id"
+            class="font-medium break-words underline underline-offset-4"
+          >
             {{ titleOf(item) }}
-          </p>
+          </NuxtLink>
           <p v-if="purposeOf(item)" class="text-sm break-words text-muted-foreground">
             {{ purposeOf(item) }}
           </p>
@@ -310,7 +317,11 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
             t('repayment.settled')
           }}</UiBadge>
           <p class="font-semibold tabular-nums">
-            {{ signedMoney(item.counted_amount ?? item.amount, item.currency) }}
+            <SignedAmount
+              :amount="item.counted_amount ?? item.amount"
+              :currency="item.currency"
+              :transfer="item.own_transfer"
+            />
           </p>
           <p
             v-if="

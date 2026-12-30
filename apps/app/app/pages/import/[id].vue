@@ -14,7 +14,7 @@ const localePath = useLocalePath()
 const session = useSessionStore()
 const notify = useNotify()
 const textOf = useErrorText()
-const { money, signedMoney, day } = useFormat()
+const { day } = useFormat()
 const { previewImport, createImport } = useMutations()
 
 const id = computed(() => String(route.params.id))
@@ -230,7 +230,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
                     <p class="text-xs text-muted-foreground">{{ day(row.booking_date) }}</p>
                   </div>
                   <p class="shrink-0 font-semibold tabular-nums">
-                    {{ signedMoney(row.amount, row.currency) }}
+                    <SignedAmount
+                      :transfer="row.own_transfer"
+                      :amount="row.amount"
+                      :currency="row.currency"
+                    />
                   </p>
                 </li>
               </ul>
@@ -275,7 +279,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
                   >
                     <p class="text-xs text-muted-foreground">{{ side.title }}</p>
                     <p class="font-semibold tabular-nums">
-                      {{ money(side.entry.amount, side.entry.currency) }}
+                      <SignedAmount
+                        :transfer="side.entry.own_transfer"
+                        :amount="side.entry.amount"
+                        :currency="side.entry.currency"
+                      />
                     </p>
                     <p>{{ day(side.entry.booking_date) }}</p>
                     <p class="break-words">

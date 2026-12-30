@@ -162,6 +162,42 @@ func TestDocumentsFollowTheirContract(t *testing.T) {
 	hidden(own.Id, secret.Id)
 }
 
+func (p *person) confirmFiles(path, set string, want int) {
+	p.t.Helper()
+	c := call{method: http.MethodDelete, path: path, cookie: p.cookies, csrf: p.cookie("__Host-cashflut_csrf"), origin: appURL, documentSet: set}
+	if path == currentAccount+"/deletion" {
+		c.method = http.MethodPost
+		c.body = p.deletionProof()
+	}
+	rec := p.f.send(p.t, c)
+	if rec.Code != want || want == 409 && !strings.Contains(rec.Body.String(), "documents_changed") {
+		p.t.Fatalf("confirmation returned %d, want %d", rec.Code, want)
+	}
+}
+
+func TestReplacingOneDocumentNeedsNewConfirmation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "10")
+	c := p.contract(a.Id, "Bills")
+	first := p.addDocument(c.Id)
+	var count gen.ContractDocumentCount
+	p.get("/v1/contract-document-counts?account_id="+a.Id.String(), &count)
+	path := "/v1/accounts/" + a.Id.String()
+	p.confirmFiles(path, "", 409)
+	p.confirmFiles(currentAccount+"/deletion", "", 409)
+	p.do(http.MethodDelete, "/v1/contract-documents/"+first.Id.String(), nil, 204, nil)
+	next := p.addDocument(c.Id)
+	p.confirmFiles(path, *count.DocumentSet, 409)
+	p.confirmFiles(currentAccount+"/deletion", *count.DocumentSet, 409)
+	if files := p.documents(c.Id); len(files) != 1 || files[0].Id != next.Id {
+		t.Fatal("replacement document lost")
+	}
+	p.get("/v1/contract-document-counts?account_id="+a.Id.String(), &count)
+	p.confirmFiles(path, *count.DocumentSet, 204)
+}
+
 func TestADeletionTakesTheCountedDocuments(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -190,9 +226,17 @@ func TestADeletionTakesTheCountedDocuments(t *testing.T) {
 			t.Errorf("count of %q = %d, want %d", query, got, want)
 		}
 		before := len(f.stored(t))
-		if path == "/v1/me" {
-			anna.deleteAccount()
-		} else {
+		var count gen.ContractDocumentCount
+		anna.get("/v1/contract-document-counts"+query, &count)
+		switch {
+		case path == "/v1/me":
+			anna.confirmFiles(currentAccount+"/deletion", *count.DocumentSet, 202)
+			if err := f.auth.Maintain(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		case strings.HasPrefix(path, "/v1/accounts/"):
+			anna.confirmFiles(path, *count.DocumentSet, 204)
+		default:
 			anna.do(http.MethodDelete, path, nil, http.StatusNoContent, nil)
 		}
 		f.deleteDue(t)
@@ -271,5 +315,40 @@ func TestNoLogLineHoldsTheNameOfADocument(t *testing.T) {
 	}
 	if !strings.Contains(log, "a stored file is missing") {
 		t.Error("the lost file is not logged")
+	}
+}
+
+func TestDocumentTransferRequiresCurrentManager(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	home := makeHousehold(t, a, b)
+	source := a.manualAccount("Source", "cash", "10")
+	target := b.manualAccount("Destination", "cash", "10")
+	a.share(source.Id, home.Id, nil)
+	b.share(target.Id, home.Id, nil)
+	c := a.contract(source.Id, "Lease")
+	doc := b.addDocument(c.Id)
+	booking := b.pay(target.Id, "-10", "Rent", today())
+	choicePath := "/v1/transactions/" + booking.Id.String() + "/recurrence"
+	choice := gen.PaymentChoice{TargetId: &c.Id}
+	b.do(http.MethodPut, choicePath, choice, 204, nil)
+	choice.Future = true
+	a.refused(http.MethodPut, choicePath, choice, 409, "confirm_document_transfer")
+	choice.DocumentRecipientId = &b.me.Id
+	b.refused(http.MethodPut, choicePath, choice, 403, "document_manager_required")
+	path := "/v1/contracts/" + c.Id.String()
+	change := contractBody(target.Id, "Lease", "10", "monthly", today())
+	a.refused(http.MethodPut, path, change, 409, "confirm_document_transfer")
+	change["document_recipient_id"] = a.me.Id
+	a.refused(http.MethodPut, path, change, 409, "confirm_document_transfer")
+	change["document_recipient_id"] = b.me.Id
+	b.refused(http.MethodPut, path, change, 403, "document_manager_required")
+	if a.documentCount("?account_id="+source.Id.String()) != 1 {
+		t.Fatal("refusal moved the contract")
+	}
+	a.do(http.MethodPut, path, change, 200, nil)
+	if b.documentCount("?account_id="+target.Id.String()) != 1 || b.documents(c.Id)[0].Id != doc.Id {
+		t.Fatal("document did not follow authorized transfer")
 	}
 }

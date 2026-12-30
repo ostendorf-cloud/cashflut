@@ -1185,6 +1185,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pending-transactions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A pending transaction
+         * @description Returns the current pending entry. A replaced entry or one outside your spaces returns 404.
+         */
+        get: operations["getPendingTransaction"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/transactions/{id}/recurrence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find recurring records for this booking
+         * @description Find recurring records for this booking in the same space. Transfers and contributions are excluded.
+         */
+        get: operations["getPaymentOptions"];
+        /**
+         * Choose how a booking pays a recurring record
+         * @description Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded.
+         */
+        put: operations["setPaymentChoice"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recurring-payments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List payments of a contract or recurring income
+         * @description List payments of a contract or recurring income in the same space. Transfers and contributions are excluded.
+         */
+        get: operations["listRecurringPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/transactions/{id}": {
         parameters: {
             query?: never;
@@ -3289,6 +3353,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recipients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a recipient from a booking over up to 120 months
+         * @description Show a recipient from a booking over up to 120 months. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        get: operations["getRecipient"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recipient-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List personal groups and their visible aliases
+         * @description List personal groups and their visible aliases. Groups belong only to the signed-in person. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
+         */
+        get: operations["listRecipientGroups"];
+        put?: never;
+        /**
+         * Group names and IBANs from bookings
+         * @description Each person can keep 100 groups and 200 aliases across all groups. Exceeding either limit returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
+         */
+        post: operations["createRecipientGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recipient-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a group and add or remove selected aliases
+         * @description Each person can keep 200 aliases across all groups, including hidden aliases. Exceeding this limit after removals returns 409 with limit_reached. Aliases require a visible booking. A full statistics queue returns 429 with rate_limited.
+         */
+        put: operations["updateRecipientGroup"];
+        post?: never;
+        /**
+         * Ungroup all names and IBANs
+         * @description Ungroup all names and IBANs. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        delete: operations["deleteRecipientGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/statistics": {
         parameters: {
             query?: never;
@@ -3920,7 +4052,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "document_manager_required" | "confirm_document_transfer" | "documents_changed" | "balance_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -5668,8 +5800,214 @@ export interface components {
             /** @description Active links visible to you. */
             links: components["schemas"]["RepaymentLink"][];
         };
+        /** @description The effective target or an explicit removal. */
+        RecurringLink: {
+            /**
+             * Format: uuid
+             * @description Contract or income.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            target_id?: string;
+            /**
+             * @description Name of the record.
+             * @example Rent
+             */
+            name?: string;
+            /**
+             * @description Counts as paid.
+             * @example true
+             */
+            active: boolean;
+            /**
+             * @description The linked schedule settles through household contributions and has no individual payment history.
+             * @example true
+             */
+            history_unavailable?: boolean;
+            /**
+             * @description Chosen by a person.
+             * @example true
+             */
+            explicit: boolean;
+            /**
+             * @description Incoming booking.
+             * @example true
+             */
+            income: boolean;
+            /**
+             * @description The occurrence this payment satisfies.
+             * @example 2026-01-15
+             */
+            due_on?: string;
+            /**
+             * @description Reason for an inactive link.
+             * @example currency
+             * @enum {string}
+             */
+            reason?: "removed" | "currency" | "ineligible";
+        };
+        /** @description Assign or move one payment. Omit the target to reserve it against automatic matching. */
+        PaymentChoice: {
+            /**
+             * Format: uuid
+             * @description The new contract or income.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            target_id?: string;
+            /**
+             * @description Use this booking as the new pattern from its date.
+             * @example true
+             */
+            future: boolean;
+            /**
+             * @description Choose a due date for this payment. Defaults to the nearest occurrence, earlier on a tie.
+             * @example 2026-01-15
+             */
+            due_on?: string;
+            /**
+             * Format: uuid
+             * @description Confirm the new manager of the documents.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            document_recipient_id?: string;
+        };
+        /** @description A compatible recurring record. */
+        PaymentCandidate: {
+            /**
+             * Format: uuid
+             * @description Record identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Name.
+             * @example Rent
+             */
+            name: string;
+            /**
+             * Format: uuid
+             * @description Paying or receiving account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Expected amount.
+             * @example 120.00
+             */
+            amount: string;
+            /**
+             * @description Nearest scheduled date.
+             * @example 2026-01-15
+             */
+            due_on: string;
+            /**
+             * @description Matches the current pattern.
+             * @example true
+             */
+            matches: boolean;
+        };
+        /** @description Ranked candidates and suggested interval. Use the booking to prefill the other fields. */
+        PaymentOptions: {
+            /**
+             * @description An incoming booking.
+             * @example true
+             */
+            income: boolean;
+            /**
+             * @description Detected interval.
+             * @example monthly
+             * @enum {string}
+             */
+            interval?: "monthly" | "quarterly" | "yearly";
+            /** @description Candidates, strongest match first. */
+            items: components["schemas"]["PaymentCandidate"][];
+        };
+        /** @description Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings. */
+        BankDetails: {
+            /**
+             * @description The debtor name supplied by the bank.
+             * @example Example payer
+             */
+            debtor_name?: string;
+            /**
+             * @description The creditor name supplied by the bank.
+             * @example Example recipient
+             */
+            creditor_name?: string;
+            /**
+             * @description The transaction date supplied by the bank.
+             * @example 2026-03-01
+             */
+            transaction_date?: string;
+            /**
+             * @description The reference number supplied by the bank.
+             * @example 12345
+             */
+            reference_number?: string;
+            /**
+             * @description The entry reference supplied by the bank.
+             * @example ABC
+             */
+            entry_reference?: string;
+            /**
+             * @description The end to end id supplied by the bank.
+             * @example AB1
+             */
+            end_to_end_id?: string;
+            /**
+             * @description The bank description supplied by the bank.
+             * @example Standing order
+             */
+            bank_description?: string;
+            /**
+             * @description The bank subcode supplied by the bank.
+             * @example STO
+             */
+            bank_subcode?: string;
+            /**
+             * @description The note supplied by the bank.
+             * @example Invoice
+             */
+            note?: string;
+            /**
+             * @description The original amount supplied by the bank.
+             * @example 24.50
+             */
+            original_amount?: string;
+            /**
+             * @description The original currency supplied by the bank.
+             * @example USD
+             */
+            original_currency?: string;
+            /**
+             * @description The exchange rate supplied by the bank.
+             * @example 1.023456
+             */
+            exchange_rate?: string;
+            /**
+             * @description The unit currency supplied by the bank.
+             * @example EUR
+             */
+            unit_currency?: string;
+            /**
+             * @description The rate type supplied by the bank.
+             * @example SPOT
+             */
+            rate_type?: string;
+            /**
+             * @description The balance after supplied by the bank.
+             * @example 125.00
+             */
+            balance_after?: string;
+            /**
+             * @description The balance currency supplied by the bank.
+             * @example EUR
+             */
+            balance_currency?: string;
+        };
         /** @description A booked transaction. */
         Transaction: {
+            recurring_link?: components["schemas"]["RecurringLink"];
+            bank_details?: components["schemas"]["BankDetails"];
             repayment?: components["schemas"]["RepaymentDetails"];
             /**
              * Format: uuid
@@ -5683,6 +6021,16 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             account_id: string;
+            /**
+             * @description Whether the payment moves money between own accounts, independently of manual categorization.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
+             * @description The IBAN of the account when known.
+             * @example DE89370400440532013000
+             */
+            own_iban?: string;
             /**
              * @description Its name.
              * @example Current account
@@ -6283,6 +6631,11 @@ export interface components {
         /** @description A row of a file. */
         ImportRow: {
             /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
              * @description The line of a CSV file or the number of a CAMT entry.
              * @example 3
              */
@@ -6332,6 +6685,11 @@ export interface components {
         };
         /** @description A stored transaction that a row resembles. */
         ImportStoredRow: {
+            /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -6727,6 +7085,23 @@ export interface components {
             user_id?: string;
             /**
              * Format: uuid
+             * @description Saved category of the record.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * @description Clear the saved category. Otherwise omitting category_id preserves it.
+             * @example true
+             */
+            clear_category?: boolean;
+            /**
+             * Format: uuid
+             * @description On creation link this booking in the same operation.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6850,6 +7225,12 @@ export interface components {
             user_id?: string;
             /**
              * Format: uuid
+             * @description Saved category of the record.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6970,6 +7351,12 @@ export interface components {
              * @example 50.00
              */
             arrears?: string;
+            /**
+             * Format: uuid
+             * @description The category before any fallback to the last payment.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            saved_category_id?: string;
             /**
              * @description Full amount before applying a share, for editing.
              * @example 120.00
@@ -7216,6 +7603,29 @@ export interface components {
         ContractInput: {
             /**
              * Format: uuid
+             * @description Saved category of the record.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * @description Clear the saved category. Otherwise omitting category_id preserves it.
+             * @example true
+             */
+            clear_category?: boolean;
+            /**
+             * Format: uuid
+             * @description On creation link this booking in the same operation.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id?: string;
+            /**
+             * Format: uuid
+             * @description On an edit moving a contract with documents to another manager, the current manager must confirm the new manager after reviewing the disclosure warning.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            document_recipient_id?: string;
+            /**
+             * Format: uuid
              * @description The account that pays.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -7291,6 +7701,12 @@ export interface components {
         };
         /** @description A contract with its current amount and due date. */
         Contract: {
+            /**
+             * Format: uuid
+             * @description Saved category of the record.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -7459,6 +7875,11 @@ export interface components {
         };
         /** @description Documents that go with a deletion. */
         ContractDocumentCount: {
+            /**
+             * @description Opaque identifier of the exact set of affected files.
+             * @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+             */
+            document_set?: string;
             /**
              * @description The contract documents, whoever added them.
              * @example 1
@@ -7729,6 +8150,12 @@ export interface components {
         };
         /** @description A stored contract. The amount and the due date are the ones that were entered. */
         ExportContract: {
+            /**
+             * Format: uuid
+             * @description Saved category of the record.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -8753,6 +9180,12 @@ export interface components {
         };
         /** @description The own data. */
         DataExport: {
+            /** @description Personal recipient groups. */
+            recipient_groups?: components["schemas"]["RecipientGroup"][];
+            /** @description Payment choices on managed accounts. */
+            payment_assignments?: components["schemas"]["ExportAssignment"][];
+            /** @description Earlier terms on managed accounts. */
+            recurring_pattern_history?: components["schemas"]["ExportPattern"][];
             /** @description One entry per applicable space. */
             interest_tax_settings: components["schemas"]["ExportInterestTaxSettings"][];
             overview_settings?: components["schemas"]["OverviewSettings"];
@@ -8893,6 +9326,11 @@ export interface components {
         };
         /** @description A transaction a person marked for their tax return. */
         TaxMark: {
+            /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -9456,6 +9894,16 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             account_id: string;
+            /**
+             * @description Whether the payment moves money between own accounts, independently of manual categorization.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
+             * @description The IBAN of the account when known.
+             * @example DE89370400440532013000
+             */
+            own_iban?: string;
             /**
              * @description Its name.
              * @example Current account
@@ -10034,8 +10482,247 @@ export interface components {
             /** @description One entry per currency. Nothing is converted. */
             currencies: components["schemas"]["StatisticsCurrency"][];
         };
+        /** @description A field of one booking. */
+        RecipientSeed: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description Which field to match.
+             * @example name
+             * @enum {string}
+             */
+            kind: "name" | "iban";
+        };
+        /** @description One normalized name or IBAN. */
+        RecipientAlias: {
+            /**
+             * Format: uuid
+             * @description Alias identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Which field to match.
+             * @example name
+             * @enum {string}
+             */
+            kind: "name" | "iban";
+            /**
+             * @description Normalized value.
+             * @example Bakery
+             */
+            value: string;
+        };
+        /** @description Personal grouping. */
+        RecipientGroup: {
+            /**
+             * Format: uuid
+             * @description Group identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Personal display name.
+             * @example Bakery
+             */
+            name: string;
+            /** @description Visible members. */
+            aliases: components["schemas"]["RecipientAlias"][];
+        };
+        /** @description Personal groups. */
+        RecipientGroups: {
+            /** @description The groups. */
+            items: components["schemas"]["RecipientGroup"][];
+        };
+        /** @description Supply at least one seed on creation. Omitted members stay as they are. */
+        RecipientGroupInput: {
+            /**
+             * @description Personal display name.
+             * @example Bakery
+             */
+            name: string;
+            /** @description New members. */
+            add?: components["schemas"]["RecipientSeed"][];
+            /** @description Alias identifiers to remove. */
+            remove?: string[];
+        };
+        /** @description The counted amount in one month. */
+        RecipientMonth: {
+            /**
+             * @description Calendar month.
+             * @example 2026-01
+             */
+            month: string;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+            /**
+             * @description Included in the average.
+             * @example true
+             */
+            eligible: boolean;
+        };
+        /** @description Signed amounts for one recipient in the selected view and period. */
+        RecipientReport: {
+            /**
+             * @description Display name or IBAN.
+             * @example Bakery
+             */
+            name: string;
+            /**
+             * Format: uuid
+             * @description Personal group when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            group_id?: string;
+            /**
+             * @description Number of payments.
+             * @example 2
+             */
+            count: number;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+            /**
+             * @description Signed average over eligible months.
+             * @example -12.40
+             */
+            average?: string;
+            /**
+             * @description Complete months after the first month of history.
+             * @example 2
+             */
+            average_months: number;
+            /** @description Monthly course including zero months. */
+            months: components["schemas"]["RecipientMonth"][];
+            payments: components["schemas"]["StatisticsTransactionList"];
+        };
+        /** @description One of the largest recipients on either side. */
+        StatisticsRecipient: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description Side of the statistics.
+             * @example spending
+             * @enum {string}
+             */
+            side: "income" | "spending" | "saved";
+            /**
+             * @description Display name or IBAN.
+             * @example Bakery
+             */
+            name: string;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+        };
+        /** @description A payment choice. No target means removed. */
+        ExportAssignment: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Contract when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            contract_id?: string;
+            /**
+             * Format: uuid
+             * @description Income when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            recurring_income_id?: string;
+            /**
+             * @description Reserved occurrence.
+             * @example 2026-01-15
+             */
+            due_on?: string;
+        };
+        /** @description Earlier terms before a switch. */
+        ExportPattern: {
+            /**
+             * Format: uuid
+             * @description Contract when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            contract_id?: string;
+            /**
+             * Format: uuid
+             * @description Income when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            recurring_income_id?: string;
+            /**
+             * @description Exclusive end.
+             * @example 2026-01-15
+             */
+            until_on: string;
+            /**
+             * @description Scheduled anchor.
+             * @example 2026-01-15
+             */
+            due_on: string;
+            /**
+             * Format: uuid
+             * @description Previous account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Payment amount.
+             * @example -12.40
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Name to match.
+             * @example Bakery
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match.
+             * @example
+             */
+            counterparty_iban: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Custom interval count.
+             * @example 2
+             */
+            interval_count?: number;
+            /**
+             * @description Custom interval unit.
+             * @example week
+             */
+            interval_unit?: string;
+        };
         /** @description The figures of one currency. */
         StatisticsCurrency: {
+            /** @description Top recipients by income and spending. */
+            recipients?: components["schemas"]["StatisticsRecipient"][];
             /**
              * @description ISO 4217.
              * @example EUR
@@ -10677,6 +11364,11 @@ export interface components {
         };
         /** @description A found transaction. */
         QueryTransaction: {
+            /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * Format: uuid
              * @description The id of the transaction.
@@ -12030,7 +12722,13 @@ export interface operations {
     deleteAccount: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
+                 * @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+                 */
+                "X-Document-Set"?: string;
+            };
             path: {
                 /**
                  * @description The id.
@@ -13211,6 +13909,137 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+        };
+    };
+    getPendingTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingTransaction"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getPaymentOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentOptions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    setPaymentChoice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentChoice"];
+            };
+        };
+        responses: {
+            /** @description Payment choice stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    listRecurringPayments: {
+        parameters: {
+            query?: {
+                /** @description Maximum page size. */
+                limit?: number;
+                /** @description Cursor returned by the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     getTransaction: {
@@ -16496,6 +17325,11 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /**
+                 * @description Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
+                 * @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+                 */
+                "X-Document-Set"?: string;
                 /** @description Exact trusted HTTPS origin without a trailing slash. */
                 Origin: components["parameters"]["AuthOrigin"];
             };
@@ -17542,6 +18376,196 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    getRecipient: {
+        parameters: {
+            query: {
+                /**
+                 * @description Whose figures.
+                 * @example person
+                 */
+                view: components["schemas"]["StatisticsView"];
+                /**
+                 * @description ISO 4217.
+                 * @example EUR
+                 */
+                currency: string;
+                /**
+                 * @description What the transactions add up to.
+                 * @example spending
+                 */
+                side: "income" | "spending" | "saved";
+                /**
+                 * @description The first month.
+                 * @example 2026-01
+                 */
+                from: string;
+                /**
+                 * @description The last month, which is included.
+                 * @example 2026-01
+                 */
+                to: string;
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    listRecipientGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroups"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    createRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientGroupInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroup"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    updateRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientGroupInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroup"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    deleteRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     getStatistics: {

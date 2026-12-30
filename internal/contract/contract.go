@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package contract finds recurring payments in the transactions and holds the contracts of a
-// space. Only contracts and rejections are stored: suggestions, the current amount, the next due
-// date and the sums are computed from the transactions on each read.
+// space. Each read combines the saved terms and explicit choices with automatic matches
+// to find the current amount, next due date, suggestions and sums.
 //
 // A change locks the spaces of the person before the account, in the order of the category
 // package.
@@ -86,6 +86,7 @@ type Suggestion struct {
 
 // view is everything one read computes from.
 type view struct {
+	links      map[uuid.UUID]Link
 	states     []State
 	rejections []Rejection
 	offered    []*Series
@@ -122,7 +123,7 @@ func stored(row sqlcgen.ListContractsRow) (Contract, error) {
 		ID: row.ID, SpaceID: row.SpaceID, Household: row.SpaceKind == "household", WithholdText: row.WithholdText,
 		Share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)),
 		Terms: Terms{
-			AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,
+			SavedCategory: row.CategoryID, CategoryName: row.CategoryName, AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,
 			Interval: Interval(row.BillingInterval), IntervalCount: value(row.IntervalCount), IntervalUnit: value(row.IntervalUnit), NoticeCount: int(value(row.NoticeCount)),
 			NoticeUnit: NoticeUnit(value(row.NoticeUnit)), RenewalMonths: int(value(row.RenewalMonths)),
 			PriceNote: row.PriceNote, Saving: row.IsSaving,
@@ -190,6 +191,9 @@ func rejections(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Re
 // input is what a view is computed from.
 type input struct {
 	contributions []State
+	patterns      map[uuid.UUID][]pattern
+	choices       []sqlcgen.ReadChoicesRow
+	income        bool
 	contracts     []Contract
 	rejections    []Rejection
 	charges       []*Charge
@@ -218,6 +222,10 @@ func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	if in.rejections, err = rejections(ctx, q, userID); err != nil {
 		return in, err
 	}
+	from, err = in.loadChoices(ctx, q, userID, false, from)
+	if err != nil {
+		return in, err
+	}
 	in.charges, err = charges(ctx, q, userID, from)
 	return in, err
 }
@@ -228,14 +236,10 @@ func (s *Service) compute(ctx context.Context, in input) (v view, err error) {
 	if err := ctx.Err(); err != nil {
 		return v, fmt.Errorf("follow the contracts: %w", err)
 	}
-	today := s.today()
-	series := Detect(in.charges, today)
+	v = in.resolve(s.today())
 	if err := ctx.Err(); err != nil {
-		return v, fmt.Errorf("follow the contracts: %w", err)
+		return v, err
 	}
-	states, claimed := Follow(in.contracts, in.charges, series, today)
-	v.states, v.rejections, v.offered = states, in.rejections, Offered(series, claimed, in.rejections, today)
-	v.charges, v.claimed = in.charges, claimed
 	return v, nil
 }
 
@@ -455,7 +459,7 @@ func day(t time.Time) *string {
 
 func params(id, spaceID uuid.UUID, t Terms) sqlcgen.InsertContractParams {
 	return sqlcgen.InsertContractParams{
-		ID: id, SpaceID: spaceID, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount, Currency: t.Currency,
+		CategoryID: t.SavedCategory, ID: id, SpaceID: spaceID, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount, Currency: t.Currency,
 		BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit), DueOn: t.Due.Format(time.DateOnly),
 		NoticeCount: optional(int32(t.NoticeCount)), //nolint:gosec // G115: check limits it to 365.
 		NoticeUnit:  optional(string(t.NoticeUnit)), EndsOn: day(t.Ends),
@@ -488,8 +492,14 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Terms) (out S
 		if err := room(ctx, q, spaceID); err != nil {
 			return err
 		}
+		if err := validateCategory(ctx, q, spaceID, in); err != nil {
+			return err
+		}
 		if err := q.InsertContract(ctx, params(id, spaceID, in)); err != nil {
 			return fmt.Errorf("store the contract: %w", err)
+		}
+		if err := linkNew(ctx, q, userID, id, spaceID, in, false); err != nil {
+			return err
 		}
 		rows, err = s.fetch(ctx, q, userID)
 		return err
@@ -514,8 +524,43 @@ func find(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sqlcge
 	return rows[i], err
 }
 
+// checkDocumentMove holds the contract until the move commits. Uploads take the same lock.
+func checkDocumentMove(ctx context.Context, q *sqlcgen.Queries, userID, id, from, to uuid.UUID, recipient *uuid.UUID) error {
+	if from == to {
+		return nil
+	}
+	source, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: from, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("lock source account: %w", err)
+	}
+	destination, err := q.LockAccount(ctx, sqlcgen.LockAccountParams{ID: to, UserID: userID})
+	if err != nil {
+		return fmt.Errorf("lock destination account: %w", err)
+	}
+	if source.ManagedBy == destination.ManagedBy {
+		return nil
+	}
+	if _, err = q.LockContract(ctx, sqlcgen.LockContractParams{ID: id, UserID: userID}); err != nil {
+		return fmt.Errorf("lock contract: %w", err)
+	}
+	count, err := q.CountContractDocuments(ctx, sqlcgen.CountContractDocumentsParams{UserID: userID, ContractID: id})
+	if err != nil {
+		return fmt.Errorf("check contract documents: %w", err)
+	}
+	if count == 0 {
+		return nil
+	}
+	if userID != source.ManagedBy {
+		return fault.DocumentManagerRequired
+	}
+	if recipient == nil || *recipient != destination.ManagedBy {
+		return fault.ConfirmDocumentTransfer
+	}
+	return nil
+}
+
 // Update replaces the values of a contract.
-func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms) (out State, err error) {
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms, recipient *uuid.UUID) (out State, err error) {
 	if in, err = in.check(s.today()); err != nil {
 		return out, err
 	}
@@ -529,14 +574,31 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Terms) (o
 		if err != nil {
 			return err
 		}
+		if err := checkDocumentMove(ctx, q, userID, id, old.AccountID, in.AccountID, recipient); err != nil {
+			return err
+		}
+		if in.Booking != nil {
+			return fault.Invalid
+		}
+		if err := validateCategory(ctx, q, spaceID, in); err != nil {
+			return err
+		}
 		if spaceID != old.SpaceID {
+			if err := q.DetachCostChoices(ctx, &id); err != nil {
+				return err
+			}
+			if err := q.DetachCostPatterns(ctx, &id); err != nil {
+				return err
+			}
+			in.ClearCategory = in.SavedCategory == nil
+
 			if err := room(ctx, q, spaceID); err != nil {
 				return err
 			}
 		}
 		p := params(id, spaceID, in)
 		if err := q.UpdateContract(ctx, sqlcgen.UpdateContractParams{
-			ID: p.ID, SpaceID: p.SpaceID, AccountID: p.AccountID, Name: p.Name, Amount: p.Amount, Currency: p.Currency,
+			ClearCategory: in.ClearCategory, CategoryID: in.SavedCategory, ID: p.ID, SpaceID: p.SpaceID, AccountID: p.AccountID, Name: p.Name, Amount: p.Amount, Currency: p.Currency,
 			BillingInterval: p.BillingInterval, IntervalCount: p.IntervalCount, IntervalUnit: p.IntervalUnit, DueOn: p.DueOn, NoticeCount: p.NoticeCount, NoticeUnit: p.NoticeUnit,
 			EndsOn: p.EndsOn, RenewalMonths: p.RenewalMonths, PriceNote: p.PriceNote, IsSaving: p.IsSaving,
 			CounterpartyName: p.CounterpartyName, CounterpartyIban: p.CounterpartyIban,

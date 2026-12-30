@@ -48,7 +48,11 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
 	out.Payments = expectedPayments(v.states, scope, until)
-	out.Paid = paidBy(v.states, v.charges, v.claimed, since)
+	for _, charge := range v.charges {
+		if v.claimed[charge.ID] && !charge.Date.Before(since) {
+			out.Paid = append(out.Paid, charge.ID)
+		}
+	}
 	return out, nil
 }
 
@@ -69,7 +73,16 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 // earlier due date the nearest amount within 50 % of the one after it. The search starts from the
 // earliest claimed charge, because the current amount may be far from what was paid back then.
 func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since time.Time) []uuid.UUID {
-	all, found := maps.Clone(claimed), newIndex(charges, nil)
+	all := maps.Clone(claimed)
+	if all == nil {
+		all = map[uuid.UUID]bool{}
+	}
+	matchEarlier(states, charges, all, since, nil, false)
+	return slices.Collect(maps.Keys(all))
+}
+
+func matchEarlier(states []State, charges []*Charge, all map[uuid.UUID]bool, since time.Time, links map[uuid.UUID]Link, income bool) {
+	found := newIndex(charges, nil)
 	if all == nil {
 		all = map[uuid.UUID]bool{}
 	}
@@ -80,13 +93,19 @@ func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since
 		for n := 2; ; n++ {
 			due := s.step(s.Due, -n)
 			from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
-			if to.Before(since) {
+			if to.Before(since) || to.Before(s.start) {
 				break
+			}
+			if s.paid[due] != nil || !s.until.IsZero() && !due.Before(s.until) {
+				continue
 			}
 			var fits []*Charge
 			for _, list := range lists {
 				i, _ := slices.BinarySearchFunc(list, from, func(d onDay, day time.Time) int { return d.date.Compare(day) })
 				for ; i < len(list) && !list[i].date.After(to); i++ {
+					if list[i].date.Before(s.start) || (!s.until.IsZero() && !list[i].date.Before(s.until)) {
+						continue
+					}
 					l := list[i].first
 					above, below := l.nearest(amount, func(c *Charge) bool { return all[c.ID] })
 					for _, k := range []int{above, below} {
@@ -104,9 +123,11 @@ func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since
 					cmp.Compare(abs(days(due, a.Date)), abs(days(due, b.Date))), compareCharges(a, b))
 			})
 			all[best.ID], amount = true, best.Amount
+			if links != nil {
+				links[best.ID] = Link{Target: s.ID, Name: s.Name, Income: income, Due: due}
+			}
 		}
 	}
-	return slices.Collect(maps.Keys(all))
 }
 
 // expected returns the due dates of a contract that has not ended, until a day, and its amount as
@@ -127,6 +148,8 @@ func (s *State) expected(scope Scope, until time.Time) (amount *big.Rat, dues []
 		if due.After(until) || s.final(due) {
 			return amount, dues
 		}
-		dues = append(dues, due)
+		if s.paid[due] == nil {
+			dues = append(dues, due)
+		}
 	}
 }

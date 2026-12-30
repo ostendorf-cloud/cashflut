@@ -466,7 +466,11 @@ func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObjec
 }
 
 func (a *api) DeleteAccount(ctx context.Context, r gen.DeleteAccountRequestObject) (gen.DeleteAccountResponseObject, error) {
-	if err := a.Accounts.Delete(ctx, userFrom(ctx).ID, r.Id); err != nil {
+	var expected string
+	if r.Params.XDocumentSet != nil {
+		expected = *r.Params.XDocumentSet
+	}
+	if err := a.Accounts.Delete(ctx, userFrom(ctx).ID, r.Id, expected); err != nil {
 		return nil, err
 	}
 	return gen.DeleteAccount204Response{}, nil
@@ -523,7 +527,7 @@ func titleOf(e title.Entry) (text *string, key *gen.TitleKey) {
 func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	out := gen.Transaction{
-		Title: text, TitleKey: key,
+		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban), OwnTransfer: &t.OwnTransfer,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,
@@ -566,11 +570,31 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 }
 
 func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObject) (gen.GetTransactionResponseObject, error) {
-	t, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id)
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, a.Connections)
 	if err != nil {
 		return nil, err
 	}
 	out := toTransaction(t)
+	link, err := a.Contracts.PaymentLink(ctx, userFrom(ctx).ID, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	out.RecurringLink = toLink(link)
+	if d != (bank.Details{}) {
+		out.BankDetails = &gen.BankDetails{
+			DebtorName: optional(d.DebtorName), CreditorName: optional(d.CreditorName), TransactionDate: optional(d.TransactionDate),
+			EntryReference: optional(d.EntryReference), ReferenceNumber: optional(d.ReferenceNumber), EndToEndId: optional(d.EndToEndID),
+			BankDescription: optional(d.BankDescription), BankSubcode: optional(d.BankSubcode), Note: optional(d.Note),
+			OriginalAmount: optional(d.OriginalAmount), OriginalCurrency: optional(d.OriginalCurrency),
+			ExchangeRate: optional(d.ExchangeRate), RateType: optional(d.RateType), UnitCurrency: optional(d.UnitCurrency),
+			BalanceAfter: optional(d.BalanceAfter), BalanceCurrency: optional(d.BalanceCurrency),
+		}
+	}
 	if err := a.repaymentDetails(ctx, &out); err != nil {
 		return nil, err
 	}
@@ -580,11 +604,19 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 func toPending(t sqlcgen.ListPendingTransactionsRow) gen.PendingTransaction {
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	return gen.PendingTransaction{
-		Title: text, TitleKey: key,
+		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban), OwnTransfer: &t.OwnTransfer,
 		Id: t.ID, AccountId: t.AccountID, AccountName: t.AccountName, SpaceId: t.SpaceID,
 		Date: t.EntryDate, Amount: t.Amount, Currency: t.Currency,
 		CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,
 	}
+}
+
+func (a *api) GetPendingTransaction(ctx context.Context, r gen.GetPendingTransactionRequestObject) (gen.GetPendingTransactionResponseObject, error) {
+	row, err := a.Accounts.PendingTransaction(ctx, userFrom(ctx).ID, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetPendingTransaction200JSONResponse(toPending(row)), nil
 }
 
 func (a *api) ListPendingTransactions(ctx context.Context, r gen.ListPendingTransactionsRequestObject) (gen.ListPendingTransactionsResponseObject, error) {

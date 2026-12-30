@@ -10,6 +10,93 @@ import (
 	"github.com/google/uuid"
 )
 
+const changeCostPattern = `-- name: ChangeCostPattern :exec
+UPDATE contracts SET account_id = $1,amount = CAST($2::text AS numeric),currency = $3,
+ counterparty_name = $4,counterparty_iban = $5,due_on = CAST($6::text AS date),updated_at=now()
+WHERE id = $7
+`
+
+type ChangeCostPatternParams struct {
+	AccountID        uuid.UUID
+	Amount           string
+	Currency         string
+	CounterpartyName string
+	CounterpartyIban string
+	DueOn            string
+	ID               uuid.UUID
+}
+
+func (q *Queries) ChangeCostPattern(ctx context.Context, arg ChangeCostPatternParams) error {
+	_, err := q.db.Exec(ctx, changeCostPattern,
+		arg.AccountID,
+		arg.Amount,
+		arg.Currency,
+		arg.CounterpartyName,
+		arg.CounterpartyIban,
+		arg.DueOn,
+		arg.ID,
+	)
+	return err
+}
+
+const changeIncomePattern = `-- name: ChangeIncomePattern :exec
+UPDATE recurring_incomes SET account_id = $1,amount = CAST($2::text AS numeric),currency = $3,
+ counterparty_name = $4,counterparty_iban = $5,due_on = CAST($6::text AS date),updated_at=now()
+WHERE id = $7
+`
+
+type ChangeIncomePatternParams struct {
+	AccountID        uuid.UUID
+	Amount           string
+	Currency         string
+	CounterpartyName string
+	CounterpartyIban string
+	DueOn            string
+	ID               uuid.UUID
+}
+
+func (q *Queries) ChangeIncomePattern(ctx context.Context, arg ChangeIncomePatternParams) error {
+	_, err := q.db.Exec(ctx, changeIncomePattern,
+		arg.AccountID,
+		arg.Amount,
+		arg.Currency,
+		arg.CounterpartyName,
+		arg.CounterpartyIban,
+		arg.DueOn,
+		arg.ID,
+	)
+	return err
+}
+
+const changePattern = `-- name: ChangePattern :exec
+UPDATE recurring_pattern_history SET account_id = $1, amount = CAST($2::text AS numeric), currency = $3,
+ counterparty_name = $4,counterparty_iban = $5,due_on = CAST($6::text AS date),updated_at=now()
+WHERE id = $7
+`
+
+type ChangePatternParams struct {
+	AccountID        uuid.UUID
+	Amount           string
+	Currency         string
+	CounterpartyName string
+	CounterpartyIban string
+	DueOn            string
+	ID               uuid.UUID
+}
+
+func (q *Queries) ChangePattern(ctx context.Context, arg ChangePatternParams) error {
+	_, err := q.db.Exec(ctx, changePattern,
+		arg.AccountID,
+		arg.Amount,
+		arg.Currency,
+		arg.CounterpartyName,
+		arg.CounterpartyIban,
+		arg.DueOn,
+		arg.ID,
+	)
+	return err
+}
+
 const countContracts = `-- name: CountContracts :one
 SELECT count(*) FROM contracts WHERE space_id = $1
 `
@@ -39,17 +126,36 @@ func (q *Queries) DeleteContractRejection(ctx context.Context, id uuid.UUID) err
 	return err
 }
 
+const detachCostChoices = `-- name: DetachCostChoices :exec
+DELETE FROM payment_assignments WHERE contract_id = $1
+`
+
+func (q *Queries) DetachCostChoices(ctx context.Context, id *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, detachCostChoices, id)
+	return err
+}
+
+const detachCostPatterns = `-- name: DetachCostPatterns :exec
+DELETE FROM recurring_pattern_history WHERE contract_id = $1
+`
+
+func (q *Queries) DetachCostPatterns(ctx context.Context, id *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, detachCostPatterns, id)
+	return err
+}
+
 const insertContract = `-- name: InsertContract :exec
-INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
+INSERT INTO contracts (category_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     notice_count, notice_unit, ends_on, renewal_months, price_note, is_saving, counterparty_name, counterparty_iban)
-VALUES ($1, $2, $3, $4,
-    CAST(CAST($5 AS text) AS numeric), $6, $7, $8, $9,
-    CAST(CAST($10 AS text) AS date), $11, $12,
-    CAST(CAST($13 AS text) AS date), $14, $15,
-    $16, $17, $18)
+VALUES ($1,$2, $3, $4, $5,
+    CAST(CAST($6 AS text) AS numeric), $7, $8, $9, $10,
+    CAST(CAST($11 AS text) AS date), $12, $13,
+    CAST(CAST($14 AS text) AS date), $15, $16,
+    $17, $18, $19)
 `
 
 type InsertContractParams struct {
+	CategoryID       *uuid.UUID
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
@@ -72,6 +178,7 @@ type InsertContractParams struct {
 
 func (q *Queries) InsertContract(ctx context.Context, arg InsertContractParams) error {
 	_, err := q.db.Exec(ctx, insertContract,
+		arg.CategoryID,
 		arg.ID,
 		arg.SpaceID,
 		arg.AccountID,
@@ -141,7 +248,7 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount < 0
-  AND t.booking_date >= CAST(CAST($2 AS text) AS date)
+  AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
   AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND ($3::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
@@ -274,13 +381,14 @@ func (q *Queries) ListContractRejections(ctx context.Context, userID uuid.UUID) 
 
 const listContracts = `-- name: ListContracts :many
 
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM contracts c
 JOIN spaces s ON s.id = c.space_id
+LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
 ORDER BY c.id
@@ -289,6 +397,8 @@ LIMIT 2000
 
 type ListContractsRow struct {
 	ID               uuid.UUID
+	CategoryID       *uuid.UUID
+	CategoryName     string
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
 	SpaceKind        string
@@ -325,6 +435,8 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 		var i ListContractsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.CategoryID,
+			&i.CategoryName,
 			&i.SpaceID,
 			&i.AccountID,
 			&i.SpaceKind,
@@ -364,7 +476,7 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount > 0
-  AND t.booking_date >= CAST(CAST($2 AS text) AS date)
+  AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
   AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND ($3::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
@@ -433,19 +545,289 @@ func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListI
 	return items, nil
 }
 
+const lockPayment = `-- name: LockPayment :one
+SELECT t.id FROM transactions t
+WHERE t.id = $1 AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = $2)
+FOR UPDATE
+`
+
+type LockPaymentParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) LockPayment(ctx context.Context, arg LockPaymentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPayment, arg.ID, arg.UserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const readChoices = `-- name: ReadChoices :many
+SELECT p.transaction_id, p.contract_id,p.recurring_income_id,COALESCE(p.due_on::text,'')::text AS due_on
+FROM payment_assignments p
+WHERE p.space_id IN (SELECT space_id FROM space_members WHERE user_id = $1)
+  AND ($2::uuid IS NULL OR p.transaction_id>$2)
+ORDER BY p.transaction_id LIMIT $3
+`
+
+type ReadChoicesParams struct {
+	UserID  uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
+}
+
+type ReadChoicesRow struct {
+	TransactionID     uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	DueOn             string
+}
+
+func (q *Queries) ReadChoices(ctx context.Context, arg ReadChoicesParams) ([]ReadChoicesRow, error) {
+	rows, err := q.db.Query(ctx, readChoices, arg.UserID, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadChoicesRow{}
+	for rows.Next() {
+		var i ReadChoicesRow
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.ContractID,
+			&i.RecurringIncomeID,
+			&i.DueOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readPatterns = `-- name: ReadPatterns :many
+SELECT h.id,h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+FROM recurring_pattern_history h
+WHERE h.space_id IN (SELECT space_id FROM space_members WHERE user_id = $1)
+ AND ($2::uuid IS NULL OR h.id>$2)
+ORDER BY h.id LIMIT $3
+`
+
+type ReadPatternsParams struct {
+	UserID  uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
+}
+
+type ReadPatternsRow struct {
+	ID                uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	UntilOn           string
+	AccountID         uuid.UUID
+	Amount            string
+	Currency          string
+	CounterpartyName  string
+	CounterpartyIban  string
+	DueOn             string
+	BillingInterval   string
+	IntervalCount     *int32
+	IntervalUnit      *string
+}
+
+func (q *Queries) ReadPatterns(ctx context.Context, arg ReadPatternsParams) ([]ReadPatternsRow, error) {
+	rows, err := q.db.Query(ctx, readPatterns, arg.UserID, arg.AfterID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadPatternsRow{}
+	for rows.Next() {
+		var i ReadPatternsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContractID,
+			&i.RecurringIncomeID,
+			&i.UntilOn,
+			&i.AccountID,
+			&i.Amount,
+			&i.Currency,
+			&i.CounterpartyName,
+			&i.CounterpartyIban,
+			&i.DueOn,
+			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readPayment = `-- name: ReadPayment :one
+SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount)::text AS amount,t.currency,t.amount>0 AS income,
+ t.counterparty_name,t.counterparty_iban,COALESCE(a.iban,'')::text AS account_iban,
+ p.contract_id, p.recurring_income_id, COALESCE(c.name, r.name, '')::text AS target_name,
+ (r.person_id IS NOT NULL)::boolean AS contribution,
+ (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
+FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
+LEFT JOIN payment_assignments p ON p.transaction_id=t.id AND p.space_id=t.space_id
+LEFT JOIN contracts c ON c.id=p.contract_id AND c.space_id=p.space_id
+LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id AND r.space_id=p.space_id
+WHERE t.id = $1 AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = $2)
+`
+
+type ReadPaymentParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type ReadPaymentRow struct {
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	BookingDate       string
+	Amount            string
+	Currency          string
+	Income            bool
+	CounterpartyName  string
+	CounterpartyIban  string
+	AccountIban       string
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	TargetName        string
+	Contribution      bool
+	Eligible          bool
+}
+
+func (q *Queries) ReadPayment(ctx context.Context, arg ReadPaymentParams) (ReadPaymentRow, error) {
+	row := q.db.QueryRow(ctx, readPayment, arg.ID, arg.UserID)
+	var i ReadPaymentRow
+	err := row.Scan(
+		&i.SpaceID,
+		&i.AccountID,
+		&i.BookingDate,
+		&i.Amount,
+		&i.Currency,
+		&i.Income,
+		&i.CounterpartyName,
+		&i.CounterpartyIban,
+		&i.AccountIban,
+		&i.ContractID,
+		&i.RecurringIncomeID,
+		&i.TargetName,
+		&i.Contribution,
+		&i.Eligible,
+	)
+	return i, err
+}
+
+const recurringCategoryExists = `-- name: RecurringCategoryExists :one
+SELECT EXISTS(SELECT 1 FROM categories WHERE id = $1 AND space_id = $2)
+`
+
+type RecurringCategoryExistsParams struct {
+	ID      uuid.UUID
+	SpaceID uuid.UUID
+}
+
+func (q *Queries) RecurringCategoryExists(ctx context.Context, arg RecurringCategoryExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, recurringCategoryExists, arg.ID, arg.SpaceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const saveChoice = `-- name: SaveChoice :exec
+INSERT INTO payment_assignments(space_id,transaction_id,contract_id,recurring_income_id,due_on)
+VALUES ($1,$2,$3,$4,CAST($5::text AS date))
+ON CONFLICT(transaction_id) DO UPDATE SET contract_id=EXCLUDED.contract_id,recurring_income_id=EXCLUDED.recurring_income_id,
+ due_on=EXCLUDED.due_on,updated_at=now()
+`
+
+type SaveChoiceParams struct {
+	SpaceID           uuid.UUID
+	TransactionID     uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	DueOn             *string
+}
+
+func (q *Queries) SaveChoice(ctx context.Context, arg SaveChoiceParams) error {
+	_, err := q.db.Exec(ctx, saveChoice,
+		arg.SpaceID,
+		arg.TransactionID,
+		arg.ContractID,
+		arg.RecurringIncomeID,
+		arg.DueOn,
+	)
+	return err
+}
+
+const savePattern = `-- name: SavePattern :exec
+INSERT INTO recurring_pattern_history(space_id,contract_id,recurring_income_id,until_on,account_id,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval,interval_count,interval_unit)
+VALUES ($1,$2,$3,CAST($4::text AS date),$5,CAST($6::text AS numeric),$7,$8,$9,CAST($10::text AS date),$11,$12,$13)
+`
+
+type SavePatternParams struct {
+	SpaceID           uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	UntilOn           string
+	AccountID         uuid.UUID
+	Amount            string
+	Currency          string
+	CounterpartyName  string
+	CounterpartyIban  string
+	DueOn             string
+	BillingInterval   string
+	IntervalCount     *int32
+	IntervalUnit      *string
+}
+
+func (q *Queries) SavePattern(ctx context.Context, arg SavePatternParams) error {
+	_, err := q.db.Exec(ctx, savePattern,
+		arg.SpaceID,
+		arg.ContractID,
+		arg.RecurringIncomeID,
+		arg.UntilOn,
+		arg.AccountID,
+		arg.Amount,
+		arg.Currency,
+		arg.CounterpartyName,
+		arg.CounterpartyIban,
+		arg.DueOn,
+		arg.BillingInterval,
+		arg.IntervalCount,
+		arg.IntervalUnit,
+	)
+	return err
+}
+
 const updateContract = `-- name: UpdateContract :exec
 UPDATE contracts
-SET space_id = $1, account_id = $2, name = $3,
-    amount = CAST(CAST($4 AS text) AS numeric), currency = $5,
-    billing_interval = $6, interval_count = $7, interval_unit = $8, due_on = CAST(CAST($9 AS text) AS date),
-    notice_count = $10, notice_unit = $11,
-    ends_on = CAST(CAST($12 AS text) AS date), renewal_months = $13,
-    price_note = $14, is_saving = $15,
-    counterparty_name = $16, counterparty_iban = $17, updated_at = now()
-WHERE id = $18
+SET category_id = CASE WHEN $1::boolean THEN NULL ELSE COALESCE($2::uuid,category_id) END, space_id = $3, account_id = $4, name = $5,
+    amount = CAST(CAST($6 AS text) AS numeric), currency = $7,
+    billing_interval = $8, interval_count = $9, interval_unit = $10, due_on = CAST(CAST($11 AS text) AS date),
+    notice_count = $12, notice_unit = $13,
+    ends_on = CAST(CAST($14 AS text) AS date), renewal_months = $15,
+    price_note = $16, is_saving = $17,
+    counterparty_name = $18, counterparty_iban = $19, updated_at = now()
+WHERE id = $20
 `
 
 type UpdateContractParams struct {
+	ClearCategory    bool
+	CategoryID       *uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
 	Name             string
@@ -468,6 +850,8 @@ type UpdateContractParams struct {
 
 func (q *Queries) UpdateContract(ctx context.Context, arg UpdateContractParams) error {
 	_, err := q.db.Exec(ctx, updateContract,
+		arg.ClearCategory,
+		arg.CategoryID,
 		arg.SpaceID,
 		arg.AccountID,
 		arg.Name,

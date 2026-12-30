@@ -251,6 +251,7 @@ type Contract struct {
 	IntervalCount    *int32
 	IntervalUnit     *string
 	WithholdText     bool
+	CategoryID       *uuid.UUID
 }
 
 type ContractDocument struct {
@@ -335,6 +336,7 @@ type CountedTransaction struct {
 	AccountID        uuid.UUID
 	Adjusted         int32
 	Scoped           int32
+	CounterpartyIban string
 }
 
 type CsvMapping struct {
@@ -344,6 +346,15 @@ type CsvMapping struct {
 	Mapping   []byte
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type DeletionConfirmation struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	DocumentSet string
+	LinkBinding []byte
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 type DepotConnection struct {
@@ -633,6 +644,17 @@ type OverviewSetting struct {
 	UpdatedAt      time.Time
 }
 
+type PaymentAssignment struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	TransactionID     uuid.UUID
+	DueOn             pgtype.Date
+}
+
 type PendingBankSession struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -696,6 +718,55 @@ type PushSubscription struct {
 	UpdatedAt time.Time
 }
 
+type RecipientAlias struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	GroupID   uuid.UUID
+	Kind      string
+	Value     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RecipientBalance struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	Currency          string
+	BookingDate       string
+	Amount            pgtype.Numeric
+	CategoryID        *uuid.UUID
+	CounterpartyName  string
+	UserID            uuid.UUID
+	Kind              string
+	PersonID          *uuid.UUID
+	Available         int32
+	Personal          pgtype.Numeric
+	PersonalAvailable int32
+	PrivateAmount     int64
+	CounterpartyIban  string
+}
+
+type RecipientGroup struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RecipientPayment struct {
+	UserID        uuid.UUID
+	View          string
+	TransactionID uuid.UUID
+	Currency      string
+	Side          string
+	BookingDate   string
+	Adjusted      int32
+	IdentityKey   string
+	Label         string
+}
+
 type RecurringIncome struct {
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
@@ -712,6 +783,26 @@ type RecurringIncome struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	PersonID         *uuid.UUID
+	CategoryID       *uuid.UUID
+}
+
+type RecurringPatternHistory struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	UntilOn           string
+	AccountID         uuid.UUID
+	Amount            pgtype.Numeric
+	Currency          string
+	CounterpartyName  string
+	CounterpartyIban  string
+	DueOn             string
+	BillingInterval   string
+	IntervalCount     *int32
+	IntervalUnit      *string
 }
 
 type RepaymentAllocation struct {

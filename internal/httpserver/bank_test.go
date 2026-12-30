@@ -1464,3 +1464,37 @@ func TestAbandonedSessionStaging(t *testing.T) {
 		t.Fatal("active consent was ended")
 	}
 }
+
+func TestBookingDetailsStayOffTheList(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	var incoming, outgoing bool
+	for _, row := range booked(t, p) {
+		if row.BankDetails != nil {
+			t.Fatal("list returned bank details")
+		}
+		if row.CounterpartyName == "" {
+			continue
+		}
+		var detail gen.Transaction
+		p.get("/v1/transactions/"+row.Id.String(), &detail)
+		if detail.BankDetails == nil {
+			t.Fatal("missing bank details")
+		}
+		party := detail.BankDetails.DebtorName
+		if strings.HasPrefix(row.Amount, "-") {
+			party = detail.BankDetails.CreditorName
+			outgoing = true
+		} else {
+			incoming = true
+		}
+		if party == nil || *party != row.CounterpartyName {
+			t.Fatal("wrong party on booking")
+		}
+	}
+	if !incoming || !outgoing {
+		t.Fatal("need both booking directions")
+	}
+}

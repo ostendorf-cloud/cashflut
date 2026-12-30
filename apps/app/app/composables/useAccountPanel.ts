@@ -10,7 +10,21 @@ export function useAccountPanel(returnTo?: string, handoff?: ProviderReturn) {
   const { t, locale } = useI18n()
   const labels = useAccountLabels()
   const notify = useNotify()
-  const config: AccountConfig = returnTo ? { ...$accounts, returnTo } : $accounts
+  const documentSet = ref<string>()
+  const config: AccountConfig = {
+    ...$accounts,
+    ...(returnTo ? { returnTo } : {}),
+    fetch(request) {
+      if (
+        request.method === 'POST' &&
+        new URL(request.url).pathname === $accounts.mount + '/v1/accounts/current/deletion' &&
+        documentSet.value
+      ) {
+        request.headers.set('X-Document-Set', documentSet.value)
+      }
+      return ($accounts.fetch ?? fetch)(request)
+    },
+  }
   const state = useAccounts(
     config,
     () => labels.value,
@@ -31,6 +45,9 @@ export function useAccountPanel(returnTo?: string, handoff?: ProviderReturn) {
     (signedOut) => signedOut && notify.success(t('security.signInAgain')),
     { flush: 'sync' },
   )
-  return { state, labels }
+  function reviewDocuments(set?: string) {
+    documentSet.value = set
+  }
+  return { state, labels, reviewDocuments }
 }
 export type AccountPanel = ReturnType<typeof useAccountPanel>

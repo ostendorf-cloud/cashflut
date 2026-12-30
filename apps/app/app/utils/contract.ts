@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { Account, Contract, ContractSuggestion, Schemas } from '@cashflut/api-client'
+import type { Account, Contract, ContractSuggestion, Schemas, Transaction } from '@cashflut/api-client'
 import { amountInput, parseEnteredAmount } from './amount'
 import { normalizeIban } from './entry'
 import { messageKey } from './message-key'
@@ -21,7 +21,7 @@ export interface ContractForm {
   /** The currency of what the form was filled from. It counts while the account stays. */
   currency: string
   currency_account: string
-  interval: Schemas['ContractInterval']
+  interval: Schemas['ContractInterval'] | ''
   interval_count: string
   interval_unit: 'week' | 'month'
   next_due_on: string
@@ -140,6 +140,7 @@ export function contractInput(
   )
     errors.account_id = messageKey('contracts.error.account')
   const every = count(form.interval_count, 1200)
+  if (!form.interval) errors.interval = messageKey('form.required')
   if (form.interval === 'custom' && !every) errors.interval_count = messageKey('contracts.invalidCount')
   if (!name) errors.name = messageKey('form.required')
   if (!amount || !/[1-9]/.test(amount)) errors.amount = messageKey('contracts.error.amount')
@@ -150,7 +151,7 @@ export function contractInput(
   if (form.ends_on && !isDay(form.ends_on)) errors.ends_on = messageKey('contracts.error.date')
   if (form.renews && !form.ends_on) errors.ends_on = messageKey('contracts.error.endNeeded')
   if (form.renews && months === null) errors.renewal_months = messageKey('contracts.error.renewal')
-  if (Object.keys(errors).length > 0 || !account || !amount) return { errors }
+  if (Object.keys(errors).length > 0 || !account || !amount || !form.interval) return { errors }
   return {
     errors,
     input: {
@@ -172,5 +173,28 @@ export function contractInput(
       counterparty_name: form.counterparty_name.trim(),
       counterparty_iban: iban,
     },
+  }
+}
+
+/** A single payment cannot establish an interval on its own. */
+export function bookingForm(
+  locale: string,
+  booking: Pick<
+    Transaction,
+    'account_id' | 'counterparty_name' | 'counterparty_iban' | 'amount' | 'currency' | 'booking_date'
+  >,
+  interval?: Schemas['PaymentOptions']['interval'],
+): ContractForm {
+  return {
+    ...emptyContract(),
+    account_id: booking.account_id,
+    currency_account: booking.account_id,
+    currency: booking.currency,
+    name: booking.counterparty_name.slice(0, 100),
+    amount: amountInput(locale, booking.amount.replace(/^-/, '')),
+    counterparty_name: booking.counterparty_name,
+    counterparty_iban: booking.counterparty_iban,
+    interval: interval ?? '',
+    next_due_on: booking.booking_date,
   }
 }

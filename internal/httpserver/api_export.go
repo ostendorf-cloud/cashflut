@@ -107,6 +107,16 @@ func toDataExport(data export.Data) gen.DataExport {
 		TaxMarks:             []gen.ExportTaxMark{},
 		NotificationSettings: toPushSettings(data.Notifications),
 	}
+	groups := toRecipientGroups(data.RecipientGroups)
+	assignments := []gen.ExportAssignment{}
+	for _, x := range data.Assignments {
+		assignments = append(assignments, gen.ExportAssignment{TransactionId: x.TransactionID, ContractId: x.ContractID, RecurringIncomeId: x.RecurringIncomeID, DueOn: optional(x.DueOn)})
+	}
+	patterns := []gen.ExportPattern{}
+	for _, x := range data.Patterns {
+		patterns = append(patterns, gen.ExportPattern{ContractId: x.ContractID, RecurringIncomeId: x.RecurringIncomeID, UntilOn: x.UntilOn, AccountId: x.AccountID, Amount: x.Amount, Currency: x.Currency, CounterpartyName: x.CounterpartyName, CounterpartyIban: x.CounterpartyIban, DueOn: x.DueOn, Interval: gen.ContractInterval(x.BillingInterval), IntervalCount: x.IntervalCount, IntervalUnit: x.IntervalUnit})
+	}
+	out.RecipientGroups, out.PaymentAssignments, out.RecurringPatternHistory = &groups, &assignments, &patterns
 	for _, v := range data.TaxSettings {
 		out.InterestTaxSettings = append(out.InterestTaxSettings, gen.ExportInterestTaxSettings{SpaceId: v.SpaceID.String(), Settings: gen.InterestTaxSettings{Enabled: &v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: int(v.RemainingYear)}})
 	}
@@ -236,7 +246,7 @@ func toDataExport(data export.Data) gen.DataExport {
 				})
 			}
 			acc.Contracts = append(acc.Contracts, gen.ExportContract{
-				Id: c.ID, Name: c.Name, Amount: c.Amount, Currency: c.Currency, Interval: gen.ContractInterval(c.BillingInterval), IntervalCount: c.IntervalCount, IntervalUnit: (*gen.ExportContractIntervalUnit)(c.IntervalUnit),
+				CategoryId: c.CategoryID, Id: c.ID, Name: c.Name, Amount: c.Amount, Currency: c.Currency, Interval: gen.ContractInterval(c.BillingInterval), IntervalCount: c.IntervalCount, IntervalUnit: (*gen.ExportContractIntervalUnit)(c.IntervalUnit),
 				DueOn: c.DueOn, NoticeCount: exportNumber(c.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(c.NoticeUnit),
 				EndsOn: optional(c.EndsOn), RenewalMonths: exportNumber(c.RenewalMonths), PriceNote: c.PriceNote,
 				Saving: c.IsSaving, CounterpartyName: c.CounterpartyName, CounterpartyIban: c.CounterpartyIban,

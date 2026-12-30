@@ -195,16 +195,17 @@ func (q *Queries) InsertIncomeRejection(ctx context.Context, arg InsertIncomeRej
 }
 
 const insertRecurringIncome = `-- name: InsertRecurringIncome :exec
-INSERT INTO recurring_incomes (person_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
+INSERT INTO recurring_incomes (person_id,category_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     counterparty_name, counterparty_iban)
-VALUES ($1,$2, $3, $4, $5,
-    CAST(CAST($6 AS text) AS numeric), $7, $8, $9, $10,
-    CAST(CAST($11 AS text) AS date),
-    $12, $13)
+VALUES ($1,$2,$3, $4, $5, $6,
+    CAST(CAST($7 AS text) AS numeric), $8, $9, $10, $11,
+    CAST(CAST($12 AS text) AS date),
+    $13, $14)
 `
 
 type InsertRecurringIncomeParams struct {
 	PersonID         *uuid.UUID
+	CategoryID       *uuid.UUID
 	ID               uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
@@ -222,6 +223,7 @@ type InsertRecurringIncomeParams struct {
 func (q *Queries) InsertRecurringIncome(ctx context.Context, arg InsertRecurringIncomeParams) error {
 	_, err := q.db.Exec(ctx, insertRecurringIncome,
 		arg.PersonID,
+		arg.CategoryID,
 		arg.ID,
 		arg.SpaceID,
 		arg.AccountID,
@@ -328,13 +330,14 @@ func (q *Queries) ListOverviewChoices(ctx context.Context, userID uuid.UUID) ([]
 
 const listRecurringIncomes = `-- name: ListRecurringIncomes :many
 
-SELECT c.id, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM recurring_incomes c
 LEFT JOIN household_people hp ON hp.id=c.person_id
 JOIN spaces s ON s.id = c.space_id
+LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
 ORDER BY c.id
@@ -343,6 +346,8 @@ LIMIT 2000
 
 type ListRecurringIncomesRow struct {
 	ID               uuid.UUID
+	CategoryID       *uuid.UUID
+	CategoryName     string
 	SpaceID          uuid.UUID
 	PersonID         *uuid.UUID
 	MemberID         *uuid.UUID
@@ -374,6 +379,8 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, userID uuid.UUID) ([
 		var i ListRecurringIncomesRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.CategoryID,
+			&i.CategoryName,
 			&i.SpaceID,
 			&i.PersonID,
 			&i.MemberID,
@@ -425,15 +432,17 @@ func (q *Queries) SetOverviewSettings(ctx context.Context, arg SetOverviewSettin
 
 const updateRecurringIncome = `-- name: UpdateRecurringIncome :execrows
 UPDATE recurring_incomes
-SET person_id=$1,space_id = $2, account_id = $3, name = $4,
-    amount = CAST(CAST($5 AS text) AS numeric), currency = $6,
-    billing_interval = $7, interval_count = $8, interval_unit = $9, due_on = CAST(CAST($10 AS text) AS date),
-    counterparty_name = $11, counterparty_iban = $12, updated_at = now()
-WHERE id = $13 AND account_id = $3
+SET person_id=$1, category_id = CASE WHEN $2::boolean THEN NULL ELSE COALESCE($3::uuid,category_id) END, space_id = $4, account_id = $5, name = $6,
+    amount = CAST(CAST($7 AS text) AS numeric), currency = $8,
+    billing_interval = $9, interval_count = $10, interval_unit = $11, due_on = CAST(CAST($12 AS text) AS date),
+    counterparty_name = $13, counterparty_iban = $14, updated_at = now()
+WHERE id = $15 AND account_id = $5
 `
 
 type UpdateRecurringIncomeParams struct {
 	PersonID         *uuid.UUID
+	ClearCategory    bool
+	CategoryID       *uuid.UUID
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
 	Name             string
@@ -451,6 +460,8 @@ type UpdateRecurringIncomeParams struct {
 func (q *Queries) UpdateRecurringIncome(ctx context.Context, arg UpdateRecurringIncomeParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateRecurringIncome,
 		arg.PersonID,
+		arg.ClearCategory,
+		arg.CategoryID,
 		arg.SpaceID,
 		arg.AccountID,
 		arg.Name,

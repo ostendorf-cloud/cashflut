@@ -45,7 +45,7 @@ func (a *api) saveIncome(ctx context.Context, id *uuid.UUID, b *gen.IncomeInput)
 		return fault.Invalid
 	}
 	t, err := contractTerms(&gen.ContractInput{
-		AccountId: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
+		CategoryId: b.CategoryId, ClearCategory: b.ClearCategory, TransactionId: b.TransactionId, AccountId: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
 		Interval: b.Interval, IntervalUnit: (*gen.ContractInputIntervalUnit)(b.IntervalUnit),
 		IntervalCount: b.IntervalCount, NextDueOn: b.NextDueOn, CounterpartyName: b.CounterpartyName,
 		CounterpartyIban: b.CounterpartyIban,
@@ -115,7 +115,7 @@ func exportIncome(x export.Account) ([]gen.SavedIncome, []gen.IncomeMatch) {
 		}
 		saved = append(saved, gen.SavedIncome{
 			PersonId: r.PersonID, UserId: r.MemberID,
-			Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			CategoryId: r.CategoryID, Id: r.ID, AccountId: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
 			Interval:     gen.ContractInterval(r.BillingInterval),
 			IntervalUnit: (*gen.SavedIncomeIntervalUnit)(r.IntervalUnit), IntervalCount: r.IntervalCount,
 			CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIban, NextDueOn: r.DueOn,
@@ -184,7 +184,7 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			}
 			x.Items = append(x.Items, gen.RecurringRow{
 				FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
-				FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
+				SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
 				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,
 				Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit),

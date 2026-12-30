@@ -85,6 +85,7 @@ type Doubt struct {
 
 // Preview is what a file would add.
 type Preview struct {
+	transfer             map[string]bool
 	File                 importer.File
 	New, Known, Doubtful int
 	Sample               []importer.Row
@@ -92,6 +93,9 @@ type Preview struct {
 	Unreadable           []importer.Unreadable
 	Digest               string
 }
+
+// OwnTransfer applies the account scope of the preview to a normalized counterparty IBAN.
+func (p Preview) OwnTransfer(iban string) bool { return p.transfer[iban] }
 
 // Result is what an import stored. ImportID is nil when no row was stored.
 type Result struct {
@@ -248,6 +252,14 @@ func (s *Service) Preview(ctx context.Context, userID, accountID uuid.UUID, up U
 			return err
 		}
 		p = Preview{File: r.file, Digest: r.digest, Sample: []importer.Row{}, Doubts: []Doubt{}, Unreadable: r.file.Unreadable}
+		numbers, err := q.ListTransferIbans(ctx, accountID)
+		if err != nil {
+			return fmt.Errorf("check transfer accounts: %w", err)
+		}
+		p.transfer = map[string]bool{}
+		for _, number := range numbers {
+			p.transfer[number] = true
+		}
 		p.Unreadable = p.Unreadable[:min(len(p.Unreadable), unreadableRows)]
 		for i, x := range r.file.Rows {
 			switch r.states[i] {

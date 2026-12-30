@@ -325,7 +325,8 @@ type call struct {
 	cookie       []*http.Cookie
 	origin       string
 	// csrf is the value of the header, which a signed-in person takes from the cookie.
-	csrf string
+	csrf        string
+	documentSet string
 }
 
 func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
@@ -356,6 +357,9 @@ func (f *fixture) send(t *testing.T, c call) *httptest.ResponseRecorder {
 	}
 	if c.origin != "" {
 		req.Header.Set("Origin", c.origin)
+	}
+	if c.documentSet != "" {
+		req.Header.Set("X-Document-Set", c.documentSet)
 	}
 	if c.csrf != "" {
 		req.Header.Set(auth.CSRFHeader, c.csrf)

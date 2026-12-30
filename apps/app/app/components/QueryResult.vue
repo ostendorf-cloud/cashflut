@@ -180,7 +180,9 @@ const nothing = computed(() => {
               {{ t('contracts.nextDue', { date: day(contract.next_due) }) }}
             </p>
           </div>
-          <span class="shrink-0 tabular-nums">{{ money(contract.amount, contract.currency) }}</span>
+          <span class="shrink-0 tabular-nums"
+            ><SignedAmount :amount="contract.amount" :currency="contract.currency" expense
+          /></span>
         </li>
       </ul>
       <p>
@@ -218,7 +220,9 @@ const nothing = computed(() => {
               {{ day(item.booking_date) }}<template v-if="purposeOf(item)"> · {{ purposeOf(item) }}</template>
             </p>
           </div>
-          <span class="shrink-0 tabular-nums">{{ signedMoney(item.amount, item.currency) }}</span>
+          <span class="shrink-0 tabular-nums"
+            ><SignedAmount :transfer="item.own_transfer" :amount="item.amount" :currency="item.currency"
+          /></span>
         </li>
       </ul>
       <p>

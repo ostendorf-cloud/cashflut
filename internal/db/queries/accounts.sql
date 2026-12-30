@@ -114,7 +114,15 @@ WHERE l.user_id = @user_id
 LIMIT 500;
 
 -- name: ListTransactions :many
-SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+       (cashflut_iban(t.counterparty_iban) <> ''
+        AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(t.counterparty_iban)
+              AND (own.space_id = t.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = t.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
@@ -156,12 +164,21 @@ ORDER BY t.booking_date DESC, t.id DESC
 LIMIT sqlc.arg(max_rows);
 
 -- name: ListPendingTransactions :many
-SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
+SELECT p.id, p.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
+       (cashflut_iban(p.counterparty_iban) <> ''
+        AND cashflut_iban(p.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(p.counterparty_iban)
+              AND (own.space_id = p.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = p.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
        p.title_fallback, p.title_kind
 FROM pending_transactions p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
+  AND (sqlc.narg('id')::uuid IS NULL OR p.id = sqlc.narg('id'))
   AND (sqlc.narg('account_id')::uuid IS NULL OR p.account_id = sqlc.narg('account_id'))
   AND (sqlc.narg('space_id')::uuid IS NULL OR p.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('from_date')::text IS NULL OR p.entry_date >= CAST(CAST(sqlc.narg('from_date') AS text) AS date))
@@ -291,3 +308,10 @@ VALUES (@space_id, @account_id, @person_id, CAST(@percent::text AS numeric));
 -- name: AssignedPercent :one
 SELECT (COALESCE((SELECT sum(percent) FROM account_shares s WHERE s.account_id = @account_id), 0)
     + COALESCE((SELECT sum(percent) FROM household_person_shares s WHERE s.account_id = @account_id), 0))::text AS percent;
+
+-- name: BookingPayload :one
+SELECT t.raw_payload, t.key_id
+FROM transactions t
+WHERE t.id = @id AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
+FOR SHARE;

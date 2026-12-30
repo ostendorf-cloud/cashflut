@@ -51,8 +51,8 @@ function contrast(a: Rgb, b: Rgb): number {
 
 const surfaces = ['background', 'card', 'muted', 'accent']
 const textPairs: [string, string][] = [
-  ...['foreground', 'muted-foreground', 'primary', 'destructive'].flatMap((text) =>
-    surfaces.map((surface): [string, string] => [text, surface]),
+  ...['foreground', 'muted-foreground', 'primary', 'destructive', 'payment-in', 'payment-out'].flatMap(
+    (text) => surfaces.map((surface): [string, string] => [text, surface]),
   ),
   ['card-foreground', 'card'],
   ['popover-foreground', 'popover'],

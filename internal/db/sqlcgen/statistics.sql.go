@@ -10,6 +10,64 @@ import (
 	"github.com/google/uuid"
 )
 
+const addRecipientAlias = `-- name: AddRecipientAlias :execrows
+INSERT INTO recipient_aliases (user_id,group_id,kind,value) VALUES ($1,$2,$3,$4)
+ON CONFLICT (user_id,kind,value) DO NOTHING
+`
+
+type AddRecipientAliasParams struct {
+	UserID  uuid.UUID
+	GroupID uuid.UUID
+	Kind    string
+	Value   string
+}
+
+func (q *Queries) AddRecipientAlias(ctx context.Context, arg AddRecipientAliasParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addRecipientAlias,
+		arg.UserID,
+		arg.GroupID,
+		arg.Kind,
+		arg.Value,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createRecipientGroup = `-- name: CreateRecipientGroup :one
+INSERT INTO recipient_groups (user_id,name) VALUES ($1,$2) RETURNING id
+`
+
+type CreateRecipientGroupParams struct {
+	UserID uuid.UUID
+	Name   string
+}
+
+func (q *Queries) CreateRecipientGroup(ctx context.Context, arg CreateRecipientGroupParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createRecipientGroup, arg.UserID, arg.Name)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deleteRecipientGroup = `-- name: DeleteRecipientGroup :execrows
+DELETE FROM recipient_groups WHERE user_id = $1 AND id = $2
+`
+
+type DeleteRecipientGroupParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) DeleteRecipientGroup(ctx context.Context, arg DeleteRecipientGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRecipientGroup, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listBalanceCourse = `-- name: ListBalanceCourse :many
 WITH chosen AS (
     SELECT CAST(CAST($1 AS text) AS date) AS month, CAST(CAST($2 AS text) AS date) AS today
@@ -679,6 +737,283 @@ func (q *Queries) ListPeriodTotals(ctx context.Context, arg ListPeriodTotalsPara
 	return items, nil
 }
 
+const listRecipientPayments = `-- name: ListRecipientPayments :many
+SELECT v.transaction_id, v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
+FROM recipient_payments v
+WHERE v.user_id = $1 AND v.view = $2 AND v.currency = $3 AND v.side = $4 AND v.identity_key = $5::text
+  AND v.booking_date>=CAST($6::text AS date) AND v.booking_date<CAST($7::text AS date)+interval '1 month'
+  AND ($8::text IS NULL
+       OR (v.booking_date,v.transaction_id)<(CAST($8::text AS date),$9::uuid))
+ORDER BY v.booking_date DESC,v.transaction_id DESC LIMIT $10
+`
+
+type ListRecipientPaymentsParams struct {
+	UserID      uuid.UUID
+	View        string
+	Currency    string
+	Side        string
+	IdentityKey string
+	FromMonth   string
+	ToMonth     string
+	AfterDate   *string
+	AfterID     *uuid.UUID
+	MaxRows     int32
+}
+
+type ListRecipientPaymentsRow struct {
+	TransactionID uuid.UUID
+	CountedAmount string
+	BookingDate   string
+}
+
+func (q *Queries) ListRecipientPayments(ctx context.Context, arg ListRecipientPaymentsParams) ([]ListRecipientPaymentsRow, error) {
+	rows, err := q.db.Query(ctx, listRecipientPayments,
+		arg.UserID,
+		arg.View,
+		arg.Currency,
+		arg.Side,
+		arg.IdentityKey,
+		arg.FromMonth,
+		arg.ToMonth,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecipientPaymentsRow{}
+	for rows.Next() {
+		var i ListRecipientPaymentsRow
+		if err := rows.Scan(&i.TransactionID, &i.CountedAmount, &i.BookingDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipientCourse = `-- name: RecipientCourse :many
+WITH months AS (
+    SELECT d::date AS month
+    FROM generate_series(CAST($1::text AS date),CAST($2::text AS date),interval '1 month') d
+), history AS (
+    SELECT min(booking_date) AS first_day FROM counted_transactions x
+    WHERE x.user_id = $3 AND x.view = $4 AND x.currency = $5
+), sums AS (
+    SELECT date_trunc('month',v.booking_date)::date AS month, sum(v.adjusted) AS total, count(*) AS payments
+    FROM recipient_payments v
+    WHERE v.user_id = $3 AND v.view = $4 AND v.currency = $5 AND v.side = $6 AND v.identity_key = $7::text
+      AND v.booking_date>=CAST($1::text AS date) AND v.booking_date<CAST($2::text AS date)+interval '1 month'
+    GROUP BY 1
+), course AS (
+    SELECT m.month,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
+      COALESCE(m.month>h.first_day AND m.month<CAST($8::text AS date),false) AS eligible
+    FROM months m CROSS JOIN history h LEFT JOIN sums s ON s.month=m.month
+)
+SELECT to_char(month,'YYYY-MM')::text AS month,total::text AS total,eligible::boolean AS eligible,
+       (sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
+       COALESCE(round(avg(total) FILTER (WHERE eligible) OVER (),2)::text,'')::text AS average
+FROM course ORDER BY month LIMIT 120
+`
+
+type RecipientCourseParams struct {
+	FromMonth    string
+	ToMonth      string
+	UserID       uuid.UUID
+	View         string
+	Currency     string
+	Side         string
+	IdentityKey  string
+	CurrentMonth string
+}
+
+type RecipientCourseRow struct {
+	Month    string
+	Total    string
+	Eligible bool
+	Payments int32
+	Overall  string
+	Average  string
+}
+
+func (q *Queries) RecipientCourse(ctx context.Context, arg RecipientCourseParams) ([]RecipientCourseRow, error) {
+	rows, err := q.db.Query(ctx, recipientCourse,
+		arg.FromMonth,
+		arg.ToMonth,
+		arg.UserID,
+		arg.View,
+		arg.Currency,
+		arg.Side,
+		arg.IdentityKey,
+		arg.CurrentMonth,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipientCourseRow{}
+	for rows.Next() {
+		var i RecipientCourseRow
+		if err := rows.Scan(
+			&i.Month,
+			&i.Total,
+			&i.Eligible,
+			&i.Payments,
+			&i.Overall,
+			&i.Average,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipientGroupCounts = `-- name: RecipientGroupCounts :one
+SELECT (SELECT count(*) FROM recipient_groups g WHERE g.user_id = $1) AS groups_count,
+       (SELECT count(*) FROM recipient_aliases a WHERE a.user_id = $1) AS aliases_count
+`
+
+type RecipientGroupCountsRow struct {
+	GroupsCount  int64
+	AliasesCount int64
+}
+
+func (q *Queries) RecipientGroupCounts(ctx context.Context, userID uuid.UUID) (RecipientGroupCountsRow, error) {
+	row := q.db.QueryRow(ctx, recipientGroupCounts, userID)
+	var i RecipientGroupCountsRow
+	err := row.Scan(&i.GroupsCount, &i.AliasesCount)
+	return i, err
+}
+
+const recipientGroups = `-- name: RecipientGroups :many
+SELECT g.id,g.name,a.id AS alias_id,COALESCE(a.kind,'')::text AS kind,COALESCE(a.value,'')::text AS value
+FROM recipient_groups g
+LEFT JOIN recipient_aliases a ON a.group_id=g.id AND a.user_id=g.user_id AND EXISTS (
+    SELECT FROM transactions t JOIN space_members m ON m.space_id=t.space_id AND m.user_id=g.user_id
+    WHERE (a.kind='name' AND a.value=lower(btrim(t.counterparty_name)))
+       OR (a.kind='iban' AND a.value=upper(replace(t.counterparty_iban,' ',''))))
+WHERE g.user_id = $1 AND ($2::uuid IS NULL OR g.id=$2)
+ORDER BY g.name,g.id,a.kind,a.value
+`
+
+type RecipientGroupsParams struct {
+	UserID  uuid.UUID
+	GroupID *uuid.UUID
+}
+
+type RecipientGroupsRow struct {
+	ID      uuid.UUID
+	Name    string
+	AliasID *uuid.UUID
+	Kind    string
+	Value   string
+}
+
+func (q *Queries) RecipientGroups(ctx context.Context, arg RecipientGroupsParams) ([]RecipientGroupsRow, error) {
+	rows, err := q.db.Query(ctx, recipientGroups, arg.UserID, arg.GroupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecipientGroupsRow{}
+	for rows.Next() {
+		var i RecipientGroupsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.AliasID,
+			&i.Kind,
+			&i.Value,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recipientSeed = `-- name: RecipientSeed :one
+SELECT g.id AS group_id, COALESCE(g.name,nullif(btrim(t.counterparty_name),''),t.counterparty_iban)::text AS label,
+       cashflut_recipient(g.id,t.counterparty_name,t.counterparty_iban,t.id)::text AS identity_key,
+       lower(btrim(t.counterparty_name))::text AS normalized_name, upper(replace(t.counterparty_iban,' ',''))::text AS iban
+FROM transactions t
+LEFT JOIN recipient_aliases i ON i.user_id = $1 AND i.kind='iban' AND i.value=upper(replace(t.counterparty_iban,' ',''))
+LEFT JOIN recipient_aliases n ON n.user_id = $1 AND n.kind='name' AND n.value=lower(btrim(t.counterparty_name))
+LEFT JOIN recipient_groups g ON g.user_id = $1 AND g.id=COALESCE(i.group_id,n.group_id)
+WHERE t.id = $2 AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = $1)
+`
+
+type RecipientSeedParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type RecipientSeedRow struct {
+	GroupID        *uuid.UUID
+	Label          string
+	IdentityKey    string
+	NormalizedName string
+	Iban           string
+}
+
+func (q *Queries) RecipientSeed(ctx context.Context, arg RecipientSeedParams) (RecipientSeedRow, error) {
+	row := q.db.QueryRow(ctx, recipientSeed, arg.UserID, arg.ID)
+	var i RecipientSeedRow
+	err := row.Scan(
+		&i.GroupID,
+		&i.Label,
+		&i.IdentityKey,
+		&i.NormalizedName,
+		&i.Iban,
+	)
+	return i, err
+}
+
+const removeRecipientAliases = `-- name: RemoveRecipientAliases :exec
+DELETE FROM recipient_aliases WHERE user_id = $1 AND group_id = $2 AND id=ANY($3::uuid[])
+`
+
+type RemoveRecipientAliasesParams struct {
+	UserID  uuid.UUID
+	GroupID uuid.UUID
+	Ids     []uuid.UUID
+}
+
+func (q *Queries) RemoveRecipientAliases(ctx context.Context, arg RemoveRecipientAliasesParams) error {
+	_, err := q.db.Exec(ctx, removeRecipientAliases, arg.UserID, arg.GroupID, arg.Ids)
+	return err
+}
+
+const renameRecipientGroup = `-- name: RenameRecipientGroup :execrows
+UPDATE recipient_groups SET name = $1,updated_at=now() WHERE user_id = $2 AND id = $3
+`
+
+type RenameRecipientGroupParams struct {
+	Name   string
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RenameRecipientGroup(ctx context.Context, arg RenameRecipientGroupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameRecipientGroup, arg.Name, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const sumFoundTransactions = `-- name: SumFoundTransactions :many
 SELECT v.currency, count(*)::bigint AS payments,
        COALESCE(-sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
@@ -744,6 +1079,62 @@ func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransact
 			&i.Received,
 			&i.Saved,
 			&i.SpaceIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topRecipients = `-- name: TopRecipients :many
+WITH totals AS (
+    SELECT v.currency,v.side,v.identity_key,sum(v.adjusted) AS total,
+      (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
+      (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
+    FROM recipient_payments v
+    WHERE v.user_id = $1 AND v.view = $2 AND v.side IN ('income','spending') AND v.label<>''
+      AND v.booking_date>=CAST($3::text AS date) AND v.booking_date<CAST($3::text AS date)+interval '1 month'
+    GROUP BY v.currency,v.side,v.identity_key
+), ranked AS (
+    SELECT currency, side, identity_key, total, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
+)
+SELECT currency,side,total::text AS total,label::text AS name,seed::uuid AS transaction_id
+FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000
+`
+
+type TopRecipientsParams struct {
+	UserID uuid.UUID
+	View   string
+	Month  string
+}
+
+type TopRecipientsRow struct {
+	Currency      string
+	Side          string
+	Total         string
+	Name          string
+	TransactionID uuid.UUID
+}
+
+func (q *Queries) TopRecipients(ctx context.Context, arg TopRecipientsParams) ([]TopRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, topRecipients, arg.UserID, arg.View, arg.Month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TopRecipientsRow{}
+	for rows.Next() {
+		var i TopRecipientsRow
+		if err := rows.Scan(
+			&i.Currency,
+			&i.Side,
+			&i.Total,
+			&i.Name,
+			&i.TransactionID,
 		); err != nil {
 			return nil, err
 		}

@@ -46,7 +46,7 @@
     "title": "Was {product} zeigt",
     "banks": {
       "title": "Deine Banken, nur lesend",
-      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte."
+      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte. Öffne einen Umsatz, um Bankangaben zu prüfen und eine IBAN zu kopieren."
     },
     "import": {
       "title": "Dateien und Handkonten",
@@ -58,11 +58,11 @@
     },
     "categories": {
       "title": "Kategorien und Auswertungen",
-      "text": "Regeln und erkannte Umbuchungen ordnen Umsätze ein. Ordne eine Erstattung dem Kauf zu. So siehst du im Monat des Kaufs, was er dich gekostet hat."
+      "text": "Regeln und erkannte Umbuchungen ordnen Umsätze ein. Ordne eine Erstattung dem Kauf zu. So siehst du im Monat des Kaufs, was er dich gekostet hat. Fasse Namen und IBANs für dich zusammen und vergleiche Zahlungen und Monatsdurchschnitte je Empfänger."
     },
     "contracts": {
       "title": "Verträge und Abos",
-      "text": "{product} zeigt, was bis Monatsende oder bis zum Gehalt bleibt. Bestätige regelmäßige Einnahmen und Kosten, vergleiche Monatsdurchschnitte und lade die Zahlen als CSV herunter."
+      "text": "{product} zeigt, was bis Monatsende oder bis zum Gehalt bleibt. Bestätige regelmäßige Einnahmen und Kosten, vergleiche Monatsdurchschnitte und lade die Zahlen als CSV herunter. Ordne eine Zahlung einzeln zu oder ändere ab diesem Tag den Zahlungsplan."
     },
     "plans": {
       "title": "Budgets, Sparziele, Projekte",

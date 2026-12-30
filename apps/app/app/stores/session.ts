@@ -10,6 +10,7 @@ type Account = { id: string; email: string; displayName?: string; pictureVersion
 
 // The session of the person, filled from GET /v1/me.
 export const useSessionStore = defineStore('session', () => {
+  const returnRow = ref<{ from: string; detail: string; id: string; top: number; pages: number }>()
   const me = ref<Me | null>(null)
   const household = computed(() => me.value?.household ?? null)
   /** The address of the picture of the person, with the person it belongs to. */
@@ -77,6 +78,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Forgets the session and the data that was read with it. The next page asks the API again. */
   function clear() {
+    returnRow.value = undefined
     me.value = null
     picture.value = null
     loaded.value = false
@@ -96,5 +98,5 @@ export const useSessionStore = defineStore('session', () => {
     clear()
   }
 
-  return { me, household, pictureUrl, load, reload, update, clear, signOut }
+  return { me, returnRow, household, pictureUrl, load, reload, update, clear, signOut }
 })

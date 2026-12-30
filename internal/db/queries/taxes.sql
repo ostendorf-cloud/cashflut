@@ -50,6 +50,14 @@ WHERE t.id = sqlc.arg(transaction_id)
 -- name: ListTaxMarks :many
 -- A transaction that the person sees gives its current values, else the copy of the mark counts.
 SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visible,
+       (t.id IS NOT NULL AND cashflut_iban(t.counterparty_iban) <> ''
+        AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(t.counterparty_iban)
+              AND (own.space_id = t.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = t.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        COALESCE(t.booking_date, m.booking_date)::text AS booking_date,
        COALESCE(t.amount, m.amount)::text AS amount,
        COALESCE(part.personal::text, '')::text AS personal, CASE WHEN part.personal IS NULL THEN '' ELSE part.repaid::text END::text AS repaid,

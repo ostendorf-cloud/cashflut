@@ -25,6 +25,9 @@ func (e *Error) Is(target error) bool {
 
 // The refusals.
 var (
+	DocumentManagerRequired   = &Error{Status: 403, Code: "document_manager_required", Detail: "Only the current account manager can transfer these documents to another manager."}
+	ConfirmDocumentTransfer   = &Error{Status: 409, Code: "confirm_document_transfer", Detail: "Confirm that the new manager can share the documents with another household."}
+	DocumentsChanged          = &Error{Status: 409, Code: "documents_changed", Detail: "The documents have changed. Review them before deleting."}
 	NotFound                  = &Error{Status: 404, Code: "not_found"}
 	Invalid                   = &Error{Status: 400, Code: "invalid_request"}
 	HouseholdExists           = &Error{Status: 409, Code: "household_exists", Detail: "A person is in at most one household."}
@@ -55,7 +58,7 @@ var (
 	DepotRateLimited          = &Error{Status: 429, Code: "depot_rate_limited", Detail: "Parqet allows no further request for now. Try again at the indicated time."}
 	CategoryInUse             = &Error{Status: 409, Code: "category_in_use", Detail: "Name a category that takes over its transactions and rules."}
 	CategoryFixed             = &Error{Status: 409, Code: "category_fixed", Detail: "Transfers and contributions have no subcategories and cannot be deleted."}
-	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, an account 100 interest terms, a person 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
+	LimitReached              = &Error{Status: 409, Code: "limit_reached", Detail: "A space holds at most 200 categories, 200 rules, 200 contracts, 100 budgets, 100 goals and 100 projects, an account 100 interest terms, a person 100 recipient groups with 200 aliases in total, 200 conversations with 50 questions each and 50 own kinds for the tax return, a tax mark 20 receipts."}
 	InterestTermOverlaps      = &Error{Status: 409, Code: "interest_term_overlaps", Detail: "An interest term already covers these dates."}
 	BudgetExists              = &Error{Status: 409, Code: "budget_exists", Detail: "This category has a budget for this period and currency."}
 	GoalAccountUsed           = &Error{Status: 409, Code: "goal_account_used", Detail: "This account serves another goal."}

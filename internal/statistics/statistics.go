@@ -60,6 +60,7 @@ type Currency struct {
 	// AverageMonths is how many full months the averages of the categories cover.
 	AverageMonths  int
 	Categories     []Category
+	Recipients     []sqlcgen.TopRecipientsRow
 	Counterparties []sqlcgen.ListCounterpartySumsRow
 	// Balances holds only the months with a known balance.
 	Balances []sqlcgen.ListBalanceCourseRow
@@ -148,6 +149,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string)
 	var (
 		months         []sqlcgen.ListMonthlySumsRow
 		categories     []sqlcgen.ListCategorySumsRow
+		recipients     []sqlcgen.TopRecipientsRow
 		counterparties []sqlcgen.ListCounterpartySumsRow
 		balances       []sqlcgen.ListBalanceCourseRow
 	)
@@ -164,20 +166,23 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string)
 		if counterparties, err = q.ListCounterpartySums(ctx, sqlcgen.ListCounterpartySumsParams{UserID: userID, View: view, Month: day}); err != nil {
 			return fmt.Errorf("add up the counterparties: %w", err)
 		}
+		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{UserID: userID, View: view, Month: day}); err != nil {
+			return err
+		}
 		balances, err = s.course(ctx, q, userID, view, day)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return join(months, categories, counterparties, balances), nil
+	return join(months, categories, counterparties, recipients, balances), nil
 }
 
 // join puts the rows of the four sums together by currency, and the subcategories below their main
 // category. A main category can come after its subcategories, when a refund lowers it.
 func join(
 	months []sqlcgen.ListMonthlySumsRow, categories []sqlcgen.ListCategorySumsRow,
-	counterparties []sqlcgen.ListCounterpartySumsRow, balances []sqlcgen.ListBalanceCourseRow,
+	counterparties []sqlcgen.ListCounterpartySumsRow, recipients []sqlcgen.TopRecipientsRow, balances []sqlcgen.ListBalanceCourseRow,
 ) []Currency {
 	currencies := map[string]*Currency{}
 	of := func(currency string) *Currency {
@@ -213,6 +218,10 @@ func join(
 			c := of(row.Currency)
 			c.Categories[i].Subcategories = append(c.Categories[i].Subcategories, row)
 		}
+	}
+	for _, row := range recipients {
+		c := of(row.Currency)
+		c.Recipients = append(c.Recipients, row)
 	}
 	for _, row := range counterparties {
 		c := of(row.Currency)
@@ -279,32 +288,37 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 		if err != nil {
 			return fmt.Errorf("list the counted transactions: %w", err)
 		}
-		if len(counted) > limit {
-			counted = counted[:limit]
-			last := counted[limit-1]
-			c := page.Dated(last.BookingDate, last.TransactionID)
-			next = &c
-		}
-		if len(counted) == 0 {
-			return nil
-		}
-		ids := make([]uuid.UUID, len(counted))
-		amounts := make(map[uuid.UUID]string, len(counted))
-		for i, row := range counted {
-			ids[i], amounts[row.TransactionID] = row.TransactionID, row.CountedAmount
-		}
-		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, Ids: ids, MaxRows: int32(len(ids))}) //nolint:gosec // At most 200.
-		if err != nil {
-			return fmt.Errorf("read the transactions: %w", err)
-		}
-		// Both lists are ordered by booking date and ID.
-		for _, t := range rows {
-			items = append(items, Item{Transaction: t, Counted: amounts[t.ID]})
-		}
-		return nil
+		items, next, err = pageItems(ctx, q, userID, counted, limit)
+		return err
 	})
 	if err != nil {
 		return nil, nil, err
+	}
+	return items, next, nil
+}
+
+func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counted []sqlcgen.ListCountedTransactionsRow, limit int) (items []Item, next *string, err error) {
+	if len(counted) > limit {
+		counted = counted[:limit]
+		last := counted[limit-1]
+		c := page.Dated(last.BookingDate, last.TransactionID)
+		next = &c
+	}
+	if len(counted) == 0 {
+		return items, next, nil
+	}
+	ids := make([]uuid.UUID, len(counted))
+	amounts := make(map[uuid.UUID]string, len(counted))
+	for i, row := range counted {
+		ids[i], amounts[row.TransactionID] = row.TransactionID, row.CountedAmount
+	}
+	rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, Ids: ids, MaxRows: int32(len(ids))}) //nolint:gosec // At most 200.
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the transactions: %w", err)
+	}
+	// Both lists are ordered by booking date and ID.
+	for _, t := range rows {
+		items = append(items, Item{Transaction: t, Counted: amounts[t.ID]})
 	}
 	return items, next, nil
 }

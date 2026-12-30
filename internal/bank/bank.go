@@ -40,10 +40,21 @@ type Credentials struct {
 	PrivateKey secret.String
 }
 
+// Details contains only the additional booking fields that a person can read.
+type Details struct {
+	DebtorName, CreditorName, TransactionDate   string
+	EntryReference, ReferenceNumber, EndToEndID string
+	BankDescription, BankSubcode, Note          string
+	OriginalAmount, OriginalCurrency            string
+	ExchangeRate, UnitCurrency, RateType        string
+	BalanceAfter, BalanceCurrency               string
+}
+
 // Provider makes the client of one application.
 type Provider interface {
 	// Client returns ErrRejected when the key cannot be read. It sends no request.
 	Client(Credentials) (Client, error)
+	StoredDetails([]byte) Details
 	// StoredTitle reads TitleText and TitleKind from the Raw of a transaction that was stored
 	// earlier. The kind is empty when Raw does not say it. It sends no request and returns
 	// ErrUnreadable for anything else than an entry.

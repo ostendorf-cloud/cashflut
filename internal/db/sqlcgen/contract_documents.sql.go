@@ -29,7 +29,8 @@ func (q *Queries) CountContractDocuments(ctx context.Context, arg CountContractD
 }
 
 const countContractDocumentsGoing = `-- name: CountContractDocumentsGoing :one
-SELECT count(*)
+SELECT count(*) AS documents,
+       encode(sha256(convert_to(COALESCE(string_agg(d.id::text, ',' ORDER BY d.id), ''), 'UTF8')), 'hex')::text AS document_set
 FROM contract_documents d
 JOIN contracts c ON c.space_id = d.space_id AND c.id = d.contract_id
 JOIN accounts a ON a.id = c.account_id
@@ -45,13 +46,18 @@ type CountContractDocumentsGoingParams struct {
 	AccountID  *uuid.UUID
 }
 
+type CountContractDocumentsGoingRow struct {
+	Documents   int64
+	DocumentSet string
+}
+
 // How many documents go with a contract, with an account or, with neither, with the accounts that
 // the person manages. The person sees all of them.
-func (q *Queries) CountContractDocumentsGoing(ctx context.Context, arg CountContractDocumentsGoingParams) (int64, error) {
+func (q *Queries) CountContractDocumentsGoing(ctx context.Context, arg CountContractDocumentsGoingParams) (CountContractDocumentsGoingRow, error) {
 	row := q.db.QueryRow(ctx, countContractDocumentsGoing, arg.UserID, arg.ContractID, arg.AccountID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountContractDocumentsGoingRow
+	err := row.Scan(&i.Documents, &i.DocumentSet)
+	return i, err
 }
 
 const deleteContractDocument = `-- name: DeleteContractDocument :execrows
@@ -222,6 +228,22 @@ func (q *Queries) ListContractDocuments(ctx context.Context, arg ListContractDoc
 	return items, nil
 }
 
+const lockAffectedDocuments = `-- name: LockAffectedDocuments :exec
+SELECT d.id FROM contract_documents d JOIN contracts c ON c.id=d.contract_id JOIN accounts a ON c.account_id=a.id
+WHERE a.managed_by = $1 AND ($2::uuid IS NULL OR a.id = $2)
+ORDER BY d.id FOR UPDATE OF d
+`
+
+type LockAffectedDocumentsParams struct {
+	UserID    uuid.UUID
+	AccountID *uuid.UUID
+}
+
+func (q *Queries) LockAffectedDocuments(ctx context.Context, arg LockAffectedDocumentsParams) error {
+	_, err := q.db.Exec(ctx, lockAffectedDocuments, arg.UserID, arg.AccountID)
+	return err
+}
+
 const lockContract = `-- name: LockContract :one
 SELECT c.space_id FROM contracts c
 WHERE c.id = $1 AND c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
@@ -238,4 +260,53 @@ func (q *Queries) LockContract(ctx context.Context, arg LockContractParams) (uui
 	var space_id uuid.UUID
 	err := row.Scan(&space_id)
 	return space_id, err
+}
+
+const lockDocumentParents = `-- name: LockDocumentParents :exec
+SELECT c.id FROM contracts c JOIN accounts a ON c.account_id = a.id
+WHERE a.managed_by = $1 AND ($2::uuid IS NULL OR a.id = $2)
+ORDER BY c.id FOR UPDATE OF c
+`
+
+type LockDocumentParentsParams struct {
+	UserID    uuid.UUID
+	AccountID *uuid.UUID
+}
+
+func (q *Queries) LockDocumentParents(ctx context.Context, arg LockDocumentParentsParams) error {
+	_, err := q.db.Exec(ctx, lockDocumentParents, arg.UserID, arg.AccountID)
+	return err
+}
+
+const readDeletionSet = `-- name: ReadDeletionSet :one
+SELECT document_set, link_binding FROM deletion_confirmations WHERE user_id = $1
+`
+
+type ReadDeletionSetRow struct {
+	DocumentSet string
+	LinkBinding []byte
+}
+
+func (q *Queries) ReadDeletionSet(ctx context.Context, userID uuid.UUID) (ReadDeletionSetRow, error) {
+	row := q.db.QueryRow(ctx, readDeletionSet, userID)
+	var i ReadDeletionSetRow
+	err := row.Scan(&i.DocumentSet, &i.LinkBinding)
+	return i, err
+}
+
+const saveDeletionSet = `-- name: SaveDeletionSet :exec
+INSERT INTO deletion_confirmations (user_id, document_set, link_binding)
+VALUES ($1,$2,$3)
+ON CONFLICT (user_id) DO UPDATE SET document_set=EXCLUDED.document_set, link_binding=EXCLUDED.link_binding, updated_at=now()
+`
+
+type SaveDeletionSetParams struct {
+	UserID      uuid.UUID
+	DocumentSet string
+	LinkBinding []byte
+}
+
+func (q *Queries) SaveDeletionSet(ctx context.Context, arg SaveDeletionSetParams) error {
+	_, err := q.db.Exec(ctx, saveDeletionSet, arg.UserID, arg.DocumentSet, arg.LinkBinding)
+	return err
 }

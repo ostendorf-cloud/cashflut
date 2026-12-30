@@ -148,7 +148,7 @@ async function edit() {
 
 async function remove() {
   try {
-    await deleteAccount.mutateAsync(id.value)
+    await deleteAccount.mutateAsync({ id: id.value, documentSet: documentWarning.documentSet.value })
     notify.success(t('account.delete.done'))
     await navigateTo(localePath('/accounts'))
   } catch (error) {

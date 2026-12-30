@@ -9,6 +9,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ edit: [item: Schemas['RecurringRow']] }>()
 const { t } = useI18n()
+const localePath = useLocalePath()
 const { schedule, money, day } = useFormat()
 const notify = useNotify()
 const categories = useCategories()
@@ -116,6 +117,12 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
               item.name
             }}</a>
             <strong v-else>{{ item.name }}</strong>
+            <NuxtLink
+              v-if="!item.estimate && !item.person_id && !item.user_id"
+              class="block underline"
+              :to="localePath('/payments/' + item.id)"
+              >{{ t('payments.history') }}</NuxtLink
+            >
             <p>
               {{ item.account }} ·
               {{ item.category_id ? categories.name(item.category_id) : t('recurring.unsorted') }}
@@ -124,7 +131,8 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
             <p v-if="item.saving">{{ t('overview.kind.saving') }}</p>
           </div>
           <div class="tabular-nums">
-            {{ money(item.amount, item.currency) }} · {{ day(item.next_due_on) }}
+            <SignedAmount :amount="item.amount" :currency="item.currency" :expense="g.direction === 'cost'" />
+            · {{ day(item.next_due_on) }}
             <strong v-if="item.late">{{ t('people.late') }}</strong>
             <span v-if="item.outstanding && item.arrears" class="block">{{
               t('people.outstanding', {
@@ -149,7 +157,7 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
     <div v-for="item in report.dismissed" :key="item.id" class="flex flex-wrap items-center gap-3">
       <span
         >{{ item.counterparty_name || item.counterparty_iban }} ·
-        {{ money(item.amount, item.currency) }}</span
+        <SignedAmount :amount="item.amount" :currency="item.currency" /></span
       ><UiButton variant="outline" @click="change('restore', item.id)">{{ t('recurring.restore') }}</UiButton>
     </div>
     <ConfirmDialog

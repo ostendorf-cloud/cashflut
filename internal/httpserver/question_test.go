@@ -819,13 +819,15 @@ func TestStoringAnAnswerWaitsInTheOrderOfOtherChanges(t *testing.T) {
 		t.Parallel()
 		f, asker, _, id, release := running(t)
 		defer release()
+		// The request also locks the spaces to confirm the document set.
+		// Finish it before holding the lock that tests the cleanup order.
+		asker.requestDeletion()
 		tx, err := f.owner.Begin(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(context.Background()) }()
 		lock(t, tx, space, asker.me.PersonalSpaceId)
-		asker.requestDeletion()
 		done := make(chan error, 1)
 		ctx := t.Context()
 		go func() { done <- f.auth.Maintain(ctx) }()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { alex, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
+import { alex, id as sampleId, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
   apiOrigin,
@@ -393,7 +393,8 @@ test.describe('signed in', () => {
       }
       // A purpose that is the title stands there once.
       const row = main.getByRole('listitem').filter({ hasText: 'Refund for a ticket' })
-      await expect(row.getByRole('paragraph').filter({ hasText: 'Refund for a ticket' })).toHaveCount(1)
+      await expect(row.getByRole('link', { name: 'Refund for a ticket', exact: true })).toBeVisible()
+      await expect(row.getByText('Refund for a ticket', { exact: true })).toHaveCount(1)
       await expectAccessible(page)
       await page.setViewportSize({ width: 390, height: 844 })
       await expectNoSidewaysScroll(page)
@@ -717,6 +718,193 @@ test.describe('signed in', () => {
     })
   })
 
+  test('keeps a converted income removable without linking to unavailable history', async ({ page }) => {
+    const path = '/v1/transactions/' + sampleId(1003)
+    const target = sampleId(400)
+    await page.route('**' + path, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          recurring_link: {
+            income: true,
+            target_id: target,
+            name: 'Monthly contribution',
+            active: false,
+            explicit: true,
+            reason: 'ineligible',
+            history_unavailable: true,
+          },
+        },
+      })
+    })
+    await page.goto('/en-US' + path.slice(3))
+    await expect(page.getByText('Monthly contribution', { exact: true })).toBeVisible()
+    await expect(page.locator('a[href$="/payments/' + target + '"]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Remove assignment' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Change assignment' })).toBeEnabled()
+  })
+
+  for (const income of [false, true]) {
+    for (const kind of ['automatic', 'inactive', 'explicit']) {
+      test(
+        'reserves the scheduled date for ' + kind + ' ' + (income ? 'income' : 'spending'),
+        async ({ page }) => {
+          const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
+          const id = sampleId(400)
+          let saved = ''
+          await page.route('**' + path, async (route) => {
+            const response = await route.fetch()
+            await route.fulfill({
+              response,
+              json: {
+                ...(await response.json()),
+                recurring_link: {
+                  income,
+                  target_id: id,
+                  name: 'Monthly',
+                  active: !!saved || kind !== 'inactive',
+                  explicit: !!saved || kind !== 'automatic',
+                  reason: !saved && kind === 'inactive' ? 'ineligible' : undefined,
+                  due_on: saved || (kind === 'automatic' ? '2026-02-03' : '2026-05-01'),
+                },
+              },
+            })
+          })
+          await page.route('**' + path + '/recurrence', (route) => {
+            if (route.request().method() === 'PUT') {
+              saved = route.request().postDataJSON().due_on
+              return route.fulfill({ status: 204 })
+            }
+            return route.fulfill({
+              json: {
+                income,
+                interval: 'monthly',
+                items: [
+                  {
+                    id,
+                    name: 'Monthly',
+                    account_id: savings,
+                    currency: 'EUR',
+                    amount: '10',
+                    interval: 'monthly',
+                    matches: true,
+                    due_on: kind === 'automatic' ? '2026-02-01' : '2026-04-25',
+                  },
+                ],
+              },
+            })
+          })
+          await page.goto('/en-US' + path.slice(3))
+          await page.getByRole('button', { name: 'Change assignment' }).click()
+          const refreshed = page.waitForResponse('**' + path)
+          await page.getByRole('button', { name: 'Save assignment' }).click()
+          const expected =
+            kind === 'explicit' ? '2026-05-01' : kind === 'inactive' ? '2026-04-25' : '2026-02-01'
+          expect((await refreshed).ok()).toBe(true)
+          expect(saved).toBe(expected)
+          await expect(page.getByRole('button', { name: 'Save assignment' })).toBeHidden()
+          await page.getByRole('button', { name: 'Change assignment' }).click()
+          await expect(page.getByLabel('Due date this payment covers')).toHaveValue(expected)
+        },
+      )
+    }
+  }
+
+  test('assigns a cost, opens its payments and removes it', async ({ page }) => {
+    await page.goto('/en-US/transactions/' + sampleId(1000))
+    await page.getByRole('button', { name: 'Assign payment' }).click()
+    await page.getByLabel('Contract', { exact: true }).selectOption(sampleId(400))
+    await page.getByLabel('Which payments belong here?').selectOption('future')
+    await page.getByRole('button', { name: 'Save assignment' }).click()
+    await page.getByRole('link', { name: 'Phone plan' }).click()
+    await page.getByRole('link', { name: /Corner Bakery/ }).click()
+    await page.getByRole('button', { name: 'Remove assignment' }).click()
+    await expect(page.getByText(/Assignment removed/)).toBeVisible()
+  })
+
+  test('creates an income from a receipt on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/transactions/' + sampleId(1003))
+    await page.getByRole('button', { name: 'Assign payment' }).click()
+    await page.getByRole('button', { name: 'Create recurring income' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Example Employer')
+    await expect(dialog.getByLabel('Amount of one payment')).toHaveValue('2850.00')
+    await dialog.getByLabel('Name', { exact: true }).fill('Monthly salary')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('link', { name: 'Monthly salary' }).click()
+    await page.getByRole('button', { name: 'Add payment' }).click()
+    await expect(page.getByLabel('Booked payment', { exact: true })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+  })
+
+  test('groups a recipient privately and reloads by booking ID', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/transactions/' + sampleId(1000))
+    await page.getByRole('link', { name: 'View recipient' }).press('Enter')
+    await expect(page.getByRole('heading', { name: 'Corner Bakery' })).toBeVisible()
+    await page.getByRole('button', { name: 'Manage groups' }).click()
+    await page.getByLabel('Group name', { exact: true }).fill('Daily errands')
+    await page.getByRole('button', { name: 'Include name' }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Daily errands' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Daily errands' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    const persisted = await page.evaluate(async () => {
+      const keys = await caches.keys()
+      const requests = await Promise.all(
+        keys.map(async (key) => (await (await caches.open(key)).keys()).map((r) => r.url)),
+      )
+      return JSON.stringify([localStorage, sessionStorage, location.href, requests])
+    })
+    expect(persisted).not.toMatch(/Corner Bakery|Daily errands|v1\/(transactions|recipients)/)
+  })
+
+  test('returns from a booking to the second page on a phone', async ({ page, context }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.route('**/v1/transactions/*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), counterparty_iban: 'DE89370400440532013000' },
+      })
+    })
+    await page.goto('/en-US/transactions?from=2000-01-01')
+    const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await expect(rows).toHaveCount(60)
+    const last = rows.last().getByRole('link').first()
+    await last.scrollIntoViewIfNeeded()
+    await last.focus()
+    const top = await page.evaluate(() => window.scrollY)
+    await last.press('Enter')
+    await expect(page).toHaveURL(/transactions\/[0-9a-f-]+$/)
+    await page.getByRole('button', { name: /Copy.*Counterparty IBAN/ }).click()
+    await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE89370400440532013000')
+    await expectNoSidewaysScroll(page)
+    await page.goBack()
+    await expect(page).toHaveURL('/en-US/transactions?from=2000-01-01')
+    await expect(rows).toHaveCount(60)
+    await expect(last).toBeFocused()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top)
+  })
+
+  test('opens a pending transaction after reload', async ({ page }) => {
+    await page.goto('/en-US/transactions')
+    await page.getByRole('link', { name: 'Night Cinema' }).click()
+    await expect(page).toHaveURL(/transactions\/pending\/[0-9a-f-]+$/)
+    await page.reload()
+    await expect(page.getByText('Two tickets')).toBeVisible()
+    await page.getByRole('button', { name: 'Back to transactions' }).click()
+    await expect(page).toHaveURL('/en-US/transactions')
+  })
+
   test('filters the transactions through the address and loads more', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
@@ -880,6 +1068,39 @@ test.describe('signed in', () => {
       counterparty: 'Corner Bakery',
     })
   })
+  test('searches eleven categories in the German dialog with the keyboard', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.route('**/v1/categories?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.items.push({
+        id: categoryId(personalSpace.id, 10),
+        space_id: personalSpace.id,
+        kind: 'spending',
+        name: 'Bücher',
+        key: null,
+        parent_id: null,
+      })
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/de-DE/transactions')
+    await page
+      .getByRole('button', { name: /^Kategorie: Unsortiert Corner Bakery/ })
+      .first()
+      .click()
+    const field = page.getByRole('dialog').getByRole('combobox', { name: 'Kategorie' })
+    await expect(field).toHaveAttribute('placeholder', 'Option suchen')
+    await field.click()
+    await field.fill('xyz')
+    await expect(page.getByRole('status').filter({ hasText: 'Keine passende Option.' })).toBeVisible()
+    await field.fill('bucher')
+    await expect(page.getByRole('option', { name: 'Bücher' })).toBeVisible()
+    await field.press('ArrowDown')
+    await field.press('Enter')
+    await expect(field).toHaveValue('Bücher')
+    await expectNoSidewaysScroll(page)
+  })
+
   test('corrects a category and makes a rule of it', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     await page
@@ -887,6 +1108,7 @@ test.describe('signed in', () => {
       .first()
       .click()
     const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('combobox', { name: 'Category' }).getByRole('option')).toHaveCount(10)
     await expect(dialog.getByRole('combobox', { name: 'Category' })).toHaveAccessibleDescription(
       'Not sorted: no rule matches.',
     )
@@ -1135,7 +1357,11 @@ test.describe('signed in', () => {
   test('filters the transactions by Unsorted and keeps it in the address', async ({ page }) => {
     await page.goto('/en-US/transactions')
     const filter = page.getByRole('combobox', { name: 'Category' })
-    await filter.selectOption({ label: 'Unsorted' })
+    await filter.click()
+    await filter.fill('unsort')
+    await expect(page.getByRole('option', { name: 'Unsorted' })).toBeVisible()
+    await filter.press('ArrowDown')
+    await filter.press('Enter')
     await expect(page).toHaveURL('/en-US/transactions?unsorted=true')
     // A pending entry has no category, so it is not among the unsorted ones.
     await expect(page.getByText('Night Cinema')).toHaveCount(0)
@@ -1143,8 +1369,10 @@ test.describe('signed in', () => {
       page.getByRole('main').getByRole('listitem').filter({ hasText: 'Green Grocer' }),
     ).toHaveCount(0)
     await page.reload()
-    await expect(filter).toHaveValue('unsorted')
-    await filter.selectOption({ label: 'Home: Living' })
+    await expect(filter).toHaveValue('Unsorted')
+    await filter.click()
+    await filter.fill('Home: Living')
+    await page.getByRole('option', { name: 'Home: Living', exact: true }).click()
     await expect(page).toHaveURL(/\?category_id=/)
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(10)
     // A category of the household stays with its area and goes with another one.
@@ -1154,7 +1382,7 @@ test.describe('signed in', () => {
     await area.selectOption({ label: 'Personal' })
     await expect(page).not.toHaveURL(/category_id=/)
     await expect(page).toHaveURL(/space_id=/)
-    await expect(filter).toHaveValue('')
+    await expect(filter).toHaveValue('All categories')
     await expect(page.getByRole('main').getByRole('listitem').first()).toBeVisible()
   })
 
@@ -1284,9 +1512,8 @@ test.describe('signed in', () => {
       .getByRole('button', { name: /^Category: Living › Groceries Green Grocer/ })
       .first()
       .click()
-    await dialog
-      .getByRole('combobox', { name: 'Category' })
-      .selectOption({ label: 'Contributions of members' })
+    await dialog.getByRole('combobox', { name: 'Category' }).fill('Contributions')
+    await page.getByRole('option', { name: 'Contributions of members' }).click()
     await dialog.getByRole('button', { name: 'Save category' }).click()
     await expect(page.getByText(/To count this payment/)).toBeHidden()
 

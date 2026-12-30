@@ -165,9 +165,9 @@ func (s *Service) Remove(ctx context.Context, userID, id uuid.UUID) error {
 type Scope struct{ ContractID, AccountID *uuid.UUID }
 
 // Count says how many documents go with a deletion.
-func (s *Service) Count(ctx context.Context, userID uuid.UUID, scope Scope) (out int, err error) {
+func (s *Service) Count(ctx context.Context, userID uuid.UUID, scope Scope) (out sqlcgen.CountContractDocumentsGoingRow, err error) {
 	if scope.ContractID != nil && scope.AccountID != nil {
-		return 0, fault.Invalid
+		return out, fault.Invalid
 	}
 	err = s.read(ctx, userID, func(q *sqlcgen.Queries) error {
 		if scope.ContractID != nil {
@@ -186,7 +186,7 @@ func (s *Service) Count(ctx context.Context, userID uuid.UUID, scope Scope) (out
 		if err != nil {
 			return fmt.Errorf("count the documents: %w", err)
 		}
-		out = int(n)
+		out = n
 		return nil
 	})
 	return out, err

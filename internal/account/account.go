@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -413,7 +414,7 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Edit) (a 
 }
 
 // Delete removes an account with its rows. Only the manager may, and not while it is connected.
-func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
+func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID, expected string) error {
 	return db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if _, err := lockHousehold(ctx, q, userID); err != nil {
 			return err
@@ -429,6 +430,13 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 			return err
 		}
 		if err := refuseLinked(ctx, q, id); err != nil {
+			return err
+		}
+		set, err := household.DocumentSet(ctx, q, userID, &id)
+		if err != nil {
+			return err
+		}
+		if err = household.CheckDocuments(set, expected); err != nil {
 			return err
 		}
 		if err := q.DeleteAccount(ctx, sqlcgen.DeleteAccountParams{ID: id, ManagedBy: userID}); err != nil {
@@ -697,12 +705,12 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	return rows, next, nil
 }
 
-// Transaction returns one transaction.
-func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID) (row sqlcgen.ListTransactionsRow, err error) {
+// PendingTransaction finds one entry in the current pending snapshot.
+func (s *Service) PendingTransaction(ctx context.Context, userID, id uuid.UUID) (row sqlcgen.ListPendingTransactionsRow, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, ID: &id, MaxRows: 1})
+		rows, err := q.ListPendingTransactions(ctx, sqlcgen.ListPendingTransactionsParams{UserID: userID, ID: &id})
 		if err != nil {
-			return fmt.Errorf("find the transaction: %w", err)
+			return fmt.Errorf("find the pending transaction: %w", err)
 		}
 		if len(rows) == 0 {
 			return fault.NotFound
@@ -711,4 +719,30 @@ func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID) (row sq
 		return nil
 	})
 	return row, err
+}
+
+// Transaction returns one transaction.
+func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID, provider interface{ StoredDetails([]byte) bank.Details }) (row sqlcgen.ListTransactionsRow, details bank.Details, err error) {
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		payload, err := q.BookingPayload(ctx, sqlcgen.BookingPayloadParams{ID: id, UserID: userID})
+		if err != nil && !db.IsNoRows(err) {
+			return fmt.Errorf("read booking details: %w", err)
+		}
+		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, ID: &id, MaxRows: 1})
+		if err != nil {
+			return fmt.Errorf("find the transaction: %w", err)
+		}
+		if len(rows) == 0 {
+			return fault.NotFound
+		}
+		row = rows[0]
+		if len(payload.RawPayload) > 0 {
+			raw, openErr := s.cipher.OpenBytes(payload.RawPayload, payload.KeyID, "transaction:"+id.String())
+			if openErr == nil {
+				details = provider.StoredDetails(raw)
+			}
+		}
+		return nil
+	})
+	return row, details, err
 }

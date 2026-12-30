@@ -17,6 +17,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - People form a household. A member invites another by address. A person is in at most one household.
 - Each person registers an own application at Enable Banking and connects their banks with it.
 - Cashflut reads accounts, balances, and booked and pending transactions.
+- A person opens a transaction, checks the details supplied by the bank and copies either IBAN when available. Amounts keep their signs. Income appears in green, spending in red and transfers between own accounts in a neutral color.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
 - An account shows the logo of its bank. The manager of an account without a bank connection chooses the bank or uploads a picture.
 - The manager enters interest rates with history for savings accounts and fixed-term deposits. For savings accounts, Cashflut calculates a rate suggestion from booked interest and daily balances without a language model. Earned interest stays gross. A person and a household can separately estimate tax on future EUR payments from a combined rate and a manually entered allowance. Forecasts and goals then use net interest.
@@ -26,12 +27,13 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Overview opens after sign-in. It shows personal money left by currency through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
+- Members assign a booking to a contract or recurring income in the same space. They can cover one due date or change future terms from the booking date. The record has its own optional category and a payment history.
 - People add, confirm, correct or dismiss recurring income. Active estimates count once. The Contracts page compares monthly income, fixed costs and savings and exports the filtered rows as CSV.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
 - A person can close their account after a fresh proof. With mail enabled they first verify their address and confirm deletion by email. Another person’s shared accounts and tax records must survive.
 - A person downloads their accounts and transactions as CSV and their data as JSON.
 - A person marks booked transactions for their tax return, with a kind, a year, a note and receipts, and downloads the marks of a year as a ZIP with a CSV file and the receipts. Nobody else sees the marks, also not in the household.
-- A person keeps documents at a contract, and every member of the household sees those of its contracts.
+- A person keeps documents at a contract, and every member of the household sees those of its contracts. Only the current manager can confirm a transfer of documents to a different manager. Deleting an account or profile requires confirmation of the affected documents.
 - Receipts, contract documents and account pictures are sealed before Cashflut writes them to an S3 bucket or, during development, to a local folder. Without either store, Cashflut accepts no uploads of these files.
 - The web app installs on a phone or computer.
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
@@ -42,6 +44,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
 - After all members confirm automatic sorting, the server can apply an existing category at or above the area’s adjusted score threshold. Other suggestions wait for a person. Each conversation uses one area. The server runs the queries and links the answers to transactions.
 - Monthly statistics show income, spending, categories, balances and counterparties for the household and the person including their shares.
+- A person can group names and IBANs across visible accounts for their own statistics. A recipient page shows the counted payments, monthly totals and an average over complete months.
 - People link repayments to purchases. Each purchase costs less in its original month. Links across spaces stay private. A payer can match automatically within one space after three confirmations and explicit consent.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.
 - A person and a household see their net worth per currency over 13 months.

@@ -22,6 +22,31 @@ func (q *Queries) AssignedPercent(ctx context.Context, accountID uuid.UUID) (str
 	return percent, err
 }
 
+const bookingPayload = `-- name: BookingPayload :one
+SELECT t.raw_payload, t.key_id
+FROM transactions t
+WHERE t.id = $1 AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+  AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+FOR SHARE
+`
+
+type BookingPayloadParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type BookingPayloadRow struct {
+	RawPayload []byte
+	KeyID      string
+}
+
+func (q *Queries) BookingPayload(ctx context.Context, arg BookingPayloadParams) (BookingPayloadRow, error) {
+	row := q.db.QueryRow(ctx, bookingPayload, arg.ID, arg.UserID)
+	var i BookingPayloadRow
+	err := row.Scan(&i.RawPayload, &i.KeyID)
+	return i, err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounts WHERE id = $1 AND managed_by = $2
 `
@@ -565,25 +590,35 @@ func (q *Queries) ListOverviewAccounts(ctx context.Context, userID uuid.UUID) ([
 }
 
 const listPendingTransactions = `-- name: ListPendingTransactions :many
-SELECT p.id, p.account_id, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
+SELECT p.id, p.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, p.space_id, p.entry_date::text AS entry_date,
+       (cashflut_iban(p.counterparty_iban) <> ''
+        AND cashflut_iban(p.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(p.counterparty_iban)
+              AND (own.space_id = p.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = p.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
        p.title_fallback, p.title_kind
 FROM pending_transactions p
 JOIN accounts a ON a.id = p.account_id
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR p.account_id = $2)
-  AND ($3::uuid IS NULL OR p.space_id = $3)
-  AND ($4::text IS NULL OR p.entry_date >= CAST(CAST($4 AS text) AS date))
-  AND ($5::text IS NULL OR p.entry_date <= CAST(CAST($5 AS text) AS date))
-  AND ($6::text IS NULL
-       OR p.counterparty_name ILIKE $6 OR p.purpose ILIKE $6
-       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE $6)
+  AND ($2::uuid IS NULL OR p.id = $2)
+  AND ($3::uuid IS NULL OR p.account_id = $3)
+  AND ($4::uuid IS NULL OR p.space_id = $4)
+  AND ($5::text IS NULL OR p.entry_date >= CAST(CAST($5 AS text) AS date))
+  AND ($6::text IS NULL OR p.entry_date <= CAST(CAST($6 AS text) AS date))
+  AND ($7::text IS NULL
+       OR p.counterparty_name ILIKE $7 OR p.purpose ILIKE $7
+       OR cashflut_title(p.counterparty_name, p.purpose, p.title_fallback, p.title_kind, p.amount) ILIKE $7)
 ORDER BY p.entry_date DESC, p.id DESC
 LIMIT 500
 `
 
 type ListPendingTransactionsParams struct {
 	UserID    uuid.UUID
+	ID        *uuid.UUID
 	AccountID *uuid.UUID
 	SpaceID   *uuid.UUID
 	FromDate  *string
@@ -594,9 +629,11 @@ type ListPendingTransactionsParams struct {
 type ListPendingTransactionsRow struct {
 	ID               uuid.UUID
 	AccountID        uuid.UUID
+	OwnIban          string
 	AccountName      string
 	SpaceID          uuid.UUID
 	EntryDate        string
+	OwnTransfer      bool
 	Amount           string
 	Currency         string
 	CounterpartyName string
@@ -609,6 +646,7 @@ type ListPendingTransactionsRow struct {
 func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTransactionsParams) ([]ListPendingTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listPendingTransactions,
 		arg.UserID,
+		arg.ID,
 		arg.AccountID,
 		arg.SpaceID,
 		arg.FromDate,
@@ -625,9 +663,11 @@ func (q *Queries) ListPendingTransactions(ctx context.Context, arg ListPendingTr
 		if err := rows.Scan(
 			&i.ID,
 			&i.AccountID,
+			&i.OwnIban,
 			&i.AccountName,
 			&i.SpaceID,
 			&i.EntryDate,
+			&i.OwnTransfer,
 			&i.Amount,
 			&i.Currency,
 			&i.CounterpartyName,
@@ -724,7 +764,15 @@ func (q *Queries) ListSharesOfSpaces(ctx context.Context, userID uuid.UUID) ([]L
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+       (cashflut_iban(t.counterparty_iban) <> ''
+        AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
+        AND EXISTS (
+            SELECT 1 FROM accounts own
+            WHERE own.iban <> '' AND cashflut_iban(own.iban) = cashflut_iban(t.counterparty_iban)
+              AND (own.space_id = t.space_id OR EXISTS (
+                  SELECT 1 FROM spaces s WHERE s.id = t.space_id AND s.kind = 'personal'))
+        ))::boolean AS own_transfer,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.title_fallback, t.title_kind, t.bank_code, t.merchant_category_code, t.source,
        t.category_id, COALESCE(t.category_source, '')::text AS category_source,
@@ -785,9 +833,11 @@ type ListTransactionsParams struct {
 type ListTransactionsRow struct {
 	ID                   uuid.UUID
 	AccountID            uuid.UUID
+	OwnIban              string
 	AccountName          string
 	SpaceID              uuid.UUID
 	BookingDate          string
+	OwnTransfer          bool
 	ValueDate            string
 	Amount               string
 	Currency             string
@@ -841,9 +891,11 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 		if err := rows.Scan(
 			&i.ID,
 			&i.AccountID,
+			&i.OwnIban,
 			&i.AccountName,
 			&i.SpaceID,
 			&i.BookingDate,
+			&i.OwnTransfer,
 			&i.ValueDate,
 			&i.Amount,
 			&i.Currency,

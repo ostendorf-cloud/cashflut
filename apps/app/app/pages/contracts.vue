@@ -6,6 +6,7 @@ import type { RecurringFilter } from '~/composables/useQueries'
 import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
+const localePath = useLocalePath()
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
@@ -249,7 +250,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           </div>
           <div class="flex items-center gap-2">
             <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
-            <span class="tabular-nums">{{ money(item.amount, item.currency) }}</span>
+            <span class="tabular-nums"
+              ><SignedAmount :amount="item.amount" :currency="item.currency" expense
+            /></span>
           </div>
         </li>
       </ul>
@@ -271,7 +274,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="flex min-w-0 flex-col gap-1">
             <h3 class="font-medium break-words">{{ item.name }}</h3>
             <p class="text-sm tabular-nums">
-              {{ money(item.amount, item.currency) }} ·
+              <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
               {{ schedule(item) }}
             </p>
             <p class="text-sm text-muted-foreground">
@@ -319,7 +322,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             <div class="flex min-w-0 flex-col gap-1">
               <h3 class="font-medium break-words">{{ item.name }}</h3>
               <p class="text-sm tabular-nums">
-                {{ money(item.amount, item.currency) }} ·
+                <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
                 {{ schedule(item) }}
               </p>
               <p
@@ -349,6 +352,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
               <p v-if="item.cancel_by && !item.ended" class="text-sm font-medium">
                 {{ t('contracts.cancelBy', { date: day(item.cancel_by) }) }}
               </p>
+              <NuxtLink class="underline" :to="localePath('/payments/' + item.id)">{{
+                t('payments.history')
+              }}</NuxtLink>
               <p v-if="item.price_note" class="text-sm break-words whitespace-pre-line">
                 {{ item.price_note }}
               </p>
@@ -396,7 +402,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           <div class="min-w-0 text-sm">
             <p class="break-words">{{ partyName(item) }}</p>
             <p class="text-muted-foreground tabular-nums">
-              {{ money(item.amount, item.currency) }} ·
+              <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
               {{ schedule(item) }}
               ·
               {{ accountName(item.account_id) }}

@@ -690,3 +690,71 @@ export function useSortingQuery(
       ),
   })
 }
+
+export function useTransactionDetail(id: string, pending: boolean) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: [pending ? 'pending' : 'transactions', 'detail', id],
+    query: async ({ signal }) => {
+      const options = { params: { path: { id } }, signal }
+      if (pending) return body(await $api.GET('/v1/pending-transactions/{id}', options))
+      return body(await $api.GET('/v1/transactions/{id}', options))
+    },
+  })
+}
+
+export function usePaymentOptions(id: MaybeRefOrGetter<string>, enabled: MaybeRefOrGetter<boolean>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['contracts', 'options', toValue(id)],
+    enabled: () => toValue(enabled),
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/transactions/{id}/recurrence', { params: { path: { id: toValue(id) } }, signal }),
+      ),
+  })
+}
+
+export function usePayments(id: MaybeRefOrGetter<string>) {
+  const { $api } = useNuxtApp()
+  return useInfiniteQuery({
+    key: () => ['contracts', 'history', toValue(id)],
+    initialPageParam: '',
+    query: async ({ signal, pageParam }) =>
+      body(
+        await $api.GET('/v1/recurring-payments/{id}', {
+          params: { path: { id: toValue(id) }, query: { limit: 30, cursor: pageParam || undefined } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (lastPage) => lastPage.next_cursor,
+  })
+}
+
+export function useRecipient(id: MaybeRefOrGetter<string>, filter: MaybeRefOrGetter<RecipientFilter | null>) {
+  const { $api } = useNuxtApp()
+  return useInfiniteQuery({
+    key: () => ['statistics', 'recipient', toValue(id), JSON.stringify(toValue(filter))],
+    enabled: () => !!toValue(filter),
+    initialPageParam: '',
+    query: async ({ signal, pageParam }) =>
+      body(
+        await $api.GET('/v1/recipients/{id}', {
+          params: {
+            path: { id: toValue(id) },
+            query: { ...toValue(filter)!, limit: 30, cursor: pageParam || undefined },
+          },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.payments.next_cursor,
+  })
+}
+
+export function useRecipientGroups() {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: ['statistics', 'recipient-groups'],
+    query: async ({ signal }) => body(await $api.GET('/v1/recipient-groups', { signal })),
+  })
+}

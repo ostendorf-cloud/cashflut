@@ -100,6 +100,7 @@ const germanBanks: Schemas['Bank'][] = [
 ]
 
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
+let personalGroups: Schemas['RecipientGroup'][] = []
 let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
@@ -477,6 +478,7 @@ function act(action: string) {
     claim = undefined
     resetAccount()
     settings = { horizon: 'month_end', choices: [] }
+    personalGroups = []
     receipts = []
     state = seed(Date.now())
     limited = null
@@ -786,6 +788,16 @@ createServer(async (request, response) => {
         saving: false,
         id: item || id(counter++),
       }
+      const booking = state.transactions.find((t) => t.id === input.transaction_id)
+      if (booking)
+        booking.recurring_link = {
+          income: true,
+          target_id: row.id,
+          name: row.name,
+          explicit: true,
+          active: true,
+          due_on: input.next_due_on,
+        }
       receipts = [...receipts.filter((r) => r.id !== item), row]
     }
     return send(response, 204)
@@ -1066,6 +1078,35 @@ createServer(async (request, response) => {
     return send(response, 200, netWorthOf(view, url.searchParams.get('month')!, state.accounts))
   }
 
+  if (resource === 'recipient-groups') {
+    if (method === 'GET') return send(response, 200, { items: personalGroups })
+    const input = body as Schemas['RecipientGroupInput']
+    const group = {
+      id: id(counter++),
+      name: input.name,
+      aliases: (input.add ?? []).map((seed) => ({
+        id: id(counter++),
+        kind: seed.kind,
+        value: state.transactions.find((t) => t.id === seed.transaction_id)!.counterparty_name.toLowerCase(),
+      })),
+    }
+    personalGroups.push(group)
+    return send(response, 201, group)
+  }
+  if (resource === 'recipients') {
+    const transaction = state.transactions.find((t) => t.id === item)!
+    const group = personalGroups[0]
+    const month = url.searchParams.get('to')
+    return send(response, 200, {
+      name: group?.name ?? transaction.counterparty_name,
+      group_id: group?.id,
+      count: 1,
+      total: transaction.amount,
+      average_months: 0,
+      months: [{ month, total: transaction.amount, eligible: false }],
+      payments: page([{ transaction, counted_amount: transaction.amount }]),
+    })
+  }
   if (resource === 'statistics') {
     const query = url.searchParams
     const view = query.get('view') as 'person' | 'household'
@@ -1091,6 +1132,10 @@ createServer(async (request, response) => {
   }
 
   if (resource === 'pending-transactions') {
+    if (item) {
+      const entry = state.pending.find((row) => row.id === item)
+      return entry ? send(response, 200, entry) : problem(response, 404, 'not_found')
+    }
     const query = url.searchParams
     const text = (query.get('q') ?? '').toLowerCase()
     const items = state.pending.filter(
@@ -1532,6 +1577,33 @@ createServer(async (request, response) => {
     return send(response, 200, entry)
   }
 
+  if (resource === 'recurring-payments') {
+    return send(response, 200, page(state.transactions.filter((t) => t.recurring_link?.target_id === item)))
+  }
+  if (resource === 'transactions' && action === 'recurrence') {
+    const booking = state.transactions.find((t) => t.id === item)!
+    const income = !booking.amount.startsWith('-')
+    const choices = income ? receipts : state.contracts.filter((t) => t.space_id === booking.space_id)
+    if (method === 'GET')
+      return send(response, 200, {
+        income,
+        interval: 'monthly',
+        items: choices.map((t) => ({ ...t, matches: false, due_on: t.next_due_on })),
+      })
+    const choice = body as Schemas['PaymentChoice']
+    const target = choices.find((t) => t.id === choice.target_id)
+    booking.recurring_link = target
+      ? {
+          income,
+          target_id: target.id,
+          name: target.name,
+          explicit: true,
+          active: true,
+          due_on: choice.due_on ?? booking.booking_date,
+        }
+      : { income, explicit: true, active: false, reason: 'removed' }
+    return send(response, 204)
+  }
   if (resource === 'transactions' && item) {
     const index = state.transactions.findIndex((entry) => entry.id === item)
     if (index < 0) return problem(response, 404, 'not_found')

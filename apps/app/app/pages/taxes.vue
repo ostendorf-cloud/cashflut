@@ -13,7 +13,7 @@ const localePath = useLocalePath()
 const { $api } = useNuxtApp()
 const notify = useNotify()
 const save = useSaveFile()
-const { day, signedMoney, money } = useFormat()
+const { day, money } = useFormat()
 useHead({ title: () => t('tax.title') })
 
 const years = useTaxYearsQuery()
@@ -135,7 +135,9 @@ async function download() {
             </UiButton>
           </div>
         </div>
-        <p class="shrink-0 font-semibold tabular-nums">{{ signedMoney(mark.amount, mark.currency) }}</p>
+        <p class="shrink-0 font-semibold tabular-nums">
+          <SignedAmount :transfer="mark.own_transfer" :amount="mark.amount" :currency="mark.currency" />
+        </p>
       </li>
     </ul>
     <TaxKinds />

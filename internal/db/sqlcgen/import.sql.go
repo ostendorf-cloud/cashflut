@@ -140,7 +140,7 @@ func (q *Queries) IsKeyStored(ctx context.Context, arg IsKeyStoredParams) (bool,
 }
 
 const listComparableTransactions = `-- name: ListComparableTransactions :many
-SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, title_fallback, title_kind, source
+SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, cashflut_iban(counterparty_iban)::text AS other_iban, purpose, title_fallback, title_kind, source
 FROM transactions
 WHERE account_id = $1
   AND booking_date BETWEEN CAST(CAST($2 AS text) AS date) AND CAST(CAST($3 AS text) AS date)
@@ -159,6 +159,7 @@ type ListComparableTransactionsRow struct {
 	Amount           string
 	Currency         string
 	CounterpartyName string
+	OtherIban        string
 	Purpose          string
 	TitleFallback    *string
 	TitleKind        *string
@@ -181,6 +182,7 @@ func (q *Queries) ListComparableTransactions(ctx context.Context, arg ListCompar
 			&i.Amount,
 			&i.Currency,
 			&i.CounterpartyName,
+			&i.OtherIban,
 			&i.Purpose,
 			&i.TitleFallback,
 			&i.TitleKind,
@@ -267,6 +269,34 @@ func (q *Queries) ListStoredKeys(ctx context.Context, arg ListStoredKeysParams) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTransferIbans = `-- name: ListTransferIbans :many
+SELECT DISTINCT cashflut_iban(own.iban)::text AS iban
+FROM accounts a JOIN spaces s ON s.id=a.space_id
+JOIN accounts own ON own.space_id=a.space_id OR s.kind='personal'
+WHERE a.id = $1 AND own.iban<>'' AND cashflut_iban(own.iban)<>cashflut_iban(COALESCE(a.iban,''))
+`
+
+// The same scope as SortSpace, checked once for the file and its potential duplicates.
+func (q *Queries) ListTransferIbans(ctx context.Context, accountID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTransferIbans, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var iban string
+		if err := rows.Scan(&iban); err != nil {
+			return nil, err
+		}
+		items = append(items, iban)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
