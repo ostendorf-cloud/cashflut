@@ -661,15 +661,32 @@ createServer(async (request, response) => {
       )
     if (action === 'people') {
       const people = (state.household.people ??= [])
-      if (!sub)
+      if (!sub) {
+        const booking = state.transactions.find((t) => t.space_id === item && t.category_source === 'rule')
+        if (booking) booking.counterparty_iban = 'DE89370400440532013000'
+        if (!people.length)
+          state.categories.push({
+            id: categoryId(item, 10),
+            space_id: item,
+            parent_id: null,
+            key: 'contributions',
+            name: null,
+            kind: 'transfer',
+          })
         people.push({
           id: id(counter++),
           name: String(body.name),
           ibans: [],
           updated_at: new Date().toISOString(),
         })
-      else if (method === 'PUT') Object.assign(people.find((p) => p.id === sub) ?? {}, body)
-      else state.household.people = people.filter((p) => p.id !== sub)
+      } else if (method === 'PUT') {
+        Object.assign(people.find((p) => p.id === sub) ?? {}, body)
+        const booking = state.transactions.find((t) => t.id === body.transaction_id)
+        if (booking) {
+          booking.matched_person_id = sub
+          booking.contribution_conflict = true
+        }
+      } else state.household.people = people.filter((p) => p.id !== sub)
       return send(response, sub ? 200 : 201, state.household)
     }
     if (action === 'leave') {
@@ -1469,6 +1486,7 @@ createServer(async (request, response) => {
     const entry = state.transactions.find((transaction) => transaction.id === item)
     if (!entry) return problem(response, 404, 'not_found')
     const value = method === 'PUT' ? (body.category_id as string | null) : null
+    if (value === categoryId(householdSpace.id, 10)) entry.contribution_conflict = false
     entry.category_id = value
     entry.category_source = method === 'PUT' ? 'manual' : null
     entry.suggestion = null

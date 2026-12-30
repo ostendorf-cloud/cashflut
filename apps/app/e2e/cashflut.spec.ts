@@ -1199,6 +1199,50 @@ test.describe('signed in', () => {
     await expect(page.getByRole('button', { name: 'Remove person' })).toHaveCount(0)
   })
 
+  test('registers a contribution, reviews its category and links income and invitation', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const claim = page.getByLabel('Link invitation to')
+    const person = await claim.selectOption({ label: 'Robin' })
+    await page.getByLabel('Email address').fill('robin@example.com')
+    await page.getByRole('button', { name: 'Invite' }).click()
+    await expect(page.getByText('No email is sent.')).toBeVisible()
+    expect(await sent(request)).toMatchObject({ person_id: person[0] })
+
+    await page.goto('/en-US/transactions')
+    await page.getByRole('button', { name: 'Register IBAN' }).click()
+    await dialog.getByRole('button', { name: 'Register IBAN' }).click()
+    await expect(page.getByText(/Payment matched to Robin/)).toBeVisible()
+    await expect(page.getByText(/To count this payment/)).toBeVisible()
+    expect(await sent(request)).toMatchObject({ transaction_id: expect.any(String), ibans: [] })
+    await page
+      .getByRole('button', { name: /^Category: Living › Groceries Green Grocer/ })
+      .first()
+      .click()
+    await dialog
+      .getByRole('combobox', { name: 'Category' })
+      .selectOption({ label: 'Contributions of members' })
+    await dialog.getByRole('button', { name: 'Save category' }).click()
+    await expect(page.getByText(/To count this payment/)).toBeHidden()
+
+    await page.goto('/en-US/contracts')
+    await page.getByRole('button', { name: 'Add income' }).click()
+    await dialog.getByLabel('Name', { exact: true }).fill('Rent')
+    await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Contribution from').selectOption({ label: 'Robin (without sign-in)' })
+    await dialog.getByLabel('Amount of one payment').fill('300')
+    await dialog.getByLabel('First due date').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({ person_id: person[0] })
+  })
+
   test('invites, withdraws and leaves the household', async ({ page }) => {
     await page.goto('/en-US/household')
     await page.getByLabel('Email address').fill('robin@example.com')
