@@ -292,6 +292,8 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 	target := (*h.People)[0].Id
 	a := owner.manualAccount("Shared", "current", "0")
 	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	owner.addRule(owner.category(h.Id, "contributions").Id, 10, map[string]any{"person_id": target, "purpose": "Deposit"})
+	booking := owner.enter(a.Id, "300", "Alex", "Deposit")
 	invite := func(email string) string {
 		t.Helper()
 		var i gen.Invitation
@@ -309,7 +311,13 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 	if a.MySharePercent != "50.00" || len(*a.PersonShares) != 0 {
 		t.Fatal("claim changed allocation")
 	}
+	if got := owner.transaction(booking.Id); got.MatchedUserId == nil || *got.MatchedUserId != first.me.Id || got.MatchedPersonId != nil {
+		t.Fatal("claim lost an earlier rule match")
+	}
 	first.do(http.MethodPost, path+"/leave", nil, http.StatusNoContent, nil)
+	if got := owner.transaction(booking.Id); got.MatchedUserId != nil || got.CategoryId != nil {
+		t.Fatal("departure left a targeted category behind")
+	}
 	owner.get(path, &h)
 	if len(h.Members) != 1 || len(*h.People) != 0 {
 		t.Fatal("departure recreated entry")
@@ -356,6 +364,17 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 			equalAmounts(t, line.Cost, "600")
 			equalAmounts(t, line.Paid, "0")
 		}
+	}
+	var data, outside gen.DataExport
+	owner.get("/v1/exports/data", &data)
+	f.signIn(t, eve).get("/v1/exports/data", &outside)
+	if outside.Household != nil || data.Household == nil || data.Household.People == nil || data.Household.PersonShares == nil {
+		t.Fatal("wrong household in export")
+	}
+	people, shares := *data.Household.People, *data.Household.PersonShares
+	if len(people) != 1 || people[0].Id != person.Id || len(people[0].Ibans) != 1 || people[0].Ibans[0] != "DE89370400440532013000" ||
+		len(shares) != 1 || shares[0].PersonId == nil || *shares[0].PersonId != person.Id || shares[0].Percent != "40.00" {
+		t.Fatal("missing registration or allocation in export")
 	}
 	remove := map[string]any{"updated_at": (*h.People)[0].UpdatedAt, "allocations": []any{}}
 	owner.refused(http.MethodPost, path+"/remove", remove, 400, "invalid_request")

@@ -5,8 +5,11 @@ package contract
 import (
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 func TestExpectedIncome(t *testing.T) {
@@ -53,5 +56,32 @@ func TestExpectedIncome(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestContributionArrears(t *testing.T) {
+	t.Parallel()
+	person, account := uuid.New(), uuid.New()
+	start := time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)
+	schedule := func() State {
+		return State{
+			Contract: Contract{Terms: Terms{AccountID: account, Amount: "100", Currency: "EUR", Interval: Monthly, Due: start}},
+			PersonID: &person, anchor: start, Outstanding: new(big.Rat), Arrears: new(big.Rat),
+		}
+	}
+	states := []State{schedule(), schedule()}
+	followContributions(states, []sqlcgen.ContributionReceiptsRow{
+		{AccountID: account, PersonID: person, Currency: "EUR", Month: "2026-01", Received: "125"},
+		{AccountID: account, PersonID: person, Currency: "USD", Month: "2026-02", Received: "200"},
+		{AccountID: uuid.New(), PersonID: person, Currency: "EUR", Month: "2026-02", Received: "200"},
+		{AccountID: account, PersonID: person, Currency: "EUR", Month: "2026-02", Received: "50"},
+	}, time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC))
+	if states[0].Late || !states[1].Late || states[0].Arrears.Sign() != 0 || states[1].Arrears.Cmp(rat("25")) != 0 {
+		t.Fatal("past dues settled twice or outside their account and currency")
+	}
+	for _, s := range states {
+		if s.Outstanding.Cmp(rat("100")) != 0 || s.NextDue().Day() != 28 {
+			t.Fatal("wrong short-month balance or due date")
+		}
 	}
 }
