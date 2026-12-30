@@ -474,6 +474,41 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  test('returns to the filtered date order and the expanded ended row', async ({ page, request }) => {
+    await mock(request, 'recurring-order')
+    const list = '/en-US/contracts?sort=next&account_id=' + sampleId(101)
+    await page.goto(list)
+    const running = page.getByRole('region', { name: 'Running contracts' })
+    const names = ['Annual', 'Dues', 'Rent']
+    const checkOrder = async () => {
+      await expect(running.getByRole('button')).toHaveText(names.map((name) => new RegExp(name)))
+      await expect(page).toHaveURL(list)
+    }
+    await checkOrder()
+    const panel = page.locator('[data-slot=sheet-content]')
+    for (const name of names) {
+      const row = running.getByRole('button', { name, exact: true })
+      await row.press('Enter')
+      await expect(panel).toContainText(name)
+      await page.goBack()
+      await expect(row).toBeFocused()
+      await checkOrder()
+    }
+    await page.locator('summary').filter({ hasText: 'Ended contracts' }).click()
+    const gym = page.getByRole('button', { name: 'Old gym', exact: true })
+    for (const back of [false, true]) {
+      await gym.press('Enter')
+      await expect(panel).toContainText('Old gym')
+      if (back) {
+        await page.reload()
+        await expect(panel).toContainText('Old gym')
+        await page.goBack()
+      } else await page.keyboard.press('Escape')
+      await expect(gym).toBeFocused()
+      await checkOrder()
+    }
+  })
+
   test('uses the same row and panel for both directions', async ({ page, request }) => {
     await mock(request, 'short-history')
     await page.goto('/en-US/contracts?sort=next')

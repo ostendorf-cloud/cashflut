@@ -161,3 +161,62 @@ describe('recurring rows', () => {
     expect(paymentRows(report, items, { account_id: 'dollar' }, () => 'Cash')).toEqual([])
   })
 })
+
+it('merges omitted costs with reported costs for each sort and scope', () => {
+  const zebra = { ...contract, id: 'b', name: 'Zebra' }
+  const alpha = {
+    ...contract,
+    id: 'a',
+    name: 'Alpha',
+    my_amount: '0.00',
+    amount: '100.00',
+    effective_category_id: 'food',
+    next_due_on: '2026-01-01',
+  }
+  const last = { ...zebra, id: 'c', ended: true }
+  const report = {
+    groups: [],
+    totals: [],
+    dismissed: [],
+    rows: [
+      {
+        ...zebra,
+        ends_on: zebra.ends_on ?? undefined,
+        account: 'Cash',
+        direction: 'cost' as const,
+        amount: '12.99',
+        full_amount: zebra.amount,
+        monthly: '12.99',
+        estimate: false,
+        category: 'Bills',
+      },
+    ],
+  }
+  for (const sort of ['name', 'amount', 'category', 'next'] as const) {
+    for (const order of ['asc', 'desc'] as const) {
+      const rows = paymentRows(
+        report,
+        [zebra, last, alpha],
+        { sort, order },
+        () => 'Cash',
+        () => 'Food',
+      )
+      const expected = {
+        name: ['abc', 'bca'],
+        amount: ['abc', 'bca'],
+        category: ['cba', 'abc'],
+        next: ['abc', 'bac'],
+      }
+      expect(rows.map((row) => row.id).join('')).toBe(expected[sort][order === 'asc' ? 0 : 1])
+    }
+  }
+  expect(
+    paymentRows(
+      report,
+      [alpha, zebra],
+      { view: 'household', sort: 'amount' },
+      () => 'Cash',
+      () => 'Food',
+    ).map((row) => row.id),
+  ).toEqual(['b', 'a'])
+})

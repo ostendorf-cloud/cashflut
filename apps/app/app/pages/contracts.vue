@@ -82,12 +82,27 @@ const deletingIncome = ref(false)
 const filtered = computed(
   () => !!(filter.value.account_id || filter.value.category || filter.value.direction),
 )
+function categoryName(id: string) {
+  const category = categories.items.value.find((item) => item.id === id)
+  return category?.name ?? category?.key ?? ''
+}
 const rows = computed(() =>
   recurring.data.value
-    ? paymentRows(recurring.data.value, inView(contracts.data.value?.items), filter.value, accountName)
+    ? paymentRows(
+        recurring.data.value,
+        inView(contracts.data.value?.items),
+        filter.value,
+        accountName,
+        categoryName,
+      )
     : [],
 )
 const ended = computed(() => rows.value.filter((row) => row.contract?.ended))
+const endedList = useTemplateRef<HTMLDetailsElement>('endedList')
+watchEffect(() => {
+  if (endedList.value && ended.value.some((row) => row.id === route.query.payment))
+    endedList.value.open = true
+})
 const sections = computed(() =>
   (['cost', 'income'] as const)
     .map((direction) => ({
@@ -523,7 +538,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           @remove="removeRow(item)"
       /></CustomDetailList>
     </section>
-    <details v-if="ended.length" :open="ended.some((row) => row.id === route.query.payment)">
+    <details v-if="ended.length" ref="endedList">
       <summary>{{ t('contracts.ended.title') }} ({{ ended.length }})</summary>
       <section :aria-label="t('contracts.ended.title')">
         <CustomDetailList

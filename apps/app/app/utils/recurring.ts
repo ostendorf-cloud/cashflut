@@ -19,6 +19,7 @@ export function paymentRows(
   contracts: Contract[],
   filter: RecurringFilter,
   accountName: (id: string) => string,
+  categoryName: (id: string) => string = () => '',
 ) {
   const byId = new Map(contracts.map((c) => [c.id, c]))
   const rows: PaymentRow[] = []
@@ -43,7 +44,7 @@ export function paymentRows(
       direction: 'cost',
       account: accountName(c.account_id),
       category_id,
-      category: '',
+      category: category_id ? categoryName(category_id) : '',
       estimate: false,
       amount: filter.view === 'household' ? c.amount : c.my_amount,
       full_amount: c.amount,
@@ -52,16 +53,31 @@ export function paymentRows(
       next_due_on: final ? '' : c.next_due_on,
     })
   }
-  if (filter.sort === 'next' || !filter.sort) {
-    rows.sort((a, b) => {
-      if (!a.next_due_on || !b.next_due_on) return Number(!a.next_due_on) - Number(!b.next_due_on)
-      return (
-        (filter.order === 'desc' ? -1 : 1) * a.next_due_on.localeCompare(b.next_due_on) ||
-        a.id.localeCompare(b.id)
-      )
-    })
-  }
+  rows.sort((a, b) => {
+    if (a.direction !== b.direction) return a.direction === 'cost' ? -1 : 1
+    if (a.direction === 'income') return 0
+    const sort = filter.sort ?? 'next'
+    if (sort === 'next' && (!a.next_due_on || !b.next_due_on)) {
+      return Number(!a.next_due_on) - Number(!b.next_due_on) || compare(a.id, b.id)
+    }
+    const field = sort === 'next' ? 'next_due_on' : sort
+    const difference = field === 'amount' ? compareAmounts(a.amount, b.amount) : compare(a[field], b[field])
+    return (filter.order === 'desc' ? -difference : difference) || compare(a.id, b.id)
+  })
   return rows
+}
+
+function compare(a: string | bigint, b: string | bigint) {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function compareAmounts(a: string, b: string) {
+  const [left, fraction = ''] = a.split('.')
+  const [right, other = ''] = b.split('.')
+  return (
+    compare(BigInt(left!), BigInt(right!)) ||
+    compare(fraction.padEnd(other.length, '0'), other.padEnd(fraction.length, '0'))
+  )
 }
 
 export function expenseTotal(total: Schemas['RecurringTotal']) {

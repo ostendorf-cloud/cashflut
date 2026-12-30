@@ -497,6 +497,15 @@ function act(action: string) {
     sent = null
     answers = 'sentence'
   }
+  if (action === 'recurring-order') {
+    const base = state.contracts[0]!
+    state.contracts = [
+      { ...base, name: 'Rent', next_due_on: '2027-01-09' },
+      { ...base, id: id(403), name: 'Annual', interval: 'yearly', next_due_on: '2027-01-01' },
+      { ...base, id: id(404), name: 'Dues', interval: 'quarterly', next_due_on: '2027-01-01' },
+      ...state.contracts.slice(1),
+    ]
+  }
   if (action === 'short-history') {
     short = true
     receipts = [
