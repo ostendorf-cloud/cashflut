@@ -275,3 +275,18 @@ func TestAmbiguousPaymentContestsAllOccurrences(t *testing.T) {
 		t.Fatal("ambiguous payment left a contested occurrence available")
 	}
 }
+
+func TestExactMatchingUsesNameForTermsWithoutIBAN(t *testing.T) {
+	t.Parallel()
+	today := date(t, "2026-06-15")
+	c := monthlyContract(t, 0, "10", "2026-06-15")
+	in := input{contracts: []Contract{c}, charges: payments(t, "2026-06-15 10 Other", "2026-06-15 10 Streaming")}
+	for _, p := range in.charges {
+		p.Restricted = true
+		p.Party.IBAN = "shared"
+	}
+	v := in.resolve(t.Context(), today)
+	if len(v.claimed) != 1 || v.links[in.charges[1].ID].Target != c.ID {
+		t.Fatal("only the booking with the matching name should settle the occurrence")
+	}
+}

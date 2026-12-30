@@ -787,7 +787,13 @@ func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, o
 			day = payment.Date
 			clear(repeated)
 		}
+		lists := group.Lists(payment)
 		key := booking{payment.AccountID, payment.Currency, amount, payment.Party.compared()}
+		// A name can distinguish bookings with the same IBAN only when
+		// some matching terms omit the IBAN.
+		if key.party.iban != "" && len(lists[1]) == 0 {
+			key.party.name = ""
+		}
 		if prior, ok := repeated[key]; ok {
 			if !prior.due.IsZero() {
 				candidates[prior] = nil
@@ -797,7 +803,7 @@ func (in input) reserveExact(ctx context.Context, reserved map[uuid.UUID]bool, o
 		var match occurrence
 		var special bool
 	search:
-		for _, list := range group.Lists(payment) {
+		for _, list := range lists {
 			for _, entry := range list {
 				if ctx.Err() != nil {
 					return
