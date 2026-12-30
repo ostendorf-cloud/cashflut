@@ -201,7 +201,7 @@ func (s *Service) endClaim(ctx context.Context, c sqlcgen.ClaimBankSessionsRow) 
 }
 
 func (s *Service) endRegistered(ctx context.Context, user, app uuid.UUID, session secret.String) error {
-	client, id, err := s.Client(ctx, user)
+	client, id, err := s.Client(ctx, user, &app)
 	if err != nil {
 		return err
 	}

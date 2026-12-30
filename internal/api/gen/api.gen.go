@@ -2542,6 +2542,11 @@ type BankApplication struct {
 	// Examples: 6f1c2a9e-1111-4222-8333-944455556666
 	ApplicationId string `json:"application_id"`
 
+	// ConnectionCount Number of connections using this access.
+	//
+	// Examples: 2
+	ConnectionCount int `json:"connection_count"`
+
 	// CreatedAt When it was added.
 	//
 	// Examples: 2026-01-15T08:00:00Z
@@ -2551,6 +2556,11 @@ type BankApplication struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
+
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name string `json:"name"`
 
 	// Provider The provider.
 	//
@@ -2564,6 +2574,11 @@ type BankApplicationInput struct {
 	//
 	// Examples: 6f1c2a9e-1111-4222-8333-944455556666
 	ApplicationId string `json:"application_id"`
+
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name *string `json:"name,omitempty"`
 
 	// PrivateKey The private RSA key of the application in PEM.
 	//
@@ -2638,6 +2653,11 @@ type BankConnection struct {
 
 // BankConnectionInput The bank to connect.
 type BankConnectionInput struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	BankApplicationId *openapi_types.UUID `json:"bank_application_id,omitempty"`
+
 	// BankCountry The country as two letters.
 	//
 	// Examples: DE
@@ -9567,6 +9587,14 @@ type ListBankApplicationsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// RenameBankApplicationJSONBody defines body for RenameBankApplication for application/json ContentType.
+type RenameBankApplicationJSONBody struct {
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name string `json:"name"`
+}
+
 // ListBankConnectionsParams defines parameters for ListBankConnections.
 type ListBankConnectionsParams struct {
 	// Limit The most entries of a page.
@@ -9578,6 +9606,9 @@ type ListBankConnectionsParams struct {
 
 // ListBankCountriesParams defines parameters for ListBankCountries.
 type ListBankCountriesParams struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	BankApplicationId *openapi_types.UUID `form:"bank_application_id,omitempty" json:"bank_application_id,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9587,6 +9618,9 @@ type ListBankCountriesParams struct {
 
 // ListBanksParams defines parameters for ListBanks.
 type ListBanksParams struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	BankApplicationId *openapi_types.UUID `form:"bank_application_id,omitempty" json:"bank_application_id,omitempty"`
+
 	// Country The country as two letters.
 	Country string `form:"country" json:"country"`
 
@@ -10134,6 +10168,9 @@ type UploadAccountPictureMultipartRequestBody = AccountPictureInput
 // CreateBankApplicationJSONRequestBody defines body for CreateBankApplication for application/json ContentType.
 type CreateBankApplicationJSONRequestBody = BankApplicationInput
 
+// RenameBankApplicationJSONRequestBody defines body for RenameBankApplication for application/json ContentType.
+type RenameBankApplicationJSONRequestBody RenameBankApplicationJSONBody
+
 // CreateBankConnectionJSONRequestBody defines body for CreateBankConnection for application/json ContentType.
 type CreateBankConnectionJSONRequestBody = BankConnectionInput
 
@@ -10382,6 +10419,9 @@ type ServerInterface interface {
 	// DeleteBankApplication Delete a bank application
 	// (DELETE /v1/bank-applications/{id})
 	DeleteBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// RenameBankApplication Rename a bank application
+	// (PATCH /v1/bank-applications/{id})
+	RenameBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListBankConnections The own bank connections
 	// (GET /v1/bank-connections)
 	ListBankConnections(w http.ResponseWriter, r *http.Request, params ListBankConnectionsParams)
@@ -11587,6 +11627,32 @@ func (siw *ServerInterfaceWrapper) DeleteBankApplication(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// RenameBankApplication operation middleware
+func (siw *ServerInterfaceWrapper) RenameBankApplication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameBankApplication(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBankConnections operation middleware
 func (siw *ServerInterfaceWrapper) ListBankConnections(w http.ResponseWriter, r *http.Request) {
 
@@ -11734,6 +11800,19 @@ func (siw *ServerInterfaceWrapper) ListBankCountries(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBankCountriesParams
 
+	// ------------- Optional query parameter "bank_application_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank_application_id", r.URL.Query(), &params.BankApplicationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank_application_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank_application_id", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -11805,6 +11884,19 @@ func (siw *ServerInterfaceWrapper) ListBanks(w http.ResponseWriter, r *http.Requ
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBanksParams
+
+	// ------------- Optional query parameter "bank_application_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank_application_id", r.URL.Query(), &params.BankApplicationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank_application_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank_application_id", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "country" -------------
 
@@ -16998,6 +17090,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-applications", wrapper.ListBankApplications)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-applications", wrapper.CreateBankApplication)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.DeleteBankApplication)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.RenameBankApplication)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-countries", wrapper.ListBankCountries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/banks", wrapper.ListBanks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-logos/{id}/content", wrapper.GetBankLogoContent)
@@ -19088,6 +19181,95 @@ func (response DeleteBankApplication404ApplicationProblemPlusJSONResponse) Visit
 type DeleteBankApplication409ApplicationProblemPlusJSONResponse Problem
 
 func (response DeleteBankApplication409ApplicationProblemPlusJSONResponse) VisitDeleteBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplicationRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *RenameBankApplicationJSONRequestBody
+}
+
+type RenameBankApplicationResponseObject interface {
+	VisitRenameBankApplicationResponse(w http.ResponseWriter) error
+}
+
+type RenameBankApplication204Response struct {
+}
+
+func (response RenameBankApplication204Response) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RenameBankApplication400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RenameBankApplication400ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication401ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication401ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication403ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication403ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication404ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication404ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication409ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication409ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -32364,6 +32546,9 @@ type StrictServerInterface interface {
 	// DeleteBankApplication Delete a bank application
 	// (DELETE /v1/bank-applications/{id})
 	DeleteBankApplication(ctx context.Context, request DeleteBankApplicationRequestObject) (DeleteBankApplicationResponseObject, error)
+	// RenameBankApplication Rename a bank application
+	// (PATCH /v1/bank-applications/{id})
+	RenameBankApplication(ctx context.Context, request RenameBankApplicationRequestObject) (RenameBankApplicationResponseObject, error)
 	// ListBankConnections The own bank connections
 	// (GET /v1/bank-connections)
 	ListBankConnections(ctx context.Context, request ListBankConnectionsRequestObject) (ListBankConnectionsResponseObject, error)
@@ -33552,6 +33737,39 @@ func (sh *strictHandler) DeleteBankApplication(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteBankApplicationResponseObject); ok {
 		if err := validResponse.VisitDeleteBankApplicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameBankApplication operation middleware
+func (sh *strictHandler) RenameBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RenameBankApplicationRequestObject
+
+	request.Id = id
+
+	var body RenameBankApplicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameBankApplication(ctx, request.(RenameBankApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameBankApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameBankApplicationResponseObject); ok {
+		if err := validResponse.VisitRenameBankApplicationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

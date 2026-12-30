@@ -808,6 +808,7 @@ func TestARuleSavedWhileASyncMatchesImportedRows(t *testing.T) {
 	var c gen.BankConnection
 	p.do(http.MethodPost, "/v1/bank-connections",
 		map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry}, http.StatusCreated, &c)
+	p.seedBankLink(c, account)
 	p.callback(p.authorize(c.Id.String()))
 
 	// The batch stops at its second match, with another row of the same page still to go.

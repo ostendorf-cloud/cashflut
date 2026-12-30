@@ -288,7 +288,7 @@ func TestAConnectedAccountKeepsItsPicture(t *testing.T) {
 		"name": "Mine", "kind": "current", "currency": "EUR", "balance": "1", "date": today(), "iban": bankstub.CurrentIBAN,
 	}, http.StatusCreated, &a)
 	picture := p.addPicture(a.Id)
-	p.connect()
+	p.connectExisting(a.Id.String())
 	got := p.get1(a.Id)
 	if !got.Connected || got.PictureId == nil || *got.PictureId != picture || got.LogoId == nil || got.Institution == nil {
 		t.Fatalf("connected account = %+v", got)

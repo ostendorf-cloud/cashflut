@@ -287,7 +287,7 @@ func (w *Worker) sync(ctx context.Context, r *run) error {
 	if conn.ConsentExpiresAt != nil && !w.o.Now().Before(*conn.ConsentExpiresAt) {
 		return bank.ErrConsentExpired
 	}
-	client, _, err := w.o.Connections.Client(ctx, r.userID)
+	client, _, err := w.o.Connections.Client(ctx, r.userID, conn.BankApplicationID)
 	if err != nil {
 		return fmt.Errorf("load the bank application: %w", err)
 	}

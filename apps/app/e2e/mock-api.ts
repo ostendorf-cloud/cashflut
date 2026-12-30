@@ -1828,6 +1828,8 @@ createServer(async (request, response) => {
     const application = {
       id: id(counter++),
       provider: 'enablebanking',
+      name: String(body.name ?? 'Enable Banking'),
+      connection_count: 0,
       application_id: String(body.application_id),
       created_at: new Date().toISOString(),
     }

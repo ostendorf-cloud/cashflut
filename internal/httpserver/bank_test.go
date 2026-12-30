@@ -403,7 +403,7 @@ func TestBankApplicationsAndRemoval(t *testing.T) {
 	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "a", "private_key": f.key}, 422, "application_rejected")
 	f.bank.SetRejectApplications(false)
 	c := p.connect()
-	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "b", "private_key": f.key}, 409, "application_exists")
+	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "app-" + p.me.Name, "private_key": f.key}, 409, "application_exists")
 
 	var applications gen.BankApplicationList
 	p.get("/v1/bank-applications", &applications)
@@ -574,7 +574,7 @@ func TestBankDefaults(t *testing.T) {
 	path := "/v1/accounts/" + manual.Id.String()
 	p.refused(http.MethodPatch, path, map[string]any{"reset_kind": true, "name": "Ignored"}, 400, "invalid_request")
 	p.do(http.MethodPatch, path, map[string]any{"kind": "fixed_term"}, 200, nil)
-	c := p.connect()
+	c := p.connectExisting(manual.Id.String())
 	attached := p.account(bankstub.CurrentIBAN)
 	if attached.Id != manual.Id || attached.Name != manual.Name || attached.Kind != "fixed_term" || attached.BankKind == nil || *attached.BankKind != "current" || !*attached.KindOverridden || !*attached.NameOverridden {
 		t.Fatal("manual choices lost on attachment")
@@ -765,11 +765,11 @@ func TestBankCountries(t *testing.T) {
 
 	// The browser session also lasts a day, so check the boundary at the service.
 	f.clock.Advance(23 * time.Hour)
-	if _, err := f.connections.Countries(t.Context(), other.me.Id); err != nil {
+	if _, err := f.connections.Countries(t.Context(), other.me.Id, nil); err != nil {
 		t.Fatal("coverage expired before a day")
 	}
 	f.clock.Advance(time.Hour)
-	if _, err := f.connections.Countries(t.Context(), other.me.Id); err == nil {
+	if _, err := f.connections.Countries(t.Context(), other.me.Id, nil); err == nil {
 		t.Fatal("expired coverage still in use")
 	}
 }
@@ -815,7 +815,7 @@ func TestSyncRetriesUnreadableEntries(t *testing.T) {
 	page := func(rows ...string) string { return `{"transactions":[` + strings.Join(rows, ",") + `]}` }
 	first := legacy + "," + bad + "," + legacy + "," + row("HOLD", "8")
 	serve("", first, page(row("PDNG", "false")))
-	c := p.connect()
+	c := p.connectExisting(id)
 	if c.LastRun.State != "succeeded" || c.LastRun.Inserted != len(booked(t, p))-1 || c.LastRun.Inserted < 2 {
 		t.Fatal("missing bookings on either account")
 	}
@@ -1442,7 +1442,7 @@ func TestAbandonedSessionStaging(t *testing.T) {
 	p := f.signIn(t, ada)
 	c := p.connect()
 	q := p.authorize(c.Id.String()).Query()
-	client, app, err := f.connections.Client(t.Context(), p.me.Id)
+	client, app, err := f.connections.Client(t.Context(), p.me.Id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1500,5 +1500,32 @@ func TestBookingDetailsStayOffTheList(t *testing.T) {
 	}
 	if !incoming || !outgoing {
 		t.Fatal("need both booking directions")
+	}
+}
+
+func TestSeparateBankAccesses(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	first := p.connect()
+	var app gen.BankApplication
+	p.do(http.MethodPost, "/v1/bank-applications", map[string]any{"name": "Second", "application_id": "second", "private_key": f.key}, 201, &app)
+	p.refused(http.MethodGet, "/v1/banks?country=DE", nil, 409, "application_missing")
+	p.do(http.MethodPatch, "/v1/bank-applications/"+app.Id.String(), map[string]any{"name": "Joint"}, 204, nil)
+	var second gen.BankConnection
+	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry, "bank_application_id": app.Id}, 201, &second)
+	for _, c := range []gen.BankConnection{second, first} {
+		if p.callback(p.authorize(c.Id.String())) != "connected" {
+			t.Fatal("consent failed")
+		}
+		f.run(t)
+	}
+	var apps gen.BankApplicationList
+	p.get("/v1/bank-applications", &apps)
+	if len(apps.Items) != 2 || apps.Items[1].Name != "Joint" || apps.Items[0].ConnectionCount != 1 || apps.Items[1].ConnectionCount != 1 {
+		t.Fatal("wrong access labels or counts")
+	}
+	if f.count(t, "SELECT count(DISTINCT bank_connection_id) FROM account_links") != 2 || f.count(t, "SELECT count(*) FROM (SELECT external_id FROM accounts WHERE external_id IS NOT NULL GROUP BY external_id HAVING count(*)=2) repeated") == 0 {
+		t.Fatal("renewing one access must keep the other accounts separate")
 	}
 }

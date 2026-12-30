@@ -604,6 +604,50 @@ paths:
         "502":
           $ref: "#/components/responses/Problem"
   "/v1/bank-applications/{id}":
+    patch:
+      operationId: "renameBankApplication"
+      security:
+        - session: []
+          csrf: []
+      tags: ["banks"]
+      summary: "Rename a bank application"
+      description: "Changes only the display name."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required: ["name"]
+              properties:
+                name:
+                  type: "string"
+                  description: "A display name for this access."
+                  minLength: 1
+                  maxLength: 80
+                  examples: ["Personal"]
+      responses:
+        "400":
+          $ref: "#/components/responses/Problem"
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: "deleteBankApplication"
       security:
@@ -639,6 +683,12 @@ paths:
       summary: "List available bank countries"
       description: "Lists countries with personal account access through your registered application, in country code order."
       parameters:
+        - name: "bank_application_id"
+          in: "query"
+          description: "Cashflut access ID. Required with multiple accesses."
+          schema:
+            type: "string"
+            format: "uuid"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -668,6 +718,12 @@ paths:
       summary: "The banks of a country"
       description: "Needs an own application."
       parameters:
+        - name: "bank_application_id"
+          in: "query"
+          description: "Cashflut access ID. Required with multiple accesses."
+          schema:
+            type: "string"
+            format: "uuid"
         - name: "country"
           in: "query"
           required: true
@@ -9076,8 +9132,18 @@ components:
     BankApplication:
       type: "object"
       description: "The own application at a bank data provider. The private key is never returned."
-      required: ["id", "provider", "application_id", "created_at"]
+      required: ["id", "provider", "application_id", "created_at", "name", "connection_count"]
       properties:
+        name:
+          type: "string"
+          description: "A display name for this access."
+          minLength: 1
+          maxLength: 80
+          examples: ["Personal"]
+        connection_count:
+          type: "integer"
+          description: "Number of connections using this access."
+          examples: [2]
         id:
           type: "string"
           description: "The id."
@@ -9119,6 +9185,12 @@ components:
       description: "An application to add."
       required: ["application_id", "private_key"]
       properties:
+        name:
+          type: "string"
+          description: "A display name for this access."
+          minLength: 1
+          maxLength: 80
+          examples: ["Personal"]
         application_id:
           type: "string"
           description: "The id of the application."
@@ -9299,6 +9371,11 @@ components:
       description: "The bank to connect."
       required: ["bank_name", "bank_country"]
       properties:
+        bank_application_id:
+          type: "string"
+          format: "uuid"
+          description: "Cashflut access ID. Required with multiple accesses."
+          examples: ["01970000-0000-7000-8000-000000000001"]
         bank_name:
           type: "string"
           description: "The name from the list of banks."

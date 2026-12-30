@@ -422,7 +422,7 @@ func TestBankAndDepotDoNotShareAnAccount(t *testing.T) {
 	p.do(http.MethodPut, put, partOf("p", "cash:c", "clearing"), 200, nil)
 	var again gen.BankConnection
 	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": "DE"}, http.StatusCreated, &again)
-	if got := p.callback(p.authorize(again.Id.String())); got != "depot_linked" {
+	if got := p.callback(p.authorize(again.Id.String())); got != "connected" {
 		t.Errorf("a consent for a linked account: %s", got)
 	}
 	p.worthOf(a.Id, "5.00", gen.ValueAvailable)

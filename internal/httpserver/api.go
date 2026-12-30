@@ -208,8 +208,8 @@ func (a *api) DeclineInvitation(ctx context.Context, r gen.DeclineInvitationRequ
 	return gen.DeclineInvitation204Response{}, nil
 }
 
-func toApplication(id uuid.UUID, provider, applicationID string, created time.Time) gen.BankApplication {
-	return gen.BankApplication{Id: id, Provider: provider, ApplicationId: applicationID, CreatedAt: created}
+func toApplication(id uuid.UUID, provider, applicationID string, created time.Time, name string, count int) gen.BankApplication {
+	return gen.BankApplication{Name: name, ConnectionCount: count, Id: id, Provider: provider, ApplicationId: applicationID, CreatedAt: created}
 }
 
 func (a *api) ListBankApplications(ctx context.Context, r gen.ListBankApplicationsRequestObject) (gen.ListBankApplicationsResponseObject, error) {
@@ -223,7 +223,7 @@ func (a *api) ListBankApplications(ctx context.Context, r gen.ListBankApplicatio
 	}
 	out := gen.ListBankApplications200JSONResponse{Items: []gen.BankApplication{}, NextCursor: next, RedirectUrl: a.Connections.RedirectURL()}
 	for _, x := range rows {
-		out.Items = append(out.Items, toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt))
+		out.Items = append(out.Items, toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt, x.Name, int(x.ConnectionCount)))
 	}
 	return out, nil
 }
@@ -237,11 +237,18 @@ func (a *api) CreateBankApplication(ctx context.Context, r gen.CreateBankApplica
 		at := a.Now().Add(retry)
 		return nil, &fault.Error{Status: 429, Code: "rate_limited", RetryAt: &at}
 	}
-	x, err := a.Connections.CreateApplication(ctx, id, r.Body.ApplicationId, secret.String(*r.Body.PrivateKey))
+	x, err := a.Connections.CreateApplication(ctx, id, r.Body.ApplicationId, secret.String(*r.Body.PrivateKey), r.Body.Name)
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateBankApplication201JSONResponse(toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt)), nil
+	return gen.CreateBankApplication201JSONResponse(toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt, x.Name, 0)), nil
+}
+
+func (a *api) RenameBankApplication(ctx context.Context, r gen.RenameBankApplicationRequestObject) (gen.RenameBankApplicationResponseObject, error) {
+	if err := a.Connections.RenameApplication(ctx, userFrom(ctx).ID, r.Id, r.Body.Name); err != nil {
+		return nil, err
+	}
+	return gen.RenameBankApplication204Response{}, nil
 }
 
 func (a *api) DeleteBankApplication(ctx context.Context, r gen.DeleteBankApplicationRequestObject) (gen.DeleteBankApplicationResponseObject, error) {
@@ -252,7 +259,7 @@ func (a *api) DeleteBankApplication(ctx context.Context, r gen.DeleteBankApplica
 }
 
 func (a *api) ListBankCountries(ctx context.Context, r gen.ListBankCountriesRequestObject) (gen.ListBankCountriesResponseObject, error) {
-	codes, err := a.Connections.Countries(ctx, userFrom(ctx).ID)
+	codes, err := a.Connections.Countries(ctx, userFrom(ctx).ID, r.Params.BankApplicationId)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +276,7 @@ func (a *api) ListBanks(ctx context.Context, r gen.ListBanksRequestObject) (gen.
 	if len(country) != 2 || strings.ToUpper(country) != country {
 		return nil, fault.Invalid
 	}
-	banks, err := a.Connections.Banks(ctx, userFrom(ctx).ID, country)
+	banks, err := a.Connections.Banks(ctx, userFrom(ctx).ID, country, r.Params.BankApplicationId)
 	if err != nil {
 		return nil, err
 	}
@@ -324,7 +331,7 @@ func (a *api) CreateBankConnection(ctx context.Context, r gen.CreateBankConnecti
 	if r.Body == nil {
 		return nil, fault.Invalid
 	}
-	c, err := a.Connections.Create(ctx, userFrom(ctx).ID, r.Body.BankName, r.Body.BankCountry)
+	c, err := a.Connections.Create(ctx, userFrom(ctx).ID, r.Body.BankName, r.Body.BankCountry, r.Body.BankApplicationId)
 	if err != nil {
 		return nil, err
 	}

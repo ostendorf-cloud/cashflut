@@ -128,6 +128,7 @@ type BankApplication struct {
 	KeyID         string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Name          string
 }
 
 type BankConnection struct {

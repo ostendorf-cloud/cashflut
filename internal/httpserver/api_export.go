@@ -149,7 +149,7 @@ func toDataExport(data export.Data) gen.DataExport {
 		out.Household = &gen.ExportHousehold{Name: data.Household, People: &people, PersonShares: &shares, Registrations: &registrations, Rules: &rules, Contributions: &incomes}
 	}
 	for _, x := range data.Applications {
-		out.BankApplications = append(out.BankApplications, toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt))
+		out.BankApplications = append(out.BankApplications, toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt, x.Name, int(x.ConnectionCount)))
 	}
 	for _, c := range data.Connections {
 		out.BankConnections = append(out.BankConnections, gen.ExportConnection{

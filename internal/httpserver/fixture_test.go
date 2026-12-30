@@ -573,10 +573,18 @@ func (p *person) callback(back *url.URL) string {
 
 // connect adds the application, connects the stub bank and runs the first sync.
 func (p *person) connect() gen.BankConnection {
+	return p.connectExisting("")
+}
+
+// connectExisting seeds a link from an earlier release before renewing consent.
+func (p *person) connectExisting(account string) gen.BankConnection {
 	p.t.Helper()
 	p.addApplication()
 	var c gen.BankConnection
 	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry}, http.StatusCreated, &c)
+	if account != "" {
+		p.seedBankLink(c, account)
+	}
 	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
 		p.t.Fatalf("result = %s, log: %s", got, p.f.log)
 	}
@@ -742,4 +750,9 @@ func (p *person) pending() []gen.PendingTransaction {
 	var list gen.PendingTransactionList
 	p.get("/v1/pending-transactions?limit=200", &list)
 	return list.Items
+}
+
+func (p *person) seedBankLink(c gen.BankConnection, account string) {
+	p.t.Helper()
+	p.f.exec(p.t, "INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid) VALUES (uuidv7(),$1,$2,$3,'old')", p.me.Id, c.Id, account)
 }

@@ -310,7 +310,11 @@ export interface paths {
         delete: operations["deleteBankApplication"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename a bank application
+         * @description Changes only the display name.
+         */
+        patch: operations["renameBankApplication"];
         trace?: never;
     };
     "/v1/bank-countries": {
@@ -4430,6 +4434,16 @@ export interface components {
         /** @description The own application at a bank data provider. The private key is never returned. */
         BankApplication: {
             /**
+             * @description A display name for this access.
+             * @example Personal
+             */
+            name: string;
+            /**
+             * @description Number of connections using this access.
+             * @example 2
+             */
+            connection_count: number;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -4469,6 +4483,11 @@ export interface components {
         };
         /** @description An application to add. */
         BankApplicationInput: {
+            /**
+             * @description A display name for this access.
+             * @example Personal
+             */
+            name?: string;
             /**
              * @description The id of the application.
              * @example 6f1c2a9e-1111-4222-8333-944455556666
@@ -4631,6 +4650,12 @@ export interface components {
         };
         /** @description The bank to connect. */
         BankConnectionInput: {
+            /**
+             * Format: uuid
+             * @description Cashflut access ID. Required with multiple accesses.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            bank_application_id?: string;
             /**
              * @description The name from the list of banks.
              * @example Stub Bank
@@ -12154,9 +12179,50 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    renameBankApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description A display name for this access.
+                     * @example Personal
+                     */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     listBankCountries: {
         parameters: {
             query?: {
+                /** @description Cashflut access ID. Required with multiple accesses. */
+                bank_application_id?: string;
                 /**
                  * @description The most entries of a page.
                  * @example 50
@@ -12203,6 +12269,8 @@ export interface operations {
     listBanks: {
         parameters: {
             query: {
+                /** @description Cashflut access ID. Required with multiple accesses. */
+                bank_application_id?: string;
                 /**
                  * @description The country as two letters.
                  * @example DE

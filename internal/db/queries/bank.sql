@@ -1,16 +1,24 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: ListBankApplications :many
-SELECT id, provider, application_id, created_at FROM bank_applications WHERE user_id = @user_id ORDER BY id LIMIT 10;
+SELECT a.id, a.provider, a.application_id, a.created_at, a.name,
+       (SELECT count(*) FROM bank_connections c WHERE c.user_id = a.user_id AND c.bank_application_id = a.id AND c.deleted_at IS NULL)::int AS connection_count
+FROM bank_applications a WHERE a.user_id = @user_id ORDER BY a.id;
+
+-- name: RenameBankApplication :execrows
+UPDATE bank_applications SET name = @name, updated_at = now() WHERE user_id = @user_id AND id = @id;
 
 -- name: GetBankApplication :one
 SELECT id, application_id, private_key, key_id FROM bank_applications
-WHERE user_id = @user_id AND provider = @provider;
+WHERE bank_applications.user_id = @user_id AND bank_applications.provider = @provider
+  AND (sqlc.narg(access_id)::uuid IS NULL OR id = sqlc.narg(access_id))
+  AND (sqlc.narg(access_id)::uuid IS NOT NULL OR
+       (SELECT count(*) FROM bank_applications b WHERE b.user_id = @user_id AND b.provider = @provider) = 1);
 
 -- name: InsertBankApplication :one
-INSERT INTO bank_applications (id, user_id, provider, application_id, private_key, key_id)
-VALUES (@id, @user_id, @provider, @application_id, @private_key, @key_id)
-RETURNING id, provider, application_id, created_at;
+INSERT INTO bank_applications (id, user_id, provider, application_id, private_key, key_id, name)
+VALUES (@id, @user_id, @provider, @application_id, @private_key, @key_id, @name)
+RETURNING id, provider, application_id, created_at, name;
 
 -- name: DeleteBankApplication :execrows
 DELETE FROM bank_applications WHERE id = @id AND user_id = @user_id;
@@ -110,12 +118,15 @@ LIMIT 4000
 FOR UPDATE OF a;
 
 -- name: FindOwnAccountByExternalID :one
-SELECT id, space_id FROM accounts WHERE managed_by = @managed_by AND external_id = @external_id;
+SELECT id, space_id FROM accounts WHERE managed_by = @managed_by AND external_id = @external_id
+  AND id IN (SELECT account_id FROM account_links WHERE bank_connection_id = @bank_connection_id AND user_id = @managed_by);
 
 -- name: FindOwnAccountByIBAN :one
 -- Only for an account that one of the two sides knows without a hash.
 SELECT id, space_id FROM accounts
 WHERE managed_by = sqlc.arg(managed_by) AND iban = sqlc.arg(iban) AND currency = sqlc.arg(currency)
+  AND (sqlc.narg(connection_id)::uuid IS NULL OR id IN (
+    SELECT account_id FROM account_links WHERE bank_connection_id = sqlc.narg(connection_id) AND user_id = @managed_by))
   AND (external_id IS NULL OR sqlc.arg(has_external_id)::boolean = false)
 ORDER BY id
 LIMIT 1;
