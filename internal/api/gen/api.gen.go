@@ -4250,6 +4250,11 @@ type DepotLink struct {
 	// Examples: 68dbc0b6cf3c111e1be1d411
 	PortfolioId string `json:"portfolio_id"`
 
+	// PortfolioName The last portfolio label returned to the owner.
+	//
+	// Examples: Savings
+	PortfolioName *string `json:"portfolio_name,omitempty"`
+
 	// StartedAt When the link began.
 	//
 	// Examples: 2026-01-15T08:00:00Z
@@ -10259,6 +10264,8 @@ type CreateDepotConnectionJSONRequestBody = DepotConnectionInput
 type AuthorizeDepotConnectionJSONRequestBody = AuthorizeInput
 
 // LinkDepotAccountJSONRequestBody defines body for LinkDepotAccount for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type LinkDepotAccountJSONRequestBody = DepotLinkInput
 
 // CreateGoalJSONRequestBody defines body for CreateGoal for application/json ContentType.
@@ -10605,11 +10612,10 @@ type ServerInterface interface {
 	// AuthorizeDepotConnection Start the consent at Parqet
 	// (POST /v1/depot-connections/{id}/authorize)
 	AuthorizeDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-	// UnlinkDepotAccount End the link of an account
-	// (DELETE /v1/depot-connections/{id}/links/{account_id})
-	UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
-	// LinkDepotAccount Let a part of a depot give the value of an account
+	// LinkDepotAccount Check an existing portfolio association
 	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	LinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
 	// ListDepotPortfolios The portfolios and their parts
 	// (GET /v1/depot-connections/{id}/portfolios)
@@ -13236,41 +13242,6 @@ func (siw *ServerInterfaceWrapper) AuthorizeDepotConnection(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AuthorizeDepotConnection(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnlinkDepotAccount operation middleware
-func (siw *ServerInterfaceWrapper) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "account_id" -------------
-	var accountId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnlinkDepotAccount(w, r, id, accountId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17187,7 +17158,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/authorize", wrapper.AuthorizeDepotConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/sync", wrapper.SyncDepotConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/depot-connections/{id}/portfolios", wrapper.ListDepotPortfolios)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.UnlinkDepotAccount)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.LinkDepotAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts", wrapper.CreateAccount)
@@ -23155,67 +23125,6 @@ func (response AuthorizeDepotConnection403ApplicationProblemPlusJSONResponse) Vi
 type AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse Problem
 
 func (response AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccountRequestObject struct {
-	Id        openapi_types.UUID `json:"id"`
-	AccountId openapi_types.UUID `json:"account_id"`
-}
-
-type UnlinkDepotAccountResponseObject interface {
-	VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error
-}
-
-type UnlinkDepotAccount204Response struct {
-}
-
-func (response UnlinkDepotAccount204Response) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UnlinkDepotAccount401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response UnlinkDepotAccount401ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccount403ApplicationProblemPlusJSONResponse Problem
-
-func (response UnlinkDepotAccount403ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccount404ApplicationProblemPlusJSONResponse Problem
-
-func (response UnlinkDepotAccount404ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -32850,11 +32759,10 @@ type StrictServerInterface interface {
 	// AuthorizeDepotConnection Start the consent at Parqet
 	// (POST /v1/depot-connections/{id}/authorize)
 	AuthorizeDepotConnection(ctx context.Context, request AuthorizeDepotConnectionRequestObject) (AuthorizeDepotConnectionResponseObject, error)
-	// UnlinkDepotAccount End the link of an account
-	// (DELETE /v1/depot-connections/{id}/links/{account_id})
-	UnlinkDepotAccount(ctx context.Context, request UnlinkDepotAccountRequestObject) (UnlinkDepotAccountResponseObject, error)
-	// LinkDepotAccount Let a part of a depot give the value of an account
+	// LinkDepotAccount Check an existing portfolio association
 	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	LinkDepotAccount(ctx context.Context, request LinkDepotAccountRequestObject) (LinkDepotAccountResponseObject, error)
 	// ListDepotPortfolios The portfolios and their parts
 	// (GET /v1/depot-connections/{id}/portfolios)
@@ -35279,33 +35187,6 @@ func (sh *strictHandler) AuthorizeDepotConnection(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AuthorizeDepotConnectionResponseObject); ok {
 		if err := validResponse.VisitAuthorizeDepotConnectionResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnlinkDepotAccount operation middleware
-func (sh *strictHandler) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID) {
-	var request UnlinkDepotAccountRequestObject
-
-	request.Id = id
-	request.AccountId = accountId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.UnlinkDepotAccount(ctx, request.(UnlinkDepotAccountRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnlinkDepotAccount")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UnlinkDepotAccountResponseObject); ok {
-		if err := validResponse.VisitUnlinkDepotAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

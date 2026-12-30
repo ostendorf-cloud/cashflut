@@ -1145,8 +1145,9 @@ paths:
     put:
       operationId: "linkDepotAccount"
       tags: ["depots"]
-      summary: "Let a part of a depot give the value of an account"
-      description: "Reads the part from Parqet and stores its value for today. Only the person who manages the account. The account needs the currency and a kind of the part and no bank connection. The same part again changes nothing. Another part ends the link before."
+      deprecated: true
+      summary: "Check an existing portfolio association"
+      description: "Pre-1.0 breaking change. Only repeating an existing link succeeds. New accounts are created on discovery. Use the account switch to suspend or resume an account."
       parameters:
         - name: "id"
           in: "path"
@@ -1190,37 +1191,6 @@ paths:
         "429":
           $ref: "#/components/responses/Problem"
         "502":
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: "unlinkDepotAccount"
-      tags: ["depots"]
-      summary: "End the link of an account"
-      description: "The values of the past stay. The last one stands with its day until a new balance replaces it."
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          description: "The id."
-          schema:
-            type: "string"
-            format: "uuid"
-          example: "01970000-0000-7000-8000-000000000001"
-        - name: "account_id"
-          in: "path"
-          required: true
-          description: "The account."
-          schema:
-            type: "string"
-            format: "uuid"
-          example: "01970000-0000-7000-8000-000000000001"
-      responses:
-        "204":
-          description: "Done."
-        "401":
-          $ref: "#/components/responses/Problem"
-        "403":
-          $ref: "#/components/responses/Problem"
-        "404":
           $ref: "#/components/responses/Problem"
   "/v1/accounts":
     get:
@@ -9492,6 +9462,10 @@ components:
       description: "An account that takes its value from a part of a portfolio."
       required: ["account_id", "account_name", "kind", "portfolio_id", "part_id", "currency", "started_at", "failed"]
       properties:
+        portfolio_name:
+          type: "string"
+          description: "The last portfolio label returned to the owner."
+          examples: ["Savings"]
         account_id:
           type: "string"
           description: "The account."

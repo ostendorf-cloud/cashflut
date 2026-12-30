@@ -414,6 +414,18 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				return err
 			})
 		}
+		if strings.HasSuffix(source.Path, "_enabled_accounts.sql") {
+			var id string
+			if err := conn.QueryRowContext(t.Context(), "UPDATE accounts SET enabled=false WHERE id=(SELECT min(id::text)::uuid FROM accounts) RETURNING id").Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil {
+				t.Fatal("downgrade discarded disabled state")
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE accounts SET enabled=true WHERE id=$1", id); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_parqet_depots.sql") {
 			checkDepots(t, conn, func() error {
 				_, err := provider.ApplyVersion(t.Context(), source.Version, false)

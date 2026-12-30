@@ -501,7 +501,7 @@
       "confirmTitle": "Delete the account {name}?",
       "confirmText": "Its balances and transactions are deleted. This cannot be undone.",
       "done": "The account is deleted.",
-      "linked": "This account takes its value from Parqet. Unlink it first, then you can delete the account."
+      "linked": "This account still receives values from Parqet. Remove the whole connection before deleting it."
     },
     "household": {
       "title": "Household",
@@ -726,9 +726,25 @@
       "done": "You left the household."
     }
   },
+  "links": {
+    "accounts": "Accounts",
+    "history": "Switched-off accounts stop updating and no longer count, even in past totals. Your history stays saved.",
+    "same": "Also reported by {name}",
+    "count": "{on} of {total} accounts active",
+    "duplicate": "Possible duplicate",
+    "sync": "Last sync {time}",
+    "scope": "Sync, renewal and removal affect all these portfolios together. {names}",
+    "add": "Add",
+    "bank": "Bank account",
+    "depot": "Depot",
+    "manual": "Manage an account by hand",
+    "accesses": "Enable Banking accesses",
+    "manage": "Manage",
+    "use": "Use access"
+  },
   "banks": {
     "title": "Connections",
-    "description": "{product} reads your accounts through your own application at Enable Banking. It can only read, never pay.",
+    "description": "Manage your banks, portfolios and accesses.",
     "steps": {
       "register": "Register a production application at Enable Banking with this redirect address.",
       "site": "Open Enable Banking",
@@ -772,12 +788,7 @@
       "noMatch": "No bank matches your search."
     },
     "connections": {
-      "title": "Connections",
-      "empty": "No bank is connected. Choose one below.",
-      "missingTitle": "Missing accounts",
       "restricted": "With restricted access, Enable Banking only returns accounts you link to your application in the control panel.",
-      "firstConsent": "For a pending connection, choose “{give}”.",
-      "linkedAccount": "If you link another account after giving consent, choose “{renew}” on that connection.",
       "manual": "Your bank may leave some accounts out of its interface. If the account still does not appear, you can add it by hand.",
       "consentEnds": "Consent ends",
       "noConsent": "No consent yet",
@@ -832,7 +843,7 @@
     "dismiss": "Hide message",
     "depot_linked": {
       "title": "The bank was not connected",
-      "text": "One of the accounts takes its value from Parqet. Unlink it under Depots through Parqet, then give your consent again."
+      "text": "A portfolio already supplies a value for this account. Check your connections."
     }
   },
   "settings": {
@@ -1018,9 +1029,9 @@
       "accountConnected": "A bank connection still reads this account. Remove the connection first.",
       "notManager": "Only the person who manages the account can do this.",
       "sharesExceed": "The shares are more than 100 percent together. Lower one of them.",
-      "applicationExists": "An application is already stored. Delete it first to enter another.",
+      "applicationExists": "This application ID is already registered.",
       "applicationInUse": "A connection still uses the application. Remove the connections first.",
-      "applicationMissing": "There is no application yet. Add it on the page Connections.",
+      "applicationMissing": "Choose an access or add an application under Connections.",
       "applicationRejected": "Enable Banking refused the application. Check the ID, the key file and that the application is active.",
       "connectionNotActive": "The connection has no valid consent. Renew it.",
       "syncLimitReached": "The bank declined the manual sync. Try again on {time}.",
@@ -1055,9 +1066,9 @@
       "aiForbidden": "Check the model policy or enter your own key.",
       "aiUnconfirmed": "Every member must confirm this recipient in settings.",
       "aiLimit": "Try again after midnight UTC.",
-      "accountDepotLinked": "The value of this account comes from Parqet. Unlink it on the page Connections first.",
+      "accountDepotLinked": "Parqet still supplies the balance of this account.",
       "depotBusy": "Parqet is being read right now. Try again in a moment.",
-      "depotPartLinked": "This part of the portfolio already gives the value of another account. Unlink that account first.",
+      "depotPartLinked": "This portfolio part already belongs to an account.",
       "depotPartUnavailable": "Parqet gives no complete value for this part right now. Check the portfolio in Parqet, then try again.",
       "depotCurrencyMismatch": "The account and this part of the portfolio have different currencies. Choose an account in the same currency.",
       "depotKindMismatch": "The kind of the account does not fit this part of the portfolio. Securities need a depot, a clearing account a current account and savings a savings account.",
@@ -2156,7 +2167,7 @@
     "result": {
       "connected": {
         "title": "Parqet connected",
-        "text": "Choose below which part of the portfolio gives the value of which account. Nothing counts before that."
+        "text": "Cashflut creates accounts for securities and cash. Check for duplicate balances."
       },
       "refused": {
         "title": "No access given",
@@ -2189,54 +2200,16 @@
       "problem": "Problem",
       "nextRead": "Next read",
       "soon": "Within a minute",
-      "links": "Linked accounts",
-      "noLinks": "No account takes its value from this connection yet.",
-      "incomplete": "The latest read gave no complete value. The last one stays.",
       "refresh": "Read now",
       "refreshStarted": "{product} reads Parqet now.",
       "limit": "Parqet takes no more requests for now. Try again on {time}.",
       "allow": "Allow access",
       "renew": "Renew access",
-      "choose": "Choose accounts",
-      "hide": "Hide the portfolios",
       "remove": "Remove connection",
       "removeTitle": "Remove the connection to Parqet?",
       "removeText": "{product} deletes its access and reads nothing new. Accounts and values so far stay. Delete the integration in Parqet too if you no longer need it.",
       "removed": "The connection to Parqet is removed.",
       "broker": "{product} reads what Parqet has. To bring new trades of your broker into Parqet, start the sync there."
-    },
-    "kind": {
-      "securities": "Securities",
-      "clearing": "Clearing account",
-      "savings": "Savings"
-    },
-    "unlink": {
-      "action": "Unlink",
-      "title": "Unlink {name}?",
-      "text": "The last value stays with its date until you set a balance by hand or a bank gives one. Values so far stay.",
-      "done": "{name} is unlinked."
-    },
-    "map": {
-      "title": "Portfolios in Parqet",
-      "text": "Choose an account for each part that should count. A part without an account does not count.",
-      "savingsHint": "Clearing accounts and savings accounts appear as separate cash. If one is missing here, Parqet does not have it. Keep that account by hand.",
-      "empty": "This Parqet account has no portfolio. Create one in Parqet, then load the list again.",
-      "unnamed": "Portfolio without a name",
-      "cash": "Cash",
-      "positions": "No position | {count} position | {count} positions",
-      "noValue": "No complete value",
-      "noValueText": "Parqet gives no complete value for this part, so it cannot be linked now.",
-      "linked": "Gives the value of {name}.",
-      "excluded": "Left out. This cash often already comes from the bank connection of Trade Republic and would then count twice.",
-      "include": "Link anyway",
-      "account": "Account for {part}",
-      "choose": "Choose an account",
-      "missing": "Choose an account first.",
-      "link": "Link account",
-      "done": "{name} now takes its value from Parqet.",
-      "noDepot": "No depot in {currency} is free. Add an account of the kind Depot first.",
-      "noCash": "No account in {currency} is free. Add a current account or a savings account without a bank connection first.",
-      "toAccounts": "Open accounts"
     }
   },
   "valuation": {

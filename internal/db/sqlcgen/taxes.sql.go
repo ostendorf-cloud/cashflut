@@ -378,7 +378,7 @@ SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visibl
        m.kind_key, m.kind_id, k.name AS kind_name, m.note, m.tax_year,
        COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer)::integer AS year
 FROM tax_marks m
-LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
+LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
 LEFT JOIN accounts a ON a.id = t.account_id
 LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
@@ -391,23 +391,25 @@ CROSS JOIN LATERAL (
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1
-  AND ($2::uuid IS NULL OR m.id = $2)
-  AND ($3::integer IS NULL
-       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = $3)
-  AND ($4::text IS NULL
+  AND ($2::boolean OR t.id IS NULL OR a.enabled)
+  AND ($3::uuid IS NULL OR m.id = $3)
+  AND ($4::integer IS NULL
+       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = $4)
+  AND ($5::text IS NULL
        OR (COALESCE(t.booking_date, m.booking_date), m.id)
-          < (CAST(CAST($4 AS text) AS date), $5::uuid))
+          < (CAST(CAST($5 AS text) AS date), $6::uuid))
 ORDER BY COALESCE(t.booking_date, m.booking_date) DESC, m.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListTaxMarksParams struct {
-	UserID    uuid.UUID
-	ID        *uuid.UUID
-	Year      *int32
-	AfterDate *string
-	AfterID   *uuid.UUID
-	MaxRows   int32
+	UserID          uuid.UUID
+	IncludeDisabled bool
+	ID              *uuid.UUID
+	Year            *int32
+	AfterDate       *string
+	AfterID         *uuid.UUID
+	MaxRows         int32
 }
 
 type ListTaxMarksRow struct {
@@ -438,6 +440,7 @@ type ListTaxMarksRow struct {
 func (q *Queries) ListTaxMarks(ctx context.Context, arg ListTaxMarksParams) ([]ListTaxMarksRow, error) {
 	rows, err := q.db.Query(ctx, listTaxMarks,
 		arg.UserID,
+		arg.IncludeDisabled,
 		arg.ID,
 		arg.Year,
 		arg.AfterDate,
@@ -544,9 +547,10 @@ FROM (
     SELECT COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) AS year,
            (SELECT count(*) FROM tax_receipts r WHERE r.user_id = m.user_id AND r.tax_mark_id = m.id) AS receipts
     FROM tax_marks m
-    LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
+    LEFT JOIN transactions t ON t.id = m.transaction_id
          AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
     WHERE m.user_id = $1
+      AND (t.id IS NULL OR EXISTS (SELECT FROM accounts live WHERE live.id = t.account_id AND live.enabled))
 ) y
 GROUP BY y.year
 ORDER BY y.year DESC

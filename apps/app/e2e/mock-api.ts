@@ -926,10 +926,29 @@ createServer(async (request, response) => {
         return send(response, 201, account)
       }
       if (failing) return problem(response, 500, 'internal')
-      return send(response, 200, page(state.accounts))
+      if (url.searchParams.get('connections') === 'true') {
+        return send(
+          response,
+          200,
+          page(
+            state.accounts
+              .filter((a) => a.connected || a.connection_id)
+              .map((a) => ({
+                ...a,
+                connection_id: a.connection_id ?? state.connections[0]?.id,
+                enabled: a.enabled ?? true,
+              })),
+          ),
+        )
+      }
+      return send(response, 200, page(state.accounts.filter((a) => a.enabled !== false)))
     }
     const account = state.accounts.find((entry) => entry.id === item)
     if (!account) return problem(response, 404, 'not_found')
+    if (action === 'enabled') {
+      account.enabled = Boolean(body.enabled)
+      return send(response, 204)
+    }
     if (action === 'positions') {
       return send(response, 200, { ...page(positions), valuation: account.valuation })
     }
@@ -1872,6 +1891,45 @@ createServer(async (request, response) => {
     if (action === 'authorize') {
       // Parqet is not part of the test: its page is the return to the app.
       connection.state = 'active'
+      const portfolio = portfolios[connection.client_id]
+      if (portfolio && !connection.links.length) {
+        for (const [index, part] of portfolio.parts.entries()) {
+          if (!part.amount) continue
+          const target = connection.client_id === 'client-tr' ? [111, 115] : [112, 113, 114]
+          const account = state.accounts.find((a) => a.id === id(target[index] ?? 0))
+          if (!account) continue
+          account.enabled = true
+          account.connection_id = connection.id
+          const at = new Date().toISOString()
+          connection.links.push({
+            account_id: account.id,
+            account_name: account.name,
+            kind: part.type === 'securities' ? 'securities' : 'clearing',
+            portfolio_name: portfolio.name,
+            portfolio_id: portfolio.id,
+            part_id: part.id,
+            currency: part.currency,
+            started_at: at,
+            failed: false,
+          })
+          connection.last_success_at = connection.last_attempt_at = at
+          connection.next_read_at = new Date(Date.now() + 86_400_000).toISOString()
+          const balance = { amount: part.amount, as_of: at.slice(0, 10) }
+          account.balance = balance
+          account.my_balance = part.amount
+          account.balances = [{ currency: part.currency, balance, my_balance: part.amount }]
+          account.valuation = {
+            source: 'depot',
+            availability: 'available',
+            linked: true,
+            as_of: at.slice(0, 10),
+            fetched_at: at,
+            broker_read_at: null,
+            quoted_at: null,
+            stale_reasons: [],
+          }
+        }
+      }
       connection.error_code = null
       return send(response, 200, {
         authorization_url: `${appOrigin}/${String(body.locale)}/connections?depot=connected`,
@@ -1886,46 +1944,6 @@ createServer(async (request, response) => {
         return problem(response, 429, 'depot_rate_limited', { retry_at: connection.retry_at })
       }
       return send(response, 202)
-    }
-    if (action === 'links') {
-      const account = state.accounts.find((entry) => entry.id === url.pathname.split('/').at(-1))
-      if (!account) return problem(response, 404, 'not_found')
-      if (method === 'DELETE') {
-        connection.links = connection.links.filter((entry) => entry.account_id !== account.id)
-        if (account.valuation) account.valuation.linked = false
-        return send(response, 204)
-      }
-      const portfolio = portfolios[connection.client_id]
-      const part = portfolio?.parts.find((entry) => entry.id === body.part_id)
-      if (!portfolio || !part?.amount) return problem(response, 409, 'depot_part_unavailable')
-      const at = new Date().toISOString()
-      connection.links.push({
-        account_id: account.id,
-        account_name: account.name,
-        kind: body.kind as Schemas['DepotPartKind'],
-        portfolio_id: portfolio.id,
-        part_id: part.id,
-        currency: part.currency,
-        started_at: at,
-        failed: false,
-      })
-      connection.last_success_at = connection.last_attempt_at = at
-      connection.next_read_at = new Date(Date.now() + 86_400_000).toISOString()
-      const balance = { amount: part.amount, as_of: at.slice(0, 10) }
-      account.balance = balance
-      account.my_balance = part.amount
-      account.balances = [{ currency: part.currency, balance, my_balance: part.amount }]
-      account.valuation = {
-        source: 'depot',
-        availability: 'available',
-        linked: true,
-        as_of: at.slice(0, 10),
-        fetched_at: at,
-        broker_read_at: null,
-        quoted_at: null,
-        stale_reasons: [],
-      }
-      return send(response, 200, connection)
     }
     state.depots = state.depots.filter((entry) => entry !== connection)
     for (const link of connection.links) {

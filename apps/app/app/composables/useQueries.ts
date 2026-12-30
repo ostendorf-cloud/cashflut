@@ -241,22 +241,14 @@ export function useDepotsQuery() {
   })
 }
 
-/**
- * The portfolios behind a connection. The server asks Parqet for each of them, so no live event reads
- * them again. What is linked is in the connection.
- */
-export function useDepotPortfoliosQuery(id: string) {
+export function useConnectedAccountsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['depot-portfolios', id],
-    staleTime: 10 * 60_000,
+    key: () => ['accounts', 'connections'],
     query: ({ signal }) =>
-      collect(async (cursor) =>
+      collectCatalog(async (cursor) =>
         body(
-          await $api.GET('/v1/depot-connections/{id}/portfolios', {
-            params: { path: { id }, query: { limit: 10, cursor } },
-            signal,
-          }),
+          await $api.GET('/v1/accounts', { params: { query: { connections: true, limit, cursor } }, signal }),
         ),
       ),
   })

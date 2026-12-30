@@ -108,9 +108,15 @@ SELECT id, kind, currency FROM depot_links WHERE account_id = @account_id AND en
 INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at)
 VALUES (@id, @space_id, @account_id, @kind, @currency, @started_at);
 
--- name: InsertDepotMapping :exec
+-- name: InsertDepotMapping :execrows
 INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
-VALUES (@id, @user_id, @connection_id, @link_id, @provider, @portfolio_id, @part_id);
+VALUES (@id, @user_id, @connection_id, @link_id, @provider, @portfolio_id, @part_id)
+ON CONFLICT (provider, portfolio_id, part_id) DO NOTHING;
+
+-- name: LabelDepotPortfolio :exec
+UPDATE depot_mappings SET portfolio_name = @portfolio_name, updated_at = now()
+WHERE user_id = @user_id AND connection_id = @connection_id AND portfolio_id = @portfolio_id
+  AND portfolio_name IS DISTINCT FROM @portfolio_name;
 
 -- name: EndDepotLink :exec
 -- The interval stays, so that the past keeps its values.
@@ -162,3 +168,7 @@ FROM depot_positions
 WHERE valuation_id = @valuation_id
 ORDER BY depot_positions.value DESC, id
 LIMIT 2000;
+
+-- name: CreatePortfolioAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, institution_name, institution_country)
+VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @institution_name, @institution_country);

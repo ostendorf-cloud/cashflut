@@ -24,7 +24,11 @@ function dismiss() {
 </script>
 
 <template>
-  <section aria-labelledby="depots-title" class="flex min-w-0 flex-col gap-4">
+  <section
+    v-if="rows.length || result || !depots.data.value"
+    aria-labelledby="depots-title"
+    class="flex min-w-0 flex-col gap-4"
+  >
     <div class="flex flex-col gap-1">
       <h2 id="depots-title" class="font-semibold">{{ t('depots.title') }}</h2>
       <p class="text-sm text-muted-foreground">{{ t('depots.text', { product }) }}</p>
@@ -67,10 +71,9 @@ function dismiss() {
       <UiSkeleton class="h-32" />
     </div>
     <template v-if="depots.data.value">
-      <ul v-if="rows.length > 0" class="divide-y rounded-lg border bg-card">
+      <ul v-if="rows.length > 0" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <DepotCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
       </ul>
-      <DepotSetup :redirect-url="depots.data.value.redirect_url" :another="rows.length > 0" />
     </template>
   </section>
 </template>

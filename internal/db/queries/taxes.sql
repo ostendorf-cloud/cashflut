@@ -68,7 +68,7 @@ SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visibl
        m.kind_key, m.kind_id, k.name AS kind_name, m.note, m.tax_year,
        COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer)::integer AS year
 FROM tax_marks m
-LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
+LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
 LEFT JOIN accounts a ON a.id = t.account_id
 LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
@@ -81,6 +81,7 @@ CROSS JOIN LATERAL (
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = sqlc.arg(user_id)
+  AND (sqlc.arg(include_disabled)::boolean OR t.id IS NULL OR a.enabled)
   AND (sqlc.narg('id')::uuid IS NULL OR m.id = sqlc.narg('id'))
   AND (sqlc.narg('year')::integer IS NULL
        OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = sqlc.narg('year'))
@@ -96,9 +97,10 @@ FROM (
     SELECT COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) AS year,
            (SELECT count(*) FROM tax_receipts r WHERE r.user_id = m.user_id AND r.tax_mark_id = m.id) AS receipts
     FROM tax_marks m
-    LEFT JOIN enabled_transactions t ON t.id = m.transaction_id
+    LEFT JOIN transactions t ON t.id = m.transaction_id
          AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
     WHERE m.user_id = sqlc.arg(user_id)
+      AND (t.id IS NULL OR EXISTS (SELECT FROM accounts live WHERE live.id = t.account_id AND live.enabled))
 ) y
 GROUP BY y.year
 ORDER BY y.year DESC

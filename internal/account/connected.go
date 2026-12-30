@@ -26,7 +26,13 @@ func (a Account) Parent() *uuid.UUID {
 }
 
 func possibleDuplicate(a, b Account) bool {
-	if !a.Enabled || !b.Enabled || a.Parent() == nil || b.Parent() == nil || *a.Parent() == *b.Parent() || a.Kind != b.Kind || a.Currency != b.Currency || a.Currency == "" || a.Currency == "XXX" || a.InstitutionName == nil || b.InstitutionName == nil || strings.TrimSpace(*a.InstitutionName) == "" || !strings.EqualFold(strings.TrimSpace(*a.InstitutionName), strings.TrimSpace(*b.InstitutionName)) {
+	if !a.Enabled || !b.Enabled || a.Parent() == nil || b.Parent() == nil || *a.Parent() == *b.Parent() {
+		return false
+	}
+	if a.Kind != b.Kind || a.Currency != b.Currency || a.Currency == "" || a.Currency == "XXX" {
+		return false
+	}
+	if a.InstitutionName == nil || b.InstitutionName == nil || strings.TrimSpace(*a.InstitutionName) == "" || !strings.EqualFold(strings.TrimSpace(*a.InstitutionName), strings.TrimSpace(*b.InstitutionName)) {
 		return false
 	}
 	if a.InstitutionCountry != nil && b.InstitutionCountry != nil && *a.InstitutionCountry != *b.InstitutionCountry {

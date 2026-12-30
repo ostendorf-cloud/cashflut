@@ -23,7 +23,14 @@ const fileKey = ref(0)
 const confirmOpen = ref(false)
 
 const applications = useApplicationsQuery()
-const application = computed(() => applications.data.value?.items[0] ?? null)
+const selectedAccess = ref('')
+const accesses = computed(() => applications.data.value?.items ?? [])
+const application = computed(() =>
+  accesses.value.length === 1 ? accesses.value[0] : accesses.value.find((a) => a.id === selectedAccess.value),
+)
+watch(application, () => {
+  bank.value = null
+})
 const storage = useFileStorageQuery(() => open.value)
 const storageState = computed(() => storage.data.value?.state)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
@@ -127,8 +134,20 @@ async function remove() {
             {{ t('account.logo.bank.remove') }}
           </UiButton>
         </div>
+        <div v-if="accesses.length > 1" class="space-y-2">
+          <p>{{ t('banks.application.choose') }}</p>
+          <UiButton
+            v-for="access in accesses"
+            :key="access.id"
+            :aria-pressed="selectedAccess === access.id"
+            variant="outline"
+            @click="selectedAccess = access.id"
+            >{{ access.name }}</UiButton
+          >
+        </div>
         <BankPicker
           v-if="application"
+          :key="application.id"
           v-model:country="country"
           v-model:bank="bank"
           v-model:missing="missing"
@@ -138,7 +157,7 @@ async function remove() {
             {{ t('account.logo.bank.save') }}
           </UiButton>
         </BankPicker>
-        <template v-else-if="applications.data.value">
+        <template v-else-if="applications.data.value && !accesses.length">
           <p class="text-sm text-muted-foreground">{{ t('account.logo.bank.noApplication') }}</p>
           <p>
             <NuxtLink

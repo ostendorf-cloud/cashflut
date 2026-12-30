@@ -66,6 +66,36 @@ func (q *Queries) ClaimDueDepotConnection(ctx context.Context, arg ClaimDueDepot
 	return i, err
 }
 
+const createPortfolioAccount = `-- name: CreatePortfolioAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, institution_name, institution_country)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreatePortfolioAccountParams struct {
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	ManagedBy          uuid.UUID
+	Name               string
+	Kind               string
+	Currency           string
+	InstitutionName    *string
+	InstitutionCountry *string
+}
+
+func (q *Queries) CreatePortfolioAccount(ctx context.Context, arg CreatePortfolioAccountParams) error {
+	_, err := q.db.Exec(ctx, createPortfolioAccount,
+		arg.ID,
+		arg.SpaceID,
+		arg.ManagedBy,
+		arg.Name,
+		arg.Kind,
+		arg.Currency,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
+	)
+	return err
+}
+
 const deleteDepotConnectionsOfUser = `-- name: DeleteDepotConnectionsOfUser :exec
 DELETE FROM depot_connections WHERE user_id = $1
 `
@@ -223,9 +253,10 @@ func (q *Queries) InsertDepotLink(ctx context.Context, arg InsertDepotLinkParams
 	return err
 }
 
-const insertDepotMapping = `-- name: InsertDepotMapping :exec
+const insertDepotMapping = `-- name: InsertDepotMapping :execrows
 INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (provider, portfolio_id, part_id) DO NOTHING
 `
 
 type InsertDepotMappingParams struct {
@@ -238,8 +269,8 @@ type InsertDepotMappingParams struct {
 	PartID       string
 }
 
-func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMappingParams) error {
-	_, err := q.db.Exec(ctx, insertDepotMapping,
+func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMappingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertDepotMapping,
 		arg.ID,
 		arg.UserID,
 		arg.ConnectionID,
@@ -248,7 +279,10 @@ func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMapping
 		arg.PortfolioID,
 		arg.PartID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertIncompleteDepotValuation = `-- name: InsertIncompleteDepotValuation :exec
@@ -280,6 +314,29 @@ func (q *Queries) IsDepotLinked(ctx context.Context, accountID uuid.UUID) (bool,
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const labelDepotPortfolio = `-- name: LabelDepotPortfolio :exec
+UPDATE depot_mappings SET portfolio_name = $1, updated_at = now()
+WHERE user_id = $2 AND connection_id = $3 AND portfolio_id = $4
+  AND portfolio_name IS DISTINCT FROM $1
+`
+
+type LabelDepotPortfolioParams struct {
+	PortfolioName *string
+	UserID        uuid.UUID
+	ConnectionID  uuid.UUID
+	PortfolioID   string
+}
+
+func (q *Queries) LabelDepotPortfolio(ctx context.Context, arg LabelDepotPortfolioParams) error {
+	_, err := q.db.Exec(ctx, labelDepotPortfolio,
+		arg.PortfolioName,
+		arg.UserID,
+		arg.ConnectionID,
+		arg.PortfolioID,
+	)
+	return err
 }
 
 const listDepotConnections = `-- name: ListDepotConnections :many

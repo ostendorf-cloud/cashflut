@@ -9,6 +9,18 @@ const route = useRoute()
 const router = useRouter()
 const now = useNow()
 const addOpen = ref(false)
+const flow = ref<'bank' | 'depot'>()
+function startFlow(next: 'bank' | 'depot') {
+  flow.value = flow.value === next ? undefined : next
+  managing.value = ''
+  adding.value = false
+}
+const managing = ref('')
+const depotData = useDepotsQuery()
+const management = useConnectedAccountsQuery()
+const detached = computed(
+  () => management.data.value?.items.filter((row) => !row.connection_id && !row.enabled) ?? [],
+)
 
 function focusAddAccount(event: Event) {
   event.preventDefault()
@@ -27,6 +39,10 @@ const unclear = computed(() =>
     (item) => item.kind_confirmation_needed && item.managed_by.user_id === session.me?.id,
   ),
 )
+function selectAccess(id: string) {
+  selected.value = id
+  managing.value = managing.value === id ? '' : id
+}
 const selected = ref('')
 const adding = ref(false)
 const accesses = computed(() => applications.data.value?.items ?? [])
@@ -88,68 +104,78 @@ function dismiss() {
         <h2 id="unclear-title" class="font-semibold">{{ t('account.kindPrompt.section') }}</h2>
         <KindPrompt v-for="item in unclear" :key="item.id" :account="item" />
       </section>
-      <section v-if="accesses.length > 1" class="flex flex-col items-start gap-3">
-        <h2 class="font-semibold">{{ t('banks.application.choose') }}</h2>
-        <UiButton
+      <ul v-if="rows.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ConnectionCard
+          v-for="item in rows"
+          :key="item.id"
+          :connection="item"
+          :access="accesses.find((a) => a.id === item.bank_application_id)?.name ?? 'Enable Banking'"
+          :now="now"
+        />
+      </ul>
+      <DepotSection :now="now" />
+      <ConnectedAccounts v-if="detached.length" :rows="detached" />
+      <h2 class="font-semibold">{{ t('links.add') }}</h2>
+      <div class="grid gap-4 md:grid-cols-3">
+        <CustomAddTile :title="t('links.bank')" description="Enable Banking" @open="startFlow('bank')" />
+        <CustomAddTile :title="t('links.depot')" description="Parqet" @open="startFlow('depot')" />
+        <CustomAddTile
+          id="add-account"
+          :title="t('accounts.add.action')"
+          :description="t('links.manual')"
+          @open="addOpen = true"
+        />
+      </div>
+      <AddAccount v-model:open="addOpen" @close-auto-focus="focusAddAccount" />
+      <DepotSetup
+        v-if="flow === 'depot' && depotData.data.value"
+        :redirect-url="depotData.data.value.redirect_url"
+        :another="false"
+      />
+      <section v-if="flow === 'bank'" class="space-y-4">
+        <p v-if="accesses.length > 1" class="font-medium">{{ t('banks.application.choose') }}</p>
+        <AddConnection v-if="application" :key="application.id" :registration="application.id" />
+        <p>{{ t('banks.connections.restricted') }}</p>
+        <p>{{ t('banks.connections.manual') }}</p>
+      </section>
+      <section class="space-y-3">
+        <h2 class="font-semibold">{{ t('links.accesses') }}</h2>
+        <div
           v-for="access in accesses"
           :key="access.id"
-          :variant="application?.id === access.id ? 'default' : 'outline'"
-          :aria-pressed="application?.id === access.id"
-          @click="selected = access.id"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4"
         >
-          {{ access.name }} · {{ t('banks.application.count', access.connection_count) }}
-        </UiButton>
-      </section>
-      <BankApplicationSection
-        v-if="application"
-        :key="application.id"
-        :application="application"
-        :redirect-url="applications.data.value.redirect_url"
-      />
-      <UiButton
-        v-if="accesses.length"
-        class="self-start"
-        variant="outline"
-        :aria-expanded="adding"
-        @click="adding = !adding"
-        >{{ t('banks.application.another') }}</UiButton
-      >
-      <BankApplicationSection
-        v-if="!accesses.length || adding"
-        :application="null"
-        :redirect-url="applications.data.value.redirect_url"
-        @saved="adding = false"
-      />
-      <section v-if="application || rows.length > 0" aria-labelledby="connections-title">
-        <h2 id="connections-title" class="mb-2 font-semibold">{{ t('banks.connections.title') }}</h2>
-        <p v-if="rows.length === 0" class="text-sm text-muted-foreground">
-          {{ t('banks.connections.empty') }}
-        </p>
-        <template v-else>
-          <ul class="divide-y rounded-lg border bg-card">
-            <ConnectionCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
-          </ul>
-          <div class="mt-4 flex flex-col items-start gap-2">
-            <h3 class="font-semibold">{{ t('banks.connections.missingTitle') }}</h3>
-            <p class="text-sm text-muted-foreground">
-              {{ t('banks.connections.restricted') }}
-            </p>
-            <p v-if="rows.some((row) => row.state === 'pending')" class="text-sm text-muted-foreground">
-              {{ t('banks.connections.firstConsent', { give: t('banks.connections.give') }) }}
-            </p>
-            <p v-if="rows.some((row) => row.state !== 'pending')" class="text-sm text-muted-foreground">
-              {{ t('banks.connections.linkedAccount', { renew: t('banks.connections.renew') }) }}
-            </p>
-            <p class="text-sm text-muted-foreground">{{ t('banks.connections.manual') }}</p>
-            <UiButton id="add-account" variant="outline" class="max-md:h-11" @click="addOpen = true">
-              {{ t('accounts.add.action') }}
-            </UiButton>
-            <AddAccount v-model:open="addOpen" @close-auto-focus="focusAddAccount" />
+          <span>{{ access.name }} · {{ t('banks.application.count', access.connection_count) }}</span>
+          <div class="flex gap-2">
+            <UiButton
+              v-if="flow === 'bank' && accesses.length > 1"
+              :aria-pressed="selected === access.id"
+              @click="selected = access.id"
+              >{{ t('links.use') }}</UiButton><UiButton variant="outline" @click="selectAccess(access.id)">{{
+              t('links.manage')
+            }}</UiButton>
           </div>
-        </template>
+        </div>
+        <BankApplicationSection
+          v-if="managing && application && managing === application.id"
+          :key="application.id"
+          :application="application"
+          :redirect-url="applications.data.value.redirect_url"
+        />
+        <UiButton
+          v-if="accesses.length"
+          variant="outline"
+          :aria-expanded="adding"
+          @click="adding = !adding"
+          >{{ t('banks.application.another') }}</UiButton
+        >
+        <BankApplicationSection
+          v-if="adding || (!accesses.length && flow === 'bank')"
+          :application="null"
+          :redirect-url="applications.data.value.redirect_url"
+          @saved="adding = false"
+        />
       </section>
-      <AddConnection v-if="application" :key="application.id" :registration="application.id" />
-      <DepotSection :now="now" />
     </div>
   </ViewFrame>
 </template>

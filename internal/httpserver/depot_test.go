@@ -153,18 +153,9 @@ func TestDepotsReconcile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	trDepot := p.manualAccount("Trade Republic Depot", "depot", "90")
-	scDepot := p.manualAccount("Scalable Capital Depot", "depot", "190")
-	savings := p.manualAccount("Scalable Capital Tagesgeld", "savings", "25")
-	clearing := p.manualAccount("Scalable Capital Broker Verrechnungskonto", "current", "35")
-	bank := p.manualAccount("Trade Republic", "current", "50")
-	stored := f.storedOnly(t)
+	p.manualAccount("Trade Republic", "current", "50")
 	month := f.clock.Now().AddDate(0, 0, -f.clock.Now().Day()).Format("2006-01-02")
-	for id, amount := range map[uuid.UUID]string{trDepot.Id: "90", scDepot.Id: "190", savings.Id: "25", clearing.Id: "35", bank.Id: "50"} {
-		stored(id, month, amount)
-	}
 	before := p.netWorth("person", month[:7])
-
 	tr := parqetstub.Portfolio{ID: "tr", Name: "TR", Currency: "EUR", Broker: "traderepublic", Holdings: []parqetstub.Holding{
 		stock("a", "60.25", f.clock.quote()), stock("b", "39.75", f.clock.quote()), cash("c", "Reference account", "50"),
 		{ID: "sold", Type: "security", Name: "Sold", Value: "999", Sold: true},
@@ -182,27 +173,22 @@ func TestDepotsReconcile(t *testing.T) {
 	if len(found.Items) != 1 || len(found.Items[0].Parts) != 2 {
 		t.Fatalf("%+v", found)
 	}
-	if parts := found.Items[0].Parts; *parts[0].Amount != "100.0000" || parts[0].Positions != 2 || parts[0].ExcludedByDefault || !parts[1].ExcludedByDefault || parts[1].Id != "cash:c" {
+	if parts := found.Items[0].Parts; *parts[0].Amount != "100.0000" || parts[0].Positions != 2 || parts[0].ExcludedByDefault || parts[1].ExcludedByDefault || parts[1].Id != "cash:c" {
 		t.Errorf("parts of Trade Republic: %+v", parts)
 	}
 	p.get(second+"/portfolios", &found)
 	if parts := found.Items[0].Parts; len(parts) != 3 || parts[1].ExcludedByDefault || parts[2].Name != "Tagesgeld" || parts[2].SubAccount != "Other Positions" {
 		t.Errorf("parts of Scalable Capital: %+v", parts)
 	}
-	// Nothing is linked by itself.
-	if got, _ := p.total("person"); got != "390.00" {
-		t.Fatalf("before a link: %s", got)
+	c := p.depot(second)
+	if len(c.Links) != 3 || len(p.depot(first).Links) != 2 {
+		t.Fatal("missing automatic links")
 	}
-
-	var c gen.DepotConnection
-	p.do(http.MethodPut, first+"/links/"+trDepot.Id.String(), partOf("tr", "securities", "securities"), 200, &c)
-	if len(c.Links) != 1 || c.Links[0].AccountName != "Trade Republic Depot" || c.Reading {
-		t.Errorf("%+v", c)
+	scDepot := p.get1(c.Links[0].AccountId)
+	savings := p.get1(c.Links[2].AccountId)
+	if savings.Kind != "current" {
+		t.Fatal("cash kind was inferred from a label")
 	}
-	p.do(http.MethodPut, second+"/links/"+scDepot.Id.String(), partOf("sc", "securities", "securities"), 200, nil)
-	p.do(http.MethodPut, second+"/links/"+clearing.Id.String(), partOf("sc", "cash:e", "clearing"), 200, nil)
-	p.do(http.MethodPut, second+"/links/"+savings.Id.String(), partOf("sc", "cash:f", "savings"), 200, nil)
-
 	want := func(amount string) {
 		t.Helper()
 		if got, _ := p.total("person"); got != amount {
@@ -212,15 +198,15 @@ func TestDepotsReconcile(t *testing.T) {
 		if diff := cmp.Diff(before, p.netWorth("person", month[:7])); diff != "" {
 			t.Errorf("the month before the link changed:\n%s", diff)
 		}
-		if len(p.accounts()) != 5 {
+		if len(p.accounts()) != 6 {
 			t.Errorf("%d accounts", len(p.accounts()))
 		}
 	}
-	want("420.00")
+	want("470.00")
 	p.refresh(first)
 	p.refresh(second)
 	p.refresh(second)
-	want("420.00")
+	want("470.00")
 	if n := f.count(t, "SELECT count(*) FROM depot_valuations"); n > 8 {
 		t.Errorf("%d snapshots", n)
 	}
@@ -233,7 +219,7 @@ func TestDepotsReconcile(t *testing.T) {
 	if n := f.count(t, "SELECT count(DISTINCT as_of) FROM depot_valuations WHERE account_id = $1", scDepot.Id); n < 2 {
 		t.Errorf("%d days", n)
 	}
-	want("430.50")
+	want("480.50")
 
 	// A holding without a value publishes no sum: the last complete one stays and is old.
 	f.pass(t, 24*time.Hour)
@@ -241,7 +227,7 @@ func TestDepotsReconcile(t *testing.T) {
 	broken.Holdings = append(slices.Clone(sc.Holdings), stock("g", "", f.clock.quote()))
 	f.parqet.Set("client-sc", broken)
 	f.readDepots(t)
-	want("430.50")
+	want("480.50")
 	p.worthOf(scDepot.Id, "210.50", gen.ValueStale, gen.StaleReadFailed)
 	p.worthOf(savings.Id, "30.00", gen.ValueAvailable)
 	if _, last := p.total("person"); *last.AccountsStale != 1 || last.AccountsMissing != 0 {
@@ -253,15 +239,14 @@ func TestDepotsReconcile(t *testing.T) {
 
 	// After the link ended, the last value stands until a new balance replaces it.
 	p.refused(http.MethodPut, "/v1/accounts/"+scDepot.Id.String()+"/balance", map[string]any{"amount": "1", "date": f.clock.Now().Format("2006-01-02")}, 409, "account_depot_linked")
-	p.do(http.MethodDelete, second+"/links/"+scDepot.Id.String(), nil, http.StatusNoContent, nil)
-	p.refused(http.MethodDelete, second+"/links/"+scDepot.Id.String(), nil, http.StatusNotFound, "not_found")
-	want("430.50")
+	p.do(http.MethodDelete, second, nil, 204, nil)
+	want("480.50")
 	if got, v := p.valuation(scDepot.Id); got != "210.50" || v.Linked || v.Source != gen.ValueSourceDepot || v.Availability != gen.ValueAvailable {
 		t.Errorf("after the end: %s %+v", got, v)
 	}
 	p.do(http.MethodPut, "/v1/accounts/"+scDepot.Id.String()+"/balance", map[string]any{"amount": "300", "date": f.clock.Now().Format("2006-01-02")}, 200, nil)
 	p.worthOf(scDepot.Id, "300.00", gen.ValueAvailable)
-	want("520.00")
+	want("570.00")
 	f.pass(t, 24*time.Hour)
 	f.readDepots(t)
 	p.worthOf(scDepot.Id, "300.00", gen.ValueAvailable)
@@ -271,13 +256,13 @@ func TestDepotPositions(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	odd := stock("odd", "1e2", "")
 	odd.Shares, odd.Gain, odd.PurchasePrice = "1.5e-7", "", ""
 	foreign := stock("us", "200.10", f.clock.quote())
 	foreign.OriginalCurrency = "USD"
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{odd, foreign}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+	a := p.get1(p.depot(path).Links[0].AccountId)
 	var got gen.DepotPositionList
 	p.get("/v1/accounts/"+a.Id.String()+"/positions", &got)
 	if len(got.Items) != 2 {
@@ -318,10 +303,10 @@ func TestOldDepotValues(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	quote := f.clock.quote()
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", quote)}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+	a := p.get1(p.depot(path).Links[0].AccountId)
 	p.worthOf(a.Id, "10.00", gen.ValueAvailable)
 	// Five days without a read, then a read with the same old price.
 	f.pass(t, 5*24*time.Hour)
@@ -339,7 +324,7 @@ func TestDepotLinkRules(t *testing.T) {
 	f := newFixture(t)
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, p, other)
-	first, second := p.manualAccount("One", "depot", "1"), p.manualAccount("Two", "depot", "2")
+	second := p.manualAccount("Two", "depot", "2")
 	current := p.manualAccount("Current", "current", "3")
 	portfolio := parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{
 		stock("a", "10", ""), cash("c", "", "5"), {ID: "usd", Type: "cash", Value: "7", Currency: "USD"}, {ID: "locked", Type: "cash", Value: "1", Locked: true},
@@ -347,23 +332,23 @@ func TestDepotLinkRules(t *testing.T) {
 	_, path := p.connectDepot("client", portfolio)
 	put := path + "/links/"
 	securities := partOf("p", "securities", "securities")
-	p.do(http.MethodPut, put+first.Id.String(), securities, 200, nil)
+	first := p.get1(p.depot(path).Links[0].AccountId)
 	links := func() int { return f.count(t, "SELECT count(*) FROM depot_links") }
 	// The same again asks nobody and changes nothing.
 	asked := len(f.parqet.Requests())
 	p.do(http.MethodPut, put+first.Id.String(), securities, 200, nil)
-	if len(f.parqet.Requests()) != asked || links() != 1 {
+	if len(f.parqet.Requests()) != asked || links() != 4 {
 		t.Error("the same link again is not free")
 	}
-	p.refused(http.MethodPut, put+second.Id.String(), securities, 409, "depot_part_linked")
-	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:usd", "clearing"), 409, "depot_part_unavailable")
-	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:locked", "clearing"), 409, "depot_part_unavailable")
-	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:none", "clearing"), 409, "depot_part_unavailable")
-	p.refused(http.MethodPut, put+current.Id.String(), partOf("none", "securities", "securities"), 409, "depot_part_unavailable")
-	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:c", "savings"), 409, "depot_kind_mismatch")
+	p.refused(http.MethodPut, put+second.Id.String(), securities, 404, "not_found")
+	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:usd", "clearing"), 404, "not_found")
+	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:locked", "clearing"), 404, "not_found")
+	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:none", "clearing"), 404, "not_found")
+	p.refused(http.MethodPut, put+current.Id.String(), partOf("none", "securities", "securities"), 404, "not_found")
+	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:c", "savings"), 404, "not_found")
 	p.refused(http.MethodPut, put+current.Id.String(), partOf("p", "cash:c", "securities"), 400, "invalid_request")
 	p.refused(http.MethodPut, put+uuid.NewString(), securities, 404, "not_found")
-	if links() != 1 {
+	if links() != 4 {
 		t.Errorf("%d links after refusals", links())
 	}
 	// An account that a link gives the value of keeps its kind, its balance and itself.
@@ -377,9 +362,11 @@ func TestDepotLinkRules(t *testing.T) {
 	p.share(first.Id, h.Id, nil)
 	_, theirs := other.connectDepot("client-2", portfolio)
 	own := other.manualAccount("Own", "depot", "0")
-	other.refused(http.MethodPut, theirs+"/links/"+own.Id.String(), securities, 409, "depot_part_linked")
-	other.refused(http.MethodPut, theirs+"/links/"+first.Id.String(), securities, 403, "not_manager")
-	other.refused(http.MethodDelete, put+first.Id.String(), nil, 404, "not_found")
+	other.refused(http.MethodPut, theirs+"/links/"+own.Id.String(), securities, 404, "not_found")
+	other.refused(http.MethodPut, theirs+"/links/"+first.Id.String(), securities, 404, "not_found")
+	if len(other.depot(theirs).Links) != 0 {
+		t.Fatal("foreign mapping claimed")
+	}
 	if got, _ := other.total("household"); got != "10.00" {
 		t.Errorf("household: %s", got)
 	}
@@ -389,17 +376,19 @@ func TestDepotLinkRules(t *testing.T) {
 		t.Errorf("a member sees %d positions", len(shared.Items))
 	}
 
-	// Another part takes the place of the link of the day.
+	// A later portfolio creates its own account.
 	portfolio.ID = "p2"
 	portfolio.Holdings = []parqetstub.Holding{stock("b", "20", "")}
 	f.parqet.Set("client", portfolio)
-	p.do(http.MethodPut, put+first.Id.String(), partOf("p2", "securities", "securities"), 200, nil)
-	p.worthOf(first.Id, "20.00", gen.ValueAvailable)
-
+	p.refresh(path)
+	if len(p.depot(path).Links) != 5 {
+		t.Fatal("missing later portfolio")
+	}
+	p.refused(http.MethodPut, put+first.Id.String(), partOf("p2", "securities", "securities"), 404, "not_found")
 	// Without the connection the accounts stay and take values by hand again.
 	p.do(http.MethodDelete, path, nil, http.StatusNoContent, nil)
 	p.refused(http.MethodGet, path, nil, 404, "not_found")
-	p.worthOf(first.Id, "20.00", gen.ValueAvailable)
+	p.worthOf(first.Id, "10.00", gen.ValueAvailable)
 	if n := f.count(t, `SELECT count(*) FROM depot_connections WHERE state = 'disconnected' AND tokens IS NULL AND verifier IS NULL AND next_due_at IS NULL`); n != 1 {
 		t.Error("a secret or work stays")
 	}
@@ -417,33 +406,11 @@ func TestBankAndDepotDoNotShareAnAccount(t *testing.T) {
 	a := p.account(bankstub.CurrentIBAN)
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: a.Currency, Holdings: []parqetstub.Holding{cash("c", "", "5")}})
 	put := path + "/links/" + a.Id.String()
-	p.refused(http.MethodPut, put, partOf("p", "cash:c", "clearing"), 409, "account_connected")
-	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, http.StatusNoContent, nil)
-	p.do(http.MethodPut, put, partOf("p", "cash:c", "clearing"), 200, nil)
-	var again gen.BankConnection
-	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": "DE"}, http.StatusCreated, &again)
-	if got := p.callback(p.authorize(again.Id.String())); got != "connected" {
-		t.Errorf("a consent for a linked account: %s", got)
-	}
-	p.worthOf(a.Id, "5.00", gen.ValueAvailable)
-	if source := p.get1(a.Id).Balance.Source; source != nil {
-		t.Errorf("a value of a depot passes for one of %s", *source)
-	}
-	balance := "/v1/accounts/" + a.Id.String() + "/balance"
-	enter := map[string]any{"amount": "77", "date": today()}
-	p.refused(http.MethodPut, balance, enter, 409, "account_depot_linked")
-	p.do(http.MethodDelete, put, nil, http.StatusNoContent, nil)
-	f.balances(t)
-	if got := p.callback(p.authorize(again.Id.String())); got != "connected" {
-		t.Errorf("after the end of the link: %s", got)
-	}
-	f.run(t)
-	// The bank gives no balance, so the last value stands until the person enters one, also on its day.
-	p.worthOf(a.Id, "5.00", gen.ValueAvailable)
-	p.do(http.MethodPut, balance, enter, http.StatusOK, nil)
-	p.worthOf(a.Id, "77.00", gen.ValueAvailable)
-	if source := p.get1(a.Id).Balance.Source; source == nil || *source != "manual" {
-		t.Errorf("the entered balance has the source %v", source)
+	p.refused(http.MethodPut, put, partOf("p", "cash:c", "clearing"), 404, "not_found")
+	p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, 204, nil)
+	p.refused(http.MethodPut, put, partOf("p", "cash:c", "clearing"), 404, "not_found")
+	if len(p.depot(path).Links) != 2 {
+		t.Fatal("expected cash and securities")
 	}
 }
 
@@ -503,8 +470,8 @@ func TestDepotReadWithoutLinks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	_, path := p.connectDepot("client")
 	before := len(f.parqet.Requests())
+	_, path := p.connectDepot("client")
 	f.readDepots(t)
 	first := p.depot(path)
 	if first.LastSuccessAt == nil ||
@@ -544,9 +511,9 @@ func TestDepotReadFailures(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", "")}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+	a := p.get1(p.depot(path).Links[0].AccountId)
 	f.readDepots(t)
 	fail := func(status int, code string) {
 		f.parqet.Fail(func(w http.ResponseWriter, r *http.Request) bool {
@@ -640,9 +607,9 @@ func TestDepotTokensRotate(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", "")}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+
 	// The access token ends after an hour. Each refresh token works once.
 	for i := 1; i <= 3; i++ {
 		f.pass(t, 2*time.Hour)
@@ -711,11 +678,13 @@ func TestALateDepotReadChangesNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	portfolio := parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", "")}}
 	id, path := p.connectDepot("client", portfolio)
-	put := path + "/links/" + a.Id.String()
-	p.do(http.MethodPut, put, partOf("p", "securities", "securities"), 200, nil)
+	a := p.get1(p.depot(path).Links[0].AccountId)
+	switchAccount := func(on bool) {
+		p.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/enabled", map[string]any{"connection_id": id, "enabled": on}, 204, nil)
+	}
 	portfolio.Holdings[0] = stock("a", "99", "")
 	due := func() {
 		t.Helper()
@@ -734,12 +703,18 @@ func TestALateDepotReadChangesNothing(t *testing.T) {
 		if !p.depot(path).Reading {
 			t.Error("the page does not say that a read runs")
 		}
-		p.do(http.MethodDelete, put, nil, http.StatusNoContent, nil)
+		switchAccount(false)
 	})
+	before := len(f.parqet.Requests())
+	p.refresh(path)
+	if len(f.parqet.Requests()) != before || len(p.depot(path).Links) != 1 {
+		t.Fatal("disabled part read or rediscovered")
+	}
+	switchAccount(true)
 	p.worthOf(a.Id, "10.00", gen.ValueAvailable)
 
 	// A lease that ended belongs to the next read, and the first one stores nothing.
-	p.do(http.MethodPut, put, partOf("p", "securities", "securities"), 200, nil)
+	p.refresh(path)
 	p.worthOf(a.Id, "99.00", gen.ValueAvailable)
 	portfolio.Holdings[0] = stock("a", "50", "")
 	due()
@@ -759,9 +734,10 @@ func TestALateDepotReadChangesNothing(t *testing.T) {
 			t.Error(got)
 		}
 	})
-	p.worthOf(a.Id, "51.00", gen.ValueAvailable)
+	p.worthOf(a.Id, "50.00", gen.ValueAvailable)
+	due()
 	f.duringDepotRead(t, func() { p.do(http.MethodDelete, path, nil, http.StatusNoContent, nil) })
-	p.worthOf(a.Id, "51.00", gen.ValueAvailable)
+	p.worthOf(a.Id, "50.00", gen.ValueAvailable)
 	if n := f.count(t, "SELECT count(*) FROM depot_connections WHERE tokens IS NOT NULL OR lease_id IS NOT NULL"); n != 0 {
 		t.Error("a removed connection has work or a secret")
 	}
@@ -771,10 +747,8 @@ func TestAnUnknownDepotValueIsNotZero(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	var a gen.Account
-	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Dollars", "kind": "depot", "currency": "USD", "balance": "5", "date": today()}, 201, &a)
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "USD", Holdings: []parqetstub.Holding{stock("a", "10", "")}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+	a := p.get1(p.depot(path).Links[0].AccountId)
 	// No request leaves this state behind, but a restored or repaired database can.
 	f.exec(t, "DELETE FROM balances")
 	f.exec(t, "DELETE FROM depot_valuations")
@@ -796,9 +770,9 @@ func TestDepotReadsStopWithTheAdmission(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	_, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "10", "")}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+	p.do(http.MethodPost, path+"/sync", nil, 202, nil)
 	asked := len(f.parqet.Requests())
 	closed := depot.New(depot.Options{Pool: f.pool, Cipher: f.cipher, Logger: f.logger, Now: f.clock.Now, Allowed: func(string) bool { return false }})
 	if worked, err := closed.Once(t.Context()); !worked || err != nil {
@@ -813,9 +787,9 @@ func TestDepotSecretsStayInside(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	a := p.manualAccount("Depot", "depot", "1")
+
 	id, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Name: "Secret Portfolio", Currency: "EUR", Holdings: []parqetstub.Holding{stock("a", "1234.56", f.clock.quote())}})
-	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("p", "securities", "securities"), 200, nil)
+
 	for _, status := range []int{http.StatusBadGateway, http.StatusForbidden, http.StatusTeapot} {
 		f.parqet.Fail(func(w http.ResponseWriter, _ *http.Request) bool {
 			parqetstub.Status(w, status, "secret-body")
@@ -867,5 +841,41 @@ func TestDepotSecretsStayInside(t *testing.T) {
 		if n := f.count(t, "SELECT count(*) FROM "+table); n != 0 {
 			t.Errorf("%d rows in %s after the person left", n, table)
 		}
+	}
+}
+
+func TestDiscoveryRetriesWithoutNewConsent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	f.parqet.Set("client", parqetstub.Portfolio{ID: "first", Currency: "EUR"}, parqetstub.Portfolio{ID: "second", Currency: "EUR", Holdings: []parqetstub.Holding{cash("one", "", "100")}})
+	id := p.addDepot("client")
+	path := "/v1/depot-connections/" + id
+	calls := 0
+	f.parqet.Fail(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/performance" {
+			calls++
+			if calls == 2 {
+				parqetstub.Status(w, 502, "unavailable")
+				return true
+			}
+		}
+		return false
+	})
+	if got := p.depotCallback(p.authorizeDepot(id)); got != depot.Failed {
+		t.Fatal("partial discovery reported success")
+	}
+	if len(p.accounts()) != 0 || len(p.depot(path).Links) != 0 {
+		t.Fatal("partial discovery published accounts")
+	}
+	f.parqet.Fail(nil)
+	f.pass(t, 16*time.Minute)
+	f.readDepots(t)
+	if len(p.accounts()) != 3 || len(p.depot(path).Links) != 3 {
+		t.Fatal("retry did not discover every part")
+	}
+	p.refresh(path)
+	if len(p.accounts()) != 3 {
+		t.Fatal("retry duplicated accounts")
 	}
 }

@@ -501,7 +501,7 @@
       "confirmTitle": "Konto {name} löschen?",
       "confirmText": "Kontostände und Umsätze werden gelöscht. Das lässt sich nicht rückgängig machen.",
       "done": "Das Konto ist gelöscht.",
-      "linked": "Dieses Konto bekommt seinen Wert aus Parqet. Löse zuerst die Verknüpfung, dann kannst du das Konto löschen."
+      "linked": "Dieses Konto erhält Werte aus Parqet. Entferne vor dem Löschen die gesamte Verbindung."
     },
     "household": {
       "title": "Haushalt",
@@ -726,9 +726,25 @@
       "done": "Du hast den Haushalt verlassen."
     }
   },
+  "links": {
+    "accounts": "Konten",
+    "history": "Ausgeschaltete Konten ruft Cashflut nicht ab und zählt sie auch rückwirkend nicht mit. Bisherige Umsätze bleiben erhalten.",
+    "same": "Auch gemeldet von {name}",
+    "count": "{on} von {total} Konten aktiv",
+    "duplicate": "Möglicherweise doppelt",
+    "sync": "Abgerufen {time}",
+    "scope": "Abruf, Erneuerung und Entfernen betreffen alle diese Portfolios gemeinsam. {names}",
+    "add": "Hinzufügen",
+    "bank": "Bankkonto",
+    "depot": "Depot",
+    "manual": "Konto von Hand führen",
+    "accesses": "Zugänge bei Enable Banking",
+    "manage": "Verwalten",
+    "use": "Zugang wählen"
+  },
   "banks": {
     "title": "Verbindungen",
-    "description": "{product} ruft deine Konten über deine eigene Anwendung bei Enable Banking ab. Es kann nur lesen und nie zahlen.",
+    "description": "Verwalte deine Banken, Portfolios und Zugänge.",
     "steps": {
       "register": "Registriere bei Enable Banking eine Produktivanwendung mit dieser Weiterleitungsadresse.",
       "site": "Enable Banking öffnen",
@@ -772,12 +788,7 @@
       "noMatch": "Keine Bank passt zu deiner Suche."
     },
     "connections": {
-      "title": "Verbindungen",
-      "empty": "Keine Bank ist verbunden. Wähle unten eine aus.",
-      "missingTitle": "Fehlende Konten",
       "restricted": "Bei eingeschränktem Zugriff liefert Enable Banking nur die Konten, die du im Control Panel mit deiner Anwendung verknüpfst.",
-      "firstConsent": "Wenn deine Zustimmung noch aussteht, wähle bei der Verbindung „{give}“.",
-      "linkedAccount": "Wenn du nach deiner Zustimmung ein weiteres Konto verknüpfst, wähle bei der Verbindung „{renew}“.",
       "manual": "Manche Banken stellen über ihre Schnittstelle nur einen Teil der Konten bereit. Fehlt das Konto weiterhin, kannst du es von Hand anlegen.",
       "consentEnds": "Zustimmung endet",
       "noConsent": "Noch keine Zustimmung",
@@ -832,7 +843,7 @@
     "dismiss": "Meldung ausblenden",
     "depot_linked": {
       "title": "Die Bank wurde nicht verbunden",
-      "text": "Eines der Konten bekommt seinen Wert aus Parqet. Löse die Verknüpfung unter „Depots über Parqet“ und gib deine Zustimmung dann erneut."
+      "text": "Ein Portfolio liefert bereits einen Wert für dieses Konto. Prüfe deine Verbindungen."
     }
   },
   "settings": {
@@ -1018,9 +1029,9 @@
       "accountConnected": "Eine Bankverbindung ruft dieses Konto noch ab. Entferne zuerst die Verbindung.",
       "notManager": "Das kann nur die Person, die das Konto verwaltet.",
       "sharesExceed": "Die Anteile ergeben zusammen mehr als 100 Prozent. Verringere einen davon.",
-      "applicationExists": "Eine Anwendung ist schon gespeichert. Lösche sie zuerst, um eine andere einzugeben.",
+      "applicationExists": "Diese Anwendung ist bereits registriert.",
       "applicationInUse": "Eine Verbindung nutzt die Anwendung noch. Entferne zuerst die Verbindungen.",
-      "applicationMissing": "Es gibt noch keine Anwendung. Trage sie auf der Seite Verbindungen ein.",
+      "applicationMissing": "Wähle unter Verbindungen einen Zugang oder füge eine Anwendung hinzu.",
       "applicationRejected": "Enable Banking hat die Anwendung abgelehnt. Prüfe die ID, die Schlüsseldatei und ob die Anwendung aktiv ist.",
       "connectionNotActive": "Die Verbindung hat keine gültige Zustimmung. Erneuere sie.",
       "syncLimitReached": "Die Bank hat den manuellen Abruf abgelehnt. Versuche es ab {time} erneut.",
@@ -1055,9 +1066,9 @@
       "aiForbidden": "Prüfe die Freigabe oder gib deinen eigenen Schlüssel ein.",
       "aiUnconfirmed": "Alle Mitglieder müssen den Empfänger in den Einstellungen bestätigen.",
       "aiLimit": "Versuche es nach Mitternacht UTC erneut.",
-      "accountDepotLinked": "Der Wert dieses Kontos kommt aus Parqet. Löse zuerst die Verknüpfung auf der Seite Verbindungen.",
+      "accountDepotLinked": "Parqet liefert weiterhin den Kontostand.",
       "depotBusy": "Parqet wird gerade abgerufen. Versuche es gleich erneut.",
-      "depotPartLinked": "Dieser Teil des Portfolios liefert schon den Wert eines anderen Kontos. Löse dort zuerst die Verknüpfung.",
+      "depotPartLinked": "Dieser Teil des Portfolios gehört bereits zu einem Konto.",
       "depotPartUnavailable": "Parqet liefert für diesen Teil gerade keinen vollständigen Wert. Prüfe das Portfolio in Parqet und versuche es dann erneut.",
       "depotCurrencyMismatch": "Das Konto und dieser Teil des Portfolios haben verschiedene Währungen. Wähle ein Konto in derselben Währung.",
       "depotKindMismatch": "Die Kontoart passt nicht zu diesem Teil des Portfolios. Wertpapiere brauchen ein Depot, ein Verrechnungskonto ein Girokonto und Erspartes ein Sparkonto.",
@@ -2156,7 +2167,7 @@
     "result": {
       "connected": {
         "title": "Parqet verbunden",
-        "text": "Wähle unten, welcher Teil des Portfolios den Wert welches Kontos liefert. Vorher zählt nichts davon."
+        "text": "Cashflut legt Konten für Wertpapiere und Guthaben an. Prüfe, ob Guthaben doppelt zählen."
       },
       "refused": {
         "title": "Kein Zugriff erlaubt",
@@ -2189,54 +2200,16 @@
       "problem": "Problem",
       "nextRead": "Nächster Abruf",
       "soon": "Innerhalb einer Minute",
-      "links": "Verknüpfte Konten",
-      "noLinks": "Noch bekommt kein Konto seinen Wert aus dieser Verbindung.",
-      "incomplete": "Der letzte Abruf hat keinen vollständigen Wert geliefert. Der vorige bleibt stehen.",
       "refresh": "Jetzt lesen",
       "refreshStarted": "{product} liest Parqet jetzt aus.",
       "limit": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut.",
       "allow": "Zugriff erlauben",
       "renew": "Zugriff erneuern",
-      "choose": "Konten zuordnen",
-      "hide": "Portfolios ausblenden",
       "remove": "Verbindung entfernen",
       "removeTitle": "Verbindung zu Parqet entfernen?",
       "removeText": "{product} löscht seinen Zugriff und liest nichts Neues. Konten und bisherige Werte bleiben. Lösche auch die Integration in Parqet, wenn du sie nicht mehr brauchst.",
       "removed": "Die Verbindung zu Parqet ist entfernt.",
       "broker": "{product} liest, was in Parqet steht. Damit neue Käufe und Verkäufe deines Brokers dort ankommen, startest du den Abgleich in Parqet."
-    },
-    "kind": {
-      "securities": "Wertpapiere",
-      "clearing": "Verrechnungskonto",
-      "savings": "Erspartes"
-    },
-    "unlink": {
-      "action": "Verknüpfung lösen",
-      "title": "Verknüpfung von {name} lösen?",
-      "text": "Der letzte Wert bleibt mit seinem Datum stehen, bis du einen Kontostand von Hand setzt oder eine Bank einen liefert. Bisherige Werte bleiben.",
-      "done": "Die Verknüpfung von {name} ist gelöst."
-    },
-    "map": {
-      "title": "Portfolios in Parqet",
-      "text": "Wähle für jeden Teil, der zählen soll, ein Konto. Ein Teil ohne Konto zählt nicht.",
-      "savingsHint": "Verrechnungskonten und Tagesgeldkonten stehen als eigenes Guthaben in der Liste. Fehlt eines, kennt Parqet es nicht. Führe dieses Konto dann von Hand.",
-      "empty": "In diesem Parqet-Konto gibt es kein Portfolio. Lege in Parqet eines an und lade die Liste dann erneut.",
-      "unnamed": "Portfolio ohne Namen",
-      "cash": "Guthaben",
-      "positions": "Keine Position | {count} Position | {count} Positionen",
-      "noValue": "Kein vollständiger Wert",
-      "noValueText": "Parqet liefert für diesen Teil keinen vollständigen Wert. Deshalb kannst du ihn gerade nicht verknüpfen.",
-      "linked": "Liefert den Wert von {name}.",
-      "excluded": "Ausgelassen. Dieses Guthaben kommt oft schon über die Bankverbindung von Trade Republic und würde dann doppelt zählen.",
-      "include": "Trotzdem verknüpfen",
-      "account": "Konto für {part}",
-      "choose": "Konto wählen",
-      "missing": "Wähle zuerst ein Konto.",
-      "link": "Konto verknüpfen",
-      "done": "{name} bekommt seinen Wert jetzt aus Parqet.",
-      "noDepot": "Kein Depot in {currency} ist frei. Lege zuerst ein Konto der Art Depot an.",
-      "noCash": "Kein Konto in {currency} ist frei. Lege zuerst ein Giro- oder Sparkonto ohne Bankverbindung an.",
-      "toAccounts": "Zu den Konten"
     }
   },
   "valuation": {

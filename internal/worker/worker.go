@@ -349,6 +349,18 @@ func (w *Worker) report(ctx context.Context, r run, f *fetch) {
 // account reads the balance and the transactions of one account. The first read asks for the
 // longest history, a later one starts 7 days before the last.
 func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sqlcgen.ListLinksRow) error {
+	check := func() error {
+		return db.InUserTx(ctx, w.o.Pool, r.userID, func(q *sqlcgen.Queries) error {
+			enabled, err := q.AccountEnabled(ctx, link.AccountID)
+			if err != nil {
+				return fmt.Errorf("check enabled account: %w", err)
+			}
+			if !enabled {
+				return errDisabled
+			}
+			return nil
+		})
+	}
 	var f fetch
 	defer w.report(ctx, r, &f)
 	today := w.o.Now().UTC().Format(time.DateOnly)
@@ -363,6 +375,9 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if link.NeedsKind {
 		// Only accounts created by the bank before defaults were stored need this read.
 		// An unavailable description must not prevent a balance or booking update.
+		if err := check(); err != nil {
+			return err
+		}
 		kind, uncertain, err := client.AccountKind(ctx, link.ProviderUid)
 		if errors.Is(err, bank.ErrRequestData) || errors.Is(err, bank.ErrRateLimited) {
 			return fromBank(err)
@@ -375,6 +390,9 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 			}
 		}
 	}
+	if err := check(); err != nil {
+		return err
+	}
 	balances, shape, err := client.Balances(ctx, link.ProviderUid, link.Currency)
 	f.balances = shape
 	if err != nil {
@@ -386,6 +404,9 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	// The pending entries of all pages. They replace the stored ones only after the last page.
 	var pending []bank.Transaction
 	latest := newEvidence(link.Currency)
+	if err := check(); err != nil {
+		return err
+	}
 	err = client.Transactions(ctx, link.ProviderUid, from, link.Currency, func(page bank.Page) error {
 		f.pages++
 		f.entries.Add(page.Shape)

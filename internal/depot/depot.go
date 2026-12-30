@@ -270,6 +270,7 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		return Failed, err
 	}
 	now := s.now()
+	leaseID := uuid.Must(uuid.NewV7())
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		n, err := q.ActivateDepotConnection(ctx, sqlcgen.ActivateDepotConnectionParams{
 			UserID: userID, ID: row.ID, Tokens: sealed, TokensKeyID: &keyID, TokenExpiresAt: expiry(tokens), NextDueAt: &now,
@@ -280,9 +281,20 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		if n == 0 {
 			return fault.NotFound
 		}
+		until := now.Add(lease)
+		if err := q.TakeDepotLease(ctx, sqlcgen.TakeDepotLeaseParams{UserID: userID, ID: row.ID, LeaseID: &leaseID, LeaseExpiresAt: &until}); err != nil {
+			return fmt.Errorf("reserve initial discovery: %w", err)
+		}
 		return events.Tell(ctx, q, userID)
 	})
 	if err != nil {
+		return Failed, err
+	}
+	c := &session{s: s, userID: userID, id: row.ID, leaseID: leaseID}
+	if err := c.run(ctx, true); err != nil {
+		if errors.Is(err, ErrUnavailable) || errors.Is(err, errLost) {
+			return Failed, nil
+		}
 		return Failed, err
 	}
 	return Connected, nil
@@ -362,34 +374,6 @@ func endLink(ctx context.Context, q *sqlcgen.Queries, userID, linkID uuid.UUID, 
 		return fmt.Errorf("remove the mapping: %w", err)
 	}
 	return nil
-}
-
-// Unlink ends the link of an account. A read that runs stores nothing for it any more.
-func (s *Service) Unlink(ctx context.Context, userID, id, accountID uuid.UUID) error {
-	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		if _, err := lockConnection(ctx, q, userID, id); err != nil {
-			return err
-		}
-		if err := account.LockSpaces(ctx, q, userID); err != nil {
-			return err
-		}
-		if _, err := account.LockManaged(ctx, q, userID, accountID); err != nil {
-			return err
-		}
-		links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
-		if err != nil {
-			return fmt.Errorf("list the depot links: %w", err)
-		}
-		for _, l := range links {
-			if l.AccountID == accountID {
-				if err := endLink(ctx, q, userID, l.LinkID, s.now()); err != nil {
-					return err
-				}
-				return events.Announce(ctx, q, userID)
-			}
-		}
-		return fault.NotFound
-	})
 }
 
 // Delete removes a connection with its tokens and ends its links. Accounts and their values of the

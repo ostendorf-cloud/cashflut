@@ -30,7 +30,7 @@ func toDepotLinks(links []sqlcgen.ListDepotMappingsRow) []gen.DepotLink {
 	out := make([]gen.DepotLink, 0, len(links))
 	for _, l := range links {
 		out = append(out, gen.DepotLink{
-			AccountId: l.AccountID, AccountName: l.AccountName, Kind: gen.DepotPartKind(l.Kind), PortfolioId: l.PortfolioID,
+			PortfolioName: l.PortfolioName, AccountId: l.AccountID, AccountName: l.AccountName, Kind: gen.DepotPartKind(l.Kind), PortfolioId: l.PortfolioID,
 			PartId: l.PartID, Currency: l.Currency, StartedAt: l.StartedAt, Failed: l.FailedAt != nil,
 		})
 	}
@@ -147,13 +147,6 @@ func (a *api) LinkDepotAccount(ctx context.Context, r gen.LinkDepotAccountReques
 		return nil, err
 	}
 	return gen.LinkDepotAccount200JSONResponse(toDepotConnection(c)), nil
-}
-
-func (a *api) UnlinkDepotAccount(ctx context.Context, r gen.UnlinkDepotAccountRequestObject) (gen.UnlinkDepotAccountResponseObject, error) {
-	if err := a.Depots.Unlink(ctx, userFrom(ctx).ID, r.Id, r.AccountId); err != nil {
-		return nil, err
-	}
-	return gen.UnlinkDepotAccount204Response{}, nil
 }
 
 func (a *api) ListAccountPositions(ctx context.Context, r gen.ListAccountPositionsRequestObject) (gen.ListAccountPositionsResponseObject, error) {

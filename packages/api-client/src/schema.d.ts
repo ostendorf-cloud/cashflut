@@ -578,16 +578,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Let a part of a depot give the value of an account
-         * @description Reads the part from Parqet and stores its value for today. Only the person who manages the account. The account needs the currency and a kind of the part and no bank connection. The same part again changes nothing. Another part ends the link before.
+         * Check an existing portfolio association
+         * @deprecated
+         * @description Pre-1.0 breaking change. Only repeating an existing link succeeds. New accounts are created on discovery. Use the account switch to suspend or resume an account.
          */
         put: operations["linkDepotAccount"];
         post?: never;
-        /**
-         * End the link of an account
-         * @description The values of the past stay. The last one stands with its day until a new balance replaces it.
-         */
-        delete: operations["unlinkDepotAccount"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4738,6 +4735,11 @@ export interface components {
         DepotPartType: "securities" | "cash";
         /** @description An account that takes its value from a part of a portfolio. */
         DepotLink: {
+            /**
+             * @description The last portfolio label returned to the owner.
+             * @example Savings
+             */
+            portfolio_name?: string;
             /**
              * Format: uuid
              * @description The account.
@@ -12801,38 +12803,6 @@ export interface operations {
             409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
-        };
-    };
-    unlinkDepotAccount: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description The id.
-                 * @example 01970000-0000-7000-8000-000000000001
-                 */
-                id: string;
-                /**
-                 * @description The account.
-                 * @example 01970000-0000-7000-8000-000000000001
-                 */
-                account_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
         };
     };
     listAccounts: {

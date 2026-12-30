@@ -60,6 +60,7 @@ type session struct {
 	userID, id, leaseID uuid.UUID
 	clientID            string
 	tokens              Tokens
+	catalog             []Portfolio
 }
 
 // take takes a connection for a request of the person. It waits a moment for another operation.
@@ -417,7 +418,15 @@ func (s *Service) Once(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("claim a depot connection: %w", err)
 	}
 	c := &session{s: s, userID: claimed.UserID, id: claimed.ID, leaseID: leaseID}
+	return true, c.run(ctx, false)
+}
+
+func (c *session) run(ctx context.Context, initial bool) error {
+	s := c.s
 	links, allowed, err := c.prepare(ctx)
+	if _, enabled := enabledPortfolios(links); !initial && err == nil && !enabled {
+		allowed = false
+	}
 	read := map[string][]Part{}
 	if err == nil && allowed {
 		reading, cancel := context.WithTimeout(ctx, readTimeout)
@@ -425,18 +434,24 @@ func (s *Service) Once(ctx context.Context) (bool, error) {
 		cancel()
 	}
 	if ctx.Err() != nil {
-		return true, ctx.Err()
+		return ctx.Err()
 	}
-	if errors.Is(err, errLost) {
-		return true, nil
+	if errors.Is(err, errLost) && !initial {
+		return nil
 	}
 	if err != nil {
 		s.o.Logger.WarnContext(ctx, "a depot read ended with an error", "depot_connection_id", c.id, "error", err)
 	}
-	if err := c.publish(ctx, links, read, err, allowed); err != nil && !errors.Is(err, errLost) {
-		return true, err
+	if publishErr := c.publish(ctx, links, read, err, allowed); publishErr != nil {
+		if errors.Is(publishErr, errLost) && !initial {
+			return nil
+		}
+		return publishErr
 	}
-	return true, nil
+	if initial && (err != nil || !allowed) {
+		return ErrUnavailable
+	}
+	return nil
 }
 
 // prepare opens the tokens and lists the links. allowed is false for a person who may no longer sign
@@ -467,24 +482,37 @@ func (c *session) prepare(ctx context.Context) (links []sqlcgen.ListDepotMapping
 	return links, allowed, err
 }
 
-// read reads every portfolio that has a link. One that the provider no longer knows has no parts.
+func enabledPortfolios(links []sqlcgen.ListDepotMappingsRow) (map[string]bool, bool) {
+	active := map[string]bool{}
+	anyEnabled := len(links) == 0
+	for _, l := range links {
+		active[l.PortfolioID] = active[l.PortfolioID] || l.Enabled
+		anyEnabled = anyEnabled || l.Enabled
+	}
+	return active, anyEnabled
+}
+
+// read skips portfolios whose known accounts are all off.
 func (c *session) read(ctx context.Context, links []sqlcgen.ListDepotMappingsRow) (map[string][]Part, error) {
 	out := map[string][]Part{}
-	if len(links) == 0 {
-		// Check access before the first link and after the last unlink.
-		_, err := c.portfolios(ctx)
-		return out, err
+	active, anyEnabled := enabledPortfolios(links)
+	if !anyEnabled {
+		return out, nil
 	}
-	for _, l := range links {
-		if _, done := out[l.PortfolioID]; done || !l.Enabled {
+	portfolios, err := c.portfolios(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.catalog = portfolios
+	for _, p := range portfolios {
+		if on, known := active[p.ID]; known && !on {
 			continue
 		}
-		// Every link of a portfolio has its currency.
-		parts, err := c.parts(ctx, l.PortfolioID, l.Currency)
+		parts, err := c.parts(ctx, p.ID, p.Currency)
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
-		out[l.PortfolioID] = parts
+		out[p.ID] = parts
 	}
 	return out, nil
 }
@@ -513,6 +541,20 @@ func (c *session) publish(ctx context.Context, before []sqlcgen.ListDepotMapping
 		known := map[uuid.UUID]bool{}
 		for _, l := range before {
 			known[l.LinkID] = l.Enabled
+		}
+		if cause == nil {
+			if err := c.discover(ctx, q, current, read); err != nil {
+				return err
+			}
+			current, err = q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
+			if err != nil {
+				return fmt.Errorf("read discovered links: %w", err)
+			}
+			for _, l := range current {
+				if _, exists := known[l.LinkID]; !exists {
+					known[l.LinkID] = l.Enabled
+				}
+			}
 		}
 		now := c.s.now()
 		failed, complete := []uuid.UUID{}, []uuid.UUID{}

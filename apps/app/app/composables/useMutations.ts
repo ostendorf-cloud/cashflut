@@ -352,23 +352,26 @@ export function useMutations(onSorted?: () => Promise<void>) {
     },
     onSettled: () => refresh('depots'),
   })
-  const linkDepot = useMutation({
-    mutation: async (input: { id: string; accountId: string; link: Schemas['DepotLinkInput'] }) =>
-      body(
-        await $api.PUT('/v1/depot-connections/{id}/links/{account_id}', {
-          params: { path: { id: input.id, account_id: input.accountId } },
-          body: input.link,
-        }),
-      ),
-    onSettled: refreshDepots,
-  })
-  const unlinkDepot = useMutation({
-    mutation: async (input: { id: string; accountId: string }) => {
-      await $api.DELETE('/v1/depot-connections/{id}/links/{account_id}', {
-        params: { path: { id: input.id, account_id: input.accountId } },
+  const setAccountEnabled = useMutation({
+    mutation: async ({ id, parent, enabled }: { id: string; parent?: string; enabled: boolean }) => {
+      await $api.PUT('/v1/accounts/{id}/enabled', {
+        params: { path: { id } },
+        body: { connection_id: parent, enabled },
       })
     },
-    onSettled: refreshDepots,
+    onSettled: () =>
+      reread(
+        'accounts',
+        'connections',
+        'depots',
+        'transactions',
+        'pending',
+        'statistics',
+        'contracts',
+        'tax',
+        'recipients',
+        'interest',
+      ),
   })
   const removeDepot = useMutation({
     mutation: async (id: string) => {
@@ -842,8 +845,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     addDepot,
     authorizeDepot,
     syncDepot,
-    linkDepot,
-    unlinkDepot,
+    setAccountEnabled,
     removeDepot,
     createCategory,
     renameCategory,
