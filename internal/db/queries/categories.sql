@@ -14,7 +14,7 @@ WITH own AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
     FROM transactions t
-    JOIN accounts a ON a.id = t.account_id
+    JOIN accounts a ON a.id = t.account_id AND a.enabled
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id
@@ -149,7 +149,7 @@ DELETE FROM category_rules WHERE id = @id AND space_id = @space_id;
 -- A page of transactions one rule hits, with the count of all. The conditions are those of
 -- SortSpace: keep both the same.
 WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
-FROM transactions t
+FROM enabled_transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = @rule_id
 WHERE t.space_id = @space_id
   AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')
@@ -192,7 +192,7 @@ JOIN space_members m ON m.user_id = own.user_id AND m.created_at < s.category_re
 JOIN categories c ON c.space_id = m.space_id
 WHERE s.kind = 'personal' AND own.user_id = @user_id
   AND c.key IN ('living.eating_out', 'mobility.car', 'mobility.fuel', 'leisure.subscriptions', 'gifts')
-  AND EXISTS (SELECT 1 FROM transactions t WHERE t.space_id = c.space_id
+  AND EXISTS (SELECT 1 FROM enabled_transactions t WHERE t.space_id = c.space_id
       AND t.category_id = c.id AND t.created_at < s.category_review_before)
 ORDER BY c.space_id, c.position, c.id LIMIT 10;
 

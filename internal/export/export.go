@@ -131,7 +131,7 @@ type Contract struct {
 }
 
 func managed(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]sqlcgen.ListAccountsRow, error) {
-	rows, err := q.ListAccounts(ctx, sqlcgen.ListAccountsParams{UserID: userID})
+	rows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID, IncludeDisabled: true})
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
@@ -263,7 +263,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 			if out.People, err = q.ListHouseholdPeople(ctx, household.ID); err != nil {
 				return fmt.Errorf("export household entries: %w", err)
 			}
-			if out.PersonShares, err = q.ListPersonShares(ctx, userID); err != nil {
+			if out.PersonShares, err = q.ListPersonShares(ctx, sqlcgen.ListPersonSharesParams{UserID: userID}); err != nil {
 				return fmt.Errorf("export household allocations: %w", err)
 			}
 			if out.Registrations, err = q.ListMemberRegistrations(ctx, household.ID); err != nil {
@@ -278,7 +278,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 					out.Rules = append(out.Rules, rule)
 				}
 			}
-			incomes, err := q.ListRecurringIncomes(ctx, userID)
+			incomes, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: userID, IncludeDisabled: true})
 			if err != nil {
 				return fmt.Errorf("export contribution schedules: %w", err)
 			}
@@ -290,19 +290,19 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		case !db.IsNoRows(err):
 			return fmt.Errorf("find the household: %w", err)
 		}
-		if out.Preferences, err = contract.ReadPreferences(ctx, q, userID); err != nil {
+		if out.Preferences, err = contract.ReadPreferences(ctx, q, sqlcgen.GetOverviewSettingsParams{UserID: userID, IncludeDisabled: true}); err != nil {
 			return err
 		}
-		if out.Applications, err = q.ListBankApplications(ctx, userID); err != nil {
+		if out.Applications, err = db.ListBankApplications(ctx, q, sqlcgen.ListBankApplicationsParams{UserID: userID}); err != nil {
 			return fmt.Errorf("list the applications: %w", err)
 		}
-		if out.Connections, err = q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID}); err != nil {
+		if out.Connections, err = db.ListConnections(ctx, q, sqlcgen.ListConnectionsParams{UserID: userID}); err != nil {
 			return fmt.Errorf("list the connections: %w", err)
 		}
 		if out.Depots, err = depots(ctx, q, userID); err != nil {
 			return err
 		}
-		shares, err := q.ListSharesOfSpaces(ctx, userID)
+		shares, err := q.ListSharesOfSpaces(ctx, sqlcgen.ListSharesOfSpacesParams{UserID: userID})
 		if err != nil {
 			return fmt.Errorf("list the shares: %w", err)
 		}
@@ -409,11 +409,11 @@ func budgets(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Budge
 }
 
 func depots(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Depot, error) {
-	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID})
+	rows, err := db.ListDepotConnections(ctx, q, sqlcgen.ListDepotConnectionsParams{UserID: userID})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot connections: %w", err)
 	}
-	links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID})
+	links, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot links: %w", err)
 	}
@@ -465,7 +465,7 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 		out = append(out, Account{ListAccountsRow: row})
 		byID[row.ID] = &out[len(out)-1]
 	}
-	incomes, err := q.ListRecurringIncomes(ctx, userID)
+	incomes, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: userID, IncludeDisabled: true})
 	if err != nil {
 		return nil, err
 	}

@@ -68,7 +68,7 @@ const managerName = (account: Account) =>
     <template #empty-action>
       <div class="flex flex-wrap justify-center gap-2">
         <UiButton as-child class="max-md:h-11">
-          <NuxtLink :to="localePath('/bank-access')">{{ t('accounts.empty.action') }}</NuxtLink>
+          <NuxtLink :to="localePath('/connections')">{{ t('accounts.empty.action') }}</NuxtLink>
         </UiButton>
         <UiButton variant="outline" class="max-md:h-11" @click="addOpen = true">
           {{ t('accounts.add.action') }}

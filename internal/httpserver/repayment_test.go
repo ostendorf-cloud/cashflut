@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 )
 
 func (p *person) repayment(t gen.Transaction) *gen.RepaymentDetails {
@@ -590,5 +591,62 @@ func TestImportedRepaymentPayers(t *testing.T) {
 		return item.Payer == enable.Payer && item.Enabled && item.Confirmations == 3
 	}) {
 		t.Fatal("unexpected payer history")
+	}
+}
+
+func TestRepaymentVisibility(t *testing.T) {
+	for _, household := range []bool{false, true} {
+		t.Run(map[bool]string{false: "personal", true: "household"}[household], func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			c := p.connect()
+			buyer, payer := p.account(bankstub.CurrentIBAN), p.account(bankstub.SavingsIBAN)
+			if household {
+				h := makeHousehold(t, p, f.signIn(t, grace))
+				for _, account := range []gen.Account{buyer, payer} {
+					p.share(account.Id, h.Id, map[uuid.UUID]string{p.me.Id: "100"})
+				}
+			}
+			ticket := p.bankBooking(c.Id, bankstub.CurrentAccount, "Ticket", "-100.00")
+			salary := p.bankBooking(c.Id, bankstub.SavingsAccount, "Employer", "60.00")
+			p.do(http.MethodPut, "/v1/transactions/"+ticket.Id.String()+"/repayment-expectation", map[string]any{"space_id": ticket.SpaceId, "payer": "Employer"}, 204, nil)
+			p.mark(ticket.Id, nil)
+			for _, account := range []uuid.UUID{buyer.Id, payer.Id} {
+				p.switchAccount(account, c.Id, false)
+				var matches gen.RepaymentProposalList
+				p.get("/v1/repayment-suggestions", &matches)
+				if len(matches.Items) != 0 {
+					t.Fatal("hidden booking matched")
+				}
+				p.switchAccount(account, c.Id, true)
+			}
+			p.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: ticket.SpaceId, PaymentId: salary.Id, Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "60"}}}, 204, nil)
+			link := p.repayment(ticket).Links[0].Id
+			check := func(remaining string) {
+				t.Helper()
+				var list gen.OpenPurchaseList
+				p.get("/v1/open-purchases", &list)
+				marks := p.marks(thisYear())
+				if remaining == "" {
+					if len(list.Items)+len(list.Totals)+len(marks) != 0 {
+						t.Fatal("hidden purchase counted")
+					}
+				} else if len(list.Items) != 1 || list.Items[0].Remaining != remaining || list.Totals[0].Amount != remaining || len(marks) != 1 || *marks[0].Remaining != remaining {
+					t.Fatalf("wrong visible repayment: %v %v", list, marks)
+				}
+			}
+			check("40.0000")
+			p.switchAccount(buyer.Id, c.Id, false)
+			check("")
+			p.switchAccount(buyer.Id, c.Id, true)
+			p.switchAccount(payer.Id, c.Id, false)
+			check("100.0000")
+			p.switchAccount(payer.Id, c.Id, true)
+			check("40.0000")
+			if p.repayment(ticket).Links[0].Id != link {
+				t.Fatal("link changed")
+			}
+		})
 	}
 }

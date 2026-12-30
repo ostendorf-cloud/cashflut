@@ -235,16 +235,17 @@ func TestDailyBalancesAcrossDepotLink(t *testing.T) {
 	a := p.manualAccount("Savings", "savings", "25")
 	start := f.clock.Now().UTC()
 	day := func(n int) string { return start.AddDate(0, 0, n).Format(time.DateOnly) }
-	_, path := p.connectDepot("client-sc", parqetstub.Portfolio{
-		ID: "sc", Name: "SC", Currency: "EUR", Broker: "scalablecapital",
-		Holdings: []parqetstub.Holding{cash("f", "Tagesgeld", "30")},
-	})
-	link := path + "/links/" + a.Id.String()
+	id, path := p.connectDepot("client-sc")
 	f.pass(t, 48*time.Hour)
-	p.do(http.MethodPut, link, partOf("sc", "cash:f", "savings"), http.StatusOK, nil)
-	f.readDepots(t)
+	f.parqet.Set("client-sc", parqetstub.Portfolio{ID: "sc", Currency: "EUR", Holdings: []parqetstub.Holding{cash("f", "Tagesgeld", "30")}})
+	// A mapping that already existed before automatic discovery.
+	f.exec(t, `WITH l AS (INSERT INTO depot_links(id,space_id,account_id,kind,currency,started_at) SELECT uuidv7(),space_id,id,'savings','EUR',$3 FROM accounts WHERE id=$1 RETURNING id)
+ INSERT INTO depot_mappings(id,user_id,connection_id,link_id,provider,portfolio_id,part_id)
+ SELECT uuidv7(),$2,$4,id,'parqet','sc','cash:f' FROM l`, a.Id, p.me.Id, f.clock.Now(), id)
+	p.refresh(path)
+	p.do(http.MethodPut, path+"/links/"+a.Id.String(), partOf("sc", "cash:f", "savings"), 200, nil)
 	f.pass(t, 24*time.Hour)
-	p.do(http.MethodDelete, link, nil, http.StatusNoContent, nil)
+	p.do(http.MethodDelete, path, nil, 204, nil)
 	f.pass(t, 72*time.Hour)
 	p.book(a.Id, day(3), "2", "On unlinking")
 	p.book(a.Id, day(4), "3", "After unlinking")

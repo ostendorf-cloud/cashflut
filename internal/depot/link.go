@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/page"
 )
@@ -39,19 +37,6 @@ type FoundPart struct {
 	LinkedAccount *uuid.UUID
 }
 
-// coveredByBank reports whether the cash of a broker usually comes through the bank connection.
-func coveredByBank(brokers []string) bool {
-	return slices.ContainsFunc(brokers, func(name string) bool {
-		plain := strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) {
-				return unicode.ToLower(r)
-			}
-			return -1
-		}, name)
-		return strings.Contains(plain, "traderepublic")
-	})
-}
-
 // Portfolios reads a page of the portfolios with their parts from the provider, ordered by ID. The
 // cursor is the ID of the last one of the page before.
 func (s *Service) Portfolios(ctx context.Context, userID, id uuid.UUID, limit *int, cursor *string) (out []Contents, next *string, err error) {
@@ -70,14 +55,13 @@ func (s *Service) Portfolios(ctx context.Context, userID, id uuid.UUID, limit *i
 	if err != nil {
 		return nil, nil, s.refusal(ctx, "taking a depot connection failed", err)
 	}
-	out, next, err = c.contents(ctx, n, after)
+	links, err := s.links(ctx, userID, id)
+	if err == nil {
+		out, next, err = c.contents(ctx, n, after, links)
+	}
 	c.end(ctx, err)
 	if err != nil {
 		return nil, nil, s.refusal(ctx, "listing the portfolios failed", err)
-	}
-	links, err := s.links(ctx, userID)
-	if err != nil {
-		return nil, nil, err
 	}
 	for i := range out {
 		for j := range out[i].Parts {
@@ -92,9 +76,9 @@ func (s *Service) Portfolios(ctx context.Context, userID, id uuid.UUID, limit *i
 	return out, next, nil
 }
 
-func (s *Service) links(ctx context.Context, userID uuid.UUID) (rows []sqlcgen.ListDepotMappingsRow, err error) {
+func (s *Service) links(ctx context.Context, userID, id uuid.UUID) (rows []sqlcgen.ListDepotMappingsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID})
+		rows, err = db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
 		return err
 	})
 	if err != nil {
@@ -103,19 +87,33 @@ func (s *Service) links(ctx context.Context, userID uuid.UUID) (rows []sqlcgen.L
 	return rows, nil
 }
 
-func (c *session) contents(ctx context.Context, n int, after string) (out []Contents, next *string, err error) {
+func (c *session) contents(ctx context.Context, n int, after string, links []sqlcgen.ListDepotMappingsRow) (out []Contents, next *string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
+	active, anyEnabled := enabledPortfolios(links)
+	if !anyEnabled {
+		return []Contents{}, nil, nil
+	}
 	portfolios, err := c.portfolios(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, p := range portfolios {
+		if enabled, known := active[p.ID]; known && !enabled {
+			continue
+		}
 		if p.ID <= after {
 			continue
 		}
 		if len(out) == n {
 			return out, &out[n-1].ID, nil
+		}
+		readable, err := c.canReadPortfolio(ctx, p.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !readable {
+			continue
 		}
 		parts, err := c.parts(ctx, p.ID, p.Currency)
 		if err != nil {
@@ -123,9 +121,13 @@ func (c *session) contents(ctx context.Context, n int, after string) (out []Cont
 		}
 		contents := Contents{Portfolio: p}
 		for _, part := range parts {
+			if slices.ContainsFunc(links, func(l sqlcgen.ListDepotMappingsRow) bool {
+				return !l.Enabled && l.PortfolioID == p.ID && l.PartID == part.ID
+			}) {
+				continue
+			}
 			contents.Parts = append(contents.Parts, FoundPart{
 				Part: part, SubAccountName: p.SubAccounts[part.SubAccount],
-				Excluded: part.ID != PartSecurities && coveredByBank(p.Brokers),
 			})
 		}
 		out = append(out, contents)
@@ -149,117 +151,87 @@ func (t Target) valid() bool {
 		(t.Kind == account.PartSecurities) == (t.PartID == PartSecurities)
 }
 
-// Link lets a part give the value of an account. It reads the part first and stores the link
-// together with its first value, so that no account is ever linked to an unknown part. The same part
-// again changes nothing, and another part ends the link before.
-func (s *Service) Link(ctx context.Context, userID, id, accountID uuid.UUID, t Target) (c Connection, err error) {
+// Link accepts only a replay of an existing association.
+func (s *Service) Link(ctx context.Context, userID, id, accountID uuid.UUID, t Target) (Connection, error) {
 	if !t.valid() {
-		return c, fault.Invalid
+		return Connection{}, fault.Invalid
 	}
-	same := false
-	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		if c, err = s.one(ctx, q, userID, id); err != nil {
-			return err
+	c, err := s.Get(ctx, userID, id)
+	if err != nil {
+		return Connection{}, err
+	}
+	for _, l := range c.Links {
+		if l.AccountID == accountID && l.ManagedBy == userID && t.PortfolioID == l.PortfolioID && t.PartID == l.PartID && t.Kind == l.Kind {
+			return c, nil
 		}
-		same = slices.ContainsFunc(c.Links, func(l sqlcgen.ListDepotMappingsRow) bool { return l.AccountID == accountID && t.is(l) })
-		return account.CheckManaged(ctx, q, userID, accountID)
-	})
-	if err != nil || same {
-		return c, err
 	}
-	taken, err := s.take(ctx, userID, id)
-	if err != nil {
-		return c, s.refusal(ctx, "taking a depot connection failed", err)
-	}
-	part, err := taken.part(ctx, t)
-	if err == nil {
-		err = taken.link(ctx, accountID, t, part)
-	}
-	if err != nil {
-		taken.end(ctx, err)
-		return c, s.refusal(ctx, "linking an account failed", err)
-	}
-	return s.Get(ctx, userID, id)
+	return Connection{}, fault.NotFound
 }
 
-func (t Target) is(l sqlcgen.ListDepotMappingsRow) bool {
-	return t == Target{PortfolioID: l.PortfolioID, PartID: l.PartID, Kind: l.Kind}
-}
-
-// part reads the part from the provider. The portfolio must be one of the person.
-func (c *session) part(ctx context.Context, t Target) (Part, error) {
-	ctx, cancel := context.WithTimeout(ctx, readTimeout)
-	defer cancel()
-	portfolios, err := c.portfolios(ctx)
+// discover runs under the lease and space locks in the same transaction as the first values.
+func (c *session) discover(ctx context.Context, q *sqlcgen.Queries, links []sqlcgen.ListDepotMappingsRow, read map[string][]Part) error {
+	space, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: c.userID, Kind: "personal"})
 	if err != nil {
-		return Part{}, err
+		return fmt.Errorf("locate personal space: %w", err)
 	}
-	i := slices.IndexFunc(portfolios, func(p Portfolio) bool { return p.ID == t.PortfolioID })
-	if i < 0 {
-		return Part{}, fault.DepotPartUnavailable
+	type identity struct{ portfolio, part string }
+	seen := map[identity]bool{}
+	for _, l := range links {
+		seen[identity{l.PortfolioID, l.PartID}] = true
 	}
-	parts, err := c.parts(ctx, t.PortfolioID, portfolios[i].Currency)
-	if err != nil {
-		return Part{}, err
-	}
-	part, ok := find(parts, t.PartID)
-	if !ok || part.Amount == "" {
-		return Part{}, fault.DepotPartUnavailable
-	}
-	return part, nil
-}
-
-func (c *session) link(ctx context.Context, accountID uuid.UUID, t Target, part Part) error {
-	return c.s.tx(ctx, c.userID, func(q *sqlcgen.Queries) error {
-		row, err := c.lock(ctx, q)
-		if err != nil {
-			return err
+	for _, p := range c.catalog {
+		parts, ok := read[p.ID]
+		if !ok {
+			continue
 		}
-		if err := account.LockSpaces(ctx, q, c.userID); err != nil {
-			return err
-		}
-		a, err := account.LockForDepot(ctx, q, c.userID, accountID, t.Kind, part.Currency)
-		if err != nil {
-			return err
-		}
-		now := c.s.now()
-		active, err := q.GetActiveDepotLink(ctx, accountID)
-		switch {
-		case err == nil:
-			// Only the own connection may replace its link. Another one is unlinked first.
-			links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: c.userID, ConnectionID: &c.id})
+		for _, part := range parts {
+			k := identity{p.ID, part.ID}
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			kind, source := "current", account.PartClearing
+			name := part.Name
+			if part.ID == PartSecurities {
+				kind, source = "depot", account.PartSecurities
+				name = p.Name
+			}
+			if name == "" {
+				name = p.SubAccounts[part.SubAccount]
+			}
+			if name == "" {
+				name = "Parqet"
+			}
+			id, link := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+			var broker, country *string
+			if len(p.Brokers) == 1 {
+				switch strings.ToLower(strings.ReplaceAll(p.Brokers[0], " ", "")) {
+				case "traderepublic":
+					broker, country = new("Trade Republic"), new("DE")
+				case "scalablecapital":
+					broker, country = new("Scalable Capital"), new("DE")
+				}
+			}
+			if err := q.CreatePortfolioAccount(ctx, sqlcgen.CreatePortfolioAccountParams{InstitutionName: broker, InstitutionCountry: country, ID: id, SpaceID: space.ID, ManagedBy: c.userID, Name: name, Kind: kind, Currency: part.Currency}); err != nil {
+				return fmt.Errorf("create portfolio account: %w", err)
+			}
+			if err := q.InsertDepotLink(ctx, sqlcgen.InsertDepotLinkParams{ID: link, SpaceID: space.ID, AccountID: id, Kind: source, Currency: part.Currency, StartedAt: c.s.now()}); err != nil {
+				return fmt.Errorf("create portfolio link: %w", err)
+			}
+			n, err := q.InsertDepotMapping(ctx, sqlcgen.InsertDepotMappingParams{ID: uuid.Must(uuid.NewV7()), UserID: c.userID, ConnectionID: c.id, LinkID: link, Provider: ProviderParqet, PortfolioID: p.ID, PartID: part.ID})
 			if err != nil {
-				return fmt.Errorf("list the depot links: %w", err)
+				return fmt.Errorf("map portfolio account: %w", err)
 			}
-			if !slices.ContainsFunc(links, func(l sqlcgen.ListDepotMappingsRow) bool { return l.LinkID == active.ID }) {
-				return fault.AccountDepotLinked
+			if n == 0 {
+				// Another connection already owns this part. Discard only the uncommitted account and its link.
+				if err := q.DeleteAccount(ctx, sqlcgen.DeleteAccountParams{ID: id, ManagedBy: c.userID}); err != nil {
+					return fmt.Errorf("discard duplicate part: %w", err)
+				}
 			}
-			if err := endLink(ctx, q, c.userID, active.ID, now); err != nil {
-				return err
-			}
-		case !db.IsNoRows(err):
-			return fmt.Errorf("look for a depot link: %w", err)
 		}
-		linkID := uuid.Must(uuid.NewV7())
-		if err := q.InsertDepotLink(ctx, sqlcgen.InsertDepotLinkParams{
-			ID: linkID, SpaceID: a.SpaceID, AccountID: accountID, Kind: t.Kind, Currency: part.Currency, StartedAt: now,
-		}); err != nil {
-			return fmt.Errorf("store the depot link: %w", err)
+		if err := q.LabelDepotPortfolio(ctx, sqlcgen.LabelDepotPortfolioParams{UserID: c.userID, ConnectionID: c.id, PortfolioID: p.ID, PortfolioName: &p.Name}); err != nil {
+			return fmt.Errorf("label portfolio: %w", err)
 		}
-		if err := q.InsertDepotMapping(ctx, sqlcgen.InsertDepotMappingParams{
-			ID: uuid.Must(uuid.NewV7()), UserID: c.userID, ConnectionID: c.id, LinkID: linkID, Provider: ProviderParqet,
-			PortfolioID: t.PortfolioID, PartID: t.PartID,
-		}); db.IsUniqueViolation(err) {
-			return fault.DepotPartLinked
-		} else if err != nil {
-			return fmt.Errorf("store the mapping: %w", err)
-		}
-		if err := store(ctx, q, linkID, accountID, a.SpaceID, part, now); err != nil {
-			return err
-		}
-		if err := c.settle(ctx, q, row, outcome{}); err != nil {
-			return err
-		}
-		return events.Announce(ctx, q, c.userID)
-	})
+	}
+	return nil
 }

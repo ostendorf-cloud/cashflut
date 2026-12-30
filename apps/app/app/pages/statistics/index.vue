@@ -71,7 +71,7 @@ const currencyOptions = computed(() =>
     </template>
     <template #empty-action>
       <UiButton as-child class="max-md:h-11">
-        <NuxtLink :to="localePath('/bank-access')">{{ t('statistics.empty.action') }}</NuxtLink>
+        <NuxtLink :to="localePath('/connections')">{{ t('statistics.empty.action') }}</NuxtLink>
       </UiButton>
     </template>
 

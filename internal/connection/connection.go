@@ -130,26 +130,26 @@ func (s *Service) bankError(ctx context.Context, what string, err error) error {
 }
 
 // Applications lists the own applications.
-func (s *Service) Applications(ctx context.Context, userID uuid.UUID) (rows []sqlcgen.ListBankApplicationsRow, err error) {
+func (s *Service) Applications(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (rows []sqlcgen.ListBankApplicationsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListBankApplications(ctx, userID)
+		rows, err = q.ListBankApplications(ctx, sqlcgen.ListBankApplicationsParams{UserID: userID, AfterID: after, MaxRows: limit})
 		return err
 	})
 	return rows, err
 }
 
 // CreateApplication checks the pair with a request for the bank list, then stores the key sealed.
-func (s *Service) CreateApplication(ctx context.Context, userID uuid.UUID, applicationID string, key secret.String) (row sqlcgen.InsertBankApplicationRow, err error) {
+func (s *Service) CreateApplication(ctx context.Context, userID uuid.UUID, applicationID string, key secret.String, display *string) (row sqlcgen.InsertBankApplicationRow, err error) {
 	applicationID = strings.TrimSpace(applicationID)
 	if applicationID == "" || len(applicationID) > 100 || key == "" || len(key.Reveal()) > 10000 {
 		return row, fault.Invalid
 	}
-	existing, err := s.Applications(ctx, userID)
-	if err != nil {
-		return row, err
-	}
-	if len(existing) > 0 {
-		return row, fault.ApplicationExists
+	name := "Enable Banking"
+	if display != nil {
+		name = strings.TrimSpace(*display)
+		if name == "" || len([]rune(name)) > 80 {
+			return row, fault.Invalid
+		}
 	}
 	client, err := s.o.Provider.Client(bank.Credentials{ApplicationID: applicationID, PrivateKey: key})
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Service) CreateApplication(ctx context.Context, userID uuid.UUID, appli
 	}
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		row, err = q.InsertBankApplication(ctx, sqlcgen.InsertBankApplicationParams{
-			ID: id, UserID: userID, Provider: bank.ProviderEnableBanking, ApplicationID: applicationID,
+			ID: id, UserID: userID, Provider: bank.ProviderEnableBanking, ApplicationID: applicationID, Name: name,
 			PrivateKey: sealed, KeyID: keyID,
 		})
 		if db.IsUniqueViolation(err) {
@@ -174,6 +174,24 @@ func (s *Service) CreateApplication(ctx context.Context, userID uuid.UUID, appli
 		return err
 	})
 	return row, err
+}
+
+// RenameApplication changes the label without replacing credentials.
+func (s *Service) RenameApplication(ctx context.Context, userID, id uuid.UUID, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || len([]rune(name)) > 80 {
+		return fault.Invalid
+	}
+	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
+		n, err := q.RenameBankApplication(ctx, sqlcgen.RenameBankApplicationParams{UserID: userID, ID: id, Name: name})
+		if err != nil {
+			return fmt.Errorf("rename access: %w", err)
+		}
+		if n == 0 {
+			return fault.NotFound
+		}
+		return nil
+	})
 }
 
 // DeleteApplication removes an application that no connection uses.
@@ -201,14 +219,28 @@ func (s *Service) DeleteApplication(ctx context.Context, userID, id uuid.UUID) e
 	})
 }
 
+func (s *Service) connectionClient(ctx context.Context, userID, id uuid.UUID) (bank.Client, uuid.UUID, error) {
+	row, err := s.find(ctx, userID, id)
+	if err != nil {
+		return nil, uuid.Nil, err
+	}
+	if row.BankApplicationID == nil {
+		return nil, uuid.Nil, fault.ApplicationMissing
+	}
+	return s.Client(ctx, userID, row.BankApplicationID)
+}
+
 // Client returns the client of the own application of a person.
-func (s *Service) Client(ctx context.Context, userID uuid.UUID) (bank.Client, uuid.UUID, error) {
+func (s *Service) Client(ctx context.Context, userID uuid.UUID, access *uuid.UUID) (bank.Client, uuid.UUID, error) {
 	var row sqlcgen.GetBankApplicationRow
 	err := s.tx(ctx, userID, func(q *sqlcgen.Queries) (err error) {
-		row, err = q.GetBankApplication(ctx, sqlcgen.GetBankApplicationParams{UserID: userID, Provider: bank.ProviderEnableBanking})
+		row, err = q.GetBankApplication(ctx, sqlcgen.GetBankApplicationParams{AccessID: access, UserID: userID, Provider: bank.ProviderEnableBanking})
 		return err
 	})
 	if db.IsNoRows(err) {
+		if access != nil {
+			return nil, uuid.Nil, fault.NotFound
+		}
 		return nil, uuid.Nil, fault.ApplicationMissing
 	}
 	if err != nil {
@@ -226,8 +258,8 @@ func (s *Service) Client(ctx context.Context, userID uuid.UUID) (bank.Client, uu
 }
 
 // Countries checks the current registration even when its coverage is cached.
-func (s *Service) Countries(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	client, id, err := s.Client(ctx, userID)
+func (s *Service) Countries(ctx context.Context, userID uuid.UUID, access *uuid.UUID) ([]string, error) {
+	client, id, err := s.Client(ctx, userID, access)
 	if err != nil {
 		return nil, err
 	}
@@ -265,8 +297,8 @@ type Bank struct {
 }
 
 // Banks lists the banks of a country.
-func (s *Service) Banks(ctx context.Context, userID uuid.UUID, country string) ([]Bank, error) {
-	client, _, err := s.Client(ctx, userID)
+func (s *Service) Banks(ctx context.Context, userID uuid.UUID, country string, access *uuid.UUID) ([]Bank, error) {
+	client, _, err := s.Client(ctx, userID, access)
 	if err != nil {
 		return nil, err
 	}
@@ -306,12 +338,16 @@ func (s *Service) RefreshBank(ctx context.Context, userID uuid.UUID, client bank
 	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error { return events.Announce(ctx, q, userID) })
 }
 
-func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {
-	rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: id})
+func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id, after *uuid.UUID, limit int32) ([]Connection, error) {
+	rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: id, AfterID: after, MaxRows: limit})
 	if err != nil {
 		return nil, fmt.Errorf("list the connections: %w", err)
 	}
-	runs, err := q.ListLatestRuns(ctx, userID)
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	runs, err := q.ListLatestRuns(ctx, sqlcgen.ListLatestRunsParams{UserID: userID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("list the syncs: %w", err)
 	}
@@ -342,23 +378,26 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 }
 
 // Connections lists the own connections.
-func (s *Service) Connections(ctx context.Context, userID uuid.UUID) (out []Connection, err error) {
+func (s *Service) Connections(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (out []Connection, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		out, err = s.list(ctx, q, userID, nil)
+		out, err = s.list(ctx, q, userID, nil, after, limit)
 		return err
 	})
 	return out, err
 }
 
 // Create adds a pending connection to a bank.
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, country string) (c Connection, err error) {
+func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, country string, access *uuid.UUID) (c Connection, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 200 || len(country) != 2 || strings.ToUpper(country) != country {
 		return c, fault.Invalid
 	}
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		app, err := q.GetBankApplication(ctx, sqlcgen.GetBankApplicationParams{UserID: userID, Provider: bank.ProviderEnableBanking})
+		app, err := q.GetBankApplication(ctx, sqlcgen.GetBankApplicationParams{AccessID: access, UserID: userID, Provider: bank.ProviderEnableBanking})
 		if db.IsNoRows(err) {
+			if access != nil {
+				return fault.NotFound
+			}
 			return fault.ApplicationMissing
 		}
 		if err != nil {
@@ -377,7 +416,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, name, country st
 		}); err != nil {
 			return fmt.Errorf("store the connection: %w", err)
 		}
-		all, err := s.list(ctx, q, userID, &id)
+		all, err := s.list(ctx, q, userID, &id, nil, 1)
 		if err != nil {
 			return err
 		}
@@ -401,7 +440,7 @@ func lockConnection(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUI
 // Authorize starts the consent of a connection, also to renew an expired one. It returns the
 // address of the bank. The state carries the language to return to.
 func (s *Service) Authorize(ctx context.Context, userID, id uuid.UUID, locale string) (string, error) {
-	client, applicationID, err := s.Client(ctx, userID)
+	client, applicationID, err := s.connectionClient(ctx, userID, id)
 	if err != nil {
 		// Another person's connection is not told apart from a missing one.
 		if _, ferr := s.find(ctx, userID, id); ferr != nil {
@@ -437,7 +476,7 @@ func (s *Service) Authorize(ctx context.Context, userID, id uuid.UUID, locale st
 
 func (s *Service) find(ctx context.Context, userID, id uuid.UUID) (c sqlcgen.ListConnectionsRow, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: &id})
+		rows, err := q.ListConnections(ctx, sqlcgen.ListConnectionsParams{UserID: userID, ID: &id, MaxRows: 1})
 		if err != nil {
 			return fmt.Errorf("find the connection: %w", err)
 		}
@@ -485,7 +524,7 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 	if code == "" {
 		return Refused, nil
 	}
-	client, app, err := s.Client(ctx, userID)
+	client, app, err := s.connectionClient(ctx, userID, id)
 	if err != nil {
 		return Failed, err
 	}
@@ -598,7 +637,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	}
 	kept := []uuid.UUID{}
 	for _, a := range session.Accounts {
-		accountID, err := storeAccount(ctx, q, userID, personal.ID, bank.Bank{Name: row.BankName, Country: row.BankCountry}, a)
+		accountID, err := storeAccount(ctx, q, userID, id, personal.ID, bank.Bank{Name: row.BankName, Country: row.BankCountry}, a)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -631,7 +670,11 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 	}
 	// Only the limit counts here, not the wait after a rate limit: many banks give old history only
 	// right after the consent.
-	if s.pending(limitFrees(recent)) == nil {
+	disabled, err := q.AllBankAccountsDisabled(ctx, sqlcgen.AllBankAccountsDisabledParams{UserID: userID, BankConnectionID: id})
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("read enabled accounts: %w", err)
+	}
+	if !disabled && s.pending(limitFrees(recent)) == nil {
 		if _, err := q.InsertSyncRun(ctx, sqlcgen.InsertSyncRunParams{ID: uuid.Must(uuid.NewV7()), UserID: userID, BankConnectionID: id}); err != nil {
 			return uuid.Nil, fmt.Errorf("queue the sync: %w", err)
 		}
@@ -642,7 +685,7 @@ func (s *Service) store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUI
 // storeAccount finds the row of an account by its identification hash, else by IBAN and currency,
 // or adds it to the personal space. The account keeps the bank of the connection.
 // The uid of a session never identifies an account.
-func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid.UUID, institution bank.Bank, a bank.Account) (uuid.UUID, error) {
+func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, connectionID, personal uuid.UUID, institution bank.Bank, a bank.Account) (uuid.UUID, error) {
 	var hash, iban *string
 	if a.IdentificationHash != "" {
 		hash = &a.IdentificationHash
@@ -655,13 +698,13 @@ func storeAccount(ctx context.Context, q *sqlcgen.Queries, userID, personal uuid
 	found := false
 	if hash != nil {
 		var row sqlcgen.FindOwnAccountByExternalIDRow
-		row, err = q.FindOwnAccountByExternalID(ctx, sqlcgen.FindOwnAccountByExternalIDParams{ManagedBy: userID, ExternalID: hash})
+		row, err = q.FindOwnAccountByExternalID(ctx, sqlcgen.FindOwnAccountByExternalIDParams{BankConnectionID: connectionID, ManagedBy: userID, ExternalID: hash})
 		id, found = row.ID, err == nil
 	}
 	if !found && iban != nil && (err == nil || db.IsNoRows(err)) {
 		var row sqlcgen.FindOwnAccountByIBANRow
 		row, err = q.FindOwnAccountByIBAN(ctx, sqlcgen.FindOwnAccountByIBANParams{
-			ManagedBy: userID, Iban: iban, Currency: a.Currency, HasExternalID: hash != nil,
+			ManagedBy: userID, Iban: iban, Currency: a.Currency, ConnectionID: &connectionID, HasExternalID: hash != nil,
 		})
 		id, found = row.ID, err == nil
 	}
@@ -721,7 +764,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		return err
 	}
 	if session := s.openSession(id, row.SessionID, row.KeyID); session != "" {
-		client, _, err := s.Client(ctx, userID)
+		client, _, err := s.connectionClient(ctx, userID, id)
 		if err != nil {
 			s.o.Logger.WarnContext(ctx, "ending a consent failed", "error", err)
 		} else {
@@ -772,6 +815,13 @@ func (s *Service) Sync(ctx context.Context, userID, id uuid.UUID, data bank.Requ
 		}
 		if row.State != "active" {
 			return fault.ConnectionNotActive
+		}
+		disabled, err := q.AllBankAccountsDisabled(ctx, sqlcgen.AllBankAccountsDisabledParams{UserID: userID, BankConnectionID: id})
+		if err != nil {
+			return fmt.Errorf("read enabled accounts: %w", err)
+		}
+		if disabled {
+			return nil
 		}
 		recent, err := recentRuns(ctx, q, userID, id)
 		if err != nil {

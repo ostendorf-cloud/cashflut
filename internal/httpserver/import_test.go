@@ -269,7 +269,7 @@ func TestSyncAfterAnImportAddsNoDouble(t *testing.T) {
 	// One row the bank does not have.
 	p.importFile(id, csvFile([3]string{ago(300), "-4321.00", "only in the file"}))
 
-	c := p.connect()
+	c := p.connectExisting(id)
 	after := p.transactions("&account_id=" + id)
 	if len(after) != len(bankRows)+1 {
 		t.Fatalf("%d rows after the sync, %d of the bank, log: %s", len(after), len(bankRows), f.log)
@@ -469,7 +469,7 @@ func TestAConnectedAccountTakesNoHandEntry(t *testing.T) {
 	account := p.currentAccount()
 	var typed gen.Transaction
 	p.do(http.MethodPost, "/v1/transactions", entry(account.Id, "-3", "typed"), http.StatusCreated, &typed)
-	p.connect()
+	p.connectExisting(account.Id.String())
 	// A synced account shows the balance of its bank, without the rows of the bank added again.
 	var stored, asOf string
 	if err := f.owner.QueryRow(t.Context(), "SELECT amount::text, as_of::text FROM balances WHERE account_id = $1 ORDER BY as_of DESC LIMIT 1",

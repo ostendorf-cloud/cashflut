@@ -1950,8 +1950,18 @@ type Account struct {
 	// Examples: true
 	Connected bool `json:"connected"`
 
+	// ConnectionId The parent connection in the management list.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+
 	// ConnectionState The state of the own connection, or null.
 	ConnectionState *ConnectionState `json:"connection_state"`
+
+	// CounterpartId Another enabled account that may represent the same money.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CounterpartId *openapi_types.UUID `json:"counterpart_id,omitempty"`
 
 	// Currency ISO 4217.
 	//
@@ -1962,6 +1972,11 @@ type Account struct {
 	//
 	// Examples: true
 	CurrencyDefaulted *bool `json:"currency_defaulted,omitempty"`
+
+	// Enabled Whether the account counts and is updated. Returned in the management list.
+	//
+	// Examples: true
+	Enabled *bool `json:"enabled,omitempty"`
 
 	// Iban The IBAN, or null.
 	//
@@ -2542,6 +2557,11 @@ type BankApplication struct {
 	// Examples: 6f1c2a9e-1111-4222-8333-944455556666
 	ApplicationId string `json:"application_id"`
 
+	// ConnectionCount Number of connections using this access.
+	//
+	// Examples: 2
+	ConnectionCount int `json:"connection_count"`
+
 	// CreatedAt When it was added.
 	//
 	// Examples: 2026-01-15T08:00:00Z
@@ -2551,6 +2571,11 @@ type BankApplication struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
+
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name string `json:"name"`
 
 	// Provider The provider.
 	//
@@ -2564,6 +2589,11 @@ type BankApplicationInput struct {
 	//
 	// Examples: 6f1c2a9e-1111-4222-8333-944455556666
 	ApplicationId string `json:"application_id"`
+
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name *string `json:"name,omitempty"`
 
 	// PrivateKey The private RSA key of the application in PEM.
 	//
@@ -2589,6 +2619,11 @@ type BankApplicationList struct {
 
 // BankConnection The connection of a person to a bank.
 type BankConnection struct {
+	// BankApplicationId Cashflut access for this connection.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	BankApplicationId *openapi_types.UUID `json:"bank_application_id,omitempty"`
+
 	// BankCountry The country as two letters.
 	//
 	// Examples: DE
@@ -2638,6 +2673,11 @@ type BankConnection struct {
 
 // BankConnectionInput The bank to connect.
 type BankConnectionInput struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	BankApplicationId *openapi_types.UUID `json:"bank_application_id,omitempty"`
+
 	// BankCountry The country as two letters.
 	//
 	// Examples: DE
@@ -4210,6 +4250,11 @@ type DepotLink struct {
 	// Examples: 68dbc0b6cf3c111e1be1d411
 	PortfolioId string `json:"portfolio_id"`
 
+	// PortfolioName The last portfolio label returned to the owner.
+	//
+	// Examples: Savings
+	PortfolioName *string `json:"portfolio_name,omitempty"`
+
 	// StartedAt When the link began.
 	//
 	// Examples: 2026-01-15T08:00:00Z
@@ -4234,7 +4279,7 @@ type DepotLinkInput struct {
 
 // DepotPart A part of a portfolio that can give the value of one account.
 type DepotPart struct {
-	// Amount Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+	// Amount Its value now. Null when Parqet gives no complete value. The account stays linked.
 	//
 	// Examples: 1234.56
 	Amount *string `json:"amount"`
@@ -4244,7 +4289,7 @@ type DepotPart struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
-	// ExcludedByDefault True for the cash of Trade Republic, which often already comes from the bank connection.
+	// ExcludedByDefault Always false. Cash holdings count until the owner switches the account off.
 	//
 	// Examples: false
 	ExcludedByDefault bool `json:"excluded_by_default"`
@@ -9527,6 +9572,9 @@ type Limit = int
 
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
+	// Connections Only accounts you manage through connections, including disabled accounts after removal.
+	Connections *bool `form:"connections,omitempty" json:"connections,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9538,6 +9586,19 @@ type ListAccountsParams struct {
 type DeleteAccountParams struct {
 	// XDocumentSet Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
 	XDocumentSet *string `json:"X-Document-Set,omitempty"`
+}
+
+// SetAccountEnabledJSONBody defines body for SetAccountEnabled for application/json ContentType.
+type SetAccountEnabledJSONBody struct {
+	// ConnectionId The current bank or depot connection.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ConnectionId *openapi_types.UUID `json:"connection_id,omitempty"`
+
+	// Enabled The desired state.
+	//
+	// Examples: true
+	Enabled bool `json:"enabled"`
 }
 
 // ListImportsParams defines parameters for ListImports.
@@ -9567,6 +9628,14 @@ type ListBankApplicationsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// RenameBankApplicationJSONBody defines body for RenameBankApplication for application/json ContentType.
+type RenameBankApplicationJSONBody struct {
+	// Name A display name for this access.
+	//
+	// Examples: Personal
+	Name string `json:"name"`
+}
+
 // ListBankConnectionsParams defines parameters for ListBankConnections.
 type ListBankConnectionsParams struct {
 	// Limit The most entries of a page.
@@ -9578,6 +9647,9 @@ type ListBankConnectionsParams struct {
 
 // ListBankCountriesParams defines parameters for ListBankCountries.
 type ListBankCountriesParams struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	BankApplicationId *openapi_types.UUID `form:"bank_application_id,omitempty" json:"bank_application_id,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -9587,6 +9659,9 @@ type ListBankCountriesParams struct {
 
 // ListBanksParams defines parameters for ListBanks.
 type ListBanksParams struct {
+	// BankApplicationId Cashflut access ID. Required with multiple accesses.
+	BankApplicationId *openapi_types.UUID `form:"bank_application_id,omitempty" json:"bank_application_id,omitempty"`
+
 	// Country The country as two letters.
 	Country string `form:"country" json:"country"`
 
@@ -10116,6 +10191,9 @@ type AssignAccountJSONRequestBody = AssignmentInput
 // SetAccountBalanceJSONRequestBody defines body for SetAccountBalance for application/json ContentType.
 type SetAccountBalanceJSONRequestBody = BalanceInput
 
+// SetAccountEnabledJSONRequestBody defines body for SetAccountEnabled for application/json ContentType.
+type SetAccountEnabledJSONRequestBody SetAccountEnabledJSONBody
+
 // PreviewImportMultipartRequestBody defines body for PreviewImport for multipart/form-data ContentType.
 type PreviewImportMultipartRequestBody = ImportPreviewInput
 
@@ -10133,6 +10211,9 @@ type UploadAccountPictureMultipartRequestBody = AccountPictureInput
 
 // CreateBankApplicationJSONRequestBody defines body for CreateBankApplication for application/json ContentType.
 type CreateBankApplicationJSONRequestBody = BankApplicationInput
+
+// RenameBankApplicationJSONRequestBody defines body for RenameBankApplication for application/json ContentType.
+type RenameBankApplicationJSONRequestBody RenameBankApplicationJSONBody
 
 // CreateBankConnectionJSONRequestBody defines body for CreateBankConnection for application/json ContentType.
 type CreateBankConnectionJSONRequestBody = BankConnectionInput
@@ -10183,6 +10264,8 @@ type CreateDepotConnectionJSONRequestBody = DepotConnectionInput
 type AuthorizeDepotConnectionJSONRequestBody = AuthorizeInput
 
 // LinkDepotAccountJSONRequestBody defines body for LinkDepotAccount for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type LinkDepotAccountJSONRequestBody = DepotLinkInput
 
 // CreateGoalJSONRequestBody defines body for CreateGoal for application/json ContentType.
@@ -10337,6 +10420,9 @@ type ServerInterface interface {
 	// SetAccountBalance Set the balance
 	// (PUT /v1/accounts/{id}/balance)
 	SetAccountBalance(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SetAccountEnabled Switch a connected account on or off
+	// (PUT /v1/accounts/{id}/enabled)
+	SetAccountEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// PreviewImport Preview an import
 	// (POST /v1/accounts/{id}/import-preview)
 	PreviewImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -10382,6 +10468,9 @@ type ServerInterface interface {
 	// DeleteBankApplication Delete a bank application
 	// (DELETE /v1/bank-applications/{id})
 	DeleteBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// RenameBankApplication Rename a bank application
+	// (PATCH /v1/bank-applications/{id})
+	RenameBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListBankConnections The own bank connections
 	// (GET /v1/bank-connections)
 	ListBankConnections(w http.ResponseWriter, r *http.Request, params ListBankConnectionsParams)
@@ -10523,11 +10612,10 @@ type ServerInterface interface {
 	// AuthorizeDepotConnection Start the consent at Parqet
 	// (POST /v1/depot-connections/{id}/authorize)
 	AuthorizeDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
-	// UnlinkDepotAccount End the link of an account
-	// (DELETE /v1/depot-connections/{id}/links/{account_id})
-	UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
-	// LinkDepotAccount Let a part of a depot give the value of an account
+	// LinkDepotAccount Check an existing portfolio association
 	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	LinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID)
 	// ListDepotPortfolios The portfolios and their parts
 	// (GET /v1/depot-connections/{id}/portfolios)
@@ -10911,6 +10999,19 @@ func (siw *ServerInterfaceWrapper) ListAccounts(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAccountsParams
 
+	// ------------- Optional query parameter "connections" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "connections", r.URL.Query(), &params.Connections, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "connections"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "connections", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -11107,6 +11208,32 @@ func (siw *ServerInterfaceWrapper) SetAccountBalance(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetAccountBalance(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAccountEnabled operation middleware
+func (siw *ServerInterfaceWrapper) SetAccountEnabled(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAccountEnabled(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11587,6 +11714,32 @@ func (siw *ServerInterfaceWrapper) DeleteBankApplication(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// RenameBankApplication operation middleware
+func (siw *ServerInterfaceWrapper) RenameBankApplication(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameBankApplication(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListBankConnections operation middleware
 func (siw *ServerInterfaceWrapper) ListBankConnections(w http.ResponseWriter, r *http.Request) {
 
@@ -11734,6 +11887,19 @@ func (siw *ServerInterfaceWrapper) ListBankCountries(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBankCountriesParams
 
+	// ------------- Optional query parameter "bank_application_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank_application_id", r.URL.Query(), &params.BankApplicationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank_application_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank_application_id", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -11805,6 +11971,19 @@ func (siw *ServerInterfaceWrapper) ListBanks(w http.ResponseWriter, r *http.Requ
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBanksParams
+
+	// ------------- Optional query parameter "bank_application_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bank_application_id", r.URL.Query(), &params.BankApplicationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bank_application_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bank_application_id", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "country" -------------
 
@@ -13063,41 +13242,6 @@ func (siw *ServerInterfaceWrapper) AuthorizeDepotConnection(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AuthorizeDepotConnection(w, r, id)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// UnlinkDepotAccount operation middleware
-func (siw *ServerInterfaceWrapper) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
-		return
-	}
-
-	// ------------- Path parameter "account_id" -------------
-	var accountId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "account_id", r.PathValue("account_id"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UnlinkDepotAccount(w, r, id, accountId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16998,6 +17142,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-applications", wrapper.ListBankApplications)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/bank-applications", wrapper.CreateBankApplication)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.DeleteBankApplication)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/bank-applications/{id}", wrapper.RenameBankApplication)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-countries", wrapper.ListBankCountries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/banks", wrapper.ListBanks)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/bank-logos/{id}/content", wrapper.GetBankLogoContent)
@@ -17013,10 +17158,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/authorize", wrapper.AuthorizeDepotConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/depot-connections/{id}/sync", wrapper.SyncDepotConnection)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/depot-connections/{id}/portfolios", wrapper.ListDepotPortfolios)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.UnlinkDepotAccount)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/depot-connections/{id}/links/{account_id}", wrapper.LinkDepotAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts", wrapper.ListAccounts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/accounts", wrapper.CreateAccount)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/accounts/{id}/enabled", wrapper.SetAccountEnabled)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.DeleteAccount)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.GetAccount)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/accounts/{id}", wrapper.UpdateAccount)
@@ -17840,6 +17985,81 @@ func (response SetAccountBalance409ApplicationProblemPlusJSONResponse) VisitSetA
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabledRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetAccountEnabledJSONRequestBody
+}
+
+type SetAccountEnabledResponseObject interface {
+	VisitSetAccountEnabledResponse(w http.ResponseWriter) error
+}
+
+type SetAccountEnabled204Response struct {
+}
+
+func (response SetAccountEnabled204Response) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetAccountEnabled400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetAccountEnabled400ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled401ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled403ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAccountEnabled404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetAccountEnabled404ApplicationProblemPlusJSONResponse) VisitSetAccountEnabledResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19099,6 +19319,95 @@ func (response DeleteBankApplication409ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type RenameBankApplicationRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *RenameBankApplicationJSONRequestBody
+}
+
+type RenameBankApplicationResponseObject interface {
+	VisitRenameBankApplicationResponse(w http.ResponseWriter) error
+}
+
+type RenameBankApplication204Response struct {
+}
+
+func (response RenameBankApplication204Response) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RenameBankApplication400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RenameBankApplication400ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication401ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication401ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication403ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication403ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication404ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication404ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameBankApplication409ApplicationProblemPlusJSONResponse Problem
+
+func (response RenameBankApplication409ApplicationProblemPlusJSONResponse) VisitRenameBankApplicationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBankConnectionsRequestObject struct {
 	Params ListBankConnectionsParams
 }
@@ -19213,6 +19522,20 @@ func (response CreateBankConnection403ApplicationProblemPlusJSONResponse) VisitC
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBankConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateBankConnection404ApplicationProblemPlusJSONResponse) VisitCreateBankConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19554,6 +19877,20 @@ func (response ListBankCountries401ApplicationProblemPlusJSONResponse) VisitList
 	return err
 }
 
+type ListBankCountries404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBankCountries404ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListBankCountries409ApplicationProblemPlusJSONResponse Problem
 
 func (response ListBankCountries409ApplicationProblemPlusJSONResponse) VisitListBankCountriesResponse(w http.ResponseWriter) error {
@@ -19730,6 +20067,20 @@ func (response ListBanks401ApplicationProblemPlusJSONResponse) VisitListBanksRes
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBanks404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListBanks404ApplicationProblemPlusJSONResponse) VisitListBanksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -22816,67 +23167,6 @@ func (response AuthorizeDepotConnection403ApplicationProblemPlusJSONResponse) Vi
 type AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse Problem
 
 func (response AuthorizeDepotConnection404ApplicationProblemPlusJSONResponse) VisitAuthorizeDepotConnectionResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccountRequestObject struct {
-	Id        openapi_types.UUID `json:"id"`
-	AccountId openapi_types.UUID `json:"account_id"`
-}
-
-type UnlinkDepotAccountResponseObject interface {
-	VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error
-}
-
-type UnlinkDepotAccount204Response struct {
-}
-
-func (response UnlinkDepotAccount204Response) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type UnlinkDepotAccount401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response UnlinkDepotAccount401ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccount403ApplicationProblemPlusJSONResponse Problem
-
-func (response UnlinkDepotAccount403ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type UnlinkDepotAccount404ApplicationProblemPlusJSONResponse Problem
-
-func (response UnlinkDepotAccount404ApplicationProblemPlusJSONResponse) VisitUnlinkDepotAccountResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -32319,6 +32609,9 @@ type StrictServerInterface interface {
 	// SetAccountBalance Set the balance
 	// (PUT /v1/accounts/{id}/balance)
 	SetAccountBalance(ctx context.Context, request SetAccountBalanceRequestObject) (SetAccountBalanceResponseObject, error)
+	// SetAccountEnabled Switch a connected account on or off
+	// (PUT /v1/accounts/{id}/enabled)
+	SetAccountEnabled(ctx context.Context, request SetAccountEnabledRequestObject) (SetAccountEnabledResponseObject, error)
 	// PreviewImport Preview an import
 	// (POST /v1/accounts/{id}/import-preview)
 	PreviewImport(ctx context.Context, request PreviewImportRequestObject) (PreviewImportResponseObject, error)
@@ -32364,6 +32657,9 @@ type StrictServerInterface interface {
 	// DeleteBankApplication Delete a bank application
 	// (DELETE /v1/bank-applications/{id})
 	DeleteBankApplication(ctx context.Context, request DeleteBankApplicationRequestObject) (DeleteBankApplicationResponseObject, error)
+	// RenameBankApplication Rename a bank application
+	// (PATCH /v1/bank-applications/{id})
+	RenameBankApplication(ctx context.Context, request RenameBankApplicationRequestObject) (RenameBankApplicationResponseObject, error)
 	// ListBankConnections The own bank connections
 	// (GET /v1/bank-connections)
 	ListBankConnections(ctx context.Context, request ListBankConnectionsRequestObject) (ListBankConnectionsResponseObject, error)
@@ -32505,11 +32801,10 @@ type StrictServerInterface interface {
 	// AuthorizeDepotConnection Start the consent at Parqet
 	// (POST /v1/depot-connections/{id}/authorize)
 	AuthorizeDepotConnection(ctx context.Context, request AuthorizeDepotConnectionRequestObject) (AuthorizeDepotConnectionResponseObject, error)
-	// UnlinkDepotAccount End the link of an account
-	// (DELETE /v1/depot-connections/{id}/links/{account_id})
-	UnlinkDepotAccount(ctx context.Context, request UnlinkDepotAccountRequestObject) (UnlinkDepotAccountResponseObject, error)
-	// LinkDepotAccount Let a part of a depot give the value of an account
+	// LinkDepotAccount Check an existing portfolio association
 	// (PUT /v1/depot-connections/{id}/links/{account_id})
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	LinkDepotAccount(ctx context.Context, request LinkDepotAccountRequestObject) (LinkDepotAccountResponseObject, error)
 	// ListDepotPortfolios The portfolios and their parts
 	// (GET /v1/depot-connections/{id}/portfolios)
@@ -33126,6 +33421,39 @@ func (sh *strictHandler) SetAccountBalance(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// SetAccountEnabled operation middleware
+func (sh *strictHandler) SetAccountEnabled(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetAccountEnabledRequestObject
+
+	request.Id = id
+
+	var body SetAccountEnabledJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAccountEnabled(ctx, request.(SetAccountEnabledRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAccountEnabled")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAccountEnabledResponseObject); ok {
+		if err := validResponse.VisitSetAccountEnabledResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PreviewImport operation middleware
 func (sh *strictHandler) PreviewImport(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	var request PreviewImportRequestObject
@@ -33552,6 +33880,39 @@ func (sh *strictHandler) DeleteBankApplication(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteBankApplicationResponseObject); ok {
 		if err := validResponse.VisitDeleteBankApplicationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameBankApplication operation middleware
+func (sh *strictHandler) RenameBankApplication(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request RenameBankApplicationRequestObject
+
+	request.Id = id
+
+	var body RenameBankApplicationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameBankApplication(ctx, request.(RenameBankApplicationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameBankApplication")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameBankApplicationResponseObject); ok {
+		if err := validResponse.VisitRenameBankApplicationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -34868,33 +35229,6 @@ func (sh *strictHandler) AuthorizeDepotConnection(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AuthorizeDepotConnectionResponseObject); ok {
 		if err := validResponse.VisitAuthorizeDepotConnectionResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// UnlinkDepotAccount operation middleware
-func (sh *strictHandler) UnlinkDepotAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, accountId openapi_types.UUID) {
-	var request UnlinkDepotAccountRequestObject
-
-	request.Id = id
-	request.AccountId = accountId
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.UnlinkDepotAccount(ctx, request.(UnlinkDepotAccountRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "UnlinkDepotAccount")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(UnlinkDepotAccountResponseObject); ok {
-		if err := validResponse.VisitUnlinkDepotAccountResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -77,7 +77,7 @@ func (s *server) finishConsent(w http.ResponseWriter, r *http.Request, name stri
 	if err != nil {
 		loggerFrom(r.Context()).WarnContext(r.Context(), "a consent failed", "error", err)
 	}
-	http.Redirect(w, r, s.AppURL+"/"+language+"/bank-access?"+url.Values{name: {result}}.Encode(), http.StatusFound) //nolint:gosec // The configured web app.
+	http.Redirect(w, r, s.AppURL+"/"+language+"/connections?"+url.Values{name: {result}}.Encode(), http.StatusFound) //nolint:gosec // The configured web app.
 }
 
 // writeDeadline is how long one write to the event stream may take.

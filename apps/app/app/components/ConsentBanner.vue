@@ -14,7 +14,7 @@ const now = useNow()
 const connections = useConnectionsQuery()
 
 const notices = computed(() => {
-  if (route.path.replace(/\/$/, '') === localePath('/bank-access')) return []
+  if (route.path.replace(/\/$/, '') === localePath('/connections')) return []
   if (connections.status.value !== 'success') return []
   return (connections.data.value?.items ?? []).flatMap((connection) => {
     const notice = consentNotice(connection, now.value)
@@ -38,7 +38,7 @@ const notices = computed(() => {
               : t('banks.consent.ended', { product, bank: connection.bank_name })
           }}
         </p>
-        <NuxtLink :to="localePath('/bank-access')" class="inline-block py-1 underline underline-offset-4">
+        <NuxtLink :to="localePath('/connections')" class="inline-block py-1 underline underline-offset-4">
           {{ t('banks.consent.action') }}
         </NuxtLink>
       </UiAlertDescription>

@@ -46,7 +46,7 @@
     "title": "Was {product} zeigt",
     "banks": {
       "title": "Deine Banken, nur lesend",
-      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte. Öffne einen Umsatz, um Bankangaben zu prüfen und eine IBAN zu kopieren."
+      "text": "Jede Person kann mehrere Anwendungen bei Enable Banking registrieren und für jede Bank eine auswählen. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte. Öffne einen Umsatz, um Bankangaben zu prüfen und eine IBAN zu kopieren."
     },
     "import": {
       "title": "Dateien und Handkonten",
@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Vermögen und Prognose",
-      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt geplanten Einnahmen und Ausgaben, erwarteten Zinsen, fälligem Festgeld und einer Spanne. Den Wert deiner Depots kann es aus deinem eigenen Parqet-Konto lesen."
+      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt geplanten Einnahmen und Ausgaben, erwarteten Zinsen, fälligem Festgeld und einer Spanne. Parqet liefert eigene Konten für Wertpapiere und Guthaben. Doppelte Konten kannst du ausschalten."
     },
     "model": {
       "title": "Optionales Modell",
@@ -94,7 +94,7 @@
     },
     "connect": {
       "title": "Banken verbinden",
-      "text": "Jede Person registriert eine Anwendung bei Enable Banking und verbindet damit ihre Banken."
+      "text": "Jede Person kann mehrere Anwendungen bei Enable Banking registrieren und für jede Bank eine auswählen."
     },
     "share": {
       "title": "Konten teilen",

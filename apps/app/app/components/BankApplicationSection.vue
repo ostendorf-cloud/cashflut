@@ -10,7 +10,19 @@ const props = defineProps<{ application: BankApplication | null; redirectUrl: st
 const { t } = useI18n()
 const { dateTime } = useFormat()
 const notify = useNotify()
-const { addApplication, deleteApplication } = useMutations()
+const { addApplication, renameApplication, deleteApplication } = useMutations()
+
+const emit = defineEmits<{ saved: [] }>()
+const name = ref(props.application?.name ?? '')
+async function rename() {
+  if (!props.application || !name.value.trim()) return
+  try {
+    await renameApplication.mutateAsync({ id: props.application.id, name: name.value.trim() })
+    notify.success(t('banks.application.saved'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 
 const applicationId = ref('')
 const privateKey = ref('')
@@ -39,9 +51,11 @@ async function save() {
   failure.value = null
   try {
     await addApplication.mutateAsync({
+      ...(name.value.trim() ? { name: name.value.trim() } : {}),
       application_id: applicationId.value.trim(),
       private_key: privateKey.value,
     })
+    emit('saved')
     applicationId.value = ''
     privateKey.value = ''
     notify.success(t('banks.application.saved'))
@@ -70,6 +84,15 @@ async function remove() {
     </UiCardHeader>
     <UiCardContent class="flex min-w-0 flex-col gap-5">
       <template v-if="application">
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="rename">
+          <TextField v-model="name" :label="t('banks.application.name')" :maxlength="80" required />
+          <UiButton
+            variant="outline"
+            type="submit"
+            :disabled="!name.trim() || renameApplication.isLoading.value"
+            >{{ t('banks.application.rename') }}</UiButton
+          >
+        </form>
         <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
           <dt class="text-muted-foreground">{{ t('banks.application.id') }}</dt>
           <dd class="break-all">{{ application.application_id }}</dd>
@@ -112,6 +135,7 @@ async function remove() {
               <UiAlert v-if="failure" variant="destructive" role="alert">
                 <UiAlertDescription>{{ textOf(failure) }}</UiAlertDescription>
               </UiAlert>
+              <TextField v-model="name" :label="t('banks.application.name')" :maxlength="80" />
               <TextField
                 v-model="applicationId"
                 :label="t('banks.application.id')"

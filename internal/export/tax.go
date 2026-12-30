@@ -51,7 +51,7 @@ func TaxReceipts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, rows
 
 // TaxMarks reads every mark of the person, of one year or of all, the newest booking first.
 func TaxMarks(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, year *int32) ([]TaxMark, error) {
-	params := sqlcgen.ListTaxMarksParams{UserID: userID, Year: year, MaxRows: pageRows}
+	params := sqlcgen.ListTaxMarksParams{IncludeDisabled: year == nil, UserID: userID, Year: year, MaxRows: pageRows}
 	var out []TaxMark
 	for {
 		rows, err := q.ListTaxMarks(ctx, params)

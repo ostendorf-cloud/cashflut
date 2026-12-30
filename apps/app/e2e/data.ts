@@ -565,6 +565,8 @@ export function seed(now: number): State {
       {
         id: id(40),
         provider: 'enablebanking',
+        name: 'Enable Banking',
+        connection_count: 1,
         application_id: '00000000-aaaa-4bbb-8ccc-000000000000',
         created_at: days(now, -30),
       },

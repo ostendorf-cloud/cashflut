@@ -310,7 +310,11 @@ export interface paths {
         delete: operations["deleteBankApplication"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Rename a bank application
+         * @description Changes only the display name.
+         */
+        patch: operations["renameBankApplication"];
         trace?: never;
     };
     "/v1/bank-countries": {
@@ -554,7 +558,7 @@ export interface paths {
         };
         /**
          * The portfolios and their parts
-         * @description Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. No part is linked by itself.
+         * @description Read from Parqet for this request. The securities of a portfolio are one part, and each cash holding is a part of its own. Cashflut never splits a sum. Cashflut links each part to its own account and keeps existing mappings.
          */
         get: operations["listDepotPortfolios"];
         put?: never;
@@ -574,16 +578,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * Let a part of a depot give the value of an account
-         * @description Reads the part from Parqet and stores its value for today. Only the person who manages the account. The account needs the currency and a kind of the part and no bank connection. The same part again changes nothing. Another part ends the link before.
+         * Check an existing portfolio association
+         * @deprecated
+         * @description Pre-1.0 breaking change. Only repeating an existing link succeeds. New accounts are created on discovery. Use the account switch to suspend or resume an account.
          */
         put: operations["linkDepotAccount"];
         post?: never;
-        /**
-         * End the link of an account
-         * @description The values of the past stay. The last one stands with its day until a new balance replaces it.
-         */
-        delete: operations["unlinkDepotAccount"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -607,6 +608,26 @@ export interface paths {
          * @description An account without a bank connection, in the personal space of the person.
          */
         post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a connected account on or off
+         * @description Only the owner can change a switch. Supply the parent connection ID. Omit it only to restore a disconnected account.
+         */
+        put: operations["setAccountEnabled"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4430,6 +4451,16 @@ export interface components {
         /** @description The own application at a bank data provider. The private key is never returned. */
         BankApplication: {
             /**
+             * @description A display name for this access.
+             * @example Personal
+             */
+            name: string;
+            /**
+             * @description Number of connections using this access.
+             * @example 2
+             */
+            connection_count: number;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -4469,6 +4500,11 @@ export interface components {
         };
         /** @description An application to add. */
         BankApplicationInput: {
+            /**
+             * @description A display name for this access.
+             * @example Personal
+             */
+            name?: string;
             /**
              * @description The id of the application.
              * @example 6f1c2a9e-1111-4222-8333-944455556666
@@ -4571,6 +4607,12 @@ export interface components {
         BankConnection: {
             /**
              * Format: uuid
+             * @description Cashflut access for this connection.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            bank_application_id?: string;
+            /**
+             * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -4632,6 +4674,12 @@ export interface components {
         /** @description The bank to connect. */
         BankConnectionInput: {
             /**
+             * Format: uuid
+             * @description Cashflut access ID. Required with multiple accesses.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            bank_application_id?: string;
+            /**
              * @description The name from the list of banks.
              * @example Stub Bank
              */
@@ -4687,6 +4735,11 @@ export interface components {
         DepotPartType: "securities" | "cash";
         /** @description An account that takes its value from a part of a portfolio. */
         DepotLink: {
+            /**
+             * @description The last portfolio label returned to the owner.
+             * @example Savings
+             */
+            portfolio_name?: string;
             /**
              * Format: uuid
              * @description The account.
@@ -4836,7 +4889,7 @@ export interface components {
              */
             currency: string;
             /**
-             * @description Its value now. Null when Parqet gives no complete one, and then it cannot be linked.
+             * @description Its value now. Null when Parqet gives no complete value. The account stays linked.
              * @example 1234.56
              */
             amount: string | null;
@@ -4846,7 +4899,7 @@ export interface components {
              */
             positions: number;
             /**
-             * @description True for the cash of Trade Republic, which often already comes from the bank connection.
+             * @description Always false. Cash holdings count until the owner switches the account off.
              * @example false
              */
             excluded_by_default: boolean;
@@ -5101,6 +5154,23 @@ export interface components {
         };
         /** @description A bank account. */
         Account: {
+            /**
+             * Format: uuid
+             * @description The parent connection in the management list.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            connection_id?: string;
+            /**
+             * Format: uuid
+             * @description Another enabled account that may represent the same money.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            counterpart_id?: string;
+            /**
+             * @description Whether the account counts and is updated. Returned in the management list.
+             * @example true
+             */
+            enabled?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -12154,9 +12224,50 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    renameBankApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description A display name for this access.
+                     * @example Personal
+                     */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     listBankCountries: {
         parameters: {
             query?: {
+                /** @description Cashflut access ID. Required with multiple accesses. */
+                bank_application_id?: string;
                 /**
                  * @description The most entries of a page.
                  * @example 50
@@ -12194,6 +12305,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
@@ -12203,6 +12315,8 @@ export interface operations {
     listBanks: {
         parameters: {
             query: {
+                /** @description Cashflut access ID. Required with multiple accesses. */
+                bank_application_id?: string;
                 /**
                  * @description The country as two letters.
                  * @example DE
@@ -12236,6 +12350,7 @@ export interface operations {
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             502: components["responses"]["Problem"];
@@ -12332,6 +12447,7 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
         };
     };
@@ -12692,41 +12808,14 @@ export interface operations {
             502: components["responses"]["Problem"];
         };
     };
-    unlinkDepotAccount: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /**
-                 * @description The id.
-                 * @example 01970000-0000-7000-8000-000000000001
-                 */
-                id: string;
-                /**
-                 * @description The account.
-                 * @example 01970000-0000-7000-8000-000000000001
-                 */
-                account_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Done. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Problem"];
-            403: components["responses"]["Problem"];
-            404: components["responses"]["Problem"];
-        };
-    };
     listAccounts: {
         parameters: {
             query?: {
+                /**
+                 * @description Only accounts you manage through connections, including disabled accounts after removal.
+                 * @example true
+                 */
+                connections?: boolean;
                 /**
                  * @description The most entries of a page.
                  * @example 50
@@ -12783,6 +12872,50 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+        };
+    };
+    setAccountEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The account.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description The desired state.
+                     * @example true
+                     */
+                    enabled: boolean;
+                    /**
+                     * Format: uuid
+                     * @description The current bank or depot connection.
+                     * @example 01970000-0000-7000-8000-000000000001
+                     */
+                    connection_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The requested state is set. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
     getAccount: {

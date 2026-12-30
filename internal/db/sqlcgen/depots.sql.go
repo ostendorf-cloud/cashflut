@@ -43,6 +43,28 @@ func (q *Queries) ActivateDepotConnection(ctx context.Context, arg ActivateDepot
 	return result.RowsAffected(), nil
 }
 
+const canReadPortfolio = `-- name: CanReadPortfolio :one
+SELECT COALESCE(bool_or(a.enabled), true)::boolean AS readable
+FROM depot_mappings m
+JOIN depot_links l ON l.id = m.link_id
+JOIN accounts a ON a.id = l.account_id
+WHERE m.user_id = $1 AND m.connection_id = $2 AND l.ended_at IS NULL
+  AND m.portfolio_id = $3
+`
+
+type CanReadPortfolioParams struct {
+	UserID       uuid.UUID
+	ConnectionID uuid.UUID
+	PortfolioID  string
+}
+
+func (q *Queries) CanReadPortfolio(ctx context.Context, arg CanReadPortfolioParams) (bool, error) {
+	row := q.db.QueryRow(ctx, canReadPortfolio, arg.UserID, arg.ConnectionID, arg.PortfolioID)
+	var readable bool
+	err := row.Scan(&readable)
+	return readable, err
+}
+
 const claimDueDepotConnection = `-- name: ClaimDueDepotConnection :one
 SELECT id::uuid AS id, user_id::uuid AS user_id
 FROM cashflut_claim_depot_connection($1::timestamptz, $2::integer, $3::uuid)
@@ -64,6 +86,36 @@ func (q *Queries) ClaimDueDepotConnection(ctx context.Context, arg ClaimDueDepot
 	var i ClaimDueDepotConnectionRow
 	err := row.Scan(&i.ID, &i.UserID)
 	return i, err
+}
+
+const createPortfolioAccount = `-- name: CreatePortfolioAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, institution_name, institution_country)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreatePortfolioAccountParams struct {
+	ID                 uuid.UUID
+	SpaceID            uuid.UUID
+	ManagedBy          uuid.UUID
+	Name               string
+	Kind               string
+	Currency           string
+	InstitutionName    *string
+	InstitutionCountry *string
+}
+
+func (q *Queries) CreatePortfolioAccount(ctx context.Context, arg CreatePortfolioAccountParams) error {
+	_, err := q.db.Exec(ctx, createPortfolioAccount,
+		arg.ID,
+		arg.SpaceID,
+		arg.ManagedBy,
+		arg.Name,
+		arg.Kind,
+		arg.Currency,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
+	)
+	return err
 }
 
 const deleteDepotConnectionsOfUser = `-- name: DeleteDepotConnectionsOfUser :exec
@@ -223,9 +275,10 @@ func (q *Queries) InsertDepotLink(ctx context.Context, arg InsertDepotLinkParams
 	return err
 }
 
-const insertDepotMapping = `-- name: InsertDepotMapping :exec
+const insertDepotMapping = `-- name: InsertDepotMapping :execrows
 INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (provider, portfolio_id, part_id) DO NOTHING
 `
 
 type InsertDepotMappingParams struct {
@@ -238,8 +291,8 @@ type InsertDepotMappingParams struct {
 	PartID       string
 }
 
-func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMappingParams) error {
-	_, err := q.db.Exec(ctx, insertDepotMapping,
+func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMappingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertDepotMapping,
 		arg.ID,
 		arg.UserID,
 		arg.ConnectionID,
@@ -248,7 +301,10 @@ func (q *Queries) InsertDepotMapping(ctx context.Context, arg InsertDepotMapping
 		arg.PortfolioID,
 		arg.PartID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertIncompleteDepotValuation = `-- name: InsertIncompleteDepotValuation :exec
@@ -282,6 +338,29 @@ func (q *Queries) IsDepotLinked(ctx context.Context, accountID uuid.UUID) (bool,
 	return exists, err
 }
 
+const labelDepotPortfolio = `-- name: LabelDepotPortfolio :exec
+UPDATE depot_mappings SET portfolio_name = $1, updated_at = now()
+WHERE user_id = $2 AND connection_id = $3 AND portfolio_id = $4
+  AND portfolio_name IS DISTINCT FROM $1
+`
+
+type LabelDepotPortfolioParams struct {
+	PortfolioName *string
+	UserID        uuid.UUID
+	ConnectionID  uuid.UUID
+	PortfolioID   string
+}
+
+func (q *Queries) LabelDepotPortfolio(ctx context.Context, arg LabelDepotPortfolioParams) error {
+	_, err := q.db.Exec(ctx, labelDepotPortfolio,
+		arg.PortfolioName,
+		arg.UserID,
+		arg.ConnectionID,
+		arg.PortfolioID,
+	)
+	return err
+}
+
 const listDepotConnections = `-- name: ListDepotConnections :many
 
 SELECT id, provider, client_id, state, error_code, last_attempt_at, last_success_at, next_due_at, retry_at,
@@ -289,13 +368,16 @@ SELECT id, provider, client_id, state, error_code, last_attempt_at, last_success
 FROM depot_connections
 WHERE user_id = $1 AND deleted_at IS NULL
   AND ($2::uuid IS NULL OR id = $2)
+  AND ($3::uuid IS NULL OR id > $3)
 ORDER BY id
-LIMIT 100
+LIMIT $4::int
 `
 
 type ListDepotConnectionsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID  uuid.UUID
+	ID      *uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
 }
 
 type ListDepotConnectionsRow struct {
@@ -315,7 +397,12 @@ type ListDepotConnectionsRow struct {
 
 // SPDX-License-Identifier: Elastic-2.0
 func (q *Queries) ListDepotConnections(ctx context.Context, arg ListDepotConnectionsParams) ([]ListDepotConnectionsRow, error) {
-	rows, err := q.db.Query(ctx, listDepotConnections, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listDepotConnections,
+		arg.UserID,
+		arg.ID,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -348,39 +435,49 @@ func (q *Queries) ListDepotConnections(ctx context.Context, arg ListDepotConnect
 }
 
 const listDepotMappings = `-- name: ListDepotMappings :many
-SELECT m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
+SELECT a.enabled, m.portfolio_name, m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
        l.kind, l.currency, l.started_at, l.failed_at
 FROM depot_mappings m
 JOIN depot_links l ON l.id = m.link_id
 JOIN accounts a ON a.id = l.account_id
 WHERE m.user_id = $1 AND l.ended_at IS NULL
   AND ($2::uuid IS NULL OR m.connection_id = $2)
-ORDER BY l.account_id
-LIMIT 500
+  AND ($3::uuid[] IS NULL OR m.connection_id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL OR l.account_id > $4)
+ORDER BY l.account_id LIMIT 200
 `
 
 type ListDepotMappingsParams struct {
 	UserID       uuid.UUID
 	ConnectionID *uuid.UUID
+	Ids          []uuid.UUID
+	AfterID      *uuid.UUID
 }
 
 type ListDepotMappingsRow struct {
-	ConnectionID uuid.UUID
-	LinkID       uuid.UUID
-	PortfolioID  string
-	PartID       string
-	AccountID    uuid.UUID
-	AccountName  string
-	ManagedBy    uuid.UUID
-	SpaceID      uuid.UUID
-	Kind         string
-	Currency     string
-	StartedAt    time.Time
-	FailedAt     *time.Time
+	Enabled       bool
+	PortfolioName *string
+	ConnectionID  uuid.UUID
+	LinkID        uuid.UUID
+	PortfolioID   string
+	PartID        string
+	AccountID     uuid.UUID
+	AccountName   string
+	ManagedBy     uuid.UUID
+	SpaceID       uuid.UUID
+	Kind          string
+	Currency      string
+	StartedAt     time.Time
+	FailedAt      *time.Time
 }
 
 func (q *Queries) ListDepotMappings(ctx context.Context, arg ListDepotMappingsParams) ([]ListDepotMappingsRow, error) {
-	rows, err := q.db.Query(ctx, listDepotMappings, arg.UserID, arg.ConnectionID)
+	rows, err := q.db.Query(ctx, listDepotMappings,
+		arg.UserID,
+		arg.ConnectionID,
+		arg.Ids,
+		arg.AfterID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -389,6 +486,8 @@ func (q *Queries) ListDepotMappings(ctx context.Context, arg ListDepotMappingsPa
 	for rows.Next() {
 		var i ListDepotMappingsRow
 		if err := rows.Scan(
+			&i.Enabled,
+			&i.PortfolioName,
 			&i.ConnectionID,
 			&i.LinkID,
 			&i.PortfolioID,

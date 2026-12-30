@@ -325,7 +325,7 @@ onMounted(async () => {
         {{ t('transactions.filter.reset') }}
       </UiButton>
       <UiButton v-else as-child class="max-md:h-11">
-        <NuxtLink :to="localePath('/bank-access')">{{ t('accounts.empty.action') }}</NuxtLink>
+        <NuxtLink :to="localePath('/connections')">{{ t('accounts.empty.action') }}</NuxtLink>
       </UiButton>
     </template>
 

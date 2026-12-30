@@ -557,6 +557,17 @@ function act(action: string) {
     ]
   }
   if (action === 'limit') limited = new Date(Date.now() + 3 * 3_600_000).toISOString()
+  if (action === 'accesses') {
+    const first = state.applications[0]!
+    first.name = 'Privat'
+    state.applications.push({ ...first, name: 'Haushalt', id: id(41), application_id: id(42) })
+    state.connections[0]!.bank_application_id = first.id
+    state.connections[1]!.bank_application_id = id(41)
+    const [current, joint] = state.accounts.filter((a) => a.connected)
+    Object.assign(current!, { name: 'Girokonto', connection_id: id(50) })
+    Object.assign(joint!, { name: 'Gemeinschaftskonto', connection_id: id(51) })
+    state.accounts.push({ ...current!, name: 'Rücklagen', id: id(180), enabled: false, iban: null })
+  }
   if (action === 'ending') {
     state.connections[0]!.consent_expires_at = new Date(Date.now() + 10 * 86_400_000).toISOString()
   }
@@ -926,10 +937,29 @@ createServer(async (request, response) => {
         return send(response, 201, account)
       }
       if (failing) return problem(response, 500, 'internal')
-      return send(response, 200, page(state.accounts))
+      if (url.searchParams.get('connections') === 'true') {
+        return send(
+          response,
+          200,
+          page(
+            state.accounts
+              .filter((a) => a.connected || a.connection_id)
+              .map((a) => ({
+                ...a,
+                connection_id: a.connection_id ?? state.connections[0]?.id,
+                enabled: a.enabled ?? true,
+              })),
+          ),
+        )
+      }
+      return send(response, 200, page(state.accounts.filter((a) => a.enabled !== false)))
     }
     const account = state.accounts.find((entry) => entry.id === item)
     if (!account) return problem(response, 404, 'not_found')
+    if (action === 'enabled') {
+      account.enabled = Boolean(body.enabled)
+      return send(response, 204)
+    }
     if (action === 'positions') {
       return send(response, 200, { ...page(positions), valuation: account.valuation })
     }
@@ -1822,16 +1852,24 @@ createServer(async (request, response) => {
       state.applications = []
       return send(response, 204)
     }
+    if (method === 'PATCH') {
+      const access = state.applications.find((access) => access.id === item)
+      if (!access) return problem(response, 404, 'not_found')
+      access.name = String(body.name)
+      return send(response, 204)
+    }
     if (String(body.application_id).startsWith('wrong')) {
       return problem(response, 422, 'application_rejected')
     }
     const application = {
       id: id(counter++),
       provider: 'enablebanking',
+      name: String(body.name ?? 'Enable Banking'),
+      connection_count: 0,
       application_id: String(body.application_id),
       created_at: new Date().toISOString(),
     }
-    state.applications = [application]
+    state.applications.push(application)
     return send(response, 201, application)
   }
 
@@ -1864,9 +1902,53 @@ createServer(async (request, response) => {
     if (action === 'authorize') {
       // Parqet is not part of the test: its page is the return to the app.
       connection.state = 'active'
+      const portfolio = portfolios[connection.client_id]
+      if (portfolio && !connection.links.length) {
+        for (const [index, part] of portfolio.parts.entries()) {
+          if (!part.amount) continue
+          const target = connection.client_id === 'client-tr' ? [111, 115] : [112, 113, 114]
+          const accountId = id(target[index] ?? 0)
+          let account = state.accounts.find((a) => a.id === accountId)
+          if (!account) {
+            account = depotAccounts(Date.now()).find((a) => a.id === accountId)
+            if (!account) continue
+            state.accounts.push(account)
+          }
+          account.enabled = true
+          account.connection_id = connection.id
+          const at = new Date().toISOString()
+          connection.links.push({
+            account_id: account.id,
+            account_name: account.name,
+            kind: part.type === 'securities' ? 'securities' : 'clearing',
+            portfolio_name: portfolio.name,
+            portfolio_id: portfolio.id,
+            part_id: part.id,
+            currency: part.currency,
+            started_at: at,
+            failed: false,
+          })
+          connection.last_success_at = connection.last_attempt_at = at
+          connection.next_read_at = new Date(Date.now() + 86_400_000).toISOString()
+          const balance = { amount: part.amount, as_of: at.slice(0, 10) }
+          account.balance = balance
+          account.my_balance = part.amount
+          account.balances = [{ currency: part.currency, balance, my_balance: part.amount }]
+          account.valuation = {
+            source: 'depot',
+            availability: 'available',
+            linked: true,
+            as_of: at.slice(0, 10),
+            fetched_at: at,
+            broker_read_at: null,
+            quoted_at: null,
+            stale_reasons: [],
+          }
+        }
+      }
       connection.error_code = null
       return send(response, 200, {
-        authorization_url: `${appOrigin}/${String(body.locale)}/bank-access?depot=connected`,
+        authorization_url: `${appOrigin}/${String(body.locale)}/connections?depot=connected`,
       })
     }
     if (action === 'portfolios') {
@@ -1878,46 +1960,6 @@ createServer(async (request, response) => {
         return problem(response, 429, 'depot_rate_limited', { retry_at: connection.retry_at })
       }
       return send(response, 202)
-    }
-    if (action === 'links') {
-      const account = state.accounts.find((entry) => entry.id === url.pathname.split('/').at(-1))
-      if (!account) return problem(response, 404, 'not_found')
-      if (method === 'DELETE') {
-        connection.links = connection.links.filter((entry) => entry.account_id !== account.id)
-        if (account.valuation) account.valuation.linked = false
-        return send(response, 204)
-      }
-      const portfolio = portfolios[connection.client_id]
-      const part = portfolio?.parts.find((entry) => entry.id === body.part_id)
-      if (!portfolio || !part?.amount) return problem(response, 409, 'depot_part_unavailable')
-      const at = new Date().toISOString()
-      connection.links.push({
-        account_id: account.id,
-        account_name: account.name,
-        kind: body.kind as Schemas['DepotPartKind'],
-        portfolio_id: portfolio.id,
-        part_id: part.id,
-        currency: part.currency,
-        started_at: at,
-        failed: false,
-      })
-      connection.last_success_at = connection.last_attempt_at = at
-      connection.next_read_at = new Date(Date.now() + 86_400_000).toISOString()
-      const balance = { amount: part.amount, as_of: at.slice(0, 10) }
-      account.balance = balance
-      account.my_balance = part.amount
-      account.balances = [{ currency: part.currency, balance, my_balance: part.amount }]
-      account.valuation = {
-        source: 'depot',
-        availability: 'available',
-        linked: true,
-        as_of: at.slice(0, 10),
-        fetched_at: at,
-        broker_read_at: null,
-        quoted_at: null,
-        stale_reasons: [],
-      }
-      return send(response, 200, connection)
     }
     state.depots = state.depots.filter((entry) => entry !== connection)
     for (const link of connection.links) {
@@ -1969,7 +2011,7 @@ createServer(async (request, response) => {
     if (action === 'authorize') {
       // The bank is not part of the test: its page is the return to the app.
       return send(response, 200, {
-        authorization_url: `${appOrigin}/${String(body.locale)}/bank-access?result=connected`,
+        authorization_url: `${appOrigin}/${String(body.locale)}/connections?result=connected`,
       })
     }
     if (action === 'sync') {

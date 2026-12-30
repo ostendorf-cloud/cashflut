@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
+	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
 )
 
 func (p *person) netWorth(view, month string) []gen.NetWorthCurrency {
@@ -233,4 +235,136 @@ func TestNetWorthRefusals(t *testing.T) {
 	} {
 		p.refused(http.MethodGet, "/v1/net-worth?"+query, nil, 400, "invalid_request")
 	}
+}
+
+func TestDisabledAccountKeepsHistory(t *testing.T) {
+	for _, bankFirst := range []bool{true, false} {
+		t.Run(map[bool]string{true: "bank first", false: "depot first"}[bankFirst], func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.signIn(t, ada)
+			var bankID, depotID, bankAccount, depotAccount uuid.UUID
+			bank := func() {
+				bankID = p.connect().Id
+				bankAccount = p.account(bankstub.CurrentIBAN).Id
+				for _, a := range p.accounts() {
+					if a.Id != bankAccount && a.Id != depotAccount {
+						p.switchAccount(a.Id, bankID, false)
+					}
+				}
+				f.storedOnly(t)(bankAccount, "2026-02-01", "100")
+			}
+			depot := func() {
+				id, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Broker: "traderepublic", Holdings: []parqetstub.Holding{cash("c", "Cash", "100")}})
+				depotID = uuid.MustParse(id)
+				for _, link := range p.depot(path).Links {
+					if link.PartId == "cash:c" {
+						depotAccount = link.AccountId
+					} else {
+						p.switchAccount(link.AccountId, depotID, false)
+					}
+				}
+			}
+			if bankFirst {
+				bank()
+				depot()
+			} else {
+				depot()
+				bank()
+			}
+			f.exec(t, "UPDATE accounts SET institution_name='Demo', institution_country='DE' WHERE id IN ($1,$2)", bankAccount, depotAccount)
+			f.exec(t, "UPDATE depot_links SET started_at='2026-02-01' WHERE account_id=$1", depotAccount)
+			f.exec(t, "UPDATE depot_valuations SET as_of='2026-02-01' WHERE account_id=$1", depotAccount)
+			original := p.transactions("&account_id=" + bankAccount.String())
+			if len(original) == 0 {
+				t.Fatal("missing bank history")
+			}
+			check := func(total string, both bool) {
+				t.Helper()
+				for _, month := range []string{"2026-03", thisMonth()} {
+					points := p.netWorth("person", month)[0].Months
+					if fixed(t, points[len(points)-1].Amount) != total {
+						t.Fatalf("wrong total for %s: %v", month, points)
+					}
+				}
+				for id, other := range map[uuid.UUID]uuid.UUID{bankAccount: depotAccount, depotAccount: bankAccount} {
+					path := "/v1/accounts?connections=true&limit=1"
+					for {
+						var page gen.AccountList
+						p.get(path, &page)
+						if len(page.Items) == 1 && page.Items[0].Id == id {
+							hint := page.Items[0].CounterpartId
+							if both && (hint == nil || *hint != other) || !both && hint != nil {
+								t.Fatal("wrong counterpart")
+							}
+							break
+						}
+						if page.NextCursor == nil {
+							t.Fatal("missing account after reload")
+						}
+						path = "/v1/accounts?connections=true&limit=1&cursor=" + *page.NextCursor
+					}
+				}
+			}
+			check("200.00", true)
+			for id, parent := range map[uuid.UUID]uuid.UUID{bankAccount: bankID, depotAccount: depotID} {
+				p.switchAccount(id, parent, false)
+				check("100.00", false)
+				if id == bankAccount && len(p.transactions("&account_id="+id.String())) != 0 {
+					t.Fatal("hidden bookings")
+				}
+				p.switchAccount(id, parent, true)
+				check("200.00", true)
+				if got := p.transactions("&account_id=" + bankAccount.String()); len(got) != len(original) || got[0].Id != original[0].Id {
+					t.Fatal("lost booking history")
+				}
+			}
+		})
+	}
+}
+
+func TestPossibleDuplicate(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	id, path := p.connectDepot("client", parqetstub.Portfolio{ID: "p", Currency: "EUR", Holdings: []parqetstub.Holding{cash("c", "Cash", "100")}})
+	var b uuid.UUID
+	for _, link := range p.depot(path).Links {
+		if link.PartId == "cash:c" {
+			b = link.AccountId
+		}
+	}
+	f.exec(t, "UPDATE accounts SET institution_name='Demo', institution_country='DE' WHERE id IN ($1,$2)", a.Id, b)
+	check := func(want bool) {
+		t.Helper()
+		var rows gen.AccountList
+		p.get("/v1/accounts?connections=true", &rows)
+		for _, row := range rows.Items {
+			if row.Id == a.Id || row.Id == b {
+				if (row.CounterpartId != nil) != want {
+					t.Fatal("wrong duplicate warning")
+				}
+			}
+		}
+	}
+	check(false)
+	f.exec(t, "UPDATE accounts SET iban=$1 WHERE id=$2", bankstub.CurrentIBAN, b)
+	check(true)
+	for _, column := range []string{"institution_name", "institution_country", "kind", "currency"} {
+		var original string
+		if err := f.owner.QueryRow(t.Context(), "SELECT "+column+" FROM accounts WHERE id=$1", b).Scan(&original); err != nil {
+			t.Fatal(err)
+		}
+		value := map[string]string{"institution_name": "Other", "institution_country": "AT", "kind": "savings", "currency": "USD"}[column]
+		f.exec(t, "UPDATE accounts SET "+column+"=$1 WHERE id=$2", value, b)
+		check(false)
+		f.exec(t, "UPDATE accounts SET "+column+"=$1 WHERE id=$2", original, b)
+	}
+	p.switchAccount(a.Id, c.Id, false)
+	check(false)
+	p.switchAccount(a.Id, c.Id, true)
+	p.switchAccount(b, uuid.MustParse(id), false)
+	check(false)
 }

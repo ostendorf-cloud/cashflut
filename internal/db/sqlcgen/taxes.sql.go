@@ -227,8 +227,8 @@ SELECT $1::uuid, $2::uuid, t.id, $3::text, $4::uuid,
        $5::text, $6::integer, t.booking_date, t.amount, t.currency, t.counterparty_name,
        CASE WHEN t.amount < 0 THEN b.personal END,
        CASE WHEN t.amount < 0 THEN b.personal - b.personal_available END
-FROM transactions t JOIN accounts a ON a.id = t.account_id
-JOIN repayment_balances b ON b.id = t.id AND b.user_id = $2
+FROM enabled_transactions t JOIN accounts a ON a.id = t.account_id
+JOIN recipient_balances b ON b.id = t.id AND b.user_id = $2
 WHERE t.id = $7
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2) FOR SHARE OF a
 `
@@ -381,33 +381,36 @@ FROM tax_marks m
 LEFT JOIN transactions t ON t.id = m.transaction_id
      AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
 LEFT JOIN accounts a ON a.id = t.account_id
-LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id
+LEFT JOIN repayment_balances b ON b.id = t.id AND b.user_id = m.user_id AND $2::boolean
+LEFT JOIN recipient_balances visible ON visible.id = t.id AND visible.user_id = m.user_id AND NOT $2::boolean
 CROSS JOIN LATERAL (
     SELECT CASE WHEN COALESCE(t.amount, m.amount) >= 0 THEN NULL
                 WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
-                ELSE b.personal
+                ELSE COALESCE(visible.personal,b.personal)
            END AS personal,
-           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE b.personal - b.personal_available END AS repaid
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE COALESCE(visible.personal - visible.personal_available,b.personal - b.personal_available) END AS repaid
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1
-  AND ($2::uuid IS NULL OR m.id = $2)
-  AND ($3::integer IS NULL
-       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = $3)
-  AND ($4::text IS NULL
+  AND ($2::boolean OR t.id IS NULL OR a.enabled)
+  AND ($3::uuid IS NULL OR m.id = $3)
+  AND ($4::integer IS NULL
+       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = $4)
+  AND ($5::text IS NULL
        OR (COALESCE(t.booking_date, m.booking_date), m.id)
-          < (CAST(CAST($4 AS text) AS date), $5::uuid))
+          < (CAST(CAST($5 AS text) AS date), $6::uuid))
 ORDER BY COALESCE(t.booking_date, m.booking_date) DESC, m.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListTaxMarksParams struct {
-	UserID    uuid.UUID
-	ID        *uuid.UUID
-	Year      *int32
-	AfterDate *string
-	AfterID   *uuid.UUID
-	MaxRows   int32
+	UserID          uuid.UUID
+	IncludeDisabled bool
+	ID              *uuid.UUID
+	Year            *int32
+	AfterDate       *string
+	AfterID         *uuid.UUID
+	MaxRows         int32
 }
 
 type ListTaxMarksRow struct {
@@ -438,6 +441,7 @@ type ListTaxMarksRow struct {
 func (q *Queries) ListTaxMarks(ctx context.Context, arg ListTaxMarksParams) ([]ListTaxMarksRow, error) {
 	rows, err := q.db.Query(ctx, listTaxMarks,
 		arg.UserID,
+		arg.IncludeDisabled,
 		arg.ID,
 		arg.Year,
 		arg.AfterDate,
@@ -547,6 +551,7 @@ FROM (
     LEFT JOIN transactions t ON t.id = m.transaction_id
          AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
     WHERE m.user_id = $1
+      AND (t.id IS NULL OR EXISTS (SELECT FROM accounts live WHERE live.id = t.account_id AND live.enabled))
 ) y
 GROUP BY y.year
 ORDER BY y.year DESC

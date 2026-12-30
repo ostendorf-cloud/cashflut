@@ -41,6 +41,24 @@ func (q *Queries) ActivateConnection(ctx context.Context, arg ActivateConnection
 	return result.RowsAffected(), nil
 }
 
+const allBankAccountsDisabled = `-- name: AllBankAccountsDisabled :one
+SELECT COALESCE(bool_and(NOT a.enabled), false)::boolean AS disabled
+FROM account_links l JOIN accounts a ON a.id = l.account_id
+WHERE l.user_id = $1 AND l.bank_connection_id = $2
+`
+
+type AllBankAccountsDisabledParams struct {
+	UserID           uuid.UUID
+	BankConnectionID uuid.UUID
+}
+
+func (q *Queries) AllBankAccountsDisabled(ctx context.Context, arg AllBankAccountsDisabledParams) (bool, error) {
+	row := q.db.QueryRow(ctx, allBankAccountsDisabled, arg.UserID, arg.BankConnectionID)
+	var disabled bool
+	err := row.Scan(&disabled)
+	return disabled, err
+}
+
 const claimBankSession = `-- name: ClaimBankSession :one
 UPDATE pending_bank_sessions SET claimed = true, due_at = now() + interval '2 minutes', updated_at = now()
 WHERE id = $1 AND ((NOT claimed AND session_id IS NOT NULL) OR due_at <= now())
@@ -326,11 +344,13 @@ func (q *Queries) ExtendLease(ctx context.Context, arg ExtendLeaseParams) (int64
 
 const findOwnAccountByExternalID = `-- name: FindOwnAccountByExternalID :one
 SELECT id, space_id FROM accounts WHERE managed_by = $1 AND external_id = $2
+  AND id IN (SELECT account_id FROM account_links WHERE bank_connection_id = $3 AND user_id = $1)
 `
 
 type FindOwnAccountByExternalIDParams struct {
-	ManagedBy  uuid.UUID
-	ExternalID *string
+	ManagedBy        uuid.UUID
+	ExternalID       *string
+	BankConnectionID uuid.UUID
 }
 
 type FindOwnAccountByExternalIDRow struct {
@@ -339,7 +359,7 @@ type FindOwnAccountByExternalIDRow struct {
 }
 
 func (q *Queries) FindOwnAccountByExternalID(ctx context.Context, arg FindOwnAccountByExternalIDParams) (FindOwnAccountByExternalIDRow, error) {
-	row := q.db.QueryRow(ctx, findOwnAccountByExternalID, arg.ManagedBy, arg.ExternalID)
+	row := q.db.QueryRow(ctx, findOwnAccountByExternalID, arg.ManagedBy, arg.ExternalID, arg.BankConnectionID)
 	var i FindOwnAccountByExternalIDRow
 	err := row.Scan(&i.ID, &i.SpaceID)
 	return i, err
@@ -348,7 +368,9 @@ func (q *Queries) FindOwnAccountByExternalID(ctx context.Context, arg FindOwnAcc
 const findOwnAccountByIBAN = `-- name: FindOwnAccountByIBAN :one
 SELECT id, space_id FROM accounts
 WHERE managed_by = $1 AND iban = $2 AND currency = $3
-  AND (external_id IS NULL OR $4::boolean = false)
+  AND ($4::uuid IS NULL OR id IN (
+    SELECT account_id FROM account_links WHERE bank_connection_id = $4 AND user_id = $1))
+  AND (external_id IS NULL OR $5::boolean = false)
 ORDER BY id
 LIMIT 1
 `
@@ -357,6 +379,7 @@ type FindOwnAccountByIBANParams struct {
 	ManagedBy     uuid.UUID
 	Iban          *string
 	Currency      string
+	ConnectionID  *uuid.UUID
 	HasExternalID bool
 }
 
@@ -371,6 +394,7 @@ func (q *Queries) FindOwnAccountByIBAN(ctx context.Context, arg FindOwnAccountBy
 		arg.ManagedBy,
 		arg.Iban,
 		arg.Currency,
+		arg.ConnectionID,
 		arg.HasExternalID,
 	)
 	var i FindOwnAccountByIBANRow
@@ -426,12 +450,16 @@ func (q *Queries) FinishSyncRun(ctx context.Context, arg FinishSyncRunParams) (i
 
 const getBankApplication = `-- name: GetBankApplication :one
 SELECT id, application_id, private_key, key_id FROM bank_applications
-WHERE user_id = $1 AND provider = $2
+WHERE bank_applications.user_id = $1 AND bank_applications.provider = $2
+  AND ($3::uuid IS NULL OR id = $3)
+  AND ($3::uuid IS NOT NULL OR
+       (SELECT count(*) FROM bank_applications b WHERE b.user_id = $1 AND b.provider = $2) = 1)
 `
 
 type GetBankApplicationParams struct {
 	UserID   uuid.UUID
 	Provider string
+	AccessID *uuid.UUID
 }
 
 type GetBankApplicationRow struct {
@@ -442,7 +470,7 @@ type GetBankApplicationRow struct {
 }
 
 func (q *Queries) GetBankApplication(ctx context.Context, arg GetBankApplicationParams) (GetBankApplicationRow, error) {
-	row := q.db.QueryRow(ctx, getBankApplication, arg.UserID, arg.Provider)
+	row := q.db.QueryRow(ctx, getBankApplication, arg.UserID, arg.Provider, arg.AccessID)
 	var i GetBankApplicationRow
 	err := row.Scan(
 		&i.ID,
@@ -590,9 +618,9 @@ func (q *Queries) InsertBankAccount(ctx context.Context, arg InsertBankAccountPa
 }
 
 const insertBankApplication = `-- name: InsertBankApplication :one
-INSERT INTO bank_applications (id, user_id, provider, application_id, private_key, key_id)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, provider, application_id, created_at
+INSERT INTO bank_applications (id, user_id, provider, application_id, private_key, key_id, name)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, provider, application_id, created_at, name
 `
 
 type InsertBankApplicationParams struct {
@@ -602,6 +630,7 @@ type InsertBankApplicationParams struct {
 	ApplicationID string
 	PrivateKey    []byte
 	KeyID         string
+	Name          string
 }
 
 type InsertBankApplicationRow struct {
@@ -609,6 +638,7 @@ type InsertBankApplicationRow struct {
 	Provider      string
 	ApplicationID string
 	CreatedAt     time.Time
+	Name          string
 }
 
 func (q *Queries) InsertBankApplication(ctx context.Context, arg InsertBankApplicationParams) (InsertBankApplicationRow, error) {
@@ -619,6 +649,7 @@ func (q *Queries) InsertBankApplication(ctx context.Context, arg InsertBankAppli
 		arg.ApplicationID,
 		arg.PrivateKey,
 		arg.KeyID,
+		arg.Name,
 	)
 	var i InsertBankApplicationRow
 	err := row.Scan(
@@ -626,6 +657,7 @@ func (q *Queries) InsertBankApplication(ctx context.Context, arg InsertBankAppli
 		&i.Provider,
 		&i.ApplicationID,
 		&i.CreatedAt,
+		&i.Name,
 	)
 	return i, err
 }
@@ -790,19 +822,30 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 
 const listBankApplications = `-- name: ListBankApplications :many
 
-SELECT id, provider, application_id, created_at FROM bank_applications WHERE user_id = $1 ORDER BY id LIMIT 10
+SELECT a.id, a.provider, a.application_id, a.created_at, a.name,
+       (SELECT count(*) FROM bank_connections c WHERE c.user_id = a.user_id AND c.bank_application_id = a.id AND c.deleted_at IS NULL)::int AS connection_count
+FROM bank_applications a WHERE a.user_id = $1 AND ($2::uuid IS NULL OR a.id > $2)
+ORDER BY a.id LIMIT $3::int
 `
 
+type ListBankApplicationsParams struct {
+	UserID  uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
+}
+
 type ListBankApplicationsRow struct {
-	ID            uuid.UUID
-	Provider      string
-	ApplicationID string
-	CreatedAt     time.Time
+	ID              uuid.UUID
+	Provider        string
+	ApplicationID   string
+	CreatedAt       time.Time
+	Name            string
+	ConnectionCount int32
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-func (q *Queries) ListBankApplications(ctx context.Context, userID uuid.UUID) ([]ListBankApplicationsRow, error) {
-	rows, err := q.db.Query(ctx, listBankApplications, userID)
+func (q *Queries) ListBankApplications(ctx context.Context, arg ListBankApplicationsParams) ([]ListBankApplicationsRow, error) {
+	rows, err := q.db.Query(ctx, listBankApplications, arg.UserID, arg.AfterID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -815,6 +858,8 @@ func (q *Queries) ListBankApplications(ctx context.Context, userID uuid.UUID) ([
 			&i.Provider,
 			&i.ApplicationID,
 			&i.CreatedAt,
+			&i.Name,
+			&i.ConnectionCount,
 		); err != nil {
 			return nil, err
 		}
@@ -833,13 +878,17 @@ FROM bank_connections c
 LEFT JOIN bank_logos logo ON logo.bank_country = c.bank_country AND logo.bank_name = c.bank_name AND logo.source_url IS NOT NULL
 WHERE c.user_id = $1 AND c.deleted_at IS NULL
   AND ($2::uuid IS NULL OR c.id = $2)
+  AND ($3::uuid IS NULL OR (c.bank_name,c.id) >
+      (SELECT b.bank_name,b.id FROM bank_connections b WHERE b.user_id = $1 AND b.id = $3))
 ORDER BY c.bank_name, c.id
-LIMIT 100
+LIMIT $4::int
 `
 
 type ListConnectionsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID  uuid.UUID
+	ID      *uuid.UUID
+	AfterID *uuid.UUID
+	MaxRows int32
 }
 
 type ListConnectionsRow struct {
@@ -856,7 +905,12 @@ type ListConnectionsRow struct {
 }
 
 func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams) ([]ListConnectionsRow, error) {
-	rows, err := q.db.Query(ctx, listConnections, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listConnections,
+		arg.UserID,
+		arg.ID,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -919,10 +973,15 @@ func (q *Queries) ListIdleConnections(ctx context.Context, idleSeconds int32) ([
 const listLatestRuns = `-- name: ListLatestRuns :many
 SELECT DISTINCT ON (bank_connection_id) bank_connection_id, state, error_code, inserted, finished_at
 FROM sync_runs
-WHERE user_id = $1
+WHERE user_id = $1 AND bank_connection_id = ANY($2::uuid[])
 ORDER BY bank_connection_id, created_at DESC, id DESC
-LIMIT 200
+LIMIT 201
 `
+
+type ListLatestRunsParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListLatestRunsRow struct {
 	BankConnectionID uuid.UUID
@@ -932,8 +991,8 @@ type ListLatestRunsRow struct {
 	FinishedAt       *time.Time
 }
 
-func (q *Queries) ListLatestRuns(ctx context.Context, userID uuid.UUID) ([]ListLatestRunsRow, error) {
-	rows, err := q.db.Query(ctx, listLatestRuns, userID)
+func (q *Queries) ListLatestRuns(ctx context.Context, arg ListLatestRunsParams) ([]ListLatestRunsRow, error) {
+	rows, err := q.db.Query(ctx, listLatestRuns, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1013,7 +1072,7 @@ SELECT l.id, l.account_id, l.provider_uid, COALESCE(l.synced_until::text, '')::t
        a.space_id, a.currency, (a.bank_kind IS NULL AND NOT a.kind_overridden)::boolean AS needs_kind
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
-WHERE l.user_id = $1 AND l.bank_connection_id = $2
+WHERE l.user_id = $1 AND l.bank_connection_id = $2 AND a.enabled
 ORDER BY l.account_id
 LIMIT 200
 `
@@ -1350,6 +1409,24 @@ func (q *Queries) RemoveConnection(ctx context.Context, arg RemoveConnectionPara
 	return err
 }
 
+const renameBankApplication = `-- name: RenameBankApplication :execrows
+UPDATE bank_applications SET name = $1, updated_at = now() WHERE user_id = $2 AND id = $3
+`
+
+type RenameBankApplicationParams struct {
+	Name   string
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RenameBankApplication(ctx context.Context, arg RenameBankApplicationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameBankApplication, arg.Name, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reserveBankSession = `-- name: ReserveBankSession :one
 INSERT INTO pending_bank_sessions (user_id, bank_application_id, bank_connection_id, due_at)
 SELECT $1, $2, $3, clock_timestamp() + interval '2 minutes'
@@ -1489,7 +1566,7 @@ func (q *Queries) SetConnectionSynced(ctx context.Context, arg SetConnectionSync
 
 const setLinksFailed = `-- name: SetLinksFailed :exec
 UPDATE account_links SET fetch_state = 'failed', updated_at = now()
-WHERE user_id = $1 AND bank_connection_id = $2 AND NOT (account_id = ANY($3::uuid[]))
+WHERE user_id = $1 AND bank_connection_id = $2 AND account_id IN (SELECT id FROM accounts WHERE enabled) AND NOT (account_id = ANY($3::uuid[]))
 `
 
 type SetLinksFailedParams struct {

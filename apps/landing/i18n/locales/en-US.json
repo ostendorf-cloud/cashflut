@@ -46,7 +46,7 @@
     "title": "What {product} shows",
     "banks": {
       "title": "Your banks, read only",
-      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. {product} reads accounts, balances, and booked and pending transactions. Open a transaction to check the bank details and copy an IBAN."
+      "text": "Each person can register several applications at Enable Banking and choose which one to use for each bank. {product} reads accounts, balances, and booked and pending transactions. Open a transaction to check the bank details and copy an IBAN."
     },
     "import": {
       "title": "Files and manual accounts",
@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Net worth and forecast",
-      "text": "{product} shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with scheduled income and costs, expected interest, returning fixed-term deposits and a range. The values of your depots can come from your own Parqet account."
+      "text": "{product} shows the net worth per currency over 13 months and forecasts your liquid money over the next 12 months, with scheduled income and costs, expected interest, returning fixed-term deposits and a range. Parqet adds separate accounts for securities and cash. You can switch duplicate accounts off."
     },
     "model": {
       "title": "Optional model",
@@ -94,7 +94,7 @@
     },
     "connect": {
       "title": "Connect banks",
-      "text": "Each person registers an application at Enable Banking and connects their banks."
+      "text": "Each person can register several applications at Enable Banking and choose which one to use for each bank."
     },
     "share": {
       "title": "Share accounts",

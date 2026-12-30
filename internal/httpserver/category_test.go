@@ -808,6 +808,7 @@ func TestARuleSavedWhileASyncMatchesImportedRows(t *testing.T) {
 	var c gen.BankConnection
 	p.do(http.MethodPost, "/v1/bank-connections",
 		map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry}, http.StatusCreated, &c)
+	p.seedBankLink(c, account)
 	p.callback(p.authorize(c.Id.String()))
 
 	// The batch stops at its second match, with another row of the same page still to go.
@@ -936,5 +937,22 @@ func TestContributionAfterDeparture(t *testing.T) {
 				t.Fatal("remaining owner not recognized")
 			}
 		})
+	}
+}
+
+func TestHiddenRulePreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	booking := p.bankBooking(c.Id, bankstub.CurrentAccount, "OnlyThisBooking", "-10.00")
+	body := ruleBody(p.category(booking.SpaceId, "donations").Id, 1, map[string]any{"counterparty": "OnlyThisBooking"})
+	for _, on := range []bool{true, false, true} {
+		p.switchAccount(a.Id, c.Id, on)
+		preview := p.previewRule(body)
+		if preview.Matched != len(preview.Items) || preview.Matched != map[bool]int{true: 1, false: 0}[on] {
+			t.Fatal("wrong rule matches", preview)
+		}
 	}
 }

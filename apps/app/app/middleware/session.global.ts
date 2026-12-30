@@ -9,10 +9,14 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   const nuxtApp = useNuxtApp()
   // Before the settings are asked for, so that the page about a failed /config.json has the language
   // of the person too.
-  if (to.path === '/') {
+  const legacy = to.path.match(/^\/(?:(en-US|de-DE)\/)?bank-access\/?$/)
+  if (to.path === '/' || legacy) {
     const codes = nuxtApp.$i18n.locales.value.map((item) => item.code)
-    const wanted = preferredLocale(codes, 'en-US')
-    return navigateTo({ path: `/${wanted}`, query: to.query, hash: to.hash }, { replace: true })
+    const wanted = legacy?.[1] ?? preferredLocale(codes, 'en-US')
+    return navigateTo(
+      { path: legacy ? `/${wanted}/connections` : `/${wanted}`, query: to.query, hash: to.hash },
+      { replace: true },
+    )
   }
   // The settings failed to load, and the error page is showing. Nuxt removes it after a navigation
   // that succeeds, for example the one of a language switch. The first navigation, which comes from

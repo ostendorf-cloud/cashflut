@@ -27,20 +27,23 @@ type Preferences struct {
 }
 
 // ReadPreferences reads personal overrides under the caller's policies.
-func ReadPreferences(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID) (Preferences, error) {
-	row, err := q.GetOverviewSettings(ctx, user)
+func ReadPreferences(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.GetOverviewSettingsParams) (Preferences, error) {
+	row, err := q.GetOverviewSettings(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
 		row.Horizon = "month_end"
 	} else if err != nil {
 		return Preferences{}, err
 	}
-	choices, err := q.ListOverviewChoices(ctx, user)
+	choices, err := q.ListOverviewChoices(ctx, params.UserID)
 	return Preferences{row.Horizon, row.SalaryIncomeID, choices}, err
 }
 
 // Preferences returns the visible personal settings.
 func (s *Service) Preferences(ctx context.Context, user uuid.UUID) (out Preferences, err error) {
-	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error { out, err = ReadPreferences(ctx, q, user); return err })
+	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
+		out, err = ReadPreferences(ctx, q, sqlcgen.GetOverviewSettingsParams{UserID: user})
+		return err
+	})
 	return out, err
 }
 
@@ -51,7 +54,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	}
 	return s.write(ctx, user, func(q *sqlcgen.Queries) error {
 		if p.Salary != nil {
-			rows, err := q.ListRecurringIncomes(ctx, user)
+			rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 			if err != nil {
 				return err
 			}
@@ -93,7 +96,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 }
 
 func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
-	rows, err := q.ListRecurringIncomes(ctx, user)
+	rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 	if err != nil {
 		return in, nil, err
 	}

@@ -414,6 +414,45 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				return err
 			})
 		}
+		if strings.HasSuffix(source.Path, "_bank_accesses.sql") {
+			for _, test := range []struct{ change, check, restore, reason string }{
+				{
+					"INSERT INTO bank_applications(id,user_id,provider,application_id,private_key,key_id) SELECT uuidv7(),user_id,provider,'second','k','k' FROM bank_applications WHERE application_id='stub'",
+					"SELECT count(*)=2 FROM bank_applications WHERE application_id IN ('stub','second')", "DELETE FROM bank_applications WHERE application_id='second'", "bank_applications_user_id_provider_key",
+				},
+				{"UPDATE bank_applications SET name='Custom' WHERE application_id='stub'", "SELECT EXISTS(SELECT FROM bank_applications WHERE name='Custom')", "UPDATE bank_applications SET name=DEFAULT WHERE name='Custom'", "custom access names"},
+				{
+					"UPDATE accounts SET external_id='repeated' WHERE id IN (SELECT id FROM accounts WHERE managed_by=(SELECT managed_by FROM accounts GROUP BY managed_by HAVING count(*)>=2 LIMIT 1) AND external_id IS NULL LIMIT 2)",
+					"SELECT count(*)=2 FROM accounts WHERE external_id='repeated'", "UPDATE accounts SET external_id=NULL WHERE external_id='repeated'", "accounts_managed_by_external_id_key",
+				},
+			} {
+				if _, err := conn.ExecContext(t.Context(), test.change); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), test.reason) {
+					t.Fatalf("expected %s, got %v", test.reason, err)
+				}
+				var kept bool
+				if err := conn.QueryRowContext(t.Context(), test.check).Scan(&kept); err != nil || !kept {
+					t.Fatal("downgrade lost data", err)
+				}
+				if _, err := conn.ExecContext(t.Context(), test.restore); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if strings.HasSuffix(source.Path, "_enabled_accounts.sql") {
+			var id string
+			if err := conn.QueryRowContext(t.Context(), "UPDATE accounts SET enabled=false WHERE id=(SELECT min(id::text)::uuid FROM accounts) RETURNING id").Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil {
+				t.Fatal("downgrade discarded disabled state")
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE accounts SET enabled=true WHERE id=$1", id); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_parqet_depots.sql") {
 			checkDepots(t, conn, func() error {
 				_, err := provider.ApplyVersion(t.Context(), source.Version, false)

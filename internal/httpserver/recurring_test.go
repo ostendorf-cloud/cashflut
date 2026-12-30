@@ -13,6 +13,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 )
 
@@ -986,5 +987,45 @@ func TestRecurringLegacyDueDate(t *testing.T) {
 				t.Fatal("rename did not preserve the schedule")
 			}
 		})
+	}
+}
+
+func TestHiddenSalaryAndContract(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	salary := p.account(bankstub.CurrentIBAN)
+	other := p.manualAccount("Other", "current", "1000")
+	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(salary.Id, "300", ago(-5)), 204, nil)
+	var report gen.RecurringReport
+	p.get("/v1/recurring", &report)
+	id := report.Groups[0].Items[0].Id
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
+	hidden := contractBody(salary.Id, "Hidden", "30", "monthly", ago(-1))
+	hidden["ends_on"], hidden["notice_count"], hidden["notice_unit"], hidden["renewal_months"] = ago(-10), 1, "day", 12
+	p.do(http.MethodPost, "/v1/contracts", hidden, 201, nil)
+	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	p.do(http.MethodPost, "/v1/contracts", contractBody(other.Id, "Bill", "20", "monthly", ago(-6)), 201, nil)
+	for _, enabled := range []bool{true, false, true} {
+		p.switchAccount(salary.Id, c.Id, enabled)
+		var data gen.DataExport
+		p.get("/v1/exports/data", &data)
+		settings := data.OverviewSettings
+		if settings == nil || settings.Horizon != "salary" || settings.SalaryIncomeId == nil || *settings.SalaryIncomeId != id {
+			t.Fatalf("export lost salary preference with account enabled=%t", enabled)
+		}
+		var overview gen.MoneyOverview
+		p.get("/v1/overview", &overview)
+		if overview.Fallback == enabled || enabled && overview.Cutoff != ago(-4) {
+			t.Fatal("wrong salary cutoff", overview)
+		}
+		due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{Notice: true})
+		if err != nil || (len(due) > 0) != enabled {
+			t.Fatal("wrong notice alert", err)
+		}
+		if got := p.contracts(""); len(got) != map[bool]int{true: 2, false: 1}[enabled] {
+			t.Fatal("wrong visible contracts")
+		}
 	}
 }

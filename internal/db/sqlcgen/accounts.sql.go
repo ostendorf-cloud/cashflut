@@ -10,6 +10,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const accountEnabled = `-- name: AccountEnabled :one
+SELECT enabled FROM accounts WHERE id = $1
+`
+
+func (q *Queries) AccountEnabled(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, accountEnabled, id)
+	var enabled bool
+	err := row.Scan(&enabled)
+	return enabled, err
+}
+
 const assignedPercent = `-- name: AssignedPercent :one
 SELECT (COALESCE((SELECT sum(percent) FROM account_shares s WHERE s.account_id = $1), 0)
     + COALESCE((SELECT sum(percent) FROM household_person_shares s WHERE s.account_id = $1), 0))::text AS percent
@@ -294,9 +305,15 @@ SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreada
        l.fetch_state, l.balance_currencies
 FROM account_links l
 JOIN bank_connections c ON c.id = l.bank_connection_id
-WHERE l.user_id = $1
-LIMIT 500
+WHERE l.user_id = $1 AND l.account_id = ANY($2::uuid[])
+ORDER BY l.account_id
+LIMIT 201
 `
+
+type ListAccountStatesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListAccountStatesRow struct {
 	AccountID         uuid.UUID
@@ -309,8 +326,8 @@ type ListAccountStatesRow struct {
 }
 
 // Whether the own accounts are connected, and how the connection does.
-func (q *Queries) ListAccountStates(ctx context.Context, userID uuid.UUID) ([]ListAccountStatesRow, error) {
-	rows, err := q.db.Query(ctx, listAccountStates, userID)
+func (q *Queries) ListAccountStates(ctx context.Context, arg ListAccountStatesParams) ([]ListAccountStatesRow, error) {
+	rows, err := q.db.Query(ctx, listAccountStates, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -341,12 +358,20 @@ const listAccounts = `-- name: ListAccounts :many
 
 WITH page AS (
     SELECT a.id FROM accounts a JOIN spaces s ON s.id = a.space_id
-    WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-      AND ($2::uuid IS NULL OR a.id = $2)
+    WHERE (a.enabled OR $2::boolean) AND a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+      AND ($3::uuid IS NULL OR a.id = $3)
+    AND (NOT $4::boolean OR (a.managed_by = $1 AND (NOT a.enabled OR
+        EXISTS (SELECT 1 FROM account_links l WHERE l.account_id = a.id AND l.user_id = $1) OR
+        EXISTS (SELECT 1 FROM depot_links l JOIN depot_mappings m ON m.link_id = l.id
+                WHERE l.account_id = a.id AND l.ended_at IS NULL AND m.user_id = $1))))
+    AND ($5::uuid IS NULL OR (s.kind = 'household',a.name,a.id) > (
+        SELECT sp.kind = 'household',prev.name,prev.id FROM accounts prev JOIN spaces sp ON sp.id = prev.space_id
+        WHERE prev.id = $5))
     ORDER BY s.kind DESC, a.name, a.id
-    LIMIT 500
+    LIMIT $6::int
+
 )
-SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
+SELECT a.id, a.enabled, bl.bank_connection_id, dm.connection_id AS depot_connection_id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed_by, u.name AS manager_name, u.email AS manager_email,
        (a.currency IN ('', 'XXX') AND b.amount IS NULL AND NOT EXISTS (
            SELECT 1 FROM transactions t WHERE t.account_id = a.id AND t.currency = units.currency
        ))::boolean AS currency_defaulted,
@@ -362,6 +387,9 @@ SELECT a.id, a.name, a.kind, units.currency::text AS currency, a.iban, a.managed
        COALESCE(b.failed OR b.failed_now, false)::boolean AS depot_failed, COALESCE(b.as_of::text, '')::text AS valued_on,
        val.id AS valuation_id, val.fetched_at, val.broker_at, val.quoted_at
 FROM page JOIN accounts a ON a.id = page.id
+LEFT JOIN account_links bl ON bl.account_id = a.id AND bl.user_id = $1
+LEFT JOIN depot_links dl ON dl.account_id = a.id AND dl.ended_at IS NULL
+LEFT JOIN depot_mappings dm ON dm.link_id = dl.id AND dm.user_id = $1
 JOIN account_currencies units ON units.account_id = a.id
 LEFT JOIN accounts own ON own.id = a.id AND own.managed_by = $1
 JOIN spaces s ON s.id = a.space_id
@@ -381,12 +409,19 @@ ORDER BY s.kind DESC, a.name, a.id, units.currency
 `
 
 type ListAccountsParams struct {
-	UserID uuid.UUID
-	ID     *uuid.UUID
+	UserID          uuid.UUID
+	IncludeDisabled bool
+	ID              *uuid.UUID
+	ConnectedOnly   bool
+	AfterID         *uuid.UUID
+	MaxRows         int32
 }
 
 type ListAccountsRow struct {
 	ID                     uuid.UUID
+	Enabled                bool
+	BankConnectionID       *uuid.UUID
+	DepotConnectionID      *uuid.UUID
 	Name                   string
 	Kind                   string
 	Currency               string
@@ -430,7 +465,14 @@ type ListAccountsRow struct {
 // A personal account counts in full. numeric rounds half away from zero.
 // Keep the balance and depot rules in sync with ListBalanceCourse and ListDailyBalances.
 func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]ListAccountsRow, error) {
-	rows, err := q.db.Query(ctx, listAccounts, arg.UserID, arg.ID)
+	rows, err := q.db.Query(ctx, listAccounts,
+		arg.UserID,
+		arg.IncludeDisabled,
+		arg.ID,
+		arg.ConnectedOnly,
+		arg.AfterID,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -440,6 +482,9 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 		var i ListAccountsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.Enabled,
+			&i.BankConnectionID,
+			&i.DepotConnectionID,
 			&i.Name,
 			&i.Kind,
 			&i.Currency,
@@ -474,6 +519,75 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]L
 			&i.BrokerAt,
 			&i.QuotedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCounterparts = `-- name: ListCounterparts :many
+WITH connected AS NOT MATERIALIZED (
+    SELECT a.id, a.name, a.kind, a.institution_country, lower(btrim(a.institution_name)) AS institution,
+           cashflut_iban(a.iban) AS iban, COALESCE(bl.bank_connection_id,dm.connection_id) AS parent,
+           units.currency, b.amount + m.total AS balance
+    FROM accounts a
+    LEFT JOIN account_links bl ON bl.account_id = a.id AND bl.user_id = $2
+    LEFT JOIN depot_links dl ON dl.account_id = a.id AND dl.ended_at IS NULL
+    LEFT JOIN depot_mappings dm ON dm.link_id = dl.id AND dm.user_id = $2
+    JOIN account_currencies units ON units.account_id = a.id
+    LEFT JOIN LATERAL cashflut_account_value(a.id, units.currency, 'infinity') AS b
+        (from_depot, covered, amount, as_of, booked_until, valuation_id, fetched_at, broker_at, quoted_at, failed, failed_now, source) ON true
+    LEFT JOIN LATERAL (
+        SELECT COALESCE(sum(t.amount), 0) AS total, max(t.booking_date) AS last FROM transactions t
+        WHERE t.account_id = a.id AND NOT b.covered AND t.booking_date > b.booked_until AND t.currency = units.currency
+          AND t.source <> 'bank' AND t.matched_key IS NULL
+    ) m ON true
+    WHERE a.enabled AND a.managed_by = $2 AND btrim(a.institution_name) <> ''
+      AND (bl.bank_connection_id IS NOT NULL OR dm.connection_id IS NOT NULL)
+      AND units.currency NOT IN ('','XXX')
+      AND NOT EXISTS (SELECT 1 FROM account_currencies other WHERE other.account_id = a.id AND other.currency <> units.currency)
+)
+SELECT own.id, match.id AS counterpart_id
+FROM connected own
+JOIN LATERAL (
+    SELECT candidate.id FROM connected candidate
+    WHERE candidate.parent <> own.parent AND candidate.kind = own.kind
+      AND candidate.currency = own.currency AND candidate.institution = own.institution
+      AND (candidate.institution_country IS NULL OR own.institution_country IS NULL OR candidate.institution_country = own.institution_country)
+      AND ((own.iban <> '' AND own.iban = candidate.iban) OR own.balance = candidate.balance)
+    ORDER BY candidate.name, candidate.id LIMIT 1
+) match ON true
+WHERE own.id = ANY($1::uuid[])
+ORDER BY own.id
+LIMIT 201
+`
+
+type ListCounterpartsParams struct {
+	Ids    []uuid.UUID
+	UserID uuid.UUID
+}
+
+type ListCounterpartsRow struct {
+	ID            uuid.UUID
+	CounterpartID uuid.UUID
+}
+
+// Only the requested accounts need a counterpart. Find the first matching owner link
+// across all pages, using the same single-currency balance as ListAccounts.
+func (q *Queries) ListCounterparts(ctx context.Context, arg ListCounterpartsParams) ([]ListCounterpartsRow, error) {
+	rows, err := q.db.Query(ctx, listCounterparts, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCounterpartsRow{}
+	for rows.Next() {
+		var i ListCounterpartsRow
+		if err := rows.Scan(&i.ID, &i.CounterpartID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -551,7 +665,7 @@ func (q *Queries) ListMonetaryCurrencies(ctx context.Context, accountID uuid.UUI
 const listOverviewAccounts = `-- name: ListOverviewAccounts :many
 SELECT a.id, u.currency, cashflut_account_availability(a.id, u.currency)::text AS availability,
        EXISTS (SELECT FROM goals g WHERE g.account_id = a.id) AS earmarked
-FROM accounts a JOIN account_currencies u ON u.account_id = a.id
+FROM accounts a JOIN account_currencies u ON u.account_id = a.id AND a.enabled
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
 ORDER BY a.id, u.currency
 LIMIT 5000
@@ -602,7 +716,7 @@ SELECT p.id, p.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        p.amount::text AS amount, p.currency, p.counterparty_name, p.counterparty_iban, p.purpose,
        p.title_fallback, p.title_kind
 FROM pending_transactions p
-JOIN accounts a ON a.id = p.account_id
+JOIN accounts a ON a.id = p.account_id AND a.enabled
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR p.id = $2)
   AND ($3::uuid IS NULL OR p.account_id = $3)
@@ -691,8 +805,14 @@ SELECT a.id AS account_id, p.id AS person_id, COALESCE(s.percent, 0.00)::text AS
 FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id IS NULL
 LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND ($2::uuid[] IS NULL OR a.id = ANY($2::uuid[]))
 ORDER BY a.id, p.created_at, p.id LIMIT 100000
 `
+
+type ListPersonSharesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListPersonSharesRow struct {
 	AccountID uuid.UUID
@@ -700,8 +820,8 @@ type ListPersonSharesRow struct {
 	Percent   string
 }
 
-func (q *Queries) ListPersonShares(ctx context.Context, userID uuid.UUID) ([]ListPersonSharesRow, error) {
-	rows, err := q.db.Query(ctx, listPersonShares, userID)
+func (q *Queries) ListPersonShares(ctx context.Context, arg ListPersonSharesParams) ([]ListPersonSharesRow, error) {
+	rows, err := q.db.Query(ctx, listPersonShares, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -725,9 +845,15 @@ SELECT sh.account_id, sh.user_id, u.name, u.email, sh.percent::text AS percent
 FROM account_shares sh
 JOIN users u ON u.id = sh.user_id
 WHERE sh.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND ($2::uuid[] IS NULL OR sh.account_id = ANY($2::uuid[]))
 ORDER BY sh.account_id, u.name, sh.user_id
 LIMIT 5000
 `
+
+type ListSharesOfSpacesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
 
 type ListSharesOfSpacesRow struct {
 	AccountID uuid.UUID
@@ -737,8 +863,8 @@ type ListSharesOfSpacesRow struct {
 	Percent   string
 }
 
-func (q *Queries) ListSharesOfSpaces(ctx context.Context, userID uuid.UUID) ([]ListSharesOfSpacesRow, error) {
-	rows, err := q.db.Query(ctx, listSharesOfSpaces, userID)
+func (q *Queries) ListSharesOfSpaces(ctx context.Context, arg ListSharesOfSpacesParams) ([]ListSharesOfSpacesRow, error) {
+	rows, err := q.db.Query(ctx, listSharesOfSpaces, arg.UserID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -791,7 +917,7 @@ SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
 FROM transactions t
-JOIN accounts a ON a.id = t.account_id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $1
@@ -1002,6 +1128,38 @@ type MoveAccountParams struct {
 func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error {
 	_, err := q.db.Exec(ctx, moveAccount, arg.SpaceID, arg.ID)
 	return err
+}
+
+const setAccountEnabled = `-- name: SetAccountEnabled :execrows
+UPDATE accounts a SET enabled = $1, updated_at = CASE WHEN enabled = $1 THEN updated_at ELSE now() END
+WHERE a.id = $2 AND a.managed_by = $3 AND (
+    EXISTS (SELECT FROM account_links b WHERE b.user_id = $3 AND b.account_id = a.id AND b.bank_connection_id = $4)
+    OR EXISTS (SELECT FROM depot_links d JOIN depot_mappings m ON m.link_id = d.id
+               WHERE d.account_id = a.id AND d.ended_at IS NULL AND m.user_id = $3 AND m.connection_id = $4)
+    OR ($4::uuid IS NULL AND $1 AND NOT a.enabled
+        AND NOT EXISTS (SELECT FROM account_links b WHERE b.account_id = a.id)
+        AND NOT EXISTS (SELECT FROM depot_links d WHERE d.account_id = a.id AND d.ended_at IS NULL))
+)
+`
+
+type SetAccountEnabledParams struct {
+	Enabled  bool
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	ParentID *uuid.UUID
+}
+
+func (q *Queries) SetAccountEnabled(ctx context.Context, arg SetAccountEnabledParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccountEnabled,
+		arg.Enabled,
+		arg.ID,
+		arg.UserID,
+		arg.ParentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setManualBalance = `-- name: SetManualBalance :execrows

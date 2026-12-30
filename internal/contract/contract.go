@@ -203,7 +203,7 @@ type input struct {
 // fetch reads the rows of a person. The computation is not part of it, so that it can run without a
 // database connection and without a lock.
 func (s *Service) fetch(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, scope Scope) (in input, err error) {
-	rows, err := q.ListContracts(ctx, userID)
+	rows, err := q.ListContracts(ctx, sqlcgen.ListContractsParams{UserID: userID})
 	if err != nil {
 		return in, fmt.Errorf("list the contracts: %w", err)
 	}
@@ -513,7 +513,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Terms) (out S
 
 // find returns a contract the person sees, and locks its account.
 func find(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sqlcgen.ListContractsRow, error) {
-	rows, err := q.ListContracts(ctx, userID)
+	rows, err := q.ListContracts(ctx, sqlcgen.ListContractsParams{UserID: userID})
 	if err != nil {
 		return sqlcgen.ListContractsRow{}, fmt.Errorf("find the contract: %w", err)
 	}

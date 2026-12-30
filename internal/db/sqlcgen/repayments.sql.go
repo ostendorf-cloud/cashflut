@@ -64,7 +64,7 @@ func (q *Queries) AllocateRepayment(ctx context.Context, arg AllocateRepaymentPa
 
 const applyRepaymentRules = `-- name: ApplyRepaymentRules :exec
 INSERT INTO repayment_expectations(space_id,purchase_id,payer,source)
-SELECT t.space_id,t.id,r.payer,'rule' FROM transactions t
+SELECT t.space_id,t.id,r.payer,'rule' FROM enabled_transactions t
 JOIN repayment_rules r ON r.space_id = t.space_id AND r.recipient = lower(btrim(t.counterparty_name))
 WHERE t.space_id = $1 AND t.amount < 0
 ON CONFLICT (space_id,purchase_id) DO NOTHING
@@ -174,7 +174,7 @@ func (q *Queries) ListOpenPurchases(ctx context.Context, arg ListOpenPurchasesPa
 }
 
 const lockRepaymentBookings = `-- name: LockRepaymentBookings :many
-SELECT t.id FROM transactions t WHERE t.id = ANY($1::uuid[])
+SELECT t.id FROM enabled_transactions t WHERE t.id = ANY($1::uuid[])
 ORDER BY t.id LIMIT 51 FOR UPDATE
 `
 
@@ -256,7 +256,7 @@ func (q *Queries) OutstandingTotals(ctx context.Context, person uuid.UUID) ([]Ou
 }
 
 const previewRepaymentRule = `-- name: PreviewRepaymentRule :one
-SELECT count(*) FROM transactions t WHERE t.space_id = $1 AND t.amount < 0
+SELECT count(*) FROM enabled_transactions t WHERE t.space_id = $1 AND t.amount < 0
 AND lower(btrim(t.counterparty_name)) = lower(btrim($2::text))
 AND NOT EXISTS (SELECT 1 FROM repayment_expectations e WHERE e.purchase_id = t.id AND e.source = 'manual')
 `
@@ -310,7 +310,7 @@ SELECT abs(b.amount)::text AS booked, (abs(b.amount)-b.available)::text AS alloc
                  AND NOT EXISTS (SELECT 1 FROM repayment_allocations newer
                    WHERE newer.space_id = old.space_id AND b.id IN (newer.payment_id,newer.purchase_id)
                      AND newer.created_at > old.ended_at))::boolean AS needs_review
-FROM repayment_balances b
+FROM recipient_balances b
 LEFT JOIN repayment_expectations e ON e.purchase_id = b.id AND e.space_id = b.space_id
 WHERE b.id = $1 AND b.user_id = $2
 `
@@ -346,7 +346,7 @@ func (q *Queries) RepaymentDetails(ctx context.Context, arg RepaymentDetailsPara
 const repaymentLinks = `-- name: RepaymentLinks :many
 SELECT r.id, r.space_id, r.amount::text AS amount, r.source, t.id AS transaction_id, t.booking_date::text AS booking_date
 FROM repayment_allocations r
-JOIN transactions t ON t.id = CASE WHEN r.payment_id = $1 THEN r.purchase_id ELSE r.payment_id END
+JOIN enabled_transactions t ON t.id = CASE WHEN r.payment_id = $1 THEN r.purchase_id ELSE r.payment_id END
 WHERE $1 IN (r.payment_id,r.purchase_id) AND r.ended_at IS NULL
 ORDER BY t.booking_date, r.id LIMIT 1000
 `
@@ -543,7 +543,7 @@ func (q *Queries) RepaymentSettings(ctx context.Context, arg RepaymentSettingsPa
 const setRepaymentExpectation = `-- name: SetRepaymentExpectation :execrows
 INSERT INTO repayment_expectations(space_id,purchase_id,payer,cleared,source)
 SELECT t.space_id, t.id, $1::text, $1::text IS NULL, 'manual'
-FROM transactions t WHERE t.id = $2 AND t.space_id = $3 AND t.amount < 0
+FROM enabled_transactions t WHERE t.id = $2 AND t.space_id = $3 AND t.amount < 0
 ON CONFLICT (space_id,purchase_id) DO UPDATE
 SET payer = excluded.payer, cleared = excluded.cleared, source = 'manual', updated_at = now()
 `

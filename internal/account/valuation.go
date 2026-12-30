@@ -4,7 +4,6 @@ package account
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -170,28 +169,4 @@ func LockForBank(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) error {
 		return fmt.Errorf("lock the account: %w", err)
 	}
 	return refuseLinked(ctx, q, id)
-}
-
-// LockForDepot locks an account of the manager for a link to a part of a depot. The account needs
-// the currency and a kind of the part, and no bank connection. The caller holds the locks of the
-// spaces.
-func LockForDepot(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID, part, currency string) (sqlcgen.LockAccountRow, error) {
-	row, err := LockManaged(ctx, q, userID, id)
-	if err != nil {
-		return row, err
-	}
-	linked, err := connected(ctx, q, userID, id)
-	switch {
-	case err != nil:
-		return row, err
-	case linked:
-		return row, fault.AccountConnected
-	case !FitsPart(row.Kind, part):
-		return row, fault.DepotKindMismatch
-	}
-	own, err := chooseCurrency(ctx, q, row, nil)
-	if errors.Is(err, fault.Invalid) || err == nil && own != currency {
-		return row, fault.DepotCurrencyMismatch
-	}
-	return row, err
 }

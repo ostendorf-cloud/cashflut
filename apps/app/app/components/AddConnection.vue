@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import type { Bank } from '@cashflut/api-client'
 
-defineProps<{ registration: string }>()
+const props = defineProps<{ registration: string }>()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +25,7 @@ async function connect() {
   if (!selected) return
   try {
     const connection = await addConnection.mutateAsync({
+      bank_application_id: props.registration,
       bank_name: selected.name,
       bank_country: selected.country,
     })

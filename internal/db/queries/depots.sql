@@ -6,8 +6,9 @@ SELECT id, provider, client_id, state, error_code, last_attempt_at, last_success
 FROM depot_connections
 WHERE user_id = sqlc.arg(user_id) AND deleted_at IS NULL
   AND (sqlc.narg('id')::uuid IS NULL OR id = sqlc.narg('id'))
+  AND (sqlc.narg(after_id)::uuid IS NULL OR id > sqlc.narg(after_id))
 ORDER BY id
-LIMIT 100;
+LIMIT @max_rows::int;
 
 -- name: InsertDepotConnection :exec
 INSERT INTO depot_connections (id, user_id, provider, client_id) VALUES (@id, @user_id, @provider, @client_id);
@@ -89,15 +90,24 @@ WHERE user_id = @user_id AND id = @id;
 DELETE FROM depot_connections WHERE user_id = @user_id;
 
 -- name: ListDepotMappings :many
-SELECT m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
+SELECT a.enabled, m.portfolio_name, m.connection_id, m.link_id, m.portfolio_id, m.part_id, l.account_id, a.name AS account_name, a.managed_by, a.space_id,
        l.kind, l.currency, l.started_at, l.failed_at
 FROM depot_mappings m
 JOIN depot_links l ON l.id = m.link_id
 JOIN accounts a ON a.id = l.account_id
 WHERE m.user_id = sqlc.arg(user_id) AND l.ended_at IS NULL
   AND (sqlc.narg('connection_id')::uuid IS NULL OR m.connection_id = sqlc.narg('connection_id'))
-ORDER BY l.account_id
-LIMIT 500;
+  AND (sqlc.narg(ids)::uuid[] IS NULL OR m.connection_id = ANY(sqlc.narg(ids)::uuid[]))
+  AND (sqlc.narg(after_id)::uuid IS NULL OR l.account_id > sqlc.narg(after_id))
+ORDER BY l.account_id LIMIT 200;
+
+-- name: CanReadPortfolio :one
+SELECT COALESCE(bool_or(a.enabled), true)::boolean AS readable
+FROM depot_mappings m
+JOIN depot_links l ON l.id = m.link_id
+JOIN accounts a ON a.id = l.account_id
+WHERE m.user_id = @user_id AND m.connection_id = @connection_id AND l.ended_at IS NULL
+  AND m.portfolio_id = @portfolio_id;
 
 -- name: IsDepotLinked :one
 SELECT EXISTS (SELECT 1 FROM depot_links WHERE account_id = @account_id AND ended_at IS NULL);
@@ -109,9 +119,15 @@ SELECT id, kind, currency FROM depot_links WHERE account_id = @account_id AND en
 INSERT INTO depot_links (id, space_id, account_id, kind, currency, started_at)
 VALUES (@id, @space_id, @account_id, @kind, @currency, @started_at);
 
--- name: InsertDepotMapping :exec
+-- name: InsertDepotMapping :execrows
 INSERT INTO depot_mappings (id, user_id, connection_id, link_id, provider, portfolio_id, part_id)
-VALUES (@id, @user_id, @connection_id, @link_id, @provider, @portfolio_id, @part_id);
+VALUES (@id, @user_id, @connection_id, @link_id, @provider, @portfolio_id, @part_id)
+ON CONFLICT (provider, portfolio_id, part_id) DO NOTHING;
+
+-- name: LabelDepotPortfolio :exec
+UPDATE depot_mappings SET portfolio_name = @portfolio_name, updated_at = now()
+WHERE user_id = @user_id AND connection_id = @connection_id AND portfolio_id = @portfolio_id
+  AND portfolio_name IS DISTINCT FROM @portfolio_name;
 
 -- name: EndDepotLink :exec
 -- The interval stays, so that the past keeps its values.
@@ -163,3 +179,7 @@ FROM depot_positions
 WHERE valuation_id = @valuation_id
 ORDER BY depot_positions.value DESC, id
 LIMIT 2000;
+
+-- name: CreatePortfolioAccount :exec
+INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, institution_name, institution_country)
+VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @institution_name, @institution_country);

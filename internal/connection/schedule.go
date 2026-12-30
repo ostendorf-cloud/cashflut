@@ -163,6 +163,13 @@ func (s *Service) queueIfDue(ctx context.Context, userID, id uuid.UUID) error {
 		if row.State != "active" {
 			return nil
 		}
+		disabled, err := q.AllBankAccountsDisabled(ctx, sqlcgen.AllBankAccountsDisabledParams{UserID: userID, BankConnectionID: id})
+		if err != nil {
+			return fmt.Errorf("read enabled accounts: %w", err)
+		}
+		if disabled {
+			return nil
+		}
 		runs, err := recentRuns(ctx, q, userID, id)
 		if err != nil {
 			return err

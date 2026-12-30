@@ -250,7 +250,7 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 const listCharges = `-- name: ListCharges :many
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
            JOIN spaces sp ON sp.id = counterpart.space_id
            LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = $1
@@ -268,7 +268,7 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        (CASE WHEN t.source = 'manual' THEN 'manual'
              WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
              ELSE t.import_id::text END)::text AS origin
-FROM transactions t
+FROM enabled_transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
@@ -416,13 +416,19 @@ SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM contracts c
+JOIN accounts a ON a.id = c.account_id AND (a.enabled OR $1::boolean)
 JOIN spaces s ON s.id = c.space_id
 LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
-LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $1
-WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = $2
+WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
 ORDER BY c.id
 LIMIT 2000
 `
+
+type ListContractsParams struct {
+	IncludeDisabled bool
+	UserID          uuid.UUID
+}
 
 type ListContractsRow struct {
 	ID               uuid.UUID
@@ -453,8 +459,8 @@ type ListContractsRow struct {
 // SPDX-License-Identifier: Elastic-2.0
 // The contracts of the spaces of a person, each with the own share of its account. A personal
 // account counts in full. The order is the one the contracts are followed in.
-func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListContractsRow, error) {
-	rows, err := q.db.Query(ctx, listContracts, userID)
+func (q *Queries) ListContracts(ctx context.Context, arg ListContractsParams) ([]ListContractsRow, error) {
+	rows, err := q.db.Query(ctx, listContracts, arg.IncludeDisabled, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +506,7 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 const listIncome = `-- name: ListIncome :many
 SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
        CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM transactions other JOIN categories kind ON kind.id = other.category_id
+           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
            JOIN accounts counterpart ON counterpart.id = other.account_id
            JOIN spaces sp ON sp.id = counterpart.space_id
            LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = $1
@@ -514,7 +520,7 @@ SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restri
        ) ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
-FROM transactions t
+FROM enabled_transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
@@ -594,7 +600,7 @@ func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListI
 }
 
 const lockPayment = `-- name: LockPayment :one
-SELECT t.id FROM transactions t
+SELECT t.id FROM enabled_transactions t
 WHERE t.id = $1 AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = $2)
 FOR UPDATE
 `
@@ -733,7 +739,7 @@ SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount
  p.contract_id, p.recurring_income_id, COALESCE(c.name, r.name, '')::text AS target_name,
  (r.person_id IS NOT NULL)::boolean AS contribution,
  (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
-FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
+FROM enabled_transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
 LEFT JOIN payment_assignments p ON p.transaction_id=t.id AND p.space_id=t.space_id
 LEFT JOIN contracts c ON c.id=p.contract_id AND c.space_id=p.space_id
 LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id AND r.space_id=p.space_id

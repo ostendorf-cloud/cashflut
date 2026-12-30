@@ -298,8 +298,11 @@ test.describe('signed in', () => {
         data.items[1].last_run.error_code = 'bank_unavailable'
         await route.fulfill({ response, json: data })
       })
-      await page.goto(`/${locale}/bank-access`)
+      await page.goto(`/${locale}/connections`)
+      await page.getByRole('button', { name: 'Demo Bank' }).click()
       await expect(page.getByText(unreadable)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Sample Savings Bank' }).click()
       await expect(page.getByText(unavailable)).toBeVisible()
     })
   }
@@ -413,7 +416,7 @@ test.describe('signed in', () => {
 
     test(`asks for an open kind until it is confirmed in ${locale}`, async ({ page, request }) => {
       await mock(request, 'sparse')
-      await page.goto(`/${locale}/bank-access`)
+      await page.goto(`/${locale}/connections`)
       const prompt = page.getByRole('region', { name: text.prompt })
       await expect(prompt.getByLabel(text.kind)).toHaveValue('current')
       await expectAccessible(page)
@@ -617,8 +620,8 @@ test.describe('signed in', () => {
     await expect(page.getByText('No accounts to show')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Dates and accounts' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Connect a bank' }).click()
-    await expect(page).toHaveURL('/en-US/bank-access')
-    await expect(page.getByRole('heading', { level: 1, name: 'Bank access' })).toBeFocused()
+    await expect(page).toHaveURL('/en-US/connections')
+    await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeFocused()
   })
 
   test.describe('when the accounts do not load', () => {
@@ -1575,12 +1578,27 @@ test.describe('signed in', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Zuhause' })).toBeVisible()
   })
 
+  test('keeps the language and query and uses only the chosen access', async ({ page, request }) => {
+    await mock(request, 'accesses')
+    await page.goto('/en-US/bank-access?country=AT&keep=yes')
+    await expect(page).toHaveURL(/en-US\/connections\?country=AT&keep=yes/)
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
+    await expect(page.getByRole('combobox', { name: 'Country' })).toHaveCount(0)
+    const lookup = page.waitForRequest('**/v1/banks?*')
+    await page.getByRole('button', { name: 'Use access' }).last().click()
+    expect(new URL((await lookup).url()).searchParams.get('bank_application_id')).toBe(sampleId(41))
+    await page.getByRole('button', { name: 'Demo Bank' }).click()
+    await expect(page.getByRole('switch', { name: 'Rücklagen' })).not.toBeChecked()
+    await expect(page.getByRole('switch', { name: 'Gemeinschaftskonto' })).toHaveCount(0)
+  })
+
   test('searches the virtual bank list without another request', async ({ page }) => {
     const requests: string[] = []
     page.on('request', (req) => {
       if (req.url().includes('/v1/banks?')) requests.push(req.url())
     })
-    await page.goto('/en-US/bank-access?country=ZZ&keep=yes')
+    await page.goto('/en-US/connections?country=ZZ&keep=yes')
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     const country = page.getByLabel('Country', { exact: true })
     await expect(country).toHaveValue('DE')
     await expect(country.locator('option')).toHaveText(['Germany', 'Austria', 'France'])
@@ -1640,13 +1658,15 @@ test.describe('signed in', () => {
     await country.selectOption('AT')
     await expect(page).toHaveURL(/country=AT/)
     await page.reload()
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     await expect(country).toHaveValue('AT')
   })
 
   test('clears a bank removed by a catalog refresh', async ({ page }) => {
     const now = new Date()
     await page.clock.setFixedTime(now)
-    await page.goto('/en-US/bank-access')
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     const bank = page.getByLabel('Bank', { exact: true }).and(page.getByRole('combobox'))
     await bank.click()
     await page.getByRole('option', { name: 'Demo Bank', exact: true }).click()
@@ -1677,7 +1697,8 @@ test.describe('signed in', () => {
       await route.continue()
     })
     const pending = page.waitForRequest('**/v1/banks?*country=AT*')
-    await page.goto('/en-US/bank-access?country=AT')
+    await page.goto('/en-US/connections?country=AT')
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     await pending
     const country = page.getByLabel('Country', { exact: true })
     await country.selectOption('FR')
@@ -1693,7 +1714,8 @@ test.describe('signed in', () => {
     await page.route('**/v1/bank-countries*', (route) =>
       route.fulfill({ json: { items: ['FR', 'AT'], next_cursor: null } }),
     )
-    await page.goto('/en-US/bank-access')
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     await expect(page.getByLabel('Country', { exact: true })).toHaveValue('AT')
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%'
@@ -1721,7 +1743,8 @@ test.describe('signed in', () => {
             ),
           { times: 1 },
         )
-        await page.goto('/en-US/bank-access?country=AT')
+        await page.goto('/en-US/connections?country=AT')
+        await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
         const country = page.getByLabel('Country', { exact: true })
         await expect(country).toHaveValue('DE')
         await expect(page.getByRole('combobox', { name: 'Bank', exact: true })).toBeVisible()
@@ -1731,9 +1754,17 @@ test.describe('signed in', () => {
     }
   })
 
+  test('keeps the language and consent result on old bank links', async ({ page }) => {
+    for (const prefix of ['', '/en-US', '/de-DE']) {
+      await page.goto(`${prefix}/bank-access?result=connected&country=DE`)
+      await expect(page).toHaveURL(`${prefix || '/en-US'}/connections?result=connected&country=DE`)
+    }
+  })
+
   test('sets up the application and connects a bank', async ({ page, request }) => {
     await mock(request, 'empty')
-    await page.goto('/en-US/bank-access')
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: /Bank account Enable Banking/ }).click()
     await expect(page.getByText('https://api.example.com/v1/bank-callback')).toBeVisible()
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Save application' }).click()
@@ -1747,8 +1778,7 @@ test.describe('signed in', () => {
     await file.setInputFiles({ name: 'a.pem', mimeType: 'text/plain', buffer: Buffer.from(pem) })
     await page.getByRole('button', { name: 'Save application' }).click()
     await expect(page.getByRole('heading', { name: 'Add a connection' })).toBeVisible()
-    const hint = page.getByRole('heading', { name: 'Missing accounts' })
-    await expect(hint).toHaveCount(0)
+
     expect((await sent(request)).private_key).toBe(pem)
     const bank = page.getByRole('combobox', { name: 'Bank', exact: true })
     await bank.fill('munchen stdt')
@@ -1760,24 +1790,23 @@ test.describe('signed in', () => {
       (req) => req.method() === 'POST' && req.url().endsWith('/v1/bank-connections'),
     )
     await page.getByRole('button', { name: 'Connect bank' }).click()
-    expect((await posted).postDataJSON()).toEqual({ bank_country: 'DE', bank_name: 'München Stadtbank' })
-    await expect(page).toHaveURL('/en-US/bank-access?result=connected')
+    expect((await posted).postDataJSON()).toEqual({
+      bank_application_id: expect.any(String),
+      bank_country: 'DE',
+      bank_name: 'München Stadtbank',
+    })
+    await expect(page).toHaveURL('/en-US/connections?result=connected')
     await expect(page.getByText('Bank connected')).toBeVisible()
-    await expect(page.getByRole('heading', { level: 3, name: /München Stadtbank/ })).toBeVisible()
-    await expect(hint).toHaveCount(1)
-    await expect(page.getByText(/restricted access.*link to your application.*control panel/)).toBeVisible()
+    await page.getByRole('button', { name: 'München Stadtbank' }).click()
     await expect(page.getByRole('button', { name: /Give consent/ })).toBeEnabled()
-    await expect(page.getByText(/choose “Give consent”/)).toBeVisible()
-    await expect(page.getByText(/choose “Renew consent”/)).toHaveCount(0)
-    await expect(page.getByText(/bank may leave some accounts out of its interface/)).toBeVisible()
   })
 
-  test('adds a missing depot from Bank access', async ({ page, request }) => {
-    await page.goto('/en-US/bank-access')
-    await expect(page.getByRole('heading', { name: 'Missing accounts' })).toHaveCount(1)
+  test('adds a missing depot from Connections', async ({ page, request }) => {
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: 'Demo Bank' }).click()
     await expect(page.getByRole('button', { name: 'Renew consent Demo Bank' })).toBeEnabled()
-    await expect(page.getByText(/choose “Renew consent”/)).toBeVisible()
-    await expect(page.getByText(/choose “Give consent”/)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     const add = page.getByRole('button', { name: 'Add account' })
     await add.press('Enter')
     const dialog = page.getByRole('dialog')
@@ -1818,7 +1847,7 @@ test.describe('signed in', () => {
         amount: '€100.00',
         shares: '1.2345678',
         price: '€48.801012',
-        remaining: '1 account counts with an old value from Parqet.',
+        remaining: '3 accounts count with an old value from Parqet.',
       },
     ],
     [
@@ -1841,13 +1870,41 @@ test.describe('signed in', () => {
         amount: '100,00\u00a0€',
         shares: '1,2345678',
         price: '48,801012\u00a0€',
-        remaining: '1 Konto zählt mit einem alten Wert aus Parqet.',
+        remaining: '3 Konten zählen mit einem alten Wert aus Parqet.',
       },
     ],
   ] as const) {
+    test(`shared renewal shows the portfolios in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'empty')
+      await page.goto(`/${locale}/connections`)
+      await page.getByRole('button', { name: 'Depot Parqet' }).click()
+      const clientId = page.getByLabel('Client', { exact: false }).last()
+      await expect(page.getByText('https://api.example.com/v1/depot-callback')).toBeVisible()
+      await clientId.fill('client-sc')
+      await clientId.press('Enter')
+      await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
+      await page.route('**/v1/depot-connections*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const connection = data.items[0]
+        connection.state = 'reconnect'
+        connection.links[1].portfolio_id = 'second'
+        connection.links[1].portfolio_name = 'Second portfolio'
+        await route.fulfill({ response, json: data })
+      })
+      await page.reload()
+      const renew = locale === 'en-US' ? 'Renew access' : 'Zugriff erneuern'
+      await page.getByRole('button', { name: renew }).first().click()
+      const panel = page.getByRole('dialog')
+      await expect(panel).toContainText('Scalable Capital')
+      await expect(panel).toContainText('Second portfolio')
+      await expect(panel.getByRole('button', { name: renew })).toBeVisible()
+    })
+
     test(`links two depots through Parqet in ${locale}`, async ({ page, request }) => {
       await mock(request, 'depots')
-      await page.goto(`/${locale}/bank-access`)
+      await page.goto(`/${locale}/connections`)
+      await page.getByRole('button', { name: 'Depot Parqet' }).click()
       await expect(page.getByText('https://api.example.com/v1/depot-callback')).toBeVisible()
       const clientId = page.getByLabel('Client', { exact: false }).last()
       await clientId.fill('no client')
@@ -1856,35 +1913,25 @@ test.describe('signed in', () => {
       await expect(clientId).toBeFocused()
       await clientId.fill('client-tr')
       await clientId.press('Enter')
-      await expect(page).toHaveURL(`/${locale}/bank-access?depot=connected`)
+      await expect(page).toHaveURL(`/${locale}/connections?depot=connected`)
       await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
 
-      // The portfolios open by themselves. The cash of Trade Republic is left out until it is asked for.
-      await expect(page.getByText(text.leftOut)).toBeVisible()
-      const choice = page.getByLabel(text.part)
-      await page.getByRole('button', { name: text.link }).press('Enter')
-      await expect(choice).toHaveAttribute('aria-invalid', 'true')
+      await page.getByRole('button', { name: 'Trade Republic' }).press('Enter')
+      const toggle = page.getByRole('switch', { name: 'Trade Republic Depot' })
+      await expect(toggle).toBeChecked()
+      await toggle.click()
+      await expect(toggle).not.toBeChecked()
+      await page.reload()
+      await expect(toggle).not.toBeChecked()
+      await toggle.click()
+      await expect(toggle).toBeChecked()
       await expectAccessible(page)
-      await choice.selectOption('Trade Republic Depot')
-      await page.getByRole('button', { name: text.link }).press('Enter')
-      await expect(page.getByText(text.done).first()).toBeVisible()
-      expect(await sent(request)).toEqual({
-        portfolio_id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
-        part_id: 'securities',
-        kind: 'securities',
-      })
-      await expect(page.getByText(text.leftOut)).toBeVisible()
-
-      // The second Parqet account has an integration of its own.
-      await page.getByText(text.another).press('Enter')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Depot Parqet' }).click()
       await clientId.fill('client-sc')
       await page.getByRole('button', { name: text.connect }).click()
-      await expect(page.getByRole('heading', { level: 3, name: /Parqet client-/ })).toHaveCount(2)
-      await expect(page.getByRole('button', { name: /Tagesgeld$/ })).toBeVisible()
-      await expect(choice.getByRole('option', { name: 'Trade Republic Depot' })).toHaveCount(0)
-
-      // The account shows its positions, and nothing is entered by hand any more.
-      await page.getByRole('link', { name: 'Trade Republic Depot' }).click()
+      await expect(page.getByRole('button', { name: 'Scalable Capital' })).toBeVisible()
+      await page.goto(`/${locale}/accounts/01970000-0000-7000-8000-000000000111`)
       const main = page.getByRole('main')
       await expect(main).toContainText(text.amount)
       const positions = page.getByRole('region', { name: text.positions })
@@ -1902,30 +1949,24 @@ test.describe('signed in', () => {
       await expect(page.getByText(text.remaining).first()).toBeVisible()
       await expectAccessible(page)
 
-      await page.goto(`/${locale}/bank-access`)
+      await page.goto(`/${locale}/connections`)
+      await page.getByRole('button', { name: 'Trade Republic' }).click()
       await expect(page.getByText(text.limit).first()).toBeVisible()
       await expect(page.getByRole('button', { name: text.read })).toBeDisabled()
       await expectAccessible(page)
-      await page.getByRole('button', { name: text.unlink }).press('Enter')
-      await page.getByRole('alertdialog').getByRole('button', { name: text.unlink }).press('Enter')
-      await expect(page.getByText(text.unlinked)).toBeVisible()
-      await page.goto(`/${locale}/accounts/01970000-0000-7000-8000-000000000111`)
-      await expect(page.getByText(text.ended)).toBeVisible()
-      await expect(main).toContainText(text.amount)
     })
   }
 
   test('removes a depot connection and keeps the accounts', async ({ page, request }) => {
     await mock(request, 'depots')
-    await page.goto('/en-US/bank-access')
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: 'Depot Parqet' }).click()
     await page.getByLabel('Client ID').fill('client-tr')
     await page.getByRole('button', { name: 'Connect Parqet' }).click()
-    await page.getByLabel('Account for Securities').selectOption('Trade Republic Depot')
-    await page.getByRole('button', { name: 'Link account Securities' }).click()
-    await expect(page.getByRole('link', { name: 'Trade Republic Depot' })).toBeVisible()
+    await page.getByRole('button', { name: 'Trade Republic' }).click()
     await page.getByRole('button', { name: /^Remove connection Parqet/ }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove connection' }).click()
-    await expect(page.getByRole('heading', { level: 3, name: 'Connect a Parqet account' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Trade Republic' })).toBeHidden()
     await page.goto('/en-US/accounts')
     await expect(page.getByRole('listitem').filter({ hasText: 'Trade Republic Depot' })).toContainText(
       '€100.00',
@@ -1933,10 +1974,10 @@ test.describe('signed in', () => {
   })
 
   test('says how a refused access to Parqet ended', async ({ page }) => {
-    await page.goto('/en-US/bank-access?depot=refused')
+    await page.goto('/en-US/connections?depot=refused')
     await expect(page.getByText('No access given')).toBeVisible()
     await page.getByRole('button', { name: 'Hide message' }).click()
-    await expect(page).toHaveURL('/en-US/bank-access')
+    await expect(page).toHaveURL('/en-US/connections')
   })
 
   test.describe('when Parqet does not answer', () => {
@@ -1956,14 +1997,14 @@ test.describe('signed in', () => {
             })
           : route.fallback(),
       )
-      await page.goto('/en-US/bank-access')
-      await expect(page.getByRole('heading', { level: 3, name: /Demo Bank/ })).toBeVisible()
+      await page.goto('/en-US/connections')
+      await expect(page.getByRole('button', { name: 'Demo Bank' })).toBeVisible()
       const depots = page.getByRole('region', { name: 'Depots through Parqet' })
       const retry = depots.getByRole('button', { name: 'Try again' })
       await expect(retry).toBeVisible()
       broken = false
       await retry.click()
-      await expect(depots.getByLabel('Client ID')).toBeVisible()
+      await expect(retry).toBeHidden()
     })
   })
 
@@ -1989,7 +2030,8 @@ test.describe('signed in', () => {
     test('names when the next one is possible', async ({ page, request }) => {
       await page.clock.install()
       await mock(request, 'limit')
-      await page.goto('/en-US/bank-access')
+      await page.goto('/en-US/connections')
+      await page.getByRole('button', { name: 'Demo Bank' }).click()
       await page.getByRole('button', { name: 'Sync now' }).click()
       const message = page.getByText(/The bank declined the manual sync/)
       await expect(message).toBeVisible()
@@ -1997,7 +2039,8 @@ test.describe('signed in', () => {
       const text = await message.innerText()
       await page.reload()
       await expect(message).toHaveText(text)
-      await page.goto('/de-DE/bank-access')
+      await page.goto('/de-DE/connections')
+      await page.getByRole('button', { name: 'Demo Bank' }).click()
       await expect(page.getByText(/Die Bank hat den manuellen Abruf abgelehnt/)).toBeVisible()
       await page.clock.fastForward('04:00:00')
       await expect(page.getByRole('button', { name: 'Jetzt abrufen' })).toBeEnabled()
@@ -2026,15 +2069,16 @@ test.describe('signed in', () => {
     const banner = page.getByRole('region', { name: 'Consent of your banks' })
     await expect(banner).toContainText('Sample Savings Bank: the consent has ended.')
     await expectAccessible(page)
-    await banner.getByRole('link', { name: 'Open Bank access' }).click()
-    await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible()
+    await banner.getByRole('link', { name: 'Open Connections' }).click()
+    await expect(page.getByRole('button', { name: 'Sample Savings Bank' })).toBeVisible()
     await expect(banner).toHaveCount(0)
   })
 
   test('names the next run and a consent that ends soon', async ({ page, request }) => {
     await mock(request, 'ending')
-    await page.goto('/en-US/bank-access')
-    const card = page.getByRole('listitem').filter({ hasText: 'Demo Bank' })
+    await page.goto('/en-US/connections')
+    await page.getByRole('button', { name: 'Demo Bank' }).click()
+    const card = page.getByRole('dialog')
     await expect(card.getByRole('term').filter({ hasText: 'Next run' })).toBeVisible()
     await expect(card).toContainText('Renew it now, so that Cashflut keeps reading this bank.')
     await expectAccessible(page)
@@ -2406,7 +2450,7 @@ test.describe('signed in', () => {
     await page.goto('/en-US/statistics')
     await expect(page.getByText('No figures for this month')).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Connect a bank' }).click()
-    await expect(page).toHaveURL('/en-US/bank-access')
+    await expect(page).toHaveURL('/en-US/connections')
   })
 
   test.describe('when the statistics do not load', () => {
@@ -3142,12 +3186,12 @@ test.describe('signed in', () => {
     })
     test('fits the depots without scrolling sideways', async ({ page, request }) => {
       await mock(request, 'depots')
-      await page.goto('/de-DE/bank-access')
+      await page.goto('/de-DE/connections')
+      await page.getByRole('button', { name: 'Depot Parqet' }).click()
       await page.getByLabel('Client-ID').fill('client-tr')
       await page.getByRole('button', { name: 'Parqet verbinden' }).click()
-      await page.getByLabel('Konto für Wertpapiere').selectOption('Trade Republic Depot')
-      await page.getByRole('button', { name: 'Konto verknüpfen Wertpapiere' }).click()
-      await expect(page.getByText(/Liefert den Wert von/)).toBeVisible()
+      await page.getByRole('button', { name: 'Trade Republic' }).click()
+      await expect(page.getByRole('switch', { name: 'Trade Republic Depot' })).toBeChecked()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
       await page.goto('/de-DE/accounts/01970000-0000-7000-8000-000000000111')
@@ -3181,7 +3225,7 @@ test.describe('signed in', () => {
           '/rules',
           '/questions',
           '/household',
-          '/bank-access',
+          '/connections',
           '/settings',
           '/settings?tab=ai',
           '/settings?tab=data',
@@ -3213,13 +3257,11 @@ test.describe('signed in', () => {
         '/projects/01970000-0000-7000-8000-000000000800',
         '/categories',
         '/rules',
-        '/bank-access',
+        '/connections',
       ]) {
         test(`checks accessibility on ${path} in ${locale}`, async ({ page }) => {
           await page.goto(`/${locale}${path}`)
-          await expect(
-            page.getByRole('heading', { level: path === '/bank-access' ? 3 : 2 }).first(),
-          ).toBeVisible()
+          await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
           await expectAccessible(page)
         })
       }
@@ -3452,7 +3494,7 @@ test.describe('logos', () => {
       await expect(page.getByRole('heading', { level: 1, name: 'Everyday account' })).toBeVisible()
       await expectLogo(page.getByRole('main'), 'picture')
       await expectNoSidewaysScroll(page)
-      await page.goto(`/${locale}/bank-access`)
+      await page.goto(`/${locale}/connections`)
       await expectLogo(page.getByRole('listitem').filter({ hasText: 'Demo Bank' }), 'picture')
       await expectLogo(page.getByRole('listitem').filter({ hasText: 'Sample Savings Bank' }), 'icon')
       await expectNoSidewaysScroll(page)
@@ -3558,7 +3600,7 @@ test.describe('logos', () => {
     await page.getByRole('button', { name: 'Choose logo' }).click()
     const dialog = page.getByRole('dialog', { name: 'Choose logo' })
     await expect(dialog.getByText(/add your own application/)).toBeVisible()
-    await expect(dialog.getByRole('link', { name: 'Go to Bank access' })).toBeVisible()
+    await expect(dialog.getByRole('link', { name: 'Go to Connections' })).toBeVisible()
     await expect(dialog.getByText(/has no file store/)).toBeVisible()
     await expect(dialog.getByRole('combobox')).toHaveCount(0)
     await expect(dialog.getByLabel('Upload a picture')).toHaveCount(0)

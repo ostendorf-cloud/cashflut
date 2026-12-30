@@ -72,7 +72,7 @@ const fixed = computed(() => recurring.data.value?.totals.filter((c) => /[1-9]/.
     <NuxtLink v-if="tight" class="rounded-lg border p-4 underline" :to="localePath('/budgets')">{{
       t('overview.tight')
     }}</NuxtLink>
-    <NuxtLink v-if="expired" class="rounded-lg border p-4 underline" :to="localePath('/bank-access')">{{
+    <NuxtLink v-if="expired" class="rounded-lg border p-4 underline" :to="localePath('/connections')">{{
       t('overview.expired')
     }}</NuxtLink>
   </div>

@@ -69,7 +69,7 @@ WITH bounds AS (
 ), own AS (
     SELECT a.id AS account_id, units.currency, a.kind
     FROM accounts a
-    JOIN account_currencies units ON units.account_id = a.id
+    JOIN account_currencies units ON units.account_id = a.id AND a.enabled
     WHERE a.id = ANY(@account_ids::uuid[])
 ), stored AS (
     SELECT account_id, currency, as_of, amount, written_at

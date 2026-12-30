@@ -15,7 +15,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person signs in and gets a personal space.
 - A person adds a passkey, a password or an authenticator app to their account, and sets a display name and a picture. Every way to sign in works only while the operator admits the address.
 - People form a household. A member invites another by address. A person is in at most one household.
-- Each person registers an own application at Enable Banking and connects their banks with it.
+- Each person can register several applications at Enable Banking and choose which one to use for each bank.
 - Cashflut reads accounts, balances, and booked and pending transactions.
 - A person opens a transaction, checks the details supplied by the bank and copies either IBAN when available. Amounts keep their signs. Income appears in green, spending in red and transfers between own accounts in a neutral color.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.
@@ -24,7 +24,8 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut reads the banks on a schedule and when a person asks.
 - The manager of an account imports its CAMT.053 and CSV files and can take a whole import back.
 - A person keeps an account by hand, for example cash, and enters its transactions and balance.
-- A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and links parts of a portfolio to accounts. Cashflut then reads the positions and values from Parqet once a day.
+- A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and lets Cashflut create accounts for securities and cash. Cashflut reads the positions and values on connection and once a day.
+- Each connection owns its accounts. Existing portfolio links stay in place. Possible duplicates count separately until the manager switches one account off. Switching it on restores its history.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
 - Overview opens after sign-in. It shows personal money left by currency through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
 - Members assign a booking to a contract or recurring income in the same space. They can cover one due date or change future terms from the booking date. The record has its own optional category and a payment history.

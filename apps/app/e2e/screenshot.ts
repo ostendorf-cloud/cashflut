@@ -56,7 +56,18 @@ const shots = [
     path: '/accounts/01970000-0000-7000-8000-000000000103',
     width: 1280,
   },
-  { name: 'bank-access-360', max: 2400, locale: 'en-US', mode: 'light', path: '/bank-access', width: 360 },
+  ...(['light', 'dark'] as const).flatMap((mode) =>
+    [1280, 390].flatMap((width) =>
+      ['connections', 'connection-open'].map((name) => ({
+        name: `${name}-${width}-${mode}`,
+        max: 1000,
+        locale: 'de-DE',
+        mode,
+        path: '/connections',
+        width,
+      })),
+    ),
+  ),
   { name: 'household-en-light', max: 2000, locale: 'en-US', mode: 'light', path: '/household', width: 1280 },
 ] as const
 
@@ -66,6 +77,7 @@ try {
   await mkdir(folder, { recursive: true })
   const browser = await chromium.launch()
   for (const shot of shots) {
+    if (process.env.CONNECTION_PICTURES && !shot.name.startsWith('connection')) continue
     const context = await browser.newContext({
       locale: shot.locale,
       colorScheme: shot.mode,
@@ -74,8 +86,17 @@ try {
     })
     await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
     const page = await context.newPage()
+    if (shot.name.startsWith('connection')) {
+      await fetch(`${api}/__mock/reset`, { method: 'POST' })
+      await fetch(`${api}/__mock/accesses`, { method: 'POST' })
+      await page.route('**/v1/me', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...(await response.json()), name: 'Demo' } })
+      })
+    }
     await page.goto(`${app}/${shot.locale}${shot.path}`)
     await page.getByRole('main').getByRole('heading', { level: 2 }).first().waitFor()
+    if (shot.name.startsWith('connection-open')) await page.getByRole('button', { name: 'Demo Bank' }).click()
     await page.waitForTimeout(600)
     // The viewport grows to the page, so that the sidebar reaches the bottom of the picture. A long
     // list of transactions is cut off.

@@ -18,7 +18,7 @@ WITH chosen AS (
 ), own AS (
     SELECT a.id, units.currency,
            CASE WHEN $2::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent
-    FROM accounts a JOIN account_currencies units ON units.account_id = a.id
+    FROM accounts a JOIN account_currencies units ON units.account_id = a.id AND a.enabled
     JOIN spaces s ON s.id = a.space_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $3
     WHERE a.id::text || '/' || units.currency = ANY($4::text[])

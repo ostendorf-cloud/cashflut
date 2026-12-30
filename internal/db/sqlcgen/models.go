@@ -27,6 +27,7 @@ type Account struct {
 	KindConfirmationNeeded bool
 	InstitutionName        *string
 	InstitutionCountry     *string
+	Enabled                bool
 }
 
 type AccountCurrency struct {
@@ -128,6 +129,7 @@ type BankApplication struct {
 	KeyID         string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Name          string
 }
 
 type BankConnection struct {
@@ -397,15 +399,16 @@ type DepotLink struct {
 }
 
 type DepotMapping struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	ConnectionID uuid.UUID
-	LinkID       uuid.UUID
-	Provider     string
-	PortfolioID  string
-	PartID       string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	ConnectionID  uuid.UUID
+	LinkID        uuid.UUID
+	Provider      string
+	PortfolioID   string
+	PartID        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	PortfolioName *string
 }
 
 type DepotPosition struct {
@@ -441,6 +444,42 @@ type DepotValuation struct {
 	QuotedAt     *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type EnabledTransaction struct {
+	ID                   uuid.UUID
+	SpaceID              uuid.UUID
+	AccountID            uuid.UUID
+	SourceKey            string
+	BookingDate          string
+	ValueDate            pgtype.Date
+	Amount               pgtype.Numeric
+	Currency             string
+	CounterpartyName     string
+	CounterpartyIban     string
+	Purpose              string
+	BankCode             string
+	MerchantCategoryCode string
+	RawPayload           []byte
+	KeyID                string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Source               string
+	ImportID             *uuid.UUID
+	MatchedKey           *string
+	CategoryID           *uuid.UUID
+	CategorySource       *string
+	SuggestedCategoryID  *uuid.UUID
+	SuggestionSource     *string
+	TitleFallback        *string
+	TitleKind            *string
+	AiRawScore           *int16
+	AiScore              *int16
+	AiRunID              *uuid.UUID
+	AiAppliedAt          *time.Time
+	AiCorrected          bool
+	ProposalID           *uuid.UUID
+	WithholdText         bool
 }
 
 type FileDeletion struct {

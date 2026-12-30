@@ -565,7 +565,7 @@ func (p *person) callback(back *url.URL) string {
 	p.t.Helper()
 	rec := p.f.send(p.t, call{method: http.MethodGet, path: back.RequestURI(), cookie: p.cookies})
 	to, err := url.Parse(rec.Header().Get("Location"))
-	if rec.Code != http.StatusFound || err != nil || to.Path != "/de-DE/bank-access" {
+	if rec.Code != http.StatusFound || err != nil || to.Path != "/de-DE/connections" {
 		p.t.Fatalf("callback = %d to %s", rec.Code, rec.Header().Get("Location"))
 	}
 	return to.Query().Get("result")
@@ -573,10 +573,18 @@ func (p *person) callback(back *url.URL) string {
 
 // connect adds the application, connects the stub bank and runs the first sync.
 func (p *person) connect() gen.BankConnection {
+	return p.connectExisting("")
+}
+
+// connectExisting seeds a link from an earlier release before renewing consent.
+func (p *person) connectExisting(account string) gen.BankConnection {
 	p.t.Helper()
 	p.addApplication()
 	var c gen.BankConnection
 	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry}, http.StatusCreated, &c)
+	if account != "" {
+		p.seedBankLink(c, account)
+	}
 	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
 		p.t.Fatalf("result = %s, log: %s", got, p.f.log)
 	}
@@ -597,11 +605,15 @@ func (p *person) connection() gen.BankConnection {
 // duringSync runs the next queued sync, holds it before the bank answers the second page, calls
 // meanwhile and lets the sync go on.
 func (f *fixture) duringSync(t *testing.T, meanwhile func()) {
+	f.pauseBankRead(t, func(r *http.Request) bool { return r.URL.Query().Get("continuation_key") != "" }, meanwhile)
+}
+
+func (f *fixture) pauseBankRead(t *testing.T, pause func(*http.Request) bool, meanwhile func()) {
 	t.Helper()
 	reached, release := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	hold := func(r *http.Request) {
-		if r.URL.Query().Get("continuation_key") == "" {
+		if !pause(r) {
 			return
 		}
 		once.Do(func() {
@@ -742,4 +754,9 @@ func (p *person) pending() []gen.PendingTransaction {
 	var list gen.PendingTransactionList
 	p.get("/v1/pending-transactions?limit=200", &list)
 	return list.Items
+}
+
+func (p *person) seedBankLink(c gen.BankConnection, account string) {
+	p.t.Helper()
+	p.f.exec(p.t, "INSERT INTO account_links (id,user_id,bank_connection_id,account_id,provider_uid) VALUES (uuidv7(),$1,$2,$3,'old')", p.me.Id, c.Id, account)
 }

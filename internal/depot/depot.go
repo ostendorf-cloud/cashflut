@@ -112,12 +112,16 @@ func (s *Service) tx(ctx context.Context, userID uuid.UUID, fn func(q *sqlcgen.Q
 	})
 }
 
-func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id *uuid.UUID) ([]Connection, error) {
-	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID, ID: id})
+func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, id, after *uuid.UUID, limit int32) ([]Connection, error) {
+	rows, err := q.ListDepotConnections(ctx, sqlcgen.ListDepotConnectionsParams{UserID: userID, ID: id, AfterID: after, MaxRows: limit})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot connections: %w", err)
 	}
-	links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: id})
+	ids := make([]uuid.UUID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.ID
+	}
+	links, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("list the depot links: %w", err)
 	}
@@ -141,7 +145,7 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 func held(until *time.Time, now time.Time) bool { return until != nil && until.After(now) }
 
 func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Connection, error) {
-	all, err := s.list(ctx, q, userID, &id)
+	all, err := s.list(ctx, q, userID, &id, nil, 1)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -152,9 +156,9 @@ func (s *Service) one(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.U
 }
 
 // List returns the own connections.
-func (s *Service) List(ctx context.Context, userID uuid.UUID) (out []Connection, err error) {
+func (s *Service) List(ctx context.Context, userID uuid.UUID, after *uuid.UUID, limit int32) (out []Connection, err error) {
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		out, err = s.list(ctx, q, userID, nil)
+		out, err = s.list(ctx, q, userID, nil, after, limit)
 		return err
 	})
 	return out, err
@@ -182,7 +186,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, clientID string)
 		if _, err := q.LockUser(ctx, userID); err != nil {
 			return fmt.Errorf("lock the account: %w", err)
 		}
-		all, err := s.list(ctx, q, userID, nil)
+		all, err := s.list(ctx, q, userID, nil, nil, maxConnections)
 		if err != nil {
 			return err
 		}
@@ -270,6 +274,7 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		return Failed, err
 	}
 	now := s.now()
+	leaseID := uuid.Must(uuid.NewV7())
 	err = s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
 		n, err := q.ActivateDepotConnection(ctx, sqlcgen.ActivateDepotConnectionParams{
 			UserID: userID, ID: row.ID, Tokens: sealed, TokensKeyID: &keyID, TokenExpiresAt: expiry(tokens), NextDueAt: &now,
@@ -280,9 +285,20 @@ func (s *Service) Finish(ctx context.Context, userID uuid.UUID, state, code stri
 		if n == 0 {
 			return fault.NotFound
 		}
+		until := now.Add(lease)
+		if err := q.TakeDepotLease(ctx, sqlcgen.TakeDepotLeaseParams{UserID: userID, ID: row.ID, LeaseID: &leaseID, LeaseExpiresAt: &until}); err != nil {
+			return fmt.Errorf("reserve initial discovery: %w", err)
+		}
 		return events.Tell(ctx, q, userID)
 	})
 	if err != nil {
+		return Failed, err
+	}
+	c := &session{s: s, userID: userID, id: row.ID, leaseID: leaseID}
+	if err := c.run(ctx, true); err != nil {
+		if errors.Is(err, ErrUnavailable) || errors.Is(err, errLost) {
+			return Failed, nil
+		}
 		return Failed, err
 	}
 	return Connected, nil
@@ -364,34 +380,6 @@ func endLink(ctx context.Context, q *sqlcgen.Queries, userID, linkID uuid.UUID, 
 	return nil
 }
 
-// Unlink ends the link of an account. A read that runs stores nothing for it any more.
-func (s *Service) Unlink(ctx context.Context, userID, id, accountID uuid.UUID) error {
-	return s.tx(ctx, userID, func(q *sqlcgen.Queries) error {
-		if _, err := lockConnection(ctx, q, userID, id); err != nil {
-			return err
-		}
-		if err := account.LockSpaces(ctx, q, userID); err != nil {
-			return err
-		}
-		if _, err := account.LockManaged(ctx, q, userID, accountID); err != nil {
-			return err
-		}
-		links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
-		if err != nil {
-			return fmt.Errorf("list the depot links: %w", err)
-		}
-		for _, l := range links {
-			if l.AccountID == accountID {
-				if err := endLink(ctx, q, userID, l.LinkID, s.now()); err != nil {
-					return err
-				}
-				return events.Announce(ctx, q, userID)
-			}
-		}
-		return fault.NotFound
-	})
-}
-
 // Delete removes a connection with its tokens and ends its links. Accounts and their values of the
 // past stay. The provider has no way to end a consent from here.
 func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
@@ -402,7 +390,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 		if err := account.LockSpaces(ctx, q, userID); err != nil {
 			return err
 		}
-		links, err := q.ListDepotMappings(ctx, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
+		links, err := db.ListDepotMappings(ctx, q, sqlcgen.ListDepotMappingsParams{UserID: userID, ConnectionID: &id})
 		if err != nil {
 			return fmt.Errorf("list the depot links: %w", err)
 		}

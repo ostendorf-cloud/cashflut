@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -403,7 +404,7 @@ func TestBankApplicationsAndRemoval(t *testing.T) {
 	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "a", "private_key": f.key}, 422, "application_rejected")
 	f.bank.SetRejectApplications(false)
 	c := p.connect()
-	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "b", "private_key": f.key}, 409, "application_exists")
+	p.refused(http.MethodPost, "/v1/bank-applications", map[string]any{"application_id": "app-" + p.me.Name, "private_key": f.key}, 409, "application_exists")
 
 	var applications gen.BankApplicationList
 	p.get("/v1/bank-applications", &applications)
@@ -574,7 +575,7 @@ func TestBankDefaults(t *testing.T) {
 	path := "/v1/accounts/" + manual.Id.String()
 	p.refused(http.MethodPatch, path, map[string]any{"reset_kind": true, "name": "Ignored"}, 400, "invalid_request")
 	p.do(http.MethodPatch, path, map[string]any{"kind": "fixed_term"}, 200, nil)
-	c := p.connect()
+	c := p.connectExisting(manual.Id.String())
 	attached := p.account(bankstub.CurrentIBAN)
 	if attached.Id != manual.Id || attached.Name != manual.Name || attached.Kind != "fixed_term" || attached.BankKind == nil || *attached.BankKind != "current" || !*attached.KindOverridden || !*attached.NameOverridden {
 		t.Fatal("manual choices lost on attachment")
@@ -765,11 +766,11 @@ func TestBankCountries(t *testing.T) {
 
 	// The browser session also lasts a day, so check the boundary at the service.
 	f.clock.Advance(23 * time.Hour)
-	if _, err := f.connections.Countries(t.Context(), other.me.Id); err != nil {
+	if _, err := f.connections.Countries(t.Context(), other.me.Id, nil); err != nil {
 		t.Fatal("coverage expired before a day")
 	}
 	f.clock.Advance(time.Hour)
-	if _, err := f.connections.Countries(t.Context(), other.me.Id); err == nil {
+	if _, err := f.connections.Countries(t.Context(), other.me.Id, nil); err == nil {
 		t.Fatal("expired coverage still in use")
 	}
 }
@@ -815,7 +816,7 @@ func TestSyncRetriesUnreadableEntries(t *testing.T) {
 	page := func(rows ...string) string { return `{"transactions":[` + strings.Join(rows, ",") + `]}` }
 	first := legacy + "," + bad + "," + legacy + "," + row("HOLD", "8")
 	serve("", first, page(row("PDNG", "false")))
-	c := p.connect()
+	c := p.connectExisting(id)
 	if c.LastRun.State != "succeeded" || c.LastRun.Inserted != len(booked(t, p))-1 || c.LastRun.Inserted < 2 {
 		t.Fatal("missing bookings on either account")
 	}
@@ -1098,19 +1099,19 @@ func TestMixedAccountAtListLimit(t *testing.T) {
 	const path = "/v1/accounts?limit=200"
 	next := path
 	var got []gen.Account
-	for len(got) < 500 {
+	for len(got) < 501 {
 		var page gen.AccountList
 		p.get(next, &page)
 		got = append(got, page.Items...)
 		if page.NextCursor == nil {
 			break
 		}
-		if len(page.Items) != 200 || len(got) >= 500 {
+		if len(page.Items) != 200 || len(got) >= 501 {
 			t.Fatal("unexpected account cursor")
 		}
 		next = path + "&cursor=" + *page.NextCursor
 	}
-	if len(got) != 500 || got[499].Id != a.Id || len(got[499].Balances) != 2 {
+	if len(got) != 501 || got[499].Id != a.Id || len(got[499].Balances) != 2 {
 		t.Fatal("last account was split or omitted")
 	}
 }
@@ -1442,7 +1443,7 @@ func TestAbandonedSessionStaging(t *testing.T) {
 	p := f.signIn(t, ada)
 	c := p.connect()
 	q := p.authorize(c.Id.String()).Query()
-	client, app, err := f.connections.Client(t.Context(), p.me.Id)
+	client, app, err := f.connections.Client(t.Context(), p.me.Id, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1500,5 +1501,256 @@ func TestBookingDetailsStayOffTheList(t *testing.T) {
 	}
 	if !incoming || !outgoing {
 		t.Fatal("need both booking directions")
+	}
+}
+
+func TestSeparateBankAccesses(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	first := p.connect()
+	var app gen.BankApplication
+	p.do(http.MethodPost, "/v1/bank-applications", map[string]any{"name": "Second", "application_id": "second", "private_key": f.key}, 201, &app)
+	other := f.signIn(t, grace)
+	for _, id := range []uuid.UUID{app.Id, uuid.New()} {
+		other.refused(http.MethodGet, "/v1/banks?country=DE&bank_application_id="+id.String(), nil, 404, "not_found")
+		other.refused(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry, "bank_application_id": id}, 404, "not_found")
+	}
+	p.refused(http.MethodGet, "/v1/banks?country=DE", nil, 409, "application_missing")
+	p.do(http.MethodPatch, "/v1/bank-applications/"+app.Id.String(), map[string]any{"name": "Joint"}, 204, nil)
+	var second gen.BankConnection
+	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": bankstub.BankCountry, "bank_application_id": app.Id}, 201, &second)
+	var expected atomic.Pointer[string]
+	var calls, revoked atomic.Int32
+	var reject atomic.Bool
+	observe := func(r *http.Request) {
+		if r.URL.Path == "/authorize" {
+			return
+		}
+		header := strings.Split(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "), ".")
+		raw, err := base64.RawURLEncoding.DecodeString(header[0])
+		var key struct {
+			Kid string `json:"kid"`
+		}
+		if err != nil || json.Unmarshal(raw, &key) != nil || key.Kid != *expected.Load() {
+			t.Error("wrong credentials for bank request")
+		}
+		calls.Add(1)
+		if r.Method == http.MethodDelete {
+			revoked.Add(1)
+			if reject.Load() {
+				refuseEnd(r)
+			}
+		}
+	}
+	f.hold.Store(&observe)
+	for _, c := range []gen.BankConnection{second, first} {
+		key := "app-" + p.me.Name
+		if c.Id == second.Id {
+			key = "second"
+		}
+		expected.Store(&key)
+		calls.Store(0)
+
+		if p.callback(p.authorize(c.Id.String())) != "connected" {
+			t.Fatal("consent failed")
+		}
+		f.run(t)
+		if calls.Load() == 0 {
+			t.Fatal("no bank requests")
+		}
+	}
+	var apps gen.BankApplicationList
+	p.get("/v1/bank-applications", &apps)
+	if len(apps.Items) != 2 || apps.Items[1].Name != "Joint" || apps.Items[0].ConnectionCount != 1 || apps.Items[1].ConnectionCount != 1 {
+		t.Fatal("wrong access labels or counts")
+	}
+	if f.count(t, "SELECT count(DISTINCT bank_connection_id) FROM account_links") != 2 || f.count(t, "SELECT count(*) FROM (SELECT external_id FROM accounts WHERE external_id IS NOT NULL GROUP BY external_id HAVING count(*)=2) repeated") == 0 {
+		t.Fatal("renewing one access must keep the other accounts separate")
+	}
+	for i, c := range []gen.BankConnection{first, second} {
+		expected.Store(&apps.Items[i].ApplicationId)
+		revoked.Store(0)
+		reject.Store(true)
+		if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+			t.Fatal(got)
+		}
+		if revoked.Load() == 0 || f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE bank_application_id=$1 AND session_id IS NOT NULL", apps.Items[i].Id) != 1 {
+			t.Fatal("wrong deferred cleanup")
+		}
+		reject.Store(false)
+		f.exec(t, "UPDATE pending_bank_sessions SET due_at=now()-interval '1 minute'")
+		if err := f.connections.CleanupSessions(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if f.count(t, "SELECT count(*) FROM pending_bank_sessions WHERE session_id IS NOT NULL") != 0 {
+			t.Fatal("pending cleanup remains")
+		}
+		f.run(t)
+		revoked.Store(0)
+		p.do(http.MethodDelete, "/v1/bank-connections/"+c.Id.String(), nil, 204, nil)
+		if revoked.Load() == 0 || f.bank.OpenSessions() != 1-i {
+			t.Fatal("wrong access revoked")
+		}
+		p.do(http.MethodDelete, "/v1/bank-applications/"+apps.Items[i].Id.String(), nil, 204, nil)
+	}
+}
+
+func TestAccountSwitchIsPrivate(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	c := p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	h := makeHousehold(t, p, other)
+	p.share(a.Id, h.Id, nil)
+	path := "/v1/accounts/" + a.Id.String() + "/enabled"
+	body := map[string]any{"enabled": false, "connection_id": uuid.New()}
+	p.refused(http.MethodPut, path, body, 404, "not_found")
+	body["connection_id"] = c.Id
+	if got := f.send(t, call{method: http.MethodPut, path: path, body: body, cookie: p.cookies, origin: appURL}); got.Code != 403 {
+		t.Fatal("missing CSRF accepted", got.Code)
+	}
+	other.refused(http.MethodPut, path, body, 404, "not_found")
+	for range 2 {
+		p.do(http.MethodPut, path, body, 204, nil)
+	}
+	syncNow(p, c.Id.String())
+	for _, viewer := range []*person{p, other} {
+		var rows gen.AccountList
+		viewer.get("/v1/accounts?connections=true", &rows)
+		found := slices.ContainsFunc(rows.Items, func(item gen.Account) bool { return item.Id == a.Id && item.Enabled != nil && !*item.Enabled })
+		if found != (viewer == p) {
+			t.Fatal("wrong management visibility")
+		}
+		viewer.refused(http.MethodGet, "/v1/accounts/"+a.Id.String(), nil, 404, "not_found")
+	}
+	body["enabled"] = true
+	p.do(http.MethodPut, path, body, 204, nil)
+	if !p.get1(a.Id).Connected {
+		t.Fatal("lost the account link")
+	}
+}
+
+func (p *person) switchAccount(id, parent uuid.UUID, enabled bool) {
+	p.t.Helper()
+	p.do(http.MethodPut, "/v1/accounts/"+id.String()+"/enabled", map[string]any{"connection_id": parent, "enabled": enabled}, 204, nil)
+}
+
+func TestDisabledConnectionsDoNotStarveScheduling(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	active := p.account(bankstub.CurrentIBAN).Id
+	for _, a := range p.accounts() {
+		p.switchAccount(a.Id, c.Id, false)
+	}
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	if f.count(t, "SELECT count(*) FROM sync_runs WHERE state='queued'") != 0 {
+		t.Fatal("renewal queued a disabled connection")
+	}
+	f.exec(t, `WITH connections AS (
+		INSERT INTO bank_connections(id,user_id,bank_application_id,bank_name,bank_country,state,session_id,key_id)
+		SELECT uuidv7(),user_id,bank_application_id,bank_name,bank_country,'active',session_id,key_id
+		FROM bank_connections CROSS JOIN generate_series(1,100) WHERE id=$1 RETURNING id,user_id
+	), accounts_added AS (
+		INSERT INTO accounts(id,space_id,managed_by,name,kind,currency,enabled)
+		SELECT c.id,a.space_id,c.user_id,'Hidden','current','EUR',false FROM connections c
+		CROSS JOIN (SELECT space_id FROM accounts LIMIT 1) a RETURNING id,managed_by
+	)
+	INSERT INTO account_links(id,user_id,bank_connection_id,account_id,provider_uid)
+	SELECT uuidv7(),managed_by,id,id,'hidden' FROM accounts_added`, c.Id)
+	p.switchAccount(active, c.Id, true)
+	f.exec(t, "UPDATE sync_runs SET created_at=now()-interval '2 days'")
+	if err := f.connections.QueueDue(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, "SELECT count(*) FROM sync_runs WHERE state='queued' AND bank_connection_id=$1", c.Id) != 1 {
+		t.Fatal("active connection starved")
+	}
+}
+
+func TestDisableDuringBankRead(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.addApplication()
+	var c gen.BankConnection
+	p.do(http.MethodPost, "/v1/bank-connections", map[string]any{"bank_name": bankstub.BankName, "bank_country": "DE"}, 201, &c)
+	if got := p.callback(p.authorize(c.Id.String())); got != "connected" {
+		t.Fatal(got)
+	}
+	a, b := p.account(bankstub.CurrentIBAN), p.account(bankstub.SavingsIBAN)
+	f.pauseBankRead(t, func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/transactions") }, func() {
+		p.switchAccount(a.Id, c.Id, false)
+	})
+	if f.count(t, "SELECT count(*) FROM account_links WHERE account_id=$1 AND synced_until IS NULL", a.Id) != 1 ||
+		f.count(t, "SELECT count(*) FROM balances WHERE account_id=$1", a.Id) != 0 ||
+		f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1", a.Id) != 0 {
+		t.Fatal("disabled account changed")
+	}
+	if f.count(t, "SELECT count(*) FROM transactions WHERE account_id=$1", b.Id) == 0 {
+		t.Fatal("sibling did not sync")
+	}
+}
+
+func (p *person) bankBooking(connection uuid.UUID, account int, name, amount string) gen.Transaction {
+	p.t.Helper()
+	if err := p.f.bank.AddTransaction(account, bankstub.Entry{Reference: name, Amount: amount, Counterparty: name}); err != nil {
+		p.t.Fatal(err)
+	}
+	syncNow(p, connection.String())
+	for _, row := range p.transactions("") {
+		if row.CounterpartyName == name {
+			return row
+		}
+	}
+	p.t.Fatal("missing bank booking")
+	return gen.Transaction{}
+}
+
+func TestAccessAndAccountPages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	f.exec(t, `INSERT INTO bank_applications(id,user_id,provider,application_id,private_key,key_id)
+		SELECT uuidv7(),user_id,provider,n::text,private_key,key_id FROM bank_applications CROSS JOIN generate_series(1,201) n`)
+	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+		SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,201) n WHERE iban=$1`, bankstub.CurrentIBAN)
+	for path, want := range map[string]int{"/v1/bank-applications": 202, "/v1/accounts": 203} {
+		seen := map[uuid.UUID]bool{}
+		url := path + "?limit=50"
+		for {
+			var page struct {
+				Items []struct{ ID uuid.UUID }
+				Next  *string `json:"next_cursor"`
+			}
+			p.get(url, &page)
+			if len(page.Items) > 50 {
+				t.Fatal("oversized page")
+			}
+			for _, row := range page.Items {
+				if seen[row.ID] {
+					t.Fatal("duplicate page entry")
+				}
+				seen[row.ID] = true
+			}
+			if page.Next == nil {
+				break
+			}
+			url = path + "?limit=50&cursor=" + *page.Next
+		}
+		if len(seen) != want {
+			t.Fatalf("missing items from %s: %d", path, len(seen))
+		}
+	}
+	var exported gen.DataExport
+	p.get("/v1/exports/data", &exported)
+	if len(exported.BankApplications) != 202 || len(exported.Accounts) != 203 {
+		t.Fatal("incomplete export", len(exported.BankApplications), len(exported.Accounts))
 	}
 }

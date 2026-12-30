@@ -206,8 +206,17 @@ export function useApplicationsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['applications'],
-    query: async ({ signal }) =>
-      body(await $api.GET('/v1/bank-applications', { params: { query: { limit } }, signal })),
+    query: async ({ signal }) => {
+      let redirect = ''
+      const result = await collectCatalog(async (cursor) => {
+        const page = body(
+          await $api.GET('/v1/bank-applications', { params: { query: { limit, cursor } }, signal }),
+        )
+        redirect = page.redirect_url
+        return page
+      })
+      return { ...result, redirect_url: redirect }
+    },
   })
 }
 
@@ -232,22 +241,14 @@ export function useDepotsQuery() {
   })
 }
 
-/**
- * The portfolios behind a connection. The server asks Parqet for each of them, so no live event reads
- * them again. What is linked is in the connection.
- */
-export function useDepotPortfoliosQuery(id: string) {
+export function useConnectedAccountsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['depot-portfolios', id],
-    staleTime: 10 * 60_000,
+    key: () => ['accounts', 'connections'],
     query: ({ signal }) =>
-      collect(async (cursor) =>
+      collectCatalog(async (cursor) =>
         body(
-          await $api.GET('/v1/depot-connections/{id}/portfolios', {
-            params: { path: { id }, query: { limit: 10, cursor } },
-            signal,
-          }),
+          await $api.GET('/v1/accounts', { params: { query: { connections: true, limit, cursor } }, signal }),
         ),
       ),
   })
@@ -276,7 +277,12 @@ export function useBankCountriesQuery(registration: string) {
     key: () => ['bank-countries', registration],
     query: ({ signal }) =>
       collectCatalog(async (cursor) =>
-        body(await $api.GET('/v1/bank-countries', { params: { query: { limit, cursor } }, signal })),
+        body(
+          await $api.GET('/v1/bank-countries', {
+            params: { query: { bank_application_id: registration, limit, cursor } },
+            signal,
+          }),
+        ),
       ),
   })
 }
@@ -292,7 +298,7 @@ export function useBanksQuery(registration: string, country: MaybeRefOrGetter<st
       return collectCatalog(async (cursor) =>
         body(
           await $api.GET('/v1/banks', {
-            params: { query: { country: code, limit, cursor } },
+            params: { query: { bank_application_id: registration, country: code, limit, cursor } },
             signal,
           }),
         ),
