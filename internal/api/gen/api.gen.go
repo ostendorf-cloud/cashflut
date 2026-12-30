@@ -1432,6 +1432,24 @@ func (e RecurringLinkReason) Valid() bool {
 	}
 }
 
+// Defines values for RecurringRowDirection.
+const (
+	RecurringRowDirectionCost   RecurringRowDirection = "cost"
+	RecurringRowDirectionIncome RecurringRowDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the RecurringRowDirection enum.
+func (e RecurringRowDirection) Valid() bool {
+	switch e {
+	case RecurringRowDirectionCost:
+		return true
+	case RecurringRowDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RecurringRowIntervalUnit.
 const (
 	RecurringRowIntervalUnitMonth RecurringRowIntervalUnit = "month"
@@ -1828,6 +1846,42 @@ func (e ExportRecurringParamsView) Valid() bool {
 	}
 }
 
+// Defines values for ExportRecurringParamsDirection.
+const (
+	ExportRecurringParamsDirectionCost   ExportRecurringParamsDirection = "cost"
+	ExportRecurringParamsDirectionIncome ExportRecurringParamsDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsDirection enum.
+func (e ExportRecurringParamsDirection) Valid() bool {
+	switch e {
+	case ExportRecurringParamsDirectionCost:
+		return true
+	case ExportRecurringParamsDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRecurringParamsLayout.
+const (
+	ExportRecurringParamsLayoutGrouped ExportRecurringParamsLayout = "grouped"
+	ExportRecurringParamsLayoutPage    ExportRecurringParamsLayout = "page"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsLayout enum.
+func (e ExportRecurringParamsLayout) Valid() bool {
+	switch e {
+	case ExportRecurringParamsLayoutGrouped:
+		return true
+	case ExportRecurringParamsLayoutPage:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportRecurringParamsSort.
 const (
 	ExportRecurringParamsSortAmount   ExportRecurringParamsSort = "amount"
@@ -1903,6 +1957,42 @@ func (e GetRecurringParamsView) Valid() bool {
 	case GetRecurringParamsViewHousehold:
 		return true
 	case GetRecurringParamsViewPerson:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsDirection.
+const (
+	GetRecurringParamsDirectionCost   GetRecurringParamsDirection = "cost"
+	GetRecurringParamsDirectionIncome GetRecurringParamsDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsDirection enum.
+func (e GetRecurringParamsDirection) Valid() bool {
+	switch e {
+	case GetRecurringParamsDirectionCost:
+		return true
+	case GetRecurringParamsDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsLayout.
+const (
+	GetRecurringParamsLayoutGrouped GetRecurringParamsLayout = "grouped"
+	GetRecurringParamsLayoutPage    GetRecurringParamsLayout = "page"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsLayout enum.
+func (e GetRecurringParamsLayout) Valid() bool {
+	switch e {
+	case GetRecurringParamsLayoutGrouped:
+		return true
+	case GetRecurringParamsLayoutPage:
 		return true
 	default:
 		return false
@@ -3393,6 +3483,11 @@ type Contract struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// EffectiveCategoryId Saved category or category of the latest payment.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	EffectiveCategoryId *openapi_types.UUID `json:"effective_category_id,omitempty"`
+
 	// Ended The end date is over and the contract does not renew itself.
 	//
 	// Examples: false
@@ -3421,6 +3516,11 @@ type Contract struct {
 	//
 	// Examples: 2026-01-15
 	LastChargeOn *string `json:"last_charge_on"`
+
+	// MissingOn Latest overdue date without a matching booking.
+	//
+	// Examples: 2026-01-01
+	MissingOn *string `json:"missing_on,omitempty"`
 
 	// MyAmount The own part of one payment.
 	//
@@ -8104,11 +8204,17 @@ type RecurringLinkReason string
 
 // RecurringReport Active schedules and dismissed receipts.
 type RecurringReport struct {
+	// Confirmed Monthly totals excluding estimates across both directions.
+	Confirmed *[]RecurringTotal `json:"confirmed,omitempty"`
+
 	// Dismissed Suggestions available to restore.
 	Dismissed []IncomeMatch `json:"dismissed"`
 
 	// Groups Only populated groups.
 	Groups []RecurringGroup `json:"groups"`
+
+	// Rows Rows in page order when requested.
+	Rows *[]RecurringRow `json:"rows,omitempty"`
 
 	// Totals Income less costs and savings by currency.
 	Totals []RecurringTotal `json:"totals"`
@@ -8164,6 +8270,11 @@ type RecurringRow struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// Direction Cost or receipt.
+	//
+	// Examples: cost
+	Direction *RecurringRowDirection `json:"direction,omitempty"`
+
 	// EndsOn Last eligible day, inclusive. Omit to keep, empty to clear.
 	//
 	// Examples: 2027-01-01
@@ -8202,10 +8313,20 @@ type RecurringRow struct {
 	// Examples: week
 	IntervalUnit *RecurringRowIntervalUnit `json:"interval_unit,omitempty"`
 
+	// LastBookingOn Date of the latest matching booking.
+	//
+	// Examples: 2026-01-01
+	LastBookingOn *string `json:"last_booking_on,omitempty"`
+
 	// Late A contribution is still unpaid after its due date.
 	//
 	// Examples: true
 	Late *bool `json:"late,omitempty"`
+
+	// MissingOn Latest overdue date without a matching booking.
+	//
+	// Examples: 2026-01-01
+	MissingOn *string `json:"missing_on,omitempty"`
 
 	// Monthly Decimal amount in the currency of this row.
 	//
@@ -8252,6 +8373,11 @@ type RecurringRow struct {
 	// Examples: 01970000-0000-7000-8000-000000000003
 	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
+
+// RecurringRowDirection Cost or receipt.
+//
+// Examples: cost
+type RecurringRowDirection string
 
 // RecurringRowIntervalUnit Required for custom intervals only.
 //
@@ -9898,6 +10024,12 @@ type ExportRecurringParams struct {
 	// Category A category UUID or unsorted.
 	Category *string `form:"category,omitempty" json:"category,omitempty"`
 
+	// Direction Restrict rows to costs or receipts. Confirmed figures include both.
+	Direction *ExportRecurringParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
+
+	// Layout Page order spans schedules within each direction. Defaults to grouped.
+	Layout *ExportRecurringParamsLayout `form:"layout,omitempty" json:"layout,omitempty"`
+
 	// Sort Order within each group. Ties use the identifier.
 	Sort *ExportRecurringParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
 
@@ -9907,6 +10039,12 @@ type ExportRecurringParams struct {
 
 // ExportRecurringParamsView defines parameters for ExportRecurring.
 type ExportRecurringParamsView string
+
+// ExportRecurringParamsDirection defines parameters for ExportRecurring.
+type ExportRecurringParamsDirection string
+
+// ExportRecurringParamsLayout defines parameters for ExportRecurring.
+type ExportRecurringParamsLayout string
 
 // ExportRecurringParamsSort defines parameters for ExportRecurring.
 type ExportRecurringParamsSort string
@@ -10057,6 +10195,12 @@ type GetRecurringParams struct {
 	// Category A category UUID or unsorted.
 	Category *string `form:"category,omitempty" json:"category,omitempty"`
 
+	// Direction Restrict rows to costs or receipts. Confirmed figures include both.
+	Direction *GetRecurringParamsDirection `form:"direction,omitempty" json:"direction,omitempty"`
+
+	// Layout Page order spans schedules within each direction. Defaults to grouped.
+	Layout *GetRecurringParamsLayout `form:"layout,omitempty" json:"layout,omitempty"`
+
 	// Sort Order within each group. Ties use the identifier.
 	Sort *GetRecurringParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
 
@@ -10066,6 +10210,12 @@ type GetRecurringParams struct {
 
 // GetRecurringParamsView defines parameters for GetRecurring.
 type GetRecurringParamsView string
+
+// GetRecurringParamsDirection defines parameters for GetRecurring.
+type GetRecurringParamsDirection string
+
+// GetRecurringParamsLayout defines parameters for GetRecurring.
+type GetRecurringParamsLayout string
 
 // GetRecurringParamsSort defines parameters for GetRecurring.
 type GetRecurringParamsSort string
@@ -13566,6 +13716,32 @@ func (siw *ServerInterfaceWrapper) ExportRecurring(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// ------------- Optional query parameter "direction" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "direction", r.URL.Query(), &params.Direction, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "direction"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "direction", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "layout" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "layout", r.URL.Query(), &params.Layout, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "layout"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "layout", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "sort" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -15380,6 +15556,32 @@ func (siw *ServerInterfaceWrapper) GetRecurring(w http.ResponseWriter, r *http.R
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "direction" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "direction", r.URL.Query(), &params.Direction, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "direction"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "direction", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "layout" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "layout", r.URL.Query(), &params.Layout, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "layout"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "layout", Err: err})
 		}
 		return
 	}

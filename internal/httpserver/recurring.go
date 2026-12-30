@@ -157,7 +157,7 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 	p := r.Params
 	report, err := a.report(ctx, contract.Filter{
 		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
-		Sort: queryText(p.Sort), Order: queryText(p.Order),
+		Direction: queryText(p.Direction), Layout: queryText(p.Layout), Sort: queryText(p.Sort), Order: queryText(p.Order),
 	})
 	if err != nil {
 		return nil, err
@@ -166,57 +166,82 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 	for _, r := range report.Dismissed {
 		out.Dismissed = append(out.Dismissed, incomeMatch(r))
 	}
+	confirmed := make([]gen.RecurringTotal, 0, len(report.Confirmed))
+	for _, t := range report.Confirmed {
+		confirmed = append(confirmed, recurringTotal(t))
+	}
+	out.Confirmed = &confirmed
 	for _, t := range report.Totals {
-		out.Totals = append(out.Totals, gen.RecurringTotal{
-			Currency: t.Currency, Income: t.Income.FloatString(2), Fixed: t.Fixed.FloatString(2),
-			Savings: t.Savings.FloatString(2), Remaining: t.Remaining.FloatString(2),
-		})
+		out.Totals = append(out.Totals, recurringTotal(t))
+	}
+	if queryText(p.Layout) == "page" {
+		rows := make([]gen.RecurringRow, 0, len(report.Page))
+		for _, g := range report.Page {
+			rows = append(rows, recurringGroup(g).Items[0])
+		}
+		out.Rows = &rows
 	}
 	for _, g := range report.Groups {
-		x := gen.RecurringGroup{
-			Direction: "cost", Currency: g.Currency, Interval: gen.ContractInterval(g.Interval),
-			IntervalUnit: (*gen.RecurringGroupIntervalUnit)(optional(g.Unit)),
-			Amount:       g.Amount.FloatString(2), Monthly: g.Monthly.FloatString(2),
-		}
-		if g.Income {
-			x.Direction = "income"
-		}
-		if g.Count != 0 {
-			x.IntervalCount = &g.Count
-		}
-		for _, e := range g.Items {
-			var first, due, arrears *string
-			if g.Income && !e.Estimate {
-				first = contractDay(e.Due)
-			}
-			if e.Outstanding != nil {
-				due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
-				if e.MemberID != nil {
-					e.PersonID = nil
-				}
-			}
-			var changes *[]gen.IncomeChange
-			if len(e.Changes) > 0 {
-				list := make([]gen.IncomeChange, 0, len(e.Changes))
-				for _, change := range e.Changes {
-					list = append(list, gen.IncomeChange{EffectiveOn: change.Effective.Format(time.DateOnly), Amount: change.Amount, ScopedAmount: &change.ScopedAmount})
-				}
-				changes = &list
-			}
-			x.Items = append(x.Items, gen.RecurringRow{
-				StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
-				FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
-				SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
-				CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
-				CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,
-				Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit),
-				IntervalCount: x.IntervalCount, Monthly: e.Monthly.FloatString(2), Saving: e.Saving,
-				Estimate: e.Estimate, NextDueOn: e.NextDue().Format(time.DateOnly),
-			})
-		}
-		out.Groups = append(out.Groups, x)
+		out.Groups = append(out.Groups, recurringGroup(g))
 	}
 	return out, nil
+}
+
+func recurringTotal(t *contract.Average) gen.RecurringTotal {
+	return gen.RecurringTotal{
+		Currency: t.Currency, Income: t.Income.FloatString(2), Fixed: t.Fixed.FloatString(2),
+		Savings: t.Savings.FloatString(2), Remaining: t.Remaining.FloatString(2),
+	}
+}
+
+func recurringGroup(g *contract.Group) gen.RecurringGroup {
+	x := gen.RecurringGroup{
+		Direction: "cost", Currency: g.Currency, Interval: gen.ContractInterval(g.Interval),
+		IntervalUnit: (*gen.RecurringGroupIntervalUnit)(optional(g.Unit)),
+		Amount:       g.Amount.FloatString(2), Monthly: g.Monthly.FloatString(2),
+	}
+	if g.Income {
+		x.Direction = "income"
+	}
+	if g.Count != 0 {
+		x.IntervalCount = &g.Count
+	}
+	for _, e := range g.Items {
+		var last *string
+		if e.Latest != nil {
+			last = contractDay(e.Latest.Date)
+		}
+		direction := gen.RecurringRowDirection(x.Direction)
+		var first, due, arrears *string
+		if g.Income && !e.Estimate {
+			first = contractDay(e.Due)
+		}
+		if e.Outstanding != nil {
+			due, arrears = optional(e.Outstanding.FloatString(4)), optional(e.Arrears.FloatString(4))
+			if e.MemberID != nil {
+				e.PersonID = nil
+			}
+		}
+		var changes *[]gen.IncomeChange
+		if len(e.Changes) > 0 {
+			list := make([]gen.IncomeChange, 0, len(e.Changes))
+			for _, change := range e.Changes {
+				list = append(list, gen.IncomeChange{EffectiveOn: change.Effective.Format(time.DateOnly), Amount: change.Amount, ScopedAmount: &change.ScopedAmount})
+			}
+			changes = &list
+		}
+		x.Items = append(x.Items, gen.RecurringRow{
+			LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
+			FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
+			SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
+			CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
+			CounterpartyIban: e.Party.IBAN, Amount: e.Part.FloatString(2), Currency: g.Currency,
+			Interval: x.Interval, IntervalUnit: (*gen.RecurringRowIntervalUnit)(x.IntervalUnit),
+			IntervalCount: x.IntervalCount, Monthly: e.Monthly.FloatString(2), Saving: e.Saving,
+			Estimate: e.Estimate, NextDueOn: e.NextDue().Format(time.DateOnly),
+		})
+	}
+	return x
 }
 
 func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestObject) (gen.ExportRecurringResponseObject, error) {
@@ -226,7 +251,7 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 	p := r.Params
 	report, err := a.report(ctx, contract.Filter{
 		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
-		Sort: queryText(p.Sort), Order: queryText(p.Order),
+		Direction: queryText(p.Direction), Layout: queryText(p.Layout), Sort: queryText(p.Sort), Order: queryText(p.Order),
 	})
 	if err != nil {
 		return nil, err

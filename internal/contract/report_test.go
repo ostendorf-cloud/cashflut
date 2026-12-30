@@ -58,3 +58,19 @@ func TestIncomingDatesKeepTheirAnchor(t *testing.T) {
 		t.Fatal("expected three calendar and five fortnightly receipts")
 	}
 }
+
+func TestMissingBooking(t *testing.T) {
+	t.Parallel()
+	c := Contract{Terms: Terms{Due: date(t, "2026-01-01"), Starts: date(t, "2026-02-01"), Ends: date(t, "2026-03-01"), Interval: Monthly, Amount: "10"}}
+	for _, tc := range []struct{ today, want string }{
+		{"2026-02-01", ""}, {"2026-02-02", "2026-02-01"}, {"2026-02-20", "2026-02-01"}, {"2026-04-15", "2026-03-01"},
+	} {
+		t.Run(tc.today, func(t *testing.T) {
+			states, _ := Follow([]Contract{c}, nil, nil, date(t, tc.today))
+			got := states[0].Missing
+			if !got.IsZero() && got.Format("2006-01-02") != tc.want || got.IsZero() && tc.want != "" {
+				t.Fatal("unexpected missing occurrence")
+			}
+		})
+	}
+}

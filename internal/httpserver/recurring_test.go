@@ -32,6 +32,9 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 	if len(r.Groups) != 1 || !r.Groups[0].Items[0].Estimate {
 		t.Fatal("missing estimate")
 	}
+	if r.Rows != nil || r.Totals[0].Income != "300.00" || (*r.Confirmed)[0].Income != "0.00" {
+		t.Fatal("estimate changed confirmed income or legacy layout")
+	}
 	item := r.Groups[0].Items[0]
 	p.do(http.MethodPost, "/v1/income-suggestions/"+item.Id.String()+"/dismiss", nil, 204, nil)
 	r = report()
@@ -39,6 +42,9 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 		t.Fatal("dismissal failed")
 	}
 	p.do(http.MethodDelete, "/v1/income-rejections/"+r.Dismissed[0].Id.String(), nil, 204, nil)
+	if restored := report(); (*restored.Confirmed)[0].Remaining != "0.00" {
+		t.Fatal("restored estimate affected balance")
+	}
 	input := incomeBody(cash.Id, "300", item.NextDueOn)
 	input.SuggestionId = &item.Id
 	input.CounterpartyName = item.CounterpartyName
@@ -46,6 +52,9 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 	r = report()
 	if len(r.Groups) != 1 || len(r.Groups[0].Items) != 1 || r.Groups[0].Items[0].Estimate {
 		t.Fatal("confirmation must replace the estimate")
+	}
+	if (*r.Confirmed)[0].Remaining != "300.00" {
+		t.Fatal("confirmation must count once")
 	}
 	id := r.Groups[0].Items[0].Id
 	input = incomeBody(cash.Id, "320", ago(-5))
@@ -88,6 +97,21 @@ func TestRecurringAveragesAndCSV(t *testing.T) {
 	csv := p.send(http.MethodGet, "/v1/exports/recurring?sort=name&order=desc", nil)
 	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+time.Now().UTC().Format(time.DateOnly)+",20.00") {
 		t.Fatal("CSV differs from the screen")
+	}
+	const query = "?layout=page&direction=cost&sort=name"
+	p.get("/v1/recurring"+query, &r)
+	if len(*r.Rows) != 3 || (*r.Rows)[0].Name != "=Unsafe" || (*r.Confirmed)[0].Remaining != "1280.00" {
+		t.Fatal("page order or direction changed balance")
+	}
+	page := p.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
+	lines := strings.Split(strings.TrimSpace(page.Body.String()), "\n")
+	if page.Code != 200 || len(lines) != 4 {
+		t.Fatal("unexpected CSV rows")
+	}
+	for i, row := range *r.Rows {
+		if !strings.Contains(lines[i+1], row.Name+",") {
+			t.Fatal("page and CSV order differ")
+		}
 	}
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "month_end", Choices: []gen.AccountChoice{{AccountId: cash.Id, Included: false}}}, 204, nil)
 	var o gen.MoneyOverview

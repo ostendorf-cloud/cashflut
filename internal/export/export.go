@@ -582,7 +582,11 @@ func Recurring(report contract.Report) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, g := range report.Groups {
+	groups := report.Groups
+	if report.Page != nil {
+		groups = report.Page
+	}
+	for _, g := range groups {
 		direction := "cost"
 		if g.Income {
 			direction = "income"

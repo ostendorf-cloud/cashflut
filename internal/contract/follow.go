@@ -78,6 +78,7 @@ type State struct {
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
 	Late                 bool
+	Missing              time.Time
 	start, until         time.Time
 	paid                 map[time.Time]*Charge
 	Latest               *Charge
@@ -280,10 +281,14 @@ func (f *follower) follow(ctx context.Context, c Contract, today time.Time) Stat
 				s.anchor, s.steps = charge.Date, 1
 			}
 			s.earliest = cmp.Or(s.earliest, charge.Amount)
-		} else if days(due, today) > window {
-			s.steps++
 		} else {
-			break
+			if due.Before(today) {
+				s.Missing = due
+			}
+			if days(due, today) <= window {
+				break
+			}
+			s.steps++
 		}
 	}
 	s.Ended = s.final(today)

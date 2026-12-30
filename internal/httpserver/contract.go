@@ -58,7 +58,9 @@ func toContract(s contract.State) gen.Contract {
 	if s.IntervalCount != 0 {
 		count = &s.IntervalCount
 	}
+	category, _ := s.EffectiveCategory()
 	return gen.Contract{
+		EffectiveCategoryId: category, MissingOn: contractDay(s.Missing),
 		IntervalCount: count,
 		CategoryId:    s.SavedCategory, Id: s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
 		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), IntervalUnit: (*gen.ContractIntervalUnit)(optional(s.IntervalUnit)), NextDueOn: s.NextDue().Format(time.DateOnly),
