@@ -208,6 +208,14 @@
     "skip": "Zum Inhalt springen"
   },
   "overview": {
+    "report": "Monat und Konto",
+    "leftIn": "Übrig im {month}",
+    "available": "Verfügbares Geld",
+    "attention": "Braucht Aufmerksamkeit",
+    "recent": "Letzte Umsätze",
+    "next": "Anstehende Zahlungen und Einnahmen",
+    "noNext": "Im nächsten Jahr stehen keine Zahlungen oder Einnahmen an.",
+    "change": "Seit dem Vormonat {amount}",
     "left": "Diesen Monat noch übrig",
     "through": "Bis einschließlich {date}",
     "unavailable": "Keine Summe für {currency}",
@@ -240,12 +248,7 @@
     "no": "Immer auslassen",
     "saved": "Übersicht gespeichert",
     "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
-    "upcoming": "Diesen Monat noch fällig",
-    "booked": "Diesen Monat gebucht",
-    "income": "Einnahmen",
-    "spending": "Ausgaben",
-    "tight": "Ein Budget wird knapp oder ist überschritten",
-    "expired": "Bankverbindung erneuern"
+    "upcoming": "Diesen Monat noch fällig"
   },
   "sorting": {
     "top": "Oberste Ebene",
@@ -1480,6 +1483,7 @@
     },
     "running": "Dieser Monat ist noch nicht vorbei.",
     "figure": {
+      "after_saving": "Nach dem Sparen übrig",
       "income": "Einnahmen",
       "spending": "Ausgaben",
       "remaining": "Übrig",

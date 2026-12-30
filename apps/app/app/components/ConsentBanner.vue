@@ -11,6 +11,8 @@ const route = useRoute()
 const localePath = useLocalePath()
 const { dateTime } = useFormat()
 const now = useNow()
+const props = defineProps<{ overview?: boolean }>()
+const consent = useConsent()
 const connections = useConnectionsQuery()
 
 const notices = computed(() => {
@@ -37,6 +39,14 @@ const notices = computed(() => {
                 })
               : t('banks.consent.ended', { product, bank: connection.bank_name })
           }}
+          <UiButton
+            v-if="props.overview && notice === 'ended'"
+            variant="outline"
+            :disabled="consent.busy.value"
+            @click="consent.start(connection.id)"
+            >{{ t('banks.connections.renew')
+            }}<span class="sr-only">{{ connection.bank_name }}</span></UiButton
+          >
         </p>
         <NuxtLink :to="localePath('/connections')" class="inline-block py-1 underline underline-offset-4">
           {{ t('banks.consent.action') }}

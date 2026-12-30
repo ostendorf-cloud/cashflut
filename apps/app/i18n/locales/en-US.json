@@ -208,6 +208,14 @@
     "skip": "Skip to the content"
   },
   "overview": {
+    "report": "Month and account",
+    "leftIn": "Left in {month}",
+    "available": "Available money",
+    "attention": "Needs attention",
+    "recent": "Recent transactions",
+    "next": "Upcoming payments and income",
+    "noNext": "No payments or income due in the next year.",
+    "change": "Change since last month {amount}",
     "left": "Left this month",
     "through": "Through {date}",
     "unavailable": "No total for {currency}",
@@ -240,12 +248,7 @@
     "no": "Always exclude",
     "saved": "Overview saved",
     "fallback": "No next payday is available. The cutoff is month end.",
-    "upcoming": "Still due this month",
-    "booked": "Booked this month",
-    "income": "Income",
-    "spending": "Spending",
-    "tight": "A budget is tight or over its limit",
-    "expired": "Renew bank access"
+    "upcoming": "Still due this month"
   },
   "sorting": {
     "top": "Top level",
@@ -1480,6 +1483,7 @@
     },
     "running": "This month is not over yet.",
     "figure": {
+      "after_saving": "Left after saving",
       "income": "Income",
       "spending": "Spending",
       "remaining": "Left",

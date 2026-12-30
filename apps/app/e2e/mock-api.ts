@@ -954,9 +954,28 @@ createServer(async (request, response) => {
     return response.end('direction,name\nincome,Salary')
   }
   if (resource === 'overview') {
+    const month = url.searchParams.get('month')!
+    const view = url.searchParams.get('view') === 'household' ? 'household' : 'person'
+    const accountId = url.searchParams.get('account_id')
+    const figures = statisticsOf(view, month).currencies[0]
+    const rows = state.transactions.filter((row) => !accountId || row.account_id === accountId)
     const account = state.accounts[0]
     return send(response, 200, {
       settings,
+      monthly: account
+        ? [
+            {
+              currency: 'EUR',
+              income: '2965.00',
+              spending: '1948.40',
+              saved: '300.00',
+              remainder: '716.60',
+              categories: figures?.categories ?? [],
+            },
+          ]
+        : [],
+      recent: rows.slice(0, 4).map((transaction) => ({ transaction, counted_amount: transaction.amount })),
+      next: [],
       defaults: state.accounts.map((a) => ({ account_id: a.id, included: true })),
       fallback: false,
       upcoming: [],

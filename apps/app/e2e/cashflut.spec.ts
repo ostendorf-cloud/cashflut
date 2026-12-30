@@ -591,8 +591,23 @@ test.describe('signed in', () => {
     await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
   })
 
+  test('keeps the personal cutoff when switching the report month', async ({ page }) => {
+    await page.goto('/en-US?month=2025-12')
+    await expect(page.getByRole('link', { name: '€716.60' }).first()).toHaveAttribute(
+      'href',
+      /figure=after_saving/,
+    )
+    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
+    await page.getByRole('button', { name: /December 2025/ }).click()
+    await page.getByRole('button', { name: 'Previous month' }).click()
+    await expect(page).toHaveURL(/month=2025-11/)
+    await page.keyboard.press('Escape')
+    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })).toHaveCount(1)
+  })
+
   test('identifies an excluded account alongside a usable total', async ({ page }) => {
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       data.currencies[0].lines.push({
@@ -612,7 +627,7 @@ test.describe('signed in', () => {
 
   test('offers a fresh balance and refreshes Overview after a booking', async ({ page, request }) => {
     let restored = false
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       if (!restored) {
@@ -679,7 +694,7 @@ test.describe('signed in', () => {
   })
 
   test('keeps upcoming payments visible when no accounts are selected', async ({ page }) => {
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       data.upcoming = [data.currencies[0].lines[2]]

@@ -7,6 +7,8 @@ import type { Language } from '@cashflut/api-client'
 const { t, locale } = useI18n()
 const { $api } = useNuxtApp()
 const session = useSessionStore()
+const route = useRoute()
+const localePath = useLocalePath()
 const base = useRuntimeConfig().app.baseURL
 
 // A subscription of somebody else on this device is removed, and the own one follows the language.
@@ -39,7 +41,7 @@ useLiveEvents()
           '@max-xs/page-frame:[&_[data-slot=badge]]:max-w-full @max-xs/page-frame:[&_[data-slot=badge]]:whitespace-normal',
         ]"
       >
-        <ConsentBanner />
+        <ConsentBanner v-if="route.path.replace(/\/$/, '') !== localePath('/').replace(/\/$/, '')" />
         <slot />
       </div>
     </UiSidebarInset>
