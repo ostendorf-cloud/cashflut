@@ -1505,15 +1505,13 @@
   "contracts": {
     "transferWarning": "Ich übergebe die Dokumente an {manager}. Diese Person kann die Dateien in einen anderen Haushalt mitnehmen und dort teilen. Ich kann den Zugriff verlieren.",
     "title": "Verträge",
-    "description": "Wiederkehrende Zahlungen: was diesen Monat fällig ist und was sie pro Monat und Jahr kosten.",
+    "description": "Vergleiche regelmäßige Ausgaben und Einnahmen und sieh, wie viel dir im Monat bleibt.",
     "add": "Vertrag anlegen",
     "edit": "Bearbeiten",
     "saving": "Sparen",
     "ownPart": "Dein Anteil: {amount}",
     "nextDue": "Nächste Fälligkeit {date}",
     "lastCharge": "Letzte Zahlung {date}",
-    "noCharge": "Noch keine Zahlung erkannt",
-    "endsOn": "Endet am {date}",
     "renews": "Verlängert sich jeden Monat von selbst | Verlängert sich alle {count} Monate von selbst",
     "cancelBy": "Kündigen bis {date}",
     "view": {
@@ -1531,9 +1529,6 @@
       "savingPerMonth": "Gespart pro Monat",
       "savingPerYear": "Gespart pro Jahr",
       "expected": "Diesen Monat noch erwartet"
-    },
-    "expected": {
-      "title": "Fällig bis zum Monatsende"
     },
     "suggestions": {
       "title": "Vorschläge",
@@ -2313,6 +2308,15 @@
     }
   },
   "recurring": {
+    "matches": "{count} passende Buchungen",
+    "renewal": "Nächste Verlängerung",
+    "expected": "Erwartet",
+    "latest": "Letzte Zahlungen",
+    "full": "Gesamtbetrag",
+    "missing": "Für den {date} fehlt eine passende Buchung. Prüfe, ob alle Buchungen importiert sind.",
+    "wholeView": "Gesamte Ansicht",
+    "options": "Listenoptionen",
+    "export": "Export",
     "account": "Konto",
     "confirm": "Einnahme bestätigen",
     "edit": "Einnahme bearbeiten",
@@ -2330,7 +2334,7 @@
     "none": "Keine passenden Zahlungen",
     "cost": "Ausgaben",
     "average": "{amount} pro Monat",
-    "dismiss": "Vorschlag ausblenden",
+    "dismiss": "Ausblenden",
     "remove": "Einnahme löschen",
     "restore": "Vorschlag wieder anzeigen",
     "warning": "Wenn du {name} löschst, kann der Vorschlag erneut erscheinen.",

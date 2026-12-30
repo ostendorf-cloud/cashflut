@@ -108,6 +108,7 @@ const defaults = (): Schemas['AccountArrangements'] => ({
 let layouts = defaults()
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let personalGroups: Schemas['RecipientGroup'][] = []
+let dismissedIncome: Schemas['RecurringRow'][] = []
 let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
@@ -487,6 +488,7 @@ function act(action: string) {
     layouts = defaults()
     settings = { horizon: 'month_end', choices: [] }
     personalGroups = []
+    dismissedIncome = []
     receipts = []
     state = seed(Date.now())
     limited = null
@@ -495,12 +497,22 @@ function act(action: string) {
     sent = null
     answers = 'sentence'
   }
+  if (action === 'recurring-order') {
+    const base = state.contracts[0]!
+    state.contracts = [
+      { ...base, name: 'Rent', next_due_on: '2027-01-09' },
+      { ...base, id: id(403), name: 'Annual', interval: 'yearly', next_due_on: '2027-01-01' },
+      { ...base, id: id(404), name: 'Dues', interval: 'quarterly', next_due_on: '2027-01-01' },
+      ...state.contracts.slice(1),
+    ]
+  }
   if (action === 'short-history') {
     short = true
     receipts = [
       {
         id: id(counter++),
         name: 'New salary',
+        charges: 3,
         account_id: state.accounts[0]!.id,
         account: state.accounts[0]!.name,
         category: '',
@@ -822,7 +834,13 @@ createServer(async (request, response) => {
     settings = body as Schemas['OverviewSettings']
     return send(response, 204)
   }
+  if (resource === 'income-rejections' && method === 'DELETE') {
+    receipts.push(...dismissedIncome.filter((row) => row.id === item))
+    dismissedIncome = dismissedIncome.filter((row) => row.id !== item)
+    return send(response, 204)
+  }
   if (resource === 'income-suggestions' && method === 'POST') {
+    dismissedIncome.push(...receipts.filter((row) => row.id === item))
     receipts = receipts.filter((row) => row.id !== item)
     return send(response, 204)
   }
@@ -855,8 +873,56 @@ createServer(async (request, response) => {
     return send(response, 204)
   }
   if (resource === 'recurring') {
+    const q = url.searchParams
+    const household = q.get('view') === 'household'
+    const costs = state.contracts
+      .filter((c) => !c.ended && (!household || c.space_id === householdSpace.id))
+      .map((c) => ({
+        ...c,
+        direction: 'cost',
+        account: state.accounts.find((a) => a.id === c.account_id)?.name ?? '',
+        category: '',
+        estimate: false,
+        full_amount: c.amount,
+        amount: household ? c.amount : c.my_amount,
+        monthly: household ? c.amount : c.my_amount,
+      }))
+    const entries = [...costs, ...receipts.map((r) => ({ ...r, direction: 'income' }))].filter(
+      (row) =>
+        (!q.get('account_id') || row.account_id === q.get('account_id')) &&
+        (!q.get('category') || (row.category_id ?? 'unsorted') === q.get('category')),
+    )
+    const rows = entries
+      .filter((row) => !q.get('direction') || row.direction === q.get('direction'))
+      .sort((a, b) => a.direction.localeCompare(b.direction) || a.next_due_on.localeCompare(b.next_due_on))
+    const sum = (direction: string) =>
+      entries
+        .filter((r) => !r.estimate && r.direction === direction)
+        .reduce(
+          (n, r) =>
+            n +
+            BigInt(r.monthly.split('.')[0]!) * 100n +
+            BigInt((r.monthly.split('.')[1] ?? '').padEnd(2, '0').slice(0, 2)),
+          0n,
+        )
+    const decimal = (n: bigint): string =>
+      n < 0n ? '-' + decimal(-n) : String(n / 100n) + '.' + String(n % 100n).padStart(2, '0')
+    const income = sum('income'),
+      fixed = sum('cost')
     const first = receipts[0]
     return send(response, 200, {
+      rows,
+      confirmed: entries.length
+        ? [
+            {
+              income: decimal(income),
+              fixed: decimal(fixed),
+              savings: '0.00',
+              remaining: decimal(income - fixed),
+              currency: 'EUR',
+            },
+          ]
+        : [],
       groups: first
         ? [
             {
@@ -880,7 +946,7 @@ createServer(async (request, response) => {
             },
           ]
         : [],
-      dismissed: [],
+      dismissed: dismissedIncome,
     })
   }
   if (resource === 'exports' && item === 'recurring') {

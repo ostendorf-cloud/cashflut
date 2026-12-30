@@ -18,9 +18,9 @@ import (
 
 // Filter selects a recurring report for the screen or download.
 type Filter struct {
-	Scope                 Scope
-	Account               *uuid.UUID
-	Category, Sort, Order string
+	Scope                                    Scope
+	Account                                  *uuid.UUID
+	Category, Sort, Order, Direction, Layout string
 }
 
 // Entry is one recurring amount in the selected scope.
@@ -57,6 +57,8 @@ type Average struct {
 // Report contains active groups and the suggestions that may be restored.
 type Report struct {
 	Groups    []*Group
+	Page      []*Group
+	Confirmed []*Average
 	Totals    []*Average
 	Dismissed []sqlcgen.ListIncomeRejectionsRow
 }
@@ -98,7 +100,7 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 	if f.Scope == "" {
 		f.Scope = Person
 	}
-	if f.Scope != Person && f.Scope != Household || !slices.Contains([]string{"", "amount", "name", "next", "category"}, f.Sort) || !slices.Contains([]string{"", "asc", "desc"}, f.Order) {
+	if !slices.Contains([]string{"", "cost", "income"}, f.Direction) || !slices.Contains([]string{"", "grouped", "page"}, f.Layout) || f.Scope != Person && f.Scope != Household || !slices.Contains([]string{"", "amount", "name", "next", "category"}, f.Sort) || !slices.Contains([]string{"", "asc", "desc"}, f.Order) {
 		return Report{}, fault.Invalid
 	}
 	if f.Category != "" && f.Category != "unsorted" {
@@ -113,6 +115,33 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 	return group(in, f), nil
 }
 
+func sumEntry(totals map[string]*Average, e Entry, income bool) {
+	t := totals[e.Currency]
+	if t == nil {
+		t = &Average{e.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
+		totals[e.Currency] = t
+	}
+	switch {
+	case income:
+		t.Income.Add(t.Income, e.Monthly)
+	case e.Saving:
+		t.Savings.Add(t.Savings, e.Monthly)
+	default:
+		t.Fixed.Add(t.Fixed, e.Monthly)
+	}
+}
+
+// EffectiveCategory prefers a saved choice over the last matching booking.
+func (s State) EffectiveCategory() (*uuid.UUID, string) {
+	if s.SavedCategory != nil {
+		return s.SavedCategory, s.CategoryName
+	}
+	if s.Latest != nil && s.Latest.CategoryID != nil {
+		return s.Latest.CategoryID, s.Latest.Category
+	}
+	return nil, ""
+}
+
 func group(in Signals, f Filter) Report {
 	var out Report
 	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
@@ -121,9 +150,10 @@ func group(in Signals, f Filter) Report {
 	}
 	groups := map[Cadence]*Group{}
 	totals := map[string]*Average{}
+	confirmed := map[string]*Average{}
 	for _, r := range in.Dismissed {
 		a, ok := accounts[r.AccountID]
-		if !ok || f.Category != "" || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
+		if f.Direction == "cost" || !ok || (f.Category != "" && (f.Layout != "page" || f.Category != "unsorted")) || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
 			continue
 		}
 		if (f.Scope != Household || a.SpaceKind == "household") && (f.Account == nil || *f.Account == r.AccountID) {
@@ -151,17 +181,22 @@ func group(in Signals, f Filter) Report {
 		}
 		e := Entry{State: state, Account: accounts[state.AccountID].Name, Estimate: estimate, Part: part}
 		category := "unsorted"
-		if state.SavedCategory != nil {
-			e.CategoryID, e.Category = state.SavedCategory, state.CategoryName
-			category = e.CategoryID.String()
-		} else if state.Latest != nil && state.Latest.CategoryID != nil {
-			e.CategoryID, e.Category = state.Latest.CategoryID, state.Latest.Category
+		e.CategoryID, e.Category = state.EffectiveCategory()
+		if e.CategoryID != nil {
 			category = e.CategoryID.String()
 		}
 		if f.Category != "" && f.Category != category {
 			return
 		}
 		e.Monthly = round2(new(big.Rat).Quo(new(big.Rat).Mul(part, state.perYear()), big.NewRat(12, 1)))
+		if !estimate {
+			sumEntry(confirmed, e, income)
+		} else if confirmed[state.Currency] == nil {
+			confirmed[state.Currency] = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
+		}
+		if income && f.Direction == "cost" || !income && f.Direction == "income" {
+			return
+		}
 		key := Cadence{income, state.Currency, state.Interval, state.IntervalUnit, state.IntervalCount}
 		g := groups[key]
 		if g == nil {
@@ -172,19 +207,7 @@ func group(in Signals, f Filter) Report {
 		g.Items = append(g.Items, e)
 		g.Amount.Add(g.Amount, part)
 		g.Monthly.Add(g.Monthly, e.Monthly)
-		t := totals[state.Currency]
-		if t == nil {
-			t = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
-			totals[state.Currency] = t
-		}
-		switch {
-		case income:
-			t.Income.Add(t.Income, e.Monthly)
-		case state.Saving:
-			t.Savings.Add(t.Savings, e.Monthly)
-		default:
-			t.Fixed.Add(t.Fixed, e.Monthly)
-		}
+		sumEntry(totals, e, income)
 	}
 	for _, x := range in.States {
 		add(x, false, false)
@@ -194,6 +217,11 @@ func group(in Signals, f Filter) Report {
 	}
 	for _, x := range in.Estimates {
 		add(x, true, true)
+	}
+	for _, code := range slices.Sorted(maps.Keys(confirmed)) {
+		t := confirmed[code]
+		t.Remaining.Sub(t.Income, t.Fixed).Sub(t.Remaining, t.Savings)
+		out.Confirmed = append(out.Confirmed, t)
 	}
 	for _, code := range slices.Sorted(maps.Keys(totals)) {
 		t := totals[code]
@@ -211,6 +239,25 @@ func group(in Signals, f Filter) Report {
 	})
 	for _, g := range out.Groups {
 		slices.SortFunc(g.Items, f.compare)
+		if f.Layout == "page" {
+			for i := range g.Items {
+				out.Page = append(out.Page, &Group{Cadence: g.Cadence, Items: g.Items[i : i+1], Amount: g.Items[i].Part, Monthly: g.Items[i].Monthly})
+			}
+		}
+	}
+	if f.Layout == "page" {
+		if f.Sort == "" {
+			f.Sort = "next"
+		}
+		slices.SortFunc(out.Page, func(a, b *Group) int {
+			if a.Income != b.Income {
+				if a.Income {
+					return 1
+				}
+				return -1
+			}
+			return f.compare(a.Items[0], b.Items[0])
+		})
 	}
 	return out
 }

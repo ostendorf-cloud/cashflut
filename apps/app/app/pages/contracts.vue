@@ -8,11 +8,12 @@ import {
 } from '#ui/components/ui/dropdown-menu'
 import { product } from '../../shared/product'
 
+import type { PaymentRow } from '~/utils/recurring'
 import type { RecurringFilter } from '~/composables/useQueries'
 import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
 const { t } = useI18n()
-const localePath = useLocalePath()
+
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
@@ -36,10 +37,15 @@ const filter = computed<RecurringFilter>(() => ({
   view: view.value,
   account_id: typeof route.query.account_id === 'string' ? route.query.account_id : undefined,
   category: typeof route.query.category === 'string' ? route.query.category : undefined,
+  layout: 'page',
+  direction:
+    route.query.direction === 'income' || route.query.direction === 'cost'
+      ? route.query.direction
+      : undefined,
   sort:
-    route.query.sort === 'name' || route.query.sort === 'category' || route.query.sort === 'next'
+    route.query.sort === 'name' || route.query.sort === 'category' || route.query.sort === 'amount'
       ? route.query.sort
-      : 'amount',
+      : 'next',
   order: route.query.order === 'desc' ? 'desc' : 'asc',
 }))
 const recurring = useRecurringQuery(filter)
@@ -60,28 +66,102 @@ const accountName = (id: string) => accounts.value.find((account) => account.id 
 function inView<T extends { space_id: string }>(items: T[] | undefined): T[] {
   return (items ?? []).filter((item) => view.value === 'person' || item.space_id === session.household?.id)
 }
-const filtered = computed(() => !!(filter.value.account_id || filter.value.category))
-const costIds = computed(
-  () =>
-    new Set(
-      recurring.data.value?.groups
-        .filter((g) => g.direction === 'cost')
-        .flatMap((g) => g.items.map((item) => item.id)),
-    ),
-)
-const all = computed(() =>
-  inView(contracts.data.value?.items).filter((item) => !filtered.value || costIds.value.has(item.id)),
-)
-const byDue = (a: Contract, b: Contract) =>
-  a.next_due_on.localeCompare(b.next_due_on) || a.name.localeCompare(b.name)
-const running = computed(() => all.value.filter((item) => !item.ended).sort(byDue))
-const ended = computed(() => all.value.filter((item) => item.ended))
-const offered = computed(() => inView(suggestions.data.value?.items))
-const rejected = computed(() => inView(rejections.data.value?.items))
-const totals = computed(() => summary.data.value?.totals ?? [])
-const expected = computed(() => summary.data.value?.expected ?? [])
+const narrow = window.matchMedia('(width < 48rem)')
+const compact = ref(narrow.matches)
+function resize() {
+  compact.value = narrow.matches
+}
+narrow.addEventListener('change', resize)
+onUnmounted(() => narrow.removeEventListener('change', resize))
 
-const queries = [contracts, suggestions, rejections, summary, recurring]
+const categories = useCategories()
+const download = useRecurringDownload()
+const { changeIncome } = useMutations()
+const pending = ref<Schemas['RecurringRow']>()
+const deletingIncome = ref(false)
+const filtered = computed(
+  () => !!(filter.value.account_id || filter.value.category || filter.value.direction),
+)
+function categoryName(id: string) {
+  const category = categories.items.value.find((item) => item.id === id)
+  return category?.name ?? category?.key ?? ''
+}
+const rows = computed(() =>
+  recurring.data.value
+    ? paymentRows(
+        recurring.data.value,
+        inView(contracts.data.value?.items),
+        filter.value,
+        accountName,
+        categoryName,
+      )
+    : [],
+)
+const ended = computed(() => rows.value.filter((row) => row.contract?.ended))
+const endedList = useTemplateRef<HTMLDetailsElement>('endedList')
+watchEffect(() => {
+  if (endedList.value && ended.value.some((row) => row.id === route.query.payment))
+    endedList.value.open = true
+})
+const sections = computed(() =>
+  (['cost', 'income'] as const)
+    .map((direction) => ({
+      direction,
+      items: rows.value.filter((row) => row.direction === direction && !row.contract?.ended),
+    }))
+    .filter((section) => section.items.length),
+)
+const offered = computed(() => {
+  const costs =
+    filter.value.direction === 'income'
+      ? []
+      : inView(suggestions.data.value?.items).filter((item) => matchesRecurring(item, filter.value))
+  const estimates = (recurring.data.value?.rows ?? []).filter((row) => row.estimate)
+  if (route.query.suggestions === 'income')
+    estimates.sort(
+      (a, b) => Number(b.currency === route.query.currency) - Number(a.currency === route.query.currency),
+    )
+  return [...estimates, ...costs]
+})
+const rejected = computed(() =>
+  filter.value.direction === 'income'
+    ? []
+    : inView(rejections.data.value?.items).filter((item) => matchesRecurring(item, filter.value)),
+)
+const fields = ['income', 'fixed', 'savings', 'remaining'] as const
+const accountOptions = computed(() => [
+  { value: '', label: t('recurring.all') },
+  ...accounts.value.map((a) => ({ value: a.id, label: a.name })),
+])
+const categoryOptions = computed(() => [
+  { value: '', label: t('recurring.all') },
+  { value: 'unsorted', label: t('recurring.unsorted') },
+  ...categories.items.value.map((c) => ({ value: c.id, label: categories.path(c) })),
+])
+const sortOptions = computed(() =>
+  ['amount', 'name', 'next', 'category'].map((value) => ({ value, label: t(`recurring.sort.${value}`) })),
+)
+function select(key: string, value: string) {
+  void router.replace({ query: { ...route.query, [key]: value || undefined } })
+}
+async function csv() {
+  try {
+    await download(filter.value)
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
+  try {
+    await changeIncome.mutateAsync({ action, id })
+    notify.success(t('recurring.saved'))
+  } catch (e) {
+    notify.failure(e)
+  }
+}
+const totals = computed(() => summary.data.value?.totals ?? [])
+
+const queries = [contracts, suggestions, rejections, summary, recurring, accountsQuery]
 const status = computed(() => {
   if (queries.some((query) => query.status.value === 'pending')) return 'loading'
   const failed = queries.some((query) => query.status.value === 'error')
@@ -89,8 +169,8 @@ const status = computed(() => {
     failed ? 'error' : 'success',
     (recurring.data.value?.groups.length ?? 0) +
       (recurring.data.value?.dismissed.length ?? 0) +
-      (filter.value.account_id || filter.value.category ? 1 : 0) +
-      all.value.length +
+      (filtered.value ? 1 : 0) +
+      rows.value.length +
       offered.value.length +
       rejected.value.length,
   )
@@ -100,6 +180,21 @@ function retry() {
   for (const query of queries) void query.refetch()
 }
 
+watchEffect(() => {
+  if (
+    route.query.payment &&
+    !queries.some((q) => q.status.value !== 'success') &&
+    !rows.value.some((row) => row.id === route.query.payment)
+  )
+    select('payment', '')
+})
+function removeRow(item: PaymentRow) {
+  if (item.contract) askDelete(item.contract)
+  else {
+    pending.value = item
+    deletingIncome.value = true
+  }
+}
 const editOpen = ref(false)
 const editing = ref<Contract | null>(null)
 const confirming = ref<ContractSuggestion | null>(null)
@@ -194,79 +289,58 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     <template v-if="session.household" #filters>
       <SelectField v-model="view" class="max-w-xs" :label="t('contracts.view.label')" :options="views" />
     </template>
-    <RecurringReport
-      v-if="recurring.data.value"
-      :report="recurring.data.value"
-      :filter="filter"
-      :accounts="accounts"
-      @edit="editIncome"
-    />
     <section
-      v-if="!filter.category && !filter.account_id && totals.length > 0"
-      :aria-label="t('contracts.sums.title')"
-      class="flex flex-col gap-3"
+      v-for="total in recurring.data.value?.confirmed"
+      :key="total.currency"
+      :aria-label="t('recurring.monthly')"
     >
-      <h2 class="font-semibold">{{ t('contracts.sums.title') }}</h2>
-      <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
-        <dl class="grid gap-3 sm:grid-cols-2 @5xl/page-frame:grid-cols-4">
-          <div>
-            <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerMonth') }}</dt>
-            <dd class="text-lg font-semibold tabular-nums">
-              {{ money(total.fixed_per_month, total.currency) }}
-            </dd>
-          </div>
-          <div>
-            <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerYear') }}</dt>
-            <dd class="text-lg font-semibold tabular-nums">
-              {{ money(total.fixed_per_year, total.currency) }}
-            </dd>
-          </div>
-          <template v-if="/[1-9]/.test(total.saving_per_year)">
+      <CustomFigureStrip
+        :figures="
+          fields.map((key) => ({
+            label: t(`recurring.total.${key}`),
+            value: money(total[key], total.currency),
+            tone: key === 'income' ? ('income' as const) : undefined,
+          }))
+        "
+      />
+    </section>
+    <details v-if="totals.length">
+      <summary>{{ t('contracts.sums.title') }} · {{ t('recurring.wholeView') }}</summary>
+      <section :aria-label="t('contracts.sums.title')">
+        <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
+          <dl class="grid gap-3 sm:grid-cols-2 @5xl/page-frame:grid-cols-4">
             <div>
-              <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerMonth') }}</dt>
-              <dd class="tabular-nums">{{ money(total.saving_per_month, total.currency) }}</dd>
+              <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerMonth') }}</dt>
+              <dd class="text-lg font-semibold tabular-nums">
+                {{ money(total.fixed_per_month, total.currency) }}
+              </dd>
             </div>
             <div>
-              <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerYear') }}</dt>
-              <dd class="tabular-nums">{{ money(total.saving_per_year, total.currency) }}</dd>
+              <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerYear') }}</dt>
+              <dd class="text-lg font-semibold tabular-nums">
+                {{ money(total.fixed_per_year, total.currency) }}
+              </dd>
             </div>
-          </template>
-          <div>
-            <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.expected') }}</dt>
-            <dd class="tabular-nums">{{ money(total.expected, total.currency) }}</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-
+            <template v-if="/[1-9]/.test(total.saving_per_year)">
+              <div>
+                <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerMonth') }}</dt>
+                <dd class="tabular-nums">{{ money(total.saving_per_month, total.currency) }}</dd>
+              </div>
+              <div>
+                <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerYear') }}</dt>
+                <dd class="tabular-nums">{{ money(total.saving_per_year, total.currency) }}</dd>
+              </div>
+            </template>
+            <div>
+              <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.expected') }}</dt>
+              <dd class="tabular-nums">{{ money(total.expected, total.currency) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    </details>
     <section
-      v-if="!filtered && expected.length > 0"
-      :aria-label="t('contracts.expected.title')"
-      class="flex flex-col gap-3"
-    >
-      <h2 class="font-semibold">{{ t('contracts.expected.title') }}</h2>
-      <ul class="divide-y rounded-lg border bg-card">
-        <li
-          v-for="item in expected"
-          :key="`${item.contract_id} ${item.due_on}`"
-          class="flex flex-wrap items-center justify-between gap-3 p-4"
-        >
-          <div class="min-w-0">
-            <p class="font-medium break-words">{{ item.name }}</p>
-            <p class="text-sm text-muted-foreground">{{ day(item.due_on) }}</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
-            <span class="tabular-nums"
-              ><SignedAmount :amount="item.amount" :currency="item.currency" expense
-            /></span>
-          </div>
-        </li>
-      </ul>
-    </section>
-
-    <section
-      v-if="!filtered && offered.length > 0"
+      v-if="offered.length > 0"
       :aria-label="t('contracts.suggestions.title')"
       class="flex flex-col gap-3"
     >
@@ -276,32 +350,58 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <li
           v-for="item in offered"
           :key="item.id"
-          class="flex flex-wrap items-start justify-between gap-3 p-4"
+          class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
         >
-          <div class="flex min-w-0 flex-col gap-1">
+          <CustomMark :color-key="item.id" :initials="item.name.slice(0, 2).toUpperCase()" />
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
             <h3 class="font-medium break-words">{{ item.name }}</h3>
             <p class="text-sm tabular-nums">
-              <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
+              <SignedAmount
+                :amount="item.amount"
+                :currency="item.currency"
+                :expense="!('estimate' in item)"
+              />
+              ·
               {{ schedule(item) }}
             </p>
             <p class="text-sm text-muted-foreground">
-              {{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
+              <template v-if="item.charges"
+                >{{ t('recurring.matches', { count: item.charges }) }} ·
+              </template>
+              <template v-if="'last_charge_on' in item"
+                >{{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
+              </template>
+              <template v-else-if="item.last_booking_on"
+                >{{ t('contracts.lastCharge', { date: day(item.last_booking_on) }) }} ·
+              </template>
               {{ accountName(item.account_id) }}
             </p>
-            <div v-if="item.unconfirmed || item.saving" class="flex flex-wrap gap-2">
-              <UiBadge v-if="item.unconfirmed" variant="outline">
+            <div
+              v-if="('unconfirmed' in item && item.unconfirmed) || item.saving"
+              class="flex flex-wrap gap-2"
+            >
+              <UiBadge v-if="'unconfirmed' in item && item.unconfirmed" variant="outline">
                 {{ t('contracts.suggestions.unconfirmed') }}
               </UiBadge>
               <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
             </div>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <UiButton size="sm" class="max-md:h-11" @click="edit(null, item)">
+          <div class="col-span-full flex flex-wrap gap-2 sm:col-span-1">
+            <UiButton
+              size="sm"
+              class="max-md:h-11"
+              @click="'estimate' in item ? editIncome(item) : edit(null, item)"
+            >
               {{ t('contracts.suggestions.confirm') }}
               <span class="sr-only">{{ item.name }}</span>
             </UiButton>
-            <UiButton variant="outline" size="sm" class="max-md:h-11" @click="askReject(item)">
-              {{ t('contracts.suggestions.reject') }}
+            <UiButton
+              variant="outline"
+              size="sm"
+              class="max-md:h-11"
+              @click="'estimate' in item ? change('dismiss', item.id) : askReject(item)"
+            >
+              {{ t('recurring.dismiss') }}
               <span class="sr-only">{{ item.name }}</span>
             </UiButton>
           </div>
@@ -309,93 +409,18 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       </ul>
     </section>
 
-    <template
-      v-for="group in [
-        { key: 'list', title: t('contracts.list.title'), items: running },
-        { key: 'ended', title: t('contracts.ended.title'), items: ended },
-      ]"
-      :key="group.key"
+    <div
+      v-for="item in recurring.data.value?.dismissed"
+      :key="item.id"
+      class="flex flex-wrap items-center gap-3"
     >
-      <section v-if="group.items.length > 0" :aria-label="group.title" class="flex flex-col gap-3">
-        <h2 class="font-semibold">{{ group.title }}</h2>
-        <ul class="divide-y rounded-lg border bg-card">
-          <li
-            v-for="item in group.items"
-            :id="`contract-${item.id}`"
-            :key="item.id"
-            tabindex="-1"
-            class="flex flex-wrap items-start justify-between gap-3 p-4"
-          >
-            <div class="flex min-w-0 flex-col gap-1">
-              <h3 class="font-medium break-words">{{ item.name }}</h3>
-              <p class="text-sm tabular-nums">
-                <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
-                {{ schedule(item) }}
-              </p>
-              <p
-                v-if="view === 'person' && item.space_id === session.household?.id"
-                class="text-sm tabular-nums"
-              >
-                {{ t('contracts.ownPart', { amount: money(item.my_amount, item.currency) }) }}
-              </p>
-              <p class="text-sm text-muted-foreground">
-                <template v-if="!item.ended">
-                  {{ t('contracts.nextDue', { date: day(item.next_due_on) }) }} ·
-                </template>
-                {{
-                  item.last_charge_on
-                    ? t('contracts.lastCharge', { date: day(item.last_charge_on) })
-                    : t('contracts.noCharge')
-                }}
-                · {{ accountName(item.account_id) }}
-              </p>
-              <p v-if="item.ends_on" class="text-sm text-muted-foreground">
-                {{
-                  item.renewal_months === null
-                    ? t('contracts.endsOn', { date: day(item.ends_on) })
-                    : t('contracts.renews', item.renewal_months)
-                }}
-              </p>
-              <p v-if="item.cancel_by && !item.ended" class="text-sm font-medium">
-                {{ t('contracts.cancelBy', { date: day(item.cancel_by) }) }}
-              </p>
-              <NuxtLink class="underline" :to="localePath('/payments/' + item.id)">{{
-                t('payments.history')
-              }}</NuxtLink>
-              <p v-if="item.price_note" class="text-sm break-words whitespace-pre-line">
-                {{ item.price_note }}
-              </p>
-              <div v-if="item.saving" class="flex">
-                <UiBadge variant="secondary">{{ t('contracts.saving') }}</UiBadge>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <UiButton
-                v-if="keepsFiles"
-                variant="outline"
-                size="sm"
-                class="max-md:h-11"
-                @click="showDocuments(item)"
-              >
-                {{ t('contracts.documents.title') }}
-                <span class="sr-only">{{ item.name }}</span>
-              </UiButton>
-              <UiButton variant="outline" size="sm" class="max-md:h-11" @click="edit(item)">
-                {{ t('contracts.edit') }}
-                <span class="sr-only">{{ item.name }}</span>
-              </UiButton>
-              <UiButton variant="outline" size="sm" class="max-md:h-11" @click="askDelete(item)">
-                {{ t('contracts.delete.action') }}
-                <span class="sr-only">{{ item.name }}</span>
-              </UiButton>
-            </div>
-          </li>
-        </ul>
-      </section>
-    </template>
-
+      <span
+        >{{ item.counterparty_name || item.counterparty_iban }} ·
+        <SignedAmount :amount="item.amount" :currency="item.currency" /></span
+      ><UiButton variant="outline" @click="change('restore', item.id)">{{ t('recurring.restore') }}</UiButton>
+    </div>
     <section
-      v-if="!filtered && rejected.length > 0"
+      v-if="rejected.length > 0"
       :aria-label="t('contracts.rejected.title')"
       class="flex flex-col gap-3"
     >
@@ -423,7 +448,121 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       </ul>
     </section>
 
+    <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[auto_repeat(3,minmax(0,1fr))_auto]">
+      <div class="flex flex-wrap gap-1">
+        <UiButton
+          v-for="value in ['', 'cost', 'income']"
+          :key="value"
+          :aria-pressed="(filter.direction ?? '') === value"
+          :variant="(filter.direction ?? '') === value ? 'default' : 'outline'"
+          @click="select('direction', value)"
+          >{{
+            value === 'cost' ? t('recurring.cost') : value ? t('recurring.total.income') : t('recurring.all')
+          }}</UiButton
+        >
+      </div>
+      <SelectField
+        :model-value="filter.account_id ?? ''"
+        :label="t('recurring.account')"
+        :options="accountOptions"
+        @update:model-value="select('account_id', $event)"
+      />
+      <SelectField
+        :model-value="filter.category ?? ''"
+        :label="t('recurring.sort.category')"
+        :options="categoryOptions"
+        @update:model-value="select('category', $event)"
+      />
+      <SelectField
+        :model-value="filter.sort ?? 'next'"
+        :label="t('recurring.sortBy')"
+        :options="sortOptions"
+        @update:model-value="select('sort', $event)"
+      />
+
+      <CustomListMenu
+        :label="t('recurring.options')"
+        :selection="{ order: filter.order ?? 'asc' }"
+        :groups="[
+          {
+            key: 'order',
+            label: t('recurring.order'),
+            options: [
+              { value: 'asc', label: t('recurring.asc') },
+              { value: 'desc', label: t('recurring.desc') },
+            ],
+          },
+          {
+            key: 'export',
+            label: t('recurring.export'),
+            options: [{ value: 'csv', label: t('recurring.csv') }],
+          },
+        ]"
+        @select="(key, value) => (key === 'export' ? csv() : select(key, value))"
+      />
+    </div>
+    <p v-if="filtered && !rows.length && !offered.length">{{ t('recurring.none') }}</p>
+    <section
+      v-for="section in sections"
+      :key="section.direction"
+      :aria-label="section.direction === 'cost' ? t('contracts.list.title') : t('recurring.total.income')"
+    >
+      <div class="flex flex-wrap justify-between gap-2">
+        <h2 class="font-semibold">
+          {{ section.direction === 'cost' ? t('recurring.cost') : t('recurring.total.income') }}
+        </h2>
+        <span
+          v-for="total in recurring.data.value?.confirmed?.filter((total) =>
+            section.items.some((row) => row.currency === total.currency && row.monthly),
+          )"
+          :key="total.currency"
+          >{{
+            t('recurring.average', {
+              amount: money(
+                section.direction === 'income' ? total.income : expenseTotal(total),
+                total.currency,
+              ),
+            })
+          }}</span
+        >
+      </div>
+      <CustomDetailList
+        ><RecurringRow
+          v-for="item in section.items"
+          :key="item.id"
+          :item="item"
+          :compact="compact"
+          :documents="keepsFiles"
+          @edit="item.contract ? edit(item.contract) : editIncome(item)"
+          @files="item.contract && showDocuments(item.contract)"
+          @remove="removeRow(item)"
+      /></CustomDetailList>
+    </section>
+    <details v-if="ended.length" ref="endedList">
+      <summary>{{ t('contracts.ended.title') }} ({{ ended.length }})</summary>
+      <section :aria-label="t('contracts.ended.title')">
+        <CustomDetailList
+          ><RecurringRow
+            v-for="item in ended"
+            :key="item.id"
+            :item="item"
+            :compact="compact"
+            :documents="keepsFiles"
+            @edit="item.contract ? edit(item.contract) : editIncome(item)"
+            @files="item.contract && showDocuments(item.contract)"
+            @remove="removeRow(item)"
+        /></CustomDetailList>
+      </section>
+    </details>
     <template #dialogs>
+      <ConfirmDialog
+        v-model:open="deletingIncome"
+        :title="t('recurring.remove')"
+        :description="t('recurring.warning', { name: pending?.name ?? '' })"
+        :confirm-label="t('recurring.remove')"
+        @confirm="pending && change('delete', pending.id)"
+      />
+
       <ContractDialog
         v-model:open="incomeOpen"
         :accounts="accounts"

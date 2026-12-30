@@ -73,6 +73,7 @@ func (s *Service) today() time.Time {
 
 // Suggestion is a recurring payment that is no contract yet.
 type Suggestion struct {
+	CategoryID *uuid.UUID
 	// ID is the one of its latest transaction.
 	ID, SpaceID, AccountID uuid.UUID
 	Name                   string
@@ -287,7 +288,7 @@ func suggestion(series *Series) Suggestion {
 	}
 	name = shorten(name, maxName)
 	return Suggestion{
-		ID: last.ID, SpaceID: last.SpaceID, AccountID: last.AccountID, Name: name, Party: last.Party,
+		CategoryID: last.CategoryID, ID: last.ID, SpaceID: last.SpaceID, AccountID: last.AccountID, Name: name, Party: last.Party,
 		Amount: last.Text, Currency: last.Currency, Interval: series.Interval, Charges: len(series.Charges),
 		LastCharge: last.Date, NextDue: AddMonths(last.Date, intervalRules[series.Interval].months),
 		Unconfirmed: series.Unconfirmed, Saving: last.Saving,

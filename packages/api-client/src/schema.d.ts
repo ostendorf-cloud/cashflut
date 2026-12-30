@@ -7512,6 +7512,32 @@ export interface components {
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
             /**
+             * @description Personal part of the payment.
+             * @example 50.00
+             */
+            my_amount?: string;
+            /**
+             * @description Matching bookings behind a suggestion.
+             * @example 3
+             */
+            charges?: number;
+            /**
+             * @description Cost or receipt.
+             * @example cost
+             * @enum {string}
+             */
+            direction?: "cost" | "income";
+            /**
+             * @description Date of the latest matching booking.
+             * @example 2026-01-01
+             */
+            last_booking_on?: string;
+            /**
+             * @description Latest overdue date without a matching booking.
+             * @example 2026-01-01
+             */
+            missing_on?: string;
+            /**
              * @description First eligible day, inclusive. Omit to keep, empty to clear.
              * @example 2026-01-01
              */
@@ -7722,6 +7748,10 @@ export interface components {
         };
         /** @description Active schedules and dismissed receipts. */
         RecurringReport: {
+            /** @description Monthly totals excluding estimates across both directions. */
+            confirmed?: components["schemas"]["RecurringTotal"][];
+            /** @description Rows in page order when requested. */
+            rows?: components["schemas"]["RecurringRow"][];
             /** @description Only populated groups. */
             groups: components["schemas"]["RecurringGroup"][];
             /** @description Income less costs and savings by currency. */
@@ -7905,6 +7935,22 @@ export interface components {
         };
         /** @description A contract with its current amount and due date. */
         Contract: {
+            /**
+             * @description Next term boundary of an automatically renewing contract.
+             * @example 2027-01-31
+             */
+            renews_on?: string;
+            /**
+             * Format: uuid
+             * @description Saved category or category of the latest payment.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            effective_category_id?: string;
+            /**
+             * @description Latest overdue date without a matching booking.
+             * @example 2026-01-01
+             */
+            missing_on?: string;
             /**
              * Format: uuid
              * @description Saved category of the record.
@@ -8116,6 +8162,12 @@ export interface components {
         };
         /** @description A recurring payment that is no contract yet. */
         ContractSuggestion: {
+            /**
+             * Format: uuid
+             * @description Category of the last matching booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
             /**
              * Format: uuid
              * @description The id of its latest transaction.
@@ -15309,6 +15361,16 @@ export interface operations {
                  */
                 category?: string;
                 /**
+                 * @description Restrict rows to costs or receipts. Confirmed figures include both.
+                 * @example cost
+                 */
+                direction?: "cost" | "income";
+                /**
+                 * @description Page order spans schedules within each direction. Defaults to grouped.
+                 * @example page
+                 */
+                layout?: "grouped" | "page";
+                /**
                  * @description Order within each group. Ties use the identifier.
                  * @example amount
                  */
@@ -15360,6 +15422,16 @@ export interface operations {
                  * @example unsorted
                  */
                 category?: string;
+                /**
+                 * @description Restrict rows to costs or receipts. Confirmed figures include both.
+                 * @example cost
+                 */
+                direction?: "cost" | "income";
+                /**
+                 * @description Page order spans schedules within each direction. Defaults to grouped.
+                 * @example page
+                 */
+                layout?: "grouped" | "page";
                 /**
                  * @description Order within each group. Ties use the identifier.
                  * @example amount

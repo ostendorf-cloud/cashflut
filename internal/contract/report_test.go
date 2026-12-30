@@ -58,3 +58,54 @@ func TestIncomingDatesKeepTheirAnchor(t *testing.T) {
 		t.Fatal("expected three calendar and five fortnightly receipts")
 	}
 }
+
+func TestMissingBooking(t *testing.T) {
+	t.Parallel()
+	c := Contract{Terms: Terms{Due: date(t, "2026-01-01"), Starts: date(t, "2026-02-01"), Ends: date(t, "2026-03-01"), Interval: Monthly, Amount: "10"}}
+	for _, tc := range []struct{ today, want string }{
+		{"2026-02-01", ""}, {"2026-02-02", "2026-02-01"}, {"2026-02-20", "2026-02-01"}, {"2026-04-15", "2026-03-01"},
+	} {
+		t.Run(tc.today, func(t *testing.T) {
+			states, _ := Follow([]Contract{c}, nil, nil, date(t, tc.today))
+			got := states[0].Missing
+			if !got.IsZero() && got.Format("2006-01-02") != tc.want || got.IsZero() && tc.want != "" {
+				t.Fatal("unexpected missing occurrence")
+			}
+		})
+	}
+}
+
+func TestPageOrderAndShares(t *testing.T) {
+	t.Parallel()
+	due := date(t, "2027-01-31")
+	a := State{anchor: due, Contract: Contract{ID: uuid.MustParse("01970000-0000-7000-8000-000000000001"), Share: big.NewRat(1, 2), Terms: Terms{Due: due, Interval: Quarterly, Amount: "12.99", Currency: "EUR"}}}
+	b := a
+	b.ID = uuid.MustParse("01970000-0000-7000-8000-000000000002")
+	b.Interval = Monthly
+	c := a
+	c.ID = uuid.New()
+	c.anchor = date(t, "2027-01-30")
+	c.Currency = "USD"
+	in := Signals{States: []State{b, c, a}}
+	report := group(in, Filter{Layout: "page", Scope: Person})
+	if len(report.Page) != 3 || report.Page[0].Currency != "USD" || report.Page[1].Items[0].ID != a.ID || report.Confirmed[0].Fixed.FloatString(2) != "8.67" {
+		t.Fatal("expected ascending date across schedules, ID ties and rounded shares")
+	}
+	desc := group(in, Filter{Layout: "page", Scope: Person, Order: "desc"})
+	if desc.Page[0].Items[0].ID != a.ID || desc.Page[2].Currency != "USD" {
+		t.Fatal("descending dates reversed the tie")
+	}
+}
+
+func TestWeeklySummaryAndPage(t *testing.T) {
+	t.Parallel()
+	today := date(t, "2026-03-01")
+	c := monthlyContract(t, 1, "10", "2026-03-02")
+	c.Interval, c.IntervalCount, c.IntervalUnit = Custom, 1, "week"
+	states, _ := Follow([]Contract{c}, nil, nil, today)
+	summary := Summarize(states, Person, today)
+	report := group(Signals{States: states}, Filter{Scope: Person, Layout: "page"})
+	if len(summary.Expected) != 5 || summary.Totals[0].Expected != "50.00" || len(report.Page) != 1 || report.Confirmed[0].Fixed.FloatString(2) != "43.33" {
+		t.Fatal("five weekly occurrences should share one monthly average")
+	}
+}

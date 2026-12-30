@@ -58,7 +58,9 @@ func toContract(s contract.State) gen.Contract {
 	if s.IntervalCount != 0 {
 		count = &s.IntervalCount
 	}
+	category, _ := s.EffectiveCategory()
 	return gen.Contract{
+		RenewsOn: contractDay(s.Renews), EffectiveCategoryId: category, MissingOn: contractDay(s.Missing),
 		IntervalCount: count,
 		CategoryId:    s.SavedCategory, Id: s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
 		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), IntervalUnit: (*gen.ContractIntervalUnit)(optional(s.IntervalUnit)), NextDueOn: s.NextDue().Format(time.DateOnly),
@@ -191,7 +193,7 @@ func (a *api) ListContractSuggestions(ctx context.Context, r gen.ListContractSug
 	out := gen.ListContractSuggestions200JSONResponse{Items: []gen.ContractSuggestion{}, NextCursor: next}
 	for _, x := range rows {
 		out.Items = append(out.Items, gen.ContractSuggestion{
-			Id: x.ID, SpaceId: x.SpaceID, AccountId: x.AccountID, Name: x.Name,
+			CategoryId: x.CategoryID, Id: x.ID, SpaceId: x.SpaceID, AccountId: x.AccountID, Name: x.Name,
 			CounterpartyName: x.Party.Name, CounterpartyIban: x.Party.IBAN, Amount: x.Amount, Currency: x.Currency,
 			Interval: gen.ContractInterval(x.Interval), Charges: x.Charges, LastChargeOn: x.LastCharge.Format(time.DateOnly),
 			NextDueOn: x.NextDue.Format(time.DateOnly), Unconfirmed: x.Unconfirmed, Saving: x.Saving,

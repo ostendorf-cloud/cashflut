@@ -1505,15 +1505,13 @@
   "contracts": {
     "transferWarning": "I agree to transfer the documents to {manager}. They can take the files to another household and share them there. I may lose access.",
     "title": "Contracts",
-    "description": "Payments that come back: what is due this month, and what they cost per month and year.",
+    "description": "Compare recurring expenses and income and see how much you have left each month.",
     "add": "Add contract",
     "edit": "Change",
     "saving": "Saving",
     "ownPart": "Your part: {amount}",
     "nextDue": "Next due {date}",
     "lastCharge": "Last payment {date}",
-    "noCharge": "No payment recognized yet",
-    "endsOn": "Ends on {date}",
     "renews": "Renews by itself every month | Renews by itself every {count} months",
     "cancelBy": "Give notice by {date}",
     "view": {
@@ -1531,9 +1529,6 @@
       "savingPerMonth": "Saved per month",
       "savingPerYear": "Saved per year",
       "expected": "Still expected this month"
-    },
-    "expected": {
-      "title": "Due until the end of the month"
     },
     "suggestions": {
       "title": "Suggestions",
@@ -2313,6 +2308,15 @@
     }
   },
   "recurring": {
+    "matches": "{count} matching bookings",
+    "renewal": "Next renewal",
+    "expected": "Expected",
+    "latest": "Recent payments",
+    "full": "Full amount",
+    "missing": "No matching booking for {date}. Check whether all bookings were imported.",
+    "wholeView": "Entire view",
+    "options": "List options",
+    "export": "Export",
     "account": "Account",
     "confirm": "Confirm income",
     "edit": "Edit income",
@@ -2328,9 +2332,9 @@
     "monthly": "Monthly averages",
     "csv": "Download CSV",
     "none": "No matching payments",
-    "cost": "Outflows",
+    "cost": "Expenses",
     "average": "{amount} per month",
-    "dismiss": "Dismiss suggestion",
+    "dismiss": "Dismiss",
     "remove": "Delete income",
     "restore": "Restore suggestion",
     "warning": "If you delete {name}, the suggestion can appear again.",

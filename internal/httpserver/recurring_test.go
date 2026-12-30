@@ -3,8 +3,10 @@
 package httpserver_test
 
 import (
+	"encoding/csv"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,13 +34,26 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 	if len(r.Groups) != 1 || !r.Groups[0].Items[0].Estimate {
 		t.Fatal("missing estimate")
 	}
+	if r.Rows != nil || r.Totals[0].Income != "300.00" || (*r.Confirmed)[0].Income != "0.00" {
+		t.Fatal("estimate changed confirmed income or legacy layout")
+	}
 	item := r.Groups[0].Items[0]
 	p.do(http.MethodPost, "/v1/income-suggestions/"+item.Id.String()+"/dismiss", nil, 204, nil)
 	r = report()
 	if len(r.Groups) != 0 || len(r.Dismissed) != 1 {
 		t.Fatal("dismissal failed")
 	}
+	for query, want := range map[string]int{"": 0, "&layout=grouped": 0, "&layout=page": 1, "&layout=page&direction=cost": 0} {
+		var filtered gen.RecurringReport
+		p.get("/v1/recurring?category=unsorted"+query, &filtered)
+		if len(filtered.Dismissed) != want {
+			t.Fatalf("unexpected dismissed income count for %q", query)
+		}
+	}
 	p.do(http.MethodDelete, "/v1/income-rejections/"+r.Dismissed[0].Id.String(), nil, 204, nil)
+	if restored := report(); (*restored.Confirmed)[0].Remaining != "0.00" {
+		t.Fatal("restored estimate affected balance")
+	}
 	input := incomeBody(cash.Id, "300", item.NextDueOn)
 	input.SuggestionId = &item.Id
 	input.CounterpartyName = item.CounterpartyName
@@ -46,6 +61,9 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 	r = report()
 	if len(r.Groups) != 1 || len(r.Groups[0].Items) != 1 || r.Groups[0].Items[0].Estimate {
 		t.Fatal("confirmation must replace the estimate")
+	}
+	if (*r.Confirmed)[0].Remaining != "300.00" {
+		t.Fatal("confirmation must count once")
 	}
 	id := r.Groups[0].Items[0].Id
 	input = incomeBody(cash.Id, "320", ago(-5))
@@ -88,6 +106,21 @@ func TestRecurringAveragesAndCSV(t *testing.T) {
 	csv := p.send(http.MethodGet, "/v1/exports/recurring?sort=name&order=desc", nil)
 	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+time.Now().UTC().Format(time.DateOnly)+",20.00") {
 		t.Fatal("CSV differs from the screen")
+	}
+	const query = "?layout=page&direction=cost&sort=name"
+	p.get("/v1/recurring"+query, &r)
+	if len(*r.Rows) != 3 || (*r.Rows)[0].Name != "=Unsafe" || (*r.Confirmed)[0].Remaining != "1280.00" {
+		t.Fatal("page order or direction changed balance")
+	}
+	page := p.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
+	lines := strings.Split(strings.TrimSpace(page.Body.String()), "\n")
+	if page.Code != 200 || len(lines) != 4 {
+		t.Fatal("unexpected CSV rows")
+	}
+	for i, row := range *r.Rows {
+		if !strings.Contains(lines[i+1], row.Name+",") {
+			t.Fatal("page and CSV order differ")
+		}
 	}
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "month_end", Choices: []gen.AccountChoice{{AccountId: cash.Id, Included: false}}}, 204, nil)
 	var o gen.MoneyOverview
@@ -598,6 +631,9 @@ func TestPaymentOccurrenceAcrossSwitch(t *testing.T) {
 				}
 				var report gen.RecurringReport
 				p.get("/v1/recurring", &report)
+				if missing := report.Groups[0].Items[0].MissingOn; missing == nil || *missing != "2026-04-01" {
+					t.Fatal("the unmatched April payment must survive assignments and the switch")
+				}
 				if got := report.Groups[0].Items[0].NextDueOn; got != next {
 					t.Fatal("wrong next date", got)
 				}
@@ -1026,6 +1062,42 @@ func TestHiddenSalaryAndContract(t *testing.T) {
 		}
 		if got := p.contracts(""); len(got) != map[bool]int{true: 2, false: 1}[enabled] {
 			t.Fatal("wrong visible contracts")
+		}
+	}
+}
+
+func TestRecurringDateOrderCSV(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.monthly(cash.Id, "300", "Employer")
+	for _, item := range []struct {
+		name, rhythm string
+		days         int
+	}{
+		{"Rent", "monthly", 9}, {"Annual", "yearly", 1}, {"Dues", "quarterly", 1},
+	} {
+		p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, item.name, "100", item.rhythm, ago(-item.days)), 201, nil)
+	}
+	query := "?layout=page&sort=next&account_id=" + cash.Id.String()
+	var report gen.RecurringReport
+	p.get("/v1/recurring"+query, &report)
+	if report.Rows == nil || len(*report.Rows) != 4 {
+		t.Fatal("missing recurring rows")
+	}
+	rows := *report.Rows
+	if rows[0].NextDueOn != ago(-1) || rows[1].NextDueOn != rows[0].NextDueOn || rows[0].Id.String() >= rows[1].Id.String() || rows[2].Name != "Rent" || !rows[3].Estimate {
+		t.Fatal("expected tied costs by ID before rent and estimated income")
+	}
+	response := p.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
+	records, err := csv.NewReader(response.Body).ReadAll()
+	if response.Code != http.StatusOK || err != nil || len(records) != len(rows)+1 {
+		t.Fatal("invalid recurring CSV")
+	}
+	for i, row := range rows {
+		record := records[i+1]
+		if len(record) != 13 || record[0] != string(*row.Direction) || record[1] != string(row.Interval) || record[7] != row.Name || record[9] != row.NextDueOn || record[11] != strconv.FormatBool(row.Estimate) {
+			t.Fatalf("CSV differs from report at row %d", i)
 		}
 	}
 }

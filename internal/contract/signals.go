@@ -122,7 +122,7 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 				Currency: item.Currency, Interval: item.Interval, Due: item.NextDue, Party: item.Party,
 			},
 		}
-		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last})
+		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last, Evidence: item.Charges})
 	}
 	if until.IsZero() {
 		return out, nil

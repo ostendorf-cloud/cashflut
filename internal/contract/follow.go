@@ -74,10 +74,13 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	Renews               time.Time
+	Evidence             int
 	schedule             []State
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
 	Late                 bool
+	Missing              time.Time
 	start, until         time.Time
 	paid                 map[time.Time]*Charge
 	Latest               *Charge
@@ -280,14 +283,24 @@ func (f *follower) follow(ctx context.Context, c Contract, today time.Time) Stat
 				s.anchor, s.steps = charge.Date, 1
 			}
 			s.earliest = cmp.Or(s.earliest, charge.Amount)
-		} else if days(due, today) > window {
-			s.steps++
 		} else {
-			break
+			if due.Before(today) {
+				s.Missing = due
+			}
+			if days(due, today) <= window {
+				break
+			}
+			s.steps++
 		}
 	}
 	s.Ended = s.final(today)
 	s.CancelBy = cancelBy(c.Terms, today)
+	if c.RenewalMonths > 0 && !c.Ends.IsZero() {
+		s.Renews = c.Ends
+		for term := 1; s.Renews.Before(today); term++ {
+			s.Renews = AddMonths(c.Ends, term*c.RenewalMonths)
+		}
+	}
 	return s
 }
 

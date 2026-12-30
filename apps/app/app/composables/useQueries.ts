@@ -721,15 +721,15 @@ export function usePaymentOptions(id: MaybeRefOrGetter<string>, enabled: MaybeRe
   })
 }
 
-export function usePayments(id: MaybeRefOrGetter<string>) {
+export function usePayments(id: MaybeRefOrGetter<string>, limit = 30) {
   const { $api } = useNuxtApp()
   return useInfiniteQuery({
-    key: () => ['contracts', 'history', toValue(id)],
+    key: () => ['contracts', 'history', toValue(id), limit],
     initialPageParam: '',
     query: async ({ signal, pageParam }) =>
       body(
         await $api.GET('/v1/recurring-payments/{id}', {
-          params: { path: { id: toValue(id) }, query: { limit: 30, cursor: pageParam || undefined } },
+          params: { path: { id: toValue(id) }, query: { limit, cursor: pageParam || undefined } },
           signal,
         }),
       ),

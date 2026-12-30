@@ -215,6 +215,14 @@ func (in input) resolve(ctx context.Context, today time.Time) view {
 			f.start = f.end
 		}
 		current := periods[active]
+		for _, period := range periods[first:active] {
+			if due := period.NextDue(); due.Before(today) && due.Before(period.until) && !period.final(due) {
+				period.Missing = due
+			}
+			if period.Missing.Before(today) && period.Missing.After(current.Missing) {
+				current.Missing = period.Missing
+			}
+		}
 		if in.income && len(history) > 0 {
 			current.schedule = periods[first:]
 		}

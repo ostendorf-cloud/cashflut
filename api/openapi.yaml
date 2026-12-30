@@ -3711,6 +3711,18 @@ paths:
           description: "A category UUID or unsorted."
           example: "unsorted"
           schema: {"type": "string"}
+        - name: "direction"
+          in: "query"
+          required: false
+          description: "Restrict rows to costs or receipts. Confirmed figures include both."
+          example: "cost"
+          schema: {"type": "string", "enum": ["cost", "income"]}
+        - name: "layout"
+          in: "query"
+          required: false
+          description: "Page order spans schedules within each direction. Defaults to grouped."
+          example: "page"
+          schema: {"type": "string", "enum": ["grouped", "page"]}
         - name: "sort"
           in: "query"
           required: false
@@ -3767,6 +3779,18 @@ paths:
           description: "A category UUID or unsorted."
           example: "unsorted"
           schema: {"type": "string"}
+        - name: "direction"
+          in: "query"
+          required: false
+          description: "Restrict rows to costs or receipts. Confirmed figures include both."
+          example: "cost"
+          schema: {"type": "string", "enum": ["cost", "income"]}
+        - name: "layout"
+          in: "query"
+          required: false
+          description: "Page order spans schedules within each direction. Defaults to grouped."
+          example: "page"
+          schema: {"type": "string", "enum": ["grouped", "page"]}
         - name: "sort"
           in: "query"
           required: false
@@ -12172,6 +12196,11 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        my_amount: { type: "string", description: "Personal part of the payment.", examples: ["50.00"] }
+        charges: { type: "integer", description: "Matching bookings behind a suggestion.", examples: [3] }
+        direction: { type: "string", description: "Cost or receipt.", enum: ["cost", "income"], examples: ["cost"] }
+        last_booking_on: { type: "string", description: "Date of the latest matching booking.", examples: ["2026-01-01"] }
+        missing_on: { type: "string", description: "Latest overdue date without a matching booking.", examples: ["2026-01-01"] }
         starts_on: { type: "string", description: "First eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2026-01-01"] }
         ends_on: { type: "string", description: "Last eligible day, inclusive. Omit to keep, empty to clear.", examples: ["2027-01-01"] }
         amount_changes:
@@ -12360,6 +12389,16 @@ components:
       description: "Active schedules and dismissed receipts."
       required: ["groups", "totals", "dismissed"]
       properties:
+        confirmed:
+          type: "array"
+          description: "Monthly totals excluding estimates across both directions."
+          items:
+            $ref: "#/components/schemas/RecurringTotal"
+        rows:
+          type: "array"
+          description: "Rows in page order when requested."
+          items:
+            $ref: "#/components/schemas/RecurringRow"
         groups:
           type: "array"
           description: "Only populated groups."
@@ -12554,6 +12593,9 @@ components:
       description: "A contract with its current amount and due date."
       required: ["id", "space_id", "account_id", "name", "amount", "currency", "interval", "next_due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "my_amount", "last_charge_on", "cancel_by", "ended"]
       properties:
+        renews_on: { type: "string", description: "Next term boundary of an automatically renewing contract.", examples: ["2027-01-31"] }
+        effective_category_id: { type: "string", format: "uuid", description: "Saved category or category of the latest payment.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        missing_on: { type: "string", description: "Latest overdue date without a matching booking.", examples: ["2026-01-01"] }
         category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
@@ -12770,6 +12812,7 @@ components:
       description: "A recurring payment that is no contract yet."
       required: ["id", "space_id", "account_id", "name", "counterparty_name", "counterparty_iban", "amount", "currency", "interval", "charges", "last_charge_on", "next_due_on", "unconfirmed", "saving"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Category of the last matching booking.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
           description: "The id of its latest transaction."
