@@ -628,3 +628,32 @@ func TestArrangementRequestBody(t *testing.T) {
 		t.Fatal("explicit revision zero failed")
 	}
 }
+
+func TestDisabledAccountPlacement(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	manager, member := f.signIn(t, ada), f.signIn(t, grace)
+	connection := manager.connect()
+	id := manager.account(bankstub.CurrentIBAN).Id
+	household := makeHousehold(t, manager, member)
+	manager.share(id, household.Id, nil)
+
+	const path = "/v1/account-arrangements"
+	layout := gen.AccountArrangement{Id: uuid.New(), Name: "Home", Groups: []gen.AccountGroup{}, Unsorted: gen.AccountPlacements{id}}
+	settings := gen.AccountArrangements{Selected: layout.Id.String(), Sort: "manual", Arrangements: []gen.AccountArrangement{layout}}
+	var saved, visible gen.AccountArrangements
+	member.do(http.MethodPut, path, settings, 200, &saved)
+	manager.switchAccount(id, connection.Id, false)
+	member.get(path, &visible)
+	if len(visible.Arrangements[0].Unsorted) != 0 || visible.Revision != saved.Revision {
+		t.Fatal("disabled placement remained visible or changed the revision")
+	}
+	member.refused(http.MethodPut, path, saved, 400, "invalid_request")
+	member.refused(http.MethodGet, "/v1/accounts?cursor="+id.String(), nil, 400, "invalid_request")
+
+	manager.switchAccount(id, connection.Id, true)
+	member.get(path, &visible)
+	if diff := cmp.Diff(saved, visible); diff != "" {
+		t.Fatal(diff)
+	}
+}
