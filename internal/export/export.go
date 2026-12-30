@@ -290,7 +290,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		case !db.IsNoRows(err):
 			return fmt.Errorf("find the household: %w", err)
 		}
-		if out.Preferences, err = contract.ReadPreferences(ctx, q, userID); err != nil {
+		if out.Preferences, err = contract.ReadPreferences(ctx, q, sqlcgen.GetOverviewSettingsParams{UserID: userID, IncludeDisabled: true}); err != nil {
 			return err
 		}
 		if out.Applications, err = db.ListBankApplications(ctx, q, sqlcgen.ListBankApplicationsParams{UserID: userID}); err != nil {

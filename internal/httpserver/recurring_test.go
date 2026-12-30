@@ -1009,6 +1009,12 @@ func TestHiddenSalaryAndContract(t *testing.T) {
 	p.do(http.MethodPost, "/v1/contracts", contractBody(other.Id, "Bill", "20", "monthly", ago(-6)), 201, nil)
 	for _, enabled := range []bool{true, false, true} {
 		p.switchAccount(salary.Id, c.Id, enabled)
+		var data gen.DataExport
+		p.get("/v1/exports/data", &data)
+		settings := data.OverviewSettings
+		if settings == nil || settings.Horizon != "salary" || settings.SalaryIncomeId == nil || *settings.SalaryIncomeId != id {
+			t.Fatalf("export lost salary preference with account enabled=%t", enabled)
+		}
 		var overview gen.MoneyOverview
 		p.get("/v1/overview", &overview)
 		if overview.Fallback == enabled || enabled && overview.Cutoff != ago(-4) {

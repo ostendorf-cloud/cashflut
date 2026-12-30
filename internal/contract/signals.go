@@ -74,7 +74,7 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 		if out.Availability, err = q.ListOverviewAccounts(ctx, userID); err != nil {
 			return err
 		}
-		out.Preferences, err = ReadPreferences(ctx, q, userID)
+		out.Preferences, err = ReadPreferences(ctx, q, sqlcgen.GetOverviewSettingsParams{UserID: userID})
 		return err
 	})
 	if err != nil {

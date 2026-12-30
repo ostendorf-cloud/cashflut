@@ -139,19 +139,25 @@ func (q *Queries) DeleteRecurringIncome(ctx context.Context, id uuid.UUID) (int6
 
 const getOverviewSettings = `-- name: GetOverviewSettings :one
 SELECT s.horizon, i.id AS salary_income_id
-FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND a.enabled)
+FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
+    AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND (a.enabled OR $1::boolean))
     AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
          OR EXISTS (SELECT FROM account_shares sh WHERE sh.account_id = i.account_id AND sh.user_id = s.user_id AND sh.percent > 0))
-WHERE s.user_id = $1
+WHERE s.user_id = $2
 `
+
+type GetOverviewSettingsParams struct {
+	IncludeDisabled bool
+	UserID          uuid.UUID
+}
 
 type GetOverviewSettingsRow struct {
 	Horizon        string
 	SalaryIncomeID *uuid.UUID
 }
 
-func (q *Queries) GetOverviewSettings(ctx context.Context, userID uuid.UUID) (GetOverviewSettingsRow, error) {
-	row := q.db.QueryRow(ctx, getOverviewSettings, userID)
+func (q *Queries) GetOverviewSettings(ctx context.Context, arg GetOverviewSettingsParams) (GetOverviewSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getOverviewSettings, arg.IncludeDisabled, arg.UserID)
 	var i GetOverviewSettingsRow
 	err := row.Scan(&i.Horizon, &i.SalaryIncomeID)
 	return i, err
