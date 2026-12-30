@@ -164,6 +164,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	var saved gen.RecurringReport
 	anna.get("/v1/recurring?account_id="+cash.Id.String(), &saved)
 	ids := map[string]string{
+		"/v1/recurring-payments/":   owned.Id.String(),
 		"/v1/pending-transactions/": anna.pending()[0].Id.String(),
 		"/v1/recurring-incomes/":    saved.Groups[len(saved.Groups)-1].Items[0].Id.String(),
 		"/v1/income-suggestions/":   estimates[1].Id.String(),
@@ -192,6 +193,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	var rates gen.AccountInterest
 	anna.do(http.MethodPost, "/v1/accounts/"+savings.Id.String()+"/interest-terms", rate, http.StatusCreated, &rates)
 	bodies := map[string]any{
+		"PUT /v1/transactions/{id}/recurrence":              gen.PaymentChoice{},
 		"POST /v1/depot-connections/{id}/authorize":         map[string]any{"locale": "en-US"},
 		"PUT /v1/depot-connections/{id}/links/{account_id}": map[string]any{"portfolio_id": "p1", "part_id": "securities", "kind": "securities"},
 		"POST /v1/accounts/{id}/interest-terms":             rate,

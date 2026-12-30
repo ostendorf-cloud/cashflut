@@ -23,8 +23,12 @@ const (
 
 // Terms are the values of a contract that a person enters.
 type Terms struct {
-	AccountID uuid.UUID
-	Name      string
+	SavedCategory *uuid.UUID
+	CategoryName  string
+	ClearCategory bool
+	Booking       *uuid.UUID
+	AccountID     uuid.UUID
+	Name          string
 	// Amount is a decimal string above zero.
 	Amount        string
 	Currency      string
@@ -61,6 +65,8 @@ type State struct {
 	PersonID, MemberID   *uuid.UUID
 	Outstanding, Arrears *big.Rat
 	Late                 bool
+	start, until         time.Time
+	paid                 map[time.Time]*Charge
 	Latest               *Charge
 	Contract
 	// LastCharge is the zero time when no charge was recognized.
@@ -82,7 +88,8 @@ func (s *State) NextDue() time.Time { return s.due(0) }
 
 // due is the due date n intervals after the next one.
 func (s *State) due(n int) time.Time {
-	return s.step(s.anchor, s.steps+n)
+	next := s.step(s.anchor, s.steps+n)
+	return next
 }
 
 // final says that nothing is expected after day.
@@ -198,8 +205,12 @@ func (i index) lists(account uuid.UUID, currency string, p compared) [2][]onDay 
 
 // follower claims the charges of contracts.
 type follower struct {
-	charges index
-	claimed map[uuid.UUID]bool
+	start, end time.Time
+	paid       map[time.Time]*Charge
+	links      map[uuid.UUID]Link
+	income     bool
+	charges    index
+	claimed    map[uuid.UUID]bool
 }
 
 // Follow follows the contracts in the order of their IDs and returns their states, and the IDs of
@@ -216,16 +227,32 @@ func Follow(contracts []Contract, charges []*Charge, series []*Series, today tim
 }
 
 func (f *follower) follow(c Contract, today time.Time) State {
-	s := State{Contract: c, anchor: c.Due}
+	s := State{Contract: c, anchor: c.Due, paid: f.paid, start: f.start, until: f.end}
+	// A later explicit occurrence fixes the schedule through that date.
+	var lastReserved time.Time
+	for d := range f.paid {
+		if d.After(lastReserved) {
+			lastReserved = d
+		}
+	}
 	window := c.window()
 	party := c.Party.compared()
 	if charge := f.claim(&s, party, c.step(c.Due, -1)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
-	for due := s.NextDue(); !s.final(due); due = s.NextDue() {
+	for due := s.NextDue(); !s.final(due) && (f.end.IsZero() || due.Before(f.end)); due = s.NextDue() {
+		if paid := f.paid[due]; paid != nil {
+			s.Latest, s.LastCharge = paid, paid.Date
+			s.steps++
+			continue
+		}
 		if charge := f.claim(&s, party, due); charge != nil {
 			s.Amount, s.LastCharge = charge.Text, charge.Date
-			s.anchor, s.steps = charge.Date, 1
+			if due.Before(lastReserved) {
+				s.steps++
+			} else {
+				s.anchor, s.steps = charge.Date, 1
+			}
 			s.earliest = cmp.Or(s.earliest, charge.Amount)
 		} else if days(due, today) > window {
 			s.steps++
@@ -244,6 +271,10 @@ func (f *follower) follow(c Contract, today time.Time) State {
 //
 // Only the charges nearest to the amount are looked at, on each day of the window.
 func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
+	if charge := f.paid[due]; charge != nil {
+		s.Latest = charge
+		return charge
+	}
 	window := s.window()
 	from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
 	amount := rat(s.Amount)
@@ -253,6 +284,9 @@ func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
 	for _, list := range f.charges.lists(s.AccountID, s.Currency, party) {
 		i, _ := slices.BinarySearchFunc(list, from, func(d onDay, day time.Time) int { return d.date.Compare(day) })
 		for ; i < len(list) && !list[i].date.After(to); i++ {
+			if list[i].date.Before(f.start) || (!f.end.IsZero() && !list[i].date.Before(f.end)) {
+				continue
+			}
 			for _, l := range []*ladder[*Charge, *big.Rat]{list[i].first, list[i].later} {
 				above, below := l.nearest(amount, gone)
 				for _, n := range []int{above, below} {
@@ -283,6 +317,9 @@ func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
 		)
 	})
 	f.claimed[best.ID] = true
+	if f.links != nil {
+		f.links[best.ID] = Link{Target: s.ID, Name: s.Name, Income: f.income, Due: due}
+	}
 	s.Latest = best
 	return best
 }

@@ -196,6 +196,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, due_on)
 			VALUES ($3, $1, $2, 'c', 1, 'EUR', 'monthly', current_date)`, space, account, contract)
+		exec(t, owner, `INSERT INTO payment_assignments(space_id,transaction_id,contract_id,due_on) VALUES($1,$2,$3,current_date)`, space, purchase, contract)
+		exec(t, owner, `INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date,1,'EUR','','',current_date,'monthly')`, space, account, contract)
 		exec(t, owner, `INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES ($1, $2, $3, 'files/' || gen_random_uuid(), 'k', 'c.pdf', 'application/pdf', 1)`, document, space, contract)
 		exec(t, owner, `INSERT INTO goals (id, space_id, name, amount, currency, account_id)
@@ -417,22 +419,24 @@ func TestPolicies(t *testing.T) {
 		"sorting_visits":     {anna.id: 2, ben.id: 2, stranger.id: 1},
 		"category_rules":     {anna.id: 3, ben.id: 3, stranger.id: 1},
 
-		"budgets":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"goals":                    {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"budget_limits":            {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"projects":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"project_transactions":     {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"deletion_confirmations":   {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"overview_settings":        {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"overview_account_choices": {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"recurring_incomes":        {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"income_rejections":        {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contracts":                {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_rejections":      {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"contract_documents":       {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"tax_kinds":                {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_marks":                {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"tax_receipts":             {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"budgets":                   {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"goals":                     {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"budget_limits":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"projects":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"project_transactions":      {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"deletion_confirmations":    {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"overview_settings":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"overview_account_choices":  {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"recurring_incomes":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"income_rejections":         {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contracts":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_rejections":       {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"payment_assignments":       {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"recurring_pattern_history": {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"contract_documents":        {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"tax_kinds":                 {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_marks":                 {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"tax_receipts":              {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// Nobody reads it: the server reaches it through four functions.
 		"file_deletions": {},
 		// One per space.
@@ -513,6 +517,8 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key) VALUES ('foreign','openai','https://example.com','test','x')`] = nil
 		statements[`INSERT INTO ai_subject_totals(subject_id,source,day) VALUES ('foreign','own',current_date)`] = nil
 		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
+		statements[`INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`] = []any{anna.personal, anna.transaction}
+		statements[`INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date+1,1,'EUR','','',current_date,'monthly')`] = []any{anna.personal, anna.account, anna.contract}
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
 		statements[`INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)

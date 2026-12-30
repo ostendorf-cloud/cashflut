@@ -502,6 +502,17 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatalf("lost purchase shares: %v", err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_recurring_choices.sql") {
+			if _, err := conn.ExecContext(t.Context(), "INSERT INTO payment_assignments(space_id,transaction_id) SELECT space_id,id FROM transactions LIMIT 1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "Cannot discard recurring choices") {
+				t.Fatalf("unsafe rollback: %v", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM payment_assignments"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_deletion_confirmations.sql") {
 			if _, err := conn.ExecContext(t.Context(), `INSERT INTO deletion_confirmations(user_id,document_set) SELECT id,repeat('a',64) FROM users LIMIT 1`); err != nil {
 				t.Fatal(err)

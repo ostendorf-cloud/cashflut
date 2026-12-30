@@ -958,6 +958,27 @@ func (e OverviewSettingsHorizon) Valid() bool {
 	}
 }
 
+// Defines values for PaymentOptionsInterval.
+const (
+	PaymentOptionsIntervalMonthly   PaymentOptionsInterval = "monthly"
+	PaymentOptionsIntervalQuarterly PaymentOptionsInterval = "quarterly"
+	PaymentOptionsIntervalYearly    PaymentOptionsInterval = "yearly"
+)
+
+// Valid indicates whether the value is a known member of the PaymentOptionsInterval enum.
+func (e PaymentOptionsInterval) Valid() bool {
+	switch e {
+	case PaymentOptionsIntervalMonthly:
+		return true
+	case PaymentOptionsIntervalQuarterly:
+		return true
+	case PaymentOptionsIntervalYearly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	AccountAlreadyInHousehold ProblemCode = "account_already_in_household"
@@ -1297,6 +1318,27 @@ func (e RecurringGroupIntervalUnit) Valid() bool {
 	case RecurringGroupIntervalUnitMonth:
 		return true
 	case RecurringGroupIntervalUnitWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecurringLinkReason.
+const (
+	Currency   RecurringLinkReason = "currency"
+	Ineligible RecurringLinkReason = "ineligible"
+	Removed    RecurringLinkReason = "removed"
+)
+
+// Valid indicates whether the value is a known member of the RecurringLinkReason enum.
+func (e RecurringLinkReason) Valid() bool {
+	switch e {
+	case Currency:
+		return true
+	case Ineligible:
+		return true
+	case Removed:
 		return true
 	default:
 		return false
@@ -3127,6 +3169,11 @@ type Contract struct {
 	// Examples: 2026-01-15
 	CancelBy *string `json:"cancel_by"`
 
+	// CategoryId Saved category of the record.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
 	// CounterpartyIban The IBAN the payments carry, or empty.
 	//
 	// Examples: DE02120300000000202051
@@ -3326,6 +3373,16 @@ type ContractInput struct {
 	// Examples: 12.99
 	Amount string `json:"amount"`
 
+	// CategoryId Saved category of the record.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// ClearCategory Clear the saved category. Otherwise omitting category_id preserves it.
+	//
+	// Examples: true
+	ClearCategory *bool `json:"clear_category,omitempty"`
+
 	// CounterpartyIban The IBAN the payments carry, or empty.
 	//
 	// Examples: DE02120300000000202051
@@ -3392,6 +3449,11 @@ type ContractInput struct {
 	//
 	// Examples: false
 	Saving bool `json:"saving"`
+
+	// TransactionId On creation link this booking in the same operation.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId *openapi_types.UUID `json:"transaction_id,omitempty"`
 }
 
 // ContractInputIntervalUnit Weeks are seven days. Months clamp to the last calendar day.
@@ -4417,6 +4479,11 @@ type ExportContract struct {
 	//
 	// Examples: 12.99
 	Amount string `json:"amount"`
+
+	// CategoryId Saved category of the record.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
 
 	// CounterpartyIban The IBAN the payments carry, or empty.
 	//
@@ -5818,6 +5885,16 @@ type IncomeInput struct {
 	// Examples: 120.00
 	Amount string `json:"amount"`
 
+	// CategoryId Saved category of the record.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// ClearCategory Clear the saved category. Otherwise omitting category_id preserves it.
+	//
+	// Examples: true
+	ClearCategory *bool `json:"clear_category,omitempty"`
+
 	// CounterpartyIban IBAN to match, if known.
 	//
 	// Examples:
@@ -5865,6 +5942,11 @@ type IncomeInput struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	SuggestionId *openapi_types.UUID `json:"suggestion_id,omitempty"`
+
+	// TransactionId On creation link this booking in the same operation.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId *openapi_types.UUID `json:"transaction_id,omitempty"`
 
 	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
 	//
@@ -6538,6 +6620,83 @@ type OverviewSettings struct {
 //
 // Examples: month_end
 type OverviewSettingsHorizon string
+
+// PaymentCandidate A compatible recurring record.
+type PaymentCandidate struct {
+	// AccountId Paying or receiving account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Expected amount.
+	//
+	// Examples: 120.00
+	Amount string `json:"amount"`
+
+	// DueOn Nearest scheduled date.
+	//
+	// Examples: 2026-01-15
+	DueOn string `json:"due_on"`
+
+	// Id Record identifier.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Matches Matches the current pattern.
+	//
+	// Examples: true
+	Matches bool `json:"matches"`
+
+	// Name Name.
+	//
+	// Examples: Rent
+	Name string `json:"name"`
+}
+
+// PaymentChoice Assign or move one payment. Omit the target to reserve it against automatic matching.
+type PaymentChoice struct {
+	// DocumentRecipientId Confirm the new manager of the documents.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	DocumentRecipientId *openapi_types.UUID `json:"document_recipient_id,omitempty"`
+
+	// DueOn Choose a due date for this payment. Defaults to the nearest occurrence, earlier on a tie.
+	//
+	// Examples: 2026-01-15
+	DueOn *string `json:"due_on,omitempty"`
+
+	// Future Use this booking as the new pattern from its date.
+	//
+	// Examples: true
+	Future bool `json:"future"`
+
+	// TargetId The new contract or income.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TargetId *openapi_types.UUID `json:"target_id,omitempty"`
+}
+
+// PaymentOptions Ranked candidates and suggested interval. Use the booking to prefill the other fields.
+type PaymentOptions struct {
+	// Income An incoming booking.
+	//
+	// Examples: true
+	Income bool `json:"income"`
+
+	// Interval Detected interval.
+	//
+	// Examples: monthly
+	Interval *PaymentOptionsInterval `json:"interval,omitempty"`
+
+	// Items Candidates, strongest match first.
+	Items []PaymentCandidate `json:"items"`
+}
+
+// PaymentOptionsInterval Detected interval.
+//
+// Examples: monthly
+type PaymentOptionsInterval string
 
 // PendingTransaction A transaction the bank has announced and not booked.
 type PendingTransaction struct {
@@ -7372,6 +7531,49 @@ type RecurringGroupDirection string
 // Examples: week
 type RecurringGroupIntervalUnit string
 
+// RecurringLink The effective target or an explicit removal.
+type RecurringLink struct {
+	// Active Counts as paid.
+	//
+	// Examples: true
+	Active bool `json:"active"`
+
+	// DueOn The occurrence this payment satisfies.
+	//
+	// Examples: 2026-01-15
+	DueOn *string `json:"due_on,omitempty"`
+
+	// Explicit Chosen by a person.
+	//
+	// Examples: true
+	Explicit bool `json:"explicit"`
+
+	// Income Incoming booking.
+	//
+	// Examples: true
+	Income bool `json:"income"`
+
+	// Name Name of the record.
+	//
+	// Examples: Rent
+	Name *string `json:"name,omitempty"`
+
+	// Reason Reason for an inactive link.
+	//
+	// Examples: currency
+	Reason *RecurringLinkReason `json:"reason,omitempty"`
+
+	// TargetId Contract or income.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TargetId *openapi_types.UUID `json:"target_id,omitempty"`
+}
+
+// RecurringLinkReason Reason for an inactive link.
+//
+// Examples: currency
+type RecurringLinkReason string
+
 // RecurringReport Active schedules and dismissed receipts.
 type RecurringReport struct {
 	// Dismissed Suggestions available to restore.
@@ -7493,6 +7695,11 @@ type RecurringRow struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000003
 	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
+	// SavedCategoryId The category before any fallback to the last payment.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SavedCategoryId *openapi_types.UUID `json:"saved_category_id,omitempty"`
 
 	// Saving Saving within outflows.
 	//
@@ -7866,6 +8073,11 @@ type SavedIncome struct {
 	//
 	// Examples: 120.00
 	Amount string `json:"amount"`
+
+	// CategoryId Saved category of the record.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
 
 	// CounterpartyIban IBAN to match, if known.
 	//
@@ -8696,6 +8908,9 @@ type Transaction struct {
 	// Examples: Invoice 42
 	Purpose string `json:"purpose"`
 
+	// RecurringLink The effective target or an explicit removal.
+	RecurringLink *RecurringLink `json:"recurring_link,omitempty"`
+
 	// Repayment Amounts as magnitudes in the booking currency.
 	Repayment *RepaymentDetails `json:"repayment,omitempty"`
 
@@ -9211,6 +9426,15 @@ type GetRecurringParamsSort string
 // GetRecurringParamsOrder defines parameters for GetRecurring.
 type GetRecurringParamsOrder string
 
+// ListRecurringPaymentsParams defines parameters for ListRecurringPayments.
+type ListRecurringPaymentsParams struct {
+	// Limit Maximum page size.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Cursor returned by the previous page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
 // ListRepaymentSettingsParams defines parameters for ListRepaymentSettings.
 type ListRepaymentSettingsParams struct {
 	// Limit The most entries of a page.
@@ -9588,6 +9812,9 @@ type UpdateTransactionJSONRequestBody = TransactionInput
 
 // SetTransactionCategoryJSONRequestBody defines body for SetTransactionCategory for application/json ContentType.
 type SetTransactionCategoryJSONRequestBody = TransactionCategoryInput
+
+// SetPaymentChoiceJSONRequestBody defines body for SetPaymentChoice for application/json ContentType.
+type SetPaymentChoiceJSONRequestBody = PaymentChoice
 
 // SetRepaymentExpectationJSONRequestBody defines body for SetRepaymentExpectation for application/json ContentType.
 type SetRepaymentExpectationJSONRequestBody = RepaymentExpectationInput
@@ -9993,6 +10220,9 @@ type ServerInterface interface {
 	// UpdateIncome Correct a saved receipt on the same account
 	// (PUT /v1/recurring-incomes/{id})
 	UpdateIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListRecurringPayments List payments of a contract or recurring income
+	// (GET /v1/recurring-payments/{id})
+	ListRecurringPayments(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListRecurringPaymentsParams)
 	// SetRepaymentPayer Change automatic matching for a payer
 	// (PUT /v1/repayment-payers)
 	SetRepaymentPayer(w http.ResponseWriter, r *http.Request)
@@ -10119,6 +10349,12 @@ type ServerInterface interface {
 	// DismissCategorySuggestion Dismiss a suggestion
 	// (DELETE /v1/transactions/{id}/category-suggestion)
 	DismissCategorySuggestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetPaymentOptions Find recurring records for this booking
+	// (GET /v1/transactions/{id}/recurrence)
+	GetPaymentOptions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// SetPaymentChoice Choose how a booking pays a recurring record
+	// (PUT /v1/transactions/{id}/recurrence)
+	SetPaymentChoice(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// SetRepaymentExpectation Mark a purchase for repayment
 	// (PUT /v1/transactions/{id}/repayment-expectation)
 	SetRepaymentExpectation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -14277,6 +14513,61 @@ func (siw *ServerInterfaceWrapper) UpdateIncome(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecurringPayments operation middleware
+func (siw *ServerInterfaceWrapper) ListRecurringPayments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRecurringPaymentsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecurringPayments(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetRepaymentPayer operation middleware
 func (siw *ServerInterfaceWrapper) SetRepaymentPayer(w http.ResponseWriter, r *http.Request) {
 
@@ -15784,6 +16075,58 @@ func (siw *ServerInterfaceWrapper) DismissCategorySuggestion(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// GetPaymentOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetPaymentOptions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPaymentOptions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetPaymentChoice operation middleware
+func (siw *ServerInterfaceWrapper) SetPaymentChoice(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetPaymentChoice(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetRepaymentExpectation operation middleware
 func (siw *ServerInterfaceWrapper) SetRepaymentExpectation(w http.ResponseWriter, r *http.Request) {
 
@@ -16003,6 +16346,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/transactions", wrapper.CreateTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pending-transactions", wrapper.ListPendingTransactions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/pending-transactions/{id}", wrapper.GetPendingTransaction)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions/{id}/recurrence", wrapper.GetPaymentOptions)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}/recurrence", wrapper.SetPaymentChoice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recurring-payments/{id}", wrapper.ListRecurringPayments)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.DeleteTransaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.GetTransaction)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/transactions/{id}", wrapper.UpdateTransaction)
@@ -26783,6 +27129,115 @@ func (response UpdateIncome429ApplicationProblemPlusJSONResponse) VisitUpdateInc
 	return err
 }
 
+type ListRecurringPaymentsRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params ListRecurringPaymentsParams
+}
+
+type ListRecurringPaymentsResponseObject interface {
+	VisitListRecurringPaymentsResponse(w http.ResponseWriter) error
+}
+
+type ListRecurringPayments200JSONResponse TransactionList
+
+func (response ListRecurringPayments200JSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecurringPayments400ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecurringPayments401ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecurringPayments403ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecurringPayments404ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecurringPayments409ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecurringPayments429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecurringPayments429ApplicationProblemPlusJSONResponse) VisitListRecurringPaymentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetRepaymentPayerRequestObject struct {
 	Body *SetRepaymentPayerJSONRequestBody
 }
@@ -30291,6 +30746,217 @@ func (response DismissCategorySuggestion404ApplicationProblemPlusJSONResponse) V
 	return err
 }
 
+type GetPaymentOptionsRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetPaymentOptionsResponseObject interface {
+	VisitGetPaymentOptionsResponse(w http.ResponseWriter) error
+}
+
+type GetPaymentOptions200JSONResponse PaymentOptions
+
+func (response GetPaymentOptions200JSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetPaymentOptions400ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPaymentOptions401ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPaymentOptions403ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPaymentOptions404ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPaymentOptions409ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPaymentOptions429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPaymentOptions429ApplicationProblemPlusJSONResponse) VisitGetPaymentOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoiceRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *SetPaymentChoiceJSONRequestBody
+}
+
+type SetPaymentChoiceResponseObject interface {
+	VisitSetPaymentChoiceResponse(w http.ResponseWriter) error
+}
+
+type SetPaymentChoice204Response struct {
+}
+
+func (response SetPaymentChoice204Response) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetPaymentChoice400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetPaymentChoice400ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoice401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetPaymentChoice401ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoice403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetPaymentChoice403ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoice404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetPaymentChoice404ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoice409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetPaymentChoice409ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetPaymentChoice429ApplicationProblemPlusJSONResponse Problem
+
+func (response SetPaymentChoice429ApplicationProblemPlusJSONResponse) VisitSetPaymentChoiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SetRepaymentExpectationRequestObject struct {
 	Id   openapi_types.UUID `json:"id"`
 	Body *SetRepaymentExpectationJSONRequestBody
@@ -30781,6 +31447,9 @@ type StrictServerInterface interface {
 	// UpdateIncome Correct a saved receipt on the same account
 	// (PUT /v1/recurring-incomes/{id})
 	UpdateIncome(ctx context.Context, request UpdateIncomeRequestObject) (UpdateIncomeResponseObject, error)
+	// ListRecurringPayments List payments of a contract or recurring income
+	// (GET /v1/recurring-payments/{id})
+	ListRecurringPayments(ctx context.Context, request ListRecurringPaymentsRequestObject) (ListRecurringPaymentsResponseObject, error)
 	// SetRepaymentPayer Change automatic matching for a payer
 	// (PUT /v1/repayment-payers)
 	SetRepaymentPayer(ctx context.Context, request SetRepaymentPayerRequestObject) (SetRepaymentPayerResponseObject, error)
@@ -30907,6 +31576,12 @@ type StrictServerInterface interface {
 	// DismissCategorySuggestion Dismiss a suggestion
 	// (DELETE /v1/transactions/{id}/category-suggestion)
 	DismissCategorySuggestion(ctx context.Context, request DismissCategorySuggestionRequestObject) (DismissCategorySuggestionResponseObject, error)
+	// GetPaymentOptions Find recurring records for this booking
+	// (GET /v1/transactions/{id}/recurrence)
+	GetPaymentOptions(ctx context.Context, request GetPaymentOptionsRequestObject) (GetPaymentOptionsResponseObject, error)
+	// SetPaymentChoice Choose how a booking pays a recurring record
+	// (PUT /v1/transactions/{id}/recurrence)
+	SetPaymentChoice(ctx context.Context, request SetPaymentChoiceRequestObject) (SetPaymentChoiceResponseObject, error)
 	// SetRepaymentExpectation Mark a purchase for repayment
 	// (PUT /v1/transactions/{id}/repayment-expectation)
 	SetRepaymentExpectation(ctx context.Context, request SetRepaymentExpectationRequestObject) (SetRepaymentExpectationResponseObject, error)
@@ -34688,6 +35363,33 @@ func (sh *strictHandler) UpdateIncome(w http.ResponseWriter, r *http.Request, id
 	}
 }
 
+// ListRecurringPayments operation middleware
+func (sh *strictHandler) ListRecurringPayments(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ListRecurringPaymentsParams) {
+	var request ListRecurringPaymentsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecurringPayments(ctx, request.(ListRecurringPaymentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecurringPayments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecurringPaymentsResponseObject); ok {
+		if err := validResponse.VisitListRecurringPaymentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // SetRepaymentPayer operation middleware
 func (sh *strictHandler) SetRepaymentPayer(w http.ResponseWriter, r *http.Request) {
 	var request SetRepaymentPayerRequestObject
@@ -35899,6 +36601,65 @@ func (sh *strictHandler) DismissCategorySuggestion(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DismissCategorySuggestionResponseObject); ok {
 		if err := validResponse.VisitDismissCategorySuggestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPaymentOptions operation middleware
+func (sh *strictHandler) GetPaymentOptions(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetPaymentOptionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPaymentOptions(ctx, request.(GetPaymentOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPaymentOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPaymentOptionsResponseObject); ok {
+		if err := validResponse.VisitGetPaymentOptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetPaymentChoice operation middleware
+func (sh *strictHandler) SetPaymentChoice(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request SetPaymentChoiceRequestObject
+
+	request.Id = id
+
+	var body SetPaymentChoiceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetPaymentChoice(ctx, request.(SetPaymentChoiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetPaymentChoice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetPaymentChoiceResponseObject); ok {
+		if err := validResponse.VisitSetPaymentChoiceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

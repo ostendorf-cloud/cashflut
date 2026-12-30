@@ -570,11 +570,21 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 }
 
 func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObject) (gen.GetTransactionResponseObject, error) {
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, a.Connections)
 	if err != nil {
 		return nil, err
 	}
 	out := toTransaction(t)
+	opts, err := a.Contracts.Options(ctx, userFrom(ctx).ID, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	out.RecurringLink = toLink(opts.Link)
 	if d != (bank.Details{}) {
 		out.BankDetails = &gen.BankDetails{
 			DebtorName: optional(d.DebtorName), CreditorName: optional(d.CreditorName), TransactionDate: optional(d.TransactionDate),

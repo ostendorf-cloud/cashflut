@@ -2492,6 +2492,111 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/transactions/{id}/recurrence":
+    get:
+      operationId: "getPaymentOptions"
+      tags: ["contracts"]
+      summary: "Find recurring records for this booking"
+      description: "Find recurring records for this booking in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentOptions" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: "setPaymentChoice"
+      tags: ["contracts"]
+      summary: "Choose how a booking pays a recurring record"
+      description: "Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PaymentChoice" }
+      responses:
+        "204":
+          description: "Payment choice stored."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+  "/v1/recurring-payments/{id}":
+    get:
+      operationId: "listRecurringPayments"
+      tags: ["contracts"]
+      summary: "List payments of a contract or recurring income"
+      description: "List payments of a contract or recurring income in the same space. Transfers and contributions are excluded."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The identifier."
+          schema: {type: "string", format: "uuid"}
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "limit"
+          in: "query"
+          description: "Maximum page size."
+          schema: {type: "integer", minimum: 1, maximum: 200, examples: [50]}
+        - name: "cursor"
+          in: "query"
+          description: "Cursor returned by the previous page."
+          schema: {type: "string", maxLength: 128, examples: ["next"]}
+      responses:
+        "200":
+          description: "The result."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransactionList" }
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
   "/v1/transactions/{id}":
     get:
       operationId: "getTransaction"
@@ -10171,6 +10276,49 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/RepaymentLink"
+    RecurringLink:
+      type: "object"
+      description: "The effective target or an explicit removal."
+      required: [active, explicit, income]
+      properties:
+        target_id: { type: "string", format: "uuid", description: "Contract or income.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        name: { type: "string", description: "Name of the record.", examples: ["Rent"] }
+        active: { type: "boolean", description: "Counts as paid.", examples: [true] }
+        explicit: { type: "boolean", description: "Chosen by a person.", examples: [true] }
+        income: { type: "boolean", description: "Incoming booking.", examples: [true] }
+        due_on: { type: "string", description: "The occurrence this payment satisfies.", examples: ["2026-01-15"] }
+        reason: {type: "string", description: "Reason for an inactive link.", enum: ["removed","currency","ineligible"], examples: ["currency"]}
+    PaymentChoice:
+      type: "object"
+      description: "Assign or move one payment. Omit the target to reserve it against automatic matching."
+      required: [future]
+      properties:
+        target_id: { type: "string", format: "uuid", description: "The new contract or income.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        future: { type: "boolean", description: "Use this booking as the new pattern from its date.", examples: [true] }
+        due_on: { type: "string", description: "Choose a due date for this payment. Defaults to the nearest occurrence, earlier on a tie.", examples: ["2026-01-15"] }
+        document_recipient_id: { type: "string", format: "uuid", description: "Confirm the new manager of the documents.", examples: ["01970000-0000-7000-8000-000000000001"] }
+    PaymentCandidate:
+      type: "object"
+      description: "A compatible recurring record."
+      required: [id, name, account_id, amount, due_on, matches]
+      properties:
+        id: { type: "string", format: "uuid", description: "Record identifier.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        name: { type: "string", description: "Name.", examples: ["Rent"] }
+        account_id: { type: "string", format: "uuid", description: "Paying or receiving account.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        amount: { type: "string", description: "Expected amount.", examples: ["120.00"] }
+        due_on: { type: "string", description: "Nearest scheduled date.", examples: ["2026-01-15"] }
+        matches: { type: "boolean", description: "Matches the current pattern.", examples: [true] }
+    PaymentOptions:
+      type: "object"
+      description: "Ranked candidates and suggested interval. Use the booking to prefill the other fields."
+      required: [items, income]
+      properties:
+        income: { type: "boolean", description: "An incoming booking.", examples: [true] }
+        interval: {type: "string", description: "Detected interval.", enum: ["monthly","quarterly","yearly"], examples: ["monthly"]}
+        items:
+          type: "array"
+          description: "Candidates, strongest match first."
+          items: { $ref: "#/components/schemas/PaymentCandidate" }
     BankDetails:
       type: "object"
       description: "Additional fields on a single booking, when supplied by the bank. Monetary values and rates are decimal strings."
@@ -10244,6 +10392,8 @@ components:
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        recurring_link:
+          $ref: "#/components/schemas/RecurringLink"
         bank_details:
           $ref: "#/components/schemas/BankDetails"
         repayment:
@@ -11319,6 +11469,9 @@ components:
           format: "uuid"
           description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
           examples: ["01970000-0000-7000-8000-000000000003"]
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        clear_category: { type: "boolean", description: "Clear the saved category. Otherwise omitting category_id preserves it.", examples: [true] }
+        transaction_id: { type: "string", format: "uuid", description: "On creation link this booking in the same operation.", examples: ["01970000-0000-7000-8000-000000000001"] }
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11437,6 +11590,7 @@ components:
           format: "uuid"
           description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
           examples: ["01970000-0000-7000-8000-000000000003"]
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         account_id:
           type: "string"
           description: "The receiving account."
@@ -11556,6 +11710,7 @@ components:
           type: "string"
           description: "Unpaid contributions from earlier months."
           examples: ["50.00"]
+        saved_category_id: { type: "string", format: "uuid", description: "The category before any fallback to the last payment.", examples: ["01970000-0000-7000-8000-000000000001"] }
         full_amount:
           type: "string"
           description: "Full amount before applying a share, for editing."
@@ -11812,6 +11967,9 @@ components:
       description: "A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar."
       required: ["account_id", "name", "amount", "currency", "interval", "next_due_on", "price_note", "saving", "counterparty_name", "counterparty_iban"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        clear_category: { type: "boolean", description: "Clear the saved category. Otherwise omitting category_id preserves it.", examples: [true] }
+        transaction_id: { type: "string", format: "uuid", description: "On creation link this booking in the same operation.", examples: ["01970000-0000-7000-8000-000000000001"] }
         document_recipient_id:
           type: "string"
           format: "uuid"
@@ -11901,6 +12059,7 @@ components:
       description: "A contract with its current amount and due date."
       required: ["id", "space_id", "account_id", "name", "amount", "currency", "interval", "next_due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "my_amount", "last_charge_on", "cancel_by", "ended"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
           description: "The id."
@@ -12368,6 +12527,7 @@ components:
       description: "A stored contract. The amount and the due date are the ones that were entered."
       required: ["id", "name", "amount", "currency", "interval", "due_on", "notice_count", "notice_unit", "ends_on", "renewal_months", "price_note", "saving", "counterparty_name", "counterparty_iban", "documents"]
       properties:
+        category_id: { type: "string", format: "uuid", description: "Saved category of the record.", examples: ["01970000-0000-7000-8000-000000000001"] }
         id:
           type: "string"
           description: "The id."

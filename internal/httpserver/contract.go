@@ -60,7 +60,7 @@ func toContract(s contract.State) gen.Contract {
 	}
 	return gen.Contract{
 		IntervalCount: count,
-		Id:            s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
+		CategoryId:    s.SavedCategory, Id: s.ID, SpaceId: s.SpaceID, AccountId: s.AccountID, Name: s.Name, Amount: s.Amount, MyAmount: s.MyAmount(),
 		Currency: s.Currency, Interval: gen.ContractInterval(s.Interval), IntervalUnit: (*gen.ContractIntervalUnit)(optional(s.IntervalUnit)), NextDueOn: s.NextDue().Format(time.DateOnly),
 		NoticeCount: optionalNumber(s.NoticeCount), NoticeUnit: (*gen.NoticeUnit)(optional(string(s.NoticeUnit))),
 		EndsOn: contractDay(s.Ends), RenewalMonths: optionalNumber(s.RenewalMonths), PriceNote: s.PriceNote,
@@ -75,7 +75,7 @@ func contractTerms(b *gen.ContractInput) (contract.Terms, error) {
 		return contract.Terms{}, fault.Invalid
 	}
 	t := contract.Terms{
-		AccountID: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
+		SavedCategory: b.CategoryId, Booking: b.TransactionId, ClearCategory: b.ClearCategory != nil && *b.ClearCategory, AccountID: b.AccountId, Name: b.Name, Amount: b.Amount, Currency: b.Currency,
 		Interval: contract.Interval(b.Interval), PriceNote: b.PriceNote, Saving: b.Saving,
 		Party: contract.Party{Name: b.CounterpartyName, IBAN: b.CounterpartyIban},
 	}

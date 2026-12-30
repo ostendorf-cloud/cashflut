@@ -144,7 +144,10 @@ func group(in Signals, f Filter) Report {
 		}
 		e := Entry{State: state, Account: accounts[state.AccountID].Name, Estimate: estimate, Part: part}
 		category := "unsorted"
-		if state.Latest != nil && state.Latest.CategoryID != nil {
+		if state.SavedCategory != nil {
+			e.CategoryID, e.Category = state.SavedCategory, state.CategoryName
+			category = e.CategoryID.String()
+		} else if state.Latest != nil && state.Latest.CategoryID != nil {
 			e.CategoryID, e.Category = state.Latest.CategoryID, state.Latest.Category
 			category = e.CategoryID.String()
 		}

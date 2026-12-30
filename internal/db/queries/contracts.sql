@@ -3,13 +3,14 @@
 -- name: ListContracts :many
 -- The contracts of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the contracts are followed in.
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
 FROM contracts c
 JOIN spaces s ON s.id = c.space_id
+LEFT JOIN categories k ON k.id=c.category_id AND k.space_id=c.space_id
 LEFT JOIN account_shares sh ON sh.account_id = c.account_id AND sh.user_id = sqlc.arg(user_id)
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
 ORDER BY c.id
@@ -37,7 +38,7 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND t.amount < 0
-  AND t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date)
+  AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
   AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND (sqlc.narg('after_date')::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
@@ -53,7 +54,7 @@ JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND t.amount > 0
-  AND t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date)
+  AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
   AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND (sqlc.narg('after_date')::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
@@ -64,9 +65,9 @@ LIMIT sqlc.arg(max_rows);
 SELECT count(*) FROM contracts WHERE space_id = @space_id;
 
 -- name: InsertContract :exec
-INSERT INTO contracts (id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
+INSERT INTO contracts (category_id,id, space_id, account_id, name, amount, currency, billing_interval, interval_count, interval_unit, due_on,
     notice_count, notice_unit, ends_on, renewal_months, price_note, is_saving, counterparty_name, counterparty_iban)
-VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(name),
+VALUES (sqlc.narg(category_id),sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(name),
     CAST(CAST(sqlc.arg(amount) AS text) AS numeric), sqlc.arg(currency), sqlc.arg(billing_interval), sqlc.narg(interval_count), sqlc.narg(interval_unit),
     CAST(CAST(sqlc.arg(due_on) AS text) AS date), sqlc.narg(notice_count), sqlc.narg(notice_unit),
     CAST(CAST(sqlc.narg(ends_on) AS text) AS date), sqlc.narg(renewal_months), sqlc.arg(price_note),
@@ -74,7 +75,7 @@ VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(name),
 
 -- name: UpdateContract :exec
 UPDATE contracts
-SET space_id = sqlc.arg(space_id), account_id = sqlc.arg(account_id), name = sqlc.arg(name),
+SET category_id = CASE WHEN @clear_category::boolean THEN NULL ELSE COALESCE(sqlc.narg(category_id)::uuid,category_id) END, space_id = sqlc.arg(space_id), account_id = sqlc.arg(account_id), name = sqlc.arg(name),
     amount = CAST(CAST(sqlc.arg(amount) AS text) AS numeric), currency = sqlc.arg(currency),
     billing_interval = sqlc.arg(billing_interval), interval_count = sqlc.narg(interval_count), interval_unit = sqlc.narg(interval_unit), due_on = CAST(CAST(sqlc.arg(due_on) AS text) AS date),
     notice_count = sqlc.narg(notice_count), notice_unit = sqlc.narg(notice_unit),
@@ -95,3 +96,64 @@ VALUES (sqlc.arg(id), sqlc.arg(space_id), sqlc.arg(account_id), sqlc.arg(counter
 
 -- name: DeleteContractRejection :exec
 DELETE FROM contract_rejections WHERE id = @id;
+
+-- name: RecurringCategoryExists :one
+SELECT EXISTS(SELECT 1 FROM categories WHERE id = @id AND space_id = @space_id);
+
+-- name: ReadChoices :many
+SELECT p.transaction_id, p.contract_id,p.recurring_income_id,COALESCE(p.due_on::text,'')::text AS due_on
+FROM payment_assignments p
+WHERE p.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id)
+  AND (sqlc.narg('after_id')::uuid IS NULL OR p.transaction_id>sqlc.narg('after_id'))
+ORDER BY p.transaction_id LIMIT @max_rows;
+
+-- name: ReadPatterns :many
+SELECT h.id,h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+FROM recurring_pattern_history h
+WHERE h.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id)
+ AND (sqlc.narg('after_id')::uuid IS NULL OR h.id>sqlc.narg('after_id'))
+ORDER BY h.id LIMIT @max_rows;
+
+-- name: SaveChoice :exec
+INSERT INTO payment_assignments(space_id,transaction_id,contract_id,recurring_income_id,due_on)
+VALUES (@space_id,@transaction_id,sqlc.narg(contract_id),sqlc.narg(recurring_income_id),CAST(sqlc.narg(due_on)::text AS date))
+ON CONFLICT(transaction_id) DO UPDATE SET contract_id=EXCLUDED.contract_id,recurring_income_id=EXCLUDED.recurring_income_id,
+ due_on=EXCLUDED.due_on,updated_at=now();
+
+-- name: ReadPayment :one
+SELECT t.space_id,t.account_id,t.booking_date::text AS booking_date,abs(t.amount)::text AS amount,t.currency,t.amount>0 AS income,
+ t.counterparty_name,t.counterparty_iban,COALESCE(a.iban,'')::text AS account_iban,
+ (t.amount<>0 AND COALESCE(k.kind,'') NOT IN ('transfer','contribution'))::boolean AS eligible
+FROM transactions t JOIN accounts a ON a.id=t.account_id LEFT JOIN categories k ON k.id=t.category_id
+WHERE t.id = @id AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);
+
+-- name: LockPayment :one
+SELECT t.id FROM transactions t
+WHERE t.id = @id AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id)
+FOR UPDATE;
+
+-- name: SavePattern :exec
+INSERT INTO recurring_pattern_history(space_id,contract_id,recurring_income_id,until_on,account_id,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval,interval_count,interval_unit)
+VALUES (@space_id,sqlc.narg(contract_id),sqlc.narg(recurring_income_id),CAST(sqlc.arg(until_on)::text AS date),@account_id,CAST(sqlc.arg(amount)::text AS numeric),@currency,@counterparty_name,@counterparty_iban,CAST(sqlc.arg(due_on)::text AS date),@billing_interval,sqlc.narg(interval_count),sqlc.narg(interval_unit));
+
+-- name: ChangePattern :exec
+UPDATE recurring_pattern_history SET account_id = @account_id, amount = CAST(sqlc.arg(amount)::text AS numeric), currency = @currency,
+ counterparty_name = @counterparty_name,counterparty_iban = @counterparty_iban,due_on = CAST(sqlc.arg(due_on)::text AS date),updated_at=now()
+WHERE id = @id;
+
+-- name: ChangeCostPattern :exec
+UPDATE contracts SET account_id = @account_id,amount = CAST(sqlc.arg(amount)::text AS numeric),currency = @currency,
+ counterparty_name = @counterparty_name,counterparty_iban = @counterparty_iban,due_on = CAST(sqlc.arg(due_on)::text AS date),updated_at=now()
+WHERE id = @id;
+
+-- name: ChangeIncomePattern :exec
+UPDATE recurring_incomes SET account_id = @account_id,amount = CAST(sqlc.arg(amount)::text AS numeric),currency = @currency,
+ counterparty_name = @counterparty_name,counterparty_iban = @counterparty_iban,due_on = CAST(sqlc.arg(due_on)::text AS date),updated_at=now()
+WHERE id = @id;
+
+-- name: DetachCostChoices :exec
+DELETE FROM payment_assignments WHERE contract_id = @id;
+
+-- name: DetachCostPatterns :exec
+DELETE FROM recurring_pattern_history WHERE contract_id = @id;

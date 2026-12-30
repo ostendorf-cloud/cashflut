@@ -251,6 +251,7 @@ type Contract struct {
 	IntervalCount    *int32
 	IntervalUnit     *string
 	WithholdText     bool
+	CategoryID       *uuid.UUID
 }
 
 type ContractDocument struct {
@@ -642,6 +643,17 @@ type OverviewSetting struct {
 	UpdatedAt      time.Time
 }
 
+type PaymentAssignment struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	TransactionID     uuid.UUID
+	DueOn             pgtype.Date
+}
+
 type PendingBankSession struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -721,6 +733,26 @@ type RecurringIncome struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	PersonID         *uuid.UUID
+	CategoryID       *uuid.UUID
+}
+
+type RecurringPatternHistory struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	UntilOn           string
+	AccountID         uuid.UUID
+	Amount            pgtype.Numeric
+	Currency          string
+	CounterpartyName  string
+	CounterpartyIban  string
+	DueOn             string
+	BillingInterval   string
+	IntervalCount     *int32
+	IntervalUnit      *string
 }
 
 type RepaymentAllocation struct {

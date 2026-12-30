@@ -507,3 +507,22 @@ func TestOfferedStaysFastWithManyRejections(t *testing.T) {
 		t.Errorf("%d offered", len(offered))
 	}
 }
+
+func TestReservedDates(t *testing.T) {
+	t.Parallel()
+	c := monthlyContract(t, 1, "10", "2027-01-01")
+	if !nearest(c.Terms, date(t, "2027-01-16")).Equal(c.Due) {
+		t.Fatal("nearest occurrence")
+	}
+	quarterly := Terms{Interval: Quarterly, Due: c.Due}
+	if !nearest(quarterly, date(t, "2027-02-15")).Equal(c.Due) {
+		t.Fatal("tie must select earlier occurrence")
+	}
+	charges := payments(t, "2027-01-03 10", "2027-02-01 10", "2027-02-10 30 Other")
+	due := date(t, "2027-02-01")
+	f := follower{charges: newIndex(charges[:2], nil), claimed: map[uuid.UUID]bool{}, paid: map[time.Time]*Charge{due: charges[2]}}
+	state := f.follow(c, due)
+	if f.claimed[charges[1].ID] || dayText(state.NextDue()) != "2027-03-01" || state.Amount != "10" {
+		t.Fatal("late automatic claim shifted an explicit occurrence")
+	}
+}

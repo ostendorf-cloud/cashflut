@@ -208,7 +208,7 @@ func (q *Queries) ExportContractRejections(ctx context.Context, managedBy uuid.U
 }
 
 const exportContracts = `-- name: ExportContracts :many
-SELECT c.id, c.account_id, c.name, c.amount::text AS amount, c.currency, c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
+SELECT c.id, c.category_id, c.account_id, c.name, c.amount::text AS amount, c.currency, c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.notice_count, c.notice_unit, COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note,
        c.is_saving, c.counterparty_name, c.counterparty_iban
 FROM contracts c
@@ -219,6 +219,7 @@ ORDER BY c.account_id, c.id
 
 type ExportContractsRow struct {
 	ID               uuid.UUID
+	CategoryID       *uuid.UUID
 	AccountID        uuid.UUID
 	Name             string
 	Amount           string
@@ -248,6 +249,7 @@ func (q *Queries) ExportContracts(ctx context.Context, managedBy uuid.UUID) ([]E
 		var i ExportContractsRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.CategoryID,
 			&i.AccountID,
 			&i.Name,
 			&i.Amount,

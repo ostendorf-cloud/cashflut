@@ -528,3 +528,106 @@ func TestOverviewCountsManualBalancesAndOutstandingPayments(t *testing.T) {
 		t.Fatal("expected cash less rent with both lines")
 	}
 }
+
+func TestOnePaymentAcrossEdits(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	b := p.manualAccount("Other", "cash", "100")
+	payment := p.pay(b.Id, "-25", "Market", today())
+	c := p.contract(a.Id, "Lease")
+	path := "/v1/transactions/" + payment.Id.String()
+	set := func(id *uuid.UUID) {
+		p.do(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: id}, 204, nil)
+	}
+	check := func(active bool, reason string) {
+		t.Helper()
+		var row gen.Transaction
+		p.get(path, &row)
+		l := row.RecurringLink
+		if l == nil || !l.Explicit || l.Active != (active || reason == "moved") || reason != "" && reason != "moved" && (l.Reason == nil || string(*l.Reason) != reason) {
+			t.Fatal("wrong explicit link")
+		}
+		var list gen.TransactionList
+		p.get("/v1/recurring-payments/"+c.Id.String(), &list)
+		if (len(list.Items) == 1) != active {
+			t.Fatal("history and detail disagree")
+		}
+	}
+	set(&c.Id)
+	check(true, "")
+	if contract := p.contracts("")[0]; contract.AccountId != a.Id || contract.NextDueOn == today() || !strings.HasPrefix(contract.Amount, "10") {
+		t.Fatal("one payment must advance only the occurrence")
+	}
+	for _, currency := range []string{"USD", "EUR"} {
+		body := contractBody(a.Id, "Lease", "10", "monthly", today())
+		body["currency"] = currency
+		p.do(http.MethodPut, "/v1/contracts/"+c.Id.String(), body, 200, &c)
+		if currency == "USD" {
+			check(false, "currency")
+		} else {
+			check(true, "")
+		}
+	}
+	other := p.contract(b.Id, "Other")
+	set(&other.Id)
+	check(false, "moved") // previous target has no payments
+	set(nil)
+	check(false, "removed")
+}
+
+func TestBackdatedPaymentSwitches(t *testing.T) {
+	t.Parallel()
+	for _, income := range []bool{false, true} {
+		p := newFixture(t).signIn(t, ada)
+		a := p.manualAccount("Cash", "cash", "100")
+		b := p.manualAccount("Other", "cash", "100")
+		sign := "-"
+		if income {
+			sign = ""
+		}
+		first := p.pay(a.Id, sign+"10", "First", ago(130))
+		var id uuid.UUID
+		if income {
+			body := incomeBody(a.Id, "10", ago(130))
+			body.TransactionId = &first.Id
+			p.do(http.MethodPost, "/v1/recurring-incomes", body, 204, nil)
+			var detail gen.Transaction
+			p.get("/v1/transactions/"+first.Id.String(), &detail)
+			if detail.RecurringLink == nil || detail.RecurringLink.TargetId == nil {
+				t.Fatal("missing initial receipt")
+			}
+			id = *detail.RecurringLink.TargetId
+		} else {
+			body := contractBody(a.Id, "Lease", "10", "monthly", ago(130))
+			body["transaction_id"] = first.Id
+			var c gen.Contract
+			p.do(http.MethodPost, "/v1/contracts", body, 201, &c)
+			id = c.Id
+		}
+		for _, v := range []struct {
+			account       uuid.UUID
+			amount, party string
+			days          int
+		}{{a.Id, "60", "Current", 0}, {b.Id, "25", "Middle", 62}} {
+			payment := p.pay(v.account, sign+v.amount, v.party, ago(v.days))
+			p.do(http.MethodPut, "/v1/transactions/"+payment.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+		}
+		middle := p.pay(b.Id, sign+"25", "Middle", ago(31))
+		var detail gen.Transaction
+		p.get("/v1/transactions/"+middle.Id.String(), &detail)
+		if l := detail.RecurringLink; l == nil || l.Explicit || !l.Active || l.TargetId == nil || *l.TargetId != id {
+			t.Fatal("missing historical match")
+		}
+		path := "/v1/recurring-payments/" + id.String() + "?limit=2"
+		var page, rest gen.TransactionList
+		p.get(path, &page)
+		if page.NextCursor == nil || len(page.Items) != 2 {
+			t.Fatal("missing first page")
+		}
+		p.get(path+"&cursor="+*page.NextCursor, &rest)
+		if len(rest.Items) != 2 || rest.Items[1].Id != first.Id || rest.NextCursor != nil {
+			t.Fatal("lost prior payments")
+		}
+	}
+}
