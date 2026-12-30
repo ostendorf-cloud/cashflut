@@ -176,16 +176,17 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			}
 		}
 		// A validation scan must allow AccessShare and RowExclusive locks on bookings.
-		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql")
+		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql") ||
+			strings.HasSuffix(source.Path, "_household_claims.sql") || strings.HasSuffix(source.Path, "_contribution_targets.sql")
 		if validation {
 			if _, err := conn.ExecContext(t.Context(), `CREATE FUNCTION check_scan_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
         BEGIN
-          IF current_query() LIKE '%VALIDATE CONSTRAINT transactions_%' AND EXISTS (
-            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation='transactions'::regclass
+          IF (current_query() LIKE '%VALIDATE CONSTRAINT %' OR tg_tag='CREATE INDEX') AND EXISTS (
+            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation IN ('transactions'::regclass,'household_invitations'::regclass,'category_rules'::regclass,'recurring_incomes'::regclass)
               AND mode IN ('AccessExclusiveLock','ExclusiveLock','ShareRowExclusiveLock','ShareLock')
-          ) THEN RAISE EXCEPTION 'blocking validation lock'; END IF;
+          ) THEN RAISE EXCEPTION 'blocking scan lock'; END IF;
         END $$;
-        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION check_scan_lock()`); err != nil {
+        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE','CREATE INDEX') EXECUTE FUNCTION check_scan_lock()`); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -1,15 +1,16 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
+-- +goose NO TRANSACTION
 -- +goose Up
 ALTER TABLE category_rules ADD COLUMN person_id uuid,
     ADD CONSTRAINT category_rules_person_fk FOREIGN KEY (space_id,person_id) REFERENCES household_people(space_id,id) ON DELETE CASCADE NOT VALID,
     ADD CONSTRAINT category_rules_target CHECK (person_id IS NULL OR (counterparty_iban IS NULL)) NOT VALID;
-CREATE INDEX category_rules_person_idx ON category_rules (space_id,person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX CONCURRENTLY category_rules_person_idx ON category_rules (space_id,person_id) WHERE person_id IS NOT NULL;
 ALTER TABLE category_rules VALIDATE CONSTRAINT category_rules_person_fk, VALIDATE CONSTRAINT category_rules_target;
 ALTER TABLE recurring_incomes ADD COLUMN person_id uuid,
     ADD CONSTRAINT recurring_incomes_person_fk FOREIGN KEY (space_id,person_id) REFERENCES household_people(space_id,id) ON DELETE CASCADE NOT VALID,
     ADD CONSTRAINT recurring_incomes_target CHECK (person_id IS NULL OR (billing_interval='monthly' AND counterparty_iban='' AND counterparty_name='')) NOT VALID;
-CREATE INDEX recurring_incomes_person_idx ON recurring_incomes (space_id,person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX CONCURRENTLY recurring_incomes_person_idx ON recurring_incomes (space_id,person_id) WHERE person_id IS NOT NULL;
 ALTER TABLE recurring_incomes VALIDATE CONSTRAINT recurring_incomes_person_fk, VALIDATE CONSTRAINT recurring_incomes_target;
 
 CREATE OR REPLACE VIEW contribution_matches WITH (security_invoker = true) AS
@@ -53,7 +54,6 @@ BEGIN
     END IF;
 END
 $$;
--- +goose StatementEnd
 
 CREATE OR REPLACE VIEW contribution_matches WITH (security_invoker = true) AS
 WITH candidates AS (
@@ -73,3 +73,4 @@ HAVING bool_and(user_id IS NOT NULL OR person_id IS NOT NULL)
 
 ALTER TABLE category_rules DROP COLUMN person_id;
 ALTER TABLE recurring_incomes DROP COLUMN person_id;
+-- +goose StatementEnd

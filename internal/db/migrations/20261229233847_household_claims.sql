@@ -1,10 +1,11 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
+-- +goose NO TRANSACTION
 -- +goose Up
 ALTER TABLE household_invitations ADD COLUMN person_id uuid,
     ADD CONSTRAINT invitation_person_fk FOREIGN KEY (space_id, person_id)
     REFERENCES household_people (space_id, id) ON DELETE SET NULL (person_id) NOT VALID;
-CREATE INDEX household_invitations_person_idx ON household_invitations (space_id, person_id) WHERE person_id IS NOT NULL;
+CREATE INDEX CONCURRENTLY household_invitations_person_idx ON household_invitations (space_id, person_id) WHERE person_id IS NOT NULL;
 ALTER TABLE household_invitations VALIDATE CONSTRAINT invitation_person_fk;
 
 -- +goose StatementBegin
@@ -74,11 +75,9 @@ BEGIN
     END IF;
 END
 $$;
--- +goose StatementEnd
 DROP TRIGGER withdraw_claims ON household_people;
 DROP FUNCTION cashflut_withdraw_claims();
 ALTER TABLE household_invitations DROP COLUMN person_id;
--- +goose StatementBegin
 CREATE OR REPLACE FUNCTION cashflut_accept_invitation(p_invitation_id uuid, p_member_id uuid) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
