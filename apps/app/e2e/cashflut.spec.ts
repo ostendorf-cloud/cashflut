@@ -3415,7 +3415,8 @@ test.describe('signed in', () => {
           '/account?panel=delete',
         ]) {
           await page.goto(`/${locale}${path}`)
-          await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+          if (path === '/account?panel=delete') await expect(page.getByRole('dialog')).toBeVisible()
+          else await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           await page.waitForLoadState('load')
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
           await expectNoSidewaysScroll(page)

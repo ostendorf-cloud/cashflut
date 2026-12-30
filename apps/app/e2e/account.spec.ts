@@ -391,3 +391,32 @@ test.describe('account deletion errors', () => {
     await expect(button(page, 'Delete account')).toBeVisible()
   })
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('opens each account panel by keyboard on a phone in ' + colorScheme, async ({ page, context }) => {
+    await signIn(context)
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US')
+    await button(page, 'Toggle the sidebar').press('Enter')
+    await dialog(page).getByRole('button', { name: /^Alex/ }).press('Enter')
+    await expect(page.getByRole('menuitem')).toHaveText(['Your account', 'Settings', 'Sign out'])
+    await page.getByRole('menuitem', { name: 'Your account' }).press('Enter')
+    await expect(page).toHaveURL('/en-US/account')
+    for (const name of [
+      'Profile',
+      'Passkeys',
+      'Password',
+      'Authenticator app',
+      'Sign-in provider',
+      'Export data',
+      'Review account deletion',
+    ]) {
+      await button(page, name).press('Enter')
+      await expect(dialog(page)).toBeVisible()
+      await expect(page).toHaveURL(/panel=/)
+      await page.goBack()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+  })
+}

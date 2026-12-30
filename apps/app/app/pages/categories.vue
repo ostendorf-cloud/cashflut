@@ -186,8 +186,12 @@ watch(spaceId, () => {
       <UiButton class="max-md:h-11" @click="startCreate(null)">{{ t('categories.create.action') }}</UiButton>
     </template>
 
-    <div class="grid items-start gap-4 xl:grid-cols-2">
-      <section v-for="group in groups" :key="group.key" class="rounded-xl border bg-card p-4">
+    <div class="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
+      <section
+        v-for="group in groups"
+        :key="group.key"
+        class="min-w-0 rounded-xl border bg-card p-4 wrap-anywhere"
+      >
         <header class="flex flex-wrap items-baseline justify-between gap-2 pb-2">
           <h2 class="font-semibold">{{ t(`categoryKind.${group.key}`) }}</h2>
           <p class="text-sm text-muted-foreground">{{ t('categories.count') }}</p>
@@ -201,7 +205,7 @@ watch(spaceId, () => {
                 @click="startRename(node.category)"
               >
                 <CategoryMark :mark="node.category" />
-                <span class="min-w-0 flex-1 break-words"
+                <span class="min-w-0 flex-1 wrap-anywhere"
                   ><span class="block font-medium">{{ label(node.category) }}</span>
                   <span v-if="node.children.length" class="block text-sm text-muted-foreground">{{
                     node.children.map((child) => label(child)).join(', ')
