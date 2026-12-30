@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -598,6 +599,9 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		count := int(t.FilteredCount)
 		item.FilteredCount = &count
 		item.DayTotal = &t.DayTotal
+		if err := json.Unmarshal([]byte(t.DayTotals), &item.DayTotals); err != nil {
+			return nil, err
+		}
 		out.Items = append(out.Items, item)
 	}
 	return out, nil

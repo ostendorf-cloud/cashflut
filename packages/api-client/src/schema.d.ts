@@ -6101,6 +6101,16 @@ export interface components {
         /** @description A booked transaction. */
         Transaction: {
             /**
+             * @description Signed booked sums by currency for this date across all filtered pages, excluding pending entries.
+             * @example {
+             *       "EUR": "-11.60",
+             *       "USD": "20.00"
+             *     }
+             */
+            day_totals?: {
+                [key: string]: string;
+            };
+            /**
              * @description Signed sum of all booked entries matching the list filters on this booking date in this currency, before pagination. Excludes pending entries.
              * @example -11.60
              */
@@ -7842,6 +7852,12 @@ export interface components {
         };
         /** @description A balance, occurrence or excluded account. */
         OverviewLine: {
+            /**
+             * Format: uuid
+             * @description Contract or income for this occurrence.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            target_id?: string;
             /**
              * @description A contribution is still unpaid after its due date.
              * @example true

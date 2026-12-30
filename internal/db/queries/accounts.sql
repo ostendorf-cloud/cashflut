@@ -128,7 +128,7 @@ LIMIT 201;
 
 -- name: ListTransactions :many
 WITH filtered AS (
-    SELECT t.id, t.booking_date,
+    SELECT t.id, t.booking_date, t.currency,
            sum(t.amount) OVER (PARTITION BY t.booking_date, t.currency)::text AS day_total,
            count(*) OVER ()::bigint AS filtered_count
     FROM transactions t
@@ -146,8 +146,12 @@ WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
   AND (sqlc.narg('category_id')::uuid IS NULL OR t.category_id IN (
        SELECT c.id FROM categories c WHERE c.id = sqlc.narg('category_id') OR c.parent_id = sqlc.narg('category_id')))
   AND (NOT sqlc.arg(unsorted)::boolean OR t.category_id IS NULL)
+), daily AS (
+    SELECT booking_date, jsonb_object_agg(currency, day_total)::text AS day_totals
+    FROM (SELECT DISTINCT booking_date, currency, day_total FROM filtered) sums
+    GROUP BY booking_date
 )
-SELECT f.day_total, f.filtered_count, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+SELECT daily.day_totals, f.day_total, f.filtered_count, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        (cashflut_iban(t.counterparty_iban) <> ''
         AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
         AND EXISTS (
@@ -173,7 +177,7 @@ SELECT f.day_total, f.filtered_count, t.id, t.account_id, COALESCE(a.iban, '')::
        tm.id AS tax_mark_id, t.withhold_text, matched.user_id AS matched_user_id, matched.person_id AS matched_person_id,
        (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
-FROM filtered f JOIN transactions t ON t.id=f.id
+FROM filtered f JOIN daily ON daily.booking_date = f.booking_date JOIN transactions t ON t.id=f.id
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id

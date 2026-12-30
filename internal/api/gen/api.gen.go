@@ -8,6 +8,7 @@ package gen
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -3584,7 +3585,7 @@ type CategoryUpdate struct {
 	// Name A name of 1 to 100 characters, or null for the translated name.
 	//
 	// Examples: Garden
-	Name *string `json:"name"`
+	Name json.RawMessage `json:"name"`
 }
 
 // ConnectionState pending: no consent yet. active: Cashflut can read. expired: the consent ended. revoked: the bank closed it.
@@ -7242,6 +7243,11 @@ type OverviewLine struct {
 	//
 	// Examples: Rent
 	Name string `json:"name"`
+
+	// TargetId Contract or income for this occurrence.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TargetId *openapi_types.UUID `json:"target_id,omitempty"`
 }
 
 // OverviewLineKind Estimates are unconfirmed receipts.
@@ -9794,6 +9800,11 @@ type Transaction struct {
 	//
 	// Examples: -11.60
 	DayTotal *string `json:"day_total,omitempty"`
+
+	// DayTotals Signed booked sums by currency for this date across all filtered pages, excluding pending entries.
+	//
+	// Examples: {"EUR":"-11.60","USD":"20.00"}
+	DayTotals *map[string]string `json:"day_totals,omitempty"`
 
 	// FilteredCount Number of matching bookings across all dates and currencies before pagination.
 	//

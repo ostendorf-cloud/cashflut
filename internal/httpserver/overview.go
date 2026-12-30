@@ -121,7 +121,7 @@ func overviewLine(p contract.Payment) gen.OverviewLine {
 		kind = "payment"
 	}
 	return gen.OverviewLine{
-		Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
+		TargetId: &p.Target, Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
 		Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due), Late: &p.Late,
 	}
 }

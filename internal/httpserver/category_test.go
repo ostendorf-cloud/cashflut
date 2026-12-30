@@ -525,11 +525,21 @@ func TestDeleteACategory(t *testing.T) {
 
 	// A default takes a name and gives it up again. An own category always has one.
 	var renamed gen.Category
-	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": " Moved "}, http.StatusOK, &renamed)
+	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": " Moved ", "color": "pink"}, http.StatusOK, &renamed)
 	if renamed.Name == nil || *renamed.Name != "Moved" {
 		t.Errorf("%+v", renamed)
 	}
-	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": nil}, http.StatusOK, &renamed)
+	path = "/v1/categories/" + transfers.Id.String()
+	p.refused(http.MethodPatch, path, map[string]any{"color": "green"}, 400, "invalid_request")
+	starter := p.category(space, "transfers")
+	if starter.Name == nil || *starter.Name != "Moved" || starter.Color == nil || *starter.Color != "pink" {
+		t.Fatal("missing name changed starter")
+	}
+	p.do(http.MethodPatch, path, map[string]any{"name": "Again"}, http.StatusOK, &renamed)
+	if renamed.Color == nil || *renamed.Color != "pink" {
+		t.Fatal("name edit lost mark")
+	}
+	p.do(http.MethodPatch, path, map[string]any{"name": nil}, http.StatusOK, &renamed)
 	if renamed.Name != nil {
 		t.Errorf("%+v", renamed)
 	}

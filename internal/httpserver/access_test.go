@@ -355,6 +355,14 @@ func TestDayTotalBeforeCursor(t *testing.T) {
 		}
 		f.exec(t, "UPDATE transactions SET booking_date='2026-12-01',purpose=$2,amount=$3,currency='EUR' WHERE id=$1", rows[i].Id, purpose, amount)
 	}
+	f.exec(t, "UPDATE transactions SET currency='USD',purpose='splitday' WHERE id=$1", rows[2].Id)
+	var multi gen.TransactionList
+	p.get("/v1/transactions?q=splitday&limit=1", &multi)
+	sums := multi.Items[0].DayTotals
+	if sums == nil || strings.TrimRight((*sums)["EUR"], "0") != "-11.6" || strings.TrimRight((*sums)["USD"], "0") != "20." {
+		t.Fatal("missing currency before pagination")
+	}
+	f.exec(t, "UPDATE transactions SET purpose='different' WHERE id=$1", rows[2].Id)
 	path := "/v1/transactions?q=splitday&limit=1"
 	var first, second gen.TransactionList
 	p.get(path, &first)

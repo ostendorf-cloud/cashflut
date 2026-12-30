@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 
@@ -53,7 +54,11 @@ func (a *api) UpdateCategory(ctx context.Context, r gen.UpdateCategoryRequestObj
 	if r.Body == nil || (r.Body.Icon != nil && !r.Body.Icon.Valid()) || (r.Body.Color != nil && !r.Body.Color.Valid()) {
 		return nil, fault.Invalid
 	}
-	c, err := a.Categories.Rename(ctx, userFrom(ctx).ID, r.Id, r.Body.Name, (*string)(r.Body.Icon), (*string)(r.Body.Color))
+	var name *string
+	if json.Unmarshal(r.Body.Name, &name) != nil {
+		return nil, fault.Invalid
+	}
+	c, err := a.Categories.Rename(ctx, userFrom(ctx).ID, r.Id, name, (*string)(r.Body.Icon), (*string)(r.Body.Color))
 	if err != nil {
 		return nil, err
 	}

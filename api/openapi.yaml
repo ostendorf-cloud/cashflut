@@ -10851,6 +10851,12 @@ components:
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        day_totals:
+          type: "object"
+          description: "Signed booked sums by currency for this date across all filtered pages, excluding pending entries."
+          additionalProperties:
+            type: "string"
+          examples: [{"EUR": "-11.60", "USD": "20.00"}]
         day_total:
           type: "string"
           description: "Signed sum of all booked entries matching the list filters on this booking date in this currency, before pagination. Excludes pending entries."
@@ -12556,6 +12562,7 @@ components:
       description: "A balance, occurrence or excluded account."
       required: ["account_id", "name", "kind", "currency"]
       properties:
+        target_id: { type: "string", format: "uuid", description: "Contract or income for this occurrence.", examples: ["01970000-0000-7000-8000-000000000001"] }
         late:
           type: "boolean"
           description: "A contribution is still unpaid after its due date."
@@ -15532,6 +15539,8 @@ components:
           $ref: "#/components/schemas/CategoryColor"
         name:
           type: ["string", "null"]
+          x-go-type: "json.RawMessage"
+          x-go-type-skip-optional-pointer: true
           description: "A name of 1 to 100 characters, or null for the translated name."
           maxLength: 100
           examples: ["Garden"]
