@@ -367,3 +367,51 @@ func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
 	check(false, a.Id, "5.00", "500.00")
 	check(true, b.Id, "20.00", "300.00")
 }
+
+func TestIncomeOriginalAfterSwitch(t *testing.T) {
+	t.Parallel()
+	for _, shared := range []bool{false, true} {
+		f := newFixture(t)
+		p := f.signIn(t, ada)
+		other := p
+		if shared {
+			other = f.signIn(t, grace)
+		}
+		a := p.manualAccount("Old", "cash", "1000")
+		b := other.manualAccount("New", "cash", "1000")
+		if shared {
+			h := makeHousehold(t, p, other)
+			p.share(a.Id, h.Id, nil)
+			other.share(b.Id, h.Id, nil)
+		}
+		p.monthly(a.Id, "300", "Employer")
+		var report gen.RecurringReport
+		p.get("/v1/recurring", &report)
+		item := report.Groups[0].Items[0]
+		input := incomeBody(a.Id, "300", item.NextDueOn)
+		input.SuggestionId = &item.Id
+		input.CounterpartyName = item.CounterpartyName
+		p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+		var saved gen.RecurringReport
+		p.get("/v1/recurring", &saved)
+		id := saved.Groups[0].Items[0].Id
+		tx := other.pay(b.Id, "350", "New employer", today())
+		other.do(http.MethodPut, "/v1/transactions/"+tx.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+		var data gen.DataExport
+		other.get("/v1/exports/data", &data)
+		var all []gen.SavedIncome
+		for _, account := range data.Accounts {
+			all = append(all, (*account.RecurringIncomes)...)
+			if len(*account.IncomeRejections) != 0 {
+				t.Fatal("original exported as rejection")
+			}
+		}
+		if len(all) != 1 || all[0].Id != id || all[0].AccountId != b.Id {
+			t.Fatal("missing switched income")
+		}
+		original := all[0].Original
+		if shared && original != nil || !shared && (original == nil || original.AccountId != a.Id) {
+			t.Fatal("incorrect original for managed accounts")
+		}
+	}
+}

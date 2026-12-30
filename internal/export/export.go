@@ -469,8 +469,10 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 	if err != nil {
 		return nil, err
 	}
+	incomeAccounts := make(map[uuid.UUID]*Account, len(incomes))
 	for _, r := range incomes {
 		if a := byID[r.AccountID]; a != nil {
+			incomeAccounts[r.ID] = a
 			a.Incomes = append(a.Incomes, r)
 		}
 	}
@@ -479,7 +481,15 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 		return nil, err
 	}
 	for _, r := range rejected {
-		if a := byID[r.AccountID]; a != nil {
+		a := byID[r.AccountID]
+		if a == nil {
+			continue
+		}
+		// An accepted suggestion belongs with its income only when both accounts are managed.
+		if r.IncomeID != nil {
+			a = incomeAccounts[*r.IncomeID]
+		}
+		if a != nil {
 			a.IncomeRejections = append(a.IncomeRejections, r)
 		}
 	}
