@@ -9,7 +9,7 @@ WITH own AS (
     WHERE a.iban <> '' AND (a.space_id = @space_id
         OR EXISTS (SELECT 1 FROM spaces s WHERE s.id = @space_id AND s.kind = 'personal'))
 ), contributions AS (
-    SELECT c.id FROM cashflut_household_contributions(@space_id) AS c (id)
+    SELECT transaction_id AS id FROM contribution_matches
 ), sorted AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
@@ -18,6 +18,7 @@ WITH own AS (
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id
+          AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')
           AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
           AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
           AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
@@ -41,7 +42,8 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'));
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai')
+    AND NOT EXISTS (SELECT FROM categories previous WHERE previous.id = t.category_id AND previous.key = 'contributions'));
 
 -- name: MoveCategories :exec
 -- After an account moved: manual values get the category of the new space. A recognized transfer
@@ -74,7 +76,7 @@ LIMIT 2000;
 
 -- name: ListCategoriesOfSpace :many
 -- Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
-SELECT id, space_id, parent_id, key, name, kind, position FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
 WHERE space_id = @space_id
 ORDER BY created_at, id
 LIMIT 2000;
@@ -83,8 +85,8 @@ LIMIT 2000;
 SELECT count(*) FROM categories WHERE space_id = @space_id;
 
 -- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position)
-VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position);
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
+VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position, @withhold_text);
 
 -- name: RenameCategory :exec
 UPDATE categories SET name = @name, updated_at = now() WHERE id = @id AND space_id = @space_id;
@@ -109,10 +111,11 @@ WHERE space_id = @space_id AND category_id = ANY(@ids::uuid[]);
 
 -- name: ListCategoryRules :many
 -- The rules of the spaces of a person, or one of them, in the order they apply.
-SELECT r.id, r.space_id, r.category_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
+SELECT r.id, r.space_id, r.category_id, r.person_id, hp.user_id AS member_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
        COALESCE(r.amount_min::text, '')::text AS amount_min, COALESCE(r.amount_max::text, '')::text AS amount_max,
        r.merchant_category_code
 FROM category_rules r
+LEFT JOIN household_people hp ON hp.id=r.person_id
 JOIN spaces s ON s.id = r.space_id
 WHERE r.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('space_id')::uuid IS NULL OR r.space_id = sqlc.narg('space_id'))
@@ -124,15 +127,15 @@ LIMIT 1000;
 SELECT count(*) FROM category_rules WHERE space_id = @space_id;
 
 -- name: InsertCategoryRule :exec
-INSERT INTO category_rules (id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
+INSERT INTO category_rules (person_id,id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
                             amount_min, amount_max, merchant_category_code)
-VALUES (@id, @space_id, @category_id, @priority, @counterparty, @counterparty_iban, @purpose,
+VALUES (sqlc.narg('person_id'),@id, @space_id, @category_id, @priority, @counterparty, @counterparty_iban, @purpose,
         CAST(CAST(sqlc.narg('amount_min') AS text) AS numeric), CAST(CAST(sqlc.narg('amount_max') AS text) AS numeric),
         @merchant_category_code);
 
 -- name: UpdateCategoryRule :exec
 UPDATE category_rules
-SET category_id = @category_id, priority = @priority, counterparty = @counterparty,
+SET person_id=sqlc.narg('person_id'), category_id = @category_id, priority = @priority, counterparty = @counterparty,
     counterparty_iban = @counterparty_iban, purpose = @purpose,
     amount_min = CAST(CAST(sqlc.narg('amount_min') AS text) AS numeric),
     amount_max = CAST(CAST(sqlc.narg('amount_max') AS text) AS numeric),
@@ -149,7 +152,8 @@ WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
 FROM transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = @rule_id
 WHERE t.space_id = @space_id
-  AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
+  AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')
+          AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
   AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
   AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)

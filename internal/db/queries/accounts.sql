@@ -129,9 +129,13 @@ SELECT t.id, t.account_id, a.name AS account_name, t.space_id, t.booking_date::t
            ORDER BY pm.kind DESC
        )::uuid[] AS project_ids,
        -- The own mark for the tax return.
-       tm.id AS tax_mark_id
+       tm.id AS tax_mark_id, t.withhold_text, matched.user_id AS matched_user_id, matched.person_id AS matched_person_id,
+       (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
+        AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
+LEFT JOIN categories c ON c.id = t.category_id
+LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = sqlc.arg(user_id)
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('id')::uuid IS NULL OR t.id = sqlc.narg('id'))
@@ -269,3 +273,21 @@ FROM accounts a JOIN account_currencies u ON u.account_id = a.id
 WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
 ORDER BY a.id, u.currency
 LIMIT 5000;
+
+-- name: ListPersonShares :many
+SELECT a.id AS account_id, p.id AS person_id, COALESCE(s.percent, 0.00)::text AS percent
+FROM accounts a JOIN household_people p ON p.space_id = a.space_id AND p.user_id IS NULL
+LEFT JOIN household_person_shares s ON s.account_id = a.id AND s.person_id = p.id
+WHERE a.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
+ORDER BY a.id, p.created_at, p.id LIMIT 100000;
+
+-- name: DeletePersonShares :exec
+DELETE FROM household_person_shares WHERE account_id = @account_id;
+
+-- name: InsertPersonShare :exec
+INSERT INTO household_person_shares (space_id, account_id, person_id, percent)
+VALUES (@space_id, @account_id, @person_id, CAST(@percent::text AS numeric));
+
+-- name: AssignedPercent :one
+SELECT (COALESCE((SELECT sum(percent) FROM account_shares s WHERE s.account_id = @account_id), 0)
+    + COALESCE((SELECT sum(percent) FROM household_person_shares s WHERE s.account_id = @account_id), 0))::text AS percent;

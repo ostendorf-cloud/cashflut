@@ -176,18 +176,23 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			}
 		}
 		// A validation scan must allow AccessShare and RowExclusive locks on bookings.
-		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql")
+		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql") ||
+			strings.HasSuffix(source.Path, "_household_claims.sql") || strings.HasSuffix(source.Path, "_contribution_targets.sql")
 		if validation {
 			if _, err := conn.ExecContext(t.Context(), `CREATE FUNCTION check_scan_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
         BEGIN
-          IF current_query() LIKE '%VALIDATE CONSTRAINT transactions_%' AND EXISTS (
-            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation='transactions'::regclass
+          IF (current_query() LIKE '%VALIDATE CONSTRAINT %' OR tg_tag='CREATE INDEX') AND EXISTS (
+            SELECT FROM pg_locks WHERE pid=pg_backend_pid() AND relation IN ('transactions'::regclass,'household_invitations'::regclass,'category_rules'::regclass,'recurring_incomes'::regclass)
               AND mode IN ('AccessExclusiveLock','ExclusiveLock','ShareRowExclusiveLock','ShareLock')
-          ) THEN RAISE EXCEPTION 'blocking validation lock'; END IF;
+          ) THEN RAISE EXCEPTION 'blocking scan lock'; END IF;
         END $$;
-        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE') EXECUTE FUNCTION check_scan_lock()`); err != nil {
+        CREATE EVENT TRIGGER check_scan ON ddl_command_end WHEN TAG IN ('ALTER TABLE','CREATE INDEX') EXECUTE FUNCTION check_scan_lock()`); err != nil {
 				t.Fatal(err)
 			}
+		}
+		contributions := strings.HasSuffix(source.Path, "_contribution_members.sql")
+		if contributions {
+			seedContributionUpgrade(t, conn)
 		}
 		before := schema(t, conn)
 		purchaseShares := strings.HasSuffix(source.Path, "_tax_purchase_shares.sql")
@@ -203,6 +208,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if contributions {
+			checkContributionUpgrade(t, conn)
+		}
 		if validation {
 			if _, err := conn.ExecContext(t.Context(), "DROP EVENT TRIGGER check_scan; DROP FUNCTION check_scan_lock()"); err != nil {
 				t.Fatal(err)
@@ -433,6 +441,29 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			var kept bool
 			if err := conn.QueryRowContext(t.Context(), "DELETE FROM repayment_rules RETURNING recipient='shop' AND payer='Work'").Scan(&kept); err != nil || !kept {
 				t.Fatalf("lost repayment rule: %v", err)
+			}
+		}
+		if strings.HasSuffix(source.Path, "_household_people.sql") {
+			var space string
+			if err := conn.QueryRowContext(t.Context(), `INSERT INTO spaces(id,kind,name)
+				VALUES(uuidv7(),'household','test') RETURNING id`).Scan(&space); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(t.Context(), `WITH person AS (
+				INSERT INTO household_people(space_id,name) VALUES($1,'test') RETURNING id,space_id)
+				INSERT INTO household_person_pictures(space_id,person_id,object_key,key_id,content_type,size_bytes)
+				SELECT space_id,id,'files/' || space_id,'test','image/png',1 FROM person`, space); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "downgrade would remove household entries") {
+				t.Fatalf("populated household rollback: %v", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM spaces WHERE id=$1", space); err != nil {
+				t.Fatal(err)
+			}
+			var queued bool
+			if err := conn.QueryRowContext(t.Context(), "DELETE FROM file_deletions WHERE object_key=$1 RETURNING true", "files/"+space).Scan(&queued); err != nil || !queued {
+				t.Fatalf("missing picture cleanup: %v", err)
 			}
 		}
 		if purchaseShares {
@@ -916,5 +947,48 @@ func checkInterestTaxMigration(t *testing.T, conn *sql.DB, provider *goose.Provi
 	}
 	if _, err := conn.ExecContext(t.Context(), "DELETE FROM interest_tax_settings"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func seedContributionUpgrade(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	_, err := conn.ExecContext(t.Context(), `
+ INSERT INTO users(id,issuer,subject,email) VALUES(uuidv7(),'i','other','other@example.com');
+ INSERT INTO spaces(id,kind,name) VALUES(uuidv7(),'household','upgrade'),(uuidv7(),'personal','other');
+ SELECT cashflut_add_default_categories(id,kind) FROM spaces WHERE name='upgrade';
+ INSERT INTO space_members(id,space_id,kind,user_id)
+ SELECT uuidv7(),s.id,s.kind,u.id FROM spaces s CROSS JOIN users u
+ WHERE (s.name='upgrade' AND u.subject IN ('s','other')) OR (s.name='other' AND u.subject='other');
+ INSERT INTO accounts(id,space_id,managed_by,name,kind,currency,iban)
+ SELECT uuidv7(),m.space_id,m.user_id,'legacy','current','EUR',v.iban
+ FROM space_members m JOIN users u ON u.id=m.user_id
+ CROSS JOIN (VALUES('shared'),('unique')) v(iban)
+ WHERE m.kind='personal' AND (u.subject='s' OR (u.subject='other' AND v.iban='shared'));
+ INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+ SELECT uuidv7(),s.id,u.id,'joint','current','EUR' FROM spaces s CROSS JOIN users u WHERE s.name='upgrade' AND u.subject='s';
+ INSERT INTO account_shares(id,space_id,account_id,user_id,percent)
+ SELECT uuidv7(),space_id,id,managed_by,100 FROM accounts WHERE name='joint';
+ INSERT INTO transactions(id,space_id,account_id,source_key,booking_date,amount,currency,raw_payload,key_id,counterparty_iban,category_source,category_id)
+ SELECT uuidv7(),a.space_id,a.id,v.k,current_date,100,'EUR','r','k',v.iban,v.src,c.id
+ FROM accounts a JOIN categories c ON a.space_id=c.space_id AND c.key='contributions'
+ CROSS JOIN (VALUES('ambiguous','shared','transfer'),('single','unique','transfer'),('explicit','shared','manual'),('chosen','shared','rule')) v(k,iban,src)
+ WHERE a.name='joint';`)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkContributionUpgrade(t *testing.T, conn *sql.DB) {
+	t.Helper()
+	var ok bool
+	err := conn.QueryRowContext(t.Context(), `SELECT count(*)=4 AND count(v.transaction_id)=1 AND bool_and(
+ CASE t.source_key WHEN 'ambiguous' THEN t.category_id IS NULL AND t.category_source IS NULL AND v.adjusted=100
+ ELSE c.key='contributions' AND t.category_source=CASE t.source_key WHEN 'single' THEN 'transfer' WHEN 'explicit' THEN 'manual' ELSE 'rule' END AND v.transaction_id IS NULL END IS TRUE)
+ FROM transactions t JOIN accounts a ON a.id=t.account_id
+ LEFT JOIN categories c ON c.id=t.category_id
+ LEFT JOIN counted_transactions v ON v.transaction_id=t.id AND v.view='person'
+ WHERE a.name='joint'`).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("wrong contribution categories or personal figures after upgrade: %v", err)
 	}
 }

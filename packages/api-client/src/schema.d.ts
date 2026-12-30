@@ -41,6 +41,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/households/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare contributions and costs
+         * @description Only members see signed contributions and costs for the selected month and all time in each currency. Shared repayments reduce both sides. Invalid months return invalid_request.
+         */
+        get: operations["compareHousehold"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/households/{id}": {
         parameters: {
             query?: never;
@@ -63,6 +83,66 @@ export interface paths {
          * @description Every member may rename it.
          */
         patch: operations["updateHousehold"];
+        trace?: never;
+    };
+    "/v1/households/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add someone without sign-in
+         * @description A member can add a name without granting access. Returns invalid_request for an empty name or more than 100 entries.
+         */
+        post: operations["addHouseholdPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/households/{id}/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Edit a household entry
+         * @description Replace the name, color and registered IBANs. Duplicate or invalid IBANs and stale revisions return invalid_request.
+         */
+        put: operations["updateHouseholdPerson"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/households/{id}/people/{person_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a household entry
+         * @description Choose a replacement or leave each allocation unassigned. Stale or incomplete choices return invalid_request. The bookings stay.
+         */
+        post: operations["removeHouseholdPerson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/households/{id}/leave": {
@@ -657,6 +737,50 @@ export interface paths {
          * @description For every person who sees the account.
          */
         get: operations["getAccountPictureContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/household-people/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload a picture for a household entry
+         * @description A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Any household member may replace it.
+         */
+        put: operations["uploadHouseholdPersonPicture"];
+        post?: never;
+        /**
+         * Remove the picture of a household entry
+         * @description Any member may remove it. An entry without a picture answers 404.
+         */
+        delete: operations["deleteHouseholdPersonPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/household-person-pictures/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture of a household entry
+         * @description For every person who sees the entry.
+         */
+        get: operations["getHouseholdPersonPictureContent"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3922,6 +4046,145 @@ export interface components {
             name: string;
             /** @description Every member. All members are equal. */
             members: components["schemas"]["Person"][];
+            /** @description Entries without sign-in or access. */
+            people?: components["schemas"]["HouseholdPerson"][];
+        };
+        /** @description A person without sign-in. */
+        HouseholdPerson: {
+            /**
+             * Format: uuid
+             * @description The household entry.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            id: string;
+            /**
+             * @description The name shown to members.
+             * @example Alex
+             */
+            name: string;
+            /**
+             * Format: uuid
+             * @description The uploaded picture, when available.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            picture_id?: string;
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /**
+             * @description Optional color.
+             * @enum {string}
+             */
+            color?: "blue" | "green" | "red" | "orange";
+            /** @description Registered IBANs. */
+            ibans: string[];
+        };
+        /** @description Replacement values for an entry. */
+        HouseholdPersonInput: {
+            /**
+             * @description A nonblank name.
+             * @example Alex
+             */
+            name: string;
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /**
+             * @description Optional color.
+             * @enum {string}
+             */
+            color?: "blue" | "green" | "red" | "orange";
+            /** @description Registered IBANs. */
+            ibans: string[];
+            /**
+             * Format: uuid
+             * @description Also register the counterparty IBAN of this visible household booking.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            transaction_id?: string;
+        };
+        /** @description The shares to reassign or leave unassigned. */
+        RemoveHouseholdPersonInput: {
+            /**
+             * Format: date-time
+             * @description The revision read before editing.
+             * @example 2026-01-01T00:00:00Z
+             */
+            updated_at: string;
+            /** @description One choice per positive share. */
+            allocations: components["schemas"]["AllocationChoice"][];
+        };
+        /** @description Give the current share to one target or omit both targets to leave it unassigned. */
+        AllocationChoice: {
+            /**
+             * Format: uuid
+             * @description The household account.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            account_id: string;
+            /**
+             * @description Current share as shown on the account.
+             * @example 40.00
+             */
+            percent: string;
+            /**
+             * Format: uuid
+             * @description A member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
+             * @description Another entry.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+        };
+        /** @description Amounts for one user or one entry, at current shares rounded per booking. */
+        HouseholdComparison: {
+            /**
+             * Format: uuid
+             * @description A member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
+             * @description An entry without sign-in.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * @description The currency.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Contributions in the month.
+             * @example 300.00
+             */
+            paid: string;
+            /**
+             * @description Costs in the month.
+             * @example 400.00
+             */
+            cost: string;
+            /**
+             * @description All contributions.
+             * @example 900.00
+             */
+            total_paid: string;
+            /**
+             * @description All costs.
+             * @example 1200.00
+             */
+            total_cost: string;
         };
         /** @description The name of a household. */
         HouseholdInput: {
@@ -3933,6 +4196,12 @@ export interface components {
         };
         /** @description Whom to invite. */
         InvitationInput: {
+            /**
+             * Format: uuid
+             * @description An unclaimed entry in this household. Acceptance converts its allocations to member shares. An unavailable target returns not_found.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
             /**
              * @description The address of the person.
              * @example partner@example.com
@@ -4756,6 +5025,8 @@ export interface components {
             iban: string | null;
             space: components["schemas"]["SpaceRef"];
             managed_by: components["schemas"]["Person"];
+            /** @description Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed. */
+            person_shares?: components["schemas"]["PersonShare"][];
             /** @description The shares of a household account. Empty for a personal account. */
             shares: components["schemas"]["Share"][];
             /**
@@ -4891,6 +5162,20 @@ export interface components {
              */
             file: string;
         };
+        /** @description A percentage for one entry without sign-in. */
+        PersonShare: {
+            /**
+             * Format: uuid
+             * @description The member.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            person_id: string;
+            /**
+             * @description The share in percent.
+             * @example 50.00
+             */
+            percent: string;
+        };
         /** @description A share to set. */
         ShareInput: {
             /**
@@ -4913,6 +5198,8 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             household_id: string | null;
+            /** @description Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed. */
+            person_shares?: components["schemas"]["PersonShare"][];
             /** @description The shares. Left out on assignment, the members get equal parts. */
             shares?: components["schemas"]["ShareInput"][];
         };
@@ -5433,10 +5720,27 @@ export interface components {
              */
             counterparty_name: string;
             /**
-             * @description Its IBAN.
+             * @description The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member.
              * @example DE02120300000000202051
              */
             counterparty_iban: string;
+            /**
+             * Format: uuid
+             * @description The uniquely matched entry without sign-in.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            matched_person_id?: string;
+            /**
+             * Format: uuid
+             * @description The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts.
+             * @example 01940000-0000-7000-8000-000000000001
+             */
+            matched_user_id?: string;
+            /**
+             * @description An explicit category prevents the matched payment from counting as a contribution. Set the contribution category to confirm.
+             * @example true
+             */
+            contribution_conflict?: boolean;
             /**
              * @description The purpose text.
              * @example Invoice 42
@@ -6219,6 +6523,30 @@ export interface components {
              * @example Home
              */
             name: string;
+            /** @description Entries without sign-in and their registered IBANs. */
+            people?: components["schemas"]["HouseholdPerson"][];
+            /** @description Allocations for entries without sign-in. */
+            person_shares?: components["schemas"]["AllocationChoice"][];
+            /** @description Household rules with an explicit target. */
+            rules?: components["schemas"]["CategoryRule"][];
+            /** @description Monthly contribution schedules for the household. */
+            contributions?: components["schemas"]["SavedIncome"][];
+            /** @description IBANs explicitly registered for members who joined later. */
+            registrations?: components["schemas"]["MemberRegistration"][];
+        };
+        /** @description A household registration. No inferred private data. */
+        MemberRegistration: {
+            /**
+             * Format: uuid
+             * @description The linked member.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id: string;
+            /**
+             * @description The registered account number.
+             * @example DE89370400440532013000
+             */
+            iban: string;
         };
         /** @description A bank connection without its session. */
         ExportConnection: {
@@ -6387,6 +6715,18 @@ export interface components {
         IncomeInput: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6498,6 +6838,18 @@ export interface components {
         SavedIncome: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The receiving account.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -6586,6 +6938,38 @@ export interface components {
         };
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
+            /**
+             * Format: uuid
+             * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for monthly household contributions. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * @description Original due date of a monthly contribution. Keep this date when editing to preserve the schedule.
+             * @example 2026-01-31
+             */
+            first_due_on?: string;
+            /**
+             * @description A contribution is still unpaid after its due date.
+             * @example true
+             */
+            late?: boolean;
+            /**
+             * @description Unpaid contribution for this month in full.
+             * @example 100.00
+             */
+            outstanding?: string;
+            /**
+             * @description Unpaid contributions from earlier months.
+             * @example 50.00
+             */
+            arrears?: string;
             /**
              * @description Full amount before applying a share, for editing.
              * @example 120.00
@@ -6791,6 +7175,11 @@ export interface components {
         };
         /** @description A balance, occurrence or excluded account. */
         OverviewLine: {
+            /**
+             * @description A contribution is still unpaid after its due date.
+             * @example true
+             */
+            late?: boolean;
             /**
              * @description ISO 4217.
              * @example EUR
@@ -9438,6 +9827,18 @@ export interface components {
         CategoryRuleInput: {
             /**
              * Format: uuid
+             * @description An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
+            /**
+             * Format: uuid
              * @description The category the rule sets.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -9496,6 +9897,18 @@ export interface components {
         };
         /** @description A rule of a space. */
         CategoryRule: {
+            /**
+             * Format: uuid
+             * @description An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            person_id?: string;
+            /**
+             * Format: uuid
+             * @description A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            user_id?: string;
             /**
              * Format: uuid
              * @description The id.
@@ -10432,6 +10845,41 @@ export interface operations {
             409: components["responses"]["Problem"];
         };
     };
+    compareHousehold: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The booking month. Defaults to this month in UTC.
+                 * @example 2026-06
+                 */
+                month?: string;
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdComparison"][];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
     getHousehold: {
         parameters: {
             query?: never;
@@ -10476,6 +10924,118 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HouseholdInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    addHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    updateHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description An entry in this household.
+                 * @example 01970000-0000-7000-8000-000000000003
+                 */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdPersonInput"];
+            };
+        };
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    removeHouseholdPerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+                /**
+                 * @description An entry in this household.
+                 * @example 01970000-0000-7000-8000-000000000003
+                 */
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveHouseholdPersonInput"];
             };
         };
         responses: {
@@ -11708,6 +12268,105 @@ export interface operations {
         };
     };
     getAccountPictureContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the picture.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    /**
+                     * @description The answer has a file name.
+                     * @example attachment
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    uploadHouseholdPersonPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the entry.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AccountPictureInput"];
+            };
+        };
+        responses: {
+            /** @description Picture saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    deleteHouseholdPersonPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id of the entry.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    getHouseholdPersonPictureContent: {
         parameters: {
             query?: never;
             header?: never;

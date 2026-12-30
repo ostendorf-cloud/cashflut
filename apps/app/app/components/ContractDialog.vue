@@ -28,8 +28,16 @@ const form = ref(emptyContract())
 const errors = ref<ContractErrors>({})
 const failure = ref<unknown>(null)
 
+const target = ref('')
+const { choices: targets, session } = useHouseholdEntries()
+const shared = computed(
+  () =>
+    props.accounts.find((a) => a.id === form.value.account_id)?.space.id === session.household?.id &&
+    !!session.household,
+)
 watch(open, (value) => {
   if (!value) return
+  target.value = props.income?.user_id ?? (props.income?.person_id ? 'person:' + props.income.person_id : '')
   if (props.income) {
     const row = props.income
     form.value = {
@@ -41,7 +49,7 @@ watch(open, (value) => {
       amount: amountInput(locale.value, row.full_amount),
       counterparty_name: row.counterparty_name,
       counterparty_iban: row.counterparty_iban,
-      next_due_on: row.next_due_on,
+      next_due_on: row.first_due_on ?? row.next_due_on,
       interval: row.interval,
       interval_count: String(row.interval_count ?? 6),
       interval_unit: row.interval_unit ?? 'month',
@@ -118,6 +126,7 @@ async function save() {
       await saveIncome.mutateAsync({
         id: props.income?.estimate ? undefined : props.income?.id,
         input: {
+          ...contributionTarget(shared.value ? target.value : ''),
           account_id,
           name,
           amount,
@@ -126,8 +135,8 @@ async function save() {
           interval_count,
           interval_unit,
           next_due_on,
-          counterparty_name,
-          counterparty_iban,
+          counterparty_name: shared.value && target.value ? '' : counterparty_name,
+          counterparty_iban: shared.value && target.value ? '' : counterparty_iban,
           suggestion_id: props.income?.estimate ? props.income.id : undefined,
         },
       })
@@ -198,17 +207,26 @@ async function save() {
     <TextField
       v-model="form.next_due_on"
       type="date"
-      :label="t('contracts.field.nextDue')"
+      :label="target && shared ? t('people.firstDue') : t('contracts.field.nextDue')"
       :error="errors.next_due_on"
       required
     />
+    <SelectField
+      v-if="income !== undefined && shared && !income?.estimate"
+      v-model="target"
+      :label="t('people.target')"
+      :hint="t('people.schedule')"
+      :options="[{ value: '', label: t('people.generic') }, ...targets]"
+    />
     <TextField
+      v-if="!target || !shared"
       v-model="form.counterparty_name"
       :label="t('contracts.field.counterparty')"
       :hint="t('contracts.field.counterpartyHint')"
       :maxlength="200"
     />
     <TextField
+      v-if="!target || !shared"
       v-model="form.counterparty_iban"
       :label="t('contracts.field.iban')"
       :error="errors.counterparty_iban"

@@ -20,6 +20,8 @@ const { day, signedMoney, decimal } = useFormat()
 const { options, name } = useCategories()
 const { saveRule, previewRule, reviewSorting } = useMutations(props.afterSave)
 
+const target = ref('')
+const { choices: targets, session } = useHouseholdEntries()
 const form = reactive<RuleForm>({ ...emptyRule })
 const errors = ref<RuleErrors>({})
 const failure = ref<unknown>(null)
@@ -30,6 +32,7 @@ const previewed = ref('')
 watch(open, (value) => {
   if (!value) return
   const rule = props.rule
+  target.value = rule?.user_id ?? (rule?.person_id ? 'person:' + rule.person_id : '')
   Object.assign(form, emptyRule, props.draft)
   if (rule) {
     Object.assign(form, {
@@ -49,13 +52,15 @@ watch(open, (value) => {
 })
 
 const choices = computed(() => [{ value: '', label: t('rule.field.choose') }, ...options(props.spaceId)])
-const outdated = computed(() => JSON.stringify(ruleInput(form).input) !== previewed.value)
+const outdated = computed(
+  () => JSON.stringify({ ...ruleInput(form).input, ...contributionTarget(target.value) }) !== previewed.value,
+)
 
 function check() {
   const result = ruleInput(form)
   errors.value = result.errors
   failure.value = null
-  return result.input
+  return result.input ? { ...result.input, ...contributionTarget(target.value) } : undefined
 }
 
 async function show(more = false) {
@@ -123,6 +128,13 @@ async function save() {
     <UiAlert v-if="errors.conditions" variant="destructive" role="alert">
       <UiAlertDescription>{{ t(errors.conditions) }}</UiAlertDescription>
     </UiAlert>
+    <SelectField
+      v-if="session.household?.id === spaceId"
+      v-model="target"
+      :options="[{ value: '', label: t('people.generic') }, ...targets]"
+      :label="t('people.target')"
+      :hint="t('people.rule')"
+    />
     <SelectField
       v-model="form.category_id"
       :label="t('rule.field.category')"

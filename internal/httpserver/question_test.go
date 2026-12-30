@@ -376,11 +376,11 @@ func TestTheModelGetsNothingItNeedsNotForAQuestion(t *testing.T) {
 		t.Errorf("%q", got.Queries[0].Transactions[0].Purpose)
 	}
 	model.script(says("See above."))
-	anna.followUp(id, "And Berta Müller?")
+	anna.followUp(id, "And Berta Müller GB 82 WEST 1234 5698 7654 32?")
 
 	for _, body := range model.requests() {
 		for _, hidden := range []string{
-			"DE89", "0532", "4111", "DE02120300000000202051", "Berta", "Mueller", "Müller", "Hidden Savings", "4711",
+			"GB 82", "DE89", "0532", "4111", "DE02120300000000202051", "Berta", "Mueller", "Müller", "Hidden Savings", "4711",
 			booked.Id.String(), account.Id.String(), anna.me.PersonalSpaceId.String(), anna.me.Id.String(), ada, id.String(),
 		} {
 			if strings.Contains(body, hidden) {
@@ -946,5 +946,82 @@ func TestMoveEndsQuestionContext(t *testing.T) {
 	a.refused(http.MethodPost, "/v1/conversations/"+c.Id.String()+"/questions", map[string]string{"question": "again"}, 409, "ai_changed")
 	if len(provider.requests()) != 1 {
 		t.Fatal("moved account context sent again")
+	}
+}
+
+func TestQuestionStopsWhenHouseholdNamesChange(t *testing.T) {
+	t.Parallel()
+	_, model, anna, ben, h, _, _ := shared(t)
+	waiting, open := make(chan struct{}), make(chan struct{})
+	model.answer(func(n int) reply {
+		if n == 0 {
+			close(waiting)
+			<-open
+			return tool("search_transactions", `{"text":"Shop"}`)
+		}
+		return says("{{v1}}")
+	})
+	running := anna.create("Shop", h.Id)
+	<-waiting
+	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, nil)
+	close(open)
+	anna.finished(running.Id)
+	if len(model.requests()) != 1 {
+		t.Fatal("the model received a request prepared with outdated names")
+	}
+}
+
+func TestModelTextAfterLeavingHousehold(t *testing.T) {
+	t.Parallel()
+	f, model, anna, _, h, _, common := shared(t)
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Sampleperson"}, http.StatusCreated, nil)
+	anna.enter(common.Id, "-10", "Sampleperson", "Shopping with Sampleperson")
+	model.script(says("OK"))
+	conversation, _ := anna.ask("Sampleperson")
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
+	f.sweep(t)
+	model.script(tool("search_transactions", `{"text":"Shopping"}`), says("{{v1}}"))
+	if result := anna.followUp(conversation, "Shopping?"); len(result.Queries) != 1 {
+		t.Fatal("missing transaction search")
+	}
+	if len(model.requests()) < 4 {
+		t.Fatal("missing model requests")
+	}
+	for _, request := range model.requests() {
+		if strings.Contains(request, "Sampleperson") {
+			t.Fatal("household name sent to model")
+		}
+	}
+}
+
+func TestFormattedHouseholdDataInModelRequests(t *testing.T) {
+	t.Parallel()
+	f, model, anna, _, h, _, common := shared(t)
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex Smith"}, http.StatusCreated, &h)
+	entry := (*h.People)[0]
+	anna.do(http.MethodPut, "/v1/households/"+h.Id.String()+"/people/"+entry.Id.String(), map[string]any{
+		"name": "Alex Smith", "updated_at": entry.UpdatedAt, "ibans": []string{"DE89370400440532013000"},
+	}, http.StatusOK, nil)
+	const formatted = "IBANDE89+3704+0044+0532+0130+00 " +
+		"A-l-e-x DE89_3704_0044_0532_0130_00 ALEXSM-ITH DE89+3704+0044+0532+0130+00"
+	anna.enter(common.Id, "-10", formatted, "Shopping "+formatted)
+	f.sweep(t)
+	if len(model.requests()) == 0 {
+		t.Fatal("missing sorting request")
+	}
+	model.script(says("OK"))
+	conversation, _ := anna.ask("Shopping " + formatted)
+	model.script(tool("search_transactions", `{"text":"Shopping"}`), says("{{v1}}"))
+	if result := anna.followUp(conversation, "Shopping again "+formatted); len(result.Queries) != 1 {
+		t.Fatal("missing search")
+	}
+	if len(model.requests()) < 4 {
+		t.Fatal("missing question requests")
+	}
+	for _, payload := range model.requests() {
+		if strings.Contains(payload, "A-l-e-x") || strings.Contains(payload, "3704_0044") ||
+			strings.Contains(payload, "ALEXSM") || strings.Contains(payload, "3704+0044") {
+			t.Fatal("formatted household data reached model")
+		}
 	}
 }

@@ -45,11 +45,16 @@ type Data struct {
 	RepaymentSettings []sqlcgen.RepaymentSettingsRow
 	Preferences       contract.Preferences
 	// Household is its name, empty without one.
-	Household    string
-	Applications []sqlcgen.ListBankApplicationsRow
-	Connections  []sqlcgen.ListConnectionsRow
-	Depots       []Depot
-	Accounts     []Account
+	Household     string
+	People        []sqlcgen.ListHouseholdPeopleRow
+	PersonShares  []sqlcgen.ListPersonSharesRow
+	Registrations []sqlcgen.ListMemberRegistrationsRow
+	Rules         []sqlcgen.ListCategoryRulesRow
+	Contributions []sqlcgen.ListRecurringIncomesRow
+	Applications  []sqlcgen.ListBankApplicationsRow
+	Connections   []sqlcgen.ListConnectionsRow
+	Depots        []Depot
+	Accounts      []Account
 	// Shares are the own shares of household accounts, also of accounts of other members.
 	Shares []sqlcgen.ListSharesOfSpacesRow
 	// Budgets are the own ones and those of the household, which the person sees and changes.
@@ -243,6 +248,33 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		switch {
 		case err == nil:
 			out.Household = household.Name
+			if out.People, err = q.ListHouseholdPeople(ctx, household.ID); err != nil {
+				return fmt.Errorf("export household entries: %w", err)
+			}
+			if out.PersonShares, err = q.ListPersonShares(ctx, userID); err != nil {
+				return fmt.Errorf("export household allocations: %w", err)
+			}
+			if out.Registrations, err = q.ListMemberRegistrations(ctx, household.ID); err != nil {
+				return fmt.Errorf("export registrations: %w", err)
+			}
+			rules, err := q.ListCategoryRules(ctx, sqlcgen.ListCategoryRulesParams{UserID: userID, SpaceID: &household.ID})
+			if err != nil {
+				return fmt.Errorf("export household rules: %w", err)
+			}
+			for _, rule := range rules {
+				if rule.PersonID != nil {
+					out.Rules = append(out.Rules, rule)
+				}
+			}
+			incomes, err := q.ListRecurringIncomes(ctx, userID)
+			if err != nil {
+				return fmt.Errorf("export contribution schedules: %w", err)
+			}
+			for _, income := range incomes {
+				if income.SpaceID == household.ID && income.PersonID != nil {
+					out.Contributions = append(out.Contributions, income)
+				}
+			}
 		case !db.IsNoRows(err):
 			return fmt.Errorf("find the household: %w", err)
 		}

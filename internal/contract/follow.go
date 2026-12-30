@@ -49,7 +49,8 @@ type Terms struct {
 type Contract struct {
 	ID, SpaceID uuid.UUID
 	// Household says that the account belongs to the household.
-	Household bool
+	Household    bool
+	WithholdText bool
 	// Share is the own part of the account, from 0 to 1.
 	Share *big.Rat
 	Terms
@@ -57,7 +58,10 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
-	Latest *Charge
+	PersonID, MemberID   *uuid.UUID
+	Outstanding, Arrears *big.Rat
+	Late                 bool
+	Latest               *Charge
 	Contract
 	// LastCharge is the zero time when no charge was recognized.
 	LastCharge time.Time

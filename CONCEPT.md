@@ -37,7 +37,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
 - A person switches each kind of message off for all their devices.
 - Every booked transaction has one category or is unsorted. Rules, transfer detection and confirmed automatic sorting can set it, and a value a person sets is never overwritten.
-- An account belongs to a person or to the household. A household account has a share in percent per member.
+- An account belongs to a person or to the household. Members can add people without giving them access. Each household account has percentage shares. Members compare payments and costs by currency and see outstanding monthly contributions. Joining through a linked invitation keeps the allocation.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
 - A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
 - After all members confirm automatic sorting, the server can apply an existing category at or above the area’s adjusted score threshold. Other suggestions wait for a person. Each conversation uses one area. The server runs the queries and links the answers to transactions.

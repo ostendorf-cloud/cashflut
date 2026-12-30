@@ -246,3 +246,191 @@ func TestInvitations(t *testing.T) {
 	}
 	other.refused(http.MethodGet, path, nil, 404, "not_found")
 }
+
+func TestHouseholdPersonShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	var h gen.Household
+	p.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	body := map[string]string{"name": "Alex"}
+	other.refused(http.MethodPost, path, body, 404, "not_found")
+	p.do(http.MethodPost, path, body, http.StatusCreated, &h)
+	if len(h.Members) != 1 || h.People == nil || len(*h.People) != 1 {
+		t.Fatal("entry changed membership")
+	}
+	id := (*h.People)[0].Id
+	a := p.manualAccount("Shared", "current", "0")
+	path = "/v1/accounts/" + a.Id.String() + "/assignment"
+	p.do(http.MethodPut, path, assign(&h.Id), http.StatusOK, &a)
+	if a.MySharePercent != "50.00" || a.PersonShares == nil || len(*a.PersonShares) != 1 || (*a.PersonShares)[0].Percent != "50.00" {
+		t.Fatal("wrong equal split")
+	}
+	allocation := assign(&h.Id, share{p.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": id, "percent": "40"}}
+	p.do(http.MethodPut, path, allocation, http.StatusOK, &a)
+	p.refused(http.MethodPut, path, assign(&h.Id, share{p.me.Id, "100"}), 422, "shares_exceed")
+	p.do(http.MethodPut, path, assign(&h.Id, share{p.me.Id, "55"}), http.StatusOK, &a)
+	if a.UnassignedPercent != "5.00" || (*a.PersonShares)[0].Percent != "40.00" {
+		t.Fatal("legacy edit lost allocation")
+	}
+	p.do(http.MethodPut, path, assign(nil), http.StatusOK, &a)
+	if len(*a.PersonShares) != 0 {
+		t.Fatal("private account kept household shares")
+	}
+}
+
+func TestOnlyOneHouseholdClaim(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, first, second := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String()
+	owner.do(http.MethodPost, path+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	target := (*h.People)[0].Id
+	a := owner.manualAccount("Shared", "current", "0")
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	owner.addRule(owner.category(h.Id, "contributions").Id, 10, map[string]any{"person_id": target, "purpose": "Deposit"})
+	booking := owner.enter(a.Id, "300", "Alex", "Deposit")
+	f.withModel(t)
+	owner.switchAI(h.Id, true)
+	income := incomeBody(a.Id, "400", today()[:8]+"01")
+	income.PersonId = &target
+	owner.do(http.MethodPost, "/v1/recurring-incomes", income, 204, nil)
+	owner.book(a.Id, today(), "-1000", "Rent")
+	check := func(joined bool) uuid.UUID {
+		t.Helper()
+		var r gen.RecurringReport
+		owner.get("/v1/recurring", &r)
+		schedule := r.Groups[0].Items[0]
+		equalAmounts(t, *schedule.Outstanding, "100")
+		var lines []gen.HouseholdComparison
+		owner.get(path+"/comparison?month="+today()[:7], &lines)
+		for _, line := range lines {
+			if (!joined && line.PersonId != nil && *line.PersonId == target) || (joined && line.UserId != nil && *line.UserId == first.me.Id) {
+				equalAmounts(t, line.Paid, "300")
+				equalAmounts(t, line.Cost, "500")
+				return schedule.Id
+			}
+		}
+		t.Fatal("missing comparison")
+		return uuid.Nil
+	}
+	original := check(false)
+	invite := func(email string) string {
+		t.Helper()
+		var i gen.Invitation
+		owner.do(http.MethodPost, path+"/invitations", map[string]any{"email": email, "person_id": target}, http.StatusCreated, &i)
+		return "/v1/invitations/" + i.Id.String() + "/accept"
+	}
+	one, two := invite(grace), invite(eve)
+	second.refused(http.MethodPost, one, nil, 404, "not_found")
+	first.do(http.MethodPost, one, nil, http.StatusOK, &h)
+	if len(h.Members) != 2 || len(*h.People) != 0 {
+		t.Fatal("claim did not replace entry")
+	}
+	second.refused(http.MethodPost, two, nil, 404, "not_found")
+	if check(true) != original {
+		t.Fatal("claim replaced schedule")
+	}
+	pending := func() bool {
+		t.Helper()
+		for _, space := range first.aiStatus().Spaces {
+			if space.SpaceId == h.Id {
+				return space.Pending != nil && *space.Pending
+			}
+		}
+		t.Fatal("missing household status")
+		return false
+	}
+	if !pending() {
+		t.Fatal("no new confirmation required")
+	}
+	first.switchAI(h.Id, true)
+	if pending() {
+		t.Fatal("confirmation not applied")
+	}
+	first.get("/v1/accounts/"+a.Id.String(), &a)
+	if a.MySharePercent != "50.00" || len(*a.PersonShares) != 0 {
+		t.Fatal("claim changed allocation")
+	}
+	if got := owner.transaction(booking.Id); got.MatchedUserId == nil || *got.MatchedUserId != first.me.Id || got.MatchedPersonId != nil {
+		t.Fatal("claim lost an earlier rule match")
+	}
+	first.do(http.MethodPost, path+"/leave", nil, http.StatusNoContent, nil)
+	if got := owner.transaction(booking.Id); got.MatchedUserId != nil || got.CategoryId != nil {
+		t.Fatal("departure left a targeted category behind")
+	}
+	owner.get(path, &h)
+	if len(h.Members) != 1 || len(*h.People) != 0 {
+		t.Fatal("departure recreated entry")
+	}
+}
+
+func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner := f.signIn(t, ada)
+	var h gen.Household
+	owner.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, http.StatusCreated, &h)
+	path := "/v1/households/" + h.Id.String() + "/people"
+	owner.do(http.MethodPost, path, map[string]string{"name": "Alex"}, http.StatusCreated, &h)
+	person := (*h.People)[0]
+	path += "/" + person.Id.String()
+	a := owner.manualAccount("Shared", "current", "0")
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	owner.importFile(a.Id.String(), upload{file: "Date,Amount,Purpose,IBAN\n" + today() + ",300,Deposit,DE89370400440532013000\n"})
+	row := owner.entries(a.Id, "Deposit")[0]
+	edit := map[string]any{"name": "Alex", "updated_at": person.UpdatedAt, "ibans": []string{}, "transaction_id": row.Id}
+	owner.do(http.MethodPut, path, edit, http.StatusOK, &h)
+	owner.refused(http.MethodPut, path, edit, 400, "invalid_request")
+	got := owner.transaction(row.Id)
+	if got.MatchedPersonId == nil || *got.MatchedPersonId != person.Id || got.CategoryId == nil {
+		t.Fatal("missing match")
+	}
+	allocation := assign(&h.Id, share{owner.me.Id, "60"})
+	allocation["person_shares"] = []map[string]any{{"person_id": person.Id, "percent": "40"}}
+	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", allocation, http.StatusOK, nil)
+	owner.book(a.Id, today(), "-1000", "Rent")
+	owner.book(a.Id, "2020-01-03", "-0.04", "Shop")
+	var comparison []gen.HouseholdComparison
+	owner.get("/v1/households/"+h.Id.String()+"/comparison?month="+today()[:7], &comparison)
+	if len(comparison) != 2 {
+		t.Fatal("missing comparison")
+	}
+	for _, line := range comparison {
+		if line.PersonId != nil {
+			equalAmounts(t, line.Paid, "300")
+			equalAmounts(t, line.Cost, "400")
+			equalAmounts(t, line.TotalCost, "400.02")
+		} else {
+			equalAmounts(t, line.Cost, "600")
+			equalAmounts(t, line.Paid, "0")
+		}
+	}
+	var data, outside gen.DataExport
+	owner.get("/v1/exports/data", &data)
+	f.signIn(t, eve).get("/v1/exports/data", &outside)
+	if outside.Household != nil || data.Household == nil || data.Household.People == nil || data.Household.PersonShares == nil {
+		t.Fatal("wrong household in export")
+	}
+	people, shares := *data.Household.People, *data.Household.PersonShares
+	if len(people) != 1 || people[0].Id != person.Id || len(people[0].Ibans) != 1 || people[0].Ibans[0] != "DE89370400440532013000" ||
+		len(shares) != 1 || shares[0].PersonId == nil || *shares[0].PersonId != person.Id || shares[0].Percent != "40.00" {
+		t.Fatal("missing registration or allocation in export")
+	}
+	remove := map[string]any{"updated_at": (*h.People)[0].UpdatedAt, "allocations": []any{}}
+	owner.refused(http.MethodPost, path+"/remove", remove, 400, "invalid_request")
+	remove["allocations"] = []map[string]any{{"account_id": a.Id, "percent": "40.00", "user_id": owner.me.Id}}
+	owner.do(http.MethodPost, path+"/remove", remove, http.StatusOK, &h)
+	got = owner.transaction(row.Id)
+	if got.MatchedPersonId != nil || got.CategoryId != nil {
+		t.Fatal("obsolete contribution")
+	}
+	owner.get("/v1/accounts/"+a.Id.String(), &a)
+	if a.MySharePercent != "100.00" {
+		t.Fatal("missing replacement share")
+	}
+}

@@ -111,7 +111,24 @@ func toDataExport(data export.Data) gen.DataExport {
 		out.InterestTaxSettings = append(out.InterestTaxSettings, gen.ExportInterestTaxSettings{SpaceId: v.SpaceID.String(), Settings: gen.InterestTaxSettings{Enabled: &v.Enabled, Rate: v.Rate, AnnualAllowance: v.AnnualAllowance, RemainingAllowance: v.RemainingAllowance, RemainingYear: int(v.RemainingYear)}})
 	}
 	if data.Household != "" {
-		out.Household = &gen.ExportHousehold{Name: data.Household}
+		people := []gen.HouseholdPerson{}
+		for _, p := range data.People {
+			people = append(people, gen.HouseholdPerson{PictureId: p.PictureID, Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
+		}
+		shares := []gen.AllocationChoice{}
+		for _, p := range data.PersonShares {
+			shares = append(shares, gen.AllocationChoice{PersonId: &p.PersonID, AccountId: p.AccountID, Percent: p.Percent})
+		}
+		rules := []gen.CategoryRule{}
+		for _, r := range data.Rules {
+			rules = append(rules, toRule(r))
+		}
+		registrations := []gen.MemberRegistration{}
+		for _, r := range data.Registrations {
+			registrations = append(registrations, gen.MemberRegistration{UserId: r.UserID, Iban: r.Iban})
+		}
+		incomes, _ := exportIncome(export.Account{Incomes: data.Contributions})
+		out.Household = &gen.ExportHousehold{Name: data.Household, People: &people, PersonShares: &shares, Registrations: &registrations, Rules: &rules, Contributions: &incomes}
 	}
 	for _, x := range data.Applications {
 		out.BankApplications = append(out.BankApplications, toApplication(x.ID, x.Provider, x.ApplicationID, x.CreatedAt))

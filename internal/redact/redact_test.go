@@ -16,7 +16,13 @@ func TestClean(t *testing.T) {
 		{Email: "ben.becker@example.com"},
 	})
 	for text, want := range map[string]string{
+		"IBANDE89+3704+0044+0532+0130+00":                           "IBAN[number]",
+		"DE89+3704+0044+0532+0130+00":                               "[number]",
+		"ANNALENAMU-ELLER":                                          "[name]",
+		"MÜLLERAN-NALENA":                                           "[name]",
 		"Miete DE89 3704 0044 0532 0130 00 Januar":                  "Miete [number] Januar",
+		"GB 82 WEST 1234 5698 7654 32 rent":                         "[number] rent",
+		"D-E.8 9 3704 0044 0532 0130 00":                            "[number]",
 		"GB82 WEST 1234 5698 7654 32 rent":                          "[number] rent",
 		"NL91ABNA0417164300":                                        "[number]",
 		"IBAN:DE89370400440532013000BIC:COBADEFF":                   "IBAN:[number]BIC:COBADEFF",
@@ -56,5 +62,13 @@ func TestClean(t *testing.T) {
 		if got := r.Clean(text); got != want {
 			t.Errorf("Clean(%q) = %q, want %q", text, got, want)
 		}
+	}
+}
+
+func TestShortHouseholdNames(t *testing.T) {
+	t.Parallel()
+	r := redact.New([]redact.Person{{Name: "李"}, {Name: "47"}, {Name: "Jo\u200bel"}})
+	if r.Clean("李 47 Joel") != "[name] [name] [name]" {
+		t.Fatal("a short or formatted name reached the model")
 	}
 }

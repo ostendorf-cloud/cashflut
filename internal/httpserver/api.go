@@ -68,6 +68,11 @@ func (a *api) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetMeRes
 
 func toHousehold(h household.Household) gen.Household {
 	out := gen.Household{Id: h.ID, Name: h.Name, Members: []gen.Person{}}
+	people := make([]gen.HouseholdPerson, 0, len(h.People))
+	for _, p := range h.People {
+		people = append(people, gen.HouseholdPerson{PictureId: p.PictureID, Id: p.ID, Name: p.Name, Color: (*gen.HouseholdPersonColor)(p.Color), Ibans: p.Ibans, UpdatedAt: p.UpdatedAt})
+	}
+	out.People = &people
 	for _, m := range h.Members {
 		out.Members = append(out.Members, gen.Person{UserId: m.UserID, Name: m.Name, Email: m.Email})
 	}
@@ -102,6 +107,17 @@ func (a *api) UpdateHousehold(ctx context.Context, r gen.UpdateHouseholdRequestO
 		return nil, err
 	}
 	return gen.UpdateHousehold200JSONResponse(toHousehold(h)), nil
+}
+
+func (a *api) AddHouseholdPerson(ctx context.Context, r gen.AddHouseholdPersonRequestObject) (gen.AddHouseholdPersonResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	h, err := a.Households.AddPerson(ctx, userFrom(ctx).ID, r.Id, r.Body.Name)
+	if err != nil {
+		return nil, err
+	}
+	return gen.AddHouseholdPerson201JSONResponse(toHousehold(h)), nil
 }
 
 func (a *api) LeaveHousehold(ctx context.Context, r gen.LeaveHouseholdRequestObject) (gen.LeaveHouseholdResponseObject, error) {
@@ -144,7 +160,7 @@ func (a *api) CreateInvitation(ctx context.Context, r gen.CreateInvitationReques
 	if err != nil {
 		return nil, fmt.Errorf("find the name: %w", err)
 	}
-	i, err := a.Households.Invite(ctx, u.ID, r.Id, r.Body.Email)
+	i, err := a.Households.Invite(ctx, u.ID, r.Id, r.Body.Email, r.Body.PersonId)
 	if err != nil {
 		return nil, err
 	}
@@ -369,6 +385,11 @@ func toAccount(x account.Account) gen.Account {
 	if x.BankKind != nil {
 		out.BankKind, out.KindOverridden = (*gen.AccountKind)(x.BankKind), x.KindOverridden
 	}
+	people := make([]gen.PersonShare, 0, len(x.PersonShares))
+	for _, p := range x.PersonShares {
+		people = append(people, gen.PersonShare{PersonId: p.PersonID, Percent: p.Percent})
+	}
+	out.PersonShares = &people
 	for _, s := range x.Shares {
 		out.Shares = append(out.Shares, gen.Share{UserId: s.UserID, Name: s.Name, Email: s.Email, Percent: s.Percent})
 	}
@@ -462,7 +483,14 @@ func (a *api) AssignAccount(ctx context.Context, r gen.AssignAccountRequestObjec
 			shares = append(shares, account.ShareInput{UserID: s.UserId, Percent: s.Percent})
 		}
 	}
-	x, err := a.Accounts.Assign(ctx, userFrom(ctx).ID, r.Id, r.Body.HouseholdId, shares)
+	var people []account.ShareInput
+	if r.Body.PersonShares != nil {
+		people = []account.ShareInput{}
+		for _, p := range *r.Body.PersonShares {
+			people = append(people, account.ShareInput{UserID: p.PersonId, Percent: p.Percent})
+		}
+	}
+	x, err := a.Accounts.Assign(ctx, userFrom(ctx).ID, r.Id, r.Body.HouseholdId, shares, people)
 	if err != nil {
 		return nil, err
 	}
@@ -502,6 +530,10 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 		BankCode: t.BankCode, MerchantCategoryCode: t.MerchantCategoryCode, Source: gen.TransactionSource(t.Source),
 		CategoryId: t.CategoryID, CategorySource: (*gen.CategorySource)(optional(t.CategorySource)),
 		Suggestion: toSuggestion(t), ProjectIds: nonNil(t.ProjectIds), TaxMarkId: t.TaxMarkID,
+	}
+	if t.MatchedUserID != nil || t.MatchedPersonID != nil {
+		out.MatchedPersonId = t.MatchedPersonID
+		out.MatchedUserId, out.ContributionConflict = t.MatchedUserID, &t.ContributionConflict
 	}
 	if t.CategorySource == "ai" {
 		out.AiScore, out.AiRawScore = scoreValue(t.AiScore), scoreValue(t.AiRawScore)
@@ -577,6 +609,52 @@ func (a *api) ListPendingTransactions(ctx context.Context, r gen.ListPendingTran
 	out := gen.ListPendingTransactions200JSONResponse{Items: []gen.PendingTransaction{}, NextCursor: next}
 	for _, t := range rows {
 		out.Items = append(out.Items, toPending(t))
+	}
+	return out, nil
+}
+
+func (a *api) UpdateHouseholdPerson(ctx context.Context, r gen.UpdateHouseholdPersonRequestObject) (gen.UpdateHouseholdPersonResponseObject, error) {
+	b := r.Body
+	if b == nil || b.Ibans == nil {
+		return nil, fault.Invalid
+	}
+	h, err := a.Households.ChangePerson(ctx, userFrom(ctx).ID, r.Id, r.PersonId, household.Change{Name: b.Name, Color: (*string)(b.Color), IBANs: b.Ibans, Transaction: b.TransactionId, UpdatedAt: b.UpdatedAt}, nil)
+	if err != nil {
+		return nil, err
+	}
+	return gen.UpdateHouseholdPerson200JSONResponse(toHousehold(h)), nil
+}
+
+func (a *api) RemoveHouseholdPerson(ctx context.Context, r gen.RemoveHouseholdPersonRequestObject) (gen.RemoveHouseholdPersonResponseObject, error) {
+	b := r.Body
+	if b == nil || b.Allocations == nil {
+		return nil, fault.Invalid
+	}
+	choices := make([]household.Choice, 0, len(b.Allocations))
+	for _, c := range b.Allocations {
+		choices = append(choices, household.Choice{Account: c.AccountId, User: c.UserId, Person: c.PersonId, Percent: c.Percent})
+	}
+	h, err := a.Households.ChangePerson(ctx, userFrom(ctx).ID, r.Id, r.PersonId, household.Change{UpdatedAt: b.UpdatedAt}, choices)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RemoveHouseholdPerson200JSONResponse(toHousehold(h)), nil
+}
+
+func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdRequestObject) (gen.CompareHouseholdResponseObject, error) {
+	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.CompareHousehold200JSONResponse{}
+	for _, row := range rows {
+		item := gen.HouseholdComparison{Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost}
+		if row.SignedIn {
+			item.UserId = &row.Target
+		} else {
+			item.PersonId = &row.Target
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

@@ -269,7 +269,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 }
 
 const listQuestions = `-- name: ListQuestions :many
-SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at
+SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at, withhold_text
 FROM conversation_questions
 WHERE user_id = $1 AND conversation_id = $2
 ORDER BY id
@@ -291,6 +291,7 @@ type ListQuestionsRow struct {
 	Answer         []byte
 	Queries        []byte
 	CreatedAt      time.Time
+	WithholdText   bool
 }
 
 // The questions of a conversation, oldest first.
@@ -313,6 +314,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 			&i.Answer,
 			&i.Queries,
 			&i.CreatedAt,
+			&i.WithholdText,
 		); err != nil {
 			return nil, err
 		}
@@ -325,7 +327,7 @@ func (q *Queries) ListQuestions(ctx context.Context, arg ListQuestionsParams) ([
 }
 
 const listQuestionsOfPerson = `-- name: ListQuestionsOfPerson :many
-SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at
+SELECT id, conversation_id, question, state, COALESCE(error_code, '')::text AS error_code, running_until, answer, queries, created_at, withhold_text
 FROM conversation_questions
 WHERE user_id = $1
 ORDER BY conversation_id, id
@@ -342,6 +344,7 @@ type ListQuestionsOfPersonRow struct {
 	Answer         []byte
 	Queries        []byte
 	CreatedAt      time.Time
+	WithholdText   bool
 }
 
 // Every question of a person for the export, those of one conversation together, oldest first.
@@ -364,6 +367,7 @@ func (q *Queries) ListQuestionsOfPerson(ctx context.Context, userID uuid.UUID) (
 			&i.Answer,
 			&i.Queries,
 			&i.CreatedAt,
+			&i.WithholdText,
 		); err != nil {
 			return nil, err
 		}

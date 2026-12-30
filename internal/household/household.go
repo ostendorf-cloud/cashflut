@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -34,6 +35,7 @@ type Household struct {
 	ID      uuid.UUID
 	Name    string
 	Members []sqlcgen.ListMembersRow
+	People  []sqlcgen.ListHouseholdPeopleRow
 }
 
 // Service changes households.
@@ -71,7 +73,42 @@ func load(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Househ
 	if err != nil {
 		return Household{}, fmt.Errorf("list the members: %w", err)
 	}
-	return Household{ID: row.ID, Name: row.Name, Members: members}, nil
+	people, err := q.ListHouseholdPeople(ctx, id)
+	if err != nil {
+		return Household{}, fmt.Errorf("read household entries: %w", err)
+	}
+	return Household{ID: row.ID, Name: row.Name, Members: members, People: people}, nil
+}
+
+// AddPerson registers a household entry without granting membership.
+func (s *Service) AddPerson(ctx context.Context, userID, id uuid.UUID, name string) (h Household, err error) {
+	name, err = Name(name)
+	if err != nil {
+		return h, err
+	}
+	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockSpace(ctx, id); db.IsNoRows(err) {
+			return fault.NotFound
+		} else if err != nil {
+			return fmt.Errorf("lock household: %w", err)
+		}
+		before, err := load(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		if len(before.People) >= 100 {
+			return fault.Invalid
+		}
+		if err = q.AddHouseholdPerson(ctx, sqlcgen.AddHouseholdPersonParams{SpaceID: id, Name: name}); err != nil {
+			return fmt.Errorf("add household entry: %w", err)
+		}
+		h, err = load(ctx, q, userID, id)
+		if err != nil {
+			return err
+		}
+		return events.Announce(ctx, q, userID)
+	})
+	return h, err
 }
 
 // Get returns a household of the person.
@@ -154,6 +191,15 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 	if err != nil {
 		return fmt.Errorf("list the own accounts: %w", err)
 	}
+	removed, err := q.DeleteDepartingRules(ctx, sqlcgen.DeleteDepartingRulesParams{SpaceID: id, UserID: &userID})
+	if err != nil {
+		return fmt.Errorf("remove contribution rules: %w", err)
+	}
+	if removed > 0 {
+		if err := category.Sort(ctx, q, id); err != nil {
+			return err
+		}
+	}
 	// Snapshot every affected mark before a move can end a link on another account.
 	if err := q.SavePurchaseShares(ctx, sqlcgen.SavePurchaseSharesParams{Household: id}); err != nil {
 		return fmt.Errorf("save purchase shares: %w", err)
@@ -167,6 +213,9 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 		}
 	}
 	for _, a := range accounts {
+		if err := q.DeletePersonShares(ctx, a.ID); err != nil {
+			return fmt.Errorf("clear household entries: %w", err)
+		}
 		if err := q.DeleteShares(ctx, a.ID); err != nil {
 			return fmt.Errorf("delete the shares: %w", err)
 		}
@@ -183,9 +232,13 @@ func leave(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) error 
 	if err := q.DeleteSharesOfUser(ctx, sqlcgen.DeleteSharesOfUserParams{SpaceID: id, UserID: userID}); err != nil {
 		return fmt.Errorf("delete the own shares: %w", err)
 	}
-	// While the household is still visible, so that payments to and from it stay transfers.
-	if err := category.SortPerson(ctx, q, userID); err != nil {
+	// Accounts just taken back still belong to a member until LeaveSpace.
+	// Sort only the personal side so an internal transfer stays a transfer.
+	if err := category.Sort(ctx, q, personal.ID); err != nil {
 		return err
+	}
+	if err := q.ClearDepartingContributions(ctx, sqlcgen.ClearDepartingContributionsParams{SpaceID: id, UserID: userID}); err != nil {
+		return fmt.Errorf("clear contributions: %w", err)
 	}
 	if err := q.LeaveSpace(ctx, id); err != nil {
 		return fmt.Errorf("leave the household: %w", err)
@@ -204,13 +257,25 @@ func Email(value string) (string, error) {
 }
 
 // Invite invites an address. It does not look whether the address may sign in or has an account.
-func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string) (inv sqlcgen.GetOpenInvitationByEmailRow, err error) {
+func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string, target *uuid.UUID) (inv sqlcgen.GetOpenInvitationByEmailRow, err error) {
 	if email, err = Email(email); err != nil {
 		return inv, err
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if _, err := load(ctx, q, userID, id); err != nil {
+		if _, err := q.LockSpace(ctx, id); db.IsNoRows(err) {
+			return fault.NotFound
+		} else if err != nil {
+			return fmt.Errorf("lock household: %w", err)
+		}
+		h, err := load(ctx, q, userID, id)
+		if err != nil {
 			return err
+		}
+		if target != nil && !slices.ContainsFunc(h.People, func(p sqlcgen.ListHouseholdPeopleRow) bool { return p.ID == *target }) {
+			return fault.NotFound
+		}
+		if err := q.WithdrawReplacedClaim(ctx, sqlcgen.WithdrawReplacedClaimParams{SpaceID: id, Email: email, PersonID: target}); err != nil {
+			return fmt.Errorf("withdraw previous claim: %w", err)
 		}
 		open, err := q.CountOpenInvitations(ctx, id)
 		if err != nil {
@@ -220,7 +285,7 @@ func (s *Service) Invite(ctx context.Context, userID, id uuid.UUID, email string
 			return fault.Invalid
 		}
 		if err := q.InsertInvitation(ctx, sqlcgen.InsertInvitationParams{
-			ID: uuid.Must(uuid.NewV7()), SpaceID: id, Email: email, InvitedBy: userID, ExpiresAt: s.now().Add(InvitationTTL),
+			ID: uuid.Must(uuid.NewV7()), SpaceID: id, Email: email, InvitedBy: userID, PersonID: target, ExpiresAt: s.now().Add(InvitationTTL),
 		}); err != nil {
 			return fmt.Errorf("store the invitation: %w", err)
 		}

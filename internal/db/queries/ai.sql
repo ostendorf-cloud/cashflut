@@ -30,7 +30,7 @@ WHERE space_id = @space_id AND enabled AND (leased_until IS NULL OR leased_until
 
 -- name: NextUnaskedTransaction :one
 -- The newest transaction of a space that nothing sorted and the model was not asked about.
-SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at
+SELECT id, counterparty_name, counterparty_iban, purpose, title_fallback, title_kind, amount::text AS amount, currency, merchant_category_code, updated_at, withhold_text
 FROM transactions
 WHERE transactions.space_id = @space_id AND category_source IS NULL AND suggestion_source IS NULL
   AND (counterparty_name <> '' OR purpose <> '' OR merchant_category_code <> ''
@@ -69,7 +69,7 @@ WHERE space_id = @space_id AND suggested_category_id = ANY(@ids::uuid[]);
 -- name: ListPeopleNames :many
 -- Every person of the installation, for what the model must not get. Without a LIMIT: a name that
 -- is missing here would reach the model.
-SELECT name, email FROM users ORDER BY id;
+SELECT name, email FROM users UNION ALL SELECT name, ''::text AS email FROM household_people ORDER BY name, email;
 
 -- name: ConfirmModel :one
 SELECT cashflut_confirm_model(@space_id::uuid, @revision::uuid)::boolean AS confirmed;

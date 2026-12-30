@@ -3,7 +3,7 @@
 -- name: ListContracts :many
 -- The contracts of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the contracts are followed in.
-SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,

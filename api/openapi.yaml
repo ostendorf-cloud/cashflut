@@ -112,6 +112,41 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/comparison":
+    get:
+      operationId: "compareHousehold"
+      tags: ["households"]
+      summary: "Compare contributions and costs"
+      description: "Only members see signed contributions and costs for the selected month and all time in each currency. Shared repayments reduce both sides. Invalid months return invalid_request."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "month"
+          in: "query"
+          description: "The booking month. Defaults to this month in UTC."
+          schema: {"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])$"}
+          example: "2026-06"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/HouseholdComparison"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   "/v1/households/{id}":
     get:
       operationId: "getHousehold"
@@ -161,6 +196,135 @@ paths:
           "application/json":
             schema:
               $ref: "#/components/schemas/HouseholdInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people":
+    post:
+      operationId: "addHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Add someone without sign-in"
+      description: "A member can add a name without granting access. Returns invalid_request for an empty name or more than 100 entries."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdInput"
+      responses:
+        "201":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people/{person_id}":
+    put:
+      operationId: "updateHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Edit a household entry"
+      description: "Replace the name, color and registered IBANs. Duplicate or invalid IBANs and stale revisions return invalid_request."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "person_id"
+          in: "path"
+          required: true
+          description: "An entry in this household."
+          schema: {"type": "string", "format": "uuid"}
+          example: "01970000-0000-7000-8000-000000000003"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdPersonInput"
+      responses:
+        "200":
+          description: "The answer."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/people/{person_id}/remove":
+    post:
+      operationId: "removeHouseholdPerson"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Remove a household entry"
+      description: "Choose a replacement or leave each allocation unassigned. Stale or incomplete choices return invalid_request. The bookings stay."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - name: "person_id"
+          in: "path"
+          required: true
+          description: "An entry in this household."
+          schema: {"type": "string", "format": "uuid"}
+          example: "01970000-0000-7000-8000-000000000003"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/RemoveHouseholdPersonInput"
       responses:
         "200":
           description: "The answer."
@@ -1334,6 +1498,112 @@ paths:
       tags: ["accounts"]
       summary: "The picture of an account"
       description: "For every person who sees the account."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the picture."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "200":
+          description: "The picture."
+          headers:
+            Content-Disposition:
+              description: "The answer has a file name."
+              schema:
+                type: "string"
+              example: "attachment"
+          content:
+            "image/png":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+            "image/jpeg":
+              schema:
+                type: "string"
+                format: "binary"
+                examples: ["PNG"]
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+  "/v1/household-people/{id}/picture":
+    put:
+      operationId: "uploadHouseholdPersonPicture"
+      tags: ["households"]
+      summary: "Upload a picture for a household entry"
+      description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side, told from its content. It replaces the picture before it. Any household member may replace it."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the entry."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      requestBody:
+        required: true
+        content:
+          "multipart/form-data":
+            schema:
+              $ref: "#/components/schemas/AccountPictureInput"
+      responses:
+        "204":
+          description: "Picture saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: "deleteHouseholdPersonPicture"
+      tags: ["households"]
+      summary: "Remove the picture of a household entry"
+      description: "Any member may remove it. An entry without a picture answers 404."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id of the entry."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+      responses:
+        "204":
+          description: "Removed."
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  "/v1/household-person-pictures/{id}/content":
+    get:
+      operationId: "getHouseholdPersonPictureContent"
+      tags: ["households"]
+      summary: "The picture of a household entry"
+      description: "For every person who sees the entry."
       parameters:
         - name: "id"
           in: "path"
@@ -8182,6 +8452,148 @@ components:
           description: "Every member. All members are equal."
           items:
             $ref: "#/components/schemas/Person"
+        people:
+          type: "array"
+          description: "Entries without sign-in or access."
+          items:
+            $ref: "#/components/schemas/HouseholdPerson"
+    HouseholdPerson:
+      type: "object"
+      description: "A person without sign-in."
+      required: ["id", "name", "updated_at", "ibans"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+          description: "The household entry."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        name:
+          type: "string"
+          description: "The name shown to members."
+          examples: ["Alex"]
+        picture_id:
+          type: "string"
+          description: "The uploaded picture, when available."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        color:
+          type: "string"
+          description: "Optional color."
+          enum: ["blue", "green", "red", "orange"]
+        ibans:
+          type: "array"
+          maxItems: 20
+          description: "Registered IBANs."
+          items: {"type":"string","examples":["DE89370400440532013000"]}
+    HouseholdPersonInput:
+      type: "object"
+      description: "Replacement values for an entry."
+      required: ["name", "updated_at", "ibans"]
+      properties:
+        name:
+          type: "string"
+          description: "A nonblank name."
+          minLength: 1
+          maxLength: 100
+          examples: ["Alex"]
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        color:
+          type: "string"
+          description: "Optional color."
+          enum: ["blue", "green", "red", "orange"]
+        ibans:
+          type: "array"
+          maxItems: 20
+          description: "Registered IBANs."
+          items: {"type":"string","examples":["DE89370400440532013000"]}
+        transaction_id:
+          type: "string"
+          format: "uuid"
+          description: "Also register the counterparty IBAN of this visible household booking."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+    RemoveHouseholdPersonInput:
+      type: "object"
+      description: "The shares to reassign or leave unassigned."
+      required: ["updated_at", "allocations"]
+      properties:
+        updated_at:
+          type: "string"
+          format: "date-time"
+          description: "The revision read before editing."
+          examples: ["2026-01-01T00:00:00Z"]
+        allocations:
+          type: "array"
+          description: "One choice per positive share."
+          items:
+            $ref: "#/components/schemas/AllocationChoice"
+    AllocationChoice:
+      type: "object"
+      description: "Give the current share to one target or omit both targets to leave it unassigned."
+      required: ["account_id", "percent"]
+      properties:
+        account_id:
+          type: "string"
+          format: "uuid"
+          description: "The household account."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        percent:
+          type: "string"
+          description: "Current share as shown on the account."
+          examples: ["40.00"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A member."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "Another entry."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+    HouseholdComparison:
+      type: "object"
+      description: "Amounts for one user or one entry, at current shares rounded per booking."
+      required: ["currency", "paid", "cost", "total_paid", "total_cost"]
+      properties:
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A member."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        currency:
+          type: "string"
+          description: "The currency."
+          examples: ["EUR"]
+        paid:
+          type: "string"
+          description: "Contributions in the month."
+          examples: ["300.00"]
+        cost:
+          type: "string"
+          description: "Costs in the month."
+          examples: ["400.00"]
+        total_paid:
+          type: "string"
+          description: "All contributions."
+          examples: ["900.00"]
+        total_cost:
+          type: "string"
+          description: "All costs."
+          examples: ["1200.00"]
     HouseholdInput:
       type: "object"
       description: "The name of a household."
@@ -8198,6 +8610,11 @@ components:
       description: "Whom to invite."
       required: ["email"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An unclaimed entry in this household. Acceptance converts its allocations to member shares. An unavailable target returns not_found."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         email:
           type: "string"
           description: "The address of the person."
@@ -9073,6 +9490,11 @@ components:
           $ref: "#/components/schemas/SpaceRef"
         managed_by:
           $ref: "#/components/schemas/Person"
+        person_shares:
+          type: "array"
+          description: "Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed."
+          items:
+            $ref: "#/components/schemas/PersonShare"
         shares:
           type: "array"
           description: "The shares of a household account. Empty for a personal account."
@@ -9187,6 +9609,21 @@ components:
           type: "string"
           format: "binary"
           description: "A PNG or JPEG file of at most 1 MiB and 2000 pixels per side."
+    PersonShare:
+      type: "object"
+      description: "A percentage for one entry without sign-in."
+      required: ["person_id", "percent"]
+      properties:
+        person_id:
+          type: "string"
+          description: "The member."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        percent:
+          type: "string"
+          description: "The share in percent."
+          pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
+          examples: ["50.00"]
     ShareInput:
       type: "object"
       description: "A share to set."
@@ -9212,6 +9649,11 @@ components:
           description: "The household, or null to take the account back."
           format: "uuid"
           examples: ["01970000-0000-7000-8000-000000000001"]
+        person_shares:
+          type: "array"
+          description: "Shares for entries without sign-in. Omitting these on edits preserves them. Duplicate targets return invalid_request. Combined shares over 100 return shares_exceed."
+          items:
+            $ref: "#/components/schemas/PersonShare"
         shares:
           type: "array"
           description: "The shares. Left out on assignment, the members get equal parts."
@@ -9740,8 +10182,22 @@ components:
           examples: ["Bakery"]
         counterparty_iban:
           type: "string"
-          description: "Its IBAN."
+          description: "The counterparty IBAN. Only bank bookings and imports matched by the bank can identify a private account of a household member."
           examples: ["DE02120300000000202051"]
+        matched_person_id:
+          type: "string"
+          format: "uuid"
+          description: "The uniquely matched entry without sign-in."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        matched_user_id:
+          type: "string"
+          format: "uuid"
+          description: "The uniquely matched member on a visible household booking. Absent for ambiguous matches and transfers between household accounts."
+          examples: ["01940000-0000-7000-8000-000000000001"]
+        contribution_conflict:
+          type: "boolean"
+          description: "An explicit category prevents the matched payment from counting as a contribution. Set the contribution category to confirm."
+          examples: [true]
         purpose:
           type: "string"
           description: "The purpose text."
@@ -10536,6 +10992,45 @@ components:
           type: "string"
           description: "Its name."
           examples: ["Home"]
+        people:
+          type: "array"
+          description: "Entries without sign-in and their registered IBANs."
+          items:
+            $ref: "#/components/schemas/HouseholdPerson"
+        person_shares:
+          type: "array"
+          description: "Allocations for entries without sign-in."
+          items:
+            $ref: "#/components/schemas/AllocationChoice"
+        rules:
+          type: "array"
+          description: "Household rules with an explicit target."
+          items:
+            $ref: "#/components/schemas/CategoryRule"
+        contributions:
+          type: "array"
+          description: "Monthly contribution schedules for the household."
+          items:
+            $ref: "#/components/schemas/SavedIncome"
+        registrations:
+          type: "array"
+          description: "IBANs explicitly registered for members who joined later."
+          items:
+            $ref: "#/components/schemas/MemberRegistration"
+    MemberRegistration:
+      type: "object"
+      description: "A household registration. No inferred private data."
+      required: ["user_id","iban"]
+      properties:
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "The linked member."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        iban:
+          type: "string"
+          description: "The registered account number."
+          examples: ["DE89370400440532013000"]
     ExportConnection:
       type: "object"
       description: "A bank connection without its session."
@@ -10696,6 +11191,16 @@ components:
       description: "A positive receipt. Set suggestion_id on creation to confirm an estimate."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         account_id:
           type: "string"
           description: "The receiving account."
@@ -10804,6 +11309,16 @@ components:
       description: "Original entries before following bookings."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         account_id:
           type: "string"
           description: "The receiving account."
@@ -10897,6 +11412,32 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for monthly household contributions. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        first_due_on:
+          type: "string"
+          description: "Original due date of a monthly contribution. Keep this date when editing to preserve the schedule."
+          examples: ["2026-01-31"]
+        late:
+          type: "boolean"
+          description: "A contribution is still unpaid after its due date."
+          examples: [true]
+        outstanding:
+          type: "string"
+          description: "Unpaid contribution for this month in full."
+          examples: ["100.00"]
+        arrears:
+          type: "string"
+          description: "Unpaid contributions from earlier months."
+          examples: ["50.00"]
         full_amount:
           type: "string"
           description: "Full amount before applying a share, for editing."
@@ -11119,6 +11660,10 @@ components:
       description: "A balance, occurrence or excluded account."
       required: ["account_id", "name", "kind", "currency"]
       properties:
+        late:
+          type: "boolean"
+          description: "A contribution is still unpaid after its due date."
+          examples: [true]
         currency:
           type: "string"
           description: "ISO 4217."
@@ -14018,6 +14563,16 @@ components:
       description: "A rule with at least one condition. All conditions must hold."
       required: ["category_id", "priority"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         category_id:
           type: "string"
           description: "The category the rule sets."
@@ -14077,6 +14632,16 @@ components:
       description: "A rule of a space."
       required: ["id", "space_id", "category_id", "priority", "counterparty", "counterparty_iban", "purpose", "amount_min", "amount_max", "merchant_category_code"]
       properties:
+        person_id:
+          type: "string"
+          format: "uuid"
+          description: "An entry without sign-in. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
+        user_id:
+          type: "string"
+          format: "uuid"
+          description: "A signed-in member. Only for contributions without a counterparty IBAN. Supply at most one target."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         id:
           type: "string"
           description: "The id."

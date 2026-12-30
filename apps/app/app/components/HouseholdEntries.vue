@@ -1,0 +1,248 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import type { Household, Schemas } from '@cashflut/api-client'
+
+const props = defineProps<{ household: Household }>()
+type Entry = Schemas['HouseholdPerson']
+const { t } = useI18n()
+const entryPrefix = 'person:'
+const { money, percent } = useFormat()
+const notify = useNotify()
+const { add, edit, remove, picture, choices } = useHouseholdEntries()
+const accounts = useAccountsQuery()
+const storage = useFileStorageQuery(() => !!props.household.people?.length)
+const route = useRoute()
+const router = useRouter()
+const month = computed({
+  get: () =>
+    typeof route.query.month === 'string' && isMonth(route.query.month)
+      ? route.query.month
+      : new Date().toISOString().slice(0, 7),
+  set: (value: string) => {
+    if (isMonth(value)) void router.replace({ query: { ...route.query, month: value } })
+  },
+})
+const comparison = useComparison(
+  () => props.household.id,
+  () => month.value,
+)
+const selected = ref<Entry>()
+const open = ref(false)
+const removing = ref(false)
+const failure = ref<unknown>(null)
+const name = ref('')
+const numbers = ref('')
+const color = ref('')
+const colorNames = computed(() => ({
+  green: t('people.green'),
+  red: t('people.red'),
+  blue: t('people.blue'),
+  orange: t('people.orange'),
+}))
+const colors = ['green', 'red', 'blue', 'orange'] as const
+const replacements = ref<Record<string, string>>({})
+const allocations = computed(() =>
+  (accounts.data.value?.items ?? []).flatMap((a) => {
+    const share = a.person_shares?.find((s) => s.person_id === selected.value?.id)
+    return share && !isZeroPercent(share.percent) ? [{ id: a.id, name: a.name, percent: share.percent }] : []
+  }),
+)
+function start(p?: Entry, drop = false) {
+  selected.value = p
+  removing.value = drop
+  name.value = p?.name ?? ''
+  numbers.value = p?.ibans.join(', ') ?? ''
+  color.value = p?.color ?? ''
+  replacements.value = {}
+  failure.value = null
+  open.value = true
+}
+async function save() {
+  const id = props.household.id
+  const p = selected.value
+  try {
+    if (!p) await add.mutateAsync({ id, name: name.value })
+    else if (removing.value) {
+      if (!accounts.data.value || accounts.error.value) return
+      await remove.mutateAsync({
+        id,
+        person_id: p.id,
+        values: {
+          updated_at: p.updated_at,
+          allocations: allocations.value.map((a) => ({
+            account_id: a.id,
+            percent: a.percent,
+            ...contributionTarget(replacements.value[a.id] ?? ''),
+          })),
+        },
+      })
+    } else
+      await edit.mutateAsync({
+        id,
+        person_id: p.id,
+        values: {
+          updated_at: p.updated_at,
+          name: name.value,
+          ibans: numbers.value
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          color: colors.find((c) => c === color.value),
+        },
+      })
+    open.value = false
+    notify.success(t('people.saved'))
+  } catch (error) {
+    failure.value = error
+  }
+}
+const deleting = ref<Entry>()
+const confirm = ref(false)
+function askPicture(p: Entry) {
+  deleting.value = p
+  confirm.value = true
+}
+async function changePicture(id: string, file?: File) {
+  try {
+    await picture.mutateAsync({ id, file })
+    notify.success(t('people.saved'))
+    confirm.value = false
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+</script>
+<template>
+  <UiCard>
+    <UiCardHeader
+      ><h2 class="font-semibold">{{ t('people.title') }}</h2>
+      <UiCardDescription>{{ t('people.hint') }}</UiCardDescription></UiCardHeader
+    >
+    <UiCardContent class="flex flex-col gap-4">
+      <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <img
+            v-if="p.picture_id"
+            class="size-10 rounded-full object-cover"
+            alt=""
+            :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
+          />
+          <span
+            v-if="p.color"
+            :class="
+              { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
+                p.color
+              ]
+            "
+            class="size-3 rounded-full"
+            :title="colorNames[p.color]"
+          />
+          <strong class="break-all">{{ p.name }}</strong>
+          <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
+          <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
+        </div>
+        <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
+        <FileField
+          v-if="storage.data.value?.state === 'ready'"
+          :label="t('account.logo.picture.add')"
+          :hint="t('people.picture')"
+          :accept="pictureTypes"
+          :required="false"
+          @select="(file) => file && changePicture(p.id, file)"
+        />
+        <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
+          t('account.logo.picture.remove')
+        }}</UiButton>
+      </div>
+      <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
+      <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
+      <TextField v-model="month" type="month" :label="t('people.month')" />
+      <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
+      <UiButton v-else-if="comparison.error.value" @click="comparison.refetch()">{{
+        t('states.error.retry')
+      }}</UiButton>
+      <p v-else-if="!comparison.data.value?.length">{{ t('people.empty') }}</p>
+      <dl v-else class="flex flex-col gap-2 tabular-nums">
+        <template
+          v-for="line in comparison.data.value"
+          :key="line.currency + (line.user_id ?? line.person_id)"
+        >
+          <dt class="font-medium">
+            {{ choices.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label }} ·
+            {{ line.currency }}
+          </dt>
+          <dd>
+            {{
+              t('people.figures', {
+                paid: money(line.paid, line.currency),
+                cost: money(line.cost, line.currency),
+              })
+            }}
+          </dd>
+          <dd class="text-sm text-muted-foreground">
+            {{
+              t('people.all', {
+                paid: money(line.total_paid, line.currency),
+                cost: money(line.total_cost, line.currency),
+              })
+            }}
+          </dd>
+        </template>
+      </dl>
+    </UiCardContent>
+    <FormDialog
+      v-model:open="open"
+      :title="removing ? t('people.removeName', { name }) : selected ? t('people.edit') : t('people.add')"
+      :description="removing ? t('people.loss') : t('people.hint')"
+      :submit-label="removing ? t('people.remove') : t('form.save')"
+      :destructive="removing"
+      :busy="
+        add.isLoading.value ||
+        edit.isLoading.value ||
+        remove.isLoading.value ||
+        (removing && !accounts.data.value)
+      "
+      :failure="failure"
+      @submit="save"
+    >
+      <template v-if="removing">
+        <UiButton v-if="accounts.error.value" type="button" @click="accounts.refetch()">{{
+          t('states.error.retry')
+        }}</UiButton>
+        <SelectField
+          v-for="a in allocations"
+          :key="a.id"
+          :model-value="replacements[a.id] ?? ''"
+          :label="a.name + ' · ' + percent(a.percent)"
+          :options="[
+            { value: '', label: t('account.household.unassigned') },
+            ...choices.filter((c) => c.value !== 'person:' + selected?.id),
+          ]"
+          @update:model-value="replacements[a.id] = $event"
+        />
+      </template>
+      <template v-else>
+        <TextField v-model="name" :label="t('people.name')" :maxlength="100" required />
+        <template v-if="selected">
+          <TextField v-model="numbers" :label="t('people.numbers')" :hint="t('people.numberHint')" />
+          <SelectField
+            v-model="color"
+            :label="t('people.color')"
+            :options="[
+              { value: '', label: t('people.none') },
+              ...colors.map((c) => ({ value: c, label: colorNames[c] })),
+            ]"
+          />
+        </template>
+      </template>
+      <p v-if="selected" class="text-sm">{{ t('people.privacy') }}</p>
+    </FormDialog>
+    <ConfirmDialog
+      v-model:open="confirm"
+      :title="t('account.logo.picture.confirmTitle')"
+      :description="t('people.deletePicture')"
+      :confirm-label="t('account.logo.picture.remove')"
+      @confirm="deleting && changePicture(deleting.id)"
+    />
+  </UiCard>
+</template>

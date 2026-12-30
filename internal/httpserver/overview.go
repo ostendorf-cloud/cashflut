@@ -64,7 +64,7 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 		}
 		out.Upcoming = append(out.Upcoming, gen.OverviewLine{
 			Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
-			Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due),
+			Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due), Late: &p.Late,
 		})
 	}
 	for _, c := range totals {
@@ -75,7 +75,7 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 		for _, l := range c.Lines {
 			x.Lines = append(x.Lines, gen.OverviewLine{
 				Currency: c.Code, AccountId: l.AccountID, Name: l.Name, Kind: gen.OverviewLineKind(l.Kind),
-				Amount: optional(l.Amount), Due: contractDay(l.Due),
+				Amount: optional(l.Amount), Due: contractDay(l.Due), Late: &l.Late,
 			})
 		}
 		out.Currencies = append(out.Currencies, x)

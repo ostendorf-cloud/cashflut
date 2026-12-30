@@ -29,6 +29,7 @@ var (
 
 // RuleInput is a rule to store. A nil condition does not apply. The amounts are decimals.
 type RuleInput struct {
+	PersonID, UserID     *uuid.UUID
 	CategoryID           uuid.UUID
 	Priority             int
 	Counterparty         *string
@@ -134,6 +135,20 @@ func lockRule(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sq
 // store writes a new rule, or the one with ruleID, and returns its ID and space. It locks the space
 // and does not sort it. The input is checked.
 func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uuid.UUID, in RuleInput) (id, spaceID uuid.UUID, err error) {
+	var target *uuid.UUID
+	if in.PersonID != nil || in.UserID != nil {
+		c, e := lockCategory(ctx, q, userID, in.CategoryID)
+		if e != nil {
+			return id, spaceID, e
+		}
+		if c.Key == nil || *c.Key != "contributions" || in.CounterpartyIBAN != nil {
+			return id, spaceID, fault.Invalid
+		}
+		target, e = db.ContributionTarget(ctx, q, c.SpaceID, in.PersonID, in.UserID)
+		if e != nil {
+			return id, spaceID, e
+		}
+	}
 	if ruleID != nil {
 		rule, err := lockRule(ctx, q, userID, *ruleID)
 		if err != nil {
@@ -148,7 +163,7 @@ func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uu
 			return id, spaceID, fault.Invalid
 		}
 		if err := q.UpdateCategoryRule(ctx, sqlcgen.UpdateCategoryRuleParams{
-			ID: rule.ID, SpaceID: rule.SpaceID, CategoryID: in.CategoryID,
+			ID: rule.ID, SpaceID: rule.SpaceID, CategoryID: in.CategoryID, PersonID: target,
 			Priority:     int32(in.Priority), //nolint:gosec // At most 1000.
 			Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose,
 			AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode,
@@ -170,7 +185,7 @@ func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uu
 	}
 	id = uuid.Must(uuid.NewV7())
 	if err := q.InsertCategoryRule(ctx, sqlcgen.InsertCategoryRuleParams{
-		ID: id, SpaceID: category.SpaceID, CategoryID: in.CategoryID,
+		ID: id, SpaceID: category.SpaceID, CategoryID: in.CategoryID, PersonID: target,
 		Priority:     int32(in.Priority), //nolint:gosec // At most 1000.
 		Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose,
 		AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode,

@@ -198,6 +198,7 @@ type Category struct {
 	ParentIsMain *bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	WithholdText bool
 }
 
 type CategoryProposal struct {
@@ -225,6 +226,7 @@ type CategoryRule struct {
 	MerchantCategoryCode *string
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
+	PersonID             *uuid.UUID
 }
 
 type Contract struct {
@@ -248,6 +250,7 @@ type Contract struct {
 	UpdatedAt        time.Time
 	IntervalCount    *int32
 	IntervalUnit     *string
+	WithholdText     bool
 }
 
 type ContractDocument struct {
@@ -279,6 +282,17 @@ type ContractRejection struct {
 	IntervalUnit     *string
 }
 
+type ContributionMatch struct {
+	TransactionID uuid.UUID
+	UserID        uuid.UUID
+	PersonID      uuid.UUID
+}
+
+type ContributionMember struct {
+	TransactionID uuid.UUID
+	UserID        uuid.UUID
+}
+
 type Conversation struct {
 	ID                 uuid.UUID
 	UserID             uuid.UUID
@@ -301,6 +315,7 @@ type ConversationQuestion struct {
 	Queries        []byte
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	WithholdText   bool
 }
 
 type CountedTransaction struct {
@@ -448,6 +463,49 @@ type HouseholdInvitation struct {
 	State     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	PersonID  *uuid.UUID
+}
+
+type HouseholdPerson struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	Kind      string
+	Name      string
+	Color     *string
+	UserID    *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type HouseholdPersonIban struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	PersonID  uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Iban      string
+}
+
+type HouseholdPersonPicture struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	PersonID    uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	ObjectKey   string
+	KeyID       string
+	ContentType string
+	SizeBytes   int32
+}
+
+type HouseholdPersonShare struct {
+	ID        uuid.UUID
+	SpaceID   uuid.UUID
+	PersonID  uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	AccountID uuid.UUID
+	Percent   pgtype.Numeric
 }
 
 type Import struct {
@@ -653,6 +711,7 @@ type RecurringIncome struct {
 	CounterpartyIban string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	PersonID         *uuid.UUID
 }
 
 type RepaymentAllocation struct {
@@ -879,6 +938,7 @@ type Transaction struct {
 	AiAppliedAt          *time.Time
 	AiCorrected          bool
 	ProposalID           *uuid.UUID
+	WithholdText         bool
 }
 
 type User struct {

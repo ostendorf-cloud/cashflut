@@ -51,6 +51,12 @@ async function assign(householdId: string | null) {
             </dt>
             <dd class="text-right">{{ percent(share.percent) }}</dd>
           </template>
+          <template v-for="p in household.data.value?.people" :key="p.id">
+            <dt>{{ t('people.entry', { name: p.name }) }}</dt>
+            <dd class="text-right">
+              {{ percent(account.person_shares?.find((s) => s.person_id === p.id)?.percent ?? '0') }}
+            </dd>
+          </template>
           <dt class="text-muted-foreground">{{ t('account.household.unassigned') }}</dt>
           <dd class="text-right">{{ percent(account.unassigned_percent) }}</dd>
           <template v-for="entry in account.balances" :key="entry.currency">
@@ -93,6 +99,7 @@ async function assign(householdId: string | null) {
           :account="account"
           :household-id="session.household.id"
           :members="members"
+          :people="household.data.value?.people ?? []"
         />
         <ConfirmDialog
           v-model:open="assignOpen"

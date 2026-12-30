@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { brokenLogo, householdSpace, categoryId, personalSpace } from './data'
+import { alex, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
   apiOrigin,
@@ -1184,6 +1184,99 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Löschen Leben › Lebensmittel' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click()
     await expect(page.getByText('Noch keine Regeln')).toBeVisible()
+  })
+
+  test('adds and removes a household entry without signing in another user', async ({ page }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByText('Robin (without sign-in)', { exact: false })).toBeVisible()
+    await expectAccessible(page)
+    await page.getByRole('button', { name: 'Remove person' }).click()
+    await dialog.getByRole('button', { name: 'Remove person' }).click()
+    await expect(page.getByRole('button', { name: 'Remove person' })).toHaveCount(0)
+  })
+
+  for (const german of [false, true]) {
+    const locale = german ? 'de-DE' : 'en-US'
+    for (const reassign of [false, true]) {
+      test(`removes a household allocation in ${locale} with reassignment ${reassign}`, async ({
+        page,
+        request,
+      }) => {
+        await page.goto('/' + locale + '/household')
+        await page.getByRole('button', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
+        const dialog = page.getByRole('dialog')
+        await dialog.getByLabel('Name', { exact: true }).fill('Robin')
+        await dialog.getByRole('button', { name: german ? 'Speichern' : 'Save' }).click()
+        await expect(dialog).toBeHidden()
+        await mock(request, 'allocated-entry')
+        await page.reload()
+        const remove = german ? 'Person entfernen' : 'Remove person'
+        await page.getByRole('button', { name: remove }).click()
+        const share = dialog.getByRole('combobox', { name: /Joint account.*20/ })
+        await expect(share).toHaveValue('')
+        if (reassign) await share.selectOption({ label: 'Alex' })
+        await dialog.getByRole('button', { name: remove }).click()
+        await expect(dialog).toBeHidden()
+        expect((await sent(request)).allocations).toEqual([
+          { account_id: joint, percent: '20.00', ...(reassign ? { user_id: alex.user_id } : {}) },
+        ])
+      })
+    }
+  }
+
+  test('registers a contribution, reviews its category and links income and invitation', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name', { exact: true }).fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    const claim = page.getByLabel('Link invitation to')
+    const person = await claim.selectOption({ label: 'Robin' })
+    await page.getByLabel('Email address').fill('robin@example.com')
+    await page.getByRole('button', { name: 'Invite' }).click()
+    await expect(page.getByText('No email is sent.')).toBeVisible()
+    expect(await sent(request)).toMatchObject({ person_id: person[0] })
+
+    await page.goto('/en-US/transactions')
+    await page.getByRole('button', { name: 'Register IBAN' }).click()
+    await dialog.getByRole('button', { name: 'Register IBAN' }).click()
+    await expect(page.getByText(/Payment matched to Robin/)).toBeVisible()
+    await expect(page.getByText(/To count this payment/)).toBeVisible()
+    expect(await sent(request)).toMatchObject({ transaction_id: expect.any(String), ibans: [] })
+    await page
+      .getByRole('button', { name: /^Category: Living › Groceries Green Grocer/ })
+      .first()
+      .click()
+    await dialog
+      .getByRole('combobox', { name: 'Category' })
+      .selectOption({ label: 'Contributions of members' })
+    await dialog.getByRole('button', { name: 'Save category' }).click()
+    await expect(page.getByText(/To count this payment/)).toBeHidden()
+
+    await page.goto('/en-US/contracts')
+    await page.getByRole('button', { name: 'Add income' }).click()
+    await dialog.getByLabel('Name', { exact: true }).fill('Rent')
+    await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'Joint account' })
+    await dialog.getByLabel('Contribution from').selectOption({ label: 'Robin (without sign-in)' })
+    await dialog.getByLabel('Amount of one payment').fill('300')
+    await dialog.getByLabel('First due date').fill('2027-01-15')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({ person_id: person[0] })
+
+    await mock(request, 'claim-recipient')
+    await page.goto('/de-DE/household')
+    await page.getByRole('button', { name: 'Annehmen Home' }).click()
+    await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+    await expect(page.getByText('Robin', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Robin (ohne Anmeldung)')).toHaveCount(0)
   })
 
   test('invites, withdraws and leaves the household', async ({ page }) => {

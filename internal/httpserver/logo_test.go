@@ -299,3 +299,23 @@ func TestAConnectedAccountKeepsItsPicture(t *testing.T) {
 		t.Error("the picture is still there")
 	}
 }
+
+func TestHouseholdPicture(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member, other := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	h := makeHousehold(t, owner, member)
+	path := "/v1/households/" + h.Id.String()
+	owner.do(http.MethodPost, path+"/people", map[string]string{"name": "Alex"}, 201, &h)
+	picture := "/v1/household-people/" + (*h.People)[0].Id.String() + "/picture"
+	data := pictureOf(t, "png", 4, 2)
+	member.do(http.MethodPut, picture, upload{file: data}, 204, nil)
+	owner.get(path, &h)
+	url := "/v1/household-person-pictures/" + (*h.People)[0].PictureId.String() + "/content"
+	other.refused(http.MethodGet, url, nil, 404, "not_found")
+	if r := owner.send(http.MethodGet, url, nil); r.Code != 200 || r.Body.String() != data {
+		t.Fatal("picture changed")
+	}
+	owner.do(http.MethodDelete, picture, nil, 204, nil)
+	member.refused(http.MethodGet, url, nil, 404, "not_found")
+}

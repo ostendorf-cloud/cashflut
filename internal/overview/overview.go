@@ -24,6 +24,7 @@ type Availability map[goal.AccountKey]sqlcgen.ListOverviewAccountsRow
 
 // Line is a signed contribution or an explanation for a missing balance.
 type Line struct {
+	Late               bool
 	AccountID          uuid.UUID
 	Name, Kind, Amount string
 	Due                time.Time
@@ -110,7 +111,7 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 		if !ok {
 			return
 		}
-		totals[p.Currency].add(Line{AccountID: p.AccountID, Name: cmp.Or(p.Name, name), Kind: kind, Due: p.Due}, amount)
+		totals[p.Currency].add(Line{AccountID: p.AccountID, Name: cmp.Or(p.Name, name), Kind: kind, Due: p.Due, Late: p.Late}, amount)
 	}
 	for _, p := range signals.Income {
 		kind := "income"

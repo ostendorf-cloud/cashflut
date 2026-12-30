@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { checkShares, parsePercent, percentString } from '../app/utils/shares'
+import { splitShares, checkShares, parsePercent, percentString } from '../app/utils/shares'
 
 describe('parsePercent', () => {
   it.each([
@@ -47,4 +47,13 @@ describe('checkShares', () => {
   it('names the fields that hold no share', () => {
     expect(checkShares({ a: 'x', b: '10' })).toMatchObject({ invalid: ['a'], shares: null })
   })
+})
+
+it('checks the combined percentages before separating household entries', () => {
+  const valid = checkShares({ member: '60', 'person:other': '40' })
+  expect(splitShares(valid.shares!)).toEqual({
+    shares: [{ user_id: 'member', percent: '60' }],
+    person_shares: [{ person_id: 'other', percent: '40' }],
+  })
+  expect(checkShares({ member: '60.01', 'person:other': '40' }).shares).toBeNull()
 })

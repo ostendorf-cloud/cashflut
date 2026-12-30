@@ -323,6 +323,11 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	entry := uuid.New()
+	exec(t, owner, `INSERT INTO household_people(id,space_id,name) VALUES($1,$2,'test')`, entry, household)
+	exec(t, owner, `INSERT INTO household_person_shares(space_id,person_id,account_id,percent) VALUES($1,$2,$3,20)`, household, entry, anna.shared)
+	exec(t, owner, `INSERT INTO household_person_ibans(space_id,person_id,iban) VALUES($1,$2,'TEST')`, household, entry)
+	exec(t, owner, `INSERT INTO household_person_pictures(space_id,person_id,object_key,key_id,content_type,size_bytes) VALUES($1,$2,'files/test','k','image/png',1)`, household, entry)
 	inTx(t, app, anna.id, func(tx pgx.Tx) {
 		if _, err := tx.Exec(t.Context(), "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 			t.Fatal(err)
@@ -366,19 +371,23 @@ func TestPolicies(t *testing.T) {
 
 	// The rows each person may see, per table.
 	want := map[string]map[uuid.UUID]int64{
-		"spaces":                 {anna.id: 2, ben.id: 2, stranger.id: 1},
-		"space_members":          {anna.id: 3, ben.id: 3, stranger.id: 1},
-		"household_invitations":  {anna.id: 2, ben.id: 2},
-		"bank_applications":      {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"pending_bank_sessions":  {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"bank_connections":       {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"sync_runs":              {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"account_links":          {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"push_subscriptions":     {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"notification_settings":  {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"notification_marks":     {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"conversations":          {anna.id: 1, ben.id: 1, stranger.id: 1},
-		"conversation_questions": {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"spaces":                    {anna.id: 2, ben.id: 2, stranger.id: 1},
+		"space_members":             {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"household_invitations":     {anna.id: 2, ben.id: 2},
+		"household_people":          {anna.id: 1, ben.id: 1},
+		"household_person_pictures": {anna.id: 1, ben.id: 1},
+		"household_person_shares":   {anna.id: 1, ben.id: 1},
+		"household_person_ibans":    {anna.id: 1, ben.id: 1},
+		"bank_applications":         {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"pending_bank_sessions":     {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"bank_connections":          {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"sync_runs":                 {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"account_links":             {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"push_subscriptions":        {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"notification_settings":     {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"notification_marks":        {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"conversations":             {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"conversation_questions":    {anna.id: 1, ben.id: 1, stranger.id: 1},
 		// The own private account and the two of the household.
 		"accounts":                 {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"account_shares":           {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -538,6 +547,10 @@ func TestPolicies(t *testing.T) {
 				t.Errorf("foreign reservation: %v", err)
 			}
 		}
+		statements[`INSERT INTO household_people(space_id,name) VALUES($1,'test')`] = []any{household}
+		statements[`INSERT INTO household_person_ibans(space_id,person_id,iban) VALUES($1,$2,'OTHER')`] = []any{household, entry}
+		statements[`INSERT INTO household_person_shares(space_id,person_id,account_id,percent) VALUES($1,$2,$3,20)`] = []any{household, entry, ben.shared}
+		statements[`INSERT INTO household_person_pictures(space_id,person_id,object_key,key_id,content_type,size_bytes) VALUES($1,$2,'files/other','k','image/png',1)`] = []any{household, entry}
 		for sql, args := range statements {
 			if _, err := as(t, app, stranger.id, sql, args...); !denied(err) {
 				t.Errorf("%s: got %v, want a refusal", sql, err)
@@ -772,6 +785,23 @@ func TestPolicies(t *testing.T) {
 			if err != nil || n != want {
 				t.Errorf("contributions seen: %d, want %d, %v", n, want, err)
 			}
+			n, err = as(t, app, user, `SELECT 1 FROM cashflut_contribution_members($1) WHERE transaction_id=$2 AND user_id=$3`,
+				household, anna.sharedTransaction, anna.id)
+			if err != nil || n != want {
+				t.Errorf("member matches: %d, want %d, %v", n, want, err)
+			}
+		}
+		exec(t, owner, `WITH p AS (INSERT INTO household_people(space_id,name,user_id) VALUES($1,'owner',$2) RETURNING id,space_id)
+			INSERT INTO household_person_ibans(space_id,person_id,iban) SELECT space_id,id,'DE89370400440532013000' FROM p`, household, anna.id)
+		for _, account := range []uuid.UUID{ben.account, ben.shared} {
+			exec(t, owner, `UPDATE accounts SET iban='DE89370400440532013000' WHERE id=$1`, account)
+			if n, err := as(t, app, anna.id, `SELECT 1 FROM cashflut_contribution_members($1) WHERE user_id IS NOT NULL`, household); err != nil || n != 0 {
+				t.Errorf("ambiguous or internal match: %d, %v", n, err)
+			}
+			if n, err := as(t, app, anna.id, `SELECT 1 FROM contribution_matches WHERE transaction_id=$1`, anna.sharedTransaction); err != nil || n != 0 {
+				t.Errorf("registration overrode ambiguous or internal match: %d, %v", n, err)
+			}
+			exec(t, owner, `UPDATE accounts SET iban=NULL WHERE id=$1`, account)
 		}
 	})
 

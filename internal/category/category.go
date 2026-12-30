@@ -413,6 +413,9 @@ func Labels(rows []sqlcgen.ListCategoriesOfSpaceRow) map[uuid.UUID]string {
 }
 
 func modelLabel(c sqlcgen.ListCategoriesOfSpaceRow, rows []sqlcgen.ListCategoriesOfSpaceRow) string {
+	if c.WithholdText {
+		return "[name]"
+	}
 	label := Label(c.Name, c.Key)
 	if c.Name != nil || c.Key == nil || (*c.Key != "gifts" && *c.Key != "leisure.subscriptions") {
 		return label

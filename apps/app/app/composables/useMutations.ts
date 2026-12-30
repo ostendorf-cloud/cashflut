@@ -72,11 +72,11 @@ export function useMutations(onSorted?: () => Promise<void>) {
     onSettled: refreshHousehold,
   })
   const invite = useMutation({
-    mutation: async (input: { id: string; email: string }) =>
+    mutation: async (input: { id: string; email: string; person_id?: string }) =>
       body(
         await $api.POST('/v1/households/{id}/invitations', {
           params: { path: { id: input.id } },
-          body: { email: input.email },
+          body: { email: input.email, person_id: input.person_id },
         }),
       ),
     onSettled: () => refresh('invitations'),

@@ -66,7 +66,11 @@ func (a *api) DeleteCategory(ctx context.Context, r gen.DeleteCategoryRequestObj
 }
 
 func toRule(r sqlcgen.ListCategoryRulesRow) gen.CategoryRule {
+	if r.MemberID != nil {
+		r.PersonID = nil
+	}
 	return gen.CategoryRule{
+		PersonId: r.PersonID, UserId: r.MemberID,
 		Id: r.ID, SpaceId: r.SpaceID, CategoryId: r.CategoryID, Priority: int(r.Priority),
 		Counterparty: r.Counterparty, CounterpartyIban: r.CounterpartyIban, Purpose: r.Purpose,
 		AmountMin: optional(r.AmountMin), AmountMax: optional(r.AmountMax), MerchantCategoryCode: r.MerchantCategoryCode,
@@ -75,7 +79,7 @@ func toRule(r sqlcgen.ListCategoryRulesRow) gen.CategoryRule {
 
 func ruleInput(b gen.CategoryRuleInput) category.RuleInput {
 	return category.RuleInput{
-		CategoryID: b.CategoryId, Priority: b.Priority,
+		PersonID: b.PersonId, UserID: b.UserId, CategoryID: b.CategoryId, Priority: b.Priority,
 		Counterparty: b.Counterparty, CounterpartyIBAN: b.CounterpartyIban, Purpose: b.Purpose,
 		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode,
 	}
@@ -136,7 +140,7 @@ func (a *api) PreviewCategoryRule(ctx context.Context, r gen.PreviewCategoryRule
 		limit = *b.Limit
 	}
 	preview, err := a.Categories.Preview(ctx, userFrom(ctx).ID, b.RuleId, category.RuleInput{
-		CategoryID: b.CategoryId, Priority: b.Priority,
+		PersonID: b.PersonId, UserID: b.UserId, CategoryID: b.CategoryId, Priority: b.Priority,
 		Counterparty: b.Counterparty, CounterpartyIBAN: b.CounterpartyIban, Purpose: b.Purpose,
 		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode,
 	}, b.Cursor, limit)

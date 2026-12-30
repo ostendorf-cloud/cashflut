@@ -125,6 +125,13 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
           </div>
           <div class="tabular-nums">
             {{ money(item.amount, item.currency) }} · {{ day(item.next_due_on) }}
+            <strong v-if="item.late">{{ t('people.late') }}</strong>
+            <span v-if="item.outstanding && item.arrears" class="block">{{
+              t('people.outstanding', {
+                amount: money(item.outstanding, item.currency),
+                arrears: money(item.arrears, item.currency),
+              })
+            }}</span>
             <p>{{ t('recurring.average', { amount: money(item.monthly, item.currency) }) }}</p>
           </div>
           <div v-if="g.direction === 'income'" class="flex w-full flex-wrap gap-2">

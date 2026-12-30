@@ -250,6 +250,7 @@ var errIdle = errors.New("nothing to ask")
 
 // question is one prepared request.
 type question struct {
+	people       []sqlcgen.ListPeopleNamesRow
 	name, iban   string
 	intermediary bool
 	request      ai.Request
@@ -291,7 +292,7 @@ func (s *Service) once(ctx context.Context, userID, spaceID, run uuid.UUID) (Ste
 		return Idle, fmt.Errorf("prepare a sorting request: %w", err)
 	}
 	q.run = run
-	d := model.Dispatch{Reserved: func() { q.sent = true }, User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
+	d := model.Dispatch{People: q.people, Reserved: func() { q.sent = true }, User: userID, Space: spaceID, Revision: q.revision, Check: func(ctx context.Context, queries *sqlcgen.Queries) error {
 		ok, err := queries.CurrentSuggestionInput(ctx, sqlcgen.CurrentSuggestionInputParams{ID: q.transaction, SpaceID: spaceID, ReadAt: q.readAt})
 		if err != nil {
 			return fmt.Errorf("check input: %w", err)

@@ -199,18 +199,19 @@ func (q *Queries) GetTransactionSpace(ctx context.Context, arg GetTransactionSpa
 }
 
 const insertCategory = `-- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertCategoryParams struct {
-	ID       uuid.UUID
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Key      *string
-	Name     *string
-	Kind     string
-	Position int32
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	ParentID     *uuid.UUID
+	Key          *string
+	Name         *string
+	Kind         string
+	Position     int32
+	WithholdText bool
 }
 
 func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) error {
@@ -222,19 +223,21 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 		arg.Name,
 		arg.Kind,
 		arg.Position,
+		arg.WithholdText,
 	)
 	return err
 }
 
 const insertCategoryRule = `-- name: InsertCategoryRule :exec
-INSERT INTO category_rules (id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
+INSERT INTO category_rules (person_id,id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
                             amount_min, amount_max, merchant_category_code)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        CAST(CAST($8 AS text) AS numeric), CAST(CAST($9 AS text) AS numeric),
-        $10)
+VALUES ($1,$2, $3, $4, $5, $6, $7, $8,
+        CAST(CAST($9 AS text) AS numeric), CAST(CAST($10 AS text) AS numeric),
+        $11)
 `
 
 type InsertCategoryRuleParams struct {
+	PersonID             *uuid.UUID
 	ID                   uuid.UUID
 	SpaceID              uuid.UUID
 	CategoryID           uuid.UUID
@@ -249,6 +252,7 @@ type InsertCategoryRuleParams struct {
 
 func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRuleParams) error {
 	_, err := q.db.Exec(ctx, insertCategoryRule,
+		arg.PersonID,
 		arg.ID,
 		arg.SpaceID,
 		arg.CategoryID,
@@ -318,20 +322,21 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listCategoriesOfSpace = `-- name: ListCategoriesOfSpace :many
-SELECT id, space_id, parent_id, key, name, kind, position FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
 WHERE space_id = $1
 ORDER BY created_at, id
 LIMIT 2000
 `
 
 type ListCategoriesOfSpaceRow struct {
-	ID       uuid.UUID
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Key      *string
-	Name     *string
-	Kind     string
-	Position int32
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	ParentID     *uuid.UUID
+	Key          *string
+	Name         *string
+	Kind         string
+	Position     int32
+	WithholdText bool
 }
 
 // Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
@@ -352,6 +357,7 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 			&i.Name,
 			&i.Kind,
 			&i.Position,
+			&i.WithholdText,
 		); err != nil {
 			return nil, err
 		}
@@ -364,10 +370,11 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 }
 
 const listCategoryRules = `-- name: ListCategoryRules :many
-SELECT r.id, r.space_id, r.category_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
+SELECT r.id, r.space_id, r.category_id, r.person_id, hp.user_id AS member_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
        COALESCE(r.amount_min::text, '')::text AS amount_min, COALESCE(r.amount_max::text, '')::text AS amount_max,
        r.merchant_category_code
 FROM category_rules r
+LEFT JOIN household_people hp ON hp.id=r.person_id
 JOIN spaces s ON s.id = r.space_id
 WHERE r.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR r.space_id = $2)
@@ -386,6 +393,8 @@ type ListCategoryRulesRow struct {
 	ID                   uuid.UUID
 	SpaceID              uuid.UUID
 	CategoryID           uuid.UUID
+	PersonID             *uuid.UUID
+	MemberID             *uuid.UUID
 	Priority             int32
 	Counterparty         *string
 	CounterpartyIban     *string
@@ -409,6 +418,8 @@ func (q *Queries) ListCategoryRules(ctx context.Context, arg ListCategoryRulesPa
 			&i.ID,
 			&i.SpaceID,
 			&i.CategoryID,
+			&i.PersonID,
+			&i.MemberID,
 			&i.Priority,
 			&i.Counterparty,
 			&i.CounterpartyIban,
@@ -458,7 +469,8 @@ WITH matches AS (SELECT t.id, t.booking_date, count(*) OVER () AS matched
 FROM transactions t
 JOIN category_rules cr ON cr.space_id = t.space_id AND cr.id = $3
 WHERE t.space_id = $4
-  AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
+  AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')
+          AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
   AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
   AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
@@ -633,7 +645,7 @@ WITH own AS (
     WHERE a.iban <> '' AND (a.space_id = $1
         OR EXISTS (SELECT 1 FROM spaces s WHERE s.id = $1 AND s.kind = 'personal'))
 ), contributions AS (
-    SELECT c.id FROM cashflut_household_contributions($1) AS c (id)
+    SELECT transaction_id AS id FROM contribution_matches
 ), sorted AS (
     SELECT t.id, COALESCE(r.category_id, k.id) AS category_id,
            CASE WHEN r.category_id IS NOT NULL THEN 'rule' WHEN k.id IS NOT NULL THEN 'transfer' END AS source
@@ -642,6 +654,7 @@ WITH own AS (
     LEFT JOIN LATERAL (
         SELECT cr.category_id FROM category_rules cr
         WHERE cr.space_id = t.space_id
+          AND (cr.person_id IS NULL OR cashflut_iban(t.counterparty_iban)='')
           AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount)), lower(cr.counterparty)) > 0)
           AND (cr.counterparty_iban IS NULL OR cashflut_iban(t.counterparty_iban) = cr.counterparty_iban)
           AND (cr.purpose IS NULL OR strpos(lower(t.purpose), lower(cr.purpose)) > 0)
@@ -665,7 +678,8 @@ WHERE t.id = sorted.id
   -- Checked again on the row itself, for a manual value that was stored in between.
   AND t.category_source IS DISTINCT FROM 'manual'
   AND (t.category_id, t.category_source) IS DISTINCT FROM (sorted.category_id, sorted.source)
-  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai'))
+  AND NOT (sorted.source IS NULL AND COALESCE(t.category_source, '') IN ('transfer', 'ai')
+    AND NOT EXISTS (SELECT FROM categories previous WHERE previous.id = t.category_id AND previous.key = 'contributions'))
 `
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -682,15 +696,16 @@ func (q *Queries) SortSpace(ctx context.Context, spaceID uuid.UUID) (int64, erro
 
 const updateCategoryRule = `-- name: UpdateCategoryRule :exec
 UPDATE category_rules
-SET category_id = $1, priority = $2, counterparty = $3,
-    counterparty_iban = $4, purpose = $5,
-    amount_min = CAST(CAST($6 AS text) AS numeric),
-    amount_max = CAST(CAST($7 AS text) AS numeric),
-    merchant_category_code = $8, updated_at = now()
-WHERE id = $9 AND space_id = $10
+SET person_id=$1, category_id = $2, priority = $3, counterparty = $4,
+    counterparty_iban = $5, purpose = $6,
+    amount_min = CAST(CAST($7 AS text) AS numeric),
+    amount_max = CAST(CAST($8 AS text) AS numeric),
+    merchant_category_code = $9, updated_at = now()
+WHERE id = $10 AND space_id = $11
 `
 
 type UpdateCategoryRuleParams struct {
+	PersonID             *uuid.UUID
 	CategoryID           uuid.UUID
 	Priority             int32
 	Counterparty         *string
@@ -705,6 +720,7 @@ type UpdateCategoryRuleParams struct {
 
 func (q *Queries) UpdateCategoryRule(ctx context.Context, arg UpdateCategoryRuleParams) error {
 	_, err := q.db.Exec(ctx, updateCategoryRule,
+		arg.PersonID,
 		arg.CategoryID,
 		arg.Priority,
 		arg.Counterparty,

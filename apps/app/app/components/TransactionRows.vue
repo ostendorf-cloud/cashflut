@@ -15,6 +15,10 @@
       | 'title'
       | 'title_key'
     > & {
+      matched_user_id?: string
+      matched_person_id?: string
+      contribution_conflict?: boolean
+      counterparty_iban?: string
       source?: Transaction['source']
       category_id?: Transaction['category_id']
       category_source?: Transaction['category_source']
@@ -61,6 +65,7 @@ const emit = defineEmits<{
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
 const { t } = useI18n()
+const entryPrefix = 'person:'
 const { titleOf, purposeOf } = useTitle()
 const { name } = useCategories()
 const { day, signedMoney } = useFormat()
@@ -70,6 +75,40 @@ function select(id: string, on: boolean) {
 }
 
 // The projects load only where a row can show them.
+const { choices: targets, household, edit } = useHouseholdEntries()
+const registering = ref(false)
+const target = ref('')
+const registration = ref<{ id: string; space: string }>()
+const failure = ref<unknown>(null)
+const notifyEntry = useNotify()
+function register(id: string, space: string) {
+  registration.value = { id, space }
+  target.value = household.data.value?.people?.[0]?.id ?? ''
+  failure.value = null
+  registering.value = true
+}
+async function submitRegistration() {
+  const p = household.data.value?.people?.find((e) => e.id === target.value)
+  const row = registration.value
+  if (!p || !row || household.data.value?.id !== row.space) return
+  try {
+    await edit.mutateAsync({
+      id: row.space,
+      person_id: p.id,
+      values: {
+        name: p.name,
+        color: p.color,
+        ibans: p.ibans,
+        updated_at: p.updated_at,
+        transaction_id: row.id,
+      },
+    })
+    registering.value = false
+    notifyEntry.success(t('people.saved'))
+  } catch (error) {
+    failure.value = error
+  }
+}
 const session = useSessionStore()
 const projects = useProjectsQuery(() => props.items.some((item) => item.project_ids !== undefined))
 /** The names of the projects of a row, or the offer to add it. Null without either. */
@@ -149,6 +188,33 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
             <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
             <template v-if="showAccount"> · {{ item.account_name }}</template>
           </p>
+          <p v-if="item.matched_user_id || item.matched_person_id" class="text-sm">
+            {{
+              t('people.match', {
+                name:
+                  targets.find(
+                    (c) => c.value === (item.matched_user_id ?? entryPrefix + item.matched_person_id),
+                  )?.label ?? '',
+              })
+            }}
+          </p>
+          <p v-if="item.contribution_conflict" class="text-sm">{{ t('people.conflict') }}</p>
+          <UiButton
+            v-if="
+              item.source &&
+              item.space_id &&
+              item.space_id === session.household?.id &&
+              item.counterparty_iban &&
+              !item.matched_user_id &&
+              !item.matched_person_id &&
+              household.data.value?.people?.length
+            "
+            variant="outline"
+            size="sm"
+            class="self-start"
+            @click="register(item.id, item.space_id)"
+            >{{ t('people.register') }}</UiButton
+          >
           <UiButton
             v-if="item.category_id !== undefined"
             data-category
@@ -269,4 +335,20 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
       {{ t('transactions.more') }}
     </UiButton>
   </div>
+  <FormDialog
+    v-if="registering"
+    v-model:open="registering"
+    :title="t('people.register')"
+    :description="t('people.registerHint')"
+    :submit-label="t('people.register')"
+    :busy="edit.isLoading.value"
+    :failure="failure"
+    @submit="submitRegistration"
+  >
+    <SelectField
+      v-model="target"
+      :label="t('people.name')"
+      :options="(household.data.value?.people ?? []).map((p) => ({ value: p.id, label: p.name }))"
+    />
+  </FormDialog>
 </template>

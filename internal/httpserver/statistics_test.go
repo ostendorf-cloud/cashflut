@@ -192,7 +192,7 @@ func TestStatisticsOfAPersonAndAHousehold(t *testing.T) {
 	anna.book(joint.Id, "2025-06-12", "-3", "Kiosk")
 	// The entry form takes no IBAN, so the two sides of the payment get theirs here.
 	f.exec(t, `UPDATE transactions SET counterparty_iban = $1 WHERE id = $2`, jointIBAN, transfer.Id)
-	f.exec(t, `UPDATE transactions SET counterparty_iban = $1 WHERE id = $2`, giroIBAN, contribution.Id)
+	f.exec(t, `UPDATE transactions SET source = 'bank', counterparty_iban = $1 WHERE id = $2`, giroIBAN, contribution.Id)
 	anna.resort(own)
 	anna.resort(shared)
 	anna.sorted(transfer.Id, &[]uuid.UUID{anna.category(own, "transfers").Id}[0], "transfer")

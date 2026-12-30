@@ -64,3 +64,36 @@ func (a *api) GetAccountPictureContent(ctx context.Context, r gen.GetAccountPict
 	}
 	return pictureResponse{content}, nil
 }
+
+func (a *api) UploadHouseholdPersonPicture(ctx context.Context, r gen.UploadHouseholdPersonPictureRequestObject) (gen.UploadHouseholdPersonPictureResponseObject, error) {
+	id := userFrom(ctx).ID
+	if err := a.limited(a.limits.upload, id); err != nil {
+		return nil, err
+	}
+	if err := a.Logos.UploadPerson(ctx, id, r.Id, func() ([]byte, error) {
+		_, content, err := readFile(r.Body)
+		return content, err
+	}); err != nil {
+		return nil, err
+	}
+	return gen.UploadHouseholdPersonPicture204Response{}, nil
+}
+
+func (a *api) DeleteHouseholdPersonPicture(ctx context.Context, r gen.DeleteHouseholdPersonPictureRequestObject) (gen.DeleteHouseholdPersonPictureResponseObject, error) {
+	if err := a.Logos.RemovePersonPicture(ctx, userFrom(ctx).ID, r.Id); err != nil {
+		return nil, err
+	}
+	return gen.DeleteHouseholdPersonPicture204Response{}, nil
+}
+
+func (x pictureResponse) VisitGetHouseholdPersonPictureContentResponse(w http.ResponseWriter) error {
+	return writeFile(w, x.Content)
+}
+
+func (a *api) GetHouseholdPersonPictureContent(ctx context.Context, r gen.GetHouseholdPersonPictureContentRequestObject) (gen.GetHouseholdPersonPictureContentResponseObject, error) {
+	content, err := a.Logos.PersonPicture(ctx, userFrom(ctx).ID, r.Id)
+	if err != nil {
+		return nil, err
+	}
+	return pictureResponse{content}, nil
+}

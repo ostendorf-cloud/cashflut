@@ -102,6 +102,7 @@ const germanBanks: Schemas['Bank'][] = [
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
+let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
 let counter = 5000
 let sent: unknown = null
 /** While set, the next syncs answer that the limit is reached. */
@@ -473,6 +474,7 @@ function act(action: string) {
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
   if (action === 'reset') {
+    claim = undefined
     resetAccount()
     settings = { horizon: 'month_end', choices: [] }
     receipts = []
@@ -488,6 +490,28 @@ function act(action: string) {
     state = { ...state, accounts: [], transactions: [], pending: [], applications: [], connections: [] }
     Object.assign(state, { contracts: [], suggestions: [], rejections: [], budgets: [], goals: [] })
     state.projects = []
+  }
+  if (action === 'allocated-entry') {
+    const person = state.household?.people?.[0]
+    const account = state.accounts.find((a) => a.id === id(103))
+    if (person && account) {
+      account.person_shares = [{ person_id: person.id, percent: '20.00' }]
+      account.unassigned_percent = '0.00'
+    }
+  }
+  if (action === 'claim-recipient' && claim) {
+    const invitation = state.invitations.find((i) => i.id === claim?.invitation)!
+    state.received = [
+      {
+        id: invitation.id,
+        household_id: claim.household.id,
+        household_name: claim.household.name,
+        invited_by_name: alex.name,
+        invited_by_email: alex.email,
+        expires_at: invitation.expires_at,
+      },
+    ]
+    state.household = null
   }
   if (action === 'no-household') {
     state.household = null
@@ -646,6 +670,49 @@ createServer(async (request, response) => {
       return send(response, 201, state.household)
     }
     if (!state.household || item !== state.household.id) return problem(response, 404, 'not_found')
+    if (action === 'comparison')
+      return send(
+        response,
+        200,
+        (state.household.people ?? []).map((p) => ({
+          person_id: p.id,
+          currency: 'EUR',
+          paid: '300',
+          cost: '400',
+          total_paid: '600',
+          total_cost: '800',
+        })),
+      )
+    if (action === 'people') {
+      const people = (state.household.people ??= [])
+      if (!sub) {
+        const booking = state.transactions.find((t) => t.space_id === item && t.category_source === 'rule')
+        if (booking) booking.counterparty_iban = 'DE89370400440532013000'
+        if (!people.length)
+          state.categories.push({
+            id: categoryId(item, 10),
+            space_id: item,
+            parent_id: null,
+            key: 'contributions',
+            name: null,
+            kind: 'transfer',
+          })
+        people.push({
+          id: id(counter++),
+          name: String(body.name),
+          ibans: [],
+          updated_at: new Date().toISOString(),
+        })
+      } else if (method === 'PUT') {
+        Object.assign(people.find((p) => p.id === sub) ?? {}, body)
+        const booking = state.transactions.find((t) => t.id === body.transaction_id)
+        if (booking) {
+          booking.matched_person_id = sub
+          booking.contribution_conflict = true
+        }
+      } else state.household.people = people.filter((p) => p.id !== sub)
+      return send(response, sub ? 200 : 201, state.household)
+    }
     if (action === 'leave') {
       state.household = null
       state.accounts = state.accounts.filter((account) => account.managed_by.user_id === alex.user_id)
@@ -666,6 +733,8 @@ createServer(async (request, response) => {
         invited_by_name: alex.name,
         expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
       }
+      if (body.person_id)
+        claim = { household: state.household, invitation: invitation.id, target: String(body.person_id) }
       state.invitations.unshift(invitation)
       return send(response, 201, invitation)
     }
@@ -679,7 +748,20 @@ createServer(async (request, response) => {
     if (!invitation) return problem(response, 404, 'not_found')
     if (action === 'accept') {
       if (state.household) return problem(response, 409, 'household_exists')
-      state.household = { id: invitation.household_id, name: invitation.household_name, members: [alex] }
+      if (claim && claim.invitation === item) {
+        const { household, target } = claim
+        const person = household.people?.find((p) => p.id === target)
+        if (!person) return problem(response, 404, 'not_found')
+        household.people = household.people?.filter((p) => p.id !== target) ?? []
+        household.members.push({
+          user_id: id(counter++),
+          name: person.name,
+          email: state.invitations.find((i) => i.id === item)!.email,
+        })
+        state.household = household
+        claim = undefined
+      } else
+        state.household = { id: invitation.household_id, name: invitation.household_name, members: [alex] }
       state.invitations = []
     }
     state.received = state.received.filter((entry) => entry !== invitation)
@@ -1443,6 +1525,7 @@ createServer(async (request, response) => {
     const entry = state.transactions.find((transaction) => transaction.id === item)
     if (!entry) return problem(response, 404, 'not_found')
     const value = method === 'PUT' ? (body.category_id as string | null) : null
+    if (value === categoryId(householdSpace.id, 10)) entry.contribution_conflict = false
     entry.category_id = value
     entry.category_source = method === 'PUT' ? 'manual' : null
     entry.suggestion = null

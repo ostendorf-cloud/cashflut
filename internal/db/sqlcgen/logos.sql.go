@@ -28,6 +28,24 @@ func (q *Queries) DeleteAccountPicture(ctx context.Context, arg DeleteAccountPic
 	return result.RowsAffected(), nil
 }
 
+const deletePersonPicture = `-- name: DeletePersonPicture :execrows
+DELETE FROM household_person_pictures p
+WHERE p.person_id = $1 AND p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+`
+
+type DeletePersonPictureParams struct {
+	PersonID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) DeletePersonPicture(ctx context.Context, arg DeletePersonPictureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePersonPicture, arg.PersonID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccountPicture = `-- name: GetAccountPicture :one
 SELECT p.object_key, p.key_id, p.content_type
 FROM account_pictures p
@@ -91,6 +109,30 @@ func (q *Queries) GetBankLogo(ctx context.Context, id uuid.UUID) (GetBankLogoRow
 	return i, err
 }
 
+const getPersonPicture = `-- name: GetPersonPicture :one
+SELECT p.object_key, p.key_id, p.content_type
+FROM household_person_pictures p
+WHERE p.id = $1 AND p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+`
+
+type GetPersonPictureParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetPersonPictureRow struct {
+	ObjectKey   string
+	KeyID       string
+	ContentType string
+}
+
+func (q *Queries) GetPersonPicture(ctx context.Context, arg GetPersonPictureParams) (GetPersonPictureRow, error) {
+	row := q.db.QueryRow(ctx, getPersonPicture, arg.ID, arg.UserID)
+	var i GetPersonPictureRow
+	err := row.Scan(&i.ObjectKey, &i.KeyID, &i.ContentType)
+	return i, err
+}
+
 const insertAccountPicture = `-- name: InsertAccountPicture :exec
 INSERT INTO account_pictures (id, space_id, account_id, object_key, key_id, content_type, size_bytes)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -117,6 +159,46 @@ func (q *Queries) InsertAccountPicture(ctx context.Context, arg InsertAccountPic
 		arg.SizeBytes,
 	)
 	return err
+}
+
+const insertPersonPicture = `-- name: InsertPersonPicture :exec
+INSERT INTO household_person_pictures (id, space_id, person_id, object_key, key_id, content_type, size_bytes)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertPersonPictureParams struct {
+	ID          uuid.UUID
+	SpaceID     uuid.UUID
+	PersonID    uuid.UUID
+	ObjectKey   string
+	KeyID       string
+	ContentType string
+	SizeBytes   int32
+}
+
+func (q *Queries) InsertPersonPicture(ctx context.Context, arg InsertPersonPictureParams) error {
+	_, err := q.db.Exec(ctx, insertPersonPicture,
+		arg.ID,
+		arg.SpaceID,
+		arg.PersonID,
+		arg.ObjectKey,
+		arg.KeyID,
+		arg.ContentType,
+		arg.SizeBytes,
+	)
+	return err
+}
+
+const lockPictureEntry = `-- name: LockPictureEntry :one
+SELECT p.space_id FROM household_people p JOIN spaces s ON s.id=p.space_id
+WHERE p.id = $1 AND p.user_id IS NULL FOR UPDATE OF s,p
+`
+
+func (q *Queries) LockPictureEntry(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockPictureEntry, id)
+	var space_id uuid.UUID
+	err := row.Scan(&space_id)
+	return space_id, err
 }
 
 const missBankLogo = `-- name: MissBankLogo :exec

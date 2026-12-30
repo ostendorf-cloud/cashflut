@@ -6,10 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -37,7 +35,6 @@ const numericOutOfRange = "22003"
 var (
 	amountPattern   = regexp.MustCompile(`^-?[0-9]{1,15}(\.[0-9]{1,4})?$`)
 	currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
-	ibanPattern     = regexp.MustCompile(`^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$`)
 )
 
 // NewAccount is a manual account to add.
@@ -51,23 +48,6 @@ type NewAccount struct {
 // Entry is a transaction entered by hand. The currency is the one of the account.
 type Entry struct {
 	BookingDate, Amount, CounterpartyName, Purpose string
-}
-
-// validIBAN checks the form and the check number of an IBAN without spaces.
-func validIBAN(iban string) bool {
-	if !ibanPattern.MatchString(iban) {
-		return false
-	}
-	var digits strings.Builder
-	for _, c := range iban[4:] + iban[:4] {
-		if c >= 'A' {
-			digits.WriteString(strconv.Itoa(int(c-'A') + 10))
-		} else {
-			digits.WriteRune(c)
-		}
-	}
-	n, ok := new(big.Int).SetString(digits.String(), 10)
-	return ok && new(big.Int).Mod(n, big.NewInt(97)).Int64() == 1
 }
 
 func day(value string) (time.Time, error) {
@@ -127,7 +107,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in NewAccount) (
 	var iban *string
 	if in.IBAN != nil {
 		if v := strings.ToUpper(strings.ReplaceAll(*in.IBAN, " ", "")); v != "" {
-			if !allowsIBAN(in.Kind) || !validIBAN(v) {
+			if !allowsIBAN(in.Kind) || !household.ValidIBAN(v) {
 				return a, fault.Invalid
 			}
 			iban = &v

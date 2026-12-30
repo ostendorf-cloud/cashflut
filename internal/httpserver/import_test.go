@@ -617,10 +617,14 @@ func TestExport(t *testing.T) {
 	ben.addGoal(goalBody(h.Id, "Home goal", "20", nil, "5"))
 	anna.addGoal(goalBody(anna.me.PersonalSpaceId, "Goal of Ada", "30", nil, "0"))
 
+	anna.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, http.StatusCreated, nil)
 	rec := ben.send(http.MethodGet, "/v1/exports/data", nil)
 	var data gen.DataExport
 	if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
 		t.Fatal(err, rec.Body)
+	}
+	if data.Household == nil || data.Household.People == nil || len(*data.Household.People) != 1 || (*data.Household.People)[0].Name != "Alex" || data.Household.Registrations == nil || len(*data.Household.Registrations) != 0 {
+		t.Fatal("wrong household export")
 	}
 	if data.Person.Email != grace || data.Household == nil || len(data.Accounts) != 1 || len(data.Accounts[0].Transactions) != 2 ||
 		len(data.Accounts[0].Imports) != 1 || data.Accounts[0].CsvMapping == nil || len(data.Accounts[0].Balances) != 1 {
@@ -802,4 +806,24 @@ func TestManualBalanceConflictWithAdditionalSnapshot(t *testing.T) {
 		f.count(t, "SELECT count(*) FROM additional_bank_balances WHERE account_id=$1 AND currency='USD' AND amount=40 AND as_of=$2", a.Id, today()) != 1 {
 		t.Fatal("conflicting write changed balance history")
 	}
+}
+
+func TestHouseholdImportNeedsBankConfirmation(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	manager, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, manager, member)
+	member.currentAccount()
+	a := manager.manualAccount("Joint", "current", "0")
+	manager.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+	file := upload{file: "Date,Amount,Purpose,IBAN\n" + today() + ",300,Deposit," + bankstub.CurrentIBAN + "\n"}
+	manager.importFile(a.Id.String(), file)
+	row := manager.entries(a.Id, "Deposit")[0]
+	if row.CounterpartyIban != bankstub.CurrentIBAN {
+		t.Fatal("missing imported counterparty")
+	}
+	if row.MatchedUserId != nil || row.ContributionConflict != nil {
+		t.Fatal("an import disclosed a private match")
+	}
+	manager.sorted(row.Id, nil, "")
 }

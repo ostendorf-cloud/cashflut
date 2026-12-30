@@ -354,6 +354,20 @@ func TestTransfersAndContributions(t *testing.T) {
 	contributions := anna.category(h.Id, "contributions").Id
 	anna.sorted(saved[0].Id, &contributions, "transfer")
 	ben.sorted(saved[1].Id, &contributions, "transfer")
+	check := func(conflict bool) {
+		t.Helper()
+		got := anna.transaction(saved[0].Id)
+		if got.MatchedUserId == nil || *got.MatchedUserId != ben.me.Id ||
+			got.ContributionConflict == nil || *got.ContributionConflict != conflict {
+			t.Error("wrong contribution match or conflict")
+		}
+	}
+	check(false)
+	anna.setCategory(saved[0], &shared)
+	ben.resort(h.Id)
+	check(true)
+	anna.setCategory(saved[0], &contributions)
+	check(false)
 }
 
 func TestATransferStaysOne(t *testing.T) {
@@ -395,9 +409,8 @@ func TestATransferStaysAfterAMemberLeft(t *testing.T) {
 
 	ben.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, http.StatusNoContent, nil)
 	anna.resort(h.Id)
-	// On the way out it was the private account of a member, and that stays.
-	contributions := anna.category(h.Id, "contributions").Id
-	anna.sorted(saved.Id, &contributions, "transfer")
+	// Moving the other account back during departure preserves the internal transfer.
+	anna.sorted(saved.Id, &transfers, "transfer")
 }
 
 func TestCategoriesTravelWithAnAccount(t *testing.T) {
@@ -868,5 +881,41 @@ func TestCategoriesBeyondCreationLimit(t *testing.T) {
 	p.get("/v1/categories?limit=200&cursor="+*page.NextCursor, &page)
 	if len(page.Items) != 1 || page.NextCursor != nil {
 		t.Fatal("wrong last page")
+	}
+}
+
+func TestContributionAfterDeparture(t *testing.T) {
+	t.Parallel()
+	for _, action := range []string{"leave", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			a, b := f.signIn(t, ada), f.signIn(t, grace)
+			a.connect()
+			b.connect()
+			h := makeHousehold(t, a, b)
+			savings := a.account(bankstub.SavingsIBAN).Id
+			a.do(http.MethodPut, "/v1/accounts/"+savings.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
+			rows := a.entries(savings, bankstub.SavingPurpose)
+			f.exec(t, "UPDATE transactions SET category_id=NULL,category_source=NULL WHERE id=$1", rows[0].Id)
+			transfers := a.category(h.Id, "transfers").Id
+			a.setCategory(rows[1], &transfers)
+			a.resort(h.Id)
+			a.sorted(rows[0].Id, nil, "")
+			if a.transaction(rows[0].Id).MatchedUserId != nil {
+				t.Fatal("ambiguous owner")
+			}
+			if action == "leave" {
+				b.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+			} else {
+				b.deleteAccount()
+			}
+			contributions := a.category(h.Id, "contributions").Id
+			a.sorted(rows[0].Id, &contributions, "transfer")
+			a.sorted(rows[1].Id, &transfers, "manual")
+			if got := a.transaction(rows[0].Id); got.MatchedUserId == nil || *got.MatchedUserId != a.me.Id {
+				t.Fatal("remaining owner not recognized")
+			}
+		})
 	}
 }

@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	ibanStart  = regexp.MustCompile(`(?i)\b[a-z]{2}[0-9]{2}(?:[ .-]?[a-z0-9]){11,30}`)
+	ibanStart  = regexp.MustCompile(`(?i)[a-z][ \p{P}\p{S}]*[a-z](?:[ \p{P}\p{S}]*[0-9]){2}(?:[ \p{P}\p{S}]*[a-z0-9]){11,30}`)
 	maskedCard = regexp.MustCompile(`(?i)(?:[0-9][0-9 -]{0,7})?(?:[x*•]{2,}[ -]?)+[0-9]{2,6}\b`)
 	longNumber = regexp.MustCompile(`[0-9](?:[ ./-]{0,2}[0-9]){7,}`)
 	word       = regexp.MustCompile(`[\p{L}\p{M}]+`)
@@ -42,7 +42,9 @@ type Person struct {
 
 // Redactor removes IBANs, card numbers, long numbers and the names of people from a text.
 type Redactor struct {
-	known map[string]bool
+	known    map[string]bool
+	prefixes map[string]bool
+	symbols  []string
 }
 
 // spellings are the two forms in which words are compared: without marks, and with umlauts written
@@ -63,19 +65,26 @@ func unmarked(s string) string {
 
 // New builds a Redactor that knows these people.
 func New(people []Person) *Redactor {
-	r := &Redactor{known: map[string]bool{}}
+	r := &Redactor{known: map[string]bool{}, prefixes: map[string]bool{}}
 	add := func(w string, letters int) {
 		if utf8.RuneCountInString(w) < letters {
 			return
 		}
 		for _, s := range spellings(w) {
 			r.known[s] = true
+			for i := range s {
+				r.prefixes[s[:i]] = true
+			}
 		}
 	}
 	for _, p := range people {
-		words := word.FindAllString(norm.NFC.String(p.Name), -1)
+		name := normalize(p.Name)
+		words := word.FindAllString(name, -1)
+		if len(words) == 0 && strings.TrimSpace(name) != "" {
+			r.symbols = append(r.symbols, name)
+		}
 		for _, w := range words {
-			add(w, 2)
+			add(w, 1)
 		}
 		// Banks also write a name without spaces, sometimes with the last name first.
 		if n := len(words); n > 1 {
@@ -90,25 +99,59 @@ func New(people []Person) *Redactor {
 	return r
 }
 
+func normalize(text string) string {
+	text = hidden.ReplaceAllString(norm.NFC.String(text), "")
+	text = space.ReplaceAllString(text, " ")
+	return dash.ReplaceAllString(text, "-")
+}
+
 // Clean returns the text without IBANs, card numbers, long numbers and known names. Cut a text only
 // after Clean: a cut number would slip through.
 func (r *Redactor) Clean(text string) string {
-	text = norm.NFC.String(text)
-	// The expressions for numbers know only plain separators, so no other one may keep them apart.
-	text = hidden.ReplaceAllString(text, "")
-	text = space.ReplaceAllString(text, " ")
-	text = dash.ReplaceAllString(text, "-")
-	text = removeIBANs(text)
+	text = removeIBANs(normalize(text))
 	text = maskedCard.ReplaceAllString(text, numberPlaceholder)
 	text = longNumber.ReplaceAllString(text, numberPlaceholder)
-	return word.ReplaceAllStringFunc(text, func(w string) string {
-		for _, s := range spellings(w) {
-			if r.known[s] {
-				return namePlaceholder
+	for _, name := range r.symbols {
+		text = strings.ReplaceAll(text, name, namePlaceholder)
+	}
+	// A name may span several runs of letters. Check every possible
+	// start so an overlapping shorter name cannot expose the rest.
+	words := word.FindAllStringIndex(text, -1)
+	var out strings.Builder
+	done := 0
+	for i, start := range words {
+		var joined [2]string
+		end := 0
+		separate := true
+		for _, part := range words[i:] {
+			if strings.IndexFunc(text[start[0]:part[0]], unicode.IsDigit) >= 0 {
+				break
+			}
+			more := false
+			forms := spellings(text[part[0]:part[1]])
+			// Keep separators when each word can be masked on its own.
+			separate = separate && (r.known[forms[0]] || r.known[forms[1]])
+			for k, spelling := range forms {
+				joined[k] += spelling
+				if r.known[joined[k]] && (end == 0 || !separate) {
+					end = part[1]
+				}
+				more = more || r.prefixes[joined[k]]
+			}
+			if !more {
+				break
 			}
 		}
-		return w
-	})
+		if end > done {
+			if start[0] >= done {
+				out.WriteString(text[done:start[0]])
+				out.WriteString(namePlaceholder)
+			}
+			done = end
+		}
+	}
+	out.WriteString(text[done:])
+	return out.String()
 }
 
 func alphanumeric(b byte) bool {
@@ -126,11 +169,6 @@ func removeIBANs(text string) string {
 			break
 		}
 		start, end := from+at[0], from+at[1]
-		// The search begins inside the text, so the start of a word is checked here.
-		if start > 0 && (alphanumeric(text[start-1]) || text[start-1] == '_') {
-			from = start + 1
-			continue
-		}
 		for end > start && (!alphanumeric(text[end-1]) || !validIBAN(text[start:end])) {
 			end--
 		}
