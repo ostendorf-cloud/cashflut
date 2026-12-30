@@ -104,12 +104,21 @@ UPDATE recurring_incomes SET starts_on = NULLIF(@starts_on::text,'')::date,
     ends_on = NULLIF(@ends_on::text,'')::date WHERE id = @id;
 
 -- name: IncomeBounds :one
-SELECT amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
+SELECT account_id, currency, billing_interval, interval_count, interval_unit, due_on::text AS due_on,
+       counterparty_name, counterparty_iban, amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
 FROM recurring_incomes WHERE id = @id FOR UPDATE;
 
 -- name: IncomePeriods :many
 SELECT id, until_on::text AS until_on, amount::text AS amount FROM recurring_pattern_history
 WHERE recurring_income_id = @id ORDER BY until_on LIMIT 2001;
+
+-- name: UpdateIncomePeriod :execrows
+UPDATE recurring_pattern_history
+SET amount = CAST(@amount::text AS numeric), currency = @currency,
+    billing_interval = @billing_interval, interval_count = sqlc.narg(interval_count),
+    interval_unit = sqlc.narg(interval_unit), due_on = CAST(@due_on::text AS date),
+    counterparty_name = @counterparty_name, counterparty_iban = @counterparty_iban, updated_at = now()
+WHERE id = @id AND account_id = @account_id AND space_id = @space_id;
 
 -- name: SetPeriodAmount :exec
 UPDATE recurring_pattern_history SET amount = CAST(@amount::text AS numeric), updated_at = now() WHERE id = @id;

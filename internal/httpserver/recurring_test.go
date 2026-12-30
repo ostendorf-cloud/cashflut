@@ -412,14 +412,19 @@ func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
 	raise := contract.AddMonths(day, 2)
 	income.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: raise.Format(time.DateOnly), Amount: "2000"}}
 	owner.do(http.MethodPost, "/v1/recurring-incomes", income, 204, nil)
-	var report gen.RecurringReport
-	owner.get("/v1/recurring", &report)
-	var salary uuid.UUID
-	for _, g := range report.Groups {
-		if g.Direction == "income" {
-			salary = g.Items[0].Id
+	readSalary := func() gen.RecurringRow {
+		t.Helper()
+		var current gen.RecurringReport
+		owner.get("/v1/recurring", &current)
+		for _, group := range current.Groups {
+			if group.Direction == "income" {
+				return group.Items[0]
+			}
 		}
+		t.Fatal("missing salary")
+		return gen.RecurringRow{}
 	}
+	salary := readSalary().Id
 	charge := member.pay(b.Id, "-80", "New shop", today())
 	receipt := member.pay(b.Id, "1200", "New employer", today())
 	service := contract.New(f.pool, f.clock.Now)
@@ -443,21 +448,24 @@ func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
 		if payment.AccountID != account || payment.Amount.FloatString(2) != expense || !payment.Due.Equal(next) {
 			t.Fatal("incorrect future expense or share")
 		}
-		var current gen.RecurringReport
-		owner.get("/v1/recurring", &current)
-		for _, group := range current.Groups {
-			if group.Direction == "income" {
-				item := group.Items[0]
-				if item.AccountId != account || fixed(t, item.Amount) != earning || item.NextDueOn != next.Format(time.DateOnly) {
-					t.Fatal("incorrect future income or share")
-				}
-				return
-			}
+		item := readSalary()
+		if item.AccountId != account || fixed(t, item.Amount) != earning || item.NextDueOn != next.Format(time.DateOnly) {
+			t.Fatal("incorrect future income or share")
 		}
-		t.Fatal("missing recurring income")
 	}
 	check(false, a.Id, "5.00", "500.00")
 	check(true, b.Id, "20.00", "300.00")
+	row := readSalary()
+	edit := incomeBody(row.AccountId, row.FullAmount, *row.FirstDueOn)
+	edit.Name = "Updated salary"
+	edit.CounterpartyName = row.CounterpartyName
+	path := "/v1/recurring-incomes/" + salary.String()
+	owner.do(http.MethodPut, path, edit, 204, nil)
+	edit.AccountId = a.Id
+	owner.refused(http.MethodPut, path, edit, 404, "not_found")
+	if saved := readSalary(); saved.Name != edit.Name || saved.AccountId != b.Id || fixed(t, saved.Amount) != "300.00" {
+		t.Fatal("edit lost switched income")
+	}
 	later := contract.New(f.pool, func() time.Time { return raise })
 	after, err := later.Outlook(t.Context(), owner.me.Id, contract.Person, day, raise)
 	if err != nil || len(after.Receipts) != 1 || after.Receipts[0].AccountID != a.Id || after.Receipts[0].Amount.FloatString(2) != "1000.00" {
@@ -758,6 +766,33 @@ func TestIncomeAcrossRaise(t *testing.T) {
 	}
 }
 
+func TestIncomeDueEditBeforeRaise(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	now := time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
+	f.clock.Advance(now.Sub(f.clock.Now()))
+	p := f.signIn(t, ada)
+	var a gen.Account
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Pay", "kind": "cash", "currency": "EUR", "balance": "0", "date": "2026-07-02"}, 201, &a)
+	in := incomeBody(a.Id, "1000", "2026-07-15")
+	in.StartsOn = new("2026-07-01")
+	in.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: "2026-08-01", Amount: "2000"}}
+	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
+	var report gen.RecurringReport
+	p.get("/v1/recurring", &report)
+	in.AmountChanges = nil
+	in.NextDueOn = "2026-07-20"
+	p.do(http.MethodPut, "/v1/recurring-incomes/"+report.Groups[0].Items[0].Id.String(), in, 204, nil)
+	p.get("/v1/recurring", &report)
+	if report.Groups[0].Items[0].NextDueOn != in.NextDueOn {
+		t.Fatal("current due date unchanged")
+	}
+	out, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), p.me.Id, contract.Person, now, now.AddDate(0, 2, 0))
+	if err != nil || len(out.Receipts) != 2 || out.Receipts[0].Due.Format(time.DateOnly) != in.NextDueOn || out.Receipts[0].Amount.FloatString(2) != "1000.00" || out.Receipts[1].Due.Format(time.DateOnly) != "2026-08-15" || out.Receipts[1].Amount.FloatString(2) != "2000.00" {
+		t.Fatal("incorrect calendar across raise", err)
+	}
+}
+
 func TestBoundedBookingRollback(t *testing.T) {
 	t.Parallel()
 	p := newFixture(t).signIn(t, ada)
@@ -766,11 +801,16 @@ func TestBoundedBookingRollback(t *testing.T) {
 	in := incomeBody(a.Id, "100", today())
 	in.TransactionId = &booking.Id
 	in.StartsOn = new(monthStart(1))
-	p.do(http.MethodPost, "/v1/recurring-incomes", in, 400, nil)
+	p.refused(http.MethodPost, "/v1/recurring-incomes", in, 400, "invalid_request")
 	var report gen.RecurringReport
 	p.get("/v1/recurring", &report)
 	if len(report.Groups) != 0 || p.transaction(booking.Id).RecurringLink != nil {
 		t.Fatal("invalid booking left a schedule or link")
+	}
+	in.StartsOn = nil
+	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
+	if p.transaction(booking.Id).RecurringLink == nil {
+		t.Fatal("valid retry did not link booking")
 	}
 }
 

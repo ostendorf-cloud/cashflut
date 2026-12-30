@@ -232,7 +232,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
-			if err := prepareIncome(ctx, q, *id, &t, s.today(), target != nil); err != nil {
+			if err := prepareIncome(ctx, q, *id, space, &t, s.today(), target != nil); err != nil {
 				return err
 			}
 			if err := changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
@@ -379,8 +379,8 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 	}
 }
 
-// prepareIncome edits the amount in force today without replacing a later raise.
-func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Terms, today time.Time, contribution bool) error {
+// prepareIncome edits the active period and keeps the latest terms for later changes.
+func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms, today time.Time, contribution bool) error {
 	old, err := q.IncomeBounds(ctx, id)
 	if db.IsNoRows(err) {
 		return fault.NotFound
@@ -403,8 +403,17 @@ func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Ter
 	}
 	for _, p := range periods {
 		if p.UntilOn > today.Format(time.DateOnly) {
-			err = q.SetPeriodAmount(ctx, sqlcgen.SetPeriodAmountParams{ID: p.ID, Amount: t.Amount})
-			t.Amount = old.Amount
+			if err := changed(q.UpdateIncomePeriod(ctx, sqlcgen.UpdateIncomePeriodParams{
+				ID: p.ID, SpaceID: space, AccountID: t.AccountID, Amount: t.Amount, Currency: t.Currency,
+				BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
+				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN,
+			})); err != nil {
+				return err
+			}
+			t.AccountID, t.Amount, t.Currency = old.AccountID, old.Amount, old.Currency
+			t.Interval, t.IntervalCount, t.IntervalUnit = Interval(old.BillingInterval), value(old.IntervalCount), value(old.IntervalUnit)
+			t.Party = Party{Name: old.CounterpartyName, IBAN: old.CounterpartyIban}
+			t.Due, err = parseDay(old.DueOn)
 			return err
 		}
 	}

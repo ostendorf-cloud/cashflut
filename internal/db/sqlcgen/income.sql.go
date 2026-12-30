@@ -158,20 +158,41 @@ func (q *Queries) GetOverviewSettings(ctx context.Context, userID uuid.UUID) (Ge
 }
 
 const incomeBounds = `-- name: IncomeBounds :one
-SELECT amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
+SELECT account_id, currency, billing_interval, interval_count, interval_unit, due_on::text AS due_on,
+       counterparty_name, counterparty_iban, amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
 FROM recurring_incomes WHERE id = $1 FOR UPDATE
 `
 
 type IncomeBoundsRow struct {
-	Amount   string
-	StartsOn string
-	EndsOn   string
+	AccountID        uuid.UUID
+	Currency         string
+	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
+	DueOn            string
+	CounterpartyName string
+	CounterpartyIban string
+	Amount           string
+	StartsOn         string
+	EndsOn           string
 }
 
 func (q *Queries) IncomeBounds(ctx context.Context, id uuid.UUID) (IncomeBoundsRow, error) {
 	row := q.db.QueryRow(ctx, incomeBounds, id)
 	var i IncomeBoundsRow
-	err := row.Scan(&i.Amount, &i.StartsOn, &i.EndsOn)
+	err := row.Scan(
+		&i.AccountID,
+		&i.Currency,
+		&i.BillingInterval,
+		&i.IntervalCount,
+		&i.IntervalUnit,
+		&i.DueOn,
+		&i.CounterpartyName,
+		&i.CounterpartyIban,
+		&i.Amount,
+		&i.StartsOn,
+		&i.EndsOn,
+	)
 	return i, err
 }
 
@@ -544,6 +565,49 @@ type SplitIncomePeriodParams struct {
 func (q *Queries) SplitIncomePeriod(ctx context.Context, arg SplitIncomePeriodParams) error {
 	_, err := q.db.Exec(ctx, splitIncomePeriod, arg.Target, arg.Boundary, arg.ID)
 	return err
+}
+
+const updateIncomePeriod = `-- name: UpdateIncomePeriod :execrows
+UPDATE recurring_pattern_history
+SET amount = CAST($1::text AS numeric), currency = $2,
+    billing_interval = $3, interval_count = $4,
+    interval_unit = $5, due_on = CAST($6::text AS date),
+    counterparty_name = $7, counterparty_iban = $8, updated_at = now()
+WHERE id = $9 AND account_id = $10 AND space_id = $11
+`
+
+type UpdateIncomePeriodParams struct {
+	Amount           string
+	Currency         string
+	BillingInterval  string
+	IntervalCount    *int32
+	IntervalUnit     *string
+	DueOn            string
+	CounterpartyName string
+	CounterpartyIban string
+	ID               uuid.UUID
+	AccountID        uuid.UUID
+	SpaceID          uuid.UUID
+}
+
+func (q *Queries) UpdateIncomePeriod(ctx context.Context, arg UpdateIncomePeriodParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateIncomePeriod,
+		arg.Amount,
+		arg.Currency,
+		arg.BillingInterval,
+		arg.IntervalCount,
+		arg.IntervalUnit,
+		arg.DueOn,
+		arg.CounterpartyName,
+		arg.CounterpartyIban,
+		arg.ID,
+		arg.AccountID,
+		arg.SpaceID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateRecurringIncome = `-- name: UpdateRecurringIncome :execrows
