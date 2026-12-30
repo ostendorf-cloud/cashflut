@@ -1114,3 +1114,46 @@ func TestBankSessionClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRecurringForeignKeys(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	h := uuid.New()
+	exec(t, owner, `INSERT INTO spaces(id,kind,name) VALUES($1,'household','h')`, h)
+	p, other := newPerson(), newPerson()
+	seed(t, owner, p, h)
+	seed(t, owner, other, uuid.Nil)
+	ctx := t.Context()
+	var group uuid.UUID
+	if err := owner.QueryRow(ctx, `SELECT id FROM recipient_groups WHERE user_id=$1`, other.id).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, sql string
+		args      []any
+	}{
+		{"booking", `INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`, []any{h, p.transaction}},
+		{"contract", `INSERT INTO payment_assignments(space_id,transaction_id,contract_id,due_on) VALUES($1,$2,$3,current_date)`, []any{h, p.sharedTransaction, p.contract}},
+		{"income", `INSERT INTO payment_assignments(space_id,transaction_id,recurring_income_id,due_on) SELECT $1,$2,id,current_date FROM recurring_incomes WHERE space_id=$3`, []any{h, p.sharedTransaction, p.personal}},
+		{"contract category", `UPDATE contracts SET category_id=$1 WHERE space_id=$2`, []any{p.category, h}},
+		{"income category", `UPDATE recurring_incomes SET category_id=$1 WHERE space_id=$2`, []any{p.category, h}},
+		{"history account", `UPDATE recurring_pattern_history SET account_id=$1 WHERE space_id=$2`, []any{p.account, h}},
+		{"history target", `UPDATE recurring_pattern_history SET contract_id=$1, until_on=current_date+1 WHERE space_id=$2`, []any{p.contract, h}},
+		{"alias", `INSERT INTO recipient_aliases(user_id,group_id,kind,value) VALUES($1,$2,'name','other')`, []any{p.id, group}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := pgx.BeginFunc(ctx, app, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", p.id.String()); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, tc.sql, tc.args...)
+				return err
+			})
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+				t.Fatalf("expected foreign key violation, got %v", err)
+			}
+		})
+	}
+}
