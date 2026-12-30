@@ -1142,3 +1142,29 @@ func TestOverviewReportDoesNotMoveCutoff(t *testing.T) {
 	}
 	p.refused(http.MethodGet, "/v1/overview?view=household", nil, 404, "not_found")
 }
+
+func TestOverviewSkipsSettledReceipt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	in := incomeBody(cash.Id, "2000", today())
+	in.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
+	first := func() gen.OverviewLine {
+		t.Helper()
+		var result gen.MoneyOverview
+		p.get("/v1/overview?account_id="+cash.Id.String(), &result)
+		if result.Next == nil || len(*result.Next) == 0 {
+			t.Fatal("missing scheduled income")
+		}
+		return (*result.Next)[0]
+	}
+	before := first()
+	p.pay(cash.Id, "2000", "Employer", today())
+	after := first()
+	if before.Due == nil || *before.Due != today() || after.Due == nil || *after.Due <= today() ||
+		before.TargetId == nil || after.TargetId == nil || *after.TargetId != *before.TargetId {
+		t.Fatal("settlement did not advance to the next occurrence")
+	}
+}

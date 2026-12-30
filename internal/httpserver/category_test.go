@@ -14,6 +14,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
+	"github.com/ostendorf-cloud/cashflut/internal/category"
 )
 
 func (p *person) categories(space uuid.UUID) []gen.Category {
@@ -1032,4 +1033,40 @@ func TestBookingTotalsFollowAccountVisibility(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCategoryServiceInheritsStarterMark(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	main := p.category(space, "living")
+	child := p.addCategory(map[string]any{"space_id": space, "parent_id": main.Id, "name": "Plants"})
+	service := category.New(f.pool)
+	check := func(icon, color string) {
+		t.Helper()
+		rows, err := service.List(t.Context(), p.me.Id, &space)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.ID == child.Id {
+				i, c := category.Mark(row)
+				if i != icon || c != color {
+					t.Fatal("child did not follow parent")
+				}
+				return
+			}
+		}
+		t.Fatal("missing child")
+	}
+	check("house", "blue")
+	icon, color := "sun", "pink"
+	if _, err := service.Rename(t.Context(), p.me.Id, main.Id, nil, &icon, &color); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Rename(t.Context(), p.me.Id, child.Id, child.Name, &icon, nil); err == nil {
+		t.Fatal("accepted child override")
+	}
+	check(icon, color)
 }

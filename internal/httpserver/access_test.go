@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
@@ -381,5 +383,30 @@ func TestDayTotalBeforeCursor(t *testing.T) {
 	}
 	if second.NextCursor != nil || first.Items[0].Id == second.Items[0].Id {
 		t.Fatal("unstable cursor")
+	}
+}
+
+func TestAccountServiceDayCurrencies(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	rows := p.transactions("")
+	for i, unit := range []string{"USD", "EUR"} {
+		f.exec(t, "UPDATE transactions SET booking_date='2026-12-01',purpose='same-day',amount='-5',currency=$2 WHERE id=$1", rows[i].Id, unit)
+	}
+	service := account.New(f.pool, f.cipher, f.clock.Now)
+	search, limit := "same-day", 1
+	filter := account.Filter{Search: &search, Limit: &limit}
+	for i := range 2 {
+		items, next, err := service.Transactions(t.Context(), p.me.Id, filter)
+		if err != nil || len(items) != 1 || (next == nil) != (i == 1) {
+			t.Fatal("wrong page", err)
+		}
+		var sums map[string]string
+		if json.Unmarshal([]byte(items[0].DayTotals), &sums) != nil || len(sums) != 2 || sums["EUR"] != sums["USD"] || !strings.HasPrefix(sums["USD"], "-5") {
+			t.Fatal("incomplete day")
+		}
+		filter.Cursor = next
 	}
 }
