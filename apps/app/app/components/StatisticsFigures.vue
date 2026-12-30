@@ -37,7 +37,7 @@ const items = computed(() => {
 </script>
 
 <template>
-  <dl class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+  <dl class="grid grid-cols-1 gap-3 @xs/page-frame:grid-cols-2 @4xl/page-frame:grid-cols-5">
     <div v-for="item in items" :key="item.name" class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
       <dt class="text-sm text-muted-foreground">{{ item.name }}</dt>
       <dd class="text-lg font-semibold break-words">

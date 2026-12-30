@@ -31,7 +31,14 @@ useLiveEvents()
         <CustomSidebarTrigger :label="t('nav.toggle')" />
         <span class="font-semibold">{{ product }}</span>
       </header>
-      <div class="w-full flex-1 p-4 md:p-8">
+      <div
+        class="w-full flex-1 p-4 md:p-8"
+        :class="[
+          '@max-xs/page-frame:[&_[data-slot=button]]:h-auto @max-xs/page-frame:[&_[data-slot=button]]:min-h-11',
+          '@max-xs/page-frame:[&_[data-slot=button]]:max-w-full @max-xs/page-frame:[&_[data-slot=button]]:whitespace-normal',
+          '@max-xs/page-frame:[&_[data-slot=badge]]:max-w-full @max-xs/page-frame:[&_[data-slot=badge]]:whitespace-normal',
+        ]"
+      >
         <ConsentBanner />
         <slot />
       </div>

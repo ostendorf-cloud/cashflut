@@ -106,6 +106,7 @@ test.describe('language and color mode', () => {
       await page.getByRole('button', { name: 'Sprache: Deutsch' }).click()
       await page.getByRole('menuitemradio', { name: 'English' }).click()
       await expect(page).toHaveURL('/en-US/sign-in')
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
       await page.goto('/')
       await expect(page).toHaveURL('/en-US/sign-in')
     })
@@ -2046,8 +2047,7 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Konto löschen' }).click()
     const proof = page.getByRole('dialog')
     await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
-    await proof.getByLabel('Bestätige, dass du es bist').selectOption({ label: 'Example ID' })
-    await proof.getByRole('button', { name: 'Konto löschen' }).click()
+    await proof.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
     await page.getByRole('dialog').getByRole('button', { name: 'Konto löschen' }).click()
     await expect(page).toHaveURL('/de-DE/sign-in')
@@ -2895,6 +2895,14 @@ test.describe('signed in', () => {
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           await page.waitForLoadState('load')
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+          await expectNoSidewaysScroll(page)
+          await page.evaluate(async () => {
+            document.documentElement.style.fontSize = '200%'
+            await document.fonts.ready
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+            )
+          })
           await expectNoSidewaysScroll(page)
         }
       })
