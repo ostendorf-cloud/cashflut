@@ -119,7 +119,7 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 				continue
 			}
 			due := salary.NextDue()
-			for n := 1; !due.After(today); n++ {
+			for n := 1; !due.After(today) || salary.paid[due] != nil; n++ {
 				due = salary.due(n)
 			}
 			out.Cutoff = due.AddDate(0, 0, -1)

@@ -631,3 +631,108 @@ func TestBackdatedPaymentSwitches(t *testing.T) {
 		}
 	}
 }
+
+func TestRecurringChoicesMoveOnlyTogether(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	a := owner.manualAccount("A", "cash", "100")
+	b := owner.manualAccount("B", "cash", "100")
+	local := owner.pay(a.Id, "-12", "One", today())
+	distant := owner.pay(b.Id, "-13", "Two", ago(31))
+	c := owner.contract(a.Id, "Lease")
+	for _, tx := range []gen.Transaction{local, distant} {
+		owner.do(http.MethodPut, "/v1/transactions/"+tx.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &c.Id}, 204, nil)
+	}
+	owner.share(a.Id, h.Id, nil)
+	var history gen.TransactionList
+	member.get("/v1/recurring-payments/"+c.Id.String(), &history)
+	if len(history.Items) != 1 || history.Items[0].Id != local.Id {
+		t.Fatal("account move lost a local choice or kept an external one")
+	}
+	path := "/v1/transactions/" + distant.Id.String()
+	var row gen.Transaction
+	owner.get(path, &row)
+	if row.RecurringLink != nil {
+		t.Fatal("choice exposed after separation")
+	}
+	owner.refused(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &c.Id}, 400, "invalid_request")
+	owner.share(b.Id, h.Id, nil)
+	member.do(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &c.Id, Future: true}, 204, nil)
+	var data gen.DataExport
+	owner.get("/v1/exports/data", &data)
+	if data.RecurringPatternHistory == nil || len(*data.RecurringPatternHistory) != 1 {
+		t.Fatal("switch not exported")
+	}
+	owner.do(http.MethodPut, "/v1/accounts/"+b.Id.String()+"/assignment", assign(nil), 200, nil)
+	member.refused(http.MethodGet, "/v1/recurring-payments/"+c.Id.String(), nil, 404, "not_found")
+	data = gen.DataExport{}
+	owner.get("/v1/exports/data", &data)
+	if len(*data.RecurringPatternHistory) != 0 || len(*data.PaymentAssignments) != 1 {
+		t.Fatal("prior space survived account move")
+	}
+}
+
+func TestRecurringCategoryAndOldBooking(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("A", "cash", "100")
+	category := p.addCategory(map[string]any{"space_id": a.Space.Id, "kind": "spending", "name": "Travel"})
+	fallback := p.category(a.Space.Id, "living").Id
+	tx := p.book(a.Id, ago(1500), "-10", "Ticket", fallback)
+	body := contractBody(a.Id, "Rail", "20", "monthly", today())
+	body["category_id"], body["transaction_id"] = category.Id, tx.Id
+	var c gen.Contract
+	p.do(http.MethodPost, "/v1/contracts", body, 201, &c)
+	path := "/v1/contracts/" + c.Id.String()
+	var changed gen.Contract
+	p.do(http.MethodPut, path, contractBody(a.Id, "Train", "20", "monthly", today()), 200, &changed)
+	if changed.CategoryId == nil || *changed.CategoryId != category.Id {
+		t.Fatal("legacy edit lost category")
+	}
+	var history gen.TransactionList
+	p.get("/v1/recurring-payments/"+c.Id.String(), &history)
+	if len(history.Items) != 1 || history.Items[0].CategoryId == nil || *history.Items[0].CategoryId != fallback {
+		t.Fatal("old choice missing or changed transaction")
+	}
+	p.do(http.MethodDelete, "/v1/categories/"+category.Id.String(), nil, 204, nil)
+	var report gen.RecurringReport
+	p.get("/v1/recurring", &report)
+	entry := report.Groups[0].Items[0]
+	if entry.SavedCategoryId != nil || entry.CategoryId == nil || *entry.CategoryId != fallback {
+		t.Fatal("missing fallback from latest payment")
+	}
+}
+
+func TestConcurrentPaymentChoices(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("A", "cash", "100")
+	payment := p.pay(a.Id, "-10", "Service", today())
+	path := "/v1/transactions/" + payment.Id.String()
+	targets := []gen.Contract{p.contract(a.Id, "A"), p.contract(a.Id, "B")}
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for i, target := range targets {
+		wg.Go(func() {
+			codes[i] = p.send(http.MethodPut, path+"/recurrence", gen.PaymentChoice{TargetId: &target.Id}).Code
+		})
+	}
+	wg.Wait()
+	if !slices.Equal(codes, []int{204, 204}) {
+		t.Fatalf("concurrent choices: %v", codes)
+	}
+	var detail gen.Transaction
+	p.get(path, &detail)
+	if detail.RecurringLink == nil || detail.RecurringLink.TargetId == nil {
+		t.Fatal("missing winner")
+	}
+	for _, target := range targets {
+		var history gen.TransactionList
+		p.get("/v1/recurring-payments/"+target.Id.String(), &history)
+		if (len(history.Items) == 1) != (*detail.RecurringLink.TargetId == target.Id) {
+			t.Fatal("competing claims disagree")
+		}
+	}
+}

@@ -329,6 +329,14 @@ func TestDocumentTransferRequiresCurrentManager(t *testing.T) {
 	b.share(target.Id, home.Id, nil)
 	c := a.contract(source.Id, "Lease")
 	doc := b.addDocument(c.Id)
+	booking := b.pay(target.Id, "-10", "Rent", today())
+	choicePath := "/v1/transactions/" + booking.Id.String() + "/recurrence"
+	choice := gen.PaymentChoice{TargetId: &c.Id}
+	b.do(http.MethodPut, choicePath, choice, 204, nil)
+	choice.Future = true
+	a.refused(http.MethodPut, choicePath, choice, 409, "confirm_document_transfer")
+	choice.DocumentRecipientId = &b.me.Id
+	b.refused(http.MethodPut, choicePath, choice, 403, "document_manager_required")
 	path := "/v1/contracts/" + c.Id.String()
 	change := contractBody(target.Id, "Lease", "10", "monthly", today())
 	a.refused(http.MethodPut, path, change, 409, "confirm_document_transfer")

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package contract finds recurring payments in the transactions and holds the contracts of a
-// space. Only contracts and rejections are stored: suggestions, the current amount, the next due
-// date and the sums are computed from the transactions on each read.
+// space. Each read combines the saved terms and explicit choices with automatic matches
+// to find the current amount, next due date, suggestions and sums.
 //
 // A change locks the spaces of the person before the account, in the order of the category
 // package.

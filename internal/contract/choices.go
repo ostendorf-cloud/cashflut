@@ -159,6 +159,20 @@ func (in input) resolve(today time.Time) view {
 	if len(automatic) > 0 {
 		matchEarlier(periods, automatic, out.claimed, automatic[0].Date, out.links, in.income)
 	}
+	// A manual assignment can predate the normal matching window or a later
+	// change of terms. The fallback category still comes from the newest claim.
+	latest := make(map[uuid.UUID]*Charge, len(out.states))
+	for _, payment := range in.charges {
+		if out.claimed[payment.ID] {
+			latest[out.links[payment.ID].Target] = payment
+		}
+	}
+	for i := range out.states {
+		state := &out.states[i]
+		if last := latest[state.ID]; last != nil {
+			state.Latest, state.LastCharge = last, last.Date
+		}
+	}
 	out.offered = Offered(series, out.claimed, in.rejections, today)
 	return out
 }
@@ -204,8 +218,18 @@ type Options struct {
 	Link       *Link
 }
 
+// PaymentLink returns only the effective match, without computing candidates.
+func (s *Service) PaymentLink(ctx context.Context, user, id uuid.UUID) (*Link, error) {
+	opts, err := s.options(ctx, user, id, false)
+	return opts.Link, err
+}
+
 // Options ranks compatible schedules for one visible transaction.
 func (s *Service) Options(ctx context.Context, user, id uuid.UUID) (Options, error) {
+	return s.options(ctx, user, id, true)
+}
+
+func (s *Service) options(ctx context.Context, user, id uuid.UUID, candidates bool) (Options, error) {
 	var out Options
 	var in input
 	var row sqlcgen.ReadPaymentRow
@@ -232,7 +256,7 @@ func (s *Service) Options(ctx context.Context, user, id uuid.UUID) (Options, err
 	if link, ok := v.links[id]; ok {
 		out.Link = &link
 	}
-	if !row.Eligible {
+	if !candidates || !row.Eligible {
 		return out, nil
 	}
 	date, err := parseDay(row.BookingDate)
@@ -248,6 +272,9 @@ func (s *Service) Options(ctx context.Context, user, id uuid.UUID) (Options, err
 		t.Name = c.Name
 		t.Due = nearest(t, date)
 		matches := t.AccountID == row.AccountID && t.Party.compared().same(party) && around(rat(t.Amount), 10).has(rat(row.Amount)) && abs(days(t.Due, date)) <= t.window()
+		if out.Link != nil && out.Link.Target == c.ID && !out.Link.Explicit {
+			matches = true
+		}
 		out.Candidates = append(out.Candidates, Candidate{ID: c.ID, Terms: t, Matches: matches})
 	}
 	slices.SortFunc(out.Candidates, func(a, b Candidate) int {

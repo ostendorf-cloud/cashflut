@@ -580,11 +580,11 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 		return nil, err
 	}
 	out := toTransaction(t)
-	opts, err := a.Contracts.Options(ctx, userFrom(ctx).ID, r.Id)
+	link, err := a.Contracts.PaymentLink(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err
 	}
-	out.RecurringLink = toLink(opts.Link)
+	out.RecurringLink = toLink(link)
 	if d != (bank.Details{}) {
 		out.BankDetails = &gen.BankDetails{
 			DebtorName: optional(d.DebtorName), CreditorName: optional(d.CreditorName), TransactionDate: optional(d.TransactionDate),
