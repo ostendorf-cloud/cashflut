@@ -8,10 +8,16 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 const session = useSessionStore()
+const personal = useSortingQuery(() => session.me?.personal_space_id ?? '')
+const shared = useSortingQuery(() => session.me?.household?.id ?? '')
+const badge = computed(() =>
+  sortingBadge(personal.data.value, session.me?.household ? shared.data.value : undefined),
+)
 useHead({ title: () => t('transactions.title') })
 
 // The filters live in the address, so a reload and a shared link show the same list.
 const filters = computed(() => parseFilters(route.query))
+const expanded = ref(!!(filters.value.space_id || filters.value.category_id || filters.value.unsorted))
 function change(part: Partial<TransactionFilters>) {
   void router.replace({ query: filterQuery({ ...filters.value, ...part }) })
 }
@@ -221,6 +227,9 @@ onMounted(async () => {
     @retry="retry"
   >
     <template #actions>
+      <UiButton as-child
+        ><NuxtLink :to="localePath('/sorting')">{{ t('nav.sorting') }} {{ badge }}</NuxtLink></UiButton
+      >
       <UiButton variant="outline" @click="showRepayment('list')">{{ t('repayment.title') }}</UiButton>
     </template>
     <template #banner>
@@ -299,20 +308,25 @@ onMounted(async () => {
           :label="t('transactions.filter.account')"
           :options="accountOptions"
         />
-        <SelectField
-          v-model="space"
-          class="col-span-2 sm:col-span-1"
-          :label="t('transactions.filter.space')"
-          :options="spaceOptions"
-        />
-        <SelectField
-          v-model="category"
-          class="col-span-2"
-          :label="t('transactions.filter.category')"
-          :options="categoryChoices"
-        />
         <TextField v-model="from" type="date" :label="t('transactions.filter.from')" />
         <TextField v-model="to" type="date" :label="t('transactions.filter.to')" />
+        <UiButton type="button" variant="outline" :aria-expanded="expanded" @click="expanded = !expanded">{{
+          t('nav.filters')
+        }}</UiButton>
+        <template v-if="expanded">
+          <SelectField
+            v-model="space"
+            class="col-span-2 sm:col-span-1"
+            :label="t('transactions.filter.space')"
+            :options="spaceOptions"
+          />
+          <SelectField
+            v-model="category"
+            class="col-span-2"
+            :label="t('transactions.filter.category')"
+            :options="categoryChoices"
+          />
+        </template>
         <div v-if="filtered" class="col-span-2 flex items-end">
           <UiButton type="button" variant="ghost" class="max-md:h-11" @click="reset">
             {{ t('transactions.filter.reset') }}
@@ -365,6 +379,7 @@ onMounted(async () => {
           {{ t('projects.selection.all', { count: rows.length }, rows.length) }}
         </label>
         <template v-if="selection.length > 0">
+          <UiButton variant="ghost" @click="selectAll(false)">{{ t('nav.clearSelection') }}</UiButton>
           <p class="text-sm font-medium">
             {{ t('projects.selection.count', { count: selection.length }, selection.length) }}
           </p>
@@ -384,6 +399,7 @@ onMounted(async () => {
       </div>
       <TransactionRows
         v-model:selected="selected"
+        grouped
         :selectable="selectable"
         :items="rows"
         :label="t('transactions.booked')"

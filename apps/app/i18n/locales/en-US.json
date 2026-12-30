@@ -271,6 +271,12 @@
     "confirm": "Undo the remaining automatic assignment? Later changes stay in place. | Undo {count} automatic assignments? Later changes stay in place."
   },
   "nav": {
+    "money": "Money",
+    "analysis": "Analysis",
+    "planning": "Planning",
+    "setup": "Setup",
+    "filters": "Filters",
+    "clearSelection": "Clear selection",
     "sorting": "Sort transactions",
     "overview": "Overview",
     "label": "Main navigation",

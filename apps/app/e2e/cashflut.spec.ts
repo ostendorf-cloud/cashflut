@@ -1448,6 +1448,7 @@ test.describe('signed in', () => {
 
   test('filters the transactions by Unsorted and keeps it in the address', async ({ page }) => {
     await page.goto('/en-US/transactions')
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
     const filter = page.getByRole('combobox', { name: 'Category' })
     await filter.click()
     await filter.fill('unsort')

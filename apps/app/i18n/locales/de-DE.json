@@ -271,6 +271,12 @@
     "confirm": "Die automatische Zuordnung rückgängig machen? Spätere Änderungen bleiben erhalten. | {count} automatische Zuordnungen rückgängig machen? Spätere Änderungen bleiben erhalten."
   },
   "nav": {
+    "money": "Geld",
+    "analysis": "Auswerten",
+    "planning": "Planen",
+    "setup": "Einrichten",
+    "filters": "Filter",
+    "clearSelection": "Auswahl aufheben",
     "sorting": "Umsätze sortieren",
     "overview": "Übersicht",
     "label": "Hauptnavigation",

@@ -20,5 +20,5 @@ allowBuilds:
 # Inline sign-in and page frames ship in this release.
 minimumReleaseAgeExclude:
   - '@ostendorf-cloud/ui@0.16.0'
-  # The app uses shared connection tiles and the detail panel.
-  - '@ostendorf-cloud/ui@0.17.0'
+  # Shared account pages and grouped navigation.
+  - '@ostendorf-cloud/ui@0.18.0'
