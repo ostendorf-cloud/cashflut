@@ -79,10 +79,10 @@ const managerName = (account: Account) =>
       <AddAccount v-model:open="addOpen" />
     </template>
 
-    <div class="grid items-start gap-8 @6xl/page-frame:grid-cols-2">
-      <p v-if="accounts.data.value?.more" class="text-sm text-muted-foreground">
-        {{ t('accounts.truncated', { count: items.length }) }}
-      </p>
+    <p v-if="accounts.data.value?.more" class="text-sm text-muted-foreground">
+      {{ t('accounts.truncated', { count: items.length }) }}
+    </p>
+    <div class="grid items-start gap-8" :class="{ '@6xl/page-frame:grid-cols-2': groups.length > 1 }">
       <section v-for="group in groups" :key="group.id" :aria-labelledby="`group-${group.id}`">
         <h2 :id="`group-${group.id}`" class="mb-2 font-semibold break-words">{{ group.title }}</h2>
         <ul v-if="group.items.length > 0" class="divide-y overflow-hidden rounded-lg border bg-card">
