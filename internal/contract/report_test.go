@@ -96,3 +96,16 @@ func TestPageOrderAndShares(t *testing.T) {
 		t.Fatal("descending dates reversed the tie")
 	}
 }
+
+func TestWeeklySummaryAndPage(t *testing.T) {
+	t.Parallel()
+	today := date(t, "2026-03-01")
+	c := monthlyContract(t, 1, "10", "2026-03-02")
+	c.Interval, c.IntervalCount, c.IntervalUnit = Custom, 1, "week"
+	states, _ := Follow([]Contract{c}, nil, nil, today)
+	summary := Summarize(states, Person, today)
+	report := group(Signals{States: states}, Filter{Scope: Person, Layout: "page"})
+	if len(summary.Expected) != 5 || summary.Totals[0].Expected != "50.00" || len(report.Page) != 1 || report.Confirmed[0].Fixed.FloatString(2) != "43.33" {
+		t.Fatal("five weekly occurrences should share one monthly average")
+	}
+}

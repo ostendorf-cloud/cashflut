@@ -622,6 +622,9 @@ func TestPaymentOccurrenceAcrossSwitch(t *testing.T) {
 				}
 				var report gen.RecurringReport
 				p.get("/v1/recurring", &report)
+				if missing := report.Groups[0].Items[0].MissingOn; missing == nil || *missing != "2026-04-01" {
+					t.Fatal("the unmatched April payment must survive assignments and the switch")
+				}
 				if got := report.Groups[0].Items[0].NextDueOn; got != next {
 					t.Fatal("wrong next date", got)
 				}
