@@ -7,7 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -209,13 +209,17 @@ func checkArrangementBody(next http.HandlerFunc) http.HandlerFunc {
 			gen.AccountArrangements
 			Revision *int64 `json:"revision"`
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&input); err != nil {
+		bucket := json.UnmarshalFunc(func(data []byte, dst **gen.AccountGroupBucket) error {
+			if bytes.Equal(data, []byte("null")) {
+				return errors.New("null bucket")
+			}
+			return json.Unmarshal(data, dst)
+		})
+		if err := json.Unmarshal(raw, &input, json.RejectUnknownMembers(true), json.WithUnmarshalers(bucket)); err != nil {
 			requestError(w, r, err)
 			return
 		}
-		if input.Revision == nil || decoder.Decode(new(any)) != io.EOF {
+		if input.Revision == nil {
 			requestError(w, r, errors.New("invalid arrangements body"))
 			return
 		}

@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"bytes"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -600,13 +601,26 @@ func TestArrangementRequestBody(t *testing.T) {
 	const fields = `"selected":"bank","sort":"amount","arrangements":[]}`
 	f := newFixture(t)
 	p := f.signIn(t, ada)
-	for _, prefix := range []string{`{`, `{"revision":null,`, `{"revision":0,"user_id":null,`} {
-		p.refused("PUT", path, prefix+fields, 400, "invalid_request")
-		var settings gen.AccountArrangements
-		p.get(path, &settings)
-		if settings.Revision != 0 || settings.Selected != "kind" {
-			t.Fatal("invalid request changed settings")
-		}
+	const nested = `{"revision":0,"selected":"bank","sort":"amount","arrangements":[{"id":"01970000-0000-7000-8000-000000000001","name":"Saved","unsorted":[],"groups":[{"id":"01970000-0000-7000-8000-000000000002","name":"Group","accounts":[],"bucket":"daily"}]}]}`
+	for name, body := range map[string]string{
+		"missing revision": `{` + fields,
+		"null revision":    `{"revision":null,` + fields,
+		"extra field":      `{"revision":0,"user_id":null,` + fields,
+		"revision case":    `{"Revision":0,` + fields,
+		"arrangement case": strings.Replace(nested, `"groups"`, `"Groups"`, 1),
+		"group case":       strings.Replace(nested, `"accounts"`, `"Accounts"`, 1),
+		"null bucket":      strings.Replace(nested, `"daily"`, `null`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := *p
+			client.t = t
+			client.refused("PUT", path, body, 400, "invalid_request")
+			var settings gen.AccountArrangements
+			client.get(path, &settings)
+			if settings.Revision != 0 || settings.Selected != "kind" || settings.Sort != "name" || len(settings.Arrangements) != 0 {
+				t.Fatal("invalid request changed settings")
+			}
+		})
 	}
 	var saved gen.AccountArrangements
 	p.do("PUT", path, `{"revision":0,`+fields, 200, &saved)
