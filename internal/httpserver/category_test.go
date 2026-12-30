@@ -330,6 +330,9 @@ func TestManualCategoryKeepsTransferDirection(t *testing.T) {
 	if detail.OwnTransfer == nil || !*detail.OwnTransfer || detail.CategoryId == nil || *detail.CategoryId != category {
 		t.Fatal("manual category lost the transfer flag or was overwritten")
 	}
+	if mark := p.mark(row.Id, nil); mark.OwnTransfer == nil || !*mark.OwnTransfer {
+		t.Fatal("tax mark lost transfer classification")
+	}
 }
 
 func TestTransfersAndContributions(t *testing.T) {

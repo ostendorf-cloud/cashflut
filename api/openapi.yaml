@@ -11198,6 +11198,10 @@ components:
       description: "A row of a file."
       required: ["row", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         row:
           type: "integer"
           description: "The line of a CSV file or the number of a CAMT entry."
@@ -11245,6 +11249,10 @@ components:
       description: "A stored transaction that a row resembles."
       required: ["id", "booking_date", "amount", "currency", "counterparty_name", "purpose", "source"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id."
@@ -14083,6 +14091,10 @@ components:
       description: "A transaction a person marked for their tax return."
       required: ["id", "transaction_id", "transaction_visible", "booking_date", "amount", "currency", "counterparty_name", "account_name", "purpose", "kind_key", "kind_id", "kind_name", "note", "tax_year", "year", "receipts"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id."
@@ -16119,6 +16131,10 @@ components:
       description: "A found transaction."
       required: ["id", "booking_date", "counterparty_name", "purpose", "amount", "currency"]
       properties:
+        own_transfer:
+          type: "boolean"
+          description: "The counterparty account belongs to the same area or is visible from a personal account."
+          examples: [false]
         id:
           type: "string"
           description: "The id of the transaction."

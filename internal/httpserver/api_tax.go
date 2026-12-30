@@ -37,7 +37,7 @@ func toTaxMark(m tax.Mark) gen.TaxMark {
 		purpose = *m.Purpose
 	}
 	text, key := titleOf(title.Entry{Counterparty: m.CounterpartyName, Purpose: purpose, Fallback: m.TitleFallback, Kind: m.TitleKind, Amount: m.Amount})
-	out := gen.TaxMark{
+	out := gen.TaxMark{OwnTransfer: &m.OwnTransfer,
 		Title: text, TitleKey: key,
 		Id: m.ID, TransactionId: m.TransactionID, TransactionVisible: m.TransactionVisible, BookingDate: m.BookingDate,
 		Amount: m.Amount, Currency: m.Currency, CounterpartyName: m.CounterpartyName, AccountName: m.AccountName,

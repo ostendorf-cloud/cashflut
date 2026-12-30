@@ -6626,6 +6626,11 @@ export interface components {
         /** @description A row of a file. */
         ImportRow: {
             /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
              * @description The line of a CSV file or the number of a CAMT entry.
              * @example 3
              */
@@ -6675,6 +6680,11 @@ export interface components {
         };
         /** @description A stored transaction that a row resembles. */
         ImportStoredRow: {
+            /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -9312,6 +9322,11 @@ export interface components {
         /** @description A transaction a person marked for their tax return. */
         TaxMark: {
             /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -11344,6 +11359,11 @@ export interface components {
         };
         /** @description A found transaction. */
         QueryTransaction: {
+            /**
+             * @description The counterparty account belongs to the same area or is visible from a personal account.
+             * @example false
+             */
+            own_transfer?: boolean;
             /**
              * Format: uuid
              * @description The id of the transaction.

@@ -18,7 +18,7 @@ SELECT id, source_key FROM transactions WHERE account_id = @account_id AND sourc
 
 -- name: ListComparableTransactions :many
 -- The stored rows that a row of a file can resemble.
-SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, purpose, title_fallback, title_kind, source
+SELECT id, booking_date::text AS booking_date, amount::text AS amount, currency, counterparty_name, cashflut_iban(counterparty_iban)::text AS other_iban, purpose, title_fallback, title_kind, source
 FROM transactions
 WHERE account_id = sqlc.arg(account_id)
   AND booking_date BETWEEN CAST(CAST(sqlc.arg(from_date) AS text) AS date) AND CAST(CAST(sqlc.arg(to_date) AS text) AS date)
@@ -102,3 +102,10 @@ DELETE FROM transactions WHERE account_id = @account_id AND import_id = @import_
 
 -- name: DeleteImportedBalances :exec
 DELETE FROM balances WHERE account_id = @account_id AND import_id = @import_id::uuid;
+
+-- name: ListTransferIbans :many
+-- The same scope as SortSpace, checked once for the file and its potential duplicates.
+SELECT DISTINCT cashflut_iban(own.iban)::text AS iban
+FROM accounts a JOIN spaces s ON s.id=a.space_id
+JOIN accounts own ON own.space_id=a.space_id OR s.kind='personal'
+WHERE a.id = @account_id AND own.iban<>'' AND cashflut_iban(own.iban)<>cashflut_iban(COALESCE(a.iban,''));

@@ -136,7 +136,7 @@ async function download() {
           </div>
         </div>
         <p class="shrink-0 font-semibold tabular-nums">
-          <SignedAmount :amount="mark.amount" :currency="mark.currency" />
+          <SignedAmount :transfer="mark.own_transfer" :amount="mark.amount" :currency="mark.currency" />
         </p>
       </li>
     </ul>

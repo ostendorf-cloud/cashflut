@@ -181,19 +181,19 @@ func toMapping(m *importer.Mapping) *gen.CsvMapping {
 	return out
 }
 
-func toImportRow(r importer.Row) gen.ImportRow {
+func toImportRow(r importer.Row, transfer bool) gen.ImportRow {
 	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Amount: r.Amount})
 	return gen.ImportRow{
-		Title: text, TitleKey: key,
+		Title: text, TitleKey: key, OwnTransfer: &transfer,
 		Row: r.Number, BookingDate: r.BookingDate, ValueDate: optional(r.ValueDate), Amount: r.Amount, Currency: r.Currency,
 		CounterpartyName: r.CounterpartyName, CounterpartyIban: r.CounterpartyIBAN, Purpose: r.Purpose,
 	}
 }
 
-func toStored(r sqlcgen.ListComparableTransactionsRow) gen.ImportStoredRow {
+func toStored(r sqlcgen.ListComparableTransactionsRow, transfer bool) gen.ImportStoredRow {
 	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Fallback: r.TitleFallback, Kind: r.TitleKind, Amount: r.Amount})
 	return gen.ImportStoredRow{
-		Title: text, TitleKey: key,
+		Title: text, TitleKey: key, OwnTransfer: &transfer,
 		Id: r.ID, BookingDate: r.BookingDate, Amount: r.Amount, Currency: r.Currency,
 		CounterpartyName: r.CounterpartyName, Purpose: r.Purpose, Source: gen.TransactionSource(r.Source),
 	}
@@ -219,10 +219,10 @@ func (a *api) PreviewImport(ctx context.Context, r gen.PreviewImportRequestObjec
 		Sample: []gen.ImportRow{}, Doubtful: []gen.ImportDoubt{}, Unreadable: []gen.ImportUnreadableRow{},
 	}
 	for _, x := range p.Sample {
-		out.Sample = append(out.Sample, toImportRow(x))
+		out.Sample = append(out.Sample, toImportRow(x, p.OwnTransfer(x.CounterpartyIBAN)))
 	}
 	for _, x := range p.Doubts {
-		out.Doubtful = append(out.Doubtful, gen.ImportDoubt{Row: toImportRow(x.Row), Stored: toStored(x.Stored)})
+		out.Doubtful = append(out.Doubtful, gen.ImportDoubt{Row: toImportRow(x.Row, p.OwnTransfer(x.Row.CounterpartyIBAN)), Stored: toStored(x.Stored, p.OwnTransfer(x.Stored.OtherIban))})
 	}
 	for _, x := range p.Unreadable {
 		out.Unreadable = append(out.Unreadable, gen.ImportUnreadableRow{Line: x.Line, Field: x.Field})

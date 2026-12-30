@@ -180,7 +180,9 @@ const nothing = computed(() => {
               {{ t('contracts.nextDue', { date: day(contract.next_due) }) }}
             </p>
           </div>
-          <span class="shrink-0 tabular-nums">{{ money(contract.amount, contract.currency) }}</span>
+          <span class="shrink-0 tabular-nums"
+            ><SignedAmount :amount="contract.amount" :currency="contract.currency" expense
+          /></span>
         </li>
       </ul>
       <p>
@@ -219,7 +221,7 @@ const nothing = computed(() => {
             </p>
           </div>
           <span class="shrink-0 tabular-nums"
-            ><SignedAmount :amount="item.amount" :currency="item.currency"
+            ><SignedAmount :transfer="item.own_transfer" :amount="item.amount" :currency="item.currency"
           /></span>
         </li>
       </ul>

@@ -5963,6 +5963,11 @@ type ImportRow struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// OwnTransfer The counterparty account belongs to the same area or is visible from a personal account.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
+
 	// Purpose The purpose text.
 	//
 	// Examples: Invoice 42
@@ -6013,6 +6018,11 @@ type ImportStoredRow struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
+
+	// OwnTransfer The counterparty account belongs to the same area or is visible from a personal account.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
 
 	// Purpose The purpose text.
 	//
@@ -7572,6 +7582,11 @@ type QueryTransaction struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	Id openapi_types.UUID `json:"id"`
 
+	// OwnTransfer The counterparty account belongs to the same area or is visible from a personal account.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
+
 	// Purpose The purpose.
 	//
 	// Examples: Bread
@@ -8933,6 +8948,11 @@ type TaxMark struct {
 	//
 	// Examples: Laptop
 	Note string `json:"note"`
+
+	// OwnTransfer The counterparty account belongs to the same area or is visible from a personal account.
+	//
+	// Examples: false
+	OwnTransfer *bool `json:"own_transfer,omitempty"`
 
 	// Personal The original purchase share as a positive magnitude or zero. Omitted for incoming money.
 	//
