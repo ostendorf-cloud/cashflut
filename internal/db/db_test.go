@@ -234,6 +234,18 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if strings.HasSuffix(source.Path, "_account_arrangements.sql") {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO account_arrangement_settings(user_id,revision,settings) SELECT id,1,'{"arrangements":[]}' FROM users LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "populated account arrangements") {
+				t.Fatal("expected protection for arrangements", err)
+			}
+			var revision int
+			if err := conn.QueryRowContext(t.Context(), "DELETE FROM account_arrangement_settings RETURNING revision").Scan(&revision); err != nil || revision != 1 {
+				t.Fatal("lost arrangement", err)
+			}
+		}
 		if bounds {
 			if _, err := conn.ExecContext(t.Context(), "UPDATE recurring_incomes SET starts_on='2027-01-02',ends_on='2027-01-01'"); err == nil {
 				t.Fatal("accepted reversed bounds")

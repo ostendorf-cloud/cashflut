@@ -30,6 +30,15 @@ type Account struct {
 	Enabled                bool
 }
 
+type AccountArrangementSetting struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Revision  int64
+	Settings  []byte
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type AccountCurrency struct {
 	AccountID uuid.UUID
 	Currency  string

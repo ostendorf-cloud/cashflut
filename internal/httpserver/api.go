@@ -727,3 +727,16 @@ func (a *api) SetAccountEnabled(ctx context.Context, r gen.SetAccountEnabledRequ
 	}
 	return gen.SetAccountEnabled204Response{}, nil
 }
+
+func (a *api) GetAccountArrangements(ctx context.Context, _ gen.GetAccountArrangementsRequestObject) (gen.GetAccountArrangementsResponseObject, error) {
+	v, err := a.Accounts.Arrangements(ctx, userFrom(ctx).ID)
+	return gen.GetAccountArrangements200JSONResponse(v), err
+}
+
+func (a *api) SetAccountArrangements(ctx context.Context, r gen.SetAccountArrangementsRequestObject) (gen.SetAccountArrangementsResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	v, err := a.Accounts.SaveArrangements(ctx, userFrom(ctx).ID, *r.Body)
+	return gen.SetAccountArrangements200JSONResponse(v), err
+}

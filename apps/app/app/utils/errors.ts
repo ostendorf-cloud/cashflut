@@ -33,6 +33,7 @@ const byCode: Record<ErrorCode, string> = {
   confirm_document_transfer: messageKey('errors.code.documentTransfer'),
   documents_changed: messageKey('errors.code.documentsChanged'),
   balance_conflict: messageKey('errors.code.balanceConflict'),
+  arrangement_conflict: messageKey('errors.code.arrangementConflict'),
   import_balance_conflict: messageKey('errors.code.importBalanceConflict'),
   preview_changed: messageKey('errors.code.previewChanged'),
   import_unreadable: messageKey('errors.code.importUnreadable'),

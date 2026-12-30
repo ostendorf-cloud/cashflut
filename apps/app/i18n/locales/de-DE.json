@@ -1043,6 +1043,7 @@
       "documentTransfer": "Bestätige die Übergabe der Dokumente vor dem Speichern.",
       "documentsChanged": "Die Dokumente haben sich geändert. Öffne den Dialog zum Löschen erneut und prüfe den Hinweis.",
       "balanceConflict": "Für diesen Tag gibt es bereits einen Kontostand in einer anderen Währung. Versuche es morgen erneut.",
+      "arrangementConflict": "Die Anordnung wurde auf einem anderen Gerät geändert. Lade sie vor dem Speichern neu.",
       "importBalanceConflict": "Für denselben Tag liegen Kontostände in verschiedenen Währungen vor. Importiere die Umsätze als CSV-Datei.",
       "previewChanged": "Das Konto hat sich seit der Vorschau geändert. Prüfe die Vorschau noch einmal.",
       "importUnreadable": "Diese Datei lässt sich nicht lesen. Wähle eine CAMT.053- oder CSV-Datei.",

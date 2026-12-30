@@ -1043,6 +1043,7 @@
       "documentTransfer": "Confirm the transfer of the documents before saving.",
       "documentsChanged": "The documents have changed. Reopen the deletion dialog and review the warning.",
       "balanceConflict": "Another currency already has a balance for that day. Try again tomorrow.",
+      "arrangementConflict": "Your arrangement changed on another device. Reload it before saving.",
       "importBalanceConflict": "Two currencies need a closing balance on the same day. Import the transactions as CSV instead.",
       "previewChanged": "The account changed since the preview. Check the preview again.",
       "importUnreadable": "This file cannot be read. Choose a CAMT.053 or CSV file.",

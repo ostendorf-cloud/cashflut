@@ -434,3 +434,98 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 		t.Fatal("missing replacement share")
 	}
 }
+
+func TestPersonalAccountArrangements(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/account-arrangements"
+	f := newFixture(t)
+	if r := f.send(t, call{method: "GET", path: path}); r.Code != 401 {
+		t.Fatal(r.Code)
+	}
+	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
+	anna.connect()
+	h := makeHousehold(t, anna, ben)
+	shared := anna.account(bankstub.CurrentIBAN).Id
+	anna.do("PUT", "/v1/accounts/"+shared.String()+"/assignment", assign(&h.Id), 200, nil)
+	var v gen.AccountArrangements
+	ben.get(path, &v)
+	if v.Revision != 0 || v.Selected != "kind" || v.Sort != "name" || v.Arrangements == nil {
+		t.Fatal("unexpected defaults")
+	}
+	id := uuid.New()
+	v.Selected = id.String()
+	v.Arrangements = []gen.AccountArrangement{{Id: id, Name: "First", Groups: []gen.AccountGroup{}, Unsorted: gen.AccountPlacements{anna.account(bankstub.SavingsIBAN).Id}}}
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	v.Arrangements[0].Unsorted = gen.AccountPlacements{shared, shared}
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	v.Arrangements[0].Unsorted = gen.AccountPlacements{shared}
+	c := call{method: "PUT", path: path, body: v, cookie: ben.cookies, csrf: ben.cookie("__Host-cashflut_csrf"), origin: "https://other.example"}
+	if r := f.send(t, c); r.Code != 403 {
+		t.Fatal(r.Code)
+	}
+	c.origin = appURL
+	for revision := range 2 {
+		c.body = v
+		results := make(chan int, 2)
+		for range 2 {
+			go func() { results <- f.send(t, c).Code }()
+		}
+		a, b := <-results, <-results
+		if min(a, b) != 200 || max(a, b) != 409 {
+			t.Fatalf("concurrent saves %d %d", a, b)
+		}
+		ben.get(path, &v)
+		if v.Revision != int64(revision+1) {
+			t.Fatal(v.Revision)
+		}
+	}
+	var own gen.AccountArrangements
+	anna.get(path, &own)
+	if len(own.Arrangements) != 0 {
+		t.Fatal("shared settings")
+	}
+	own = v
+	own.Revision = 0
+	own.Arrangements[0].Name = "Second"
+	anna.do("PUT", path, own, 200, nil)
+	ben.do("POST", "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+	ben.refused("PUT", path, v, 400, "invalid_request")
+	ben.get(path, &v)
+	if v.Arrangements[0].Name != "First" || len(v.Arrangements[0].Unsorted) != 0 {
+		t.Fatal("stale placement or wrong owner")
+	}
+	ben.do("PUT", path, v, 200, nil)
+	anna.get(path, &own)
+	if len(own.Arrangements[0].Unsorted) != 1 {
+		t.Fatal("lost placement")
+	}
+}
+
+func TestAccountPages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	a := p.account(bankstub.CurrentIBAN)
+	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
+ SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,501) WHERE id=$1`, a.Id)
+	seen := map[uuid.UUID]bool{}
+	cursor := ""
+	for {
+		var list gen.AccountList
+		p.get("/v1/accounts?limit=200"+cursor, &list)
+		for _, x := range list.Items {
+			if seen[x.Id] || len(x.Balances) == 0 {
+				t.Fatal("duplicate or split row")
+			}
+			seen[x.Id] = true
+		}
+		if list.NextCursor == nil {
+			break
+		}
+		cursor = "&cursor=" + *list.NextCursor
+	}
+	if len(seen) != 503 {
+		t.Fatal(len(seen))
+	}
+}
