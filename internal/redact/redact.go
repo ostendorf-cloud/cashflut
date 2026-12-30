@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	ibanStart  = regexp.MustCompile(`(?i)[a-z][ \p{P}]*[a-z](?:[ \p{P}]*[0-9]){2}(?:[ \p{P}]*[a-z0-9]){11,30}`)
+	ibanStart  = regexp.MustCompile(`(?i)[a-z][ \p{P}\p{S}]*[a-z](?:[ \p{P}\p{S}]*[0-9]){2}(?:[ \p{P}\p{S}]*[a-z0-9]){11,30}`)
 	maskedCard = regexp.MustCompile(`(?i)(?:[0-9][0-9 -]{0,7})?(?:[x*•]{2,}[ -]?)+[0-9]{2,6}\b`)
 	longNumber = regexp.MustCompile(`[0-9](?:[ ./-]{0,2}[0-9]){7,}`)
 	word       = regexp.MustCompile(`[\p{L}\p{M}]+`)
@@ -66,15 +66,12 @@ func unmarked(s string) string {
 // New builds a Redactor that knows these people.
 func New(people []Person) *Redactor {
 	r := &Redactor{known: map[string]bool{}, prefixes: map[string]bool{}}
-	add := func(w string, letters int, joined bool) {
+	add := func(w string, letters int) {
 		if utf8.RuneCountInString(w) < letters {
 			return
 		}
 		for _, s := range spellings(w) {
 			r.known[s] = true
-			if joined {
-				continue
-			}
 			for i := range s {
 				r.prefixes[s[:i]] = true
 			}
@@ -87,16 +84,16 @@ func New(people []Person) *Redactor {
 			r.symbols = append(r.symbols, name)
 		}
 		for _, w := range words {
-			add(w, 1, false)
+			add(w, 1)
 		}
 		// Banks also write a name without spaces, sometimes with the last name first.
 		if n := len(words); n > 1 {
-			add(strings.Join(words, ""), 2, true)
-			add(words[n-1]+strings.Join(words[:n-1], ""), 2, true)
+			add(strings.Join(words, ""), 2)
+			add(words[n-1]+strings.Join(words[:n-1], ""), 2)
 		}
 		local, _, _ := strings.Cut(p.Email, "@")
 		for _, w := range word.FindAllString(norm.NFC.String(local), -1) {
-			add(w, 3, false)
+			add(w, 3)
 		}
 	}
 	return r
@@ -125,14 +122,18 @@ func (r *Redactor) Clean(text string) string {
 	for i, start := range words {
 		var joined [2]string
 		end := 0
+		separate := true
 		for _, part := range words[i:] {
 			if strings.IndexFunc(text[start[0]:part[0]], unicode.IsDigit) >= 0 {
 				break
 			}
 			more := false
-			for k, spelling := range spellings(text[part[0]:part[1]]) {
+			forms := spellings(text[part[0]:part[1]])
+			// Keep separators when each word can be masked on its own.
+			separate = separate && (r.known[forms[0]] || r.known[forms[1]])
+			for k, spelling := range forms {
 				joined[k] += spelling
-				if r.known[joined[k]] {
+				if r.known[joined[k]] && (end == 0 || !separate) {
 					end = part[1]
 				}
 				more = more || r.prefixes[joined[k]]
