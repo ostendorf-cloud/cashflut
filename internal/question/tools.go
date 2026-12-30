@@ -736,8 +736,9 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 		household = household || t.SpaceID != on.spaceID
 		entry := title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount}
 		name := title.Of(entry)
-		found := Found{OwnTransfer: t.OwnTransfer,
-			Title: name.Text, TitleKey: name.Key,
+		found := Found{
+			OwnTransfer: t.OwnTransfer,
+			Title:       name.Text, TitleKey: name.Key,
 			ID: t.ID, BookingDate: t.BookingDate, CounterpartyName: t.CounterpartyName, Purpose: t.Purpose,
 			Amount: importer.Normalize(t.Amount), Currency: t.Currency,
 		}
