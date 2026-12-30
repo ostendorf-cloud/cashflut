@@ -1484,9 +1484,8 @@ test.describe('signed in', () => {
       .getByRole('button', { name: /^Category: Living › Groceries Green Grocer/ })
       .first()
       .click()
-    await dialog
-      .getByRole('combobox', { name: 'Category' })
-      .selectOption({ label: 'Contributions of members' })
+    await dialog.getByRole('combobox', { name: 'Category' }).fill('Contributions')
+    await page.getByRole('option', { name: 'Contributions of members' }).click()
     await dialog.getByRole('button', { name: 'Save category' }).click()
     await expect(page.getByText(/To count this payment/)).toBeHidden()
 
