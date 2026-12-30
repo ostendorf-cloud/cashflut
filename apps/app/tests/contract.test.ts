@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { paymentRows } from '../app/utils/recurring'
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
@@ -142,5 +143,21 @@ it('keeps the booking amount exact and leaves an unknown interval open', () => {
     amount: '12.3456',
     interval: 'quarterly',
     next_due_on: booking.booking_date,
+  })
+})
+
+describe('recurring rows', () => {
+  it('keeps a zero share and an ended contract without adding a date or monthly cost', () => {
+    const ended = { ...contract, id: 'ended', ended: true }
+    const omitted = { ...contract, my_amount: '0.00', effective_category_id: 'food' }
+    const report = { groups: [], totals: [], dismissed: [], rows: [] }
+    const items = [ended, omitted]
+    expect(paymentRows(report, items, {}, () => 'Cash').map((row) => row.monthly)).toEqual(['', ''])
+    expect(paymentRows(report, items, { category: 'food' }, () => 'Cash')).toMatchObject([{ amount: '0.00' }])
+    expect(paymentRows(report, items, { category: 'unsorted' }, () => 'Cash')).toMatchObject([
+      { next_due_on: '' },
+    ])
+    expect(paymentRows(report, items, { direction: 'income' }, () => 'Cash')).toEqual([])
+    expect(paymentRows(report, items, { account_id: 'dollar' }, () => 'Cash')).toEqual([])
   })
 })
