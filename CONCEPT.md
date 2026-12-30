@@ -15,7 +15,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person signs in and gets a personal space.
 - A person adds a passkey, a password or an authenticator app to their account, and sets a display name and a picture. Every way to sign in works only while the operator admits the address.
 - People form a household. A member invites another by address. A person is in at most one household.
-- Each person registers an own application at Enable Banking and connects their banks with it.
+- Each person can register several applications at Enable Banking and choose which one to use for each bank.
 - Cashflut reads accounts, balances, and booked and pending transactions.
 - A person opens a transaction, checks the details supplied by the bank and copies either IBAN when available. Amounts keep their signs. Income appears in green, spending in red and transfers between own accounts in a neutral color.
 - Cashflut recognizes savings accounts, fixed-term deposits and cards from bank product labels. The manager can change the name and kind of an account and restore each bank default separately.

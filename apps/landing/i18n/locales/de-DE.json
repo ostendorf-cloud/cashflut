@@ -46,7 +46,7 @@
     "title": "Was {product} zeigt",
     "banks": {
       "title": "Deine Banken, nur lesend",
-      "text": "Jede Person registriert eine eigene Anwendung bei Enable Banking und verbindet damit ihre Banken. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte. Öffne einen Umsatz, um Bankangaben zu prüfen und eine IBAN zu kopieren."
+      "text": "Jede Person kann mehrere Anwendungen bei Enable Banking registrieren und für jede Bank eine auswählen. {product} liest Konten, Salden und Umsätze, gebuchte und vorgemerkte. Öffne einen Umsatz, um Bankangaben zu prüfen und eine IBAN zu kopieren."
     },
     "import": {
       "title": "Dateien und Handkonten",
@@ -94,7 +94,7 @@
     },
     "connect": {
       "title": "Banken verbinden",
-      "text": "Jede Person registriert eine Anwendung bei Enable Banking und verbindet damit ihre Banken."
+      "text": "Jede Person kann mehrere Anwendungen bei Enable Banking registrieren und für jede Bank eine auswählen."
     },
     "share": {
       "title": "Konten teilen",
