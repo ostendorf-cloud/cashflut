@@ -7,7 +7,8 @@ RETURNS TABLE(transaction_id uuid, user_id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
     WITH owners AS (
-        SELECT public.cashflut_iban(a.iban) AS iban, min(h.user_id::text)::uuid AS member_id
+        SELECT public.cashflut_iban(a.iban) AS iban, CASE WHEN count(DISTINCT h.user_id) = 1
+            THEN min(h.user_id::text)::uuid END AS member_id
         FROM public.space_members h
         JOIN public.space_members p ON p.user_id = h.user_id AND p.kind = 'personal'
         JOIN public.accounts a ON a.space_id = p.space_id
@@ -15,7 +16,6 @@ AS $$
           AND p_space_id IN (SELECT public.cashflut_current_spaces())
           AND public.cashflut_iban(a.iban) <> ''
         GROUP BY public.cashflut_iban(a.iban)
-        HAVING count(DISTINCT h.user_id) = 1
     )
     SELECT t.id, o.member_id
     FROM public.transactions t JOIN owners o ON public.cashflut_iban(t.counterparty_iban) = o.iban
@@ -34,7 +34,7 @@ GRANT EXECUTE ON FUNCTION cashflut_contribution_members(uuid) TO cashflut_app;
 CREATE OR REPLACE FUNCTION cashflut_household_contributions(p_space_id uuid) RETURNS SETOF uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
 AS $$
-    SELECT transaction_id FROM public.cashflut_contribution_members(p_space_id)
+    SELECT transaction_id FROM public.cashflut_contribution_members(p_space_id) WHERE user_id IS NOT NULL
 $$;
 -- +goose StatementEnd
 

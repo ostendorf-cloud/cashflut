@@ -129,6 +129,10 @@ INSERT INTO household_person_shares(space_id,account_id,person_id,percent)
 VALUES(@space_id,@account_id,@person_id,CAST(@percent::text AS numeric))
 ON CONFLICT (space_id,account_id,person_id) DO UPDATE SET percent=household_person_shares.percent+excluded.percent, updated_at=now();
 
+-- name: DeleteDepartingRules :execrows
+DELETE FROM category_rules r USING household_people p
+WHERE p.space_id = @space_id AND p.user_id = @user_id AND r.person_id=p.id;
+
 -- name: ClearDepartingContributions :exec
 UPDATE transactions t SET category_id=NULL, category_source=NULL, updated_at=now()
 FROM contribution_matches m, categories c

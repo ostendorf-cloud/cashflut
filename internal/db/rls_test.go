@@ -791,10 +791,15 @@ func TestPolicies(t *testing.T) {
 				t.Errorf("member matches: %d, want %d, %v", n, want, err)
 			}
 		}
+		exec(t, owner, `WITH p AS (INSERT INTO household_people(space_id,name,user_id) VALUES($1,'owner',$2) RETURNING id,space_id)
+			INSERT INTO household_person_ibans(space_id,person_id,iban) SELECT space_id,id,'DE89370400440532013000' FROM p`, household, anna.id)
 		for _, account := range []uuid.UUID{ben.account, ben.shared} {
 			exec(t, owner, `UPDATE accounts SET iban='DE89370400440532013000' WHERE id=$1`, account)
-			if n, err := as(t, app, anna.id, `SELECT 1 FROM cashflut_contribution_members($1)`, household); err != nil || n != 0 {
+			if n, err := as(t, app, anna.id, `SELECT 1 FROM cashflut_contribution_members($1) WHERE user_id IS NOT NULL`, household); err != nil || n != 0 {
 				t.Errorf("ambiguous or internal match: %d, %v", n, err)
+			}
+			if n, err := as(t, app, anna.id, `SELECT 1 FROM contribution_matches WHERE transaction_id=$1`, anna.sharedTransaction); err != nil || n != 0 {
+				t.Errorf("registration overrode ambiguous or internal match: %d, %v", n, err)
 			}
 			exec(t, owner, `UPDATE accounts SET iban=NULL WHERE id=$1`, account)
 		}

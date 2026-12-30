@@ -14,7 +14,8 @@ WITH candidates AS (
 SELECT transaction_id, min(user_id::text)::uuid AS user_id, min(person_id::text)::uuid AS person_id
 FROM candidates
 GROUP BY transaction_id
-HAVING count(DISTINCT user_id)+count(DISTINCT person_id)=1;
+HAVING bool_and(user_id IS NOT NULL OR person_id IS NOT NULL)
+   AND count(DISTINCT user_id)+count(DISTINCT person_id)=1;
 
 -- +goose Down
 DROP VIEW contribution_matches;

@@ -190,6 +190,24 @@ func (q *Queries) DeclineInvitation(ctx context.Context, invitationID uuid.UUID)
 	return declined, err
 }
 
+const deleteDepartingRules = `-- name: DeleteDepartingRules :execrows
+DELETE FROM category_rules r USING household_people p
+WHERE p.space_id = $1 AND p.user_id = $2 AND r.person_id=p.id
+`
+
+type DeleteDepartingRulesParams struct {
+	SpaceID uuid.UUID
+	UserID  *uuid.UUID
+}
+
+func (q *Queries) DeleteDepartingRules(ctx context.Context, arg DeleteDepartingRulesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDepartingRules, arg.SpaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deletionWouldAffectOthers = `-- name: DeletionWouldAffectOthers :one
 SELECT EXISTS (
     SELECT 1 FROM accounts a JOIN space_members m ON m.space_id = a.space_id
