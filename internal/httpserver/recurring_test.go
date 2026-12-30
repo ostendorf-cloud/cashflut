@@ -489,20 +489,73 @@ func TestPaymentOccurrenceAcrossSwitch(t *testing.T) {
 				}
 			}
 			check(feb.Id, due, "2026-05-01", 2)
-			change := p.pay(a.Id, amount, "New", "2026-04-25")
-			p.do(http.MethodPut, "/v1/transactions/"+change.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
 			early := p.pay(a.Id, amount, "Other", "2026-04-23")
 			path = "/v1/transactions/" + early.Id.String() + "/recurrence"
+			may := "2026-05-01"
+			p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &may}, 204, nil)
+			check(early.Id, may, "2026-06-01", 3)
+			change := p.pay(a.Id, amount, "New", "2026-04-25")
+			p.do(http.MethodPut, "/v1/transactions/"+change.Id.String()+"/recurrence", gen.PaymentChoice{TargetId: &id, Future: true}, 204, nil)
+			var stale gen.Transaction
+			p.get("/v1/transactions/"+early.Id.String(), &stale)
+			if l := stale.RecurringLink; l == nil || !l.Explicit || l.Active || l.TargetId == nil || *l.TargetId != id || l.DueOn == nil || *l.DueOn != may || l.Reason == nil || *l.Reason != "ineligible" {
+				t.Fatal("obsolete occurrence must remain reserved but inactive")
+			}
+			check(change.Id, "2026-04-25", "2026-05-25", 3)
 			var choices gen.PaymentOptions
 			p.get(path, &choices)
 			if choices.Items[0].DueOn != "2026-04-25" {
 				t.Fatal("candidate outside its period")
 			}
-			p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id}, 204, nil)
+			p.do(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &choices.Items[0].DueOn}, 204, nil)
 			check(early.Id, "2026-04-25", "2026-05-25", 4)
-			invalid := "2026-05-01"
-			p.refused(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &invalid}, 400, "invalid_request")
+
+			p.refused(http.MethodPut, path, gen.PaymentChoice{TargetId: &id, DueOn: &may}, 400, "invalid_request")
 			check(early.Id, "2026-04-25", "2026-05-25", 4)
+		})
+	}
+}
+
+func TestPaymentOccurrenceAtEnd(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, want string
+		renew      bool
+	}{
+		{"final", "2026-04-01", false}, {"renewing", "2026-05-01", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := newFixture(t).signIn(t, ada)
+			a := p.manualAccount("Cash", "cash", "100")
+			tx := p.pay(a.Id, "-10", "Other", "2026-04-29")
+			body := contractBody(a.Id, "Lease", "10", "monthly", "2026-01-01")
+			body["ends_on"] = "2026-04-30"
+			if tc.renew {
+				body["renewal_months"] = 12
+			}
+			var c gen.Contract
+			p.do(http.MethodPost, "/v1/contracts", body, 201, &c)
+			path := "/v1/transactions/" + tx.Id.String()
+			var options gen.PaymentOptions
+			p.get(path+"/recurrence", &options)
+			if len(options.Items) != 1 || options.Items[0].DueOn != tc.want {
+				t.Error("wrong candidate at contract end")
+			}
+			choice := gen.PaymentChoice{TargetId: &c.Id}
+			p.do(http.MethodPut, path+"/recurrence", choice, 204, nil)
+			may := "2026-05-01"
+			choice.DueOn = &may
+			if tc.renew {
+				p.do(http.MethodPut, path+"/recurrence", choice, 204, nil)
+			} else {
+				p.refused(http.MethodPut, path+"/recurrence", choice, 400, "invalid_request")
+			}
+			var detail gen.Transaction
+			p.get(path, &detail)
+			if l := detail.RecurringLink; l == nil || !l.Active || l.DueOn == nil || *l.DueOn != tc.want {
+				t.Fatal("wrong saved occurrence at contract end")
+			}
 		})
 	}
 }

@@ -67,7 +67,7 @@ watch(
   candidate,
   (c) => {
     due.value =
-      link.value?.explicit && link.value.target_id === c?.id && link.value?.due_on
+      link.value?.active && link.value.explicit && link.value.target_id === c?.id && link.value?.due_on
         ? link.value.due_on
         : (c?.due_on ?? '')
     mode.value = 'once'

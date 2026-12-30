@@ -719,59 +719,64 @@ test.describe('signed in', () => {
   })
 
   for (const income of [false, true]) {
-    test(
-      'reserves the scheduled date for automatic ' + (income ? 'income' : 'spending'),
-      async ({ page }) => {
-        const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
-        const id = sampleId(400)
-        await page.route('**' + path, async (route) => {
-          const response = await route.fetch()
-          await route.fulfill({
-            response,
-            json: {
-              ...(await response.json()),
-              recurring_link: {
-                income,
-                target_id: id,
-                name: 'Monthly',
-                active: true,
-                explicit: false,
-                due_on: '2026-02-03',
-              },
-            },
-          })
-        })
-        let saved = ''
-        await page.route('**' + path + '/recurrence', (route) => {
-          if (route.request().method() === 'PUT') {
-            saved = route.request().postDataJSON().due_on
-            return route.fulfill({ status: 204 })
-          }
-          return route.fulfill({
-            json: {
-              income,
-              interval: 'monthly',
-              items: [
-                {
-                  id,
+    for (const kind of ['automatic', 'inactive', 'explicit']) {
+      test(
+        'reserves the scheduled date for ' + kind + ' ' + (income ? 'income' : 'spending'),
+        async ({ page }) => {
+          const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
+          const id = sampleId(400)
+          await page.route('**' + path, async (route) => {
+            const response = await route.fetch()
+            await route.fulfill({
+              response,
+              json: {
+                ...(await response.json()),
+                recurring_link: {
+                  income,
+                  target_id: id,
                   name: 'Monthly',
-                  account_id: savings,
-                  currency: 'EUR',
-                  amount: '10',
-                  interval: 'monthly',
-                  matches: true,
-                  due_on: '2026-02-01',
+                  active: kind !== 'inactive',
+                  explicit: kind !== 'automatic',
+                  reason: kind === 'inactive' ? 'ineligible' : undefined,
+                  due_on: kind === 'automatic' ? '2026-02-03' : '2026-05-01',
                 },
-              ],
-            },
+              },
+            })
           })
-        })
-        await page.goto('/en-US' + path.slice(3))
-        await page.getByRole('button', { name: 'Change assignment' }).click()
-        await page.getByRole('button', { name: 'Save assignment' }).click()
-        await expect.poll(() => saved).toBe('2026-02-01')
-      },
-    )
+          let saved = ''
+          await page.route('**' + path + '/recurrence', (route) => {
+            if (route.request().method() === 'PUT') {
+              saved = route.request().postDataJSON().due_on
+              return route.fulfill({ status: 204 })
+            }
+            return route.fulfill({
+              json: {
+                income,
+                interval: 'monthly',
+                items: [
+                  {
+                    id,
+                    name: 'Monthly',
+                    account_id: savings,
+                    currency: 'EUR',
+                    amount: '10',
+                    interval: 'monthly',
+                    matches: true,
+                    due_on: kind === 'automatic' ? '2026-02-01' : '2026-04-25',
+                  },
+                ],
+              },
+            })
+          })
+          await page.goto('/en-US' + path.slice(3))
+          await page.getByRole('button', { name: 'Change assignment' }).click()
+          await page.getByRole('button', { name: 'Save assignment' }).click()
+          const expected =
+            kind === 'explicit' ? '2026-05-01' : kind === 'inactive' ? '2026-04-25' : '2026-02-01'
+          await expect.poll(() => saved).toBe(expected)
+        },
+      )
+    }
   }
 
   test('assigns a cost, opens its payments and removes it', async ({ page }) => {

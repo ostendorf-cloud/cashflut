@@ -123,8 +123,12 @@ func (in input) resolve(today time.Time) view {
 				link.Name = c.Name
 				if payment := booked[id]; payment != nil {
 					terms, _, _ := in.at(c, payment.Date)
-					link.Reason = "currency"
-					if terms.Currency == payment.Currency {
+					switch {
+					case terms.Currency != payment.Currency:
+						link.Reason = "currency"
+					case !in.hasOccurrence(c, link.Due):
+						link.Reason = "ineligible"
+					default:
 						link.Reason = ""
 						if occurrences[target] == nil {
 							occurrences[target] = map[time.Time]*Charge{}
@@ -191,6 +195,12 @@ func surrounding(t Terms, date time.Time) (time.Time, time.Time) {
 	return t.step(t.Due, n), t.step(t.Due, n+1)
 }
 
+func (in input) hasOccurrence(c Contract, date time.Time) bool {
+	terms, _, _ := in.at(c, date)
+	before, _ := surrounding(terms, date)
+	return before.Equal(date) && !c.final(date)
+}
+
 // A payment near a switch may be closer to an occurrence on the other schedule.
 func (in input) nearestOccurrence(c Contract, date time.Time) time.Time {
 	if len(in.patterns[c.ID]) == 0 {
@@ -205,9 +215,12 @@ func (in input) nearestOccurrence(c Contract, date time.Time) time.Time {
 		if !until.IsZero() && !probe.Before(until) {
 			probe = until.AddDate(0, 0, -1)
 		}
+		if c.final(probe) {
+			probe = c.Ends
+		}
 		before, after := surrounding(t, probe)
 		for _, due := range []time.Time{before, after} {
-			if due.Before(start) || (!until.IsZero() && !due.Before(until)) {
+			if c.final(due) || due.Before(start) || (!until.IsZero() && !due.Before(until)) {
 				continue
 			}
 			// Visit occurrences in order so the earlier one wins a tie.
@@ -225,8 +238,11 @@ func (in input) nearestOccurrence(c Contract, date time.Time) time.Time {
 }
 
 func nearest(t Terms, date time.Time) time.Time {
+	if t.final(date) {
+		date = t.Ends
+	}
 	before, after := surrounding(t, date)
-	if days(before, date) <= days(date, after) {
+	if t.final(after) || days(before, date) <= days(date, after) {
 		return before
 	}
 	return after
@@ -392,7 +408,7 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 			}
 			due := in.nearestOccurrence(c, date)
 			if choice.Future {
-				if choice.Due != nil || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) {
+				if choice.Due != nil || c.final(date) || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) {
 					return fault.Invalid
 				}
 				due = date
@@ -401,7 +417,7 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 				}
 			} else if choice.Due != nil {
 				due, err = parseDay(*choice.Due)
-				if err != nil || !validDay(due) || !in.nearestOccurrence(c, due).Equal(due) {
+				if err != nil || !validDay(due) || !in.hasOccurrence(c, due) {
 					return fault.Invalid
 				}
 			}

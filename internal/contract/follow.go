@@ -93,7 +93,7 @@ func (s *State) due(n int) time.Time {
 }
 
 // final says that nothing is expected after day.
-func (s *State) final(day time.Time) bool {
+func (s Terms) final(day time.Time) bool {
 	return !s.Ends.IsZero() && s.RenewalMonths == 0 && day.After(s.Ends)
 }
 
