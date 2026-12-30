@@ -905,7 +905,27 @@ func (q *Queries) ListSharesOfSpaces(ctx context.Context, arg ListSharesOfSpaces
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+WITH filtered AS (
+    SELECT t.id, t.booking_date,
+           sum(t.amount) OVER (PARTITION BY t.booking_date, t.currency)::text AS day_total,
+           count(*) OVER ()::bigint AS filtered_count
+    FROM transactions t
+    JOIN accounts enabled_account ON enabled_account.id = t.account_id AND enabled_account.enabled
+WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+  AND ($5::uuid IS NULL OR t.id = $5)
+  AND ($6::uuid IS NULL OR t.account_id = $6)
+  AND ($7::uuid IS NULL OR t.space_id = $7)
+  AND ($8::text IS NULL OR t.booking_date >= CAST(CAST($8 AS text) AS date))
+  AND ($9::text IS NULL OR t.booking_date <= CAST(CAST($9 AS text) AS date))
+  AND ($10::text IS NULL
+       OR t.counterparty_name ILIKE $10 OR t.purpose ILIKE $10
+       OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $10)
+  AND ($11::uuid[] IS NULL OR t.id = ANY($11::uuid[]))
+  AND ($12::uuid IS NULL OR t.category_id IN (
+       SELECT c.id FROM categories c WHERE c.id = $12 OR c.parent_id = $12))
+  AND (NOT $13::boolean OR t.category_id IS NULL)
+)
+SELECT f.day_total, f.filtered_count, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        (cashflut_iban(t.counterparty_iban) <> ''
         AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
         AND EXISTS (
@@ -931,32 +951,22 @@ SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        tm.id AS tax_mark_id, t.withhold_text, matched.user_id AS matched_user_id, matched.person_id AS matched_person_id,
        (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
-FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.enabled
+FROM filtered f JOIN transactions t ON t.id=f.id
+JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $1
-WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR t.id = $2)
-  AND ($3::uuid IS NULL OR t.account_id = $3)
-  AND ($4::uuid IS NULL OR t.space_id = $4)
-  AND ($5::text IS NULL OR t.booking_date >= CAST(CAST($5 AS text) AS date))
-  AND ($6::text IS NULL OR t.booking_date <= CAST(CAST($6 AS text) AS date))
-  AND ($7::text IS NULL
-       OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7
-       OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7)
-  AND ($8::uuid[] IS NULL OR t.id = ANY($8::uuid[]))
-  AND ($9::uuid IS NULL OR t.category_id IN (
-       SELECT c.id FROM categories c WHERE c.id = $9 OR c.parent_id = $9))
-  AND (NOT $10::boolean OR t.category_id IS NULL)
-  AND ($11::text IS NULL
-       OR (t.booking_date, t.id) < (CAST(CAST($11 AS text) AS date), $12::uuid))
+WHERE ($2::text IS NULL
+       OR (t.booking_date, t.id) < (CAST(CAST($2 AS text) AS date), $3::uuid))
 ORDER BY t.booking_date DESC, t.id DESC
-LIMIT $13
+LIMIT $4
 `
 
 type ListTransactionsParams struct {
 	UserID     uuid.UUID
+	AfterDate  *string
+	AfterID    *uuid.UUID
+	MaxRows    int32
 	ID         *uuid.UUID
 	AccountID  *uuid.UUID
 	SpaceID    *uuid.UUID
@@ -966,12 +976,11 @@ type ListTransactionsParams struct {
 	Ids        []uuid.UUID
 	CategoryID *uuid.UUID
 	Unsorted   bool
-	AfterDate  *string
-	AfterID    *uuid.UUID
-	MaxRows    int32
 }
 
 type ListTransactionsRow struct {
+	DayTotal             string
+	FilteredCount        int64
 	ID                   uuid.UUID
 	AccountID            uuid.UUID
 	OwnIban              string
@@ -1009,6 +1018,9 @@ type ListTransactionsRow struct {
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listTransactions,
 		arg.UserID,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.MaxRows,
 		arg.ID,
 		arg.AccountID,
 		arg.SpaceID,
@@ -1018,9 +1030,6 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 		arg.Ids,
 		arg.CategoryID,
 		arg.Unsorted,
-		arg.AfterDate,
-		arg.AfterID,
-		arg.MaxRows,
 	)
 	if err != nil {
 		return nil, err
@@ -1030,6 +1039,8 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 	for rows.Next() {
 		var i ListTransactionsRow
 		if err := rows.Scan(
+			&i.DayTotal,
+			&i.FilteredCount,
 			&i.ID,
 			&i.AccountID,
 			&i.OwnIban,

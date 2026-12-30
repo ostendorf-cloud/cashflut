@@ -10819,6 +10819,15 @@ components:
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        day_total:
+          type: "string"
+          description: "Signed sum of all booked entries matching the list filters on this booking date in this currency, before pagination. Excludes pending entries."
+          examples: ["-11.60"]
+        filtered_count:
+          type: "integer"
+          description: "Number of matching bookings across all dates and currencies before pagination."
+          minimum: 0
+          examples: [50]
         recurring_link:
           $ref: "#/components/schemas/RecurringLink"
         bank_details:

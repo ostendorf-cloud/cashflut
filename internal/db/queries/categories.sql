@@ -68,6 +68,7 @@ WHERE s.id = @id AND m.user_id = @user_id;
 WITH booked AS (
     SELECT t.space_id, t.category_id, count(*) AS n
     FROM transactions t
+    JOIN accounts a ON a.id = t.account_id AND a.enabled
     WHERE t.category_id IS NOT NULL
       AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
       AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date

@@ -341,3 +341,37 @@ func TestTransactionsAreFilteredAndPaged(t *testing.T) {
 	p.refused(http.MethodGet, "/v1/transactions?cursor=nonsense", nil, 400, "invalid_request")
 	p.refused(http.MethodGet, "/v1/transactions?limit=1000", nil, 400, "invalid_request")
 }
+
+func TestDayTotalBeforeCursor(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.connect()
+	rows := p.transactions("")
+	for i, amount := range []string{"-8.40", "-3.20", "20.00"} {
+		purpose := "splitday"
+		if i == 2 {
+			purpose = "different"
+		}
+		f.exec(t, "UPDATE transactions SET booking_date='2026-12-01',purpose=$2,amount=$3,currency='EUR' WHERE id=$1", rows[i].Id, purpose, amount)
+	}
+	path := "/v1/transactions?q=splitday&limit=1"
+	var first, second gen.TransactionList
+	p.get(path, &first)
+	if first.NextCursor == nil {
+		t.Fatal("missing cursor")
+	}
+	p.get(path+"&cursor="+*first.NextCursor, &second)
+	for _, page := range []gen.TransactionList{first, second} {
+		if len(page.Items) != 1 {
+			t.Fatal("wrong page size")
+		}
+		row := page.Items[0]
+		if row.DayTotal == nil || strings.TrimRight(*row.DayTotal, "0") != "-11.6" || row.FilteredCount == nil || *row.FilteredCount != 2 {
+			t.Fatal("incorrect day total or filtered count")
+		}
+	}
+	if second.NextCursor != nil || first.Items[0].Id == second.Items[0].Id {
+		t.Fatal("unstable cursor")
+	}
+}

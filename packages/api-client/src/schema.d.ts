@@ -6100,6 +6100,16 @@ export interface components {
         };
         /** @description A booked transaction. */
         Transaction: {
+            /**
+             * @description Signed sum of all booked entries matching the list filters on this booking date in this currency, before pagination. Excludes pending entries.
+             * @example -11.60
+             */
+            day_total?: string;
+            /**
+             * @description Number of matching bookings across all dates and currencies before pagination.
+             * @example 50
+             */
+            filtered_count?: number;
             recurring_link?: components["schemas"]["RecurringLink"];
             bank_details?: components["schemas"]["BankDetails"];
             repayment?: components["schemas"]["RepaymentDetails"];

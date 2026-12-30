@@ -9747,6 +9747,16 @@ type Transaction struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// DayTotal Signed sum of all booked entries matching the list filters on this booking date in this currency, before pagination. Excludes pending entries.
+	//
+	// Examples: -11.60
+	DayTotal *string `json:"day_total,omitempty"`
+
+	// FilteredCount Number of matching bookings across all dates and currencies before pagination.
+	//
+	// Examples: 50
+	FilteredCount *int `json:"filtered_count,omitempty"`
+
 	// Id The id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001

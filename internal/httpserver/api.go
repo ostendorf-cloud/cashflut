@@ -594,7 +594,11 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 	}
 	out := gen.ListTransactions200JSONResponse{Items: []gen.Transaction{}, NextCursor: next}
 	for _, t := range rows {
-		out.Items = append(out.Items, toTransaction(t))
+		item := toTransaction(t)
+		count := int(t.FilteredCount)
+		item.FilteredCount = &count
+		item.DayTotal = &t.DayTotal
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
