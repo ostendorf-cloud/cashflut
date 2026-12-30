@@ -304,3 +304,86 @@ WHERE v.user_id = @user_id AND v.view = @view::text
 GROUP BY v.currency
 ORDER BY v.currency
 LIMIT 200;
+
+-- name: RecipientSeed :one
+SELECT g.id AS group_id, COALESCE(g.name,nullif(btrim(t.counterparty_name),''),t.counterparty_iban)::text AS label,
+       cashflut_recipient(g.id,t.counterparty_name,t.counterparty_iban,t.id)::text AS identity_key,
+       lower(btrim(t.counterparty_name))::text AS normalized_name, upper(replace(t.counterparty_iban,' ',''))::text AS iban
+FROM transactions t
+LEFT JOIN recipient_aliases i ON i.user_id = @user_id AND i.kind='iban' AND i.value=upper(replace(t.counterparty_iban,' ',''))
+LEFT JOIN recipient_aliases n ON n.user_id = @user_id AND n.kind='name' AND n.value=lower(btrim(t.counterparty_name))
+LEFT JOIN recipient_groups g ON g.user_id = @user_id AND g.id=COALESCE(i.group_id,n.group_id)
+WHERE t.id = @id AND t.space_id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);
+
+-- name: RecipientGroups :many
+SELECT g.id,g.name,a.id AS alias_id,COALESCE(a.kind,'')::text AS kind,COALESCE(a.value,'')::text AS value
+FROM recipient_groups g
+LEFT JOIN recipient_aliases a ON a.group_id=g.id AND a.user_id=g.user_id AND EXISTS (
+    SELECT FROM transactions t JOIN space_members m ON m.space_id=t.space_id AND m.user_id=g.user_id
+    WHERE (a.kind='name' AND a.value=lower(btrim(t.counterparty_name)))
+       OR (a.kind='iban' AND a.value=upper(replace(t.counterparty_iban,' ',''))))
+WHERE g.user_id = @user_id AND (sqlc.narg('group_id')::uuid IS NULL OR g.id=sqlc.narg('group_id'))
+ORDER BY g.name,g.id,a.kind,a.value;
+
+-- name: CreateRecipientGroup :one
+INSERT INTO recipient_groups (user_id,name) VALUES (@user_id,@name) RETURNING id;
+
+-- name: RenameRecipientGroup :execrows
+UPDATE recipient_groups SET name = @name,updated_at=now() WHERE user_id = @user_id AND id = @id;
+
+-- name: DeleteRecipientGroup :execrows
+DELETE FROM recipient_groups WHERE user_id = @user_id AND id = @id;
+
+-- name: AddRecipientAlias :execrows
+INSERT INTO recipient_aliases (user_id,group_id,kind,value) VALUES (@user_id,@group_id,@kind,@value)
+ON CONFLICT (user_id,kind,value) DO NOTHING;
+
+-- name: RemoveRecipientAliases :exec
+DELETE FROM recipient_aliases WHERE user_id = @user_id AND group_id = @group_id AND id=ANY(@ids::uuid[]);
+
+-- name: TopRecipients :many
+WITH totals AS (
+    SELECT v.currency,v.side,v.identity_key,sum(v.adjusted) AS total,
+      (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
+      (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
+    FROM recipient_payments v
+    WHERE v.user_id = @user_id AND v.view = @view AND v.side IN ('income','spending') AND v.label<>''
+      AND v.booking_date>=CAST(@month::text AS date) AND v.booking_date<CAST(@month::text AS date)+interval '1 month'
+    GROUP BY v.currency,v.side,v.identity_key
+), ranked AS (
+    SELECT *,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
+)
+SELECT currency,side,total::text AS total,label::text AS name,seed::uuid AS transaction_id
+FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000;
+
+-- name: RecipientCourse :many
+WITH months AS (
+    SELECT d::date AS month
+    FROM generate_series(CAST(@from_month::text AS date),CAST(@to_month::text AS date),interval '1 month') d
+), history AS (
+    SELECT min(booking_date) AS first_day FROM counted_transactions x
+    WHERE x.user_id = @user_id AND x.view = @view AND x.currency = @currency
+), sums AS (
+    SELECT date_trunc('month',v.booking_date)::date AS month, sum(v.adjusted) AS total, count(*) AS payments
+    FROM recipient_payments v
+    WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = @side AND v.identity_key = @identity_key::text
+      AND v.booking_date>=CAST(@from_month::text AS date) AND v.booking_date<CAST(@to_month::text AS date)+interval '1 month'
+    GROUP BY 1
+), course AS (
+    SELECT m.month,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
+      COALESCE(m.month>h.first_day AND m.month<CAST(@current_month::text AS date),false) AS eligible
+    FROM months m CROSS JOIN history h LEFT JOIN sums s ON s.month=m.month
+)
+SELECT to_char(month,'YYYY-MM')::text AS month,total::text AS total,eligible::boolean AS eligible,
+       (sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
+       COALESCE(round(avg(total) FILTER (WHERE eligible) OVER (),2)::text,'')::text AS average
+FROM course ORDER BY month LIMIT 120;
+
+-- name: ListRecipientPayments :many
+SELECT v.transaction_id, v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
+FROM recipient_payments v
+WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = @side AND v.identity_key = @identity_key::text
+  AND v.booking_date>=CAST(@from_month::text AS date) AND v.booking_date<CAST(@to_month::text AS date)+interval '1 month'
+  AND (sqlc.narg('after_date')::text IS NULL
+       OR (v.booking_date,v.transaction_id)<(CAST(sqlc.narg('after_date')::text AS date),sqlc.narg('after_id')::uuid))
+ORDER BY v.booking_date DESC,v.transaction_id DESC LIMIT @max_rows;

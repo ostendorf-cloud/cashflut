@@ -3353,6 +3353,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recipients/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show a recipient from a booking over up to 120 months
+         * @description Show a recipient from a booking over up to 120 months. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        get: operations["getRecipient"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recipient-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List personal groups and their visible aliases
+         * @description List personal groups and their visible aliases. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        get: operations["listRecipientGroups"];
+        put?: never;
+        /**
+         * Group names and IBANs from bookings
+         * @description Group names and IBANs from bookings. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        post: operations["createRecipientGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recipient-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename a group and add or remove selected aliases
+         * @description Rename a group and add or remove selected aliases. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        put: operations["updateRecipientGroup"];
+        post?: never;
+        /**
+         * Ungroup all names and IBANs
+         * @description Ungroup all names and IBANs. Groups belong only to the signed-in person. Aliases require a visible booking.
+         */
+        delete: operations["deleteRecipientGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/statistics": {
         parameters: {
             query?: never;
@@ -9097,6 +9165,12 @@ export interface components {
         };
         /** @description The own data. */
         DataExport: {
+            /** @description Personal recipient groups. */
+            recipient_groups?: components["schemas"]["RecipientGroup"][];
+            /** @description Payment choices on managed accounts. */
+            payment_assignments?: components["schemas"]["ExportAssignment"][];
+            /** @description Earlier terms on managed accounts. */
+            recurring_pattern_history?: components["schemas"]["ExportPattern"][];
             /** @description One entry per applicable space. */
             interest_tax_settings: components["schemas"]["ExportInterestTaxSettings"][];
             overview_settings?: components["schemas"]["OverviewSettings"];
@@ -10388,8 +10462,247 @@ export interface components {
             /** @description One entry per currency. Nothing is converted. */
             currencies: components["schemas"]["StatisticsCurrency"][];
         };
+        /** @description A field of one booking. */
+        RecipientSeed: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description Which field to match.
+             * @example name
+             * @enum {string}
+             */
+            kind: "name" | "iban";
+        };
+        /** @description One normalized name or IBAN. */
+        RecipientAlias: {
+            /**
+             * Format: uuid
+             * @description Alias identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Which field to match.
+             * @example name
+             * @enum {string}
+             */
+            kind: "name" | "iban";
+            /**
+             * @description Normalized value.
+             * @example Bakery
+             */
+            value: string;
+        };
+        /** @description Personal grouping. */
+        RecipientGroup: {
+            /**
+             * Format: uuid
+             * @description Group identifier.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Personal display name.
+             * @example Bakery
+             */
+            name: string;
+            /** @description Visible members. */
+            aliases: components["schemas"]["RecipientAlias"][];
+        };
+        /** @description Personal groups. */
+        RecipientGroups: {
+            /** @description The groups. */
+            items: components["schemas"]["RecipientGroup"][];
+        };
+        /** @description Supply at least one seed on creation. Omitted members stay as they are. */
+        RecipientGroupInput: {
+            /**
+             * @description Personal display name.
+             * @example Bakery
+             */
+            name: string;
+            /** @description New members. */
+            add?: components["schemas"]["RecipientSeed"][];
+            /** @description Alias identifiers to remove. */
+            remove?: string[];
+        };
+        /** @description The counted amount in one month. */
+        RecipientMonth: {
+            /**
+             * @description Calendar month.
+             * @example 2026-01
+             */
+            month: string;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+            /**
+             * @description Included in the average.
+             * @example true
+             */
+            eligible: boolean;
+        };
+        /** @description Signed amounts for one recipient in the selected view and period. */
+        RecipientReport: {
+            /**
+             * @description Display name or IBAN.
+             * @example Bakery
+             */
+            name: string;
+            /**
+             * Format: uuid
+             * @description Personal group when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            group_id?: string;
+            /**
+             * @description Number of payments.
+             * @example 2
+             */
+            count: number;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+            /**
+             * @description Signed average over eligible months.
+             * @example -12.40
+             */
+            average?: string;
+            /**
+             * @description Complete months after the first month of history.
+             * @example 2
+             */
+            average_months: number;
+            /** @description Monthly course including zero months. */
+            months: components["schemas"]["RecipientMonth"][];
+            payments: components["schemas"]["StatisticsTransactionList"];
+        };
+        /** @description One of the largest recipients on either side. */
+        StatisticsRecipient: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * @description Side of the statistics.
+             * @example spending
+             * @enum {string}
+             */
+            side: "income" | "spending" | "saved";
+            /**
+             * @description Display name or IBAN.
+             * @example Bakery
+             */
+            name: string;
+            /**
+             * @description Signed sum of the counted payments.
+             * @example -12.40
+             */
+            total: string;
+        };
+        /** @description A payment choice. No target means removed. */
+        ExportAssignment: {
+            /**
+             * Format: uuid
+             * @description Visible booking.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            transaction_id: string;
+            /**
+             * Format: uuid
+             * @description Contract when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            contract_id?: string;
+            /**
+             * Format: uuid
+             * @description Income when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            recurring_income_id?: string;
+            /**
+             * @description Reserved occurrence.
+             * @example 2026-01-15
+             */
+            due_on?: string;
+        };
+        /** @description Earlier terms before a switch. */
+        ExportPattern: {
+            /**
+             * Format: uuid
+             * @description Contract when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            contract_id?: string;
+            /**
+             * Format: uuid
+             * @description Income when assigned.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            recurring_income_id?: string;
+            /**
+             * @description Exclusive end.
+             * @example 2026-01-15
+             */
+            until_on: string;
+            /**
+             * @description Scheduled anchor.
+             * @example 2026-01-15
+             */
+            due_on: string;
+            /**
+             * Format: uuid
+             * @description Previous account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /**
+             * @description Payment amount.
+             * @example -12.40
+             */
+            amount: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Name to match.
+             * @example Bakery
+             */
+            counterparty_name: string;
+            /**
+             * @description IBAN to match.
+             * @example
+             */
+            counterparty_iban: string;
+            interval: components["schemas"]["ContractInterval"];
+            /**
+             * Format: int32
+             * @description Custom interval count.
+             * @example 2
+             */
+            interval_count?: number;
+            /**
+             * @description Custom interval unit.
+             * @example week
+             */
+            interval_unit?: string;
+        };
         /** @description The figures of one currency. */
         StatisticsCurrency: {
+            /** @description Top recipients by income and spending. */
+            recipients?: components["schemas"]["StatisticsRecipient"][];
             /**
              * @description ISO 4217.
              * @example EUR
@@ -18038,6 +18351,196 @@ export interface operations {
                 };
             };
             401: components["responses"]["Problem"];
+        };
+    };
+    getRecipient: {
+        parameters: {
+            query: {
+                /**
+                 * @description Whose figures.
+                 * @example person
+                 */
+                view: components["schemas"]["StatisticsView"];
+                /**
+                 * @description ISO 4217.
+                 * @example EUR
+                 */
+                currency: string;
+                /**
+                 * @description What the transactions add up to.
+                 * @example spending
+                 */
+                side: "income" | "spending" | "saved";
+                /**
+                 * @description The first month.
+                 * @example 2026-01
+                 */
+                from: string;
+                /**
+                 * @description The last month, which is included.
+                 * @example 2026-01
+                 */
+                to: string;
+                /**
+                 * @description The most entries of a page.
+                 * @example 50
+                 */
+                limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The next_cursor of the page before.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    listRecipientGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroups"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    createRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientGroupInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroup"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    updateRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipientGroupInput"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipientGroup"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    deleteRecipientGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The identifier.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
         };
     };
     getStatistics: {

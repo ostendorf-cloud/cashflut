@@ -336,6 +336,7 @@ type CountedTransaction struct {
 	AccountID        uuid.UUID
 	Adjusted         int32
 	Scoped           int32
+	CounterpartyIban string
 }
 
 type CsvMapping struct {
@@ -715,6 +716,55 @@ type PushSubscription struct {
 	Locale    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type RecipientAlias struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	GroupID   uuid.UUID
+	Kind      string
+	Value     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RecipientBalance struct {
+	ID                uuid.UUID
+	SpaceID           uuid.UUID
+	AccountID         uuid.UUID
+	Currency          string
+	BookingDate       string
+	Amount            pgtype.Numeric
+	CategoryID        *uuid.UUID
+	CounterpartyName  string
+	UserID            uuid.UUID
+	Kind              string
+	PersonID          *uuid.UUID
+	Available         int32
+	Personal          pgtype.Numeric
+	PersonalAvailable int32
+	PrivateAmount     int64
+	CounterpartyIban  string
+}
+
+type RecipientGroup struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type RecipientPayment struct {
+	UserID        uuid.UUID
+	View          string
+	TransactionID uuid.UUID
+	Currency      string
+	Side          string
+	BookingDate   string
+	Adjusted      int32
+	IdentityKey   string
+	Label         string
 }
 
 type RecurringIncome struct {

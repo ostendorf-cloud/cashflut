@@ -209,6 +209,8 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		// The household has one switch, whoever is seeded first.
 		exec(t, owner, `INSERT INTO ai_spaces (id, space_id, enabled) VALUES (gen_random_uuid(), $1, true) ON CONFLICT (space_id) DO NOTHING`, space)
 	}
+	exec(t, owner, `WITH g AS (INSERT INTO recipient_groups(user_id,name) VALUES($1,'example') RETURNING id)
+ INSERT INTO recipient_aliases(user_id,group_id,kind,value) SELECT $1,id,'name','example' FROM g`, p.id)
 	exec(t, owner, `INSERT INTO deletion_confirmations(user_id,document_set) VALUES($1,repeat('a',64))`, p.id)
 	exec(t, owner, `INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`, p.id)
 	exec(t, owner, `INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`, p.id, p.account)
@@ -424,6 +426,8 @@ func TestPolicies(t *testing.T) {
 		"budget_limits":             {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"projects":                  {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"project_transactions":      {anna.id: 3, ben.id: 3, stranger.id: 1},
+		"recipient_groups":          {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"recipient_aliases":         {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"deletion_confirmations":    {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"overview_settings":         {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"overview_account_choices":  {anna.id: 1, ben.id: 1, stranger.id: 1},
@@ -505,6 +509,8 @@ func TestPolicies(t *testing.T) {
 			`INSERT INTO sorting_visits(space_id,user_id,seen_through) VALUES($1,$2,now())`:                                                                                                                                {anna.personal, anna.id},
 			`INSERT INTO category_proposals(space_id,kind,state,fingerprint,draft) VALUES($1,'category','pending','x','{}')`:                                                                                               {anna.personal},
 			`INSERT INTO category_rules (id, space_id, category_id, priority, purpose) VALUES (gen_random_uuid(), $1, $2, 1, 'x')`:                                                                                         {anna.personal, anna.category},
+			`INSERT INTO recipient_groups(user_id,name) VALUES($1,'group')`:                                                                                                                                                {anna.id},
+			`INSERT INTO recipient_aliases(user_id,group_id,kind,value) VALUES($1,gen_random_uuid(),'name','alias')`:                                                                                                       {anna.id},
 			`INSERT INTO deletion_confirmations(user_id,document_set) VALUES($1,repeat('a',64))`:                                                                                                                           {anna.id},
 			`INSERT INTO overview_settings (id,user_id) VALUES (gen_random_uuid(),$1)`:                                                                                                                                     {anna.id},
 			`INSERT INTO overview_account_choices (id,user_id,account_id,included) VALUES (gen_random_uuid(),$1,$2,true)`:                                                                                                  {anna.id, anna.account},

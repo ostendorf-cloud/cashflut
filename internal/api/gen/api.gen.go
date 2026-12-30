@@ -1288,6 +1288,42 @@ func (e QuestionState) Valid() bool {
 	}
 }
 
+// Defines values for RecipientAliasKind.
+const (
+	RecipientAliasKindIban RecipientAliasKind = "iban"
+	RecipientAliasKindName RecipientAliasKind = "name"
+)
+
+// Valid indicates whether the value is a known member of the RecipientAliasKind enum.
+func (e RecipientAliasKind) Valid() bool {
+	switch e {
+	case RecipientAliasKindIban:
+		return true
+	case RecipientAliasKindName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecipientSeedKind.
+const (
+	RecipientSeedKindIban RecipientSeedKind = "iban"
+	RecipientSeedKindName RecipientSeedKind = "name"
+)
+
+// Valid indicates whether the value is a known member of the RecipientSeedKind enum.
+func (e RecipientSeedKind) Valid() bool {
+	switch e {
+	case RecipientSeedKindIban:
+		return true
+	case RecipientSeedKindName:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RecurringGroupDirection.
 const (
 	RecurringGroupDirectionCost   RecurringGroupDirection = "cost"
@@ -1492,6 +1528,27 @@ func (e StatisticsFigure) Valid() bool {
 	case StatisticsFigureSaved:
 		return true
 	case StatisticsFigureSpending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatisticsRecipientSide.
+const (
+	StatisticsRecipientSideIncome   StatisticsRecipientSide = "income"
+	StatisticsRecipientSideSaved    StatisticsRecipientSide = "saved"
+	StatisticsRecipientSideSpending StatisticsRecipientSide = "spending"
+)
+
+// Valid indicates whether the value is a known member of the StatisticsRecipientSide enum.
+func (e StatisticsRecipientSide) Valid() bool {
+	switch e {
+	case StatisticsRecipientSideIncome:
+		return true
+	case StatisticsRecipientSideSaved:
+		return true
+	case StatisticsRecipientSideSpending:
 		return true
 	default:
 		return false
@@ -1756,6 +1813,27 @@ func (e ExportRecurringParamsOrder) Valid() bool {
 	case ExportRecurringParamsOrderAsc:
 		return true
 	case ExportRecurringParamsOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecipientParamsSide.
+const (
+	GetRecipientParamsSideIncome   GetRecipientParamsSide = "income"
+	GetRecipientParamsSideSaved    GetRecipientParamsSide = "saved"
+	GetRecipientParamsSideSpending GetRecipientParamsSide = "spending"
+)
+
+// Valid indicates whether the value is a known member of the GetRecipientParamsSide enum.
+func (e GetRecipientParamsSide) Valid() bool {
+	switch e {
+	case GetRecipientParamsSideIncome:
+		return true
+	case GetRecipientParamsSideSaved:
+		return true
+	case GetRecipientParamsSideSpending:
 		return true
 	default:
 		return false
@@ -3986,11 +4064,20 @@ type DataExport struct {
 	// OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
 	OverviewSettings *OverviewSettings `json:"overview_settings,omitempty"`
 
+	// PaymentAssignments Payment choices on managed accounts.
+	PaymentAssignments *[]ExportAssignment `json:"payment_assignments,omitempty"`
+
 	// Person The person.
 	Person ExportPerson `json:"person"`
 
 	// Projects The own projects and those of the household.
 	Projects []ExportProject `json:"projects"`
+
+	// RecipientGroups Personal recipient groups.
+	RecipientGroups *[]RecipientGroup `json:"recipient_groups,omitempty"`
+
+	// RecurringPatternHistory Earlier terms on managed accounts.
+	RecurringPatternHistory *[]ExportPattern `json:"recurring_pattern_history,omitempty"`
 
 	// RepaymentExpectations Your repayment expectations.
 	RepaymentExpectations []ExportExpectation `json:"repayment_expectations"`
@@ -4372,6 +4459,29 @@ type ExportAccount struct {
 
 	// Transactions Every transaction.
 	Transactions []ExportTransaction `json:"transactions"`
+}
+
+// ExportAssignment A payment choice. No target means removed.
+type ExportAssignment struct {
+	// ContractId Contract when assigned.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ContractId *openapi_types.UUID `json:"contract_id,omitempty"`
+
+	// DueOn Reserved occurrence.
+	//
+	// Examples: 2026-01-15
+	DueOn *string `json:"due_on,omitempty"`
+
+	// RecurringIncomeId Income when assigned.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	RecurringIncomeId *openapi_types.UUID `json:"recurring_income_id,omitempty"`
+
+	// TransactionId Visible booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
 }
 
 // ExportBalance A dated balance in its stored currency.
@@ -4861,6 +4971,67 @@ type ExportInterestTerm struct {
 	//
 	// Examples: 2027-01-01
 	ValidFrom string `json:"valid_from"`
+}
+
+// ExportPattern Earlier terms before a switch.
+type ExportPattern struct {
+	// AccountId Previous account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Amount Payment amount.
+	//
+	// Examples: -12.40
+	Amount string `json:"amount"`
+
+	// ContractId Contract when assigned.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	ContractId *openapi_types.UUID `json:"contract_id,omitempty"`
+
+	// CounterpartyIban IBAN to match.
+	//
+	// Examples:
+	CounterpartyIban string `json:"counterparty_iban"`
+
+	// CounterpartyName Name to match.
+	//
+	// Examples: Bakery
+	CounterpartyName string `json:"counterparty_name"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// DueOn Scheduled anchor.
+	//
+	// Examples: 2026-01-15
+	DueOn string `json:"due_on"`
+
+	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
+	Interval ContractInterval `json:"interval"`
+
+	// IntervalCount Custom interval count.
+	//
+	// Examples: 2
+	IntervalCount *int32 `json:"interval_count,omitempty"`
+
+	// IntervalUnit Custom interval unit.
+	//
+	// Examples: week
+	IntervalUnit *string `json:"interval_unit,omitempty"`
+
+	// RecurringIncomeId Income when assigned.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	RecurringIncomeId *openapi_types.UUID `json:"recurring_income_id,omitempty"`
+
+	// UntilOn Exclusive end.
+	//
+	// Examples: 2026-01-15
+	UntilOn string `json:"until_on"`
 }
 
 // ExportPerson The person.
@@ -7482,6 +7653,140 @@ type ReceivedInvitationList struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
+// RecipientAlias One normalized name or IBAN.
+type RecipientAlias struct {
+	// Id Alias identifier.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind Which field to match.
+	//
+	// Examples: name
+	Kind RecipientAliasKind `json:"kind"`
+
+	// Value Normalized value.
+	//
+	// Examples: Bakery
+	Value string `json:"value"`
+}
+
+// RecipientAliasKind Which field to match.
+//
+// Examples: name
+type RecipientAliasKind string
+
+// RecipientGroup Personal grouping.
+type RecipientGroup struct {
+	// Aliases Visible members.
+	Aliases []RecipientAlias `json:"aliases"`
+
+	// Id Group identifier.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Personal display name.
+	//
+	// Examples: Bakery
+	Name string `json:"name"`
+}
+
+// RecipientGroupInput Supply at least one seed on creation. Omitted members stay as they are.
+type RecipientGroupInput struct {
+	// Add New members.
+	Add *[]RecipientSeed `json:"add,omitempty"`
+
+	// Name Personal display name.
+	//
+	// Examples: Bakery
+	Name string `json:"name"`
+
+	// Remove Alias identifiers to remove.
+	Remove *[]openapi_types.UUID `json:"remove,omitempty"`
+}
+
+// RecipientGroups Personal groups.
+type RecipientGroups struct {
+	// Items The groups.
+	Items []RecipientGroup `json:"items"`
+}
+
+// RecipientMonth The counted amount in one month.
+type RecipientMonth struct {
+	// Eligible Included in the average.
+	//
+	// Examples: true
+	Eligible bool `json:"eligible"`
+
+	// Month Calendar month.
+	//
+	// Examples: 2026-01
+	Month string `json:"month"`
+
+	// Total Signed sum of the counted payments.
+	//
+	// Examples: -12.40
+	Total string `json:"total"`
+}
+
+// RecipientReport Signed amounts for one recipient in the selected view and period.
+type RecipientReport struct {
+	// Average Signed average over eligible months.
+	//
+	// Examples: -12.40
+	Average *string `json:"average,omitempty"`
+
+	// AverageMonths Complete months after the first month of history.
+	//
+	// Examples: 2
+	AverageMonths int `json:"average_months"`
+
+	// Count Number of payments.
+	//
+	// Examples: 2
+	Count int `json:"count"`
+
+	// GroupId Personal group when assigned.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
+
+	// Months Monthly course including zero months.
+	Months []RecipientMonth `json:"months"`
+
+	// Name Display name or IBAN.
+	//
+	// Examples: Bakery
+	Name string `json:"name"`
+
+	// Payments A page of StatisticsTransaction entries.
+	Payments StatisticsTransactionList `json:"payments"`
+
+	// Total Signed sum of the counted payments.
+	//
+	// Examples: -12.40
+	Total string `json:"total"`
+}
+
+// RecipientSeed A field of one booking.
+type RecipientSeed struct {
+	// Kind Which field to match.
+	//
+	// Examples: name
+	Kind RecipientSeedKind `json:"kind"`
+
+	// TransactionId Visible booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+}
+
+// RecipientSeedKind Which field to match.
+//
+// Examples: name
+type RecipientSeedKind string
+
 // RecurringGroup Occurrence and monthly totals in one currency for one cadence.
 type RecurringGroup struct {
 	// Amount Decimal amount in the currency of this row.
@@ -8392,6 +8697,9 @@ type StatisticsCurrency struct {
 
 	// Months The chosen month and up to 12 before it, oldest first.
 	Months []StatisticsMonth `json:"months"`
+
+	// Recipients Top recipients by income and spending.
+	Recipients *[]StatisticsRecipient `json:"recipients,omitempty"`
 }
 
 // StatisticsFigure What the transactions add up to. remaining is income and spending together.
@@ -8429,6 +8737,34 @@ type StatisticsMonth struct {
 	// Examples: 1800.00
 	Spending string `json:"spending"`
 }
+
+// StatisticsRecipient One of the largest recipients on either side.
+type StatisticsRecipient struct {
+	// Name Display name or IBAN.
+	//
+	// Examples: Bakery
+	Name string `json:"name"`
+
+	// Side Side of the statistics.
+	//
+	// Examples: spending
+	Side StatisticsRecipientSide `json:"side"`
+
+	// Total Signed sum of the counted payments.
+	//
+	// Examples: -12.40
+	Total string `json:"total"`
+
+	// TransactionId Visible booking.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	TransactionId openapi_types.UUID `json:"transaction_id"`
+}
+
+// StatisticsRecipientSide Side of the statistics.
+//
+// Examples: spending
+type StatisticsRecipientSide string
 
 // StatisticsSubcategory The spending of a subcategory.
 type StatisticsSubcategory struct {
@@ -9399,6 +9735,33 @@ type ListProjectTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetRecipientParams defines parameters for GetRecipient.
+type GetRecipientParams struct {
+	// View Whose figures.
+	View StatisticsView `form:"view" json:"view"`
+
+	// Currency ISO 4217.
+	Currency string `form:"currency" json:"currency"`
+
+	// Side What the transactions add up to.
+	Side GetRecipientParamsSide `form:"side" json:"side"`
+
+	// From The first month.
+	From string `form:"from" json:"from"`
+
+	// To The last month, which is included.
+	To string `form:"to" json:"to"`
+
+	// Limit The most entries of a page.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the page before.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetRecipientParamsSide defines parameters for GetRecipient.
+type GetRecipientParamsSide string
+
 // GetRecurringParams defines parameters for GetRecurring.
 type GetRecurringParams struct {
 	// View Personal shares or the full household.
@@ -9746,6 +10109,12 @@ type UpdatePushSettingsJSONRequestBody = PushSettingsInput
 
 // CreatePushSubscriptionJSONRequestBody defines body for CreatePushSubscription for application/json ContentType.
 type CreatePushSubscriptionJSONRequestBody = PushSubscriptionInput
+
+// CreateRecipientGroupJSONRequestBody defines body for CreateRecipientGroup for application/json ContentType.
+type CreateRecipientGroupJSONRequestBody = RecipientGroupInput
+
+// UpdateRecipientGroupJSONRequestBody defines body for UpdateRecipientGroup for application/json ContentType.
+type UpdateRecipientGroupJSONRequestBody = RecipientGroupInput
 
 // CreateIncomeJSONRequestBody defines body for CreateIncome for application/json ContentType.
 type CreateIncomeJSONRequestBody = IncomeInput
@@ -10208,6 +10577,21 @@ type ServerInterface interface {
 	// DeletePushSubscription Switch notifications off for a device
 	// (DELETE /v1/push/subscriptions/{id})
 	DeletePushSubscription(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ListRecipientGroups List personal groups and their visible aliases
+	// (GET /v1/recipient-groups)
+	ListRecipientGroups(w http.ResponseWriter, r *http.Request)
+	// CreateRecipientGroup Group names and IBANs from bookings
+	// (POST /v1/recipient-groups)
+	CreateRecipientGroup(w http.ResponseWriter, r *http.Request)
+	// DeleteRecipientGroup Ungroup all names and IBANs
+	// (DELETE /v1/recipient-groups/{id})
+	DeleteRecipientGroup(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// UpdateRecipientGroup Rename a group and add or remove selected aliases
+	// (PUT /v1/recipient-groups/{id})
+	UpdateRecipientGroup(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetRecipient Show a recipient from a booking over up to 120 months
+	// (GET /v1/recipients/{id})
+	GetRecipient(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRecipientParams)
 	// GetRecurring Group active costs and income after filtering
 	// (GET /v1/recurring)
 	GetRecurring(w http.ResponseWriter, r *http.Request, params GetRecurringParams)
@@ -14362,6 +14746,206 @@ func (siw *ServerInterfaceWrapper) DeletePushSubscription(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// ListRecipientGroups operation middleware
+func (siw *ServerInterfaceWrapper) ListRecipientGroups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecipientGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRecipientGroup operation middleware
+func (siw *ServerInterfaceWrapper) CreateRecipientGroup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRecipientGroup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRecipientGroup operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRecipientGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRecipientGroup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateRecipientGroup operation middleware
+func (siw *ServerInterfaceWrapper) UpdateRecipientGroup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateRecipientGroup(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRecipient operation middleware
+func (siw *ServerInterfaceWrapper) GetRecipient(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRecipientParams
+
+	// ------------- Required query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "currency" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "currency", r.URL.Query(), &params.Currency, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "currency"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "currency", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "side" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "side", r.URL.Query(), &params.Side, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "side"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "side", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRecipient(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRecurring operation middleware
 func (siw *ServerInterfaceWrapper) GetRecurring(w http.ResponseWriter, r *http.Request) {
 
@@ -16440,6 +17024,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/push/subscriptions/{id}", wrapper.DeletePushSubscription)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/push/settings", wrapper.GetPushSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/push/settings", wrapper.UpdatePushSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recipients/{id}", wrapper.GetRecipient)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recipient-groups", wrapper.ListRecipientGroups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recipient-groups", wrapper.CreateRecipientGroup)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/recipient-groups/{id}", wrapper.DeleteRecipientGroup)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/recipient-groups/{id}", wrapper.UpdateRecipientGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/statistics", wrapper.GetStatistics)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/net-worth", wrapper.GetNetWorth)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/statistics/transactions", wrapper.ListStatisticsTransactions)
@@ -26714,6 +27303,541 @@ func (response DeletePushSubscription404ApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type ListRecipientGroupsRequestObject struct {
+}
+
+type ListRecipientGroupsResponseObject interface {
+	VisitListRecipientGroupsResponse(w http.ResponseWriter) error
+}
+
+type ListRecipientGroups200JSONResponse RecipientGroups
+
+func (response ListRecipientGroups200JSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListRecipientGroups400ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecipientGroups401ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecipientGroups403ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecipientGroups404ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecipientGroups409ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRecipientGroups429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRecipientGroups429ApplicationProblemPlusJSONResponse) VisitListRecipientGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroupRequestObject struct {
+	Body *CreateRecipientGroupJSONRequestBody
+}
+
+type CreateRecipientGroupResponseObject interface {
+	VisitCreateRecipientGroupResponse(w http.ResponseWriter) error
+}
+
+type CreateRecipientGroup201JSONResponse RecipientGroup
+
+func (response CreateRecipientGroup201JSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateRecipientGroup400ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRecipientGroup401ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRecipientGroup403ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRecipientGroup404ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRecipientGroup409ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRecipientGroup429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRecipientGroup429ApplicationProblemPlusJSONResponse) VisitCreateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroupRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type DeleteRecipientGroupResponseObject interface {
+	VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error
+}
+
+type DeleteRecipientGroup204Response struct {
+}
+
+func (response DeleteRecipientGroup204Response) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRecipientGroup400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteRecipientGroup400ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroup401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipientGroup401ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipientGroup403ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipientGroup404ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipientGroup409ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRecipientGroup429ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRecipientGroup429ApplicationProblemPlusJSONResponse) VisitDeleteRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroupRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateRecipientGroupJSONRequestBody
+}
+
+type UpdateRecipientGroupResponseObject interface {
+	VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error
+}
+
+type UpdateRecipientGroup200JSONResponse RecipientGroup
+
+func (response UpdateRecipientGroup200JSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateRecipientGroup400ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipientGroup401ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipientGroup403ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipientGroup404ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipientGroup409ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateRecipientGroup429ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateRecipientGroup429ApplicationProblemPlusJSONResponse) VisitUpdateRecipientGroupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipientRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params GetRecipientParams
+}
+
+type GetRecipientResponseObject interface {
+	VisitGetRecipientResponse(w http.ResponseWriter) error
+}
+
+type GetRecipient200JSONResponse RecipientReport
+
+func (response GetRecipient200JSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetRecipient400ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecipient401ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecipient403ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecipient404ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecipient409ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRecipient429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetRecipient429ApplicationProblemPlusJSONResponse) VisitGetRecipientResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecurringRequestObject struct {
 	Params GetRecurringParams
 }
@@ -31435,6 +32559,21 @@ type StrictServerInterface interface {
 	// DeletePushSubscription Switch notifications off for a device
 	// (DELETE /v1/push/subscriptions/{id})
 	DeletePushSubscription(ctx context.Context, request DeletePushSubscriptionRequestObject) (DeletePushSubscriptionResponseObject, error)
+	// ListRecipientGroups List personal groups and their visible aliases
+	// (GET /v1/recipient-groups)
+	ListRecipientGroups(ctx context.Context, request ListRecipientGroupsRequestObject) (ListRecipientGroupsResponseObject, error)
+	// CreateRecipientGroup Group names and IBANs from bookings
+	// (POST /v1/recipient-groups)
+	CreateRecipientGroup(ctx context.Context, request CreateRecipientGroupRequestObject) (CreateRecipientGroupResponseObject, error)
+	// DeleteRecipientGroup Ungroup all names and IBANs
+	// (DELETE /v1/recipient-groups/{id})
+	DeleteRecipientGroup(ctx context.Context, request DeleteRecipientGroupRequestObject) (DeleteRecipientGroupResponseObject, error)
+	// UpdateRecipientGroup Rename a group and add or remove selected aliases
+	// (PUT /v1/recipient-groups/{id})
+	UpdateRecipientGroup(ctx context.Context, request UpdateRecipientGroupRequestObject) (UpdateRecipientGroupResponseObject, error)
+	// GetRecipient Show a recipient from a booking over up to 120 months
+	// (GET /v1/recipients/{id})
+	GetRecipient(ctx context.Context, request GetRecipientRequestObject) (GetRecipientResponseObject, error)
 	// GetRecurring Group active costs and income after filtering
 	// (GET /v1/recurring)
 	GetRecurring(ctx context.Context, request GetRecurringRequestObject) (GetRecurringResponseObject, error)
@@ -35240,6 +36379,147 @@ func (sh *strictHandler) DeletePushSubscription(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeletePushSubscriptionResponseObject); ok {
 		if err := validResponse.VisitDeletePushSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRecipientGroups operation middleware
+func (sh *strictHandler) ListRecipientGroups(w http.ResponseWriter, r *http.Request) {
+	var request ListRecipientGroupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRecipientGroups(ctx, request.(ListRecipientGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRecipientGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRecipientGroupsResponseObject); ok {
+		if err := validResponse.VisitListRecipientGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRecipientGroup operation middleware
+func (sh *strictHandler) CreateRecipientGroup(w http.ResponseWriter, r *http.Request) {
+	var request CreateRecipientGroupRequestObject
+
+	var body CreateRecipientGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRecipientGroup(ctx, request.(CreateRecipientGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRecipientGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRecipientGroupResponseObject); ok {
+		if err := validResponse.VisitCreateRecipientGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRecipientGroup operation middleware
+func (sh *strictHandler) DeleteRecipientGroup(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request DeleteRecipientGroupRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRecipientGroup(ctx, request.(DeleteRecipientGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRecipientGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRecipientGroupResponseObject); ok {
+		if err := validResponse.VisitDeleteRecipientGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateRecipientGroup operation middleware
+func (sh *strictHandler) UpdateRecipientGroup(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateRecipientGroupRequestObject
+
+	request.Id = id
+
+	var body UpdateRecipientGroupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateRecipientGroup(ctx, request.(UpdateRecipientGroupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateRecipientGroup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateRecipientGroupResponseObject); ok {
+		if err := validResponse.VisitUpdateRecipientGroupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRecipient operation middleware
+func (sh *strictHandler) GetRecipient(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetRecipientParams) {
+	var request GetRecipientRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRecipient(ctx, request.(GetRecipientRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRecipient")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRecipientResponseObject); ok {
+		if err := validResponse.VisitGetRecipientResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

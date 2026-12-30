@@ -58,6 +58,9 @@ func TestEveryProtectedRouteNeedsASessionAndTheOrigin(t *testing.T) {
 			continue
 		}
 		path := strings.NewReplacer("{id}", id, "{person_id}", id, "{invitation_id}", id, "{import_id}", id, "{transaction_id}", id, "{account_id}", id, "{term_id}", id, "{year}", "2026").Replace(r.path)
+		if strings.HasPrefix(path, "/v1/recipients/") {
+			path += "?view=person&currency=EUR&side=spending&from=2026-01&to=2026-01"
+		}
 		switch path {
 		case "/v1/banks":
 			path += "?country=DE"
@@ -163,7 +166,11 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	anna.do(http.MethodPost, "/v1/recurring-incomes", income, http.StatusNoContent, nil)
 	var saved gen.RecurringReport
 	anna.get("/v1/recurring?account_id="+cash.Id.String(), &saved)
+	var group gen.RecipientGroup
+	anna.do(http.MethodPost, "/v1/recipient-groups", map[string]any{"name": "Private", "add": []any{map[string]string{"kind": "name", "transaction_id": transaction}}}, 201, &group)
 	ids := map[string]string{
+		"/v1/recipient-groups/":     group.Id.String(),
+		"/v1/recipients/":           transaction,
 		"/v1/recurring-payments/":   owned.Id.String(),
 		"/v1/pending-transactions/": anna.pending()[0].Id.String(),
 		"/v1/recurring-incomes/":    saved.Groups[len(saved.Groups)-1].Items[0].Id.String(),
@@ -193,6 +200,7 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 	var rates gen.AccountInterest
 	anna.do(http.MethodPost, "/v1/accounts/"+savings.Id.String()+"/interest-terms", rate, http.StatusCreated, &rates)
 	bodies := map[string]any{
+		"PUT /v1/recipient-groups/{id}":                     map[string]string{"name": "Other"},
 		"PUT /v1/transactions/{id}/recurrence":              gen.PaymentChoice{},
 		"POST /v1/depot-connections/{id}/authorize":         map[string]any{"locale": "en-US"},
 		"PUT /v1/depot-connections/{id}/links/{account_id}": map[string]any{"portfolio_id": "p1", "part_id": "securities", "kind": "securities"},
@@ -250,6 +258,9 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 			id = savings.Id.String()
 		}
 		path := strings.NewReplacer("{id}", id, "{person_id}", id, "{term_id}", rates.Terms[0].Id.String(), "{invitation_id}", invitation.Id.String(), "{import_id}", imported.String(), "{transaction_id}", transaction, "{account_id}", private.Id.String()).Replace(r.path)
+		if prefix == "/v1/recipients/" {
+			path += "?view=person&currency=EUR&side=spending&from=2026-01&to=2026-01"
+		}
 		if r.method == "DELETE" && strings.HasSuffix(path, "/ai/model") {
 			path += "?revision=" + uuid.NewString()
 		}

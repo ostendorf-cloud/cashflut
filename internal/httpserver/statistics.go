@@ -45,6 +45,11 @@ func toCurrency(c statistics.Currency) gen.StatisticsCurrency {
 		}
 		out.Categories = append(out.Categories, category)
 	}
+	recipients := []gen.StatisticsRecipient{}
+	for _, x := range c.Recipients {
+		recipients = append(recipients, gen.StatisticsRecipient{TransactionId: x.TransactionID, Name: x.Name, Side: gen.StatisticsRecipientSide(x.Side), Total: x.Total})
+	}
+	out.Recipients = &recipients
 	for _, x := range c.Counterparties {
 		out.Counterparties = append(out.Counterparties, gen.StatisticsCounterparty{Name: x.Name, Spent: x.Spent})
 	}

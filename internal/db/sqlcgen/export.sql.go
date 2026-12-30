@@ -10,6 +10,48 @@ import (
 	"github.com/google/uuid"
 )
 
+const exportAssignments = `-- name: ExportAssignments :many
+SELECT p.transaction_id,p.contract_id,p.recurring_income_id,COALESCE(p.due_on::text,'')::text AS due_on
+FROM payment_assignments p JOIN transactions t ON t.id=p.transaction_id
+JOIN accounts a ON a.id=t.account_id
+LEFT JOIN contracts c ON c.id=p.contract_id
+LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id
+JOIN accounts target ON target.id=COALESCE(c.account_id,r.account_id,t.account_id)
+WHERE a.managed_by = $1 AND target.managed_by = $1 ORDER BY p.id
+`
+
+type ExportAssignmentsRow struct {
+	TransactionID     uuid.UUID
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	DueOn             string
+}
+
+func (q *Queries) ExportAssignments(ctx context.Context, managedBy uuid.UUID) ([]ExportAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, exportAssignments, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportAssignmentsRow{}
+	for rows.Next() {
+		var i ExportAssignmentsRow
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.ContractID,
+			&i.RecurringIncomeID,
+			&i.DueOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportBalances = `-- name: ExportBalances :many
 SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
 FROM balance_history b
@@ -592,6 +634,64 @@ func (q *Queries) ExportInterestTerms(ctx context.Context, managedBy uuid.UUID) 
 			&i.EndsOn,
 			&i.AmountLimit,
 			&i.BaseRate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportPatterns = `-- name: ExportPatterns :many
+SELECT h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+FROM recurring_pattern_history h JOIN accounts a ON a.id=h.account_id
+LEFT JOIN contracts c ON c.id=h.contract_id
+LEFT JOIN recurring_incomes r ON r.id=h.recurring_income_id
+JOIN accounts target ON target.id=COALESCE(c.account_id,r.account_id)
+WHERE a.managed_by = $1 AND target.managed_by = $1 ORDER BY h.id
+`
+
+type ExportPatternsRow struct {
+	ContractID        *uuid.UUID
+	RecurringIncomeID *uuid.UUID
+	UntilOn           string
+	AccountID         uuid.UUID
+	Amount            string
+	Currency          string
+	CounterpartyName  string
+	CounterpartyIban  string
+	DueOn             string
+	BillingInterval   string
+	IntervalCount     *int32
+	IntervalUnit      *string
+}
+
+func (q *Queries) ExportPatterns(ctx context.Context, managedBy uuid.UUID) ([]ExportPatternsRow, error) {
+	rows, err := q.db.Query(ctx, exportPatterns, managedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExportPatternsRow{}
+	for rows.Next() {
+		var i ExportPatternsRow
+		if err := rows.Scan(
+			&i.ContractID,
+			&i.RecurringIncomeID,
+			&i.UntilOn,
+			&i.AccountID,
+			&i.Amount,
+			&i.Currency,
+			&i.CounterpartyName,
+			&i.CounterpartyIban,
+			&i.DueOn,
+			&i.BillingInterval,
+			&i.IntervalCount,
+			&i.IntervalUnit,
 		); err != nil {
 			return nil, err
 		}

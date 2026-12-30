@@ -142,3 +142,21 @@ ORDER BY r.id LIMIT 1000000;
 SELECT e.space_id,e.purchase_id,e.payer,e.source
 FROM repayment_expectations e JOIN transactions t ON t.id = e.purchase_id JOIN accounts a ON a.id = t.account_id
 WHERE a.managed_by = @person ORDER BY e.id LIMIT 1000000;
+
+-- name: ExportAssignments :many
+SELECT p.transaction_id,p.contract_id,p.recurring_income_id,COALESCE(p.due_on::text,'')::text AS due_on
+FROM payment_assignments p JOIN transactions t ON t.id=p.transaction_id
+JOIN accounts a ON a.id=t.account_id
+LEFT JOIN contracts c ON c.id=p.contract_id
+LEFT JOIN recurring_incomes r ON r.id=p.recurring_income_id
+JOIN accounts target ON target.id=COALESCE(c.account_id,r.account_id,t.account_id)
+WHERE a.managed_by = @managed_by AND target.managed_by = @managed_by ORDER BY p.id;
+
+-- name: ExportPatterns :many
+SELECT h.contract_id,h.recurring_income_id,h.until_on::text AS until_on,h.account_id,h.amount::text AS amount,h.currency,
+ h.counterparty_name,h.counterparty_iban,h.due_on::text AS due_on,h.billing_interval,h.interval_count,h.interval_unit
+FROM recurring_pattern_history h JOIN accounts a ON a.id=h.account_id
+LEFT JOIN contracts c ON c.id=h.contract_id
+LEFT JOIN recurring_incomes r ON r.id=h.recurring_income_id
+JOIN accounts target ON target.id=COALESCE(c.account_id,r.account_id)
+WHERE a.managed_by = @managed_by AND target.managed_by = @managed_by ORDER BY h.id;
