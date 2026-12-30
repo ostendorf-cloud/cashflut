@@ -194,18 +194,10 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Nur E-Mail-Adressen, die der Betreiber erlaubt, kommen hinein.",
-    "provider": "Mit {provider} anmelden",
-    "first": "Nimm beim ersten Mal den Anbieter. Danach kannst du in den Einstellungen ein Passwort oder einen Passkey hinzufügen."
-  },
-  "accountReturn": {
-    "title": "Anmeldung wird bestätigt",
-    "back": "Zurück",
-    "home": "Zur Startseite"
+    "divider": "oder",
+    "provider": "Mit {provider} anmelden"
   },
   "security": {
-    "login": "Mit Passwort anmelden",
-    "provider": "Anmelden",
     "passkey": "Mit Passkey anmelden",
     "complete": "Anmeldung bestätigen",
     "confirmTotp": "App bestätigen",

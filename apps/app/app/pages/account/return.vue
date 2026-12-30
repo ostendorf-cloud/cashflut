@@ -12,31 +12,17 @@ const { t, locale, locales, setLocale } = useI18n()
 const localePath = useLocalePath()
 const codes = locales.value.map((item) => item.code)
 await setLocale(returnLocale(codes) ?? preferredLocale(codes, 'en-US'))
-useHead({ title: () => t('accountReturn.title') })
+useHead({ title: () => t('signIn.title') })
 
 // The person may be another one now, so nothing that was read before stays.
 useSessionStore().clear()
 const handoff = await takeProviderReturn(useRouter(), $accounts)
-const panel = useAccountPanel(undefined, handoff)
-const { state, labels } = panel
-const waiting = computed(() => state.pending || !!state.selected || !!state.result.codes)
+if (!handoff) await navigateTo(localePath('/', locale.value), { replace: true })
 </script>
 
 <template>
-  <section class="flex flex-col gap-6">
-    <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('accountReturn.title') }}</h1>
-    <p role="status">{{ state.selected ? '' : state.message }}</p>
-    <div v-if="!waiting">
-      <UiButton v-if="handoff && !state.snapshot" class="max-md:h-11" @click="state.reload">
-        {{ labels.retry }}
-      </UiButton>
-      <UiButton v-else-if="state.returning" class="max-md:h-11" @click="state.dismiss">
-        {{ t('accountReturn.back') }}
-      </UiButton>
-      <UiButton v-else as-child class="max-md:h-11">
-        <NuxtLink :to="localePath('/', locale)">{{ t('accountReturn.home') }}</NuxtLink>
-      </UiButton>
-    </div>
-    <AccountDialog :panel="panel" />
-  </section>
+  <CustomPageFrame kind="full">
+    <AccountReturn v-if="handoff" :handoff="handoff" />
+    <p v-else role="status">{{ t('states.loading') }}</p>
+  </CustomPageFrame>
 </template>

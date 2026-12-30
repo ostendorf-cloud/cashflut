@@ -12,11 +12,13 @@ const labels = computed(() => ({ ...base.value, accountDeletion: accountDeletion
 const link = await takeMailLink(useRouter(), 'deletion')
 </script>
 <template>
-  <CustomAccountDeletionPage
-    :config="$accounts"
-    :link="link"
-    :labels="labels"
-    :consequences="t('settings.delete.loss', { product })"
-    @deleted="session.clear"
-  />
+  <CustomPageFrame kind="reading">
+    <CustomAccountDeletionPage
+      :config="$accounts"
+      :link="link"
+      :labels="labels"
+      :consequences="t('settings.delete.loss', { product })"
+      @deleted="session.clear"
+    />
+  </CustomPageFrame>
 </template>

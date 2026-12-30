@@ -194,18 +194,10 @@
   },
   "signIn": {
     "title": "Sign in",
-    "text": "Only email addresses that the operator allows can get in.",
-    "provider": "Sign in with {provider}",
-    "first": "Use the provider the first time. You can add a password or a passkey in the settings afterwards."
-  },
-  "accountReturn": {
-    "title": "Confirming your sign-in",
-    "back": "Back",
-    "home": "Go to the start page"
+    "divider": "or",
+    "provider": "Sign in with {provider}"
   },
   "security": {
-    "login": "Sign in with a password",
-    "provider": "Sign in",
     "passkey": "Sign in with a passkey",
     "complete": "Confirm sign-in",
     "confirmTotp": "Confirm the app",
