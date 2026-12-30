@@ -118,7 +118,7 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
             }}</a>
             <strong v-else>{{ item.name }}</strong>
             <NuxtLink
-              v-if="!item.estimate"
+              v-if="!item.estimate && !item.person_id && !item.user_id"
               class="block underline"
               :to="localePath('/payments/' + item.id)"
               >{{ t('payments.history') }}</NuxtLink

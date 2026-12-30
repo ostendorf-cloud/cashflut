@@ -308,6 +308,14 @@ func TestContributionSchedule(t *testing.T) {
 	if item.FirstDueOn == nil || *item.FirstDueOn != input.NextDueOn || item.NextDueOn <= input.NextDueOn {
 		t.Fatal("settlement changed the start of the schedule or left the next due date behind")
 	}
+	ordinary := owner.pay(a.Id, "50", "Other", today())
+	input.TransactionId = &ordinary.Id
+	owner.refused(http.MethodPost, "/v1/recurring-incomes", input, 400, "invalid_request")
+	var options gen.PaymentOptions
+	owner.get("/v1/transactions/"+ordinary.Id.String()+"/recurrence", &options)
+	if owner.transaction(ordinary.Id).RecurringLink != nil || len(options.Items) != 0 {
+		t.Fatal("ordinary booking received a contribution schedule")
+	}
 }
 
 func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
