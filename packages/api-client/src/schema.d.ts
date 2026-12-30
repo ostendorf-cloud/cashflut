@@ -1219,7 +1219,7 @@ export interface paths {
         get: operations["getPaymentOptions"];
         /**
          * Choose how a booking pays a recurring record
-         * @description Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded.
+         * @description Choose how a booking pays a recurring record in the same space. Transfers and contributions are excluded. Switches may be at most 20 years ahead and count toward the history limits.
          */
         put: operations["setPaymentChoice"];
         post?: never;
@@ -7110,7 +7110,7 @@ export interface components {
              */
             income: boolean;
         };
-        /** @description A positive receipt. Set suggestion_id on creation to confirm an estimate. */
+        /** @description A positive receipt. Set suggestion_id on creation to confirm an estimate. Due dates, bounds and amount changes may be at most 20 years ahead. Each income allows 2000 changes including switches. A space allows 24000 changes across income and contracts. */
         IncomeInput: {
             /**
              * @description First eligible day, inclusive. Omit to keep, empty to clear.
@@ -7734,7 +7734,7 @@ export interface components {
              */
             interval_unit?: "week" | "month";
             /**
-             * @description The next due date, at most 10 years in the past. The payments are followed from it.
+             * @description The next due date, at most 10 years in the past or 20 years ahead. The payments are followed from it.
              * @example 2026-01-15
              */
             next_due_on: string;

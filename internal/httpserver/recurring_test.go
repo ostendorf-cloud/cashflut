@@ -902,3 +902,60 @@ func TestScopedIncomeChanges(t *testing.T) {
 		owner.do(http.MethodPut, "/v1/recurring-incomes/"+row.Id.String(), in, 204, nil)
 	}
 }
+
+func TestIncomeFutureLimit(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Pay", "cash", "0")
+	in := incomeBody(a.Id, "100", today())
+	in.StartsOn = new(monthStart(241))
+	p.refused(http.MethodPost, "/v1/recurring-incomes", in, 400, "invalid_request")
+	in.StartsOn = nil
+	in.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: monthStart(240), Amount: "200"}}
+	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
+	var r gen.RecurringReport
+	p.get("/v1/recurring", &r)
+	in.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: monthStart(1), Amount: "300"}, {EffectiveOn: monthStart(241), Amount: "400"}}
+	p.refused(http.MethodPut, "/v1/recurring-incomes/"+r.Groups[0].Items[0].Id.String(), in, 400, "invalid_request")
+	var after gen.RecurringReport
+	p.get("/v1/recurring", &after)
+	changes := after.Groups[0].Items[0].AmountChanges
+	if len(after.Groups[0].Items) != 1 || changes == nil || len(*changes) != 1 || (*changes)[0].EffectiveOn != monthStart(240) {
+		t.Fatal("refused edit changed the schedule")
+	}
+}
+
+func TestIncomePeriodLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Pay", "cash", "0")
+	in := incomeBody(a.Id, "100", today())
+	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
+	var r gen.RecurringReport
+	p.get("/v1/recurring", &r)
+	path := "/v1/recurring-incomes/" + r.Groups[0].Items[0].Id.String()
+	change := func(n int) gen.IncomeChange {
+		return gen.IncomeChange{EffectiveOn: f.clock.Now().UTC().AddDate(0, 0, n).Format(time.DateOnly), Amount: "200"}
+	}
+	for offset := 0; offset < 2000; offset += 120 {
+		changes := make([]gen.IncomeChange, min(120, 2000-offset))
+		for i := range changes {
+			changes[i] = change(offset + i + 1)
+		}
+		in.AmountChanges = &changes
+		p.do(http.MethodPut, path, in, 204, nil)
+	}
+	in.AmountChanges = &[]gen.IncomeChange{change(2001)}
+	p.refused(http.MethodPut, path, in, 409, "limit_reached")
+	correction := change(2000)
+	correction.Amount = "300"
+	in.AmountChanges = &[]gen.IncomeChange{correction}
+	p.do(http.MethodPut, path, in, 204, nil)
+	var after gen.RecurringReport
+	p.get("/v1/recurring", &after)
+	changes := after.Groups[0].Items[0].AmountChanges
+	if changes == nil || len(*changes) != 2000 || fixed(t, (*changes)[1999].Amount) != "300.00" {
+		t.Fatal("correction at the history limit failed")
+	}
+}

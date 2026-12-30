@@ -190,3 +190,6 @@ DELETE FROM payment_assignments WHERE contract_id = @id;
 
 -- name: DetachCostPatterns :exec
 DELETE FROM recurring_pattern_history WHERE contract_id = @id;
+
+-- name: CountPatternHistory :one
+SELECT count(*) FROM recurring_pattern_history WHERE space_id = @space_id;

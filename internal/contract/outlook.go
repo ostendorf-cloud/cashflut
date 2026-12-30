@@ -46,7 +46,7 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.recurring(ctx, userID, scope, time.Time{})
+	v, err := s.recurring(ctx, userID, scope, time.Time{}, until)
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
@@ -91,11 +91,11 @@ func paidBy(states []State, charges []*Charge, claimed map[uuid.UUID]bool, since
 	if all == nil {
 		all = map[uuid.UUID]bool{}
 	}
-	matchEarlier(states, charges, all, since, nil, false)
+	matchEarlier(context.Background(), states, charges, all, since, nil, false)
 	return slices.Collect(maps.Keys(all))
 }
 
-func matchEarlier(states []State, charges []*Charge, all map[uuid.UUID]bool, since time.Time, links map[uuid.UUID]Link, income bool) {
+func matchEarlier(ctx context.Context, states []State, charges []*Charge, all map[uuid.UUID]bool, since time.Time, links map[uuid.UUID]Link, income bool) {
 	found := newIndex(charges, nil)
 	if all == nil {
 		all = map[uuid.UUID]bool{}
@@ -104,7 +104,17 @@ func matchEarlier(states []State, charges []*Charge, all map[uuid.UUID]bool, sin
 		// Without a claimed charge the amount is still the one that was entered.
 		window, amount := s.window(), cmp.Or(s.earliest, rat(s.Amount))
 		lists := found.lists(s.AccountID, s.Currency, s.Party.compared())
-		for n := 2; ; n++ {
+		if len(lists[0])+len(lists[1]) == 0 {
+			continue
+		}
+		first := 2
+		if !s.until.IsZero() {
+			first = max(first, -stepAt(s.Terms, s.until.AddDate(0, 0, -1)))
+		}
+		for n := first; ; n++ {
+			if ctx.Err() != nil {
+				return
+			}
 			due := s.step(s.Due, -n)
 			from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
 			if due.Before(s.Starts) || to.Before(since) || due.Before(s.start) {

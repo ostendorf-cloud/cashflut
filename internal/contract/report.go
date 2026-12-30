@@ -106,7 +106,7 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 			return Report{}, fault.Invalid
 		}
 	}
-	in, err := s.recurring(ctx, user, f.Scope, time.Time{})
+	in, err := s.recurring(ctx, user, f.Scope, time.Time{}, time.Time{})
 	if err != nil {
 		return Report{}, err
 	}

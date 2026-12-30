@@ -45,7 +45,7 @@ type Signals struct {
 
 // Signals computes both directions from the same clock and visible accounts.
 func (s *Service) Signals(ctx context.Context, userID uuid.UUID, until time.Time) (Signals, error) {
-	return s.recurring(ctx, userID, Person, until)
+	return s.recurring(ctx, userID, Person, until, until)
 }
 
 // SignalsAt uses the caller's clock for the calendar month and for following bookings.
@@ -54,7 +54,7 @@ func (s *Service) SignalsAt(ctx context.Context, userID uuid.UUID, now time.Time
 	return New(s.pool, func() time.Time { return now }).Signals(ctx, userID, time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC))
 }
 
-func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until time.Time) (out Signals, err error) {
+func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time) (out Signals, err error) {
 	today := s.today()
 	fixed := New(s.pool, func() time.Time { return today })
 	var in, incoming input
@@ -83,6 +83,11 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 	costs, err := fixed.compute(ctx, in)
 	if err != nil {
 		return out, err
+	}
+	incoming.through = through
+	if !until.IsZero() && out.Preferences.Horizon == "salary" {
+		// The salary cutoff is known only after matching the next receipt.
+		incoming.through = AddMonths(today, 12*maxFutureYears)
 	}
 	receipts, err := fixed.compute(ctx, incoming)
 	if err != nil {

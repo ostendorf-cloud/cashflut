@@ -4,6 +4,7 @@ package contract
 
 import (
 	"cmp"
+	"context"
 	"math/big"
 	"slices"
 	"time"
@@ -233,12 +234,12 @@ func Follow(contracts []Contract, charges []*Charge, series []*Series, today tim
 	slices.SortFunc(sorted, func(a, b Contract) int { return slices.Compare(a.ID[:], b.ID[:]) })
 	out := make([]State, 0, len(sorted))
 	for _, c := range sorted {
-		out = append(out, f.follow(c, today))
+		out = append(out, f.follow(context.Background(), c, today))
 	}
 	return out, f.claimed
 }
 
-func (f *follower) follow(c Contract, today time.Time) State {
+func (f *follower) follow(ctx context.Context, c Contract, today time.Time) State {
 	s := State{Contract: c, anchor: c.Due, paid: f.paid, start: f.start, until: f.end}
 	// A later explicit occurrence fixes the schedule through that date.
 	var lastReserved time.Time
@@ -249,13 +250,23 @@ func (f *follower) follow(c Contract, today time.Time) State {
 	}
 	window := c.window()
 	party := c.Party.compared()
-	for s.NextDue().Before(c.Starts) || s.NextDue().Before(f.start) {
-		s.steps++
+	start := c.Starts
+	if start.Before(f.start) {
+		start = f.start
+	}
+	if start.After(c.Due) {
+		s.steps = stepAt(c.Terms, start)
+		if s.NextDue().Before(start) {
+			s.steps++
+		}
 	}
 	if charge := f.claim(&s, party, c.step(c.Due, -1)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
 	for due := s.NextDue(); !s.final(due) && (f.end.IsZero() || due.Before(f.end)); due = s.NextDue() {
+		if ctx.Err() != nil {
+			return State{}
+		}
 		if paid := f.paid[due]; paid != nil {
 			s.Latest, s.LastCharge = paid, paid.Date
 			s.steps++

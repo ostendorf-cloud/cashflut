@@ -190,6 +190,7 @@ func rejections(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Re
 
 // input is what a view is computed from.
 type input struct {
+	through       time.Time
 	contributions []State
 	patterns      map[uuid.UUID][]pattern
 	choices       []sqlcgen.ReadChoicesRow
@@ -236,7 +237,7 @@ func (s *Service) compute(ctx context.Context, in input) (v view, err error) {
 	if err := ctx.Err(); err != nil {
 		return v, fmt.Errorf("follow the contracts: %w", err)
 	}
-	v = in.resolve(s.today())
+	v = in.resolve(ctx, s.today())
 	if err := ctx.Err(); err != nil {
 		return v, err
 	}
@@ -390,7 +391,7 @@ func (t Terms) check(today time.Time) (Terms, error) {
 		!amountPattern.MatchString(t.Amount) || rat(t.Amount).Sign() <= 0,
 		!currencyPattern.MatchString(t.Currency),
 		!interval,
-		!validDay(t.Due) || t.Due.Before(AddMonths(today, -12*maxDueAgeYears)),
+		!validDay(t.Due) || t.Due.After(AddMonths(today, 12*maxFutureYears)) || t.Due.Before(AddMonths(today, -12*maxDueAgeYears)),
 		!t.Ends.IsZero() && !validDay(t.Ends),
 		t.NoticeCount < 0 || t.NoticeCount > 365,
 		(t.NoticeCount == 0) != (t.NoticeUnit == ""),

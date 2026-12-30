@@ -178,3 +178,86 @@ func TestPaidByStaysFast(t *testing.T) {
 		t.Errorf("%d paid, %d claimed", len(paid), len(claimed))
 	}
 }
+
+func TestResolveLateIncomePeriods(t *testing.T) {
+	t.Parallel()
+	today := date(t, "2026-06-30")
+	in := input{income: true, through: AddMonths(today, 13), patterns: map[uuid.UUID][]pattern{}}
+	for i := range maxContracts {
+		c := monthlyContract(t, i, "10", "2016-06-30")
+		c.Interval, c.IntervalUnit, c.IntervalCount = Custom, "week", 1
+		c.Starts = date(t, "2199-01-01")
+		in.contracts = append(in.contracts, c)
+		for j := range maxSpacePeriods / maxContracts {
+			in.patterns[c.ID] = append(in.patterns[c.ID], pattern{until: c.Starts.AddDate(0, 0, j+1), terms: c.Terms, share: c.Share})
+		}
+	}
+	start := time.Now()
+	v := in.resolve(t.Context(), today)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("resolution took %s", took)
+	}
+	if len(v.states) != maxContracts {
+		t.Fatal("missing schedules")
+	}
+	for _, s := range v.states {
+		if len(s.Changes) != maxSpacePeriods/maxContracts || len(s.schedule) != 1 || s.NextDue().Before(s.Starts) || days(s.Starts, s.NextDue()) >= 7 {
+			t.Fatal("lost changes, followed distant periods or missed first weekly due date")
+		}
+	}
+}
+
+func TestResolveSharedCounterparty(t *testing.T) {
+	t.Parallel()
+	for _, same := range []bool{false, true} {
+		t.Run(fmt.Sprintf("equal=%t", same), func(t *testing.T) {
+			t.Parallel()
+			today := date(t, "2026-06-15")
+			in := input{patterns: map[uuid.UUID][]pattern{}, income: true}
+			for i := range maxContracts {
+				amount := fmt.Sprint(i + 1)
+				if same {
+					amount = "1"
+				}
+				c := monthlyContract(t, i, amount, "2026-06-15")
+				in.contracts = append(in.contracts, c)
+				for j := range maxSpacePeriods / maxContracts {
+					in.patterns[c.ID] = append(in.patterns[c.ID], pattern{until: AddMonths(today, j+1), terms: c.Terms, share: c.Share})
+				}
+			}
+			for i := range 100000 {
+				amount := fmt.Sprint(i + 1)
+				if same {
+					amount = "1.00"
+				}
+				in.charges = append(in.charges, &Charge{ID: uuid.Must(uuid.NewV7()), AccountID: testAccount, Currency: "EUR", Amount: rat(amount), Text: amount, Party: Party{Name: "Streaming"}, Date: today.AddDate(0, 0, i/250-399), Restricted: true})
+			}
+			start := time.Now()
+			v := in.resolve(t.Context(), today)
+			if took := time.Since(start); took > 30*time.Second {
+				t.Errorf("resolution took %s", took)
+			}
+			if same && len(v.claimed) != 0 || !same && len(v.claimed) == 0 {
+				t.Errorf("unexpected claim count %d", len(v.claimed))
+			}
+		})
+	}
+}
+
+func TestAmbiguousPaymentContestsAllOccurrences(t *testing.T) {
+	t.Parallel()
+	today := date(t, "2026-06-15")
+	in := input{charges: payments(t, "2026-06-15 10", "2026-06-16 10")}
+	for i := range 3 {
+		c := monthlyContract(t, i, "10", "2026-06-15")
+		c.Party.IBAN = fmt.Sprint(i + 1)
+		in.contracts = append(in.contracts, c)
+	}
+	for _, p := range in.charges {
+		p.Restricted = true
+	}
+	in.charges[1].Party.IBAN = "3"
+	if v := in.resolve(t.Context(), today); len(v.claimed) != 0 {
+		t.Fatal("ambiguous payment left a contested occurrence available")
+	}
+}

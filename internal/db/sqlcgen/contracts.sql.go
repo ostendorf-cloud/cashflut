@@ -108,6 +108,17 @@ func (q *Queries) CountContracts(ctx context.Context, spaceID uuid.UUID) (int64,
 	return count, err
 }
 
+const countPatternHistory = `-- name: CountPatternHistory :one
+SELECT count(*) FROM recurring_pattern_history WHERE space_id = $1
+`
+
+func (q *Queries) CountPatternHistory(ctx context.Context, spaceID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPatternHistory, spaceID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteContract = `-- name: DeleteContract :exec
 DELETE FROM contracts WHERE id = $1
 `

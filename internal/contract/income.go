@@ -5,6 +5,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"slices"
 	"strings"
@@ -209,7 +210,8 @@ func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id 
 // SaveIncome stores a manual entry, confirmation or correction. A correction
 // leaves the initial match on the account that supplied it.
 func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestionID, person, member *uuid.UUID, t Terms) error {
-	t, err := t.check(s.today())
+	today := s.today()
+	t, err := t.check(today)
 	if err != nil {
 		return err
 	}
@@ -232,7 +234,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
-			if err := prepareIncome(ctx, q, *id, space, &t, s.today(), target != nil); err != nil {
+			if err := prepareIncome(ctx, q, *id, space, &t, today, target != nil); err != nil {
 				return err
 			}
 			if err := changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
@@ -244,7 +246,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			})); err != nil {
 				return err
 			}
-			return saveDates(ctx, q, *id, space, &t)
+			return saveDates(ctx, q, *id, space, &t, today)
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
 		if err != nil {
@@ -273,7 +275,7 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
 		if err == nil {
-			err = saveDates(ctx, q, key, space, &t)
+			err = saveDates(ctx, q, key, space, &t, today)
 		}
 		if err == nil {
 			err = linkNew(ctx, q, user, key, space, t, true)
@@ -420,12 +422,34 @@ func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID,
 	return nil
 }
 
-func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms) error {
+const (
+	maxFutureYears  = 20
+	maxPeriods      = 2000
+	maxSpacePeriods = maxContracts * 120
+)
+
+// The caller holds the space lock across the count and the inserts.
+func historyRoom(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, added int) error {
+	if added == 0 {
+		return nil
+	}
+	count, err := q.CountPatternHistory(ctx, space)
+	if err != nil {
+		return fmt.Errorf("count previous terms: %w", err)
+	}
+	if count+int64(added) > maxSpacePeriods {
+		return fault.LimitReached
+	}
+	return nil
+}
+
+func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *Terms, today time.Time) error {
+	latest := AddMonths(today, 12*maxFutureYears)
 	start, end := value(t.StartEdit), value(t.EndEdit)
 	for i, date := range []string{start, end} {
 		if date != "" {
 			day, err := parseDay(date)
-			if err != nil || !validDay(day) {
+			if err != nil || !validDay(day) || day.After(latest) {
 				return fault.Invalid
 			}
 			if i == 0 {
@@ -448,16 +472,25 @@ func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *
 	if err != nil {
 		return err
 	}
-	if len(periods) > 2000 {
+	added := 0
+	for _, change := range t.Changes {
+		if _, exists := slices.BinarySearchFunc(periods, change.Effective.Format(time.DateOnly), comparePeriod); !exists {
+			added++
+		}
+	}
+	if len(periods)+added > maxPeriods {
 		return fault.LimitReached
+	}
+	if err := historyRoom(ctx, q, space, added); err != nil {
+		return err
 	}
 	slices.SortFunc(t.Changes, func(a, b AmountChange) int { return a.Effective.Compare(b.Effective) })
 	for i, change := range t.Changes {
-		if !validDay(change.Effective) || i > 0 && change.Effective.Equal(t.Changes[i-1].Effective) || !amountPattern.MatchString(change.Amount) || rat(change.Amount).Sign() <= 0 {
+		if !validDay(change.Effective) || change.Effective.After(latest) || i > 0 && change.Effective.Equal(t.Changes[i-1].Effective) || !amountPattern.MatchString(change.Amount) || rat(change.Amount).Sign() <= 0 {
 			return fault.Invalid
 		}
 		day := change.Effective.Format(time.DateOnly)
-		index, boundary := slices.BinarySearchFunc(periods, day, func(p sqlcgen.IncomePeriodsRow, d string) int { return strings.Compare(p.UntilOn, d) })
+		index, boundary := slices.BinarySearchFunc(periods, day, comparePeriod)
 		if boundary {
 			index++
 		}
@@ -485,3 +518,5 @@ func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t *
 	}
 	return nil
 }
+
+func comparePeriod(p sqlcgen.IncomePeriodsRow, d string) int { return strings.Compare(p.UntilOn, d) }
