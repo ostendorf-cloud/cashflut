@@ -1101,3 +1101,44 @@ func TestRecurringDateOrderCSV(t *testing.T) {
 		}
 	}
 }
+
+func TestOverviewReportDoesNotMoveCutoff(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	other := p.manualAccount("Other", "cash", "0")
+	savings := p.addCategory(map[string]any{"space_id": p.me.PersonalSpaceId, "name": "Reserve", "kind": "saving"})
+	p.pay(cash.Id, "2965", "Employer", "2025-12-01")
+	p.pay(cash.Id, "-1948.40", "Rent", "2025-12-31")
+	for _, amount := range []string{"-350", "50"} {
+		row := p.pay(cash.Id, amount, "Deposit", "2025-12-10")
+		p.setCategory(row, &savings.Id)
+	}
+	p.pay(other.Id, "90", "Elsewhere", "2025-12-10")
+	p.pay(cash.Id, "90", "Later", "2026-01-01")
+	var before, after gen.MoneyOverview
+	p.get("/v1/overview", &before)
+	p.get("/v1/overview?month=2025-12&account_id="+cash.Id.String(), &after)
+	if before.Cutoff != after.Cutoff || len(after.Currencies) != 1 || *before.Currencies[0].Remaining != *after.Currencies[0].Remaining {
+		t.Fatal("temporary filters changed the projection")
+	}
+	if after.Monthly == nil || len(*after.Monthly) != 1 || after.Recent == nil || len(*after.Recent) != 4 {
+		t.Fatal("incorrect report scope")
+	}
+	report := (*after.Monthly)[0]
+	if strings.TrimRight(report.Remainder, "0") != "716.6" || !strings.HasPrefix(report.Saved, "300.") {
+		t.Fatal("incorrect remainder or savings")
+	}
+	var entries gen.StatisticsTransactionList
+	p.get("/v1/statistics/transactions?view=person&figure=after_saving&from=2025-12&to=2025-12&currency=EUR&account_id="+cash.Id.String(), &entries)
+	if len(entries.Items) != 4 {
+		t.Fatal("incorrect drill-down scope")
+	}
+	for _, item := range entries.Items {
+		if item.Transaction.AccountId != cash.Id {
+			t.Fatal("unrelated account in drill-down")
+		}
+	}
+	p.refused(http.MethodGet, "/v1/overview?view=household", nil, 404, "not_found")
+}

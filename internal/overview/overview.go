@@ -151,3 +151,18 @@ func Status(signals contract.Signals) Availability {
 func Default(a sqlcgen.ListAccountsRow, state sqlcgen.ListOverviewAccountsRow) bool {
 	return !a.DepotLinked && !a.FromDepot && !state.Earmarked && slices.Contains([]string{"current", "card", "cash"}, a.Kind)
 }
+
+// Next merges the two directions of the forecast without changing the personal alert cutoff.
+func Next(outlook contract.Outlook, today time.Time, account *uuid.UUID) []contract.Payment {
+	var next []contract.Payment
+	for _, payment := range outlook.Payments {
+		payment.Amount = new(big.Rat).Neg(payment.Amount)
+		next = append(next, payment)
+	}
+	next = append(next, outlook.Receipts...)
+	next = slices.DeleteFunc(next, func(p contract.Payment) bool { return p.Due.Before(today) || account != nil && p.AccountID != *account })
+	slices.SortStableFunc(next, func(a, b contract.Payment) int {
+		return cmp.Or(a.Due.Compare(b.Due), bytes.Compare(a.Target[:], b.Target[:]))
+	})
+	return next[:min(4, len(next))]
+}

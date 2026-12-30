@@ -250,6 +250,7 @@ WITH chosen AS (
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM counted_transactions v, chosen
     WHERE v.user_id = $2 AND v.view = $3 AND v.booking_date < chosen.month + interval '1 month'
+      AND ($4::uuid IS NULL OR v.account_id = $4)
 ), spans AS (
     -- The month of the oldest transaction is seldom complete, so the average starts after it.
     SELECT f.currency, f.first_month,
@@ -280,9 +281,10 @@ LIMIT 5000
 `
 
 type ListCategorySumsParams struct {
-	Month  string
-	UserID uuid.UUID
-	View   string
+	Month     string
+	UserID    uuid.UUID
+	View      string
+	AccountID *uuid.UUID
 }
 
 type ListCategorySumsRow struct {
@@ -299,7 +301,12 @@ type ListCategorySumsRow struct {
 // The spending of the chosen month per category with the periods to compare. A main category has a
 // row with is_main and one per subcategory. Categories of two spaces with the same key are one.
 func (q *Queries) ListCategorySums(ctx context.Context, arg ListCategorySumsParams) ([]ListCategorySumsRow, error) {
-	rows, err := q.db.Query(ctx, listCategorySums, arg.Month, arg.UserID, arg.View)
+	rows, err := q.db.Query(ctx, listCategorySums,
+		arg.Month,
+		arg.UserID,
+		arg.View,
+		arg.AccountID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -330,18 +337,19 @@ func (q *Queries) ListCategorySums(ctx context.Context, arg ListCategorySumsPara
 const listCountedTransactions = `-- name: ListCountedTransactions :many
 SELECT v.transaction_id, (CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
 FROM counted_transactions v
-WHERE v.user_id = $2 AND v.view = $3 AND v.currency = $4 AND v.side = ANY($5::text[])
-  AND v.booking_date >= CAST(CAST($6 AS text) AS date)
-  AND v.booking_date < CAST(CAST($7 AS text) AS date) + interval '1 month'
-  AND ($8::uuid[] IS NULL
-       OR v.main_id = ANY($8::uuid[]) OR v.sub_id = ANY($8::uuid[]))
-  AND (NOT $9::boolean OR v.main_id IS NULL)
+WHERE v.user_id = $2 AND v.view = $3 AND ($4::text = '' OR v.currency = $4) AND v.side = ANY($5::text[])
+  AND ($6::uuid IS NULL OR v.account_id = $6)
+  AND v.booking_date >= CAST(CAST($7 AS text) AS date)
+  AND v.booking_date < CAST(CAST($8 AS text) AS date) + interval '1 month'
+  AND ($9::uuid[] IS NULL
+       OR v.main_id = ANY($9::uuid[]) OR v.sub_id = ANY($9::uuid[]))
+  AND (NOT $10::boolean OR v.main_id IS NULL)
   AND ($1::uuid IS NULL OR v.space_id = $1)
-  AND ($10::text IS NULL OR lower(v.counterparty_name) = lower(btrim($10::text)))
-  AND ($11::text IS NULL
-       OR (v.booking_date, v.transaction_id) < (CAST(CAST($11 AS text) AS date), $12::uuid))
+  AND ($11::text IS NULL OR lower(v.counterparty_name) = lower(btrim($11::text)))
+  AND ($12::text IS NULL
+       OR (v.booking_date, v.transaction_id) < (CAST(CAST($12 AS text) AS date), $13::uuid))
 ORDER BY v.booking_date DESC, v.transaction_id DESC
-LIMIT $13
+LIMIT $14
 `
 
 type ListCountedTransactionsParams struct {
@@ -350,6 +358,7 @@ type ListCountedTransactionsParams struct {
 	View         string
 	Currency     string
 	Sides        []string
+	AccountID    *uuid.UUID
 	FromMonth    string
 	ToMonth      string
 	CategoryIds  []uuid.UUID
@@ -374,6 +383,7 @@ func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTr
 		arg.View,
 		arg.Currency,
 		arg.Sides,
+		arg.AccountID,
 		arg.FromMonth,
 		arg.ToMonth,
 		arg.CategoryIds,
@@ -461,6 +471,7 @@ WITH chosen AS (
     SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount
     FROM counted_transactions v, chosen
     WHERE v.user_id = $2 AND v.view = $3 AND v.booking_date < chosen.month + interval '1 month'
+      AND ($4::uuid IS NULL OR v.account_id = $4)
 ), currencies AS (
     -- full_months is how many months the average of ListCategorySums covers: keep both the same.
     SELECT counted.currency, min(counted.month) AS first_month,
@@ -480,7 +491,7 @@ WITH chosen AS (
     GROUP BY u.currency, u.full_months, m.month
 )
 SELECT currency, to_char(month, 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
-       (income - spending)::text AS remaining, saved::text AS saved,
+       (income - spending)::text AS remaining, saved::text AS saved, (income - spending - saved)::text AS after_saving,
        COALESCE(CASE WHEN income > 0 THEN round((income - spending) * 100 / income, 1) END::text, '')::text AS savings_rate,
        full_months::int AS average_months
 FROM sums
@@ -489,9 +500,10 @@ LIMIT 1000
 `
 
 type ListMonthlySumsParams struct {
-	Month  string
-	UserID uuid.UUID
-	View   string
+	Month     string
+	UserID    uuid.UUID
+	View      string
+	AccountID *uuid.UUID
 }
 
 type ListMonthlySumsRow struct {
@@ -501,6 +513,7 @@ type ListMonthlySumsRow struct {
 	Spending      string
 	Remaining     string
 	Saved         string
+	AfterSaving   string
 	SavingsRate   string
 	AverageMonths int32
 }
@@ -508,7 +521,12 @@ type ListMonthlySumsRow struct {
 // SPDX-License-Identifier: Elastic-2.0
 // The chosen month and the 12 before it, per currency, from the month of the oldest transaction on.
 func (q *Queries) ListMonthlySums(ctx context.Context, arg ListMonthlySumsParams) ([]ListMonthlySumsRow, error) {
-	rows, err := q.db.Query(ctx, listMonthlySums, arg.Month, arg.UserID, arg.View)
+	rows, err := q.db.Query(ctx, listMonthlySums,
+		arg.Month,
+		arg.UserID,
+		arg.View,
+		arg.AccountID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -523,6 +541,7 @@ func (q *Queries) ListMonthlySums(ctx context.Context, arg ListMonthlySumsParams
 			&i.Spending,
 			&i.Remaining,
 			&i.Saved,
+			&i.AfterSaving,
 			&i.SavingsRate,
 			&i.AverageMonths,
 		); err != nil {

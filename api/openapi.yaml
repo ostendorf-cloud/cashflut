@@ -3980,8 +3980,29 @@ paths:
     get:
       operationId: "getOverview"
       tags: ["contracts"]
-      summary: "Money left through the cutoff"
-      description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total."
+      summary: "Monthly bookings and available money"
+      description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged."
+      parameters:
+        - name: "month"
+          in: "query"
+          description: "UTC calendar month for booked figures, including the first and last day. Defaults to this month."
+          schema:
+            type: "string"
+            pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          example: "2026-12"
+        - name: "view"
+          in: "query"
+          description: "Personal shares by default, or full household amounts."
+          schema:
+            $ref: "#/components/schemas/StatisticsView"
+          example: "person"
+        - name: "account_id"
+          in: "query"
+          description: "Only bookings on this visible account. Omit for all accounts in the view."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
       responses:
         "200":
           description: "The remainder and its signed lines."
@@ -3989,6 +4010,10 @@ paths:
             "application/json":
               schema:
                 $ref: "#/components/schemas/MoneyOverview"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "429":
@@ -7604,6 +7629,13 @@ paths:
       summary: "The transactions behind a figure"
       description: "Newest first, each with what it counts in the view."
       parameters:
+        - name: "account_id"
+          in: "query"
+          description: "Only bookings on this visible account. Omit for all accounts in the view."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
         - name: "view"
           in: "query"
           required: true
@@ -12423,11 +12455,59 @@ components:
           description: "Suggestions available to restore."
           items:
             $ref: "#/components/schemas/IncomeMatch"
+    OverviewMonth:
+      type: "object"
+      description: "Booked income less spending and net savings in one currency."
+      required: ["currency", "income", "spending", "saved", "remainder", "categories"]
+      properties:
+        currency:
+          type: "string"
+          description: "ISO 4217."
+          examples: ["EUR"]
+        income:
+          type: "string"
+          description: "What came in."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["2500.00"]
+        spending:
+          type: "string"
+          description: "What was spent."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["1800.00"]
+        saved:
+          type: "string"
+          description: "Booked to savings categories. A payout reduces it."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["200.00"]
+        remainder:
+          type: "string"
+          description: "Income minus spending minus net savings."
+          examples: ["716.60"]
+        categories:
+          type: "array"
+          description: "Spending by main category for the same month and accounts."
+          items:
+            $ref: "#/components/schemas/StatisticsSubcategory"
     MoneyOverview:
       type: "object"
       description: "Money left through month end or the day before the next selected salary."
       required: ["cutoff", "currencies", "settings", "fallback", "upcoming", "defaults"]
       properties:
+        monthly:
+          type: "array"
+          description: "Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering."
+          items:
+            $ref: "#/components/schemas/OverviewMonth"
+        recent:
+          type: "array"
+          description: "The four latest counted bookings in the requested month, view and account."
+          items:
+            $ref: "#/components/schemas/StatisticsTransaction"
+        next:
+          type: "array"
+          description: "Up to four open payments and receipts from today through the next year for the requested view and account."
+          items:
+            $ref: "#/components/schemas/OverviewLine"
         defaults:
           type: "array"
           description: "Default inclusion of each visible account before individual choices."
@@ -15651,8 +15731,8 @@ components:
       enum: ["person", "household"]
     StatisticsFigure:
       type: "string"
-      description: "What the transactions add up to. remaining is income and spending together."
-      enum: ["income", "spending", "remaining", "saved"]
+      description: "What the transactions add up to. remaining is income and spending together. after_saving includes net savings too."
+      enum: ["income", "spending", "remaining", "saved", "after_saving"]
     Statistics:
       type: "object"
       description: "The figures of a month, per currency."

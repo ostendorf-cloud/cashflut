@@ -1677,15 +1677,18 @@ func (e StaleReason) Valid() bool {
 
 // Defines values for StatisticsFigure.
 const (
-	StatisticsFigureIncome    StatisticsFigure = "income"
-	StatisticsFigureRemaining StatisticsFigure = "remaining"
-	StatisticsFigureSaved     StatisticsFigure = "saved"
-	StatisticsFigureSpending  StatisticsFigure = "spending"
+	StatisticsFigureAfterSaving StatisticsFigure = "after_saving"
+	StatisticsFigureIncome      StatisticsFigure = "income"
+	StatisticsFigureRemaining   StatisticsFigure = "remaining"
+	StatisticsFigureSaved       StatisticsFigure = "saved"
+	StatisticsFigureSpending    StatisticsFigure = "spending"
 )
 
 // Valid indicates whether the value is a known member of the StatisticsFigure enum.
 func (e StatisticsFigure) Valid() bool {
 	switch e {
+	case StatisticsFigureAfterSaving:
+		return true
 	case StatisticsFigureIncome:
 		return true
 	case StatisticsFigureRemaining:
@@ -6980,6 +6983,15 @@ type MoneyOverview struct {
 	// Examples: true
 	Fallback bool `json:"fallback"`
 
+	// Monthly Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering.
+	Monthly *[]OverviewMonth `json:"monthly,omitempty"`
+
+	// Next Up to four open payments and receipts from today through the next year for the requested view and account.
+	Next *[]OverviewLine `json:"next,omitempty"`
+
+	// Recent The four latest counted bookings in the requested month, view and account.
+	Recent *[]StatisticsTransaction `json:"recent,omitempty"`
+
 	// Settings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
 	Settings OverviewSettings `json:"settings"`
 
@@ -7234,6 +7246,37 @@ type OverviewLine struct {
 
 // OverviewLineKind Estimates are unconfirmed receipts.
 type OverviewLineKind string
+
+// OverviewMonth Booked income less spending and net savings in one currency.
+type OverviewMonth struct {
+	// Categories Spending by main category for the same month and accounts.
+	Categories []StatisticsSubcategory `json:"categories"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Income What came in.
+	//
+	// Examples: 2500.00
+	Income string `json:"income"`
+
+	// Remainder Income minus spending minus net savings.
+	//
+	// Examples: 716.60
+	Remainder string `json:"remainder"`
+
+	// Saved Booked to savings categories. A payout reduces it.
+	//
+	// Examples: 200.00
+	Saved string `json:"saved"`
+
+	// Spending What was spent.
+	//
+	// Examples: 1800.00
+	Spending string `json:"spending"`
+}
 
 // OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
 type OverviewSettings struct {
@@ -9238,7 +9281,7 @@ type StatisticsCurrency struct {
 	Recipients *[]StatisticsRecipient `json:"recipients,omitempty"`
 }
 
-// StatisticsFigure What the transactions add up to. remaining is income and spending together.
+// StatisticsFigure What the transactions add up to. remaining is income and spending together. after_saving includes net savings too.
 type StatisticsFigure string
 
 // StatisticsMonth The figures of one month.
@@ -10283,6 +10326,18 @@ type ListOpenPurchasesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetOverviewParams defines parameters for GetOverview.
+type GetOverviewParams struct {
+	// Month UTC calendar month for booked figures, including the first and last day. Defaults to this month.
+	Month *string `form:"month,omitempty" json:"month,omitempty"`
+
+	// View Personal shares by default, or full household amounts.
+	View *StatisticsView `form:"view,omitempty" json:"view,omitempty"`
+
+	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+}
+
 // ListPendingTransactionsParams defines parameters for ListPendingTransactions.
 type ListPendingTransactionsParams struct {
 	// AccountId Only this account.
@@ -10480,6 +10535,9 @@ type GetStatisticsParams struct {
 
 // ListStatisticsTransactionsParams defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParams struct {
+	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
+	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
@@ -11138,9 +11196,9 @@ type ServerInterface interface {
 	// ListOpenPurchases List purchases awaiting repayment
 	// (GET /v1/open-purchases)
 	ListOpenPurchases(w http.ResponseWriter, r *http.Request, params ListOpenPurchasesParams)
-	// GetOverview Money left through the cutoff
+	// GetOverview Monthly bookings and available money
 	// (GET /v1/overview)
-	GetOverview(w http.ResponseWriter, r *http.Request)
+	GetOverview(w http.ResponseWriter, r *http.Request, params GetOverviewParams)
 	// GetOverviewSettings Read personal account choices and horizon
 	// (GET /v1/overview-settings)
 	GetOverviewSettings(w http.ResponseWriter, r *http.Request)
@@ -14845,8 +14903,53 @@ func (siw *ServerInterfaceWrapper) ListOpenPurchases(w http.ResponseWriter, r *h
 // GetOverview operation middleware
 func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOverviewParams
+
+	// ------------- Optional query parameter "month" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "month"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "month", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "view"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetOverview(w, r)
+		siw.Handler.GetOverview(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16514,6 +16617,19 @@ func (siw *ServerInterfaceWrapper) ListStatisticsTransactions(w http.ResponseWri
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListStatisticsTransactionsParams
+
+	// ------------- Optional query parameter "account_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "account_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "account_id", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "view" -------------
 
@@ -26790,6 +26906,7 @@ func (response ListOpenPurchases409ApplicationProblemPlusJSONResponse) VisitList
 }
 
 type GetOverviewRequestObject struct {
+	Params GetOverviewParams
 }
 
 type GetOverviewResponseObject interface {
@@ -26810,18 +26927,46 @@ func (response GetOverview200JSONResponse) VisitGetOverviewResponse(w http.Respo
 	return err
 }
 
-type GetOverview401ApplicationProblemPlusJSONResponse struct {
+type GetOverview400ApplicationProblemPlusJSONResponse struct {
 	ProblemApplicationProblemPlusJSONResponse
 }
 
-func (response GetOverview401ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+func (response GetOverview400ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverview401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverview401ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOverview404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOverview404ApplicationProblemPlusJSONResponse) VisitGetOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -33630,7 +33775,7 @@ type StrictServerInterface interface {
 	// ListOpenPurchases List purchases awaiting repayment
 	// (GET /v1/open-purchases)
 	ListOpenPurchases(ctx context.Context, request ListOpenPurchasesRequestObject) (ListOpenPurchasesResponseObject, error)
-	// GetOverview Money left through the cutoff
+	// GetOverview Monthly bookings and available money
 	// (GET /v1/overview)
 	GetOverview(ctx context.Context, request GetOverviewRequestObject) (GetOverviewResponseObject, error)
 	// GetOverviewSettings Read personal account choices and horizon
@@ -37010,8 +37155,10 @@ func (sh *strictHandler) ListOpenPurchases(w http.ResponseWriter, r *http.Reques
 }
 
 // GetOverview operation middleware
-func (sh *strictHandler) GetOverview(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetOverview(w http.ResponseWriter, r *http.Request, params GetOverviewParams) {
 	var request GetOverviewRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetOverview(ctx, request.(GetOverviewRequestObject))

@@ -1826,8 +1826,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Money left through the cutoff
-         * @description Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total.
+         * Monthly bookings and available money
+         * @description Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged.
          */
         get: operations["getOverview"];
         put?: never;
@@ -7769,8 +7769,44 @@ export interface components {
             /** @description Suggestions available to restore. */
             dismissed: components["schemas"]["IncomeMatch"][];
         };
+        /** @description Booked income less spending and net savings in one currency. */
+        OverviewMonth: {
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description What came in.
+             * @example 2500.00
+             */
+            income: string;
+            /**
+             * @description What was spent.
+             * @example 1800.00
+             */
+            spending: string;
+            /**
+             * @description Booked to savings categories. A payout reduces it.
+             * @example 200.00
+             */
+            saved: string;
+            /**
+             * @description Income minus spending minus net savings.
+             * @example 716.60
+             */
+            remainder: string;
+            /** @description Spending by main category for the same month and accounts. */
+            categories: components["schemas"]["StatisticsSubcategory"][];
+        };
         /** @description Money left through month end or the day before the next selected salary. */
         MoneyOverview: {
+            /** @description Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering. */
+            monthly?: components["schemas"]["OverviewMonth"][];
+            /** @description The four latest counted bookings in the requested month, view and account. */
+            recent?: components["schemas"]["StatisticsTransaction"][];
+            /** @description Up to four open payments and receipts from today through the next year for the requested view and account. */
+            next?: components["schemas"]["OverviewLine"][];
             /** @description Default inclusion of each visible account before individual choices. */
             defaults: components["schemas"]["AccountChoice"][];
             /** @description Personal occurrences still due this UTC month regardless of the horizon and account choices. */
@@ -10773,10 +10809,10 @@ export interface components {
          */
         StatisticsView: "person" | "household";
         /**
-         * @description What the transactions add up to. remaining is income and spending together.
+         * @description What the transactions add up to. remaining is income and spending together. after_saving includes net savings too.
          * @enum {string}
          */
-        StatisticsFigure: "income" | "spending" | "remaining" | "saved";
+        StatisticsFigure: "income" | "spending" | "remaining" | "saved" | "after_saving";
         /** @description The figures of a month, per currency. */
         Statistics: {
             view: components["schemas"]["StatisticsView"];
@@ -15696,7 +15732,23 @@ export interface operations {
     };
     getOverview: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description UTC calendar month for booked figures, including the first and last day. Defaults to this month.
+                 * @example 2026-12
+                 */
+                month?: string;
+                /**
+                 * @description Personal shares by default, or full household amounts.
+                 * @example person
+                 */
+                view?: components["schemas"]["StatisticsView"];
+                /**
+                 * @description Only bookings on this visible account. Omit for all accounts in the view.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -15712,7 +15764,9 @@ export interface operations {
                     "application/json": components["schemas"]["MoneyOverview"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
         };
     };
@@ -19124,6 +19178,11 @@ export interface operations {
     listStatisticsTransactions: {
         parameters: {
             query: {
+                /**
+                 * @description Only bookings on this visible account. Omit for all accounts in the view.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                account_id?: string;
                 /**
                  * @description Whose figures.
                  * @example person
