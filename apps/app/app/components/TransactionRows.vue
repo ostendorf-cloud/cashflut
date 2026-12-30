@@ -263,116 +263,113 @@ onUnmounted(cancelPress)
               }}
             </p>
             <p v-if="item.contribution_conflict" class="text-sm">{{ t('people.conflict') }}</p>
-            <UiButton
-              v-if="
-                item.source &&
-                item.space_id &&
-                item.space_id === session.household?.id &&
-                item.counterparty_iban &&
-                !item.matched_user_id &&
-                !item.matched_person_id &&
-                household.data.value?.people?.length
-              "
-              variant="outline"
-              size="sm"
-              class="self-start"
-              @click="register(item.id, item.space_id)"
-              >{{ t('people.register') }}</UiButton
-            >
-            <UiButton
-              v-if="item.category_id !== undefined"
-              data-category
-              variant="outline"
-              size="sm"
-              class="mt-1.5 h-auto max-w-full self-start py-1 text-left whitespace-normal max-md:min-h-11"
-              @click="emit('categorize', item.id)"
-            >
-              <span class="sr-only">{{ t('category.of') }}</span>
-              <CategoryMark :mark="mark(item.category_id)" />
-              {{ name(item.category_id) }}
-              <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
-              <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-            </UiButton>
-            <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
-            <UiButton
-              v-if="projectLabel(item) !== null"
-              variant="ghost"
-              size="sm"
-              class="h-auto max-w-full self-start py-1 text-left whitespace-normal underline max-md:min-h-11"
-              @click="emit('project', item.id)"
-            >
-              <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
-              {{ projectLabel(item) }}
-              <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-            </UiButton>
-            <p v-if="item.source && item.source !== 'bank'">
-              <UiBadge variant="secondary">{{ t(`transactionSource.${item.source}`) }}</UiBadge>
-            </p>
-            <p v-if="item.counted_amount === null">
-              <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
-            </p>
-            <UiButton
-              v-if="repayable && !sameAmount(item.amount, '0')"
-              variant="outline"
-              size="sm"
-              class="mt-1 self-start max-md:h-11"
-              @click="emit('repay', item.id)"
-            >
-              {{ t('repayment.title')
-              }}<span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }}</span>
-            </UiButton>
-            <div v-if="taxable && item.tax_mark_id !== undefined">
+            <div class="flex flex-wrap items-center gap-1">
               <UiButton
-                :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
-                size="sm"
-                class="mt-1 max-md:h-11"
-                @click="emit('tax', item)"
-              >
-                <ReceiptText aria-hidden="true" />
-                {{ item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add') }}
-                <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-              </UiButton>
-            </div>
-            <div v-if="takeOut">
-              <UiButton
+                v-if="
+                  item.source &&
+                  item.space_id &&
+                  item.space_id === session.household?.id &&
+                  item.counterparty_iban &&
+                  !item.matched_user_id &&
+                  !item.matched_person_id &&
+                  household.data.value?.people?.length
+                "
                 variant="outline"
                 size="sm"
-                class="mt-1 max-md:h-11"
-                @click="emit('takeOut', item.id)"
+                class="self-start"
+                @click="register(item.id, item.space_id)"
+                >{{ t('people.register') }}</UiButton
               >
-                {{ t('projects.takeOut') }}
+              <UiButton
+                v-if="item.category_id !== undefined"
+                data-category
+                variant="outline"
+                size="sm"
+                class="h-auto max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
+                @click="emit('categorize', item.id)"
+              >
+                <span class="sr-only">{{ t('category.of') }}</span>
+                <CategoryMark :mark="mark(item.category_id)" />
+                {{ name(item.category_id) }}
+                <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
                 <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
               </UiButton>
-            </div>
-            <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
+              <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
               <UiButton
+                v-if="projectLabel(item) !== null"
+                variant="ghost"
+                size="sm"
+                class="h-auto max-w-full py-1 text-left whitespace-normal underline max-md:min-h-11"
+                @click="emit('project', item.id)"
+              >
+                <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
+                {{ projectLabel(item) }}
+                <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+              </UiButton>
+              <p v-if="item.source && item.source !== 'bank'">
+                <UiBadge variant="secondary">{{ t(`transactionSource.${item.source}`) }}</UiBadge>
+              </p>
+              <p v-if="item.counted_amount === null">
+                <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
+              </p>
+              <UiButton
+                v-if="repayable && !sameAmount(item.amount, '0')"
                 variant="outline"
                 size="sm"
                 class="max-md:h-11"
-                :aria-label="
-                  t('transactions.editName', {
-                    name: titleOf(item),
-                    date: day(item.booking_date),
-                  })
-                "
-                @click="emit('edit', item)"
+                @click="emit('repay', item.id)"
               >
-                {{ t('transactions.edit') }}
+                {{ t('repayment.title')
+                }}<span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }}</span>
               </UiButton>
-              <UiButton
-                variant="outline"
-                size="sm"
-                class="max-md:h-11"
-                :aria-label="
-                  t('transactions.removeName', {
-                    name: titleOf(item),
-                    date: day(item.booking_date),
-                  })
-                "
-                @click="emit('remove', item)"
-              >
-                {{ t('transactions.remove') }}
-              </UiButton>
+              <div v-if="taxable && item.tax_mark_id !== undefined">
+                <UiButton
+                  :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
+                  size="sm"
+                  class="max-md:h-11"
+                  @click="emit('tax', item)"
+                >
+                  <ReceiptText aria-hidden="true" />
+                  {{ item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add') }}
+                  <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+                </UiButton>
+              </div>
+              <div v-if="takeOut">
+                <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('takeOut', item.id)">
+                  {{ t('projects.takeOut') }}
+                  <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+                </UiButton>
+              </div>
+              <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  class="max-md:h-11"
+                  :aria-label="
+                    t('transactions.editName', {
+                      name: titleOf(item),
+                      date: day(item.booking_date),
+                    })
+                  "
+                  @click="emit('edit', item)"
+                >
+                  {{ t('transactions.edit') }}
+                </UiButton>
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  class="max-md:h-11"
+                  :aria-label="
+                    t('transactions.removeName', {
+                      name: titleOf(item),
+                      date: day(item.booking_date),
+                    })
+                  "
+                  @click="emit('remove', item)"
+                >
+                  {{ t('transactions.remove') }}
+                </UiButton>
+              </div>
             </div>
           </div>
           <div class="flex shrink-0 flex-col items-end gap-0.5">

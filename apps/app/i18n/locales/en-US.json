@@ -103,7 +103,7 @@
     "side": "Type of payment",
     "empty": "No payments here.",
     "try": "Try another period or view.",
-    "total": "{count} payments · {amount} total",
+    "total": "{count} payment · {amount} total | {count} payments · {amount} total",
     "average": "{amount} per month on average over {count} full months.",
     "noAverage": "No full months for an average.",
     "full": "The average skips the first month of history in this currency and the current month. Full months without payments count as zero.",
@@ -659,6 +659,7 @@
     "settled": "Fully repaid"
   },
   "transactions": {
+    "matching": "One booked transaction | {count} booked transactions",
     "title": "Transactions",
     "more": "Load more",
     "failed": "The transactions did not load.",

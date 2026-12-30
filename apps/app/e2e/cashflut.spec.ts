@@ -467,7 +467,8 @@ test.describe('signed in', () => {
   test('explains the remainder on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 720 })
     await page.goto('/en-US')
-    await expect(page.getByText('€850.00')).toBeInViewport()
+    await expect(page.getByText('€716.60').first()).toBeInViewport()
+    await expect(page.getByText('€850.00')).toBeVisible()
     await page.getByText('How is this calculated?').press('Enter')
     await expect(page.getByText(/Estimated income/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
@@ -707,7 +708,8 @@ test.describe('signed in', () => {
     })
     await page.goto('/en-US')
     await expect(page.getByText(/No accounts selected/)).toBeVisible()
-    await expect(page.getByRole('link', { name: /Still due this month.*Rent/ })).toBeVisible()
+    await page.getByText('Still due this month', { exact: true }).press('Enter')
+    await expect(page.locator('details').getByRole('link', { name: /Rent/ })).toBeVisible()
     await expect(page.getByText('No accounts to show')).toHaveCount(0)
     await page.getByRole('button', { name: 'Dates and accounts' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -1025,6 +1027,17 @@ test.describe('signed in', () => {
     ).toBeVisible()
     await page.getByRole('button', { name: 'Back to transactions' }).click()
     await expect(page).toHaveURL('/en-US/transactions')
+  })
+
+  test('counts a split day once after loading the next page', async ({ page, request }) => {
+    await mock(request, 'split-day')
+    await page.goto('/en-US/transactions')
+    const list = page.getByRole('list', { name: 'Booked' })
+    await expect(list.getByRole('heading', { level: 3 })).toHaveCount(50)
+    await expect(list.getByRole('heading', { level: 3 }).last()).toContainText('€10.00')
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await expect(list.getByRole('heading', { level: 3 })).toHaveCount(59)
+    await expect(list.getByRole('heading', { level: 3 }).nth(49)).toContainText('€10.00')
   })
 
   test('filters the transactions through the address and loads more', async ({ page, request }) => {

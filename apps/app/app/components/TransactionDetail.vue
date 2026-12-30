@@ -13,6 +13,16 @@ const session = useSessionStore()
 const query = useTransactionDetail(props.id, !!props.pending)
 const row = query.data
 const booked = computed(() => (row.value && 'booking_date' in row.value ? row.value : null))
+const recipient = useRecipient(
+  () => props.id,
+  () => {
+    const item = booked.value
+    return item && (item.counterparty_name || item.counterparty_iban)
+      ? recipientFilter({}, item.booking_date, item.amount, item.currency, !!session.household)
+      : null
+  },
+)
+const historySummary = computed(() => recipient.data.value?.pages[0])
 const status = computed(() => pickViewStatus(query.status.value, row.value ? 1 : 0))
 const correcting = ref<Transaction | null>(null)
 const grouping = ref<Transaction | null>(null)
@@ -114,6 +124,14 @@ function back() {
             :to="localePath('/recipients/' + booked.id)"
             >{{ t('recipient.open') }}</NuxtLink
           >
+          <p v-if="historySummary && booked" class="text-sm text-muted-foreground">
+            {{
+              t('recipient.total', {
+                count: historySummary.count,
+                amount: signedMoney(historySummary.total, booked.currency),
+              })
+            }}
+          </p>
           <PaymentPicker :booking="booked" :accounts="accounts.data.value?.items ?? []" />
           <p>
             {{

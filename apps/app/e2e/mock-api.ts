@@ -8,6 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
+import { amountChange } from '../app/utils/overview.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
   accounts,
@@ -607,6 +608,12 @@ function act(action: string) {
   }
   if (action === 'fail') failing = true
   if (action === 'recover') failing = false
+  if (action === 'split-day') {
+    for (const row of state.transactions.slice(49, 51)) {
+      row.booking_date = state.transactions[49]!.booking_date
+      row.amount = '-5.00'
+    }
+  }
   if (action === 'suggest') {
     // Two unsorted payments of the bakery get a suggestion.
     const open = state.transactions.filter((entry) => entry.counterparty_name === 'Corner Bakery')
@@ -1958,10 +1965,20 @@ createServer(async (request, response) => {
         (query.get('unsorted') !== 'true' || entry.category_id === null) &&
         `${entry.counterparty_name} ${entry.purpose}`.toLowerCase().includes(text),
     )
+    const totals = new Map<string, string>()
+    for (const row of items) {
+      const key = row.booking_date + row.currency
+      const debit = row.amount.startsWith('-') ? row.amount.slice(1) : '-' + row.amount
+      totals.set(key, amountChange(totals.get(key) ?? '0', debit))
+    }
     const start = Number(query.get('cursor') ?? 0)
     const end = start + Number(query.get('limit') ?? 50)
     return send(response, 200, {
-      items: items.slice(start, end),
+      items: items.slice(start, end).map((row) => ({
+        ...row,
+        filtered_count: items.length,
+        day_total: totals.get(row.booking_date + row.currency),
+      })),
       next_cursor: end < items.length ? String(end) : null,
     })
   }

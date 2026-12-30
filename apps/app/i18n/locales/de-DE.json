@@ -103,7 +103,7 @@
     "side": "Art der Zahlung",
     "empty": "Hier gibt es keine Zahlungen.",
     "try": "Wähle einen anderen Zeitraum oder eine andere Ansicht.",
-    "total": "{count} Zahlungen · insgesamt {amount}",
+    "total": "{count} Zahlung · insgesamt {amount} | {count} Zahlungen · insgesamt {amount}",
     "average": "Im Schnitt {amount} pro Monat über {count} volle Monate.",
     "noAverage": "Keine vollen Monate für einen Durchschnitt.",
     "full": "Der Schnitt lässt den ersten Monat der Historie in dieser Währung und den laufenden Monat aus. Volle Monate ohne Zahlungen zählen mit null.",
@@ -659,6 +659,7 @@
     "settled": "Vollständig erstattet"
   },
   "transactions": {
+    "matching": "Ein gebuchter Umsatz | {count} gebuchte Umsätze",
     "title": "Umsätze",
     "more": "Mehr laden",
     "failed": "Die Umsätze wurden nicht geladen.",

@@ -49,6 +49,7 @@ onUnmounted(() => clearTimeout(timer))
 const transactions = useTransactionsQuery(filters)
 const accounts = useAccountsQuery()
 const rows = computed(() => transactions.data.value?.pages.flatMap((page) => page.items) ?? [])
+const total = computed(() => rows.value[0]?.filtered_count)
 const pending = usePendingQuery(filters)
 // Pending entries have no category, so a filter by category leaves them out.
 const byCategory = computed(() => !!(filters.value.category_id || filters.value.unsorted))
@@ -228,6 +229,7 @@ onMounted(async () => {
 <template>
   <ViewFrame
     :title="t('transactions.title')"
+    :description="total === undefined ? undefined : t('transactions.matching', total)"
     :status="status"
     :error="transactions.error.value"
     :empty-title="filtered ? t('transactions.empty.filtered.title') : t('transactions.empty.none.title')"
@@ -300,7 +302,7 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-2 gap-3 lg:grid-cols-4"
+        class="grid grid-cols-2 items-end gap-3 @5xl/page-frame:grid-cols-6"
         @submit.prevent="change({ q: search })"
       >
         <TextField
