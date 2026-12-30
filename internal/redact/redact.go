@@ -66,13 +66,13 @@ func unmarked(s string) string {
 // New builds a Redactor that knows these people.
 func New(people []Person) *Redactor {
 	r := &Redactor{known: map[string]bool{}, prefixes: map[string]bool{}}
-	add := func(w string, letters int) {
+	add := func(w string, letters int, joined bool) {
 		if utf8.RuneCountInString(w) < letters {
 			return
 		}
 		for _, s := range spellings(w) {
 			r.known[s] = true
-			if letters == 2 {
+			if joined {
 				continue
 			}
 			for i := range s {
@@ -87,16 +87,16 @@ func New(people []Person) *Redactor {
 			r.symbols = append(r.symbols, name)
 		}
 		for _, w := range words {
-			add(w, 1)
+			add(w, 1, false)
 		}
 		// Banks also write a name without spaces, sometimes with the last name first.
 		if n := len(words); n > 1 {
-			add(strings.Join(words, ""), 2)
-			add(words[n-1]+strings.Join(words[:n-1], ""), 2)
+			add(strings.Join(words, ""), 2, true)
+			add(words[n-1]+strings.Join(words[:n-1], ""), 2, true)
 		}
 		local, _, _ := strings.Cut(p.Email, "@")
 		for _, w := range word.FindAllString(norm.NFC.String(local), -1) {
-			add(w, 3)
+			add(w, 3, false)
 		}
 	}
 	return r
@@ -169,7 +169,7 @@ func removeIBANs(text string) string {
 		}
 		start, end := from+at[0], from+at[1]
 		// The search begins inside the text, so the start of a word is checked here.
-		if start > 0 && (alphanumeric(text[start-1])) {
+		if start > 0 && alphanumeric(text[start-1]) {
 			from = start + 1
 			continue
 		}
