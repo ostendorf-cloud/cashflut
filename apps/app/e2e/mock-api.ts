@@ -102,6 +102,7 @@ const germanBanks: Schemas['Bank'][] = [
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let receipts: Schemas['RecurringRow'][] = []
 let state: State = seed(Date.now())
+let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
 let counter = 5000
 let sent: unknown = null
 /** While set, the next syncs answer that the limit is reached. */
@@ -473,6 +474,7 @@ function act(action: string) {
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
   if (action === 'reset') {
+    claim = undefined
     resetAccount()
     settings = { horizon: 'month_end', choices: [] }
     receipts = []
@@ -488,6 +490,28 @@ function act(action: string) {
     state = { ...state, accounts: [], transactions: [], pending: [], applications: [], connections: [] }
     Object.assign(state, { contracts: [], suggestions: [], rejections: [], budgets: [], goals: [] })
     state.projects = []
+  }
+  if (action === 'allocated-entry') {
+    const person = state.household?.people?.[0]
+    const account = state.accounts.find((a) => a.id === id(103))
+    if (person && account) {
+      account.person_shares = [{ person_id: person.id, percent: '20.00' }]
+      account.unassigned_percent = '0.00'
+    }
+  }
+  if (action === 'claim-recipient' && claim) {
+    const invitation = state.invitations.find((i) => i.id === claim?.invitation)!
+    state.received = [
+      {
+        id: invitation.id,
+        household_id: claim.household.id,
+        household_name: claim.household.name,
+        invited_by_name: alex.name,
+        invited_by_email: alex.email,
+        expires_at: invitation.expires_at,
+      },
+    ]
+    state.household = null
   }
   if (action === 'no-household') {
     state.household = null
@@ -709,6 +733,8 @@ createServer(async (request, response) => {
         invited_by_name: alex.name,
         expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
       }
+      if (body.person_id)
+        claim = { household: state.household, invitation: invitation.id, target: String(body.person_id) }
       state.invitations.unshift(invitation)
       return send(response, 201, invitation)
     }
@@ -722,7 +748,19 @@ createServer(async (request, response) => {
     if (!invitation) return problem(response, 404, 'not_found')
     if (action === 'accept') {
       if (state.household) return problem(response, 409, 'household_exists')
-      state.household = { id: invitation.household_id, name: invitation.household_name, members: [alex] }
+      if (claim && claim.invitation === item) {
+        const { household, target } = claim
+        const person = household.people?.find((p) => p.id === target)!
+        household.people = household.people?.filter((p) => p.id !== target) ?? []
+        household.members.push({
+          user_id: id(counter++),
+          name: person.name,
+          email: state.invitations.find((i) => i.id === item)!.email,
+        })
+        state.household = household
+        claim = undefined
+      } else
+        state.household = { id: invitation.household_id, name: invitation.household_name, members: [alex] }
       state.invitations = []
     }
     state.received = state.received.filter((entry) => entry !== invitation)
