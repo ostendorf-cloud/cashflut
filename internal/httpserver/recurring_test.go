@@ -309,3 +309,61 @@ func TestContributionSchedule(t *testing.T) {
 		t.Fatal("settlement changed the start of the schedule or left the next due date behind")
 	}
 }
+
+func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	a := owner.manualAccount("Old", "cash", "1000")
+	b := member.manualAccount("New", "cash", "1000")
+	owner.share(a.Id, h.Id, nil)
+	member.share(b.Id, h.Id, map[uuid.UUID]string{owner.me.Id: "25", member.me.Id: "75"})
+	day, err := time.Parse(time.DateOnly, today())
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := contract.AddMonths(day, 1)
+	cost := owner.contract(a.Id, "Rent")
+	income := incomeBody(a.Id, "1000", today())
+	owner.do(http.MethodPost, "/v1/recurring-incomes", income, 204, nil)
+	var report gen.RecurringReport
+	owner.get("/v1/recurring", &report)
+	var salary uuid.UUID
+	for _, g := range report.Groups {
+		if g.Direction == "income" {
+			salary = g.Items[0].Id
+		}
+	}
+	charge := member.pay(b.Id, "-80", "New shop", today())
+	receipt := member.pay(b.Id, "1200", "New employer", today())
+	service := contract.New(f.pool, f.clock.Now)
+	check := func(future bool, account uuid.UUID, expense, earning string) {
+		t.Helper()
+		for _, choice := range []struct{ booking, target uuid.UUID }{{charge.Id, cost.Id}, {receipt.Id, salary}} {
+			member.do(http.MethodPut, "/v1/transactions/"+choice.booking.String()+"/recurrence", gen.PaymentChoice{TargetId: &choice.target, Future: future}, 204, nil)
+		}
+		outlook, err := service.Outlook(t.Context(), owner.me.Id, contract.Person, day, next)
+		if err != nil || len(outlook.Paid) != 1 || outlook.Paid[0] != charge.Id || len(outlook.Payments) != 1 {
+			t.Fatal("outlook counted payment twice", err)
+		}
+		payment := outlook.Payments[0]
+		if payment.AccountID != account || payment.Amount.FloatString(2) != expense || !payment.Due.Equal(next) {
+			t.Fatal("incorrect future expense or share")
+		}
+		var current gen.RecurringReport
+		owner.get("/v1/recurring", &current)
+		for _, group := range current.Groups {
+			if group.Direction == "income" {
+				item := group.Items[0]
+				if item.AccountId != account || fixed(t, item.Amount) != earning || item.NextDueOn != next.Format(time.DateOnly) {
+					t.Fatal("incorrect future income or share")
+				}
+				return
+			}
+		}
+		t.Fatal("missing recurring income")
+	}
+	check(false, a.Id, "5.00", "500.00")
+	check(true, b.Id, "20.00", "300.00")
+}
