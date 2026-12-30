@@ -182,7 +182,10 @@ func bodyLimitMiddleware(route func(*http.Request) string) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			limit := int64(maxBodyBytes)
-			if slices.Contains(uploadRoutes, route(r)) {
+			pattern := route(r)
+			if pattern == "PUT /v1/account-arrangements" {
+				limit = 1 << 20
+			} else if slices.Contains(uploadRoutes, pattern) {
 				limit = maxUploadBytes
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)

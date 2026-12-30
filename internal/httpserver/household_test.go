@@ -509,13 +509,17 @@ func TestAccountPages(t *testing.T) {
 	a := p.account(bankstub.CurrentIBAN)
 	f.exec(t, `INSERT INTO accounts(id,space_id,managed_by,name,kind,currency)
  SELECT uuidv7(),space_id,managed_by,'Same','current','EUR' FROM accounts CROSS JOIN generate_series(1,501) WHERE id=$1`, a.Id)
+	f.exec(t, `UPDATE accounts SET currency='XXX' WHERE name='Same'`)
+	f.exec(t, `INSERT INTO balances (id,space_id,account_id,as_of,amount,currency)
+ SELECT uuidv7(),space_id,id,current_date-i,12,CASE WHEN i=1 THEN 'EUR' ELSE 'USD' END
+ FROM accounts CROSS JOIN generate_series(1,2) i WHERE name='Same'`)
 	seen := map[uuid.UUID]bool{}
 	cursor := ""
 	for {
 		var list gen.AccountList
 		p.get("/v1/accounts?limit=200"+cursor, &list)
 		for _, x := range list.Items {
-			if seen[x.Id] || len(x.Balances) == 0 {
+			if seen[x.Id] || len(x.Balances) == 0 || (x.Name == "Same" && len(x.Balances) != 2) {
 				t.Fatal("duplicate or split row")
 			}
 			seen[x.Id] = true
@@ -525,6 +529,15 @@ func TestAccountPages(t *testing.T) {
 		}
 		cursor = "&cursor=" + *list.NextCursor
 	}
+	ids := make([]uuid.UUID, 0, len(seen))
+	for id := range seen {
+		ids = append(ids, id)
+	}
+	v := gen.AccountArrangements{Selected: "kind", Sort: "name"}
+	for range 4 {
+		v.Arrangements = append(v.Arrangements, gen.AccountArrangement{Id: uuid.New(), Name: "Large", Groups: []gen.AccountGroup{}, Unsorted: ids})
+	}
+	p.do("PUT", "/v1/account-arrangements", v, 200, nil)
 	if len(seen) != 503 {
 		t.Fatal(len(seen))
 	}

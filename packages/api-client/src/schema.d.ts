@@ -1660,7 +1660,7 @@ export interface paths {
         get: operations["getAccountArrangements"];
         /**
          * Replace personal account arrangements
-         * @description Save the complete layout with the current revision. A stale revision returns 409. Names must be trimmed and nonempty. Each visible account and kind bucket may occur once per arrangement. IDs must be unique among siblings.
+         * @description Save the complete layout with the current revision in at most 1 MiB. A stale revision returns 409. Names must be trimmed and nonempty. Each visible account and kind bucket may occur once per arrangement. IDs must be unique among siblings.
          */
         put: operations["setAccountArrangements"];
         post?: never;
