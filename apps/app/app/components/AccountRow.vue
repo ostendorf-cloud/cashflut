@@ -62,8 +62,13 @@ const broken = computed(
         <template v-if="shared">
           <p class="text-sm">
             {{ t('accounts.ownShare', { percent: percent(account.my_share_percent) }) }}
-            <template v-if="entry.my_balance !== null">
-              · {{ t('accounts.ownPart', { amount: money(entry.my_balance, entry.currency) }) }}
+            <template v-if="entry.my_balance !== null && entry.currency !== 'XXX'">
+              ·
+              {{
+                t('accounts.ownPart', {
+                  amount: money(signedBalance(account, entry.my_balance), entry.currency),
+                })
+              }}
             </template>
           </p>
           <p v-if="!isZeroPercent(account.unassigned_percent)" class="text-sm text-muted-foreground">

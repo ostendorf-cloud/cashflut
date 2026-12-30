@@ -70,3 +70,15 @@ test('counts signed cards and negative loans exactly and flags missing amounts',
   })
   expect(totals([account('cash', '')]).amounts).toEqual([])
 })
+
+test('separates bank countries and keeps unassigned and shared rows', () => {
+  const a = account('card'),
+    b = account('cash'),
+    c = account('loan')
+  a.institution = { name: 'Sample', country: 'DE' }
+  b.institution = { name: 'Sample', country: 'AT' }
+  a.space = { kind: 'household' } as Account['space']
+  b.space = c.space = { kind: 'personal' } as Account['space']
+  expect(group([a, b, c], { ...settings, selected: 'bank' })).toEqual([['cash'], ['card'], ['loan']])
+  expect(group([a, b, c], { ...settings, selected: 'space' })).toEqual([['cash', 'loan'], ['card']])
+})

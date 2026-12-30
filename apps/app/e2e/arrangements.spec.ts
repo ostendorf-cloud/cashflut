@@ -137,3 +137,47 @@ test.describe('concurrent changes', () => {
     await expect(page.locator('#layout-menu button')).toHaveText('Other')
   })
 })
+
+test('reorders groups by keyboard and keeps accounts after deleting a group', async ({ page }) => {
+  await page.goto('/en-US/accounts')
+  await choose(page, 'New arrangement')
+  await page.locator('#layout-name').fill('Week')
+  await page.getByRole('button', { name: 'Add group' }).press('Enter')
+  const names = page.getByRole('textbox', { name: 'Group name' })
+  await expect(names.last()).toBeFocused()
+  await names.last().fill('Weekend')
+  const handle = page.getByRole('button', { name: 'Move Weekend' })
+  await handle.press('Enter')
+  const panel = page.getByRole('dialog')
+  await panel.getByRole('spinbutton').fill('1')
+  await panel.getByRole('button', { name: 'Move', exact: true }).press('Enter')
+  await expect(names.first()).toHaveValue('Weekend')
+  await expect(handle).toBeFocused()
+  const savings = page.getByRole('region', { name: 'Savings' })
+  await savings.getByRole('textbox').fill('Future')
+  page.once('dialog', (d) => d.accept())
+  await page
+    .getByRole('region', { name: 'Future' })
+    .getByRole('button', { name: 'Delete group' })
+    .press('Enter')
+  await expect(page.getByRole('button', { name: 'Add group' })).toBeFocused()
+  await page.getByRole('button', { name: 'Done', exact: true }).press('Enter')
+  await expect(page.getByRole('region', { name: 'Not sorted' }).getByRole('link')).toHaveText(
+    'Holiday savings',
+  )
+  await expect(page.getByRole('heading', { name: 'Weekend' })).toHaveCount(0)
+})
+
+test('shows a shared loan and the personal part as debts', async ({ page }) => {
+  await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const joint = data.items.find((item: { name: string }) => item.name === 'Joint account')
+    joint.kind = 'loan'
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto('/en-US/accounts')
+  const loans = page.getByRole('region', { name: 'Loans' })
+  await expect(loans.getByRole('listitem')).toContainText('-€3,456.78')
+  await expect(loans.getByRole('listitem')).toContainText('your part -€1,728.39')
+})
