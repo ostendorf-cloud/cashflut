@@ -329,6 +329,12 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	inTx(t, app, stranger.id, func(tx pgx.Tx) {
+		result, err := tx.Exec(t.Context(), "UPDATE categories SET color='green' WHERE id=$1", anna.category)
+		if err != nil || result.RowsAffected() != 0 {
+			t.Fatal("cross-space mark update", err)
+		}
+	})
 	entry := uuid.New()
 	exec(t, owner, `INSERT INTO household_people(id,space_id,name) VALUES($1,$2,'test')`, entry, household)
 	exec(t, owner, `INSERT INTO household_person_shares(space_id,person_id,account_id,percent) VALUES($1,$2,$3,20)`, household, entry, anna.shared)

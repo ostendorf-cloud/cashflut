@@ -130,7 +130,7 @@ func (m *mapping) category(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	}
 	// The limit of a space does not apply: a value set by hand is never lost.
 	copied := sqlcgen.ListCategoriesOfSpaceRow{
-		ID: uuid.Must(uuid.NewV7()), SpaceID: m.to, ParentID: parent, Key: c.Key, Name: c.Name, Kind: c.Kind, Position: c.Position, WithholdText: c.WithholdText,
+		ID: uuid.Must(uuid.NewV7()), SpaceID: m.to, ParentID: parent, Key: c.Key, Name: c.Name, Kind: c.Kind, Position: c.Position, WithholdText: c.WithholdText, Icon: c.Icon, Color: c.Color,
 	}
 	if err := m.q.InsertCategory(ctx, sqlcgen.InsertCategoryParams(copied)); err != nil {
 		return uuid.Nil, fmt.Errorf("copy a category: %w", err)

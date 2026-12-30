@@ -15339,11 +15339,30 @@ components:
       type: "string"
       description: "manual: set by a person. rule: set by a rule. transfer: recognized as a transfer. ai: applied automatically by the model."
       enum: ["manual", "rule", "transfer", "ai"]
+    CategoryIcon:
+      type: "string"
+      description: "The icon of the main category, inherited by its children."
+      enum: ["cart", "house", "bike", "film", "heart", "zap", "banknote", "sun", "umbrella", "users", "landmark", "file", "tag", "disc", "smartphone", "more"]
+      examples: ["cart"]
+    CategoryColor:
+      type: "string"
+      description: "The color of the main category, inherited by its children."
+      enum: ["orange", "blue", "green", "violet", "pink", "teal", "amber", "slate"]
+      examples: ["orange"]
     Category:
       type: "object"
       description: "A category of a space. Without a parent it is a main category."
       required: ["id", "space_id", "parent_id", "key", "name", "kind"]
       properties:
+        icon:
+          $ref: "#/components/schemas/CategoryIcon"
+        color:
+          $ref: "#/components/schemas/CategoryColor"
+        month_count:
+          type: "integer"
+          description: "Booked transactions in this UTC calendar month, including children. Pending entries are excluded."
+          minimum: 0
+          examples: [4]
         id:
           type: "string"
           description: "The id."
@@ -15388,6 +15407,10 @@ components:
       description: "A category to add, with a parent or a kind."
       required: ["space_id", "name"]
       properties:
+        icon:
+          $ref: "#/components/schemas/CategoryIcon"
+        color:
+          $ref: "#/components/schemas/CategoryColor"
         space_id:
           type: "string"
           description: "The space."
@@ -15411,9 +15434,13 @@ components:
           examples: ["Garden"]
     CategoryUpdate:
       type: "object"
-      description: "The new name."
+      description: "The new name and optional main category mark. Omitted mark fields stay unchanged."
       required: ["name"]
       properties:
+        icon:
+          $ref: "#/components/schemas/CategoryIcon"
+        color:
+          $ref: "#/components/schemas/CategoryColor"
         name:
           type: ["string", "null"]
           description: "A name of 1 to 100 characters, or null for the translated name."

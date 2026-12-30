@@ -199,8 +199,8 @@ func (q *Queries) GetTransactionSpace(ctx context.Context, arg GetTransactionSpa
 }
 
 const insertCategory = `-- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertCategoryParams struct {
@@ -212,6 +212,8 @@ type InsertCategoryParams struct {
 	Kind         string
 	Position     int32
 	WithholdText bool
+	Icon         *string
+	Color        *string
 }
 
 func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) error {
@@ -224,6 +226,8 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 		arg.Kind,
 		arg.Position,
 		arg.WithholdText,
+		arg.Icon,
+		arg.Color,
 	)
 	return err
 }
@@ -268,8 +272,25 @@ func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRule
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind
+WITH booked AS (
+    SELECT t.space_id, t.category_id, count(*) AS n
+    FROM transactions t
+    WHERE t.category_id IS NOT NULL
+      AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
+      AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
+      AND ($2::uuid IS NULL OR t.space_id = $2)
+    GROUP BY t.space_id, t.category_id
+), totals AS (
+    SELECT b.space_id, coalesce(k.parent_id,k.id) AS main_id, sum(b.n)::bigint AS n
+    FROM booked b JOIN categories k ON k.id=b.category_id AND k.space_id=b.space_id
+    GROUP BY b.space_id, coalesce(k.parent_id,k.id)
+)
+SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind,
+       main.key AS main_key, main.icon, main.color, coalesce(total.n, direct.n, 0)::bigint AS month_count
 FROM categories c
+JOIN categories main ON main.id=coalesce(c.parent_id,c.id) AND main.space_id=c.space_id
+LEFT JOIN totals total ON total.main_id=c.id AND total.space_id=c.space_id
+LEFT JOIN booked direct ON direct.category_id=c.id AND direct.space_id=c.space_id
 JOIN spaces s ON s.id = c.space_id
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR c.space_id = $2)
@@ -285,12 +306,16 @@ type ListCategoriesParams struct {
 }
 
 type ListCategoriesRow struct {
-	ID       uuid.UUID
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Key      *string
-	Name     *string
-	Kind     string
+	ID         uuid.UUID
+	SpaceID    uuid.UUID
+	ParentID   *uuid.UUID
+	Key        *string
+	Name       *string
+	Kind       string
+	MainKey    *string
+	Icon       *string
+	Color      *string
+	MonthCount int64
 }
 
 // The categories of the spaces of a person, or one of them.
@@ -310,6 +335,10 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 			&i.Key,
 			&i.Name,
 			&i.Kind,
+			&i.MainKey,
+			&i.Icon,
+			&i.Color,
+			&i.MonthCount,
 		); err != nil {
 			return nil, err
 		}
@@ -322,7 +351,7 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listCategoriesOfSpace = `-- name: ListCategoriesOfSpace :many
-SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color FROM categories
 WHERE space_id = $1
 ORDER BY created_at, id
 LIMIT 2000
@@ -337,6 +366,8 @@ type ListCategoriesOfSpaceRow struct {
 	Kind         string
 	Position     int32
 	WithholdText bool
+	Icon         *string
+	Color        *string
 }
 
 // Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
@@ -358,6 +389,8 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 			&i.Kind,
 			&i.Position,
 			&i.WithholdText,
+			&i.Icon,
+			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -554,17 +587,25 @@ func (q *Queries) MoveCategories(ctx context.Context, arg MoveCategoriesParams) 
 }
 
 const renameCategory = `-- name: RenameCategory :exec
-UPDATE categories SET name = $1, updated_at = now() WHERE id = $2 AND space_id = $3
+UPDATE categories SET name = $1, icon = coalesce($2, icon), color = coalesce($3, color), updated_at = now() WHERE id = $4 AND space_id = $5
 `
 
 type RenameCategoryParams struct {
 	Name    *string
+	Icon    *string
+	Color   *string
 	ID      uuid.UUID
 	SpaceID uuid.UUID
 }
 
 func (q *Queries) RenameCategory(ctx context.Context, arg RenameCategoryParams) error {
-	_, err := q.db.Exec(ctx, renameCategory, arg.Name, arg.ID, arg.SpaceID)
+	_, err := q.db.Exec(ctx, renameCategory,
+		arg.Name,
+		arg.Icon,
+		arg.Color,
+		arg.ID,
+		arg.SpaceID,
+	)
 	return err
 }
 

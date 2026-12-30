@@ -262,6 +262,102 @@ func (e BudgetState) Valid() bool {
 	}
 }
 
+// Defines values for CategoryColor.
+const (
+	CategoryColorAmber  CategoryColor = "amber"
+	CategoryColorBlue   CategoryColor = "blue"
+	CategoryColorGreen  CategoryColor = "green"
+	CategoryColorOrange CategoryColor = "orange"
+	CategoryColorPink   CategoryColor = "pink"
+	CategoryColorSlate  CategoryColor = "slate"
+	CategoryColorTeal   CategoryColor = "teal"
+	CategoryColorViolet CategoryColor = "violet"
+)
+
+// Valid indicates whether the value is a known member of the CategoryColor enum.
+func (e CategoryColor) Valid() bool {
+	switch e {
+	case CategoryColorAmber:
+		return true
+	case CategoryColorBlue:
+		return true
+	case CategoryColorGreen:
+		return true
+	case CategoryColorOrange:
+		return true
+	case CategoryColorPink:
+		return true
+	case CategoryColorSlate:
+		return true
+	case CategoryColorTeal:
+		return true
+	case CategoryColorViolet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CategoryIcon.
+const (
+	Banknote   CategoryIcon = "banknote"
+	Bike       CategoryIcon = "bike"
+	Cart       CategoryIcon = "cart"
+	Disc       CategoryIcon = "disc"
+	File       CategoryIcon = "file"
+	Film       CategoryIcon = "film"
+	Heart      CategoryIcon = "heart"
+	House      CategoryIcon = "house"
+	Landmark   CategoryIcon = "landmark"
+	More       CategoryIcon = "more"
+	Smartphone CategoryIcon = "smartphone"
+	Sun        CategoryIcon = "sun"
+	Tag        CategoryIcon = "tag"
+	Umbrella   CategoryIcon = "umbrella"
+	Users      CategoryIcon = "users"
+	Zap        CategoryIcon = "zap"
+)
+
+// Valid indicates whether the value is a known member of the CategoryIcon enum.
+func (e CategoryIcon) Valid() bool {
+	switch e {
+	case Banknote:
+		return true
+	case Bike:
+		return true
+	case Cart:
+		return true
+	case Disc:
+		return true
+	case File:
+		return true
+	case Film:
+		return true
+	case Heart:
+		return true
+	case House:
+		return true
+	case Landmark:
+		return true
+	case More:
+		return true
+	case Smartphone:
+		return true
+	case Sun:
+		return true
+	case Tag:
+		return true
+	case Umbrella:
+		return true
+	case Users:
+		return true
+	case Zap:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CategoryInputKind.
 const (
 	CategoryInputKindIncome      CategoryInputKind = "income"
@@ -3116,6 +3212,16 @@ type BudgetUpdate struct {
 
 // Category A category of a space. Without a parent it is a main category.
 type Category struct {
+	// Color The color of the main category, inherited by its children.
+	//
+	// Examples: orange
+	Color *CategoryColor `json:"color,omitempty"`
+
+	// Icon The icon of the main category, inherited by its children.
+	//
+	// Examples: cart
+	Icon *CategoryIcon `json:"icon,omitempty"`
+
 	// Id The id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -3128,6 +3234,11 @@ type Category struct {
 
 	// Kind How a category counts.
 	Kind CategoryKind `json:"kind"`
+
+	// MonthCount Booked transactions in this UTC calendar month, including children. Pending entries are excluded.
+	//
+	// Examples: 4
+	MonthCount *int `json:"month_count,omitempty"`
 
 	// Name The name a person gave it, or null for the translated name of the key.
 	//
@@ -3145,8 +3256,28 @@ type Category struct {
 	SpaceId openapi_types.UUID `json:"space_id"`
 }
 
+// CategoryColor The color of the main category, inherited by its children.
+//
+// Examples: orange
+type CategoryColor string
+
+// CategoryIcon The icon of the main category, inherited by its children.
+//
+// Examples: cart
+type CategoryIcon string
+
 // CategoryInput A category to add, with a parent or a kind.
 type CategoryInput struct {
+	// Color The color of the main category, inherited by its children.
+	//
+	// Examples: orange
+	Color *CategoryColor `json:"color,omitempty"`
+
+	// Icon The icon of the main category, inherited by its children.
+	//
+	// Examples: cart
+	Icon *CategoryIcon `json:"icon,omitempty"`
+
 	// Kind The kind of a main category.
 	//
 	// Examples: spending
@@ -3435,8 +3566,18 @@ type CategorySuggestion struct {
 	Source SuggestionSource `json:"source"`
 }
 
-// CategoryUpdate The new name.
+// CategoryUpdate The new name and optional main category mark. Omitted mark fields stay unchanged.
 type CategoryUpdate struct {
+	// Color The color of the main category, inherited by its children.
+	//
+	// Examples: orange
+	Color *CategoryColor `json:"color,omitempty"`
+
+	// Icon The icon of the main category, inherited by its children.
+	//
+	// Examples: cart
+	Icon *CategoryIcon `json:"icon,omitempty"`
+
 	// Name A name of 1 to 100 characters, or null for the translated name.
 	//
 	// Examples: Garden

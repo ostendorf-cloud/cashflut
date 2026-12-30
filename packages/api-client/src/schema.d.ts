@@ -10468,8 +10468,27 @@ export interface components {
          * @enum {string}
          */
         CategorySource: "manual" | "rule" | "transfer" | "ai";
+        /**
+         * @description The icon of the main category, inherited by its children.
+         * @example cart
+         * @enum {string}
+         */
+        CategoryIcon: "cart" | "house" | "bike" | "film" | "heart" | "zap" | "banknote" | "sun" | "umbrella" | "users" | "landmark" | "file" | "tag" | "disc" | "smartphone" | "more";
+        /**
+         * @description The color of the main category, inherited by its children.
+         * @example orange
+         * @enum {string}
+         */
+        CategoryColor: "orange" | "blue" | "green" | "violet" | "pink" | "teal" | "amber" | "slate";
         /** @description A category of a space. Without a parent it is a main category. */
         Category: {
+            icon?: components["schemas"]["CategoryIcon"];
+            color?: components["schemas"]["CategoryColor"];
+            /**
+             * @description Booked transactions in this UTC calendar month, including children. Pending entries are excluded.
+             * @example 4
+             */
+            month_count?: number;
             /**
              * Format: uuid
              * @description The id.
@@ -10512,6 +10531,8 @@ export interface components {
         };
         /** @description A category to add, with a parent or a kind. */
         CategoryInput: {
+            icon?: components["schemas"]["CategoryIcon"];
+            color?: components["schemas"]["CategoryColor"];
             /**
              * Format: uuid
              * @description The space.
@@ -10536,8 +10557,10 @@ export interface components {
              */
             name: string;
         };
-        /** @description The new name. */
+        /** @description The new name and optional main category mark. Omitted mark fields stay unchanged. */
         CategoryUpdate: {
+            icon?: components["schemas"]["CategoryIcon"];
+            color?: components["schemas"]["CategoryColor"];
             /**
              * @description A name of 1 to 100 characters, or null for the translated name.
              * @example Garden

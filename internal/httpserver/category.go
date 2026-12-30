@@ -15,7 +15,9 @@ import (
 )
 
 func toCategory(c sqlcgen.ListCategoriesRow) gen.Category {
-	return gen.Category{Id: c.ID, SpaceId: c.SpaceID, ParentId: c.ParentID, Key: c.Key, Name: c.Name, Kind: gen.CategoryKind(c.Kind)}
+	icon, color := category.Mark(c)
+	i, k, n := gen.CategoryIcon(icon), gen.CategoryColor(color), int(c.MonthCount)
+	return gen.Category{Icon: &i, Color: &k, MonthCount: &n, Id: c.ID, SpaceId: c.SpaceID, ParentId: c.ParentID, Key: c.Key, Name: c.Name, Kind: gen.CategoryKind(c.Kind)}
 }
 
 func (a *api) ListCategories(ctx context.Context, r gen.ListCategoriesRequestObject) (gen.ListCategoriesResponseObject, error) {
@@ -35,11 +37,11 @@ func (a *api) ListCategories(ctx context.Context, r gen.ListCategoriesRequestObj
 }
 
 func (a *api) CreateCategory(ctx context.Context, r gen.CreateCategoryRequestObject) (gen.CreateCategoryResponseObject, error) {
-	if r.Body == nil {
+	if r.Body == nil || (r.Body.Icon != nil && !r.Body.Icon.Valid()) || (r.Body.Color != nil && !r.Body.Color.Valid()) {
 		return nil, fault.Invalid
 	}
 	c, err := a.Categories.Create(ctx, userFrom(ctx).ID, category.Input{
-		SpaceID: r.Body.SpaceId, ParentID: r.Body.ParentId, Kind: (*string)(r.Body.Kind), Name: r.Body.Name,
+		SpaceID: r.Body.SpaceId, ParentID: r.Body.ParentId, Kind: (*string)(r.Body.Kind), Name: r.Body.Name, Icon: (*string)(r.Body.Icon), Color: (*string)(r.Body.Color),
 	})
 	if err != nil {
 		return nil, err
@@ -48,10 +50,10 @@ func (a *api) CreateCategory(ctx context.Context, r gen.CreateCategoryRequestObj
 }
 
 func (a *api) UpdateCategory(ctx context.Context, r gen.UpdateCategoryRequestObject) (gen.UpdateCategoryResponseObject, error) {
-	if r.Body == nil {
+	if r.Body == nil || (r.Body.Icon != nil && !r.Body.Icon.Valid()) || (r.Body.Color != nil && !r.Body.Color.Valid()) {
 		return nil, fault.Invalid
 	}
-	c, err := a.Categories.Rename(ctx, userFrom(ctx).ID, r.Id, r.Body.Name)
+	c, err := a.Categories.Rename(ctx, userFrom(ctx).ID, r.Id, r.Body.Name, (*string)(r.Body.Icon), (*string)(r.Body.Color))
 	if err != nil {
 		return nil, err
 	}
