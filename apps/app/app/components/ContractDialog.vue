@@ -25,6 +25,7 @@ const props = defineProps<{
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t, locale } = useI18n()
+const { day, money } = useFormat()
 const notify = useNotify()
 const { createContract, updateContract, saveIncome } = useMutations()
 
@@ -334,7 +335,7 @@ async function save() {
         variant="outline"
         @click="editChange(change)"
       >
-        {{ change.effective_on }} · {{ amountInput(locale, change.amount) }} {{ income?.currency }}
+        {{ day(change.effective_on) }} · {{ money(change.amount, form.currency) }}
       </UiButton>
       <div class="grid gap-4 sm:grid-cols-2">
         <TextField v-model="effective" type="date" :required="!!raised" :label="t('recurring.effective')" />

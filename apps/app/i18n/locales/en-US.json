@@ -1994,7 +1994,7 @@
     },
     "missing": "{n} account without a known balance is left out. | {n} accounts without a known balance are left out.",
     "noBalance": "No forecast: none of these accounts has a known balance.",
-    "tooShort": "No forecast yet. It needs at least 3 full months of transactions.",
+    "tooShort": "No forecast yet. It needs at least 3 full months of transactions. Check for missing imports or wait for three full months.",
     "course": {
       "title": "Balance over the next 12 months",
       "chart": "Line of the expected balance with its range",
@@ -2010,7 +2010,7 @@
     },
     "based": {
       "title": "Per month",
-      "text": "Averages of {n} full month, and your contracts ahead. | Averages of {n} full months, and your contracts ahead.",
+      "text": "Averages of {n} full month and scheduled payments over the next 12 months. | Averages of {n} full months and scheduled payments over the next 12 months.",
       "income": "Income",
       "spending": "Spending",
       "saved": "Saved",
@@ -2020,7 +2020,7 @@
     "receipts": "Scheduled income",
     "schedule": "Payments due",
     "review": "Review income suggestions",
-    "coverage": "Consecutive months with bookings on each active account through last month: {count}. The first month is excluded. Check for missing imports or wait for three full months.",
+    "coverage": "Consecutive months with bookings on each active account through last month: {count}. The first month is excluded.",
     "residual": "The averages exclude payments listed in the schedule. Moved includes transfers. This month only includes the average change after today and outstanding payments."
   },
   "taxKind": {

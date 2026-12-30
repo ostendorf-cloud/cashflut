@@ -1994,7 +1994,7 @@
     },
     "missing": "{n} Konto ohne bekannten Stand ist nicht dabei. | {n} Konten ohne bekannten Stand sind nicht dabei.",
     "noBalance": "Keine Prognose: Keines dieser Konten hat einen bekannten Stand.",
-    "tooShort": "Noch keine Prognose. Dafür sind mindestens 3 volle Monate an Umsätzen nötig.",
+    "tooShort": "Noch keine Prognose. Dafür sind mindestens 3 volle Monate an Umsätzen nötig. Prüfe fehlende Importe oder warte auf drei volle Monate.",
     "course": {
       "title": "Stand über die nächsten 12 Monate",
       "chart": "Linie des erwarteten Stands mit ihrer Spanne",
@@ -2010,7 +2010,7 @@
     },
     "based": {
       "title": "Je Monat",
-      "text": "Mittel aus {n} vollen Monat und deine kommenden Verträge. | Mittel aus {n} vollen Monaten und deine kommenden Verträge.",
+      "text": "Mittel aus einem vollen Monat und geplante Zahlungen der nächsten 12 Monate. | Mittel aus {n} vollen Monaten und geplante Zahlungen der nächsten 12 Monate.",
       "income": "Einnahmen",
       "spending": "Ausgaben",
       "saved": "Gespart",
@@ -2020,7 +2020,7 @@
     "receipts": "Geplante Einnahmen",
     "schedule": "Fällige Zahlungen",
     "review": "Vorgeschlagene Einnahmen prüfen",
-    "coverage": "Monate in Folge mit Buchungen auf jedem aktiven Konto bis zum Vormonat: {count}. Der erste Monat zählt nicht. Prüfe fehlende Importe oder warte auf drei volle Monate.",
+    "coverage": "Monate in Folge mit Buchungen auf jedem aktiven Konto bis zum Vormonat: {count}. Der erste Monat zählt nicht.",
     "residual": "Die Durchschnitte enthalten keine bereits zugeordneten Zahlungen. Umbuchungen zählen zu den Geldbewegungen. Im laufenden Monat zählen nur die durchschnittliche Veränderung nach dem heutigen Tag und offene Zahlungen."
   },
   "taxKind": {

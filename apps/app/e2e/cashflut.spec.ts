@@ -2526,7 +2526,8 @@ test.describe('signed in', () => {
   test('submits the selected currency of a mixed contract account', async ({ page, request }) => {
     await mock(request, 'mixed')
     await page.goto('/de-DE/contracts')
-    await page.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Vertrag anlegen' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Zeitung')
     await dialog.getByLabel('Bezahlt von').selectOption({ label: 'Joint account' })
@@ -2540,7 +2541,8 @@ test.describe('signed in', () => {
 
   test('adds, changes and deletes a contract by hand', async ({ page, request }) => {
     await page.goto('/de-DE/contracts')
-    await page.getByRole('button', { name: 'Vertrag anlegen' }).click()
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).press('Enter')
+    await page.getByRole('menuitem', { name: 'Vertrag anlegen' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Vertrag anlegen' }).click()
     await expect(dialog.getByText('Wähle ein Konto.')).toBeVisible()
@@ -2853,7 +2855,9 @@ test.describe('signed in', () => {
     await expect(main.getByText('Balance today')).toBeVisible()
     await expect(main.getByText('Left per month')).toBeVisible()
     await expect(main.getByRole('img', { name: 'Line of the expected balance with its range' })).toBeVisible()
-    await expect(main.getByText('Averages of 12 full months, and your contracts ahead.')).toBeVisible()
+    await expect(
+      main.getByText('Averages of 12 full months and scheduled payments over the next 12 months.'),
+    ).toBeVisible()
     await main.getByText('Show as table').click()
     await expect(main.getByRole('row')).toHaveCount(14)
     await main
@@ -2874,11 +2878,28 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL(/contracts.*currency=EUR/)
     await page.getByRole('button', { name: /New salary/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
     await page.goto('/en-US/forecast')
     await expect(page.getByRole('link', { name: 'Review income suggestions' })).toHaveCount(0)
     await expect(page.getByText('Balance today')).toBeVisible()
     await page.goto('/en-US/goals')
     await expect(page.getByText('the forecast needs at least 3 full months')).toBeVisible()
+  })
+
+  test('dismisses the suggested income in the German forecast on a phone', async ({ page, request }) => {
+    await mock(request, 'short-history')
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize({ width: 360, height: 720 })
+    await page.goto('/de-DE/forecast?view=person&currency=EUR')
+    const hint = page.getByRole('link', { name: 'Vorgeschlagene Einnahmen prüfen' })
+    await hint.press('Enter')
+    await expect(page).toHaveURL(/de-DE\/contracts.*view=person.*currency=EUR/)
+    await page.getByRole('button', { name: 'Vorschlag ausblenden' }).click()
+    await expect(page.getByRole('button', { name: /New salary/ })).toHaveCount(0)
+    await page.goto('/de-DE/forecast')
+    await expect(page.getByText('Noch keine Prognose.')).toBeVisible()
+    await expect(hint).toHaveCount(0)
+    await expectAccessible(page)
   })
 
   test('leads from an empty forecast to the accounts', async ({ page, request }) => {
