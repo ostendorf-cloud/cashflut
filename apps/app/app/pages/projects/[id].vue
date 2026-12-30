@@ -106,7 +106,6 @@ async function remove() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="title"
     :status="status"
     :error="query.error.value"
@@ -143,40 +142,6 @@ async function remove() {
     </template>
 
     <div v-if="project" class="flex flex-col gap-6">
-      <div class="flex flex-col gap-2">
-        <p v-if="!open">
-          <UiBadge variant="secondary">{{ t('projects.closed') }}</UiBadge>
-        </p>
-        <ProjectFigures :project="project" />
-      </div>
-
-      <section v-for="currency in currencies" :key="currency.currency" class="flex flex-col gap-3">
-        <h2 class="font-semibold">{{ t('projects.byCategory', { currency: currency.currency }) }}</h2>
-        <ul class="divide-y rounded-lg border bg-card">
-          <li
-            v-for="(category, index) in currency.categories"
-            :key="category.category_ids.join() || 'unsorted'"
-            class="flex flex-col gap-1.5 p-4"
-          >
-            <div class="flex items-baseline justify-between gap-4">
-              <span class="min-w-0 break-words">{{ name(category.category_ids) }}</span>
-              <span class="font-semibold tabular-nums">{{ money(category.spent, currency.currency) }}</span>
-            </div>
-            <StatisticsBar :length="lengths(currency.categories)[index]!" />
-            <ul v-if="category.subcategories.length > 0" class="flex flex-col gap-1 pl-4 text-sm">
-              <li
-                v-for="sub in category.subcategories"
-                :key="sub.category_ids.join()"
-                class="flex justify-between gap-4"
-              >
-                <span class="min-w-0 break-words">{{ name(sub.category_ids) }}</span>
-                <span class="tabular-nums">{{ money(sub.spent, currency.currency) }}</span>
-              </li>
-            </ul>
-          </li>
-        </ul>
-      </section>
-
       <section aria-labelledby="project-transactions" class="flex flex-col gap-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h2
@@ -236,6 +201,41 @@ async function remove() {
           @confirm="remove"
         />
       </template>
+    </template>
+    <template v-if="project" #aside>
+      <div class="flex flex-col gap-2">
+        <p v-if="!open">
+          <UiBadge variant="secondary">{{ t('projects.closed') }}</UiBadge>
+        </p>
+        <ProjectFigures :project="project" />
+      </div>
+
+      <section v-for="currency in currencies" :key="currency.currency" class="flex flex-col gap-3">
+        <h2 class="font-semibold">{{ t('projects.byCategory', { currency: currency.currency }) }}</h2>
+        <ul class="divide-y rounded-lg border bg-card">
+          <li
+            v-for="(category, index) in currency.categories"
+            :key="category.category_ids.join() || 'unsorted'"
+            class="flex flex-col gap-1.5 p-4"
+          >
+            <div class="flex items-baseline justify-between gap-4">
+              <span class="min-w-0 break-words">{{ name(category.category_ids) }}</span>
+              <span class="font-semibold tabular-nums">{{ money(category.spent, currency.currency) }}</span>
+            </div>
+            <StatisticsBar :length="lengths(currency.categories)[index]!" />
+            <ul v-if="category.subcategories.length > 0" class="flex flex-col gap-1 pl-4 text-sm">
+              <li
+                v-for="sub in category.subcategories"
+                :key="sub.category_ids.join()"
+                class="flex justify-between gap-4"
+              >
+                <span class="min-w-0 break-words">{{ name(sub.category_ids) }}</span>
+                <span class="tabular-nums">{{ money(sub.spent, currency.currency) }}</span>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </section>
     </template>
   </ViewFrame>
 </template>

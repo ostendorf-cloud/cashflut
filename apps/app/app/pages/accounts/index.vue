@@ -79,7 +79,7 @@ const managerName = (account: Account) =>
       <AddAccount v-model:open="addOpen" />
     </template>
 
-    <div class="flex flex-col gap-8">
+    <div class="grid items-start gap-8 @6xl/page-frame:grid-cols-2">
       <p v-if="accounts.data.value?.more" class="text-sm text-muted-foreground">
         {{ t('accounts.truncated', { count: items.length }) }}
       </p>

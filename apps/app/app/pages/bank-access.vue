@@ -52,7 +52,6 @@ function dismiss() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('banks.title')"
     :description="t('banks.description', { product })"
     :status="status"

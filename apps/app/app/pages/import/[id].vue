@@ -161,7 +161,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
       </UiButton>
     </template>
 
-    <div v-if="account" class="flex max-w-3xl flex-col gap-6">
+    <div v-if="account" class="flex flex-col gap-6">
       <FileField
         :label="t('import.file.label')"
         :hint="t('import.file.hint', { product })"
@@ -314,17 +314,18 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
             </li>
           </ul>
         </section>
-
-        <div v-if="preview.mapping_complete" class="flex flex-col items-start gap-3">
-          <div v-if="preview.mapping" class="flex min-h-6 items-center gap-2 max-md:min-h-11">
-            <UiCheckbox id="import-keep" :model-value="keep" @update:model-value="keep = $event === true" />
-            <label for="import-keep" class="text-sm">{{ t('import.mapping.keep') }}</label>
-          </div>
-          <UiButton class="max-md:h-11" :disabled="busy || edited || count === 0" @click="submit">
-            {{ t('import.submit', count) }}
-          </UiButton>
-        </div>
       </template>
     </div>
+    <template v-if="preview?.mapping_complete" #aside>
+      <div class="flex flex-col items-start gap-3">
+        <div v-if="preview.mapping" class="flex min-h-6 items-center gap-2 max-md:min-h-11">
+          <UiCheckbox id="import-keep" :model-value="keep" @update:model-value="keep = $event === true" />
+          <label for="import-keep" class="text-sm">{{ t('import.mapping.keep') }}</label>
+        </div>
+        <UiButton class="max-md:h-11" :disabled="busy || edited || count === 0" @click="submit">
+          {{ t('import.submit', count) }}
+        </UiButton>
+      </div>
+    </template>
   </ViewFrame>
 </template>

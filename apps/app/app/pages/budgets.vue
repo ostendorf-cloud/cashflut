@@ -52,7 +52,6 @@ async function remove() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('budgets.title')"
     :description="t('budgets.description')"
     :status="status"

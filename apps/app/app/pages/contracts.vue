@@ -165,7 +165,6 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('contracts.title')"
     :description="t('contracts.description')"
     :status="status"
@@ -201,7 +200,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     >
       <h2 class="font-semibold">{{ t('contracts.sums.title') }}</h2>
       <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
-        <dl class="grid gap-3 sm:grid-cols-2">
+        <dl class="grid gap-3 sm:grid-cols-2 @5xl/page-frame:grid-cols-4">
           <div>
             <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerMonth') }}</dt>
             <dd class="text-lg font-semibold tabular-nums">

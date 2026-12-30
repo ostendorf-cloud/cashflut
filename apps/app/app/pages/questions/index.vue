@@ -48,7 +48,6 @@ async function ask(question: string) {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('questions.title')"
     :description="t('questions.description')"
     :status="status"

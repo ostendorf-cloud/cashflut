@@ -28,7 +28,7 @@ const expired = computed(() =>
 const fixed = computed(() => recurring.data.value?.totals.filter((c) => /[1-9]/.test(c.fixed)))
 </script>
 <template>
-  <div class="grid gap-3 sm:grid-cols-2">
+  <div class="grid gap-3 sm:grid-cols-2 @6xl/page-frame:grid-cols-3 @7xl/page-frame:grid-cols-4">
     <NuxtLink v-if="upcoming.length" :to="localePath('/contracts')" class="rounded-lg border p-4">
       <h2 class="font-semibold">{{ t('overview.upcoming') }}</h2>
       <p v-for="(line, index) in upcoming.slice(0, 4)" :key="index" class="mt-2 wrap-anywhere">

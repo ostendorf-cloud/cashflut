@@ -31,7 +31,7 @@ useLiveEvents()
         <CustomSidebarTrigger :label="t('nav.toggle')" />
         <span class="font-semibold">{{ product }}</span>
       </header>
-      <div class="w-full max-w-5xl flex-1 p-4 md:p-8">
+      <div class="w-full flex-1 p-4 md:p-8">
         <ConsentBanner />
         <slot />
       </div>

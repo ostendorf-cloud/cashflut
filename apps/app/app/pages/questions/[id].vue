@@ -62,7 +62,6 @@ async function remove() {
 
 <template>
   <ViewFrame
-    class="max-w-3xl"
     :title="t('questions.conversation')"
     :status="status"
     :error="query.error.value"
@@ -103,18 +102,6 @@ async function remove() {
       <QueryResult v-for="(item, index) in question.queries" :key="index" :query="item" />
     </article>
 
-    <p v-if="bound" class="break-all text-sm text-muted-foreground">
-      {{ bound.destination }} · {{ bound.model }}
-    </p>
-    <p v-else-if="spaces.some((s) => s.revision)" class="text-sm">{{ t('questions.fresh') }}</p>
-    <QuestionForm
-      v-model="text"
-      :label="t('questions.next')"
-      :busy="askQuestion.isLoading.value || running"
-      :disabled="blocked || (!bound && spaces.some((s) => s.revision))"
-      @ask="ask"
-    />
-
     <template #empty-action>
       <UiButton class="max-md:h-11" as-child>
         <NuxtLink :to="localePath('/questions')">{{ t('questions.gone.action') }}</NuxtLink>
@@ -127,6 +114,19 @@ async function remove() {
         :description="t('questions.delete.text')"
         :confirm-label="t('questions.delete.confirm')"
         @confirm="remove"
+      />
+    </template>
+    <template #aside>
+      <p v-if="bound" class="break-all text-sm text-muted-foreground">
+        {{ bound.destination }} · {{ bound.model }}
+      </p>
+      <p v-else-if="spaces.some((s) => s.revision)" class="text-sm">{{ t('questions.fresh') }}</p>
+      <QuestionForm
+        v-model="text"
+        :label="t('questions.next')"
+        :busy="askQuestion.isLoading.value || running"
+        :disabled="blocked || (!bound && spaces.some((s) => s.revision))"
+        @ask="ask"
       />
     </template>
   </ViewFrame>
