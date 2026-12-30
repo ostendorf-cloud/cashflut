@@ -153,7 +153,7 @@ func group(in Signals, f Filter) Report {
 	confirmed := map[string]*Average{}
 	for _, r := range in.Dismissed {
 		a, ok := accounts[r.AccountID]
-		if f.Direction == "cost" || !ok || (f.Category != "" && f.Category != "unsorted") || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
+		if f.Direction == "cost" || !ok || (f.Category != "" && (f.Layout != "page" || f.Category != "unsorted")) || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
 			continue
 		}
 		if (f.Scope != Household || a.SpaceKind == "household") && (f.Account == nil || *f.Account == r.AccountID) {

@@ -3,8 +3,10 @@
 package httpserver_test
 
 import (
+	"encoding/csv"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +42,13 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 	r = report()
 	if len(r.Groups) != 0 || len(r.Dismissed) != 1 {
 		t.Fatal("dismissal failed")
+	}
+	for query, want := range map[string]int{"": 0, "&layout=grouped": 0, "&layout=page": 1, "&layout=page&direction=cost": 0} {
+		var filtered gen.RecurringReport
+		p.get("/v1/recurring?category=unsorted"+query, &filtered)
+		if len(filtered.Dismissed) != want {
+			t.Fatalf("unexpected dismissed income count for %q", query)
+		}
 	}
 	p.do(http.MethodDelete, "/v1/income-rejections/"+r.Dismissed[0].Id.String(), nil, 204, nil)
 	if restored := report(); (*restored.Confirmed)[0].Remaining != "0.00" {
@@ -1053,6 +1062,42 @@ func TestHiddenSalaryAndContract(t *testing.T) {
 		}
 		if got := p.contracts(""); len(got) != map[bool]int{true: 2, false: 1}[enabled] {
 			t.Fatal("wrong visible contracts")
+		}
+	}
+}
+
+func TestRecurringDateOrderCSV(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	cash := p.manualAccount("Cash", "cash", "1000")
+	p.monthly(cash.Id, "300", "Employer")
+	for _, item := range []struct {
+		name, rhythm string
+		days         int
+	}{
+		{"Rent", "monthly", 9}, {"Annual", "yearly", 1}, {"Dues", "quarterly", 1},
+	} {
+		p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, item.name, "100", item.rhythm, ago(-item.days)), 201, nil)
+	}
+	query := "?layout=page&sort=next&account_id=" + cash.Id.String()
+	var report gen.RecurringReport
+	p.get("/v1/recurring"+query, &report)
+	if report.Rows == nil || len(*report.Rows) != 4 {
+		t.Fatal("missing recurring rows")
+	}
+	rows := *report.Rows
+	if rows[0].NextDueOn != ago(-1) || rows[1].NextDueOn != rows[0].NextDueOn || rows[0].Id.String() >= rows[1].Id.String() || rows[2].Name != "Rent" || !rows[3].Estimate {
+		t.Fatal("expected tied costs by ID before rent and estimated income")
+	}
+	response := p.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
+	records, err := csv.NewReader(response.Body).ReadAll()
+	if response.Code != http.StatusOK || err != nil || len(records) != len(rows)+1 {
+		t.Fatal("invalid recurring CSV")
+	}
+	for i, row := range rows {
+		record := records[i+1]
+		if len(record) != 13 || record[0] != string(*row.Direction) || record[1] != string(row.Interval) || record[7] != row.Name || record[9] != row.NextDueOn || record[11] != strconv.FormatBool(row.Estimate) {
+			t.Fatalf("CSV differs from report at row %d", i)
 		}
 	}
 }
