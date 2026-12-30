@@ -46,7 +46,7 @@
     "title": "What {product} shows",
     "banks": {
       "title": "Your banks, read only",
-      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. {product} reads accounts, balances, and booked and pending transactions."
+      "text": "Each person registers an application of their own at Enable Banking and connects their banks with it. {product} reads accounts, balances, and booked and pending transactions. Open a transaction to check the bank details and copy an IBAN."
     },
     "import": {
       "title": "Files and manual accounts",
@@ -58,11 +58,11 @@
     },
     "categories": {
       "title": "Categories and statistics",
-      "text": "Rules and the detection of transfers sort transactions. Link a repayment to a purchase to see what it cost you in the month you bought it."
+      "text": "Rules and the detection of transfers sort transactions. Link a repayment to a purchase to see what it cost you in the month you bought it. Group names and IBANs privately to see payments and monthly averages by recipient."
     },
     "contracts": {
       "title": "Contracts and subscriptions",
-      "text": "{product} shows what is left until month end or payday. Confirm recurring income and costs, compare monthly averages and download the figures as CSV."
+      "text": "{product} shows what is left until month end or payday. Confirm recurring income and costs, compare monthly averages and download the figures as CSV. Link one payment or change the schedule from that day."
     },
     "plans": {
       "title": "Budgets, savings goals, projects",

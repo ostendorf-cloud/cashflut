@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0016-payment-choices-and-dated-terms
 date: 2026-12-25
 ---
 
