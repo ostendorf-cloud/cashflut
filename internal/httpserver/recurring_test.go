@@ -172,6 +172,7 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	f := newFixture(t)
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
+	joint := p.manualAccount("Joint", "current", "0")
 	y, m, _ := f.clock.Now().Date()
 	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
 	// Anchor the receipts and due dates relative to the fixture month. Move the
@@ -213,6 +214,20 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	check(870)
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
 	check(550)
+
+	var h gen.Household
+	p.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, 201, &h)
+	p.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/people", map[string]string{"name": "Alex"}, 201, &h)
+	p.do(http.MethodPut, "/v1/accounts/"+joint.Id.String()+"/assignment", assign(&h.Id, share{p.me.Id, "60"}), 200, nil)
+	deposit := incomeBody(joint.Id, "100", payday.Format(time.DateOnly))
+	deposit.PersonId = &(*h.People)[0].Id
+	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
+	check(550)
+	deposit.NextDueOn = payday.AddDate(0, 0, -1).Format(time.DateOnly)
+	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
+	check(610)
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: joint.Id, Included: false}}}, 204, nil)
+	check(550)
 }
 
 func TestContributionSchedule(t *testing.T) {
@@ -253,6 +268,36 @@ func TestContributionSchedule(t *testing.T) {
 		t.Fatal("wrong number of receipts")
 	}
 	equalAmounts(t, *result.Upcoming[0].Amount, "60")
+	rent := owner.book(a.Id, today(), "-1000", "Rent")
+	check := func(paid, cost, due string) {
+		t.Helper()
+		var lines []gen.HouseholdComparison
+		owner.get("/v1/households/"+h.Id.String()+"/comparison?month="+today()[:7], &lines)
+		var r gen.RecurringReport
+		owner.get("/v1/recurring", &r)
+		equalAmounts(t, *r.Groups[0].Items[0].Outstanding, due)
+		for _, line := range lines {
+			if line.PersonId != nil && *line.PersonId == person.Id {
+				equalAmounts(t, line.Paid, paid)
+				equalAmounts(t, line.TotalPaid, paid)
+				equalAmounts(t, line.Cost, cost)
+				equalAmounts(t, line.TotalCost, cost)
+				return
+			}
+		}
+		t.Fatal("missing contribution comparison")
+	}
+	link := gen.RepaymentInput{SpaceId: h.Id, PaymentId: payment.Id, Parts: []gen.RepaymentPart{{PurchaseId: rent.Id, Amount: "100"}}}
+	owner.do(http.MethodPost, "/v1/repayments", link, 204, nil)
+	check("200", "360", "200")
+	owner.do(http.MethodDelete, "/v1/repayments/"+owner.repayment(payment).Links[0].Id.String(), nil, 204, nil)
+	check("300", "400", "100")
+	own := owner.manualAccount("Private", "current", "0")
+	privateRent := owner.book(own.Id, today(), "-1000", "Private rent")
+	refund := owner.book(own.Id, today(), "400", "Refund")
+	owner.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{SpaceId: own.Space.Id, PaymentId: refund.Id, Parts: []gen.RepaymentPart{{PurchaseId: privateRent.Id, Amount: "400"}}}, 204, nil)
+	equalAmounts(t, owner.repayment(privateRent).Available, "600")
+	check("300", "400", "100")
 	owner.enter(a.Id, "100", "Alex", "Deposit")
 	owner.get("/v1/overview", &result)
 	if len(result.Upcoming) != 0 {

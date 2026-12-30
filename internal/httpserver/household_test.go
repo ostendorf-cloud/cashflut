@@ -294,6 +294,31 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
 	owner.addRule(owner.category(h.Id, "contributions").Id, 10, map[string]any{"person_id": target, "purpose": "Deposit"})
 	booking := owner.enter(a.Id, "300", "Alex", "Deposit")
+	f.withModel(t)
+	owner.switchAI(h.Id, true)
+	income := incomeBody(a.Id, "400", today()[:8]+"01")
+	income.PersonId = &target
+	owner.do(http.MethodPost, "/v1/recurring-incomes", income, 204, nil)
+	owner.book(a.Id, today(), "-1000", "Rent")
+	check := func(joined bool) uuid.UUID {
+		t.Helper()
+		var r gen.RecurringReport
+		owner.get("/v1/recurring", &r)
+		schedule := r.Groups[0].Items[0]
+		equalAmounts(t, *schedule.Outstanding, "100")
+		var lines []gen.HouseholdComparison
+		owner.get(path+"/comparison?month="+today()[:7], &lines)
+		for _, line := range lines {
+			if (!joined && line.PersonId != nil && *line.PersonId == target) || (joined && line.UserId != nil && *line.UserId == first.me.Id) {
+				equalAmounts(t, line.Paid, "300")
+				equalAmounts(t, line.Cost, "500")
+				return schedule.Id
+			}
+		}
+		t.Fatal("missing comparison")
+		return uuid.Nil
+	}
+	original := check(false)
 	invite := func(email string) string {
 		t.Helper()
 		var i gen.Invitation
@@ -307,6 +332,26 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 		t.Fatal("claim did not replace entry")
 	}
 	second.refused(http.MethodPost, two, nil, 404, "not_found")
+	if check(true) != original {
+		t.Fatal("claim replaced schedule")
+	}
+	pending := func() bool {
+		t.Helper()
+		for _, space := range first.aiStatus().Spaces {
+			if space.SpaceId == h.Id {
+				return space.Pending != nil && *space.Pending
+			}
+		}
+		t.Fatal("missing household status")
+		return false
+	}
+	if !pending() {
+		t.Fatal("no new confirmation required")
+	}
+	first.switchAI(h.Id, true)
+	if pending() {
+		t.Fatal("confirmation not applied")
+	}
 	first.get("/v1/accounts/"+a.Id.String(), &a)
 	if a.MySharePercent != "50.00" || len(*a.PersonShares) != 0 {
 		t.Fatal("claim changed allocation")
