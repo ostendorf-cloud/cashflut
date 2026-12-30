@@ -2932,7 +2932,9 @@ test.describe('signed in', () => {
               requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
             )
           })
-          await expectNoSidewaysScroll(page)
+          await test.step(`check ${path || '/'} at 200% text size`, async () => {
+            await expectNoSidewaysScroll(page)
+          })
         }
       })
       for (const path of [
