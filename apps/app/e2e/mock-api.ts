@@ -750,7 +750,8 @@ createServer(async (request, response) => {
       if (state.household) return problem(response, 409, 'household_exists')
       if (claim && claim.invitation === item) {
         const { household, target } = claim
-        const person = household.people?.find((p) => p.id === target)!
+        const person = household.people?.find((p) => p.id === target)
+        if (!person) return problem(response, 404, 'not_found')
         household.people = household.people?.filter((p) => p.id !== target) ?? []
         household.members.push({
           user_id: id(counter++),
