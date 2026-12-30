@@ -5378,7 +5378,7 @@ type ForecastCurrency struct {
 	// Examples: 0.00
 	EstimatedTax string `json:"estimated_tax"`
 
-	// FullMonths The full months of history the averages cover, at most 12.
+	// FullMonths Consecutive months through last month with bookings on every active account, excluding each first month, at most 12.
 	//
 	// Examples: 12
 	FullMonths int `json:"full_months"`
@@ -5396,13 +5396,26 @@ type ForecastCurrency struct {
 	// Examples: 200.00
 	Interest *string `json:"interest"`
 
-	// LeftPerMonth Usual income minus usual spending plus moved, minus the contracts that are no savings. Null without enough history.
+	// LeftPerMonth Usual income plus scheduled receipts minus usual spending plus moved, minus non-savings contracts. Null without enough history.
 	//
 	// Examples: 520.00
 	LeftPerMonth *string `json:"left_per_month"`
 
 	// Months The end of the running month and of the 12 months after it. Empty without enough history.
 	Months []ForecastMonth `json:"months"`
+
+	// ReceiptsPerMonth Average scheduled receipts over the next twelve full months.
+	//
+	// Examples: 1200.00
+	ReceiptsPerMonth *string `json:"receipts_per_month,omitempty"`
+
+	// Schedule Outstanding payments in this currency, including overdue payments.
+	Schedule *[]ForecastPayment `json:"schedule,omitempty"`
+
+	// SuggestIncome Income suggestions available without scheduled receipts.
+	//
+	// Examples: true
+	SuggestIncome *bool `json:"suggest_income,omitempty"`
 
 	// Usual The usual change per month. Null with fewer than 3 full months.
 	Usual *ForecastUsual `json:"usual"`
@@ -5454,6 +5467,34 @@ type ForecastMonth struct {
 	//
 	// Examples: 2026-06
 	Month string `json:"month"`
+
+	// Receipts Scheduled income included this month.
+	//
+	// Examples: 1200.00
+	Receipts *string `json:"receipts,omitempty"`
+}
+
+// ForecastPayment One scheduled receipt or cost for this view.
+type ForecastPayment struct {
+	// Amount Positive amount for this view.
+	//
+	// Examples: 1000.00
+	Amount string `json:"amount"`
+
+	// DueOn Original due date.
+	//
+	// Examples: 2026-06-30
+	DueOn string `json:"due_on"`
+
+	// Income True for a receipt, false for a cost.
+	//
+	// Examples: true
+	Income bool `json:"income"`
+
+	// Name Name of the entry.
+	//
+	// Examples: Salary
+	Name string `json:"name"`
 }
 
 // ForecastUsual What usually changes the balance per month.
@@ -5463,7 +5504,7 @@ type ForecastUsual struct {
 	// Examples: 450.00
 	Contracts string `json:"contracts"`
 
-	// Income Average income without the payments of contracts.
+	// Income Average income excluding settled recurring payments.
 	//
 	// Examples: 3000.00
 	Income string `json:"income"`
@@ -6054,6 +6095,19 @@ type ImportUnreadableRow struct {
 	Line int `json:"line"`
 }
 
+// IncomeChange An amount in force from one day until the following change.
+type IncomeChange struct {
+	// Amount Positive decimal amount.
+	//
+	// Examples: 2000.00
+	Amount string `json:"amount"`
+
+	// EffectiveOn First day with this amount.
+	//
+	// Examples: 2026-07-01
+	EffectiveOn string `json:"effective_on"`
+}
+
 // IncomeInput A positive receipt. Set suggestion_id on creation to confirm an estimate.
 type IncomeInput struct {
 	// AccountId The receiving account.
@@ -6065,6 +6119,9 @@ type IncomeInput struct {
 	//
 	// Examples: 120.00
 	Amount string `json:"amount"`
+
+	// AmountChanges Changes by effective date. Omitted dates keep their terms.
+	AmountChanges *[]IncomeChange `json:"amount_changes,omitempty"`
 
 	// CategoryId Saved category of the record.
 	//
@@ -6090,6 +6147,11 @@ type IncomeInput struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// EndsOn Last eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2027-01-01
+	EndsOn *string `json:"ends_on,omitempty"`
 
 	// Interval Use custom with both interval_count and interval_unit, for example 6 and month. Omit both fields for legacy schedules.
 	Interval ContractInterval `json:"interval"`
@@ -6118,6 +6180,11 @@ type IncomeInput struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000003
 	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
+	// StartsOn First eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2026-01-01
+	StartsOn *string `json:"starts_on,omitempty"`
 
 	// SuggestionId Latest receipt of the estimate.
 	//
@@ -7928,6 +7995,9 @@ type RecurringRow struct {
 	// Examples: 120.00
 	Amount string `json:"amount"`
 
+	// AmountChanges Changes by effective date. Omitted dates keep their terms.
+	AmountChanges *[]IncomeChange `json:"amount_changes,omitempty"`
+
 	// Arrears Unpaid contributions from earlier months.
 	//
 	// Examples: 50.00
@@ -7957,6 +8027,11 @@ type RecurringRow struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// EndsOn Last eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2027-01-01
+	EndsOn *string `json:"ends_on,omitempty"`
 
 	// Estimate Pending detection.
 	//
@@ -8030,6 +8105,11 @@ type RecurringRow struct {
 	//
 	// Examples: true
 	Saving bool `json:"saving"`
+
+	// StartsOn First eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2026-01-01
+	StartsOn *string `json:"starts_on,omitempty"`
 
 	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
 	//
@@ -8399,6 +8479,9 @@ type SavedIncome struct {
 	// Examples: 120.00
 	Amount string `json:"amount"`
 
+	// AmountChanges Changes by effective date. Omitted dates keep their terms.
+	AmountChanges *[]IncomeChange `json:"amount_changes,omitempty"`
+
 	// CategoryId Saved category of the record.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -8418,6 +8501,11 @@ type SavedIncome struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// EndsOn Last eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2027-01-01
+	EndsOn *string `json:"ends_on,omitempty"`
 
 	// Id Saved income.
 	//
@@ -8454,6 +8542,11 @@ type SavedIncome struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000003
 	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
+
+	// StartsOn First eligible day, inclusive. Omit to keep, empty to clear.
+	//
+	// Examples: 2026-01-01
+	StartsOn *string `json:"starts_on,omitempty"`
 
 	// UserId A signed-in member. Only for monthly household contributions. Supply at most one target.
 	//

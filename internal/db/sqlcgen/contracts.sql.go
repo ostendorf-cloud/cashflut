@@ -237,7 +237,8 @@ func (q *Queries) InsertContractRejection(ctx context.Context, arg InsertContrac
 }
 
 const listCharges = `-- name: ListCharges :many
-SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
+SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
        (CASE WHEN t.source = 'manual' THEN 'manual'
@@ -249,7 +250,6 @@ LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount < 0
   AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND ($3::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
 ORDER BY t.booking_date, t.id
@@ -265,6 +265,7 @@ type ListChargesParams struct {
 }
 
 type ListChargesRow struct {
+	Restricted       bool
 	ID               uuid.UUID
 	AccountID        uuid.UUID
 	SpaceID          uuid.UUID
@@ -281,8 +282,7 @@ type ListChargesRow struct {
 	Origin           string
 }
 
-// The booked outgoing payments from a day on that can be part of a contract: no transfer between
-// own accounts and no contribution. saving says that the category is one of saving.
+// The booked outgoing payments from a day on that can be part of a contract: restricted rows need an exact match. saving says that the category is one of saving.
 func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]ListChargesRow, error) {
 	rows, err := q.db.Query(ctx, listCharges,
 		arg.UserID,
@@ -299,6 +299,7 @@ func (q *Queries) ListCharges(ctx context.Context, arg ListChargesParams) ([]Lis
 	for rows.Next() {
 		var i ListChargesRow
 		if err := rows.Scan(
+			&i.Restricted,
 			&i.ID,
 			&i.AccountID,
 			&i.SpaceID,
@@ -469,7 +470,8 @@ func (q *Queries) ListContracts(ctx context.Context, userID uuid.UUID) ([]ListCo
 }
 
 const listIncome = `-- name: ListIncome :many
-SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
+SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
@@ -477,7 +479,6 @@ LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND t.amount > 0
   AND (t.booking_date >= CAST(CAST($2 AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND ($3::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
 ORDER BY t.booking_date, t.id
@@ -493,6 +494,7 @@ type ListIncomeParams struct {
 }
 
 type ListIncomeRow struct {
+	Restricted       bool
 	ID               uuid.UUID
 	AccountID        uuid.UUID
 	SpaceID          uuid.UUID
@@ -523,6 +525,7 @@ func (q *Queries) ListIncome(ctx context.Context, arg ListIncomeParams) ([]ListI
 	for rows.Next() {
 		var i ListIncomeRow
 		if err := rows.Scan(
+			&i.Restricted,
 			&i.ID,
 			&i.AccountID,
 			&i.SpaceID,

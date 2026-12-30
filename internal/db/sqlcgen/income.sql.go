@@ -157,6 +157,55 @@ func (q *Queries) GetOverviewSettings(ctx context.Context, userID uuid.UUID) (Ge
 	return i, err
 }
 
+const incomeBounds = `-- name: IncomeBounds :one
+SELECT amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
+FROM recurring_incomes WHERE id = $1 FOR UPDATE
+`
+
+type IncomeBoundsRow struct {
+	Amount   string
+	StartsOn string
+	EndsOn   string
+}
+
+func (q *Queries) IncomeBounds(ctx context.Context, id uuid.UUID) (IncomeBoundsRow, error) {
+	row := q.db.QueryRow(ctx, incomeBounds, id)
+	var i IncomeBoundsRow
+	err := row.Scan(&i.Amount, &i.StartsOn, &i.EndsOn)
+	return i, err
+}
+
+const incomePeriods = `-- name: IncomePeriods :many
+SELECT id, until_on::text AS until_on, amount::text AS amount FROM recurring_pattern_history
+WHERE recurring_income_id = $1 ORDER BY until_on LIMIT 2001
+`
+
+type IncomePeriodsRow struct {
+	ID      uuid.UUID
+	UntilOn string
+	Amount  string
+}
+
+func (q *Queries) IncomePeriods(ctx context.Context, id *uuid.UUID) ([]IncomePeriodsRow, error) {
+	rows, err := q.db.Query(ctx, incomePeriods, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IncomePeriodsRow{}
+	for rows.Next() {
+		var i IncomePeriodsRow
+		if err := rows.Scan(&i.ID, &i.UntilOn, &i.Amount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertIncomeRejection = `-- name: InsertIncomeRejection :exec
 INSERT INTO income_rejections (id, space_id, account_id, income_id, counterparty_name, counterparty_iban, amount,
     currency, billing_interval, last_received_on)
@@ -330,7 +379,7 @@ func (q *Queries) ListOverviewChoices(ctx context.Context, userID uuid.UUID) ([]
 
 const listRecurringIncomes = `-- name: ListRecurringIncomes :many
 
-SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
@@ -345,6 +394,8 @@ LIMIT 2000
 `
 
 type ListRecurringIncomesRow struct {
+	StartsOn         string
+	EndsOn           string
 	ID               uuid.UUID
 	CategoryID       *uuid.UUID
 	CategoryName     string
@@ -378,6 +429,8 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, userID uuid.UUID) ([
 	for rows.Next() {
 		var i ListRecurringIncomesRow
 		if err := rows.Scan(
+			&i.StartsOn,
+			&i.EndsOn,
 			&i.ID,
 			&i.CategoryID,
 			&i.CategoryName,
@@ -407,6 +460,36 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, userID uuid.UUID) ([
 	return items, nil
 }
 
+const setIncomeBounds = `-- name: SetIncomeBounds :exec
+UPDATE recurring_incomes SET starts_on = NULLIF($1::text,'')::date,
+    ends_on = NULLIF($2::text,'')::date WHERE id = $3
+`
+
+type SetIncomeBoundsParams struct {
+	StartsOn string
+	EndsOn   string
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetIncomeBounds(ctx context.Context, arg SetIncomeBoundsParams) error {
+	_, err := q.db.Exec(ctx, setIncomeBounds, arg.StartsOn, arg.EndsOn, arg.ID)
+	return err
+}
+
+const setLastAmount = `-- name: SetLastAmount :exec
+UPDATE recurring_incomes SET amount = CAST($1::text AS numeric), updated_at = now() WHERE id = $2
+`
+
+type SetLastAmountParams struct {
+	Amount string
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetLastAmount(ctx context.Context, arg SetLastAmountParams) error {
+	_, err := q.db.Exec(ctx, setLastAmount, arg.Amount, arg.ID)
+	return err
+}
+
 const setOverviewSettings = `-- name: SetOverviewSettings :exec
 INSERT INTO overview_settings (id, user_id, horizon, salary_income_id)
 VALUES ($1, $2, $3, $4)
@@ -427,6 +510,39 @@ func (q *Queries) SetOverviewSettings(ctx context.Context, arg SetOverviewSettin
 		arg.Horizon,
 		arg.SalaryIncomeID,
 	)
+	return err
+}
+
+const setPeriodAmount = `-- name: SetPeriodAmount :exec
+UPDATE recurring_pattern_history SET amount = CAST($1::text AS numeric), updated_at = now() WHERE id = $2
+`
+
+type SetPeriodAmountParams struct {
+	Amount string
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetPeriodAmount(ctx context.Context, arg SetPeriodAmountParams) error {
+	_, err := q.db.Exec(ctx, setPeriodAmount, arg.Amount, arg.ID)
+	return err
+}
+
+const splitIncomePeriod = `-- name: SplitIncomePeriod :exec
+INSERT INTO recurring_pattern_history(space_id, recurring_income_id, until_on, account_id, amount, currency,
+    counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit)
+SELECT space_id, $1::uuid, CAST($2::text AS date), account_id, amount, currency,
+    counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit
+FROM recurring_pattern_history WHERE recurring_pattern_history.id = $3
+`
+
+type SplitIncomePeriodParams struct {
+	Target   uuid.UUID
+	Boundary string
+	ID       uuid.UUID
+}
+
+func (q *Queries) SplitIncomePeriod(ctx context.Context, arg SplitIncomePeriodParams) error {
+	_, err := q.db.Exec(ctx, splitIncomePeriod, arg.Target, arg.Boundary, arg.ID)
 	return err
 }
 

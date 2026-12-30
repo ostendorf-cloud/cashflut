@@ -1144,9 +1144,13 @@ func TestMixedContractForecast(t *testing.T) {
 	p.connect()
 	a := p.account(bankstub.CurrentIBAN)
 	for _, unit := range []string{"EUR", "USD"} {
-		file := camtFile("10", [2]string{monthStart(-5), "17"})
+		file := camtFile("10", [2]string{monthStart(-5), "17"}, [2]string{monthStart(-4), "17"}, [2]string{monthStart(-3), "17"}, [2]string{monthStart(-2), "17"}, [2]string{monthStart(-1), "17"})
 		file.file = strings.ReplaceAll(file.file, "EUR", unit)
 		p.importFile(a.Id.String(), file)
+		if unit == "EUR" {
+			file.file = strings.ReplaceAll(file.file, bankstub.CurrentIBAN, bankstub.SavingsIBAN)
+			p.importFile(p.account(bankstub.SavingsIBAN).Id.String(), file)
+		}
 	}
 	body := contractBody(a.Id, "Paper", "7", "monthly", monthStart(1))
 	body["currency"] = "USD"

@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0017-scheduled-income-in-the-forecast
 date: 2026-12-28
 ---
 

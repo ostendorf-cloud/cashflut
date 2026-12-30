@@ -86,6 +86,7 @@ func TestForecastOfAPersonAndAHousehold(t *testing.T) {
 		1:  {Month: monthStart(1)[:7], Amount: "2650.00", Low: "2650.00", High: "2650.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
 		12: {Month: monthStart(12)[:7], Amount: "18600.00", Low: "18600.00", High: "18600.00", Contracts: "1000.00", EstimatedTax: "0.00", Interest: "0.00", Deposits: "0.00"},
 	} {
+		want.Receipts = new("0.00")
 		if diff := cmp.Diff(want, got.Months[i]); diff != "" {
 			t.Errorf("month %d: %s", i, diff)
 		}
@@ -392,5 +393,28 @@ func TestForecastCommonHistory(t *testing.T) {
 	got = p.euros("person")
 	if got.FullMonths != 3 || text(got.LeftPerMonth) != "100.00" {
 		t.Errorf("common history %d %s", got.FullMonths, text(got.LeftPerMonth))
+	}
+	p.book(pay.Id, "2026-06-10", "1000", "Employer")
+	input := incomeBody(pay.Id, "1000", "2026-06-25")
+	input.CounterpartyName = "Employer"
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	got = p.euros("person")
+	if got.Months[0].Amount != text(got.Balance) || got.Months[1].Amount != "1100.00" {
+		t.Errorf("early receipt %s %s %+v", got.Months[0].Amount, got.Months[1].Amount, got.Usual)
+	}
+}
+
+func TestForecastTransferRent(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Cash", "current", "0")
+	p.history(a.Id, 4, map[string]string{"Employer": "1000"})
+	p.history(a.Id, 4, map[string]string{"Rent": "-900"}, p.category(p.me.PersonalSpaceId, "transfers").Id)
+	rent := contractBody(a.Id, "Rent", "900", "monthly", monthStart(1))
+	rent["counterparty_name"] = "Rent"
+	p.do(http.MethodPost, "/v1/contracts", rent, http.StatusCreated, nil)
+	got := p.euros("person")
+	if text(got.LeftPerMonth) != "100.00" {
+		t.Errorf("rent %s %+v", text(got.LeftPerMonth), got.Usual)
 	}
 }

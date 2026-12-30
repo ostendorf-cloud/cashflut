@@ -129,3 +129,15 @@ func TestNetInterestRange(t *testing.T) {
 		t.Fatal("net interest must affect the whole range once")
 	}
 }
+
+func TestScheduledBonus(t *testing.T) {
+	t.Parallel()
+	c := course{
+		today: day(2026, time.June, 15), balance: rat(100), net: rat(-10), rest: rat(0), variance: rat(0),
+		receipts: []contract.Payment{payment(day(2026, time.June, 10), 100), payment(day(2027, time.February, 28), 1200)},
+	}
+	points := c.points()
+	if points[0].amount.Cmp(rat(200)) != 0 || points[8].low.Cmp(rat(1320)) != 0 || points[12].high.Cmp(rat(1280)) != 0 || perMonth(c.receipts, c.today, true).Cmp(rat(100)) != 0 {
+		t.Fatal("incorrect overdue or annual payment")
+	}
+}

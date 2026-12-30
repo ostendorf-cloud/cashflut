@@ -25,9 +25,9 @@ ORDER BY r.id
 LIMIT 5000;
 
 -- name: ListCharges :many
--- The booked outgoing payments from a day on that can be part of a contract: no transfer between
--- own accounts and no contribution. saving says that the category is one of saving.
-SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
+-- The booked outgoing payments from a day on that can be part of a contract: restricted rows need an exact match. saving says that the category is one of saving.
+SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
        (CASE WHEN t.source = 'manual' THEN 'manual'
@@ -39,7 +39,6 @@ LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND t.amount < 0
   AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND (sqlc.narg('after_date')::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
 ORDER BY t.booking_date, t.id
@@ -47,7 +46,8 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: ListIncome :many
 -- The incoming payments, with the exclusions, paging and order of ListCharges.
-SELECT t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
+SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
 FROM transactions t
 JOIN accounts a ON a.id = t.account_id
@@ -55,7 +55,6 @@ LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
 WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND t.amount > 0
   AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND COALESCE(k.kind, '') NOT IN ('transfer', 'contribution')
   AND (sqlc.narg('after_date')::text IS NULL
        OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
 ORDER BY t.booking_date, t.id

@@ -415,7 +415,7 @@ func TestOneOffAndSwitchUseTheSameClaims(t *testing.T) {
 			member.do(http.MethodPut, "/v1/transactions/"+choice.booking.String()+"/recurrence", gen.PaymentChoice{TargetId: &choice.target, Future: future}, 204, nil)
 		}
 		outlook, err := service.Outlook(t.Context(), owner.me.Id, contract.Person, day, next)
-		if err != nil || len(outlook.Paid) != 1 || outlook.Paid[0] != charge.Id || len(outlook.Payments) != 1 {
+		if err != nil || len(outlook.Paid) != 2 || outlook.Paid[0] != charge.Id || outlook.Paid[1] != receipt.Id || len(outlook.Payments) != 1 || len(outlook.Receipts) != 1 {
 			t.Fatal("outlook counted payment twice", err)
 		}
 		payment := outlook.Payments[0]
@@ -628,5 +628,55 @@ func TestPaymentOccurrenceAtEnd(t *testing.T) {
 				t.Fatal("wrong saved occurrence at contract end")
 			}
 		})
+	}
+}
+
+func TestDatedIncome(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Pay", "current", "0")
+	p.history(a.Id, 3, map[string]string{"Bills": "-900"})
+	input := incomeBody(a.Id, "1000", monthStart(1))
+	input.StartsOn = new(monthStart(1))
+	input.EndsOn = new(monthStart(3))
+	input.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: monthStart(2), Amount: "2000"}, {EffectiveOn: monthStart(3), Amount: "3000"}}
+	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	var report gen.RecurringReport
+	p.get("/v1/recurring", &report)
+	item := report.Groups[0].Items[0]
+	if item.Amount != "1000.00" || item.AmountChanges == nil || len(*item.AmountChanges) != 2 {
+		t.Fatal("future terms changed the current amount")
+	}
+	var data gen.DataExport
+	p.get("/v1/exports/data", &data)
+	saved := (*data.Accounts[0].RecurringIncomes)[0]
+	if saved.AmountChanges == nil || len(*saved.AmountChanges) != 2 || text(saved.EndsOn) != monthStart(3) {
+		t.Fatal("missing exported terms")
+	}
+	path := "/v1/recurring-incomes/" + item.Id.String()
+	input.StartsOn, input.EndsOn, input.AmountChanges = nil, nil, nil
+	p.do(http.MethodPut, path, input, 204, nil)
+	got := p.euros("person")
+	if text(got.ReceiptsPerMonth) != "500.00" || text(got.LeftPerMonth) != "-400.00" {
+		t.Fatal("incorrect goal average")
+	}
+	for i, want := range []string{"0.00", "1000.00", "2000.00", "3000.00", "0.00"} {
+		if text(got.Months[i].Receipts) != want {
+			t.Errorf("month %d: incorrect receipt", i)
+		}
+	}
+	input.StartsOn = new(monthStart(4))
+	p.do(http.MethodPut, path, input, 400, nil)
+	input.StartsOn = nil
+	input.EndsOn = new("")
+	input.AmountChanges = &[]gen.IncomeChange{{EffectiveOn: monthStart(2), Amount: "1900"}, {EffectiveOn: monthStart(2), Amount: "1800"}}
+	p.do(http.MethodPut, path, input, 400, nil)
+	if text(p.euros("person").ReceiptsPerMonth) != "500.00" {
+		t.Fatal("partial update")
+	}
+	input.AmountChanges = nil
+	p.do(http.MethodPut, path, input, 204, nil)
+	if text(p.euros("person").Months[4].Receipts) != "3000.00" {
+		t.Fatal("end date not cleared")
 	}
 }

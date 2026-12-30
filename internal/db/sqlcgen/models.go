@@ -784,6 +784,8 @@ type RecurringIncome struct {
 	UpdatedAt        time.Time
 	PersonID         *uuid.UUID
 	CategoryID       *uuid.UUID
+	StartsOn         pgtype.Date
+	EndsOn           pgtype.Date
 }
 
 type RecurringPatternHistory struct {

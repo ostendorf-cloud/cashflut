@@ -33,15 +33,15 @@ type course struct {
 	// the month and variance the one of the monthly change.
 	balance, net, rest, variance *big.Rat
 	// payments are the ones of the contracts that are still due.
-	payments []contract.Payment
+	payments, receipts []contract.Payment
 	// interest are expected interest payments and returning fixed-term deposits.
 	interest []interestEvent
 }
 
 // point is the balance expected at the end of a month, with the contracts, interest and deposits due in it.
 type point struct {
-	month                                                 time.Time
-	amount, low, high, contracts, interest, tax, deposits *big.Rat
+	month                                                           time.Time
+	amount, low, high, receipts, contracts, interest, tax, deposits *big.Rat
 }
 
 func firstOfMonth(day time.Time) time.Time {
@@ -89,14 +89,16 @@ func (c course) points() []point {
 	amount, change, from := c.balance, c.rest, time.Time{}
 	for i := range horizon + 1 {
 		start, end := month.AddDate(0, i, 0), month.AddDate(0, i+1, 0)
+		receipts := paid(c.receipts, from, end, true)
 		due := paid(c.payments, from, end, true)
 		intDue, depDue, tax := sumInterestEvents(c.interest, start, end)
 		amount = new(big.Rat).Sub(new(big.Rat).Add(amount, change), due)
+		amount.Add(amount, receipts)
 		amount = new(big.Rat).Add(amount, intDue)
 		amount = new(big.Rat).Add(amount, depDue)
 		around := spread(c.variance, new(big.Rat).Add(left, big.NewRat(int64(i), 1)))
 		out = append(out, point{
-			month: start, amount: amount, contracts: due, tax: tax, interest: intDue, deposits: depDue,
+			month: start, receipts: receipts, amount: amount, contracts: due, tax: tax, interest: intDue, deposits: depDue,
 			low: new(big.Rat).Sub(amount, around), high: new(big.Rat).Add(amount, around),
 		})
 		change, from = c.net, end

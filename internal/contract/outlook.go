@@ -18,6 +18,7 @@ import (
 
 // Payment is one payment of a contract that is still expected.
 type Payment struct {
+	Target    uuid.UUID
 	Late      bool
 	Estimate  bool
 	Name      string
@@ -31,9 +32,11 @@ type Payment struct {
 
 // Outlook is what the contracts say about the time ahead and about the past.
 type Outlook struct {
+	Targets               map[uuid.UUID]uuid.UUID
+	Receipts, Suggestions []Payment
 	// Payments are the ones still due, the overdue ones included.
 	Payments []Payment
-	// Paid are the transactions that paid a contract.
+	// Paid holds bookings that settled either direction.
 	Paid []uuid.UUID
 }
 
@@ -43,14 +46,21 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.read(ctx, userID, needs(ctx, userID, scope))
+	v, err := s.recurring(ctx, userID, scope, time.Time{})
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
-	out.Payments = expectedPayments(v.states, scope, until)
-	for _, charge := range v.charges {
-		if v.claimed[charge.ID] && !charge.Date.Before(since) {
-			out.Paid = append(out.Paid, charge.ID)
+	out.Targets = v.targets
+	out.Payments = expectedPayments(v.States, scope, until)
+	for _, r := range v.Receipts {
+		if r.PersonID == nil {
+			out.Receipts = append(out.Receipts, expectedPayments([]State{r}, scope, until)...)
+		}
+	}
+	out.Suggestions = expectedPayments(v.Estimates, scope, until)
+	for _, c := range v.claimed {
+		if !c.Date.Before(since) {
+			out.Paid = append(out.Paid, c.ID)
 		}
 	}
 	return out, nil
@@ -61,8 +71,18 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 	for _, state := range states {
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
+			for _, change := range state.Changes {
+				if due.Before(change.Effective) {
+					break
+				}
+				amount = rat(change.Amount)
+				if scope == Person {
+					amount.Mul(amount, state.Share)
+				}
+				amount = round2(amount)
+			}
 			out = append(out, Payment{
-				Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
+				Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
 		}
 	}
@@ -93,10 +113,10 @@ func matchEarlier(states []State, charges []*Charge, all map[uuid.UUID]bool, sin
 		for n := 2; ; n++ {
 			due := s.step(s.Due, -n)
 			from, to := due.AddDate(0, 0, -window), due.AddDate(0, 0, window)
-			if to.Before(since) || to.Before(s.start) {
+			if due.Before(s.Starts) || to.Before(since) || due.Before(s.start) {
 				break
 			}
-			if s.paid[due] != nil || !s.until.IsZero() && !due.Before(s.until) {
+			if s.final(due) || s.paid[due] != nil || !s.until.IsZero() && !due.Before(s.until) {
 				continue
 			}
 			var fits []*Charge

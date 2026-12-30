@@ -16,6 +16,20 @@ func toForecastCurrency(c forecast.Currency) gen.ForecastCurrency {
 		Months: []gen.ForecastMonth{}, AfterTax: c.AfterTax, EstimatedTax: c.EstimatedTax, Interest: optional(c.Interest), LeftPerMonth: optional(c.LeftPerMonth),
 		GoalsPerMonth: optional(c.GoalsPerMonth), GoalsState: (*gen.GoalsState)(optional(c.GoalsState)),
 	}
+	if c.SuggestIncome {
+		out.SuggestIncome = &c.SuggestIncome
+	}
+	out.ReceiptsPerMonth = optional(c.ReceiptsPerMonth)
+	var schedule []gen.ForecastPayment
+	for _, p := range c.Payments {
+		schedule = append(schedule, gen.ForecastPayment{Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2)})
+	}
+	for _, p := range c.Receipts {
+		schedule = append(schedule, gen.ForecastPayment{Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2), Income: true})
+	}
+	if len(schedule) > 0 {
+		out.Schedule = &schedule
+	}
 	if u := c.Usual; u != nil {
 		out.Usual = &gen.ForecastUsual{
 			Income: u.Income, Spending: u.Spending, Saved: u.Saved, Moved: u.Moved, Contracts: u.Contracts,
@@ -23,7 +37,7 @@ func toForecastCurrency(c forecast.Currency) gen.ForecastCurrency {
 	}
 	for _, m := range c.Months {
 		out.Months = append(out.Months, gen.ForecastMonth{
-			Month: m.Month, Amount: m.Amount, Low: m.Low, High: m.High, Contracts: m.Contracts,
+			Receipts: optional(m.Receipts), Month: m.Month, Amount: m.Amount, Low: m.Low, High: m.High, Contracts: m.Contracts,
 			AfterTax: c.AfterTax, EstimatedTax: m.EstimatedTax, Interest: m.Interest, Deposits: m.Deposits,
 		})
 	}

@@ -7069,8 +7069,56 @@ export interface components {
          * @enum {string}
          */
         ContractScope: "person" | "household";
+        /** @description An amount in force from one day until the following change. */
+        IncomeChange: {
+            /**
+             * @description First day with this amount.
+             * @example 2026-07-01
+             */
+            effective_on: string;
+            /**
+             * @description Positive decimal amount.
+             * @example 2000.00
+             */
+            amount: string;
+        };
+        /** @description One scheduled receipt or cost for this view. */
+        ForecastPayment: {
+            /**
+             * @description Name of the entry.
+             * @example Salary
+             */
+            name: string;
+            /**
+             * @description Original due date.
+             * @example 2026-06-30
+             */
+            due_on: string;
+            /**
+             * @description Positive amount for this view.
+             * @example 1000.00
+             */
+            amount: string;
+            /**
+             * @description True for a receipt, false for a cost.
+             * @example true
+             */
+            income: boolean;
+        };
         /** @description A positive receipt. Set suggestion_id on creation to confirm an estimate. */
         IncomeInput: {
+            /**
+             * @description First eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2026-01-01
+             */
+            starts_on?: string;
+            /**
+             * @description Last eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2027-01-01
+             */
+            ends_on?: string;
+            /** @description Changes by effective date. Omitted dates keep their terms. */
+            amount_changes?: components["schemas"]["IncomeChange"][];
             /**
              * Format: uuid
              * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
@@ -7212,6 +7260,18 @@ export interface components {
         /** @description Original entries before following bookings. */
         SavedIncome: {
             /**
+             * @description First eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2026-01-01
+             */
+            starts_on?: string;
+            /**
+             * @description Last eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2027-01-01
+             */
+            ends_on?: string;
+            /** @description Changes by effective date. Omitted dates keep their terms. */
+            amount_changes?: components["schemas"]["IncomeChange"][];
+            /**
              * Format: uuid
              * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
              * @example 01970000-0000-7000-8000-000000000003
@@ -7319,6 +7379,18 @@ export interface components {
         };
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
+            /**
+             * @description First eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2026-01-01
+             */
+            starts_on?: string;
+            /**
+             * @description Last eligible day, inclusive. Omit to keep, empty to clear.
+             * @example 2027-01-01
+             */
+            ends_on?: string;
+            /** @description Changes by effective date. Omitted dates keep their terms. */
+            amount_changes?: components["schemas"]["IncomeChange"][];
             /**
              * Format: uuid
              * @description An entry without sign-in. Only for monthly household contributions. Supply at most one target.
@@ -9011,6 +9083,18 @@ export interface components {
         /** @description The forecast of one currency. */
         ForecastCurrency: {
             /**
+             * @description Income suggestions available without scheduled receipts.
+             * @example true
+             */
+            suggest_income?: boolean;
+            /**
+             * @description Average scheduled receipts over the next twelve full months.
+             * @example 1200.00
+             */
+            receipts_per_month?: string;
+            /** @description Outstanding payments in this currency, including overdue payments. */
+            schedule?: components["schemas"]["ForecastPayment"][];
+            /**
              * @description Whether interest includes the estimated deduction.
              * @example false
              */
@@ -9036,7 +9120,7 @@ export interface components {
              */
             accounts_missing: number;
             /**
-             * @description The full months of history the averages cover, at most 12.
+             * @description Consecutive months through last month with bookings on every active account, excluding each first month, at most 12.
              * @example 12
              */
             full_months: number;
@@ -9050,7 +9134,7 @@ export interface components {
              */
             interest: string | null;
             /**
-             * @description Usual income minus usual spending plus moved, minus the contracts that are no savings. Null without enough history.
+             * @description Usual income plus scheduled receipts minus usual spending plus moved, minus non-savings contracts. Null without enough history.
              * @example 520.00
              */
             left_per_month: string | null;
@@ -9065,7 +9149,7 @@ export interface components {
         /** @description What usually changes the balance per month. */
         ForecastUsual: {
             /**
-             * @description Average income without the payments of contracts.
+             * @description Average income excluding settled recurring payments.
              * @example 3000.00
              */
             income: string;
@@ -9092,6 +9176,11 @@ export interface components {
         };
         /** @description The balance expected at the end of a month. */
         ForecastMonth: {
+            /**
+             * @description Scheduled income included this month.
+             * @example 1200.00
+             */
+            receipts?: string;
             /**
              * @description Whether interest includes the estimated deduction.
              * @example false

@@ -3,7 +3,7 @@
 -- name: ListRecurringIncomes :many
 -- The recurring_incomes of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the recurring_incomes are followed in.
-SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
@@ -98,3 +98,28 @@ ORDER BY 4,1,2,3 LIMIT 100001;
 
 -- name: DeleteContributionSchedules :exec
 DELETE FROM recurring_incomes WHERE account_id = @account_id AND person_id IS NOT NULL;
+
+-- name: SetIncomeBounds :exec
+UPDATE recurring_incomes SET starts_on = NULLIF(@starts_on::text,'')::date,
+    ends_on = NULLIF(@ends_on::text,'')::date WHERE id = @id;
+
+-- name: IncomeBounds :one
+SELECT amount::text AS amount, COALESCE(starts_on::text,'')::text AS starts_on, COALESCE(ends_on::text,'')::text AS ends_on
+FROM recurring_incomes WHERE id = @id FOR UPDATE;
+
+-- name: IncomePeriods :many
+SELECT id, until_on::text AS until_on, amount::text AS amount FROM recurring_pattern_history
+WHERE recurring_income_id = @id ORDER BY until_on LIMIT 2001;
+
+-- name: SetPeriodAmount :exec
+UPDATE recurring_pattern_history SET amount = CAST(@amount::text AS numeric), updated_at = now() WHERE id = @id;
+
+-- name: SetLastAmount :exec
+UPDATE recurring_incomes SET amount = CAST(@amount::text AS numeric), updated_at = now() WHERE id = @id;
+
+-- name: SplitIncomePeriod :exec
+INSERT INTO recurring_pattern_history(space_id, recurring_income_id, until_on, account_id, amount, currency,
+    counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit)
+SELECT space_id, @target::uuid, CAST(@boundary::text AS date), account_id, amount, currency,
+    counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit
+FROM recurring_pattern_history WHERE recurring_pattern_history.id = @id;

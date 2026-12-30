@@ -21,14 +21,23 @@ const (
 	Month NoticeUnit = "month"
 )
 
+// AmountChange applies to occurrences from Effective onward.
+type AmountChange struct {
+	Effective time.Time
+	Amount    string
+}
+
 // Terms are the values of a contract that a person enters.
 type Terms struct {
-	SavedCategory *uuid.UUID
-	CategoryName  string
-	ClearCategory bool
-	Booking       *uuid.UUID
-	AccountID     uuid.UUID
-	Name          string
+	Starts             time.Time
+	Changes            []AmountChange
+	StartEdit, EndEdit *string
+	SavedCategory      *uuid.UUID
+	CategoryName       string
+	ClearCategory      bool
+	Booking            *uuid.UUID
+	AccountID          uuid.UUID
+	Name               string
 	// Amount is a decimal string above zero.
 	Amount        string
 	Currency      string
@@ -237,6 +246,9 @@ func (f *follower) follow(c Contract, today time.Time) State {
 	}
 	window := c.window()
 	party := c.Party.compared()
+	for s.NextDue().Before(c.Starts) || s.NextDue().Before(f.start) {
+		s.steps++
+	}
 	if charge := f.claim(&s, party, c.step(c.Due, -1)); charge != nil {
 		s.LastCharge, s.earliest = charge.Date, charge.Amount
 	}
@@ -248,7 +260,7 @@ func (f *follower) follow(c Contract, today time.Time) State {
 		}
 		if charge := f.claim(&s, party, due); charge != nil {
 			s.Amount, s.LastCharge = charge.Text, charge.Date
-			if due.Before(lastReserved) {
+			if due.Before(lastReserved) || f.income && len(c.Changes) > 0 {
 				s.steps++
 			} else {
 				s.anchor, s.steps = charge.Date, 1
@@ -271,6 +283,9 @@ func (f *follower) follow(c Contract, today time.Time) State {
 //
 // Only the charges nearest to the amount are looked at, on each day of the window.
 func (f *follower) claim(s *State, party compared, due time.Time) *Charge {
+	if due.Before(s.Starts) || due.Before(f.start) || s.final(due) {
+		return nil
+	}
 	if charge := f.paid[due]; charge != nil {
 		s.Latest = charge
 		return charge

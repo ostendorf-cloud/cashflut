@@ -142,22 +142,41 @@ func (in input) resolve(today time.Time) view {
 		}
 		out.links[id] = link
 	}
-	automatic := slices.DeleteFunc(slices.Clone(in.charges), func(c *Charge) bool { return reserved[c.ID] })
+	in.reserveExact(reserved, occurrences, &out)
+	automatic := slices.DeleteFunc(slices.Clone(in.charges), func(c *Charge) bool { return c.Restricted || reserved[c.ID] })
 	series := Detect(automatic, today)
 	f := follower{charges: newIndex(automatic, series), claimed: out.claimed, links: out.links, income: in.income}
 	var periods []State
 	for _, c := range in.contracts {
 		f.paid = occurrences[c.ID]
 		f.start = time.Time{}
-		for _, old := range in.patterns[c.ID] {
+		for i, old := range in.patterns[c.ID] {
+			if in.income {
+				next := c.Amount
+				if i+1 < len(in.patterns[c.ID]) {
+					next = in.patterns[c.ID][i+1].terms.Amount
+				}
+				c.Changes = append(c.Changes, AmountChange{Effective: old.until, Amount: next})
+				if old.until.After(today) {
+					continue
+				}
+			}
 			previous := c
 			previous.Terms = old.terms
+			previous.Starts, previous.Ends = c.Starts, c.Ends
 			f.end = old.until
 			periods = append(periods, f.follow(previous, old.until.AddDate(0, 0, -1)))
 			f.start = old.until
 		}
 		f.end = time.Time{}
+		if in.income {
+			t, _, _ := in.at(c, today)
+			c.Amount = t.Amount
+		}
 		current := f.follow(c, today)
+		if in.income && len(c.Changes) > 0 {
+			current.Amount = c.Amount
+		}
 		periods = append(periods, current)
 		out.states = append(out.states, current)
 	}
@@ -199,7 +218,7 @@ func surrounding(t Terms, date time.Time) (time.Time, time.Time) {
 func (in input) hasOccurrence(c Contract, date time.Time) bool {
 	terms, _, _ := in.at(c, date)
 	before, _ := surrounding(terms, date)
-	return before.Equal(date) && !c.final(date)
+	return before.Equal(date) && !date.Before(c.Starts) && !c.final(date)
 }
 
 // A payment near a switch may be closer to an occurrence on the other schedule.
@@ -411,7 +430,7 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 			}
 			due := in.nearestOccurrence(c, date)
 			if choice.Future {
-				if choice.Due != nil || c.final(date) || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) {
+				if choice.Due != nil || date.Before(c.Starts) || c.final(date) || !validDay(date) || date.Before(AddMonths(s.today(), -12*maxDueAgeYears)) {
 					return fault.Invalid
 				}
 				due = date
@@ -423,6 +442,9 @@ func (s *Service) Choose(ctx context.Context, user, id uuid.UUID, choice Choice)
 				if err != nil || !validDay(due) || !in.hasOccurrence(c, due) {
 					return fault.Invalid
 				}
+			}
+			if due.Before(c.Starts) || c.final(due) {
+				return fault.Invalid
 			}
 			return savePayment(ctx, q, id, c.ID, row, due)
 		}
@@ -564,4 +586,58 @@ func lockPayment(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (s
 		return sqlcgen.ReadPaymentRow{}, err
 	}
 	return q.ReadPayment(ctx, sqlcgen.ReadPaymentParams{ID: id, UserID: user})
+}
+
+// reserveExact keeps labelled movements out of detection. Only a unique
+// counterparty, amount and occurrence can settle a confirmed entry.
+func (in input) reserveExact(reserved map[uuid.UUID]bool, occurrences map[uuid.UUID]map[time.Time]*Charge, out *view) {
+	type occurrence struct {
+		id  uuid.UUID
+		due time.Time
+	}
+	candidates := map[occurrence][]*Charge{}
+	names := map[uuid.UUID]string{}
+	for _, payment := range in.charges {
+		if reserved[payment.ID] || (!payment.Restricted && !in.income) {
+			continue
+		}
+		var matches []occurrence
+		for _, c := range in.contracts {
+			t, _, _ := in.at(c, payment.Date)
+			if payment.AccountID != t.AccountID || payment.Currency != t.Currency || !t.Party.compared().same(payment.Party.compared()) || payment.Amount.Cmp(rat(t.Amount)) != 0 {
+				continue
+			}
+			due := in.nearestOccurrence(c, payment.Date)
+			distance := abs(days(due, payment.Date))
+			window := t.window()
+			if in.income && t.Interval == Monthly && payment.Date.Before(due) {
+				window = 15
+			}
+			if distance > window || !in.hasOccurrence(c, due) || occurrences[c.ID][due] != nil {
+				continue
+			}
+			if !payment.Restricted && distance <= t.window() {
+				continue
+			}
+			matches = append(matches, occurrence{c.ID, due})
+			names[c.ID] = c.Name
+		}
+		if len(matches) == 1 {
+			key := matches[0]
+			candidates[key] = append(candidates[key], payment)
+		}
+	}
+	for key, list := range candidates {
+		if len(list) != 1 {
+			continue
+		}
+		payment := list[0]
+		if occurrences[key.id] == nil {
+			occurrences[key.id] = map[time.Time]*Charge{}
+		}
+		occurrences[key.id][key.due] = payment
+		reserved[payment.ID] = true
+		out.claimed[payment.ID] = true
+		out.links[payment.ID] = Link{Target: key.id, Name: names[key.id], Income: in.income, Due: key.due}
+	}
 }

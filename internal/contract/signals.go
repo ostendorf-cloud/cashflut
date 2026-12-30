@@ -20,6 +20,8 @@ const minIncomes = 3
 
 // Signals is what the notifications of a person are computed from.
 type Signals struct {
+	claimed      []*Charge
+	targets      map[uuid.UUID]uuid.UUID
 	Preferences  Preferences
 	Cutoff       time.Time
 	Fallback     bool
@@ -86,6 +88,15 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 	if err != nil {
 		return out, err
 	}
+	out.targets = map[uuid.UUID]uuid.UUID{}
+	for _, v := range []view{costs, receipts} {
+		for _, c := range v.charges {
+			if v.claimed[c.ID] {
+				out.claimed = append(out.claimed, c)
+				out.targets[c.ID] = v.links[c.ID].Target
+			}
+		}
+	}
 	out.States, out.Charges, out.Receipts = costs.states, costs.charges, slices.Concat(receipts.states, incoming.contributions)
 	accounts := map[uuid.UUID]sqlcgen.ListAccountsRow{}
 	for _, a := range out.Accounts {
@@ -121,6 +132,9 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 			due := salary.NextDue()
 			for n := 1; !due.After(today) || salary.paid[due] != nil; n++ {
 				due = salary.due(n)
+			}
+			if salary.final(due) {
+				continue
 			}
 			out.Cutoff = due.AddDate(0, 0, -1)
 			out.Fallback = false
@@ -177,7 +191,7 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			}
 			out = append(out, &Charge{
 				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
-				Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
+				Restricted: row.Restricted, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
 			})
 		}
 		if len(rows) < pageRows {

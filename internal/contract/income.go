@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math/big"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -108,6 +109,18 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 				Name: r.CounterpartyName,
 				IBAN: r.CounterpartyIban,
 			},
+		}
+		if r.StartsOn != "" {
+			t.Starts, err = parseDay(r.StartsOn)
+			if err != nil {
+				return in, nil, err
+			}
+		}
+		if r.EndsOn != "" {
+			t.Ends, err = parseDay(r.EndsOn)
+			if err != nil {
+				return in, nil, err
+			}
 		}
 		c := Contract{
 			ID: r.ID, SpaceID: r.SpaceID, Household: r.SpaceKind == "household",
@@ -219,13 +232,19 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			if suggestionID != nil || t.Booking != nil {
 				return fault.Invalid
 			}
-			return changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
+			if err := prepareIncome(ctx, q, *id, &t, s.today()); err != nil {
+				return err
+			}
+			if err := changed(q.UpdateRecurringIncome(ctx, sqlcgen.UpdateRecurringIncomeParams{
 				CategoryID: t.SavedCategory, ClearCategory: t.ClearCategory, ID: *id, SpaceID: space, AccountID: t.AccountID, Name: t.Name, Amount: t.Amount,
 				Currency: t.Currency, BillingInterval: string(t.Interval),
 				IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit),
 				DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
 				PersonID: target, CounterpartyIban: t.Party.IBAN,
-			}))
+			})); err != nil {
+				return err
+			}
+			return saveDates(ctx, q, *id, space, t)
 		}
 		n, err := q.CountRecurringIncomes(ctx, space)
 		if err != nil {
@@ -253,6 +272,9 @@ func (s *Service) SaveIncome(ctx context.Context, user uuid.UUID, id, suggestion
 			DueOn: t.Due.Format(time.DateOnly), CounterpartyName: t.Party.Name,
 			PersonID: target, CounterpartyIban: t.Party.IBAN,
 		})
+		if err == nil {
+			err = saveDates(ctx, q, key, space, t)
+		}
 		if err == nil {
 			err = linkNew(ctx, q, user, key, space, t, true)
 		}
@@ -355,4 +377,94 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 			s.steps++
 		}
 	}
+}
+
+// prepareIncome edits the amount in force today without replacing a later raise.
+func prepareIncome(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, t *Terms, today time.Time) error {
+	old, err := q.IncomeBounds(ctx, id)
+	if db.IsNoRows(err) {
+		return fault.NotFound
+	}
+	if err != nil {
+		return err
+	}
+	if t.StartEdit == nil {
+		t.StartEdit = &old.StartsOn
+	}
+	if t.EndEdit == nil {
+		t.EndEdit = &old.EndsOn
+	}
+	periods, err := q.IncomePeriods(ctx, &id)
+	if err != nil {
+		return err
+	}
+	for _, p := range periods {
+		if p.UntilOn > today.Format(time.DateOnly) {
+			err = q.SetPeriodAmount(ctx, sqlcgen.SetPeriodAmountParams{ID: p.ID, Amount: t.Amount})
+			t.Amount = old.Amount
+			return err
+		}
+	}
+	return nil
+}
+
+func saveDates(ctx context.Context, q *sqlcgen.Queries, id, space uuid.UUID, t Terms) error {
+	start, end := value(t.StartEdit), value(t.EndEdit)
+	for _, date := range []string{start, end} {
+		if date != "" {
+			day, err := parseDay(date)
+			if err != nil || !validDay(day) {
+				return fault.Invalid
+			}
+		}
+	}
+	if end != "" && start > end || len(t.Changes) > 120 {
+		return fault.Invalid
+	}
+	if err := q.SetIncomeBounds(ctx, sqlcgen.SetIncomeBoundsParams{ID: id, StartsOn: start, EndsOn: end}); err != nil {
+		return err
+	}
+	if len(t.Changes) == 0 {
+		return nil
+	}
+	periods, err := q.IncomePeriods(ctx, &id)
+	if err != nil {
+		return err
+	}
+	if len(periods) > 2000 {
+		return fault.LimitReached
+	}
+	slices.SortFunc(t.Changes, func(a, b AmountChange) int { return a.Effective.Compare(b.Effective) })
+	for i, change := range t.Changes {
+		if !validDay(change.Effective) || i > 0 && change.Effective.Equal(t.Changes[i-1].Effective) || !amountPattern.MatchString(change.Amount) || rat(change.Amount).Sign() <= 0 {
+			return fault.Invalid
+		}
+		day := change.Effective.Format(time.DateOnly)
+		index, boundary := slices.BinarySearchFunc(periods, day, func(p sqlcgen.IncomePeriodsRow, d string) int { return strings.Compare(p.UntilOn, d) })
+		if boundary {
+			index++
+		}
+		if index < len(periods) {
+			p := periods[index]
+			if !boundary {
+				if err := q.SplitIncomePeriod(ctx, sqlcgen.SplitIncomePeriodParams{Target: id, ID: p.ID, Boundary: day}); err != nil {
+					return err
+				}
+			}
+			if err := q.SetPeriodAmount(ctx, sqlcgen.SetPeriodAmountParams{ID: p.ID, Amount: change.Amount}); err != nil {
+				return err
+			}
+			continue
+		}
+		if !boundary {
+			if err := q.SavePattern(ctx, sqlcgen.SavePatternParams{SpaceID: space, RecurringIncomeID: &id, UntilOn: day, AccountID: t.AccountID, Amount: t.Amount, Currency: t.Currency, CounterpartyName: t.Party.Name, CounterpartyIban: t.Party.IBAN, DueOn: t.Due.Format(time.DateOnly), BillingInterval: string(t.Interval), IntervalCount: optional(t.IntervalCount), IntervalUnit: optional(t.IntervalUnit)}); err != nil {
+				return err
+			}
+		}
+		t.Amount = change.Amount
+		if err := q.SetLastAmount(ctx, sqlcgen.SetLastAmountParams{ID: id, Amount: t.Amount}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
