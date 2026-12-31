@@ -234,6 +234,18 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if strings.HasSuffix(source.Path, "_booking_attributions.sql") {
+			if _, err := conn.ExecContext(t.Context(), `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+				SELECT id,space_id,booking_date,'personal',100,'ordinary',false FROM transactions LIMIT 1`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "booking history") {
+				t.Fatal("expected protection for booking history", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM booking_attributions"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_household_counting.sql") {
 			if _, err := conn.ExecContext(t.Context(), "INSERT INTO overview_settings(id,user_id,household_mode) SELECT uuidv7(),id,'contributions' FROM users LIMIT 1"); err != nil {
 				t.Fatal(err)

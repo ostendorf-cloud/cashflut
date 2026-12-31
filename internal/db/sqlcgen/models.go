@@ -176,6 +176,20 @@ type BankLogo struct {
 	UpdatedAt   time.Time
 }
 
+type BookingAttribution struct {
+	ID                uuid.UUID
+	TransactionID     uuid.UUID
+	SpaceID           uuid.UUID
+	BookingDate       string
+	AccountKind       string
+	Percent           pgtype.Numeric
+	Flow              string
+	Verified          bool
+	HouseholdPersonID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type Budget struct {
 	ID             uuid.UUID
 	SpaceID        uuid.UUID

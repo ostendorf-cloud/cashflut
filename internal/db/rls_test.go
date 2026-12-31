@@ -144,6 +144,12 @@ func seed(t *testing.T, owner *pgxpool.Pool, p person, household uuid.UUID) {
 		}
 		exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
 			VALUES ($3, $1, $2, 'k', current_date, 1, 'EUR', 'r', 'k')`, space, account, transaction)
+		exec(t, owner, `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+			SELECT $1,id,current_date,kind,100,'ordinary',true FROM spaces WHERE id=$2`, transaction, space)
+		if space == household {
+			exec(t, owner, `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+				VALUES ($1,$2,current_date,'household',50,'ordinary',true)`, transaction, p.personal)
+		}
 		purchase := uuid.New()
 		exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
 			VALUES ($3, $1, $2, 'purchase', current_date, -1, 'EUR', 'r', 'k')`, space, account, purchase)
@@ -329,6 +335,12 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	// A move can leave a fact in a visible reporting space after its source becomes private.
+	exec(t, owner, `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+		VALUES ($1,$2,current_date,'household',100,'receipt',true), ($1,$3,current_date,'household',50,'ordinary',true)`,
+		anna.transaction, household, ben.personal)
+	exec(t, owner, `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+		VALUES ($1,$2,current_date,'household',50,'ordinary',true)`, ben.sharedTransaction, anna.personal)
 	inTx(t, app, stranger.id, func(tx pgx.Tx) {
 		result, err := tx.Exec(t.Context(), "UPDATE categories SET color='green' WHERE id=$1", anna.category)
 		if err != nil || result.RowsAffected() != 0 {
@@ -438,6 +450,7 @@ func TestPolicies(t *testing.T) {
 		"deletion_confirmations":       {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"account_arrangement_settings": {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"overview_settings":            {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"booking_attributions":         {anna.id: 5, ben.id: 4, stranger.id: 1},
 		"overview_account_choices":     {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"recurring_incomes":            {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"income_rejections":            {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -533,6 +546,8 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO ai_subject_totals(subject_id,source,day) VALUES ('foreign','own',current_date)`] = nil
 		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
 		statements[`INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`] = []any{anna.personal, anna.transaction}
+		statements[`INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+			VALUES ($1,$2,current_date,'personal',100,'ordinary',true)`] = []any{anna.transaction, stranger.personal}
 		statements[`INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date+1,1,'EUR','','',current_date,'monthly')`] = []any{anna.personal, anna.account, anna.contract}
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
