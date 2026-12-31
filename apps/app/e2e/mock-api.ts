@@ -1089,6 +1089,7 @@ createServer(async (request, response) => {
         ? [
             {
               id: id(811),
+              household_destination_id: household ? undefined : joint.id,
               account_id: joint.id,
               account: joint.name,
               name: household ? 'Alex' : joint.name,

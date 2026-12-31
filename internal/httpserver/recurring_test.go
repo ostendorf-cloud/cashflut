@@ -1253,3 +1253,37 @@ func TestMemberContributionSchedule(t *testing.T) {
 		t.Fatal("summary differs from contribution row")
 	}
 }
+
+func TestRecurringHouseholdTransfers(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	for _, days := range []int{62, 31, 0} {
+		x := a.book(own.Id, ago(days), "-800", "Home")
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", jointIBAN, x.Id)
+	}
+	a.resort(a.me.PersonalSpaceId)
+	if len(a.suggestions()) != 0 {
+		t.Fatal("transfer suggested in share mode")
+	}
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	offered := a.suggestions()
+	if len(offered) != 1 || len(b.suggestions()) != 0 {
+		t.Fatal("expected one private contribution suggestion")
+	}
+	a.confirm(offered[0])
+	var r gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &r)
+	if len(r.Totals) != 1 || r.Totals[0].Fixed != "800.00" || (*r.Rows)[0].Name != "Joint" {
+		t.Fatal("expected a single contribution to Joint")
+	}
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	a.get("/v1/recurring?layout=page", &r)
+	if len(r.Totals) != 0 || len(a.contracts("")) != 1 {
+		t.Fatal("mode switch must hide but retain the contribution")
+	}
+}

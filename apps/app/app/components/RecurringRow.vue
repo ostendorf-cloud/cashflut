@@ -19,6 +19,7 @@ const monthly = computed(() =>
 const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.sort.next')))
 const subtitle = computed(() => {
   const item = props.item
+  if (item.household_destination_id) return t('counting.transfers')
   return [
     item.account,
     category.value,

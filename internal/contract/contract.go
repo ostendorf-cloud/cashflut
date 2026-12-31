@@ -157,7 +157,7 @@ func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 			}
 			out = append(out, &Charge{
 				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
-				Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
+				HouseholdTransfer: row.HouseholdTransfer, Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
 				Stored: row.CreatedAt, Origin: row.Origin,
 			})
 		}
@@ -245,16 +245,10 @@ func (s *Service) compute(ctx context.Context, in input) (v view, err error) {
 	return v, nil
 }
 
-// read computes the view of a person after the transaction has ended. check runs inside it first,
-// when it is not nil.
-func (s *Service) read(ctx context.Context, userID uuid.UUID, scope Scope, check func(*sqlcgen.Queries) error) (v view, err error) {
+// read computes the view of a person after the transaction has ended.
+func (s *Service) read(ctx context.Context, userID uuid.UUID, scope Scope) (v view, err error) {
 	var in input
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if check != nil {
-			if err := check(q); err != nil {
-				return err
-			}
-		}
 		in, err = s.fetch(ctx, q, userID, scope)
 		return err
 	})
@@ -273,7 +267,7 @@ func inSpace[T any](items []T, spaceID *uuid.UUID, space func(T) uuid.UUID) []T 
 
 // List returns the contracts of the own spaces, or of one of them.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]State, error) {
-	v, err := s.read(ctx, userID, Person, nil)
+	v, err := s.read(ctx, userID, Person)
 	if err != nil {
 		return nil, fmt.Errorf("list the contracts: %w", err)
 	}
@@ -297,7 +291,7 @@ func suggestion(series *Series) Suggestion {
 
 // Suggestions returns the recurring payments that are no contract yet.
 func (s *Service) Suggestions(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]Suggestion, error) {
-	v, err := s.read(ctx, userID, Person, nil)
+	v, err := s.read(ctx, userID, Person)
 	if err != nil {
 		return nil, fmt.Errorf("list the suggestions: %w", err)
 	}
@@ -372,7 +366,7 @@ func (s *Service) overview(ctx context.Context, userID uuid.UUID, scope Scope, w
 		}
 		entries = v.States
 	} else {
-		v, err := s.read(ctx, userID, scope, nil)
+		v, err := s.read(ctx, userID, scope)
 		if err != nil {
 			return nil, Summary{}, fmt.Errorf("list the contracts: %w", err)
 		}
@@ -642,7 +636,7 @@ func (s *Service) Delete(ctx context.Context, userID, id uuid.UUID) error {
 // Reject turns a suggestion down, by the ID it has now. The suggestion is found before the spaces
 // are locked, so that the others of a household do not wait for the computation.
 func (s *Service) Reject(ctx context.Context, userID, id uuid.UUID) error {
-	v, err := s.read(ctx, userID, Person, nil)
+	v, err := s.read(ctx, userID, Person)
 	if err != nil {
 		return fmt.Errorf("find the suggestion: %w", err)
 	}

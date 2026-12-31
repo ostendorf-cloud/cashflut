@@ -8688,6 +8688,11 @@ type RecurringRow struct {
 	// Examples: 120.00
 	FullAmount string `json:"full_amount"`
 
+	// HouseholdDestinationId Receiving household account for a contribution in the personal report.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	HouseholdDestinationId *openapi_types.UUID `json:"household_destination_id,omitempty"`
+
 	// Id Contract, saved income or last receipt.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001

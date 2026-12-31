@@ -65,12 +65,21 @@ const accountsQuery = useAccountsQuery()
 const accounts = computed(() => accountsQuery.data.value?.items ?? [])
 const accountName = (id: string) => accounts.value.find((account) => account.id === id)?.name ?? ''
 
-function inView<T extends { space_id: string }>(items: T[] | undefined): T[] {
-  return (items ?? []).filter((item) =>
-    view.value === 'person'
-      ? !paymentsOnly.value || item.space_id !== session.household?.id
-      : item.space_id === session.household?.id,
-  )
+const destinations = computed(
+  () =>
+    new Set(
+      accounts.value.flatMap((a) =>
+        a.space.kind === 'household' && a.enabled !== false && a.iban ? [normalizeIban(a.iban)] : [],
+      ),
+    ),
+)
+function inView<T extends { space_id: string; counterparty_iban?: string }>(items: T[] | undefined): T[] {
+  return (items ?? []).filter((item) => {
+    const shared = item.space_id === session.household?.id
+    if (view.value === 'household') return shared
+    if (paymentsOnly.value) return !shared
+    return shared || !item.counterparty_iban || !destinations.value.has(normalizeIban(item.counterparty_iban))
+  })
 }
 const narrow = window.matchMedia('(width < 48rem)')
 const compact = ref(narrow.matches)
@@ -124,7 +133,8 @@ const sections = computed(() => {
   return groups.flatMap(({ key, title }) => {
     const items = rows.value.filter((row) => {
       if (row.contract?.ended) return false
-      if (row.user_id || row.person_id) return key === (row.direction === 'cost' ? 'payments' : 'receipts')
+      if (row.household_destination_id || row.user_id || row.person_id)
+        return key === (row.direction === 'cost' ? 'payments' : 'receipts')
       if (!household && row.contract && row.contract.space_id === session.household?.id)
         return key === 'shared'
       return row.direction === key

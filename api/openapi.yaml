@@ -12349,6 +12349,11 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        household_destination_id:
+          type: "string"
+          format: "uuid"
+          description: "Receiving household account for a contribution in the personal report."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         my_amount: { type: "string", description: "Personal part of the payment.", examples: ["50.00"] }
         charges: { type: "integer", description: "Matching bookings behind a suggestion.", examples: [3] }
         direction: { type: "string", description: "Cost or receipt.", enum: ["cost", "income"], examples: ["cost"] }

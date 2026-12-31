@@ -245,7 +245,14 @@ func (in input) resolve(ctx context.Context, today time.Time) view {
 			state.Latest, state.LastCharge = last, last.Date
 		}
 	}
-	out.offered = Offered(series, out.claimed, in.rejections, today)
+	// Transfers can suggest a schedule, but only exact or explicit links settle it.
+	var transfers []*Charge
+	for _, c := range in.charges {
+		if c.HouseholdTransfer && c.Restricted && !reserved[c.ID] && !out.claimed[c.ID] {
+			transfers = append(transfers, c)
+		}
+	}
+	out.offered = Offered(append(series, Detect(transfers, today)...), out.claimed, in.rejections, today)
 	return out
 }
 

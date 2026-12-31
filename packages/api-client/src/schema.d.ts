@@ -7622,6 +7622,12 @@ export interface components {
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
             /**
+             * Format: uuid
+             * @description Receiving household account for a contribution in the personal report.
+             * @example 01970000-0000-7000-8000-000000000003
+             */
+            household_destination_id?: string;
+            /**
              * @description Personal part of the payment.
              * @example 50.00
              */
