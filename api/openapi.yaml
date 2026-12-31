@@ -7610,6 +7610,7 @@ paths:
       summary: "The statistics of a month"
       description: "Income, spending, categories, counterparties and balances of the chosen month and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: true
@@ -7647,6 +7648,7 @@ paths:
       summary: "The net worth over 13 months"
       description: "What is owned and owed at the end of the chosen month and of the 12 before it, today for the running month, per currency. Nothing is converted. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full. A loan always counts as a minus."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "all"
           in: "query"
           description: "Include history from the first record instead of the last thirteen months."
@@ -15967,6 +15969,11 @@ components:
       description: "The figures of a month, per currency."
       required: ["view", "month", "currencies"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Number of bookings without a quote in the monthly EUR series."
+          examples: [1]
         view:
           $ref: "#/components/schemas/StatisticsView"
         month:

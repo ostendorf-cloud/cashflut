@@ -11055,6 +11055,11 @@ export interface components {
         StatisticsFigure: "income" | "spending" | "remaining" | "saved" | "after_saving";
         /** @description The figures of a month, per currency. */
         Statistics: {
+            /**
+             * @description Number of bookings without a quote in the monthly EUR series.
+             * @example 1
+             */
+            excluded_bookings?: number;
             view: components["schemas"]["StatisticsView"];
             /**
              * @description The chosen month.
@@ -19468,6 +19473,8 @@ export interface operations {
     getStatistics: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Whose figures.
                  * @example person
@@ -19503,6 +19510,8 @@ export interface operations {
     getNetWorth: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Include history from the first record instead of the last thirteen months.
                  * @example true

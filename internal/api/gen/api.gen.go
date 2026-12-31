@@ -2090,6 +2090,21 @@ func (e ExportRecurringParamsOrder) Valid() bool {
 	}
 }
 
+// Defines values for GetNetWorthParamsReporting.
+const (
+	GetNetWorthParamsReportingEUR GetNetWorthParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetNetWorthParamsReporting enum.
+func (e GetNetWorthParamsReporting) Valid() bool {
+	switch e {
+	case GetNetWorthParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetOverviewParamsReporting.
 const (
 	GetOverviewParamsReportingEUR GetOverviewParamsReporting = "EUR"
@@ -2243,6 +2258,21 @@ func (e GetSortingParamsSection) Valid() bool {
 	case Suggested:
 		return true
 	case Unsorted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetStatisticsParamsReporting.
+const (
+	GetStatisticsParamsReportingEUR GetStatisticsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetStatisticsParamsReporting enum.
+func (e GetStatisticsParamsReporting) Valid() bool {
+	switch e {
+	case GetStatisticsParamsReportingEUR:
 		return true
 	default:
 		return false
@@ -9516,6 +9546,11 @@ type Statistics struct {
 	// Currencies One entry per currency. Nothing is converted.
 	Currencies []StatisticsCurrency `json:"currencies"`
 
+	// ExcludedBookings Number of bookings without a quote in the monthly EUR series.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Month The chosen month.
 	//
 	// Examples: 2026-01
@@ -10727,6 +10762,9 @@ type ListReceivedInvitationsParams struct {
 
 // GetNetWorthParams defines parameters for GetNetWorth.
 type GetNetWorthParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetNetWorthParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// All Include history from the first record instead of the last thirteen months.
 	All *bool `form:"all,omitempty" json:"all,omitempty"`
 
@@ -10736,6 +10774,9 @@ type GetNetWorthParams struct {
 	// Month The chosen month.
 	Month string `form:"month" json:"month"`
 }
+
+// GetNetWorthParamsReporting defines parameters for GetNetWorth.
+type GetNetWorthParamsReporting string
 
 // ListOpenPurchasesParams defines parameters for ListOpenPurchases.
 type ListOpenPurchasesParams struct {
@@ -10952,12 +10993,18 @@ type UndoSortingJSONBody struct {
 
 // GetStatisticsParams defines parameters for GetStatistics.
 type GetStatisticsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetStatisticsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
 	// Month The chosen month.
 	Month string `form:"month" json:"month"`
 }
+
+// GetStatisticsParamsReporting defines parameters for GetStatistics.
+type GetStatisticsParamsReporting string
 
 // ListStatisticsTransactionsParams defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParams struct {
@@ -15317,6 +15364,19 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetNetWorthParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "all" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -17097,6 +17157,19 @@ func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetStatisticsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "view" -------------
 

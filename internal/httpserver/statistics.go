@@ -74,12 +74,28 @@ func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObjec
 	}
 	defer leave()
 	p := r.Params
-	currencies, err := a.Statistics.Get(ctx, userFrom(ctx).ID, string(p.View), p.Month)
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.GetStatistics200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.StatisticsCurrency{}}
+	if p.Reporting != nil {
+		out.ExcludedBookings = new(int)
+	}
 	for _, c := range currencies {
+		if p.Reporting != nil {
+			kept := c.Months[:0]
+			for _, m := range c.Months {
+				*out.ExcludedBookings += int(m.Excluded)
+				if m.Valued != 0 || m.Excluded == 0 {
+					kept = append(kept, m)
+				}
+			}
+			c.Months = kept
+		}
 		out.Currencies = append(out.Currencies, toCurrency(c))
 	}
 	return out, nil
@@ -181,7 +197,10 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	}
 	defer leave()
 	p := r.Params
-	currencies, unknown, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All)
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}

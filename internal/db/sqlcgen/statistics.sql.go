@@ -142,7 +142,7 @@ WITH chosen AS (
     GROUP BY id, currency, day
     WINDOW timeline AS (PARTITION BY id, currency ORDER BY day)
 ), points AS (
-    SELECT a.currency, a.month, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
+    SELECT a.currency, a.month, a.day, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
            a.as_of, a.valuation_id, a.failed, a.stale,
            -- Work back from the next balance with all bookings, forward only with unmatched manual entries.
            a.amount + CASE WHEN a.anchor_day > a.day THEN d.booked - b.booked
@@ -151,13 +151,18 @@ WITH chosen AS (
     JOIN running d ON d.id = a.id AND d.currency = a.currency AND d.day = a.day
     JOIN running b ON b.id = a.id AND b.currency = a.currency AND b.day = a.anchor_day
 ), parts AS (
-    SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
+    SELECT currency, month, day, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part
     FROM points
+), valued AS MATERIALIZED (
+    SELECT CASE WHEN $6::boolean THEN 'EUR' ELSE currency END::text AS currency,
+           month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
+           CASE WHEN $6::boolean THEN cashflut_eur(part,currency,day) ELSE part END AS part
+    FROM parts
 ), counted AS (
     SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale, part,
            CASE WHEN kind = 'loan' THEN -abs(part) ELSE part END AS net
-    FROM parts
+    FROM valued
 ), sums AS (
     SELECT currency, month, id, name, kind, GROUPING(id) = 1 AS is_total,
            sum(part) AS balance, sum(net) AS net,
@@ -203,6 +208,7 @@ type ListBalanceCourseParams struct {
 	Today      string
 	View       string
 	UserID     uuid.UUID
+	ReportEur  bool
 }
 
 type ListBalanceCourseRow struct {
@@ -246,6 +252,7 @@ func (q *Queries) ListBalanceCourse(ctx context.Context, arg ListBalanceCoursePa
 		arg.Today,
 		arg.View,
 		arg.UserID,
+		arg.ReportEur,
 	)
 	if err != nil {
 		return nil, err
@@ -496,13 +503,15 @@ func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTr
 
 const listCounterpartySums = `-- name: ListCounterpartySums :many
 WITH named AS (
-    SELECT v.currency, lower(v.counterparty_name) AS key, -sum(v.adjusted) AS spent,
+    SELECT CASE WHEN $1::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           lower(v.counterparty_name) AS key,
+           -sum(CASE WHEN $1::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS spent,
            (array_agg(v.counterparty_name ORDER BY v.booking_date DESC, v.transaction_id DESC))[1] AS name
     FROM counted_transactions v
-    WHERE v.user_id = $1 AND v.view = $2 AND v.side = 'spending' AND v.counterparty_name <> ''
-      AND v.booking_date >= CAST(CAST($3 AS text) AS date)
-      AND v.booking_date < CAST(CAST($3 AS text) AS date) + interval '1 month'
-    GROUP BY v.currency, lower(v.counterparty_name)
+    WHERE v.user_id = $2 AND v.view = $3 AND v.side = 'spending' AND v.counterparty_name <> ''
+      AND v.booking_date >= CAST(CAST($4 AS text) AS date)
+      AND v.booking_date < CAST(CAST($4 AS text) AS date) + interval '1 month'
+    GROUP BY 1, lower(v.counterparty_name)
 ), ranked AS (
     SELECT currency, key, spent, name, row_number() OVER (PARTITION BY currency ORDER BY spent DESC, key) AS place FROM named WHERE spent > 0
 )
@@ -513,9 +522,10 @@ LIMIT 500
 `
 
 type ListCounterpartySumsParams struct {
-	UserID uuid.UUID
-	View   string
-	Month  string
+	ReportEur bool
+	UserID    uuid.UUID
+	View      string
+	Month     string
 }
 
 type ListCounterpartySumsRow struct {
@@ -527,7 +537,12 @@ type ListCounterpartySumsRow struct {
 // The 10 counterparties with the most spending in the chosen month, per currency. The case of a name does not
 // count, and the newest spelling is shown.
 func (q *Queries) ListCounterpartySums(ctx context.Context, arg ListCounterpartySumsParams) ([]ListCounterpartySumsRow, error) {
-	rows, err := q.db.Query(ctx, listCounterpartySums, arg.UserID, arg.View, arg.Month)
+	rows, err := q.db.Query(ctx, listCounterpartySums,
+		arg.ReportEur,
+		arg.UserID,
+		arg.View,
+		arg.Month,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1204,26 +1219,29 @@ func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransact
 
 const topRecipients = `-- name: TopRecipients :many
 WITH totals AS (
-    SELECT v.currency,v.side,v.identity_key,count(*)::int AS payments,sum(v.adjusted) AS total,
+    SELECT CASE WHEN $1::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+      v.side,v.identity_key,count(*)::int AS payments,
+      sum(CASE WHEN $1::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS total,
       COALESCE(mode() WITHIN GROUP (ORDER BY t.category_id),'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS category_id,
       (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
       (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
     FROM recipient_payments v
     JOIN transactions t ON t.id=v.transaction_id
-    WHERE v.user_id = $1 AND v.view = $2 AND v.side IN ('income','spending') AND v.label<>''
-      AND v.booking_date>=CAST($3::text AS date) AND v.booking_date<CAST($3::text AS date)+interval '1 month'
-    GROUP BY v.currency,v.side,v.identity_key
+    WHERE v.user_id = $2 AND v.view = $3 AND v.side IN ('income','spending') AND v.label<>''
+      AND v.booking_date>=CAST($4::text AS date) AND v.booking_date<CAST($4::text AS date)+interval '1 month'
+    GROUP BY 1,v.side,v.identity_key
 ), ranked AS (
-    SELECT currency, side, identity_key, payments, total, category_id, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
+    SELECT currency, side, identity_key, payments, total, category_id, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals WHERE total IS NOT NULL
 )
 SELECT currency,side,payments,category_id,total::text AS total,label::text AS name,seed::uuid AS transaction_id
 FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000
 `
 
 type TopRecipientsParams struct {
-	UserID uuid.UUID
-	View   string
-	Month  string
+	ReportEur bool
+	UserID    uuid.UUID
+	View      string
+	Month     string
 }
 
 type TopRecipientsRow struct {
@@ -1237,7 +1255,12 @@ type TopRecipientsRow struct {
 }
 
 func (q *Queries) TopRecipients(ctx context.Context, arg TopRecipientsParams) ([]TopRecipientsRow, error) {
-	rows, err := q.db.Query(ctx, topRecipients, arg.UserID, arg.View, arg.Month)
+	rows, err := q.db.Query(ctx, topRecipients,
+		arg.ReportEur,
+		arg.UserID,
+		arg.View,
+		arg.Month,
+	)
 	if err != nil {
 		return nil, err
 	}

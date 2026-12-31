@@ -458,3 +458,24 @@ func TestNetWorthSparseHistory(t *testing.T) {
 		equalAmounts(t, months[1500+i].Amount, want)
 	}
 }
+
+func TestEuroNetWorthUsesMonthEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	eur := p.newAccount("Current", "EUR", giroIBAN)
+	usd := p.newAccount("Dollars", "USD", "")
+	store := f.storedOnly(t)
+	store(eur.Id, "2025-05-01", "10")
+	store(usd.Id, "2025-05-01", "125")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-05-01',1.25),('USD','2025-06-30',2.50),('USD','2025-07-01',5)")
+	var out gen.NetWorth
+	p.get("/v1/net-worth?view=person&month=2025-06&reporting=EUR", &out)
+	if len(out.Currencies) != 1 || out.Currencies[0].Currency != "EUR" {
+		t.Fatal("expected a single EUR series")
+	}
+	months := out.Currencies[0].Months
+	if len(months) < 2 || fixed(t, months[len(months)-2].Amount) != "110.00" || fixed(t, months[len(months)-1].Amount) != "60.00" {
+		t.Fatal("unexpected course")
+	}
+}
