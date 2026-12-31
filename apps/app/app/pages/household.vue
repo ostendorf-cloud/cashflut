@@ -12,6 +12,11 @@ const { createHousehold, renameHousehold, leaveHousehold, invite, withdrawInvita
 useHead({ title: () => t('household.title') })
 
 const household = useHouseholdQuery()
+const accounts = useAccountsQuery()
+const localePath = useLocalePath()
+const shared = computed(
+  () => accounts.data.value?.items.filter((a) => a.space.id === data.value?.id && a.enabled !== false) ?? [],
+)
 const invitations = useInvitationsQuery()
 const received = useReceivedInvitationsQuery()
 
@@ -114,7 +119,42 @@ async function leave() {
     :empty-text="t('household.empty.text')"
     @retry="household.refetch()"
   >
-    <template #banner>
+    <template v-if="data" #actions
+      ><CustomDetailPanel
+        :title="t('household.invite.title')"
+        :description="t('household.invite.text', { product })"
+        :close-label="t('dialog.close')"
+        ><template #trigger
+          ><UiButton>{{ t('reports.invite') }}</UiButton></template
+        >
+        <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">
+          <SelectField
+            v-if="data.people?.length"
+            v-model="claim"
+            :label="t('people.claim')"
+            :options="[
+              { value: '', label: t('people.newMember') },
+              ...data.people.map((p) => ({ value: p.id, label: p.name })),
+            ]"
+          />
+          <TextField
+            v-model="email"
+            type="email"
+            inputmode="email"
+            :label="t('household.invite.field')"
+            :error="emailError"
+            :maxlength="254"
+            required
+          />
+          <UiButton type="submit" class="max-md:h-11" :disabled="invite.isLoading.value">
+            {{ t('household.invite.action') }}
+          </UiButton>
+        </form>
+        <p role="status" class="text-sm break-words">
+          {{ sent ? t('household.invite.sent', { email: sent }) : '' }}
+        </p>
+      </CustomDetailPanel></template
+    ><template #banner>
       <UiAlert v-if="received.error.value" variant="destructive" role="alert">
         <UiAlertDescription>
           <p>{{ t('household.received.failed') }}</p>
@@ -129,16 +169,20 @@ async function leave() {
       <UiButton class="max-md:h-11" @click="openName">{{ t('household.create.action') }}</UiButton>
     </template>
 
-    <div v-if="data" class="grid grid-cols-1 items-start gap-6 @5xl/page-frame:grid-cols-2">
+    <div v-if="data" class="grid grid-cols-1 items-start gap-6">
       <UiCard>
         <UiCardHeader>
           <h2 class="leading-none font-semibold break-words">{{ data.name }}</h2>
           <UiCardDescription>{{ t('household.members.text') }}</UiCardDescription>
         </UiCardHeader>
         <UiCardContent class="flex flex-col gap-4">
-          <ul class="divide-y rounded-md border" :aria-label="t('household.members.label')">
-            <li v-for="member in data.members" :key="member.user_id" class="p-3">
+          <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-4" :aria-label="t('household.members.label')">
+            <li v-for="member in data.members" :key="member.user_id" class="rounded-xl border p-4">
               <p class="font-medium break-words">
+                <CustomMark
+                  :color-key="member.user_id"
+                  :initials="(member.name || member.email).slice(0, 1)"
+                />
                 {{ member.name || member.email }}
                 <span v-if="member.user_id === session.me?.id" class="font-normal text-muted-foreground">
                   {{ t('household.members.you') }}
@@ -147,47 +191,6 @@ async function leave() {
               <p class="text-sm break-all text-muted-foreground">{{ member.email }}</p>
             </li>
           </ul>
-          <div>
-            <UiButton variant="outline" class="max-md:h-11" @click="openName">
-              {{ t('household.rename.action') }}
-            </UiButton>
-          </div>
-        </UiCardContent>
-      </UiCard>
-
-      <HouseholdEntries :key="data.id" :household="data" />
-      <UiCard>
-        <UiCardHeader>
-          <h2 class="leading-none font-semibold">{{ t('household.invite.title') }}</h2>
-          <UiCardDescription>{{ t('household.invite.text', { product }) }}</UiCardDescription>
-        </UiCardHeader>
-        <UiCardContent class="flex flex-col gap-3">
-          <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">
-            <SelectField
-              v-if="data.people?.length"
-              v-model="claim"
-              :label="t('people.claim')"
-              :options="[
-                { value: '', label: t('people.newMember') },
-                ...data.people.map((p) => ({ value: p.id, label: p.name })),
-              ]"
-            />
-            <TextField
-              v-model="email"
-              type="email"
-              inputmode="email"
-              :label="t('household.invite.field')"
-              :error="emailError"
-              :maxlength="254"
-              required
-            />
-            <UiButton type="submit" class="max-md:h-11" :disabled="invite.isLoading.value">
-              {{ t('household.invite.action') }}
-            </UiButton>
-          </form>
-          <p role="status" class="text-sm break-words">
-            {{ sent ? t('household.invite.sent', { email: sent }) : '' }}
-          </p>
         </UiCardContent>
       </UiCard>
 
@@ -205,11 +208,11 @@ async function leave() {
         <p v-if="invitationStatus === 'empty'" class="text-sm text-muted-foreground">
           {{ t('household.invitations.empty') }}
         </p>
-        <ul v-if="invitationStatus === 'content'" class="divide-y rounded-lg border bg-card">
+        <ul v-if="invitationStatus === 'content'" class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <li
             v-for="item in invitationRows"
             :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-3 p-4"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
           >
             <div class="min-w-0">
               <p class="font-medium break-all">{{ item.email }}</p>
@@ -233,15 +236,48 @@ async function leave() {
         </ul>
       </section>
 
-      <section aria-labelledby="leave-title" class="flex flex-col gap-2">
-        <h2 id="leave-title" class="font-semibold">{{ t('household.leave.title') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ t('household.leave.text') }} {{ t('people.privacy') }}</p>
-        <div>
-          <UiButton variant="destructive" class="max-md:h-11" @click="leaveOpen = true">
-            {{ t('household.leave.action') }}
-          </UiButton>
-        </div>
-      </section>
+      <div class="grid items-start gap-5 xl:grid-cols-[3fr_2fr]">
+        <HouseholdEntries :key="data.id" :household="data"
+          ><template #management>
+            <div>
+              <UiButton variant="outline" class="max-md:h-11" @click="openName">
+                {{ t('household.rename.action') }}
+              </UiButton>
+            </div>
+            <section aria-labelledby="leave-title" class="flex flex-col gap-2">
+              <h2 id="leave-title" class="font-semibold">{{ t('household.leave.title') }}</h2>
+              <p class="text-sm text-muted-foreground">
+                {{ t('household.leave.text') }} {{ t('people.privacy') }}
+              </p>
+              <div>
+                <UiButton variant="destructive" class="max-md:h-11" @click="leaveOpen = true">
+                  {{ t('household.leave.action') }}
+                </UiButton>
+              </div>
+            </section>
+          </template></HouseholdEntries
+        >
+        <section class="grid min-w-0 gap-4">
+          <h2 class="font-semibold">{{ t('reports.shared') }}</h2>
+          <UiSkeleton v-if="accounts.isLoading.value" class="h-20" /><UiButton
+            v-else-if="accounts.error.value"
+            @click="accounts.refetch()"
+            >{{ t('states.error.retry') }}</UiButton
+          >
+          <ul v-else class="divide-y rounded-xl border bg-card">
+            <AccountRow
+              v-for="a in shared"
+              :key="a.id"
+              :account="a"
+              :manager="a.managed_by.name || a.managed_by.email"
+              :to="localePath('/accounts/' + a.id)"
+            />
+          </ul>
+          <UiButton as-child variant="outline" class="justify-self-start"
+            ><NuxtLink :to="localePath('/accounts')">{{ t('reports.share') }}</NuxtLink></UiButton
+          >
+        </section>
+      </div>
     </div>
 
     <template #dialogs>

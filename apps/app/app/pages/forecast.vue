@@ -5,7 +5,7 @@ const route = useRoute()
 const router = useRouter()
 const localePath = useLocalePath()
 const session = useSessionStore()
-const { money, monthName } = useFormat()
+const { money, monthName, day } = useFormat()
 useHead({ title: () => t('forecast.title') })
 
 // The view and the currency live in the address. A forecast has no month and compares nothing.
@@ -33,6 +33,13 @@ const status = useViewState(forecast, () => currencies.value.length)
 const amount = (value: string | null) =>
   value === null ? t('forecast.unknown') : money(value, currency.value)
 const last = computed(() => shown.value?.months.at(-1))
+const goalSpace = computed(() =>
+  view.value === 'household' ? session.household?.id : session.me?.personal_space_id,
+)
+const highlights = computed(
+  () =>
+    shown.value?.schedule?.filter((p) => p.infrequent).sort((a, b) => a.due_on.localeCompare(b.due_on)) ?? [],
+)
 const based = computed(() => {
   const usual = shown.value?.usual
   if (!usual) return []
@@ -43,6 +50,7 @@ const based = computed(() => {
     { name: t('forecast.based.moved'), value: usual.moved },
     { name: t('forecast.receipts'), value: shown.value?.receipts_per_month ?? '0.00' },
     { name: t('forecast.based.contracts'), value: usual.contracts },
+    ...(usual.costs ? [{ name: t('reports.costs'), value: usual.costs }] : []),
   ]
 })
 
@@ -65,19 +73,19 @@ const currencyOptions = computed(() =>
     :empty-text="t('forecast.empty.text')"
     @retry="forecast.refetch()"
   >
-    <template #filters>
+    <template #actions>
       <div role="group" :aria-label="t('forecast.filter')" class="flex flex-wrap items-end gap-3">
         <SelectField
           v-if="session.me?.household"
           v-model="view"
-          class="w-full sm:w-44"
+          class="w-40"
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
         <SelectField
           v-if="currencyOptions.length > 1"
           v-model="currency"
-          class="w-full sm:w-32"
+          class="w-28"
           :label="t('statistics.filter.currency')"
           :options="currencyOptions"
         />
@@ -90,13 +98,16 @@ const currencyOptions = computed(() =>
     </template>
 
     <template v-if="shown">
-      <dl class="grid gap-3 sm:grid-cols-3" :class="{ 'lg:grid-cols-4': shown.interest !== null }">
-        <div class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+      <dl
+        class="grid grid-cols-2 rounded-xl border bg-card sm:grid-cols-3"
+        :class="{ 'lg:grid-cols-4': shown.interest !== null }"
+      >
+        <div class="flex min-w-0 flex-col gap-1 p-4">
           <dt class="text-sm text-muted-foreground">{{ t('forecast.figure.balance') }}</dt>
           <dd class="text-lg font-semibold break-words tabular-nums">{{ amount(shown.balance) }}</dd>
         </div>
         <template v-if="last">
-          <div class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+          <div class="flex min-w-0 flex-col gap-1 p-4">
             <dt class="text-sm text-muted-foreground">
               {{ t('forecast.figure.end', { month: monthName(last.month) }) }}
             </dt>
@@ -105,13 +116,13 @@ const currencyOptions = computed(() =>
               {{ t('forecast.between', { low: amount(last.low), high: amount(last.high) }) }}
             </dd>
           </div>
-          <div class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+          <div class="flex min-w-0 flex-col gap-1 p-4">
             <dt class="text-sm text-muted-foreground">{{ t('forecast.figure.left') }}</dt>
             <dd class="text-lg font-semibold break-words tabular-nums">
               {{ amount(shown.left_per_month) }}
             </dd>
           </div>
-          <div v-if="shown.interest !== null" class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+          <div v-if="shown.interest !== null" class="flex min-w-0 flex-col gap-1 p-4">
             <dt class="text-sm text-muted-foreground">{{ t('forecast.figure.interest') }}</dt>
             <dd class="text-lg font-semibold break-words tabular-nums">
               {{ amount(shown.interest) }}
@@ -138,25 +149,43 @@ const currencyOptions = computed(() =>
         >{{ t('forecast.review') }}</NuxtLink
       >
       <template v-if="shown.months.length > 0 && shown.balance !== null">
-        <ForecastCourse
-          :key="currency"
-          :balance="shown.balance"
-          :months="shown.months"
-          :payments="shown.schedule"
-          :currency="currency"
-          :has-interest="shown.interest !== null"
-        />
-        <section class="flex min-w-0 flex-col gap-3" aria-labelledby="forecast-based">
-          <h2 id="forecast-based" class="font-semibold">{{ t('forecast.based.title') }}</h2>
-          <p class="text-sm text-muted-foreground">
-            {{ t('forecast.based.text', shown.full_months) }} {{ t('forecast.residual') }}
-          </p>
-          <dl class="divide-y rounded-lg border bg-card">
-            <div v-for="item in based" :key="item.name" class="flex flex-wrap justify-between gap-x-4 p-3">
-              <dt>{{ item.name }}</dt>
-              <dd class="tabular-nums">{{ amount(item.value) }}</dd>
-            </div>
-          </dl>
+        <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[3fr_2fr]">
+          <ForecastCourse
+            :key="currency"
+            :balance="shown.balance"
+            :months="shown.months"
+            :payments="shown.schedule"
+            :currency="currency"
+            :has-interest="shown.interest !== null"
+          />
+          <section class="flex min-w-0 flex-col gap-3" aria-labelledby="forecast-based">
+            <h2 id="forecast-based" class="font-semibold">{{ t('forecast.based.title') }}</h2>
+            <p class="text-sm text-muted-foreground">
+              {{ t('forecast.based.text', shown.full_months) }} {{ t('forecast.residual') }}
+            </p>
+            <dl class="divide-y rounded-lg border bg-card">
+              <div v-for="item in based" :key="item.name" class="flex flex-wrap justify-between gap-x-4 p-3">
+                <dt>{{ item.name }}</dt>
+                <dd class="tabular-nums">{{ amount(item.value) }}</dd>
+              </div>
+            </dl>
+            <details class="text-sm text-muted-foreground">
+              <summary class="cursor-pointer">{{ t('reports.calculation') }}</summary>
+              {{ t('reports.explanation') }}
+            </details>
+            <NuxtLink class="underline" :to="localePath({ path: '/goals', query: { space: goalSpace } })">{{
+              t('goals.title')
+            }}</NuxtLink>
+          </section>
+        </div>
+        <section v-if="highlights.length" class="grid gap-3">
+          <h2 class="font-semibold">{{ t('reports.highlights') }}</h2>
+          <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <li v-for="(p, i) in highlights" :key="i" class="grid gap-1 rounded-xl border bg-card p-4">
+              <strong>{{ p.name }}</strong>{{ day(p.due_on)
+              }}<SignedAmount :amount="p.amount" :currency="currency" :expense="!p.income" />
+            </li>
+          </ul>
         </section>
       </template>
       <p v-else class="rounded-lg border border-dashed p-4">

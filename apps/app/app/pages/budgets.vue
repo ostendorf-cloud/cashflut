@@ -8,6 +8,8 @@ const notify = useNotify()
 const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
 const query = useBudgetsQuery()
+const { money } = useFormat()
+const totals = computed(() => query.data.value?.monthly.filter((s) => s.space_id === spaceId.value) ?? [])
 const { deleteBudget } = useMutations()
 useHead({ title: () => t('budgets.title') })
 
@@ -61,15 +63,33 @@ async function remove() {
     @retry="query.refetch()"
   >
     <template #actions>
+      <SelectField
+        v-if="spaces.length > 1"
+        v-model="spaceId"
+        class="max-w-44"
+        :label="t('budgets.space')"
+        :options="spaces"
+      />
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('budgets.create') }}</UiButton>
     </template>
-    <template v-if="spaces.length > 1" #filters>
-      <SelectField v-model="spaceId" class="max-w-xs" :label="t('budgets.space')" :options="spaces" />
-    </template>
+
     <template #empty-action>
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('budgets.create') }}</UiButton>
     </template>
 
+    <div v-for="summary in totals" :key="summary.currency" class="grid gap-2">
+      <dl class="grid grid-cols-2 rounded-xl border bg-card xl:grid-cols-4">
+        <div
+          v-for="field in ['limits', 'available', 'spent', 'remaining'] as const"
+          :key="field"
+          class="min-w-0 p-4 wrap-anywhere"
+        >
+          <dt class="text-sm text-muted-foreground">{{ t(`reports.${field}`) }}</dt>
+          <dd class="text-xl font-semibold">{{ money(summary[field], summary.currency) }}</dd>
+        </div>
+      </dl>
+      <p>{{ t('reports.over', { over: summary.over, count: summary.count }) }}</p>
+    </div>
     <section
       v-for="section in sections"
       :key="section.period"
@@ -79,7 +99,7 @@ async function remove() {
       <h2 :id="`budgets-${section.period}`" class="font-semibold">
         {{ t(`budgets.section.${section.period}`) }}
       </h2>
-      <ul class="divide-y rounded-lg border bg-card">
+      <ul class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         <BudgetItem
           v-for="budget in section.items"
           :key="budget.id"

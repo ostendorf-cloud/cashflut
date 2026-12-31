@@ -774,8 +774,8 @@
       "text": "Die Konten, die du verwaltest, werden wieder persönlich, und deine Anteile werden entfernt.",
       "action": "Haushalt verlassen",
       "confirmTitle": "{name} verlassen?",
-      "confirmText": "Die Konten, die du verwaltest, gehen zurück zu deinen persönlichen Konten, und die anderen sehen sie nicht mehr. Du siehst die Konten der anderen nicht mehr. Deine Gespräche mit Zahlen des Haushalts werden gelöscht.",
-      "confirmLast": "Du bist das einzige Mitglied, der Haushalt endet also. Deine Konten gehen zurück zu deinen persönlichen Konten. Deine Gespräche mit Zahlen des Haushalts werden gelöscht.",
+      "confirmText": "Die Konten, die du verwaltest, gehen zurück zu deinen persönlichen Konten, und die anderen sehen sie nicht mehr. Du siehst die Konten der anderen nicht mehr. Deine Gespräche mit Zahlen des Haushalts werden gelöscht. Deine Anteile an gemeinsamen Konten werden entfernt.",
+      "confirmLast": "Du bist das einzige Mitglied, der Haushalt endet also. Deine Konten gehen zurück zu deinen persönlichen Konten. Deine Gespräche mit Zahlen des Haushalts werden gelöscht. Deine Anteile an gemeinsamen Konten werden entfernt.",
       "done": "Du hast den Haushalt verlassen."
     }
   },
@@ -2415,5 +2415,36 @@
     "ends": "Spätestens bis",
     "effective": "Gültig ab",
     "changed": "Neuer Betrag"
+  },
+  "reports": {
+    "coverage": "Warum Kontostände berechnet, unbekannt oder veraltet sein können",
+    "stale": "Bei einer veralteten Bewertung zählt der letzte bekannte Wert.",
+    "calculation": "Wie sich der monatliche Überschuss ergibt",
+    "payments": "{count} Zahlung | {count} Zahlungen",
+    "chart": "Diagramm anzeigen",
+    "period": "Zeitraum",
+    "six": "Sechs Monate",
+    "year": "Ein Jahr",
+    "all": "Alle",
+    "change": "Veränderung im Monat",
+    "annual": "Veränderung im Jahr",
+    "kinds": "Nach Kontoart",
+    "limits": "Monatliche Limits",
+    "available": "Mit Übertrag",
+    "spent": "Ausgegeben",
+    "remaining": "Übrig",
+    "over": "{over} von {count} überschritten",
+    "costs": "Verträge ohne Sparbeträge",
+    "highlights": "Seltener als monatlich fällig",
+    "explanation": "Der erste Monat umfasst nur die restlichen Tage. Der monatliche Überschuss gilt für die nächsten zwölf vollen Monate. Sparbeträge, geschätzte Zinsen, die Steuer darauf und zurückgezahlte Einlagen bleiben außen vor.",
+    "more": "Mehr",
+    "invite": "Person einladen",
+    "shared": "Gemeinsame Konten",
+    "share": "Konto teilen",
+    "difference": "Differenz",
+    "total": "Gemeinsame Kosten {cost} · Beiträge abzüglich Kosten {balance}",
+    "lifetime": "Seit Beginn",
+    "manual": "Manuell gespart",
+    "details": "Details zu {name}"
   }
 }

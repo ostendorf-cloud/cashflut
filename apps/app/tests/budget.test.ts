@@ -86,6 +86,7 @@ describe('budgetSpending', () => {
 describe('the figures of a budget', () => {
   it('fills the bar up to the available amount', () => {
     expect(spentLength(budget)).toBe(25)
+    expect(spentLength({ spent: '0.00', available: '320' })).toBe(0)
     expect(spentLength({ spent: '300', available: '200' })).toBe(100)
     expect(spentLength({ spent: '-5', available: '200' })).toBe(0)
   })

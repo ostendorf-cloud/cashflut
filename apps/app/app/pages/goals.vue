@@ -80,11 +80,16 @@ async function remove() {
     @retry="query.refetch()"
   >
     <template #actions>
+      <SelectField
+        v-if="spaces.length > 1"
+        v-model="spaceId"
+        class="max-w-44"
+        :label="t('goals.space')"
+        :options="spaces"
+      />
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
-    <template v-if="spaces.length > 1" #filters>
-      <SelectField v-model="spaceId" class="max-w-xs" :label="t('goals.space')" :options="spaces" />
-    </template>
+
     <template #empty-action>
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
@@ -98,7 +103,7 @@ async function remove() {
         </NuxtLink>
       </li>
     </ul>
-    <ul class="divide-y rounded-lg border bg-card">
+    <ul class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       <GoalItem
         v-for="goal in shown"
         :key="goal.id"

@@ -142,6 +142,9 @@ test.describe('phone positions', () => {
     const names = await links.allTextContents()
     await page.goto('/en-US/net-worth')
     await expect(links).toHaveText(names)
+    await page.getByLabel('Time range').selectOption('all')
+    await page.reload()
+    await expect(links).toHaveText(names)
   })
 })
 

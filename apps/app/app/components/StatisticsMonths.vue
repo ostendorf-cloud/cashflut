@@ -64,7 +64,7 @@ const render = componentToString(config.value, ChartTooltipContent, {
 const tooltip = (point: Point, at: number | Date) => render?.(point.text, at) ?? ''
 
 const cell = (figure: Figure, month: string, amount: string) => ({
-  to: list(figureFilter(figure, month)),
+  to: sameAmount(amount, '0') ? null : list(figureFilter(figure, month)),
   text: money(amount, props.currency),
   label: t('statistics.open', {
     name: t(`statistics.figure.${figure}`),
@@ -78,10 +78,14 @@ const rows = computed(() =>
     cells: [cell('income', item.month, item.income), cell('spending', item.month, item.spending)],
   })),
 )
+const tableOpen = ref(false)
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" aria-labelledby="statistics-months">
+  <section
+    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    aria-labelledby="statistics-months"
+  >
     <h2 id="statistics-months" class="font-semibold">{{ t('statistics.months.title') }}</h2>
     <ul class="flex flex-wrap gap-4 text-sm">
       <li class="flex items-center gap-1.5">
@@ -101,6 +105,7 @@ const rows = computed(() =>
       </li>
     </ul>
     <ChartContainer
+      v-if="!tableOpen"
       :config="config"
       class="aspect-auto h-64"
       role="img"
@@ -128,8 +133,14 @@ const rows = computed(() =>
         <ChartCrosshair :template="tooltip" color="transparent" />
       </VisXYContainer>
     </ChartContainer>
-    <details>
-      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
+    <details
+      class="order-first self-end"
+      :class="tableOpen && 'w-full'"
+      @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
+    >
+      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">
+        {{ tableOpen ? t('reports.chart') : t('statistics.data') }}
+      </summary>
       <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="t('statistics.months.title')">
         <table class="w-full text-sm">
           <thead>
@@ -145,7 +156,12 @@ const rows = computed(() =>
                 {{ monthName(row.month) }}
               </th>
               <td v-for="(entry, series) in row.cells" :key="series" class="p-2 text-right whitespace-nowrap">
-                <StatisticsAmount :to="entry.to" :label="entry.label">{{ entry.text }}</StatisticsAmount>
+                <span v-if="!entry.to">{{ entry.text }}</span><StatisticsAmount
+                  v-else
+                  :to="entry.to"
+                  :label="entry.label"
+                  >{{ entry.text }}</StatisticsAmount
+                >
               </td>
             </tr>
           </tbody>

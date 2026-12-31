@@ -6,7 +6,7 @@ const props = defineProps<{ household: Household }>()
 type Entry = Schemas['HouseholdPerson']
 const { t } = useI18n()
 const entryPrefix = 'person:'
-const { money, percent } = useFormat()
+const { money, percent, signedMoney } = useFormat()
 const notify = useNotify()
 const { add, edit, remove, picture, choices } = useHouseholdEntries()
 const accounts = useAccountsQuery()
@@ -114,47 +114,51 @@ async function changePicture(id: string, file?: File) {
 </script>
 <template>
   <UiCard>
-    <UiCardHeader
-      ><h2 class="font-semibold">{{ t('people.title') }}</h2>
-      <UiCardDescription>{{ t('people.hint') }}</UiCardDescription></UiCardHeader
-    >
-    <UiCardContent class="flex flex-col gap-4">
-      <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <img
-            v-if="p.picture_id"
-            class="size-10 rounded-full object-cover"
-            alt=""
-            :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
-          />
-          <span
-            v-if="p.color"
-            :class="
-              { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
-                p.color
-              ]
-            "
-            class="size-3 rounded-full"
-            :title="colorNames[p.color]"
-          />
-          <strong class="break-all">{{ p.name }}</strong>
-          <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
-          <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
+    <UiCardContent class="flex flex-col gap-4"
+      ><details class="order-last">
+        <summary class="cursor-pointer py-3 font-semibold">{{ t('reports.more') }}</summary>
+        <div class="grid gap-4">
+          <h2 class="font-semibold">{{ t('people.title') }}</h2>
+          <p>{{ t('people.hint') }}</p>
+          <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <img
+                v-if="p.picture_id"
+                class="size-10 rounded-full object-cover"
+                alt=""
+                :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
+              />
+              <span
+                v-if="p.color"
+                :class="
+                  { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
+                    p.color
+                  ]
+                "
+                class="size-3 rounded-full"
+                :title="colorNames[p.color]"
+              />
+              <strong class="break-all">{{ p.name }}</strong>
+              <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
+              <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
+            </div>
+            <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
+            <FileField
+              v-if="storage.data.value?.state === 'ready'"
+              :label="t('account.logo.picture.add')"
+              :hint="t('people.picture')"
+              :accept="pictureTypes"
+              :required="false"
+              @select="(file) => file && changePicture(p.id, file)"
+            />
+            <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
+              t('account.logo.picture.remove')
+            }}</UiButton>
+          </div>
+          <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
+          <slot name="management" />
         </div>
-        <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
-        <FileField
-          v-if="storage.data.value?.state === 'ready'"
-          :label="t('account.logo.picture.add')"
-          :hint="t('people.picture')"
-          :accept="pictureTypes"
-          :required="false"
-          @select="(file) => file && changePicture(p.id, file)"
-        />
-        <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
-          t('account.logo.picture.remove')
-        }}</UiButton>
-      </div>
-      <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
+      </details>
       <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
       <TextField v-model="month" type="month" :label="t('people.month')" />
       <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
@@ -164,10 +168,33 @@ async function changePicture(id: string, file?: File) {
       <p v-else-if="!comparison.data.value?.length">{{ t('people.empty') }}</p>
       <dl v-else class="flex flex-col gap-2 tabular-nums">
         <template
-          v-for="line in comparison.data.value"
+          v-for="(line, index) in comparison.data.value"
           :key="line.currency + (line.user_id ?? line.person_id)"
         >
-          <dt class="font-medium">
+          <template
+            v-if="
+              line.shared_cost && line.balance && comparison.data.value[index - 1]?.currency !== line.currency
+            "
+          >
+            <dt class="text-lg font-semibold">
+              {{
+                t('reports.total', {
+                  cost: money(line.shared_cost, line.currency),
+                  balance: signedMoney(line.balance, line.currency),
+                })
+              }}
+            </dt>
+            <dd v-if="line.total_shared_cost && line.total_balance" class="text-sm text-muted-foreground">
+              {{ t('reports.lifetime') }} ·
+              {{
+                t('reports.total', {
+                  cost: money(line.total_shared_cost, line.currency),
+                  balance: signedMoney(line.total_balance, line.currency),
+                })
+              }}
+            </dd></template
+          >
+          <dt class="border-t pt-3 font-medium">
             {{ choices.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label }} ·
             {{ line.currency }}
           </dt>
@@ -178,6 +205,9 @@ async function changePicture(id: string, file?: File) {
                 cost: money(line.cost, line.currency),
               })
             }}
+            <strong v-if="line.difference">
+              · {{ t('reports.difference') }} {{ signedMoney(line.difference, line.currency) }}</strong
+            >
           </dd>
           <dd class="text-sm text-muted-foreground">
             {{
@@ -186,6 +216,9 @@ async function changePicture(id: string, file?: File) {
                 cost: money(line.total_cost, line.currency),
               })
             }}
+            <span v-if="line.total_difference">
+              · {{ t('reports.difference') }} {{ signedMoney(line.total_difference, line.currency) }}</span
+            >
           </dd>
         </template>
       </dl>

@@ -49,7 +49,8 @@ const points = computed<Point[]>(() => {
   if (!first || !last) return []
   const months: string[] = []
   for (let month = first; month <= last; month = addMonths(month, 1)) months.push(month)
-  const found = months.map((month) => props.balances.find((item) => item.month === month))
+  const byMonth = new Map(props.balances.map((item) => [item.month, item]))
+  const found = months.map((month) => byMonth.get(month))
   return months.map((month, index) => {
     const item = found[index]
     // A line needs a number for the height of a point.
@@ -84,11 +85,16 @@ const render = componentToString(config.value, ChartTooltipContent, {
 const tooltip = (point: Point, at: number | Date) => (point.text ? (render?.(point.text, at) ?? '') : '')
 
 const hasComputed = computed(() => props.balances.some((item) => item.computed))
+const hasStale = computed(() => props.balances.some((item) => item.accounts_stale))
 const hasMissing = computed(() => props.balances.some((item) => item.accounts_missing > 0))
+const tableOpen = ref(false)
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
+  <section
+    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    :aria-labelledby="heading"
+  >
     <h2 :id="heading" :class="compact && 'sr-only'" class="font-semibold">{{ title }}</h2>
     <p v-if="balances.length === 0" class="text-sm text-muted-foreground">
       {{ t('statistics.balances.empty') }}
@@ -117,6 +123,7 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
         </li>
       </ul>
       <ChartContainer
+        v-if="!tableOpen"
         :config="config"
         class="aspect-auto"
         :class="compact ? 'h-32' : 'h-56'"
@@ -153,12 +160,25 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
           <ChartCrosshair :template="tooltip" color="transparent" />
         </VisXYContainer>
       </ChartContainer>
-      <p v-if="hasComputed" class="text-sm text-muted-foreground">{{ t('statistics.balances.note') }}</p>
-      <p v-if="hasMissing" class="text-sm text-muted-foreground">
-        {{ t('statistics.balances.missingNote') }}
+      <p v-if="!tableOpen && balances.length" class="self-end text-sm font-semibold tabular-nums">
+        {{ money(balances.at(-1)!.amount, currency) }}
       </p>
-      <details>
-        <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
+      <details v-if="hasComputed || hasMissing || hasStale" class="text-sm text-muted-foreground">
+        <summary class="cursor-pointer">{{ t('reports.coverage') }}</summary>
+        <p v-if="hasComputed" class="text-sm text-muted-foreground">{{ t('statistics.balances.note') }}</p>
+        <p v-if="hasMissing" class="text-sm text-muted-foreground">
+          {{ t('statistics.balances.missingNote') }}
+        </p>
+        <p v-if="hasStale">{{ t('reports.stale') }}</p>
+      </details>
+      <details
+        class="order-first self-end"
+        :class="tableOpen && 'w-full'"
+        @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">
+          {{ tableOpen ? t('reports.chart') : t('statistics.data') }}
+        </summary>
         <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="title">
           <table class="w-full text-sm">
             <thead>

@@ -17,7 +17,7 @@ const items = computed(() => {
   const item = (figure: Figure, value: string, text: string) => ({
     name: t(`statistics.figure.${figure}`),
     text,
-    to: list(figureFilter(figure, month)),
+    to: sameAmount(value, '0') ? null : list(figureFilter(figure, month)),
     value,
   })
   const amount = (figure: Figure, value: string) => item(figure, value, money(value, props.currency))
@@ -30,17 +30,23 @@ const items = computed(() => {
     {
       name: t('statistics.figure.savingsRate'),
       text: rate === null ? t('statistics.noRate') : percent(rate),
-      to: rate === null ? null : list(figureFilter('remaining', month)),
+      to:
+        rate === null || sameAmount(props.figures.remaining, '0')
+          ? null
+          : list(figureFilter('remaining', month)),
     },
   ]
 })
 </script>
 
 <template>
-  <dl class="grid grid-cols-1 gap-3 @xs/page-frame:grid-cols-2 @4xl/page-frame:grid-cols-5">
-    <div v-for="item in items" :key="item.name" class="flex min-w-0 flex-col gap-1 rounded-lg border p-4">
+  <dl class="grid grid-cols-2 rounded-xl border bg-card @4xl/page-frame:grid-cols-5">
+    <div v-for="item in items" :key="item.name" class="flex min-w-0 flex-col gap-1 p-4">
       <dt class="text-sm text-muted-foreground">{{ item.name }}</dt>
-      <dd class="text-lg font-semibold break-words">
+      <dd
+        :class="item.name === t('statistics.figure.income') && 'text-(color:--payment-in)'"
+        class="text-lg font-semibold break-words"
+      >
         <StatisticsAmount
           v-if="item.to"
           :to="item.to"

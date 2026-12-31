@@ -90,6 +90,7 @@ describe('goalAccounts', () => {
 
 describe('figures', () => {
   it('fills the bar from the amount on', () => {
+    expect(savedLength({ saved: '-0.01', amount: '1500' })).toBe(0)
     expect(savedLength({ saved: '750', amount: '1500' })).toBe(50)
     expect(savedLength({ saved: '1600', amount: '1500' })).toBe(100)
     expect(savedLength({ saved: null, amount: '1500' })).toBe(0)

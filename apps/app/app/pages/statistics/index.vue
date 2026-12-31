@@ -50,12 +50,12 @@ const currencyOptions = computed(() =>
     :empty-text="t('statistics.empty.text')"
     @retry="statistics.refetch()"
   >
-    <template #filters>
+    <template #actions>
       <div role="group" :aria-label="t('statistics.filter.label')" class="flex flex-wrap items-end gap-3">
         <SelectField
           v-if="session.me?.household"
           v-model="view"
-          class="w-full sm:w-44"
+          class="w-40"
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
@@ -63,7 +63,7 @@ const currencyOptions = computed(() =>
         <SelectField
           v-if="currencyOptions.length > 1"
           v-model="currency"
-          class="w-full sm:w-32"
+          class="w-28"
           :label="t('statistics.filter.currency')"
           :options="currencyOptions"
         />
@@ -80,27 +80,31 @@ const currencyOptions = computed(() =>
         {{ t('statistics.running') }}
       </p>
       <StatisticsFigures v-if="figures" :figures="figures" :currency="currency" :choice="linked" />
-      <StatisticsMonths
-        v-if="shown.months.length > 0"
-        :key="currency"
-        :months="shown.months"
-        :currency="currency"
-        :choice="linked"
-      />
-      <StatisticsCategories
-        :categories="shown.categories"
-        :currency="currency"
-        :average-months="shown.average_months"
-        :choice="linked"
-        @compare="change({ compare: $event as Comparison })"
-      />
-      <StatisticsBalances :key="currency" :balances="shown.balances" :currency="currency" />
-      <StatisticsCounterparties
-        :recipients="shown.recipients"
-        :counterparties="shown.counterparties"
-        :currency="currency"
-        :choice="linked"
-      />
+      <div class="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+        <StatisticsMonths
+          v-if="shown.months.length > 0"
+          :key="currency"
+          :months="shown.months"
+          :currency="currency"
+          :choice="linked"
+        />
+        <StatisticsCategories
+          :categories="shown.categories"
+          :currency="currency"
+          :average-months="shown.average_months"
+          :choice="linked"
+          @compare="change({ compare: $event as Comparison })"
+        />
+        <StatisticsBalances :key="currency" :balances="shown.balances" :currency="currency" />
+        <div class="grid min-w-0 gap-4">
+          <StatisticsCounterparties
+            :recipients="shown.recipients"
+            :counterparties="shown.counterparties"
+            :currency="currency"
+            :choice="linked"
+          />
+        </div>
+      </div>
     </template>
   </ViewFrame>
 </template>

@@ -194,3 +194,16 @@ export function recipientFilter(
     ),
   }
 }
+
+/** A zero baseline has no percentage change. Round only the final percentage. */
+export function spendingChange(current: string, baseline: string): string | null {
+  if (!/[1-9]/.test(baseline) || baseline.startsWith('-')) return null
+  const scale = Math.max(...[current, baseline].map((value) => value.split('.')[1]?.length ?? 0))
+  function units(value: string) {
+    const [whole, fraction = ''] = value.split('.')
+    return BigInt(whole + fraction.padEnd(scale, '0'))
+  }
+  const before = units(baseline)
+  const delta = units(current) - before
+  return String((delta * 200n + (delta < 0n ? -before : before)) / (2n * before))
+}

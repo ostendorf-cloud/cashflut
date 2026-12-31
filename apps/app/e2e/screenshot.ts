@@ -140,6 +140,65 @@ async function overviewPictures(browser: Browser, directory: string) {
   }
 }
 
+async function reportPictures(browser: Browser, directory: string) {
+  const widths = [1440, 360, 1920, 2560]
+  const pages = ['statistics', 'net-worth', 'forecast', 'budgets', 'goals', 'household']
+  await fetch(api + '/__mock/reset', { method: 'POST' })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const width of widths) {
+      const context = await browser.newContext({
+        locale: 'de-DE',
+        colorScheme,
+        viewport: { width, height: 960 },
+        reducedMotion: 'reduce',
+      })
+      await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+      await context.route(/\/v1\/(me|accounts\/current\/profile)$/, async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          json: { ...(await response.json()), name: 'Demo', display_name: 'Demo', email: 'demo@example.com' },
+        })
+      })
+      await Promise.all(
+        pages.map(async (name) => {
+          const page = await context.newPage()
+          const capture = async (state = '') => {
+            await page.waitForTimeout(450)
+            await page.screenshot({
+              path: directory + '/' + name + state + '-' + width + '-' + colorScheme + '.png',
+              fullPage: !state,
+            })
+          }
+          await page.goto(app + '/de-DE/' + name)
+          await page.locator('main h2').first().waitFor({ state: 'attached' })
+          await capture()
+          if (name === 'budgets' || name === 'goals') {
+            await page.locator('main button[data-ui-detail-trigger]').first().click()
+            const panel = page.getByRole('dialog')
+            await panel.waitFor()
+            await capture('-panel')
+            await panel.getByRole('button', { name: /Löschen/ }).click()
+            await page.getByRole('alertdialog').waitFor()
+            await capture('-confirm')
+          }
+          if (name === 'household') {
+            await page.getByRole('button', { name: 'Person einladen', exact: true }).click()
+            await capture('-invite')
+            await page.keyboard.press('Escape')
+            await page.locator('summary').filter({ hasText: 'Mehr' }).click()
+            await page.getByRole('button', { name: 'Haushalt verlassen' }).click()
+            await page.getByRole('alertdialog').waitFor()
+            await capture('-confirm')
+          }
+          await page.close()
+        }),
+      )
+      await context.close()
+    }
+  }
+}
+
 async function standardPictures(browser: Browser) {
   for (const shot of shots) {
     if (process.env.CONNECTION_PICTURES && !shot.name.startsWith('connection')) continue
@@ -177,7 +236,8 @@ try {
   await ready(`${app}/config.json`)
   await mkdir(folder, { recursive: true })
   const browser = await chromium.launch()
-  if (process.env.OVERVIEW_PICTURES) await overviewPictures(browser, folder)
+  if (process.env.REPORT_PICTURES) await reportPictures(browser, folder)
+  else if (process.env.OVERVIEW_PICTURES) await overviewPictures(browser, folder)
   else await standardPictures(browser)
   await browser.close()
 } finally {

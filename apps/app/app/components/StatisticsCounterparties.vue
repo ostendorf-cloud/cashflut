@@ -62,7 +62,11 @@ const rows = computed(() => {
                 query: { view: choice.view, from: choice.month, to: choice.month, side, currency },
               }"
             >
-              <span class="min-w-0 wrap-anywhere underline">{{ r.name }}</span>
+              <span class="min-w-0 wrap-anywhere underline"
+                ><CustomMark :color-key="r.name" :initials="r.name.slice(0, 1)" /> {{ r.name }}</span
+              ><span v-if="r.count" class="grow text-sm text-muted-foreground">{{
+                t('reports.payments', r.count)
+              }}</span>
               <SignedAmount :amount="r.total" :currency="currency" />
             </NuxtLink>
           </li>

@@ -12,7 +12,9 @@ defineProps<{
 }>()
 const { t } = useI18n()
 const localePath = useLocalePath()
-const { money, day } = useFormat()
+const { money, day, signedMoney } = useFormat()
+const catalog = useAccountsQuery()
+const byId = computed(() => new Map(catalog.data.value?.items.map((a) => [a.id, a])))
 const heading = useId()
 </script>
 
@@ -20,13 +22,14 @@ const heading = useId()
   <section v-if="accounts.length > 0" class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
     <h2 :id="heading" class="font-semibold">{{ title ?? t('netWorth.accounts') }}</h2>
     <p v-if="text" class="text-sm text-muted-foreground">{{ text }}</p>
-    <ul class="divide-y rounded-lg border">
+    <ul class="grid rounded-lg border bg-card xl:grid-cols-2">
       <li
         v-for="account in orderedRows(accounts, order)"
         :key="account.id"
-        class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 hover:bg-accent/50"
+        class="relative flex border-b flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 hover:bg-accent/50"
       >
-        <div class="flex min-w-0 flex-col gap-1">
+        <BankLogo :account="byId.get(account.id)" />
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
           <h3 class="font-medium break-words">
             <!-- The link covers the row. -->
             <NuxtLink
@@ -39,6 +42,9 @@ const heading = useId()
         </div>
         <div v-if="account.amount !== null" class="flex flex-col items-end gap-1 text-right tabular-nums">
           <p class="font-semibold">{{ money(account.amount, currency) }}</p>
+          <p v-if="account.change" class="text-sm">
+            <span class="sr-only">{{ t('reports.change') }}</span> {{ signedMoney(account.change, currency) }}
+          </p>
           <p
             v-if="account.valuation?.source === 'depot' && account.valuation.as_of"
             class="text-xs text-muted-foreground"

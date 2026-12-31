@@ -774,8 +774,8 @@
       "text": "The accounts you manage become personal again, and your shares are removed.",
       "action": "Leave household",
       "confirmTitle": "Leave {name}?",
-      "confirmText": "The accounts you manage move back to your personal accounts, and the others no longer see them. You no longer see the accounts of the others. Your conversations with figures of the household are deleted.",
-      "confirmLast": "You are the only member, so the household ends. Your accounts move back to your personal accounts. Your conversations with figures of the household are deleted.",
+      "confirmText": "The accounts you manage move back to your personal accounts, and the others no longer see them. You no longer see the accounts of the others. Your conversations with figures of the household are deleted. Your shares in shared accounts are removed.",
+      "confirmLast": "You are the only member, so the household ends. Your accounts move back to your personal accounts. Your conversations with figures of the household are deleted. Your shares in shared accounts are removed.",
       "done": "You left the household."
     }
   },
@@ -2415,5 +2415,36 @@
     "ends": "Last eligible date",
     "effective": "Effective date",
     "changed": "New amount"
+  },
+  "reports": {
+    "coverage": "Why balances may be calculated, missing or out of date",
+    "stale": "A stale valuation still counts at its last known value.",
+    "calculation": "How the monthly surplus works",
+    "payments": "{count} payment | {count} payments",
+    "chart": "Show chart",
+    "period": "Time range",
+    "six": "Six months",
+    "year": "One year",
+    "all": "All",
+    "change": "Change this month",
+    "annual": "Change over one year",
+    "kinds": "By account type",
+    "limits": "Monthly limits",
+    "available": "Including carryover",
+    "spent": "Spent",
+    "remaining": "Remaining",
+    "over": "{over} of {count} over budget",
+    "costs": "Scheduled costs excluding savings",
+    "highlights": "Payments due less often than monthly",
+    "explanation": "The first month covers only the days left. The monthly surplus uses the next twelve full months and excludes savings, estimated interest, tax on that interest and returning deposits.",
+    "more": "More",
+    "invite": "Invite person",
+    "shared": "Shared accounts",
+    "share": "Share an account",
+    "difference": "Difference",
+    "total": "Shared costs {cost} · contributions less costs {balance}",
+    "lifetime": "Since the beginning",
+    "manual": "Manual savings",
+    "details": "Details for {name}"
   }
 }

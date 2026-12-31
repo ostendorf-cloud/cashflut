@@ -91,10 +91,14 @@ const render = componentToString(config.value, ChartTooltipContent, {
 })
 const tooltip = (point: Point, at: number | Date) =>
   render?.({ balance: point.text.balance, range: point.text.range, period: point.text.period }, at) ?? ''
+const tableOpen = ref(false)
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
+  <section
+    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    :aria-labelledby="heading"
+  >
     <h2 :id="heading" class="font-semibold">{{ t('forecast.course.title') }}</h2>
     <ul class="flex flex-wrap gap-4 text-sm">
       <li class="flex items-center gap-1.5">
@@ -112,6 +116,7 @@ const tooltip = (point: Point, at: number | Date) =>
       </li>
     </ul>
     <ChartContainer
+      v-if="!tableOpen"
       :config="config"
       class="aspect-auto h-56"
       role="img"
@@ -148,6 +153,9 @@ const tooltip = (point: Point, at: number | Date) =>
         <ChartCrosshair :template="tooltip" color="transparent" />
       </VisXYContainer>
     </ChartContainer>
+    <p v-if="!tableOpen && months.length" class="self-end text-sm font-semibold tabular-nums">
+      {{ money(months.at(-1)!.amount, currency) }}
+    </p>
     <p class="text-sm text-muted-foreground">
       {{
         showInterest
@@ -157,8 +165,14 @@ const tooltip = (point: Point, at: number | Date) =>
           : t('forecast.course.note')
       }}
     </p>
-    <details>
-      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
+    <details
+      class="order-first self-end"
+      :class="tableOpen && 'w-full'"
+      @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
+    >
+      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">
+        {{ tableOpen ? t('reports.chart') : t('statistics.data') }}
+      </summary>
       <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="t('forecast.course.title')">
         <table class="w-full text-sm">
           <thead>

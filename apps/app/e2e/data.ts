@@ -663,6 +663,15 @@ export function statisticsOf(view: 'person' | 'household', month: string): Schem
           { ...categorySums(view, [[5], scaled(6_200)]), subcategories: [] },
           { ...categorySums(view, [[], scaled(3_150)]), previous_month: null, subcategories: [] },
         ],
+        recipients: [
+          {
+            name: 'Green Grocer',
+            transaction_id: id(201),
+            count: 5,
+            side: 'spending',
+            total: cents(-scaled(31_075)),
+          },
+        ],
         counterparties: [
           { name: 'Green Grocer', spent: cents(scaled(31_075)) },
           { name: 'City Utilities', spent: cents(scaled(8_400)) },
@@ -717,13 +726,23 @@ export function forecastOf(
         accounts_missing: balances.length - known.length,
         full_months: 12,
         receipts_per_month: '1000.00',
-        schedule: Array.from({ length: 12 }, (_, i) => ({
-          name: 'Monthly salary',
-          amount: '1000.00',
-          income: true,
-          due_on: monthBefore(today.slice(0, 7), -i - 1) + '-25',
-        })),
+        schedule: [
+          {
+            name: 'Annual insurance',
+            amount: '120.00',
+            income: false,
+            infrequent: true,
+            due_on: monthBefore(today.slice(0, 7), -2) + '-15',
+          },
+          ...Array.from({ length: 12 }, (_, i) => ({
+            name: 'Monthly salary',
+            amount: '1000.00',
+            income: true,
+            due_on: monthBefore(today.slice(0, 7), -i - 1) + '-25',
+          })),
+        ],
         usual: {
+          costs: '350.00',
           income: '1850.00',
           spending: '1880.00',
           saved: '200.00',
@@ -765,7 +784,9 @@ export function netWorthOf(
   view: 'person' | 'household',
   month: string,
   accounts: Schemas['Account'][],
+  all = false,
 ): Schemas['NetWorth'] {
+  const length = all ? 25 : 13
   const seen = accounts.filter((entry) => view === 'person' || entry.space.kind === 'household')
   const counted = seen.map((entry) => {
     const balance = view === 'person' ? entry.my_balance : (entry.balance?.amount ?? null)
@@ -784,18 +805,31 @@ export function netWorthOf(
       const debts = sum((value) => value < 0)
       return {
         currency,
-        months: Array.from({ length: 13 }, (_, n) => {
-          const step = (12 - n) * 10_000
+        composition: [...new Set(own.map((o) => o.entry.kind))].map((kind) => {
+          const group = own.filter((o) => o.entry.kind === kind)
           return {
-            month: monthBefore(month, 12 - n),
+            kind,
+            count: group.length,
+            amount: group.every((o) => o.value !== null)
+              ? cents(group.reduce((sum, o) => sum + (o.value ?? 0), 0))
+              : undefined,
+          }
+        }),
+        months: Array.from({ length }, (_, n) => {
+          const step = (length - 1 - n) * 10_000
+          return {
+            month: monthBefore(month, length - 1 - n),
             amount: cents(assets + debts - step),
+            change: n >= 3 ? '100.00' : undefined,
+            year_change: n >= 14 ? '1200.00' : undefined,
             assets: cents(assets - step),
             debts: cents(debts),
             computed: n < 5,
             accounts_missing: n < 2 ? 1 : 0,
           }
         }),
-        accounts: own.map(({ entry, value }) => ({
+        accounts: own.map(({ entry, value }, i) => ({
+          change: value === null ? undefined : i === 0 ? '100.00' : '0.00',
           id: entry.id,
           name: entry.name,
           kind: entry.kind,

@@ -12,7 +12,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ compare: [value: string] }>()
 const { t } = useI18n()
-const { money, monthName } = useFormat()
+const { money, monthName, percent } = useFormat()
 const { list } = useStatisticsLinks(() => props.choice)
 const { name, mark } = useStatisticsCategoryName(() => props.choice.view)
 
@@ -37,6 +37,7 @@ function row(item: Schemas['StatisticsSubcategory']) {
   const part = { category_id: item.category_ids, unsorted: item.category_ids.length === 0 }
   const link = (from: string, to: string, when: string, amount: string) => ({
     to: list(figureFilter('spending', from, { ...part, to })),
+    zero: sameAmount(amount, '0'),
     text: money(amount, props.currency),
     label: t('statistics.open', { name: title, month: when, amount: money(amount, props.currency) }),
   })
@@ -46,6 +47,7 @@ function row(item: Schemas['StatisticsSubcategory']) {
     key: item.category_ids.join() || 'unsorted',
     name: title,
     mark: mark(item.category_ids),
+    change: before === null || !span.value ? null : spendingChange(item.spent, before),
     spent: link(month, month, monthName(month), item.spent),
     before:
       before === null || !span.value ? null : link(span.value.from, span.value.to, spanName.value, before),
@@ -84,42 +86,62 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
           <p class="min-w-0 font-medium break-words"><CategoryMark :mark="item.mark" />{{ item.name }}</p>
           <p class="font-semibold">
-            <StatisticsAmount :to="item.spent.to" :label="item.spent.label">{{
-              item.spent.text
-            }}</StatisticsAmount>
+            <span v-if="item.spent.zero">{{ item.spent.text }}</span><StatisticsAmount
+              v-else
+              :to="item.spent.to"
+              :label="item.spent.label"
+              >{{ item.spent.text }}</StatisticsAmount
+            >
           </p>
         </div>
         <StatisticsBar :color="item.mark?.color" :length="item.length" />
         <p class="text-sm text-muted-foreground">
           {{ compareLabel }}:
-          <StatisticsAmount v-if="item.before" :to="item.before.to" :label="item.before.label">
+          <span v-if="item.change !== null">{{ percent(item.change) }} · </span>
+          <span v-if="item.before?.zero">{{ item.before.text }}</span><StatisticsAmount
+            v-else-if="item.before"
+            :to="item.before.to"
+            :label="item.before.label"
+          >
             {{ item.before.text }}
           </StatisticsAmount>
           <template v-else>{{ t('statistics.categories.noValue') }}</template>
         </p>
-        <ul
-          v-if="item.subcategories.length > 0"
-          class="flex flex-col gap-2 border-l pl-3"
-          :aria-label="t('statistics.categories.subcategoriesOf', { name: item.name })"
-        >
-          <li v-for="sub in item.subcategories" :key="sub.key" class="flex flex-col">
-            <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-              <p class="min-w-0 break-words"><CategoryMark :mark="sub.mark" />{{ sub.name }}</p>
-              <p>
-                <StatisticsAmount :to="sub.spent.to" :label="sub.spent.label">{{
-                  sub.spent.text
-                }}</StatisticsAmount>
+        <details v-if="item.subcategories.length">
+          <summary class="cursor-pointer text-sm">
+            {{ t('statistics.categories.subcategoriesOf', { name: item.name }) }}
+          </summary>
+          <ul
+            class="flex flex-col gap-2 border-l pl-3"
+            :aria-label="t('statistics.categories.subcategoriesOf', { name: item.name })"
+          >
+            <li v-for="sub in item.subcategories" :key="sub.key" class="flex flex-col">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                <p class="min-w-0 break-words"><CategoryMark :mark="sub.mark" />{{ sub.name }}</p>
+                <p>
+                  <span v-if="sub.spent.zero">{{ sub.spent.text }}</span><StatisticsAmount
+                    v-else
+                    :to="sub.spent.to"
+                    :label="sub.spent.label"
+                    >{{ sub.spent.text }}</StatisticsAmount
+                  >
+                </p>
+              </div>
+              <p class="text-xs text-muted-foreground">
+                {{ compareLabel }}:
+                <span v-if="sub.change !== null">{{ percent(sub.change) }} · </span>
+                <span v-if="sub.before?.zero">{{ sub.before.text }}</span><StatisticsAmount
+                  v-else-if="sub.before"
+                  :to="sub.before.to"
+                  :label="sub.before.label"
+                >
+                  {{ sub.before.text }}
+                </StatisticsAmount>
+                <template v-else>{{ t('statistics.categories.noValue') }}</template>
               </p>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              {{ compareLabel }}:
-              <StatisticsAmount v-if="sub.before" :to="sub.before.to" :label="sub.before.label">
-                {{ sub.before.text }}
-              </StatisticsAmount>
-              <template v-else>{{ t('statistics.categories.noValue') }}</template>
-            </p>
-          </li>
-        </ul>
+            </li>
+          </ul>
+        </details>
       </li>
     </ul>
   </section>

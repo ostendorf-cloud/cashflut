@@ -794,8 +794,17 @@ createServer(async (request, response) => {
       return send(
         response,
         200,
-        (state.household.people ?? []).map((p) => ({
-          person_id: p.id,
+        [
+          ...state.household.members.map((m) => ({ user_id: m.user_id })),
+          ...(state.household.people ?? []).map((p) => ({ person_id: p.id })),
+        ].map((p, _, rows) => ({
+          ...p,
+          difference: '-100',
+          total_difference: '-200',
+          shared_cost: String(rows.length * 400),
+          total_shared_cost: String(rows.length * 800),
+          balance: String(-rows.length * 100),
+          total_balance: String(-rows.length * 200),
           currency: 'EUR',
           paid: '300',
           cost: '400',
@@ -1348,7 +1357,16 @@ createServer(async (request, response) => {
     const view = url.searchParams.get('view') as 'person' | 'household'
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
-    return send(response, 200, netWorthOf(view, url.searchParams.get('month')!, state.accounts))
+    return send(
+      response,
+      200,
+      netWorthOf(
+        view,
+        url.searchParams.get('month')!,
+        state.accounts,
+        url.searchParams.get('all') === 'true',
+      ),
+    )
   }
 
   if (resource === 'recipient-groups') {
@@ -1719,7 +1737,35 @@ createServer(async (request, response) => {
   if (resource === 'budgets') {
     if (method === 'GET') {
       if (failing) return problem(response, 500, 'internal')
-      return send(response, 200, page(state.budgets))
+      return send(response, 200, {
+        ...page(state.budgets),
+        monthly: [personalSpace, householdSpace].flatMap((space) => {
+          const entries = state.budgets.filter((b) => b.space_id === space.id && b.period === 'monthly')
+          const sum = (field: 'amount' | 'available' | 'spent' | 'left') =>
+            entries
+              .reduce((total, b) => {
+                const [whole, fraction = ''] = b[field].split('.')
+                return total + BigInt(whole + fraction.padEnd(4, '0'))
+              }, 0n)
+              .toString()
+              .padStart(5, '0')
+              .replace(/(....)$/, '.$1')
+          return entries.length
+            ? [
+                {
+                  space_id: space.id,
+                  currency: 'EUR',
+                  count: entries.length,
+                  over: entries.filter((b) => b.state === 'over').length,
+                  limits: sum('amount'),
+                  available: sum('available'),
+                  spent: sum('spent'),
+                  remaining: sum('left'),
+                },
+              ]
+            : []
+        }),
+      })
     }
     if (!item) {
       const category = state.categories.find((entry) => entry.id === body.category_id)

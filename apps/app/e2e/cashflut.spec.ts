@@ -1720,6 +1720,7 @@ test.describe('signed in', () => {
 
   test('adds and removes a household entry without signing in another user', async ({ page }) => {
     await page.goto('/en-US/household')
+    await page.locator('summary').filter({ hasText: 'More' }).click()
     await page.getByRole('button', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
@@ -1739,6 +1740,10 @@ test.describe('signed in', () => {
         request,
       }) => {
         await page.goto('/' + locale + '/household')
+        await page
+          .locator('summary')
+          .filter({ hasText: german ? 'Mehr' : 'More' })
+          .click()
         await page.getByRole('button', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
         const dialog = page.getByRole('dialog')
         await dialog.getByLabel('Name', { exact: true }).fill('Robin')
@@ -1746,6 +1751,10 @@ test.describe('signed in', () => {
         await expect(dialog).toBeHidden()
         await mock(request, 'allocated-entry')
         await page.reload()
+        await page
+          .locator('summary')
+          .filter({ hasText: german ? 'Mehr' : 'More' })
+          .click()
         const remove = german ? 'Person entfernen' : 'Remove person'
         await page.getByRole('button', { name: remove }).click()
         const share = dialog.getByRole('combobox', { name: /Joint account.*20/ })
@@ -1765,10 +1774,12 @@ test.describe('signed in', () => {
     request,
   }) => {
     await page.goto('/en-US/household')
+    await page.locator('summary').filter({ hasText: 'More' }).click()
     await page.getByRole('button', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: 'Invite person' }).click()
     const claim = page.getByLabel('Link invitation to')
     const person = await claim.selectOption({ label: 'Robin' })
     await page.getByLabel('Email address').fill('robin@example.com')
@@ -1813,13 +1824,16 @@ test.describe('signed in', () => {
 
   test('invites, withdraws and leaves the household', async ({ page }) => {
     await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'Invite person' }).click()
     await page.getByLabel('Email address').fill('robin@example.com')
     await page.getByRole('button', { name: 'Invite' }).click()
     await expect(page.getByText('No email is sent.')).toBeVisible()
     await expectAccessible(page)
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Withdraw robin@example.com' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
     await expect(page.getByRole('button', { name: 'Withdraw robin@example.com' })).toHaveCount(0)
+    await page.locator('summary').filter({ hasText: 'More' }).click()
     await page.getByRole('button', { name: 'Leave household' }).click()
     await expect(page.getByRole('alertdialog')).toContainText('the others no longer see them')
     await page.getByRole('alertdialog').getByRole('button', { name: 'Leave household' }).click()
@@ -2656,9 +2670,9 @@ test.describe('signed in', () => {
       await expect(chart).not.toContainText(running)
       const box = (await chart.boundingBox())!
       // The chart answers a moving pointer, and only once it has wired its events: move until it does.
-      let x = box.width - 36
+      let x = box.width - 16
       await expect(async () => {
-        x = x === box.width - 32 ? box.width - 36 : box.width - 32
+        x = x === box.width - 12 ? box.width - 16 : box.width - 12
         await chart.hover({ position: { x, y: box.height / 2 } })
         await expect(chart).toContainText(running, { timeout: 500 })
       }).toPass()
@@ -2743,8 +2757,8 @@ test.describe('signed in', () => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: 'Net worth' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Net worth' })).toBeVisible()
-    const figures = page.getByRole('main').getByRole('definition')
-    await expect(figures).toHaveCount(3)
+    const figures = page.getByRole('main').locator('dl').first().getByRole('definition')
+    await expect(figures).toHaveCount(4)
     const own = await figures.first().textContent()
     const rows = page.getByRole('region', { name: 'Accounts in this month' }).getByRole('listitem')
     await expect(rows.filter({ hasText: 'Joint account' })).toContainText('€1,728.39')
@@ -3012,6 +3026,25 @@ test.describe('signed in', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
+  test('returns focus from the budget panel and restores the selected range', async ({ page }) => {
+    await page.goto('/en-US/budgets')
+    await expect(page.getByText('€420.00', { exact: true })).toBeVisible()
+    const tile = page.getByRole('button', { name: /Details for .*Groceries/ }).first()
+    await tile.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page).toHaveURL(/budget=/)
+    await page.keyboard.press('Escape')
+    await expect(tile).toBeFocused()
+    await page.goto('/en-US/net-worth')
+    await page.getByLabel('Time range').selectOption('six')
+    await page.getByText('Show as table').click()
+    await expect(page.getByRole('row')).toHaveCount(7)
+    await page.getByLabel('Time range').selectOption('all')
+    await expect(page).toHaveURL(/range=all/)
+    await page.reload()
+    await page.getByText('Show as table').click()
+    await expect(page.getByRole('row')).toHaveCount(26)
+  })
   test('shows the budgets and opens the list behind what is spent', async ({ page }) => {
     await page.goto('/en-US/budgets')
     const month = page.getByRole('region', { name: 'This month' })
@@ -3059,9 +3092,10 @@ test.describe('signed in', () => {
     expect(await sent(request)).toMatchObject({ amount: '750', period: 'monthly', carry_over: true })
     const item = page
       .getByRole('listitem')
-      .filter({ has: page.getByRole('heading', { name: 'Living', exact: true }) })
+      .filter({ has: page.getByRole('heading', { name: 'Details for Living', exact: true }) })
     await expect(item).toContainText('€750.00 left')
 
+    await item.getByRole('button').click()
     await page.getByRole('button', { name: 'Change Living', exact: true }).click()
     await expect(dialog.getByLabel('Category')).toHaveCount(0)
     await dialog.getByLabel('Limit').fill('800')
@@ -3070,6 +3104,7 @@ test.describe('signed in', () => {
     await expect(dialog).toBeHidden()
     expect(await sent(request)).toEqual({ amount: '800', carry_over: false })
 
+    await item.getByRole('button').click()
     await page.getByRole('button', { name: 'Delete Living', exact: true }).click()
     const ask = page.getByRole('alertdialog')
     await expect(ask).toContainText('Your transactions stay.')
@@ -3136,7 +3171,11 @@ test.describe('signed in', () => {
       await expect(dialog).toBeHidden()
       const camera = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Camera' })
       await expect(camera).toContainText('€200.00 saved of €800.00')
-      await camera.getByRole('button', { name: 'Delete' }).click()
+      await camera.getByRole('button').click()
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: /Delete/ })
+        .click()
       await page.getByRole('alertdialog').getByRole('button', { name: 'Delete goal' }).click()
       await expect(camera).toHaveCount(0)
     })
