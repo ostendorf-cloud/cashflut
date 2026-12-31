@@ -635,7 +635,9 @@ test.describe('signed in', () => {
         await retry.click()
         await expect(retry).toBeHidden()
         await expect(renewal).toHaveCount(1)
-        await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toHaveText(/6$/)
+        await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toContainText(
+          '6 booked transactions',
+        )
         await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toBeVisible()
       })
     }
@@ -664,6 +666,7 @@ test.describe('signed in', () => {
   test('keeps the personal cutoff when switching the report month', async ({ page }) => {
     await page.goto('/en-US')
     await expect(page.getByText('€716.60').first()).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: /Sort transactions/ })).toHaveCount(0)
     await page.goto('/en-US?month=2025-12')
     await expect(page.getByText('€716.60')).toHaveCount(0)
     await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
@@ -1061,7 +1064,7 @@ test.describe('signed in', () => {
     const top = await page.evaluate(() => window.scrollY)
     await last.press('Enter')
     await expect(page).toHaveURL(/transactions\/[0-9a-f-]+$/)
-    await expect(page.getByRole('dialog', { name: 'Transaction details' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toBeVisible()
     await page.getByRole('button', { name: /Copy.*Counterparty IBAN/ }).click()
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE89370400440532013000')
@@ -1077,7 +1080,7 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions?q=Corner')
     const row = page.getByRole('link', { name: /Corner Bakery/ }).first()
     await row.click()
-    const panel = page.getByRole('dialog', { name: 'Transaction details' })
+    const panel = page.getByRole('dialog', { name: 'Corner Bakery' })
     await expect(panel).toBeVisible()
     await panel.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page).toHaveURL('/en-US/transactions?q=Corner')
@@ -1088,13 +1091,26 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     await page.getByRole('link', { name: 'Night Cinema' }).click()
     await expect(page).toHaveURL(/transactions\/pending\/[0-9a-f-]+$/)
-    await expect(page.getByRole('dialog', { name: 'Transaction details' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Night Cinema' })).toBeVisible()
     await page.reload()
-    await expect(
-      page.getByRole('dialog', { name: 'Transaction details' }).getByText('Two tickets'),
-    ).toBeVisible()
-    await page.getByRole('button', { name: 'Back to transactions' }).click()
+    await expect(page.getByRole('dialog', { name: 'Night Cinema' }).getByText('Two tickets')).toBeVisible()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page).toHaveURL('/en-US/transactions')
+  })
+
+  test('keeps a month in the URL and offers custom dates under filters', async ({ page }) => {
+    await page.goto('/en-US/transactions')
+    await expect(page.getByRole('checkbox', { name: /Select all shown/ })).toHaveCount(0)
+    await expect(page.getByLabel('From', { exact: true })).toHaveCount(0)
+    const month = page.getByRole('combobox', { name: 'Month', exact: true })
+    await month.selectOption({ index: 1 })
+    await expect(page).toHaveURL(/from=\d{4}-\d{2}-01.*to=/)
+    const selected = await month.inputValue()
+    await page.reload()
+    await expect(month).toHaveValue(selected)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await page.getByLabel('From', { exact: true }).fill('2024-02-15')
+    await expect(month).toHaveValue('range')
   })
 
   test('counts a split day once after loading the next page', async ({ page, request }) => {
@@ -1177,7 +1193,7 @@ test.describe('signed in', () => {
       await page.goto('/en-US/transactions?q=Corner')
       const dialog = page.getByRole('dialog')
       await page
-        .getByRole('button', { name: /^Category: Unsorted Corner Bakery/ })
+        .getByRole('button', { name: /^Category: Choose category Corner Bakery/ })
         .first()
         .click()
       await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Gifts' })
@@ -1291,7 +1307,7 @@ test.describe('signed in', () => {
     })
     await page.goto('/de-DE/transactions')
     await page
-      .getByRole('button', { name: /^Kategorie: Unsortiert Corner Bakery/ })
+      .getByRole('button', { name: /^Kategorie: Kategorie wählen Corner Bakery/ })
       .first()
       .click()
     const field = page.getByRole('dialog').getByRole('combobox', { name: 'Kategorie' })
@@ -1310,7 +1326,7 @@ test.describe('signed in', () => {
   test('corrects a category and makes a rule of it', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     await page
-      .getByRole('button', { name: /^Category: Unsorted Corner Bakery/ })
+      .getByRole('button', { name: /^Category: Choose category Corner Bakery/ })
       .first()
       .click()
     const dialog = page.getByRole('dialog')
@@ -2283,9 +2299,14 @@ test.describe('signed in', () => {
     await expect(section).toHaveCount(0)
   })
 
-  test('warns about an ended consent everywhere but on the bank access', async ({ page }) => {
+  test('keeps ended consent on accounts and the overview', async ({ page }) => {
     await page.goto('/en-US')
     const banner = page.getByRole('region', { name: 'Consent of your banks' })
+    await expect(page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })).toBeVisible()
+    await page.goto('/en-US/transactions')
+    await expect(page.getByRole('search')).toBeVisible()
+    await expect(banner).toHaveCount(0)
+    await page.goto('/en-US/accounts')
     await expect(banner).toContainText('Sample Savings Bank: the consent has ended.')
     await expectAccessible(page)
     await banner.getByRole('link', { name: 'Open Connections' }).click()
@@ -2301,7 +2322,7 @@ test.describe('signed in', () => {
     await expect(card.getByRole('term').filter({ hasText: 'Next run' })).toBeVisible()
     await expect(card).toContainText('Renew it now, so that Cashflut keeps reading this bank.')
     await expectAccessible(page)
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await expect(page.getByRole('region', { name: 'Consent of your banks' })).toContainText(
       'Demo Bank: the consent ends on',
     )
@@ -2474,6 +2495,7 @@ test.describe('signed in', () => {
 
   test('shows the stored values when a changed mark is opened again', async ({ page }) => {
     await page.goto('/en-US/transactions')
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
     await page
       .getByRole('button', { name: /^Mark for taxes/ })
       .first()
@@ -2553,6 +2575,7 @@ test.describe('signed in', () => {
   test('marks without a file store and offers no receipts', async ({ page, request }) => {
     await mock(request, 'no-files')
     await page.goto('/en-US/transactions')
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
     await page
       .getByRole('button', { name: /^Mark for taxes/ })
       .first()
@@ -3219,13 +3242,13 @@ test.describe('signed in', () => {
     await expect(page.getByText('No transaction is in this project.')).toBeVisible()
 
     await page.getByRole('link', { name: 'Choose transactions' }).click()
-    await page
-      .getByRole('button', { name: /^Add to project Corner Bakery/ })
-      .first()
-      .click()
-    await dialog.getByLabel('Your project').selectOption({ label: 'Holiday' })
-    await dialog.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('button', { name: /^Project: Holiday/ })).toBeVisible()
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
+    const detail = page.getByRole('dialog', { name: 'Corner Bakery' })
+    await detail.getByRole('button', { name: 'Projects' }).click()
+    await page.getByLabel('Your project').selectOption({ label: 'Holiday' })
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(detail.getByText('Holiday')).toBeVisible()
+    await detail.getByRole('button', { name: 'Close', exact: true }).click()
     await expectAccessible(page)
 
     await page.getByRole('link', { name: 'Projects', exact: true }).click()
@@ -3249,13 +3272,16 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     for (const nth of [0, 1]) {
       await page
-        .getByRole('button', { name: /^Add to project/ })
-        .nth(nth)
+        .getByRole('list', { name: 'Booked' })
+        .locator('[data-booking]')
+        .nth(nth + 2)
         .click()
-      const dialog = page.getByRole('dialog')
-      await dialog.getByLabel('Your project').selectOption({ label: 'Summer trip' })
-      await dialog.getByRole('button', { name: 'Save' }).click()
-      await expect(dialog).toHaveCount(0)
+      const detail = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Projects' }) })
+      await detail.getByRole('button', { name: 'Projects' }).click()
+      await page.getByLabel('Your project').selectOption({ label: 'Summer trip' })
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(detail.getByText('Summer trip')).toBeVisible()
+      await detail.getByRole('button', { name: 'Close', exact: true }).click()
     }
     await page.goto('/en-US/projects/01970000-0000-7000-8000-000000000800')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
@@ -3343,6 +3369,8 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
     await expect(rows).toHaveCount(50)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await page.getByRole('button', { name: 'Select transactions' }).click()
     await page.getByRole('checkbox', { name: 'Select all shown (50)' }).check()
     await page.getByRole('button', { name: 'Add to project', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -3391,6 +3419,8 @@ test.describe('signed in', () => {
         await route.fulfill({ headers: cors(), json: { changed, moved: 0, skipped: [] } })
       })
       await page.goto('/en-US/transactions')
+      await page.getByRole('button', { name: 'Filters', exact: true }).click()
+      await page.getByRole('button', { name: 'Select transactions' }).click()
       await page.getByRole('checkbox', { name: 'Select all shown (150)' }).check()
       const title = action === 'add' ? 'Add to project' : 'Take out of project'
       await page.getByRole('button', { name: title, exact: true }).click()

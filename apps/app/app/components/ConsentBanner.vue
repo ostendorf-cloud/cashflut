@@ -11,7 +11,7 @@ const route = useRoute()
 const localePath = useLocalePath()
 const { dateTime } = useFormat()
 const now = useNow()
-const props = defineProps<{ overview?: boolean }>()
+defineProps<{ overview?: boolean }>()
 const consent = useConsent()
 const connections = useConnectionsQuery()
 
@@ -23,6 +23,10 @@ const notices = computed(() => {
     return notice ? [{ connection, notice }] : []
   })
 })
+const count = defineModel<number>('count')
+watchEffect(() => {
+  count.value = notices.value.length
+})
 </script>
 
 <template>
@@ -31,6 +35,34 @@ const notices = computed(() => {
     <NuxtLink class="underline" :to="localePath('/connections')">{{ t('banks.consent.action') }}</NuxtLink>
     <UiButton @click="connections.refetch()">{{ t('states.error.retry') }}</UiButton>
   </div>
+  <template v-else-if="overview">
+    <template v-for="{ connection, notice } in notices" :key="connection.id">
+      <button
+        v-if="notice === 'ended'"
+        type="button"
+        class="w-full text-left"
+        :disabled="consent.busy.value"
+        @click="consent.start(connection.id)"
+      >
+        <AttentionRow
+          :mark="{ icon: 'landmark', color: 'pink' }"
+          :title="t('banks.connections.renew')"
+          :detail="connection.bank_name"
+        />
+      </button>
+      <NuxtLink v-else :to="localePath('/connections')"
+        ><AttentionRow
+          :mark="{ icon: 'landmark', color: 'amber' }"
+          :title="t('banks.consent.action')"
+          :detail="
+            t('banks.consent.ending', {
+              bank: connection.bank_name,
+              time: dateTime(connection.consent_expires_at!),
+            })
+          "
+      /></NuxtLink>
+    </template>
+  </template>
   <section v-else-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">
     <UiAlert role="note">
       <TriangleAlert aria-hidden="true" />
@@ -44,14 +76,6 @@ const notices = computed(() => {
                 })
               : t('banks.consent.ended', { product, bank: connection.bank_name })
           }}
-          <UiButton
-            v-if="props.overview && notice === 'ended'"
-            variant="outline"
-            :disabled="consent.busy.value"
-            @click="consent.start(connection.id)"
-            >{{ t('banks.connections.renew')
-            }}<span class="sr-only">{{ connection.bank_name }}</span></UiButton
-          >
         </p>
         <NuxtLink :to="localePath('/connections')" class="inline-block py-1 underline underline-offset-4">
           {{ t('banks.consent.action') }}

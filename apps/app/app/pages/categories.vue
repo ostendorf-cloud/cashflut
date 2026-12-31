@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { ChevronRight } from '@lucide/vue'
 import type { Category, Schemas } from '@cashflut/api-client'
 
 const { t } = useI18n()
@@ -177,31 +178,31 @@ watch(spaceId, () => {
     @retry="query.refetch()"
   >
     <template #actions>
+      <SelectField
+        v-if="spaces.length > 1"
+        v-model="spaceId"
+        class="w-auto max-w-full [&_label]:sr-only"
+        :label="t('categories.space')"
+        :options="spaces"
+      />
       <UiButton class="max-md:h-11" @click="startCreate(null)">{{ t('categories.create.action') }}</UiButton>
-    </template>
-    <template v-if="spaces.length > 1" #filters>
-      <SelectField v-model="spaceId" class="max-w-xs" :label="t('categories.space')" :options="spaces" />
     </template>
     <template #empty-action>
       <UiButton class="max-md:h-11" @click="startCreate(null)">{{ t('categories.create.action') }}</UiButton>
     </template>
 
     <div class="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-2">
-      <section
-        v-for="group in groups"
-        :key="group.key"
-        class="min-w-0 rounded-xl border bg-card p-4 wrap-anywhere"
-      >
+      <section v-for="group in groups" :key="group.key" class="min-w-0 wrap-anywhere">
         <header class="flex flex-wrap items-baseline justify-between gap-2 pb-2">
           <h2 class="font-semibold">{{ t(`categoryKind.${group.key}`) }}</h2>
           <p class="text-sm text-muted-foreground">{{ t('categories.count') }}</p>
         </header>
-        <ul class="divide-y">
+        <ul class="divide-y rounded-xl border bg-card px-4">
           <li v-for="node in group.rows" :key="node.category.id">
             <h3>
               <button
                 type="button"
-                class="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+                class="flex min-h-16 w-full items-center gap-3 py-2 text-left"
                 @click="startRename(node.category)"
               >
                 <CategoryMark :mark="node.category" />
@@ -209,9 +210,14 @@ watch(spaceId, () => {
                   ><span class="block font-medium">{{ label(node.category) }}</span>
                   <span v-if="node.children.length" class="block text-sm text-muted-foreground">{{
                     node.children.map((child) => label(child)).join(', ')
+                  }}</span><span v-else class="block text-sm text-muted-foreground">{{
+                    t('categories.noChildren')
                   }}</span></span
                 >
-                <span class="tabular-nums">{{ count(node.category.month_count ?? 0) }}</span>
+                <span class="tabular-nums">{{ count(node.category.month_count ?? 0) }}</span><ChevronRight
+                  class="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
               </button>
             </h3>
           </li>
@@ -233,17 +239,21 @@ watch(spaceId, () => {
             ? parent
               ? t('categories.create.subText')
               : t('categories.create.text')
-            : t('categories.rename.text')
+            : t('categories.usage', { count: count(renaming?.month_count ?? 0) })
         "
         :close-label="t('dialog.close')"
         @update:open="close"
       >
+        <template v-if="renaming && renameOpen" #mark
+          ><CategoryMark :mark="{ icon: inherited?.icon ?? icon, color: inherited?.color ?? color }"
+        /></template>
         <form class="grid min-w-0 gap-4" novalidate @submit.prevent="createOpen ? create() : rename()">
           <p v-if="failure" role="alert">{{ textOf(failure) }}</p>
           <TextField
             v-model="name"
             :label="t('categories.name')"
             :error="nameError"
+            :hint="renameOpen ? t('categories.rename.text') : undefined"
             :maxlength="100"
             required
           />
@@ -272,6 +282,8 @@ watch(spaceId, () => {
         </form>
         <template v-if="renameOpen && renaming && !isFixed(renaming)">
           <template v-if="!renaming.parent_id">
+            <h3 class="font-semibold">{{ t('categories.children') }}</h3>
+            <p class="text-sm text-muted-foreground">{{ t('categories.inherited') }}</p>
             <UiButton
               v-for="child in children"
               :key="child.id"
@@ -280,15 +292,18 @@ watch(spaceId, () => {
               @click="startRename(child)"
             >
               <CategoryMark :mark="child" /><span class="sr-only">{{ t('categories.rename.action') }}</span
-              >{{ label(child) }}<span class="ml-auto">{{ count(child.month_count ?? 0) }}</span>
+              >{{ label(child) }}<span class="ml-auto">{{ count(child.month_count ?? 0) }}</span
+              ><ChevronRight aria-hidden="true" />
             </UiButton>
-            <UiButton variant="outline" @click="startCreate(renaming)">{{
+          </template>
+          <div class="flex flex-wrap justify-between gap-2">
+            <UiButton v-if="!renaming.parent_id" variant="outline" @click="startCreate(renaming)">{{
               t('categories.create.sub')
             }}</UiButton>
-          </template>
-          <UiButton variant="destructive" @click="startDelete(renaming)">{{
-            t('categories.delete.action')
-          }}</UiButton>
+            <UiButton class="ml-auto" variant="destructive" @click="startDelete(renaming)">{{
+              t('categories.delete.action')
+            }}</UiButton>
+          </div>
         </template>
       </CustomDetailPanel>
       <FormDialog

@@ -7,7 +7,7 @@ const value = computed(() =>
 )
 const tone = computed(() => {
   if (props.transfer || sameAmount(value.value, '0')) return 'text-foreground'
-  return value.value.startsWith('-') ? 'text-(color:--payment-out)' : 'text-(color:--payment-in)'
+  return value.value.startsWith('-') ? 'text-foreground' : 'text-(color:--payment-in)'
 })
 </script>
 <template>

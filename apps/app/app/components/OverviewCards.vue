@@ -8,10 +8,13 @@ const props = defineProps<{
   report: { month: string; view: StatisticsView; account_id?: string }
 }>()
 const { t } = useI18n()
-const { day, money, signedMoney, monthName } = useFormat()
+const { day, nearby, money, signedMoney, monthName } = useFormat()
 const { titleOf } = useTitle()
 const localePath = useLocalePath()
 
+const banks = ref(0)
+const sorting = ref(0)
+const colors = ['var(--category-amber)', 'var(--category-blue)', 'var(--category-green)']
 const categories = useStatisticsCategoryName(() => props.report.view)
 const { mark, name } = useCategories()
 const scope = computed(() => ({ view: props.report.view, account_id: props.report.account_id }))
@@ -76,31 +79,40 @@ const months = computed(() =>
         <div
           v-if="group.parts.some(Boolean)"
           aria-hidden="true"
-          class="flex h-3 overflow-hidden rounded-full"
+          class="flex h-3 gap-px overflow-hidden rounded-md"
         >
           <div
             v-for="(width, i) in group.parts"
             :key="i"
-            :class="['bg-chart-2', 'bg-chart-3', 'bg-chart-1'][i]"
-            :style="{ width: width + '%' }"
+            class="rounded-sm"
+            :style="{ width: width + '%', backgroundColor: colors[i] }"
           />
         </div>
-        <dl class="grid grid-cols-2 gap-3 @4xl/page-frame:grid-cols-4">
-          <div
-            v-for="figure in ['income', 'spending', 'saved', 'after_saving'] as const"
+        <div class="flex flex-wrap gap-3 text-sm">
+          <NuxtLink
+            v-for="(figure, i) in ['spending', 'saved', 'after_saving'] as const"
             :key="figure"
-            class="min-w-0"
+            :to="drill(group.currency, figure)"
+            class="flex items-center gap-1 tabular-nums hover:underline"
           >
-            <dt class="text-sm text-muted-foreground">{{ t(`statistics.figure.${figure}`) }}</dt>
-            <dd class="font-semibold tabular-nums wrap-anywhere">
-              <NuxtLink :to="drill(group.currency, figure)" class="underline underline-offset-4">{{
-                money(figure === 'after_saving' ? group.remainder : group[figure], group.currency)
-              }}</NuxtLink>
-            </dd>
-          </div>
-        </dl>
+            <span class="size-2.5 rounded-full" :style="{ backgroundColor: colors[i] }" />{{
+              t(`statistics.figure.${figure}`)
+            }}
+            {{ money(figure === 'after_saving' ? group.remainder : group[figure], group.currency) }}
+          </NuxtLink>
+        </div>
+        <NuxtLink
+          class="block text-sm text-muted-foreground hover:underline"
+          :to="drill(group.currency, 'income')"
+          >{{ t('statistics.figure.income') }} {{ money(group.income, group.currency) }}</NuxtLink
+        >
       </div>
-      <h2 class="font-semibold">{{ t('overview.recent') }}</h2>
+      <div class="flex justify-between gap-2 pt-5">
+        <h2 class="font-semibold">{{ t('overview.recent') }}</h2>
+        <NuxtLink class="text-sm text-muted-foreground hover:underline" :to="localePath('/transactions')">{{
+          t('nav.transactions')
+        }}</NuxtLink>
+      </div>
       <p v-if="!data.recent?.length">{{ t('statistics.empty.title') }}</p>
       <NuxtLink
         v-for="{ transaction: row, counted_amount } in data.recent"
@@ -108,30 +120,33 @@ const months = computed(() =>
         :to="localePath('/transactions/' + row.id)"
         class="flex flex-wrap items-center gap-2 border-b py-2"
       >
-        <CategoryMark :mark="mark(row.category_id)" /><span class="min-w-0 flex-1 break-words"
+        <CategoryMark :mark="mark(row.category_id) ?? {}" /><span class="min-w-0 flex-1 break-words"
           >{{ titleOf(row)
           }}<small class="block text-muted-foreground"
-            >{{ day(row.booking_date) }} · {{ row.account_name }}</small
+            >{{ nearby(row.booking_date) }} · {{ row.account_name }}</small
           ></span
         ><SignedAmount :amount="counted_amount" :currency="row.currency" />
       </NuxtLink>
     </section>
     <section class="min-w-0 space-y-3 rounded-xl border bg-card p-4">
-      <h2 class="font-semibold">{{ t('overview.attention') }}</h2>
-      <ConsentBanner overview />
-      <SortingLink />
+      <h2 class="flex justify-between font-semibold">
+        {{ t('overview.attention')
+        }}<span class="rounded-full border px-2 text-sm">{{
+          banks + sorting + (warnings?.length ?? 0)
+        }}</span>
+      </h2>
+      <ConsentBanner v-model:count="banks" overview />
+      <SortingLink v-model:count="sorting" overview />
       <UiSkeleton v-if="budgets.status.value === 'pending'" class="h-10" />
       <UiButton v-else-if="budgets.error.value" @click="budgets.refetch()"
         >{{ t('nav.budgets') }} · {{ t('states.error.retry') }}</UiButton
       >
-      <NuxtLink
-        v-for="budget in warnings"
-        :key="budget.id"
-        class="block break-words underline"
-        :to="localePath('/budgets')"
-        ><CategoryMark :mark="mark(budget.category_id)" /> {{ name(budget.category_id) }} ·
-        {{ t(budgetStateKey(budget.state)) }}</NuxtLink
-      >
+      <NuxtLink v-for="budget in warnings" :key="budget.id" class="block" :to="localePath('/budgets')"
+        ><AttentionRow
+          :mark="mark(budget.category_id)"
+          :title="name(budget.category_id)"
+          :detail="t(budgetStateKey(budget.state)) + ' · ' + money(budget.left, budget.currency)"
+      /></NuxtLink>
     </section>
 
     <section class="min-w-0 rounded-xl border bg-card p-4">
@@ -143,10 +158,12 @@ const months = computed(() =>
           :to="drill(group.currency, 'spending', category.category_ids)"
           class="flex flex-wrap items-center gap-2 border-b py-2"
         >
-          <CategoryMark :mark="categories.mark(category.category_ids)" /><span
+          <CategoryMark :mark="categories.mark(category.category_ids) ?? {}" /><span
             class="min-w-0 flex-1 break-words"
             >{{ categories.name(category.category_ids)
-            }}<StatisticsBar :length="group.bars[group.categories.indexOf(category)] ?? 0" /></span
+            }}<StatisticsBar
+              :color="categories.mark(category.category_ids)?.color ?? 'slate'"
+              :length="group.bars[group.categories.indexOf(category)] ?? 0" /></span
           >{{ money(category.spent, group.currency) }}
         </NuxtLink>
       </div>
@@ -160,15 +177,23 @@ const months = computed(() =>
       <NuxtLink
         v-for="(line, index) in data.next"
         :key="index"
-        class="flex flex-wrap justify-between gap-2 border-b py-3 wrap-anywhere"
+        class="flex items-center gap-2 border-b py-3 wrap-anywhere"
         :to="
           localePath({
             path: '/contracts',
             query: { ...scope, account_id: line.account_id, payment: line.target_id },
           })
         "
-        ><span
-          >{{ line.name }}<small class="block">{{ line.due && day(line.due) }}</small></span
+        ><CategoryMark
+          :mark="
+            line.kind === 'income' || line.kind === 'estimate'
+              ? { icon: 'banknote', color: 'green' }
+              : line.kind === 'saving'
+                ? { icon: 'landmark', color: 'blue' }
+                : { icon: 'file', color: 'violet' }
+          " /><span class="min-w-0 flex-1"
+          >{{ line.name
+          }}<small class="block text-muted-foreground">{{ line.due && nearby(line.due) }}</small></span
         ><SignedAmount v-if="line.amount" :amount="line.amount" :currency="line.currency"
       /></NuxtLink>
       <UiSkeleton v-if="recurring.status.value === 'pending'" class="h-10" />
@@ -178,7 +203,7 @@ const months = computed(() =>
       <NuxtLink
         v-for="c in fixed"
         :key="c.currency"
-        class="block py-3 underline"
+        class="block py-3 text-sm text-muted-foreground hover:underline"
         :to="localePath({ path: '/contracts', query: scope })"
         >{{ t('contracts.sums.fixedPerMonth') }} · {{ money(c.fixed, c.currency) }}</NuxtLink
       >
@@ -196,13 +221,14 @@ const months = computed(() =>
               query: { view: report.view, month: report.month, currency: c.currency },
             })
           "
-          class="text-lg font-semibold underline"
+          class="block text-2xl font-semibold hover:underline"
           >{{ c.current ? money(c.current.amount, c.currency) : t('netWorth.noMonth') }}</NuxtLink
         >
-        <span v-if="c.change" class="ml-2">{{
+        <span v-if="c.change" class="block text-sm text-muted-foreground">{{
           t('overview.change', { amount: signedMoney(c.change, c.currency) })
         }}</span>
         <StatisticsBalances
+          compact
           :balances="c.months"
           :currency="c.currency"
           :title="t('netWorth.course.title')"

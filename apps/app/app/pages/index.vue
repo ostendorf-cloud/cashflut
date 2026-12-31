@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import type { StatisticsView } from '~/utils/statistics'
-const { t } = useI18n()
+import { SlidersHorizontal } from '@lucide/vue'
+
+const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { money, day, monthName } = useFormat()
 useHead({ title: () => t('nav.overview') })
@@ -31,7 +32,16 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
 </script>
 <template>
   <ViewFrame
+    compact-header
     :title="t('nav.overview')"
+    :description="
+      new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date())
+    "
     :status="status"
     :error="overview.error.value"
     :empty-title="t('overview.empty')"
@@ -40,22 +50,39 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
   >
     <template #banner><ConsentBanner v-if="!overview.data.value" overview /></template>
     <template #actions>
-      <SelectField
+      <div
         v-if="session.household"
-        :model-value="report.view"
-        :label="t('statistics.filter.view')"
-        :options="[
-          { value: 'person', label: t('statistics.filter.person') },
-          { value: 'household', label: t('statistics.filter.household') },
-        ]"
-        @update:model-value="change({ view: $event as StatisticsView, account_id: undefined })" />
+        role="group"
+        :aria-label="t('statistics.filter.view')"
+        class="flex rounded-lg border"
+      >
+        <UiButton
+          v-for="view in ['person', 'household'] as const"
+          :key="view"
+          size="sm"
+          class="max-md:h-11 max-md:px-1.5"
+          :variant="report.view === view ? 'secondary' : 'ghost'"
+          :aria-pressed="report.view === view"
+          @click="change({ view, account_id: undefined })"
+          >{{ t(`statistics.filter.${view}`) }}</UiButton
+        >
+      </div>
       <CustomDetailPanel :title="t('overview.report')" :close-label="t('dialog.close')">
         <template #trigger
-          ><UiButton variant="outline"
-            >{{ monthName(report.month) }} ·
-            {{ accountOptions.find((a) => a.value === (report.account_id ?? ''))?.label }}</UiButton
-          ></template
-        >
+          ><UiButton
+            variant="outline"
+            size="icon"
+            class="max-md:size-11"
+            :aria-label="
+              t('overview.report') +
+              ' · ' +
+              monthName(report.month) +
+              ' · ' +
+              (accountOptions.find((a) => a.value === (report.account_id ?? ''))?.label ??
+                t('transactions.filter.account'))
+            "
+            ><SlidersHorizontal aria-hidden="true" /></UiButton
+        ></template>
         <MonthPicker :month="report.month" :running="running" @change="change({ month: $event })" />
         <SelectField
           :model-value="report.account_id ?? ''"

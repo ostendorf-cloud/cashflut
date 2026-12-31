@@ -147,7 +147,6 @@
   },
   "detail": {
     "title": "Transaction details",
-    "back": "Back to transactions",
     "missing": "Transaction unavailable",
     "retry": "Check the transaction list.",
     "iban": "Counterparty IBAN",
@@ -674,7 +673,11 @@
       "allSpaces": "Everything",
       "reset": "Clear filters",
       "category": "Category",
-      "allCategories": "All categories"
+      "allCategories": "All categories",
+      "allMonths": "All months",
+      "range": "Date range",
+      "select": "Select transactions",
+      "choose": "Choose category"
     },
     "empty": {
       "filtered": {
@@ -1356,7 +1359,10 @@
       "none": "None",
       "hint": "Its transactions and rules move there. Needed when the category is in use.",
       "done": "The category is deleted."
-    }
+    },
+    "noChildren": "No subcategories",
+    "children": "Subcategories",
+    "usage": "Transactions this month · {count}"
   },
   "transactionSource": {
     "bank": "From the bank",

@@ -99,6 +99,7 @@ async function overviewPictures(browser: Browser, directory: string) {
       })
     })
     await fetch(api + '/__mock/reset', { method: 'POST' })
+    await fetch(api + '/__mock/overview-demo', { method: 'POST' })
     for (const [name, path] of Object.entries(paths)) {
       if (name === 'ai-operator') await fetch(api + '/__mock/operator-model', { method: 'POST' })
       if (name === 'ai-settings') await fetch(api + '/__mock/both-models', { method: 'POST' })

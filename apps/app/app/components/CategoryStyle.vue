@@ -13,24 +13,28 @@ const { t } = useI18n()
         v-for="key in categoryColors"
         :key="key"
         type="button"
-        class="size-11"
-        :variant="color === key ? 'default' : 'ghost'"
+        class="size-11 rounded-full p-1"
+        variant="ghost"
         :aria-pressed="color === key"
         :aria-label="t(`categories.colors.${key}`)"
         @click="color = key"
       >
-        <CategoryMark :mark="{ color: key, icon }" />
+        <span
+          class="size-8 rounded-full"
+          :class="color === key && 'ring-2 ring-offset-2 ring-offset-background'"
+          :style="{ backgroundColor: 'var(--category-' + key + ')' }"
+        />
       </UiButton>
     </div>
   </fieldset>
   <fieldset>
     <legend>{{ t('categories.icon') }}</legend>
-    <div class="flex flex-wrap gap-1">
+    <div class="grid grid-cols-6 gap-1 sm:grid-cols-8">
       <UiButton
         v-for="(symbol, key) in categoryIcons"
         :key="key"
         type="button"
-        class="size-11"
+        class="h-11 w-full"
         :variant="icon === key ? 'default' : 'outline'"
         :aria-pressed="icon === key"
         :aria-label="t(`categories.icons.${key}`)"

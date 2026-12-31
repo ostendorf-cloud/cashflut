@@ -483,6 +483,20 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
+  if (action === 'overview-demo') {
+    for (const entry of state.transactions) {
+      const category =
+        entry.counterparty_name === 'Corner Bakery'
+          ? 3
+          : entry.counterparty_name === 'Example Employer'
+            ? 1
+            : undefined
+      if (category) {
+        entry.category_id = categoryId(entry.space_id, category)
+        entry.category_source = 'manual'
+      }
+    }
+  }
   if (action === 'reset') {
     claim = undefined
     resetAccount()

@@ -33,7 +33,7 @@
     }
   "
 >
-import { ReceiptText, Folder, Undo2, Tag } from '@lucide/vue'
+import { ReceiptText, ChevronRight } from '@lucide/vue'
 import type { Transaction } from '@cashflut/api-client'
 
 // Transactions, newest first, with the button that loads the next page. The label names the list. A
@@ -48,6 +48,7 @@ const props = defineProps<{
   items: Row[]
   label: string
   grouped?: boolean
+  selecting?: boolean
   pending?: boolean
   more?: boolean
   busy?: boolean
@@ -55,7 +56,6 @@ const props = defineProps<{
   editable?: boolean
   takeOut?: boolean
   selectable?: boolean
-  repayable?: boolean
   taxable?: boolean
 }>()
 const emit = defineEmits<{
@@ -65,7 +65,6 @@ const emit = defineEmits<{
   categorize: [id: string]
   project: [id: string]
   takeOut: [id: string]
-  repay: [id: string]
   tax: [item: Row]
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
@@ -74,7 +73,7 @@ const entryPrefix = 'person:'
 const localePath = useLocalePath()
 const { titleOf, purposeOf } = useTitle()
 const { name, mark } = useCategories()
-const { day, signedMoney } = useFormat()
+const { day, nearby, signedMoney } = useFormat()
 
 function select(id: string, on: boolean) {
   selected.value = on ? [...selected.value, id] : selected.value.filter((item) => item !== id)
@@ -116,7 +115,9 @@ async function submitRegistration() {
   }
 }
 const session = useSessionStore()
-const projects = useProjectsQuery(() => props.items.some((item) => item.project_ids !== undefined))
+const projects = useProjectsQuery(
+  () => !props.grouped && props.items.some((item) => item.project_ids !== undefined),
+)
 /** The names of the projects of a row, or the offer to add it. Null without either. */
 function projectLabel(item: Row): string | null {
   if (item.project_ids === undefined) return null
@@ -200,7 +201,8 @@ onUnmounted(cancelPress)
     <ul
       ref="list"
       tabindex="-1"
-      class="divide-y overflow-hidden rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      :class="!grouped && 'divide-y overflow-hidden rounded-lg border bg-card'"
+      class="outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :aria-label="label"
     >
       <li
@@ -217,33 +219,44 @@ onUnmounted(cancelPress)
       >
         <h3
           v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
-          class="flex flex-wrap justify-between gap-2 p-3 font-semibold"
+          class="flex flex-wrap justify-between gap-2 pt-5 pb-2 text-sm font-semibold"
         >
-          <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
+          <time class="first-letter:uppercase" :datetime="item.booking_date">{{
+            nearby(item.booking_date)
+          }}</time>
           <span v-for="[unit, total] in totals.get(item.booking_date)" :key="unit">{{
             signedMoney(total, unit)
           }}</span>
         </h3>
-        <div class="flex items-center justify-between gap-2 p-3 md:gap-4">
+        <div
+          class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
+          :class="
+            grouped && [
+              'border-x border-b bg-card',
+              items[index - 1]?.booking_date !== item.booking_date && 'rounded-t-xl border-t',
+              items[index + 1]?.booking_date !== item.booking_date && 'rounded-b-xl',
+            ]
+          "
+        >
           <div
-            v-if="selectable || grouped"
+            v-if="selectable || grouped || pending"
             data-testid="booking-mark"
-            class="relative flex size-8 shrink-0 items-center justify-center"
+            class="relative z-10 flex size-8 shrink-0 items-center justify-center"
           >
             <div
               :class="
                 selectable &&
-                (selected.length
+                (selecting || selected.length
                   ? 'invisible'
                   : 'group-has-[label:focus-within]:invisible md:group-hover:invisible')
               "
             >
-              <CategoryMark v-if="mark(item.category_id)" :mark="mark(item.category_id)" />
-              <Tag v-else class="size-5 text-muted-foreground" aria-hidden="true" />
+              <CategoryMark :mark="mark(item.category_id) ?? {}" />
             </div>
             <label
               v-if="selectable"
               :class="
+                !selecting &&
                 !selected.length &&
                 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 md:group-hover:pointer-events-auto md:group-hover:opacity-100'
               "
@@ -264,10 +277,10 @@ onUnmounted(cancelPress)
             </label>
           </div>
           <div
-            class="min-w-0 flex-1"
+            class="min-w-0 grow basis-24"
             :class="
               grouped &&
-              'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)_8rem] lg:items-center lg:gap-3'
+              'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
             "
           >
             <div class="min-w-0">
@@ -275,6 +288,7 @@ onUnmounted(cancelPress)
                 :to="localePath(pending ? '/transactions/pending/' + item.id : '/transactions/' + item.id)"
                 :data-booking="item.id"
                 class="font-medium break-words hover:underline"
+                :class="(grouped || pending) && 'after:absolute after:inset-0'"
               >
                 {{ titleOf(item) }}
               </NuxtLink>
@@ -302,12 +316,20 @@ onUnmounted(cancelPress)
               data-category
               variant="ghost"
               size="sm"
-              class="h-auto min-w-0 justify-start px-0 wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
+              :class="grouped && 'relative w-fit rounded-full border px-2 text-xs'"
+              class="h-auto min-w-0 justify-start wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
               @click="emit('categorize', item.id)"
             >
               <span class="sr-only">{{ t('category.of') }}</span>
               <CategoryMark v-if="!grouped && !selectable" :mark="mark(item.category_id)" />
-              {{ name(item.category_id) }}
+              <span
+                v-if="grouped && item.category_id"
+                class="size-2 shrink-0 rounded-full"
+                :style="{
+                  backgroundColor: 'var(--category-' + (mark(item.category_id)?.color ?? 'slate') + ')',
+                }"
+              />
+              {{ grouped && !item.category_id ? t('transactions.filter.choose') : name(item.category_id) }}
               <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
               <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
             </UiButton>
@@ -316,7 +338,7 @@ onUnmounted(cancelPress)
             }}</span>
             <div
               class="flex flex-wrap items-center gap-1"
-              :class="grouped && 'lg:col-start-4 lg:row-start-1 [&_button]:px-2'"
+              :class="grouped && 'relative lg:col-span-full empty:hidden'"
             >
               <UiButton
                 v-if="
@@ -336,16 +358,14 @@ onUnmounted(cancelPress)
               >
               <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
               <UiButton
-                v-if="projectLabel(item) !== null"
+                v-if="!grouped && projectLabel(item) !== null"
                 variant="ghost"
                 size="sm"
                 class="h-auto max-w-full py-1 text-left whitespace-normal underline max-md:min-h-11"
                 @click="emit('project', item.id)"
               >
                 <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
-                <Folder v-if="grouped" aria-hidden="true" /><span :class="grouped && 'sr-only'">{{
-                  projectLabel(item)
-                }}</span>
+                {{ projectLabel(item) }}
                 <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
               </UiButton>
               <p v-if="item.source && item.source !== 'bank'">
@@ -354,18 +374,6 @@ onUnmounted(cancelPress)
               <p v-if="item.counted_amount === null">
                 <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
               </p>
-              <UiButton
-                v-if="repayable && !sameAmount(item.amount, '0')"
-                variant="outline"
-                size="sm"
-                class="max-md:h-11"
-                @click="emit('repay', item.id)"
-              >
-                <Undo2 v-if="grouped" aria-hidden="true" /><span :class="grouped && 'sr-only'">{{
-                  t('repayment.title')
-                }}</span
-                ><span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }}</span>
-              </UiButton>
               <div v-if="taxable && item.tax_mark_id !== undefined">
                 <UiButton
                   :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
@@ -418,27 +426,34 @@ onUnmounted(cancelPress)
               </div>
             </div>
           </div>
-          <div class="flex shrink-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-32'">
-            <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
-              t('repayment.settled')
-            }}</UiBadge>
-            <p class="font-semibold tabular-nums">
-              <SignedAmount
-                :amount="item.counted_amount ?? item.amount"
-                :currency="item.currency"
-                :transfer="item.own_transfer"
-              />
-            </p>
-            <p
-              v-if="
-                item.counted_amount !== undefined &&
-                item.counted_amount !== null &&
-                !sameAmount(item.counted_amount, item.amount)
-              "
-              class="text-xs text-muted-foreground tabular-nums"
-            >
-              {{ t('statistics.booked', { amount: signedMoney(item.amount, item.currency) }) }}
-            </p>
+          <div class="ml-auto flex min-w-0 max-w-full items-center gap-2 wrap-anywhere">
+            <div class="flex min-w-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-32'">
+              <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
+                t('repayment.settled')
+              }}</UiBadge>
+              <p class="font-semibold tabular-nums">
+                <SignedAmount
+                  :amount="item.counted_amount ?? item.amount"
+                  :currency="item.currency"
+                  :transfer="item.own_transfer"
+                />
+              </p>
+              <p
+                v-if="
+                  item.counted_amount !== undefined &&
+                  item.counted_amount !== null &&
+                  !sameAmount(item.counted_amount, item.amount)
+                "
+                class="text-xs text-muted-foreground tabular-nums"
+              >
+                {{ t('statistics.booked', { amount: signedMoney(item.amount, item.currency) }) }}
+              </p>
+            </div>
+            <ChevronRight
+              v-if="grouped || pending"
+              class="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
           </div>
         </div>
       </li>

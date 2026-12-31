@@ -147,7 +147,6 @@
   },
   "detail": {
     "title": "Umsatzdetails",
-    "back": "Zurück zu den Umsätzen",
     "missing": "Umsatz nicht verfügbar",
     "retry": "Sieh in der Umsatzliste nach.",
     "iban": "IBAN der Gegenseite",
@@ -674,7 +673,11 @@
       "allSpaces": "Alles",
       "reset": "Filter zurücksetzen",
       "category": "Kategorie",
-      "allCategories": "Alle Kategorien"
+      "allCategories": "Alle Kategorien",
+      "allMonths": "Alle Monate",
+      "range": "Zeitraum",
+      "select": "Umsätze auswählen",
+      "choose": "Kategorie wählen"
     },
     "empty": {
       "filtered": {
@@ -1356,7 +1359,10 @@
       "none": "Keine",
       "hint": "Umsätze und Regeln ziehen dorthin um. Nötig, wenn die Kategorie benutzt wird.",
       "done": "Die Kategorie ist gelöscht."
-    }
+    },
+    "noChildren": "Keine Unterkategorien",
+    "children": "Unterkategorien",
+    "usage": "Umsätze diesen Monat · {count}"
   },
   "transactionSource": {
     "bank": "Von der Bank",

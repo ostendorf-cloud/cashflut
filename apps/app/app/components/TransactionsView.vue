@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Search, ListFilter } from '@lucide/vue'
 import type { Transaction } from '@cashflut/api-client'
 import { skipReasonKey, type SelectionReport } from '~/utils/project'
 
@@ -130,15 +131,48 @@ const categoryChoices = computed(() => {
   ]
 })
 
-const marking = ref<TaxMarkTarget | null>(null)
+const { monthName } = useFormat()
+const current = new Date().toISOString().slice(0, 7)
+function lastDay(month: string) {
+  return new Date(Date.parse(addMonths(month, 1) + '-01') - 86400000).toISOString().slice(0, 10)
+}
+const month = computed({
+  get() {
+    if (!from.value && !to.value) return ''
+    const value = from.value.slice(0, 7)
+    return from.value.endsWith('-01') && lastDay(value) === to.value ? value : 'range'
+  },
+  set(value: string) {
+    if (value === 'range') {
+      expanded.value = true
+      return
+    }
+    change({ from: value ? value + '-01' : '', to: value ? lastDay(value) : '' })
+  },
+})
+const periods = computed(() => [
+  { value: '', label: t('transactions.filter.allMonths') },
+  ...Array.from(
+    new Set([
+      ...Array.from({ length: 8 }, (_, i) => addMonths(current, -i)),
+      ...(month.value && month.value !== 'range' ? [month.value] : []),
+    ]),
+  ).map((value) => ({ value, label: monthName(value) })),
+  { value: 'range', label: t('transactions.filter.range') },
+])
 
 // Several rows at once go into a project or out of one. Only rows that are shown stay selected.
-const grouping = ref<Transaction | null>(null)
+const selecting = ref(false)
 const projects = useProjectsQuery()
 const selectable = computed(() => (projects.data.value?.items ?? []).some((item) => item.closed_at === null))
 const selected = ref<string[]>([])
 const selection = computed(() => rows.value.filter((row) => selected.value.includes(row.id)))
 const allSelected = computed(() => rows.value.length > 0 && selection.value.length === rows.value.length)
+function toggleSelection() {
+  selecting.value = !selecting.value
+  selectAll(false)
+  expanded.value = false
+}
 function selectAll(on: boolean) {
   selected.value = on ? rows.value.map((row) => row.id) : []
 }
@@ -295,40 +329,59 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-2 items-end gap-3 @5xl/page-frame:grid-cols-6"
+        class="grid grid-cols-2 items-end gap-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,14rem)_12rem_auto]"
         @submit.prevent="change({ q: search })"
       >
-        <TextField
-          v-model="search"
-          class="col-span-2"
-          type="search"
-          :label="t('transactions.filter.search')"
-          :maxlength="200"
-        />
+        <label class="relative min-w-0"
+          ><Search
+            aria-hidden="true"
+            class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><UiInput
+            v-model="search"
+            class="pl-9 max-md:h-11"
+            type="search"
+            :aria-label="t('transactions.filter.search')"
+            :placeholder="t('transactions.filter.search')"
+            :maxlength="200"
+        /></label>
         <SelectField
           v-model="account"
-          class="col-span-2 sm:col-span-1"
+          class="min-w-0 [&_label]:sr-only"
           :label="t('transactions.filter.account')"
           :options="accountOptions"
         />
-        <TextField v-model="from" type="date" :label="t('transactions.filter.from')" />
-        <TextField v-model="to" type="date" :label="t('transactions.filter.to')" />
-        <UiButton type="button" variant="outline" :aria-expanded="expanded" @click="expanded = !expanded">{{
-          t('nav.filters')
-        }}</UiButton>
+        <SelectField
+          v-model="month"
+          class="min-w-0 [&_label]:sr-only"
+          :label="t('statistics.filter.month')"
+          :options="periods"
+        />
+        <UiButton
+          type="button"
+          class="max-md:h-11"
+          variant="outline"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+          ><ListFilter aria-hidden="true" />{{ t('nav.filters') }}</UiButton
+        >
         <template v-if="expanded">
-          <SelectField
-            v-model="space"
-            class="col-span-2 sm:col-span-1"
-            :label="t('transactions.filter.space')"
-            :options="spaceOptions"
-          />
-          <SelectField
-            v-model="category"
-            class="col-span-2"
-            :label="t('transactions.filter.category')"
-            :options="categoryChoices"
-          />
+          <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <TextField v-model="from" type="date" :label="t('transactions.filter.from')" />
+            <TextField v-model="to" type="date" :label="t('transactions.filter.to')" />
+            <SelectField v-model="space" :label="t('transactions.filter.space')" :options="spaceOptions" />
+            <SelectField
+              v-model="category"
+              :label="t('transactions.filter.category')"
+              :options="categoryChoices"
+            />
+          </div>
+          <UiButton
+            v-if="selectable"
+            type="button"
+            variant="outline"
+            :aria-pressed="selecting"
+            @click="toggleSelection"
+            >{{ t('transactions.filter.select') }}</UiButton
+          >
         </template>
         <div v-if="filtered" class="col-span-2 flex items-end">
           <UiButton type="button" variant="ghost" class="max-md:h-11" @click="reset">
@@ -372,7 +425,10 @@ onMounted(async () => {
           </UiAlertDescription>
         </UiAlert>
       </div>
-      <div v-if="selectable" class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div
+        v-if="selectable && (selecting || selection.length)"
+        class="flex flex-wrap items-center gap-x-4 gap-y-2"
+      >
         <label class="flex min-h-6 items-center gap-2 text-sm max-md:min-h-11">
           <UiCheckbox
             data-select-all
@@ -409,20 +465,15 @@ onMounted(async () => {
         :more="transactions.hasNextPage.value"
         :busy="transactions.asyncStatus.value === 'loading'"
         show-account
-        taxable
-        repayable
-        @repay="showRepayment"
-        @tax="marking = taxTargetOf($event)"
+        :selecting="selecting"
         @more="transactions.loadNextPage()"
         @categorize="correcting = rows.find((row) => row.id === $event) ?? null"
-        @project="grouping = rows.find((row) => row.id === $event) ?? null"
       />
     </section>
 
     <template #dialogs>
       <CategoryFlow v-model:transaction="correcting" />
-      <ProjectFlow v-model:transaction="grouping" />
-      <TaxMarkDialog v-model:target="marking" />
+
       <ProjectSelectionDialog
         v-model:open="selectionOpen"
         :action="action"

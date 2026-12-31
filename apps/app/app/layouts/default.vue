@@ -41,7 +41,11 @@ useLiveEvents()
           '@max-xs/page-frame:[&_[data-slot=badge]]:max-w-full @max-xs/page-frame:[&_[data-slot=badge]]:whitespace-normal',
         ]"
       >
-        <ConsentBanner v-if="route.path.replace(/\/$/, '') !== localePath('/').replace(/\/$/, '')" />
+        <ConsentBanner
+          v-if="
+            route.path === localePath('/accounts') || route.path.startsWith(localePath('/accounts') + '/')
+          "
+        />
         <slot />
       </div>
     </UiSidebarInset>

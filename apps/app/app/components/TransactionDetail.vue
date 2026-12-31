@@ -56,9 +56,6 @@ const fields = computed(() => {
   const item = row.value
   if (!item) return []
   const details: Record<string, string | null | undefined> = {
-    account: item.account_name,
-    date: day('date' in item ? item.date : item.booking_date),
-    purpose: item.purpose,
     partner: item.counterparty_name,
   }
   if ('booking_date' in item) {
@@ -91,32 +88,35 @@ function back() {
     <TransactionsView behind-panel />
     <CustomDetailPanel
       :open="true"
-      :title="t('detail.title')"
+      :title="row ? titleOf(row) : t('detail.title')"
+      :description="
+        row ? day('date' in row ? row.date : row.booking_date) + ' · ' + row.account_name : undefined
+      "
       :close-label="t('dialog.close')"
       @update:open="!$event && back()"
     >
-      <UiButton variant="outline" @click="back">{{ t('detail.back') }}</UiButton>
+      <template #mark><CategoryMark :mark="mark(booked?.category_id) ?? {}" /></template>
       <UiSkeleton v-if="status === 'loading'" class="h-40" role="status" :aria-label="t('states.loading')" />
       <div v-else-if="query.error.value || !row" role="alert">
         <p>{{ query.error.value ? errorText(query.error.value) : t('detail.missing') }}</p>
         <UiButton variant="outline" @click="query.refetch()">{{ t('states.error.retry') }}</UiButton>
       </div>
       <article v-if="row" class="grid min-w-0 gap-5">
-        <header class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 class="min-w-0 text-xl font-semibold break-words">{{ titleOf(row) }}</h2>
-          <p class="text-xl font-semibold tabular-nums">
+        <header class="space-y-2">
+          <p class="text-3xl font-semibold tabular-nums wrap-anywhere">
             <SignedAmount :amount="row.amount" :currency="row.currency" :transfer="row.own_transfer" />
           </p>
+          <p v-if="row.purpose" class="wrap-anywhere text-muted-foreground">{{ row.purpose }}</p>
         </header>
         <p v-if="pending">{{ t('transactions.pending.text') }}</p>
-        <div v-if="booked" class="grid min-w-0 gap-2 sm:grid-cols-2">
+        <div v-if="booked" class="grid min-w-0 gap-2">
           <UiButton
             class="h-auto min-h-11 whitespace-normal wrap-anywhere"
             variant="outline"
             @click="correcting = booked"
           >
-            <CategoryMark :mark="mark(booked.category_id)" />{{ t('category.of') }}
-            {{ name(booked.category_id) }}</UiButton
+            <CategoryMark :mark="mark(booked.category_id) ?? {}" />{{ t('category.of') }}
+            {{ booked.category_id ? name(booked.category_id) : t('transactions.filter.choose') }}</UiButton
           >
           <UiButton
             class="h-auto min-h-11 whitespace-normal wrap-anywhere"
@@ -125,6 +125,22 @@ function back() {
             >{{ t('detail.projects') }}</UiButton
           >
         </div>
+        <template v-if="booked">
+          <div class="flex flex-wrap gap-2">
+            <template v-if="editable">
+              <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
+              <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
+            </template>
+            <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
+              booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
+            }}</UiButton>
+            <UiButton v-if="!sameAmount(booked.amount, '0')" as-child variant="outline"
+              ><NuxtLink :to="{ path: localePath('/transactions'), query: { repayment: booked.id } }">{{
+                t('repayment.title')
+              }}</NuxtLink></UiButton
+            >
+          </div>
+        </template>
         <CopyBlock v-if="row.counterparty_iban" :label="t('detail.iban')" :value="row.counterparty_iban" />
         <CopyBlock v-if="row.own_iban" :label="t('detail.own')" :value="row.own_iban" />
         <dl class="divide-y">
@@ -154,20 +170,6 @@ function back() {
               booked.category_source ? t(`categorySource.${booked.category_source}`) : t('category.notSorted')
             }}
           </p>
-          <div class="flex flex-wrap gap-2">
-            <template v-if="editable">
-              <UiButton variant="outline" @click="editing = true">{{ t('transactions.edit') }}</UiButton>
-              <UiButton variant="outline" @click="removing = true">{{ t('transactions.remove') }}</UiButton>
-            </template>
-            <UiButton variant="outline" @click="marking = taxTargetOf(booked)">{{
-              booked.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
-            }}</UiButton>
-            <UiButton v-if="!sameAmount(booked.amount, '0')" as-child variant="outline"
-              ><NuxtLink :to="{ path: localePath('/transactions'), query: { repayment: booked.id } }">{{
-                t('repayment.title')
-              }}</NuxtLink></UiButton
-            >
-          </div>
           <CategorySuggestion :transaction="booked" :done="() => query.refetch()" />
         </template>
       </article>

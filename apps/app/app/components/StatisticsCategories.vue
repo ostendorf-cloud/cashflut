@@ -89,7 +89,7 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
             }}</StatisticsAmount>
           </p>
         </div>
-        <StatisticsBar :length="item.length" />
+        <StatisticsBar :color="item.mark?.color" :length="item.length" />
         <p class="text-sm text-muted-foreground">
           {{ compareLabel }}:
           <StatisticsAmount v-if="item.before" :to="item.before.to" :label="item.before.label">

@@ -42,7 +42,7 @@ const nameId = useId()
       </StatisticsAmount>
       <span>{{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span>
     </p>
-    <StatisticsBar :length="spentLength(budget)" />
+    <StatisticsBar :color="mark(budget.category_id)?.color" :length="spentLength(budget)" />
     <p class="font-medium">
       {{
         isNegative(budget.left)
