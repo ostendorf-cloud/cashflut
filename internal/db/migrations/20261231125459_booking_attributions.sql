@@ -38,6 +38,7 @@ CREATE POLICY attribution_access ON booking_attributions USING (
           AND (s.kind='personal' OR (t.space_id=s.id AND account_kind='household' AND percent=100))
     )
 );
+REVOKE INSERT, UPDATE, DELETE ON booking_attributions FROM cashflut_app;
 GRANT SELECT ON booking_attributions TO cashflut_app;
 
 -- +goose Down

@@ -731,3 +731,26 @@ func TestRecipientCategory(t *testing.T) {
 		t.Fatal("expected most frequent category and all counted payments")
 	}
 }
+
+func TestDatedHouseholdShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "cash", "100")
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "60", b.me.Id: "40"})
+	rent := a.pay(joint.Id, "-980", "Rent", today())
+	late := a.pay(joint.Id, "-100", "Old", ago(60))
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "25", b.me.Id: "75"})
+	for _, tc := range []struct {
+		id       uuid.UUID
+		verified bool
+	}{{rent.Id, true}, {late.Id, false}} {
+		if n := f.count(t, `SELECT count(*) FROM booking_attributions
+			WHERE transaction_id=$1 AND account_kind='household' AND verified=$2
+			  AND ((space_id=$3 AND percent=60) OR (space_id=$4 AND percent=40) OR (space_id=$5 AND percent=100))`,
+			tc.id, tc.verified, a.me.PersonalSpaceId, b.me.PersonalSpaceId, h.Id); n != 3 {
+			t.Fatalf("found %d original projections, want 3", n)
+		}
+	}
+}
