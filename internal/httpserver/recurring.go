@@ -284,6 +284,9 @@ func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCounti
 		out := make([]gen.HouseholdFigures, 0, len(rows))
 		for _, r := range rows {
 			x := gen.HouseholdFigures{Monthly: recurringTotal(r.Monthly)}
+			if r.HouseholdFixed != nil {
+				x.HouseholdFixed = optional(r.HouseholdFixed.FloatString(2))
+			}
 			if r.NetWorth != nil {
 				x.NetWorth = optional(r.NetWorth.FloatString(2))
 			}

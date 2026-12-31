@@ -85,6 +85,23 @@ func TestGoalsOfAPersonAndAHousehold(t *testing.T) {
 		t.Error(diff)
 	}
 
+	for _, mode := range []gen.HouseholdCountingMode{"contributions", "share"} {
+		anna.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: mode}, 204, nil)
+		saved := "500.0100"
+		if mode == "contributions" {
+			saved = "null"
+		}
+		expected := map[uuid.UUID]string{shared.Id: saved, home.Id: "1000.0100", got.Id: "600.0000", ownGoal.Id: "300.0000"}
+		for _, g := range anna.goals("") {
+			if text(g.Saved) != expected[g.Id] || g.Id == shared.Id && (g.AccountId == nil || *g.AccountId != joint.Id) {
+				t.Errorf("wrong goal projection in %s", mode)
+			}
+			delete(expected, g.Id)
+		}
+		if len(expected) != 0 {
+			t.Fatal("missing goal")
+		}
+	}
 	if n := len(anna.goals("")); n != 4 {
 		t.Errorf("%d goals of anna", n)
 	}

@@ -12307,6 +12307,10 @@ components:
       description: "Current balances and recurring totals in one currency."
       required: ["monthly", "net_worth"]
       properties:
+        household_fixed:
+          type: "string"
+          description: "Monthly fixed costs from contributions or shared contracts in this currency."
+          examples: ["800.00"]
         monthly:
           $ref: "#/components/schemas/RecurringTotal"
         net_worth:

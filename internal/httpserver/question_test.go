@@ -212,6 +212,15 @@ func TestASumEqualsTheListBehindItsLink(t *testing.T) {
 	if !c.HasHouseholdData {
 		t.Error("the household view is not marked")
 	}
+	for _, mode := range []gen.HouseholdCountingMode{"contributions", "share"} {
+		anna.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: mode}, 204, nil)
+		model.script(view, says("It was {{v4}}."))
+		_, answer := anna.ask("And the household?", household.Id)
+		equalAmounts(t, answer.Queries[0].Totals[0].Spending.Amount, "100.03")
+		model.script(ask, says("It was {{v4}}."))
+		_, answer = anna.ask("What did groceries cost?", anna.me.PersonalSpaceId)
+		equalAmounts(t, answer.Queries[0].Totals[0].Spending.Amount, "10.01")
+	}
 }
 
 func checkMonth(t *testing.T, model *fakeModel, got gen.ConversationQuestion, index int, field, id, month string) {

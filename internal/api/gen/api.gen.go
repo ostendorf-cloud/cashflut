@@ -6278,6 +6278,11 @@ type HouseholdCountingPreviewMode string
 
 // HouseholdFigures Current balances and recurring totals in one currency.
 type HouseholdFigures struct {
+	// HouseholdFixed Monthly fixed costs from contributions or shared contracts in this currency.
+	//
+	// Examples: 800.00
+	HouseholdFixed *string `json:"household_fixed,omitempty"`
+
 	// Monthly Monthly averages rounded half away from zero before summing. Weekly schedules use 52 weeks per year.
 	Monthly RecurringTotal `json:"monthly"`
 

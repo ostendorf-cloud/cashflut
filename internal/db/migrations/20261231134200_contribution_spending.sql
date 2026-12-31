@@ -1,6 +1,31 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- +goose Up
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION cashflut_private_matches(p_space_id uuid)
+RETURNS TABLE(transaction_id uuid, user_id uuid)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, public
+AS $$
+    WITH owners AS (
+        SELECT public.cashflut_iban(a.iban) AS iban, CASE WHEN count(DISTINCT h.user_id) = 1
+            THEN min(h.user_id::text)::uuid END AS member_id
+        FROM public.space_members h
+        JOIN public.space_members p ON p.user_id = h.user_id AND p.kind = 'personal'
+        JOIN public.accounts a ON a.space_id = p.space_id AND a.enabled
+        WHERE h.space_id = p_space_id AND h.kind = 'household'
+          AND public.cashflut_iban(a.iban) <> ''
+        GROUP BY public.cashflut_iban(a.iban)
+    )
+    SELECT t.id, o.member_id
+    FROM public.transactions t JOIN owners o ON public.cashflut_iban(t.counterparty_iban) = o.iban
+    WHERE t.space_id = p_space_id
+      AND (t.source = 'bank' OR (t.source = 'import' AND t.matched_key IS NOT NULL))
+      AND NOT EXISTS (
+          SELECT 1 FROM public.accounts a
+          WHERE a.space_id = p_space_id AND public.cashflut_iban(a.iban) = o.iban)
+$$;
+-- +goose StatementEnd
+
 CREATE VIEW report_transactions WITH (security_invoker = true) AS
 WITH destinations AS (
     SELECT cashflut_iban(a.iban) AS iban, min(a.id::text)::uuid AS account_id
@@ -14,33 +39,29 @@ WITH destinations AS (
                                      ELSE cashflut_iban(b.counterparty_iban) END AS source_iban,
            o.household_mode IS NOT DISTINCT FROM 'contributions' AS payments,
            CASE WHEN b.kind = 'personal' THEN d.account_id
-                WHEN c.kind = 'contribution' AND b.user_id = cashflut_current_user() AND (
-                    EXISTS (
-                        SELECT FROM accounts a WHERE a.space_id = b.person_id AND a.enabled
-                          AND cashflut_iban(a.iban) <> '' AND cashflut_iban(a.iban) = cashflut_iban(b.counterparty_iban)
-                    ) OR EXISTS (
-                        SELECT FROM household_people hp
-                        WHERE hp.space_id = b.space_id AND hp.user_id = b.user_id
-                          AND (hp.id = (SELECT i.person_id FROM household_person_ibans i
-                                       WHERE i.space_id = b.space_id AND i.iban = cashflut_iban(b.counterparty_iban))
-                            OR (cashflut_iban(b.counterparty_iban) = '' AND hp.id = (
-                                SELECT cr.person_id FROM category_rules cr
-                                WHERE cr.space_id = b.space_id AND cr.person_id IS NOT NULL
-                                  AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(b.counterparty_name,b.purpose,b.title_fallback,b.title_kind,b.amount)),lower(cr.counterparty))>0)
-                                  AND (cr.purpose IS NULL OR strpos(lower(b.purpose),lower(cr.purpose))>0)
-                                  AND (cr.amount_min IS NULL OR abs(b.amount)>=cr.amount_min)
-                                  AND (cr.amount_max IS NULL OR abs(b.amount)<=cr.amount_max)
-                                  AND (cr.merchant_category_code IS NULL OR b.merchant_category_code=cr.merchant_category_code)
-                                ORDER BY cr.priority, cr.id DESC LIMIT 1
-                            )))
-                    )
-                ) THEN b.account_id END AS destination,
+                WHEN c.kind = 'contribution' AND b.user_id = cashflut_current_user()
+                  AND (m.user_id = b.user_id OR hp.user_id = b.user_id)
+                  AND (m.transaction_id IS NULL OR m.user_id IS NOT DISTINCT FROM b.user_id)
+                  AND (hp.id IS NULL OR hp.user_id IS NOT DISTINCT FROM b.user_id) THEN b.account_id END AS destination,
            CASE WHEN b.kind = 'personal' THEN b.amount ELSE -b.amount END AS flow
     FROM report_balances b
     JOIN accounts src ON src.id = b.account_id
     LEFT JOIN overview_settings o ON o.user_id = b.user_id
     LEFT JOIN destinations d ON d.iban = cashflut_iban(b.counterparty_iban)
     LEFT JOIN categories c ON c.id = b.category_id
+    LEFT JOIN contribution_members m ON m.transaction_id = b.id
+    LEFT JOIN household_person_ibans i ON i.space_id = b.space_id AND i.iban = cashflut_iban(b.counterparty_iban)
+        AND NOT EXISTS (SELECT FROM accounts a WHERE a.space_id = b.space_id AND cashflut_iban(a.iban) = i.iban)
+    LEFT JOIN household_people hp ON hp.space_id = b.space_id AND hp.id = CASE
+        WHEN cashflut_iban(b.counterparty_iban) <> '' THEN i.person_id
+        ELSE (SELECT cr.person_id FROM category_rules cr
+              WHERE cr.space_id = b.space_id AND cr.person_id IS NOT NULL
+                AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(b.counterparty_name,b.purpose,b.title_fallback,b.title_kind,b.amount)),lower(cr.counterparty))>0)
+                AND (cr.purpose IS NULL OR strpos(lower(b.purpose),lower(cr.purpose))>0)
+                AND (cr.amount_min IS NULL OR abs(b.amount)>=cr.amount_min)
+                AND (cr.amount_max IS NULL OR abs(b.amount)<=cr.amount_max)
+                AND (cr.merchant_category_code IS NULL OR b.merchant_category_code=cr.merchant_category_code)
+              ORDER BY cr.priority, cr.id DESC LIMIT 1) END
 ), paired AS (
     SELECT p.id, p.user_id, p.kind, p.booking_date, p.currency, p.amount, p.account_id, p.space_id,
            p.personal, p.available, p.personal_available, p.private_amount, p.category_id, p.counterparty_name,
@@ -98,6 +119,31 @@ SELECT user_id, view, transaction_id, booking_date, currency, amount, side, main
 FROM report_transactions WHERE view <> 'scoped';
 
 -- +goose Down
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION cashflut_private_matches(p_space_id uuid)
+RETURNS TABLE(transaction_id uuid, user_id uuid)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, public
+AS $$
+    WITH owners AS (
+        SELECT public.cashflut_iban(a.iban) AS iban, CASE WHEN count(DISTINCT h.user_id) = 1
+            THEN min(h.user_id::text)::uuid END AS member_id
+        FROM public.space_members h
+        JOIN public.space_members p ON p.user_id = h.user_id AND p.kind = 'personal'
+        JOIN public.accounts a ON a.space_id = p.space_id
+        WHERE h.space_id = p_space_id AND h.kind = 'household'
+          AND public.cashflut_iban(a.iban) <> ''
+        GROUP BY public.cashflut_iban(a.iban)
+    )
+    SELECT t.id, o.member_id
+    FROM public.transactions t JOIN owners o ON public.cashflut_iban(t.counterparty_iban) = o.iban
+    WHERE t.space_id = p_space_id
+      AND (t.source = 'bank' OR (t.source = 'import' AND t.matched_key IS NOT NULL))
+      AND NOT EXISTS (
+          SELECT 1 FROM public.accounts a
+          WHERE a.space_id = p_space_id AND public.cashflut_iban(a.iban) = o.iban)
+$$;
+-- +goose StatementEnd
+
 CREATE OR REPLACE VIEW counted_transactions WITH (security_invoker = true) AS
 WITH parts AS (
     SELECT b.user_id, 'person'::text AS view, b.id AS transaction_id, b.booking_date, b.currency,

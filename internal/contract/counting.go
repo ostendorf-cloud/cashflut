@@ -28,39 +28,57 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 		}
 	}
 	type schedule struct {
-		id       uuid.UUID
-		currency string
+		id               uuid.UUID
+		currency, amount string
 	}
-	confirmed := map[schedule]bool{}
-	for i, c := range in.States {
-		if c.Household || c.Ended {
-			continue
-		}
+	confirmed := map[schedule]int{}
+	destination := func(c State) (uuid.UUID, bool) {
 		iban := normalizeIBAN(c.Party.IBAN)
 		if iban == "" && c.Latest != nil {
 			iban = normalizeIBAN(c.Latest.Party.IBAN)
 		}
-		if target, ok := destinations[iban]; ok {
+		id, ok := destinations[iban]
+		return id, ok && !c.Household
+	}
+	incoming := func(c State) bool {
+		_, internal := destination(c)
+		return internal || (payments && c.Household) || c.PersonID != nil
+	}
+	in.Estimates = slices.DeleteFunc(in.Estimates, incoming)
+	for i, c := range in.States {
+		if c.Household || c.Ended {
+			continue
+		}
+		if target, ok := destination(c); ok {
 			in.States[i].HouseholdDestination = &target
 			in.States[i].Name = names[target]
-			confirmed[schedule{target, c.Currency}] = true
+			if c.Interval == Monthly && !c.final(c.NextDue()) {
+				confirmed[schedule{target, c.Currency, rat(c.Amount).RatString()}]++
+			}
 		}
 	}
 	if !payments {
 		in.States = slices.DeleteFunc(in.States, func(c State) bool { return c.HouseholdDestination != nil })
-		in.Receipts = slices.DeleteFunc(in.Receipts, func(c State) bool { return c.MemberID != nil && *c.MemberID == user })
+		in.Receipts = slices.DeleteFunc(in.Receipts, incoming)
+		in.Charges = slices.DeleteFunc(in.Charges, func(c *Charge) bool {
+			_, internal := destinations[normalizeIBAN(c.Party.IBAN)]
+			_, shared := names[c.AccountID]
+			return internal && !shared
+		})
 		return
 	}
 	db.ExcludeHouseholdBalances(in.Accounts)
 	in.Charges = slices.DeleteFunc(in.Charges, func(c *Charge) bool { _, shared := names[c.AccountID]; return shared })
 	shared := func(s State) bool { return s.Household }
 	in.States = slices.DeleteFunc(in.States, shared)
-	in.Estimates = slices.DeleteFunc(in.Estimates, shared)
+
 	for _, r := range in.Receipts {
 		if r.MemberID == nil || *r.MemberID != user || r.PersonID == nil {
 			continue
 		}
-		if confirmed[schedule{r.AccountID, r.Currency}] {
+		key := schedule{r.AccountID, r.Currency, rat(r.Amount).RatString()}
+		if confirmed[key] > 0 {
+			confirmed[key]--
 			continue
 		}
 		r.Share = big.NewRat(1, 1)
@@ -68,18 +86,31 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 		r.Name = names[r.AccountID]
 		in.States = append(in.States, r)
 	}
-	in.Receipts = slices.DeleteFunc(in.Receipts, shared)
+	in.Receipts = slices.DeleteFunc(in.Receipts, incoming)
 }
 
 // Figures holds the monthly report and current net worth for one currency.
 type Figures struct {
-	Monthly  *Average
-	NetWorth *big.Rat
+	Monthly                  *Average
+	NetWorth, HouseholdFixed *big.Rat
 }
 
 func figures(in Signals) []Figures {
 	totals := map[string]*Average{}
-	for _, t := range group(in, Filter{Scope: Person}).Confirmed {
+	report := group(in, Filter{Scope: Person})
+	fixed := map[string]*big.Rat{}
+	for _, g := range report.Groups {
+		for _, e := range g.Items {
+			if g.Income || e.Saving || (!e.Household && e.HouseholdDestination == nil) {
+				continue
+			}
+			if fixed[g.Currency] == nil {
+				fixed[g.Currency] = new(big.Rat)
+			}
+			fixed[g.Currency].Add(fixed[g.Currency], e.Monthly)
+		}
+	}
+	for _, t := range report.Confirmed {
 		totals[t.Currency] = t
 	}
 	worth := map[string]*big.Rat{}
@@ -106,7 +137,7 @@ func figures(in Signals) []Figures {
 	}
 	out := make([]Figures, 0, len(totals))
 	for _, code := range slices.Sorted(maps.Keys(totals)) {
-		out = append(out, Figures{totals[code], worth[code]})
+		out = append(out, Figures{totals[code], worth[code], fixed[code]})
 	}
 	return out
 }
@@ -119,6 +150,8 @@ func (s *Service) CompareCounting(ctx context.Context, user uuid.UUID) ([]Figure
 	}
 	split := in
 	split.States = slices.Clone(in.States)
+	split.Estimates = slices.Clone(in.Estimates)
+	split.Charges = slices.Clone(in.Charges)
 	split.Receipts = slices.Clone(in.Receipts)
 	split.countHousehold(user, false)
 	share := figures(split)

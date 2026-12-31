@@ -1191,6 +1191,9 @@ func TestHouseholdCounting(t *testing.T) {
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	makeHousehold(t, a, b)
 	const path = "/v1/household-counting"
+	if rec := f.send(t, call{method: http.MethodPut, path: path, cookie: a.cookies, origin: appURL, body: gen.HouseholdCounting{Mode: "contributions"}}); rec.Code != http.StatusForbidden {
+		t.Fatal("missing CSRF accepted", rec.Code)
+	}
 	check := func(p *person, want gen.HouseholdCountingMode) {
 		t.Helper()
 		var got gen.HouseholdCounting
@@ -1293,6 +1296,10 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	if len(a.suggestions()) != 0 {
 		t.Fatal("transfer suggested in share mode")
 	}
+	signals, err := contract.New(f.pool, f.clock.Now).SignalsAt(t.Context(), a.me.Id, f.clock.Now())
+	if err != nil || len(signals.Charges) != 0 {
+		t.Fatal("transfer reached charge alerts", err)
+	}
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
 	offered := a.suggestions()
 	if len(offered) != 1 || len(b.suggestions()) != 0 {
@@ -1303,6 +1310,35 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	a.get("/v1/recurring?layout=page", &r)
 	if len(r.Totals) != 1 || r.Totals[0].Fixed != "800.00" || (*r.Rows)[0].Name != "Joint" {
 		t.Fatal("expected a single contribution to Joint")
+	}
+	for _, amount := range []string{"800", "200"} {
+		input := incomeBody(joint.Id, amount, today()[:8]+"01")
+		input.UserId = &a.me.Id
+		a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	}
+	input := incomeBody(joint.Id, "500", today()[:8]+"01")
+	input.UserId = &b.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	refund := incomeBody(own.Id, "50", today())
+	refund.CounterpartyIban = jointIBAN
+	refund.Name = "Household return"
+	a.do(http.MethodPost, "/v1/recurring-incomes", refund, 204, nil)
+	var preview gen.HouseholdCountingPreview
+	a.get("/v1/household-counting", &preview)
+	if len(preview.Contributions) != 1 || text(preview.Contributions[0].HouseholdFixed) != "1000.00" || preview.Share[0].Monthly.Income != "0.00" {
+		t.Fatal("wrong preview")
+	}
+	a.get("/v1/recurring?layout=page", &r)
+	if len(*r.Rows) != 2 || r.Totals[0].Fixed != "1000.00" {
+		t.Fatal("unmatched due was lost")
+	}
+	a.get("/v1/recurring?view=household&layout=page", &r)
+	if r.Totals[0].Income != "1500.00" {
+		t.Fatal("missing household income")
+	}
+	csv := a.send(http.MethodGet, "/v1/exports/recurring", nil)
+	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "800.00") || !strings.Contains(csv.Body.String(), "200.00") || strings.Contains(csv.Body.String(), refund.Name) {
+		t.Fatal("wrong personal export")
 	}
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	a.get("/v1/recurring?layout=page", &r)

@@ -7586,6 +7586,11 @@ export interface components {
         };
         /** @description Current balances and recurring totals in one currency. */
         HouseholdFigures: {
+            /**
+             * @description Monthly fixed costs from contributions or shared contracts in this currency.
+             * @example 800.00
+             */
+            household_fixed?: string;
             monthly: components["schemas"]["RecurringTotal"];
             /**
              * @description Assets less debts, absent when a balance is missing.
