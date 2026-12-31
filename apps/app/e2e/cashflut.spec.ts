@@ -1818,7 +1818,12 @@ test.describe('signed in', () => {
     await page.goto('/de-DE/household')
     await page.getByRole('button', { name: 'Annehmen Home' }).click()
     await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
-    await expect(page.getByText('Robin', { exact: true }).first()).toBeVisible()
+    const member = page
+      .getByRole('list', { name: 'Mitglieder', exact: true })
+      .getByRole('listitem')
+      .filter({ hasText: 'robin@example.com' })
+    await expect(member).toBeVisible()
+    await expect(member.getByRole('paragraph').first()).toContainText('Robin')
     await expect(page.getByText('Robin (ohne Anmeldung)')).toHaveCount(0)
   })
 
