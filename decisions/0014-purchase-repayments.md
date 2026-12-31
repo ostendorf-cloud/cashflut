@@ -23,3 +23,7 @@ Use the second option. Sum active links at each end before filtering by month or
 - Statistics, budgets and projects use `adjusted`. A purchase with a nonzero original share stays in the list even when the remaining cost is zero. Each total equals the sum of its rows. Rounded shares can differ from the household total by cents.
 - Household figures and answers limited to one space exclude private links across spaces. Scoped answers use `scoped`.
 - Forecasts use the booked share in `amount`. Undo restores the cost and income without moving money.
+
+## Amendment of 2026-12-31
+
+Changing a percentage or counting mode keeps a confirmed private link. While the person has access, apply only the amount covered by the dated share after shared repayments. Apply that amount at both ends, in order of confirmation. Restoring coverage restores the offset. A later shared repayment still takes priority. Leaving the household releases the private link.
