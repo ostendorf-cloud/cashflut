@@ -653,3 +653,32 @@ func TestRepaymentVisibility(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateRepaymentAfterShareReduction(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "cash", "100")
+	own := b.manualAccount("Own", "cash", "100")
+	a.share(joint.Id, h.Id, nil)
+	ticket := a.pay(joint.Id, "-100", "Train", "2026-01-11")
+	salary := b.pay(own.Id, "100", "Work", "2026-03-01")
+	b.mark(ticket.Id, nil)
+	b.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{
+		SpaceId: salary.SpaceId, PaymentId: salary.Id,
+		Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "50"}},
+	}, 204, nil)
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "75", b.me.Id: "25"})
+	check := func() {
+		t.Helper()
+		var data gen.DataExport
+		b.get("/v1/exports/data", &data)
+		if len(data.TaxMarks) != 1 || fixed(t, text(data.TaxMarks[0].Repaid)) != "25.00" || fixed(t, text(data.TaxMarks[0].Remaining)) != "0.00" {
+			t.Fatal("export counted more than the covered share")
+		}
+	}
+	check()
+	b.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+	check()
+}

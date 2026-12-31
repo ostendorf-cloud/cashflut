@@ -388,7 +388,7 @@ CROSS JOIN LATERAL (
                 WHEN t.id IS NULL THEN COALESCE(m.personal, -m.amount)
                 ELSE COALESCE(visible.personal,b.personal)
            END AS personal,
-           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE COALESCE(visible.personal - visible.personal_available,b.personal - b.personal_available) END AS repaid
+           CASE WHEN t.id IS NULL THEN COALESCE(m.repaid, 0) ELSE COALESCE(visible.personal - visible.personal_available,b.personal - greatest(b.personal_available,0.0000)) END AS repaid
 ) part
 LEFT JOIN tax_kinds k ON k.user_id = m.user_id AND k.id = m.kind_id
 WHERE m.user_id = $1

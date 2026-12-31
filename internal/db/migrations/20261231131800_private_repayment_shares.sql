@@ -80,7 +80,43 @@ JOIN LATERAL (
 LEFT JOIN totals r ON r.transaction_id = t.id AND r.space_id = t.space_id AND NOT r.mixed
 LEFT JOIN totals x ON x.transaction_id = t.id AND x.space_id = m.person_id AND x.mixed;
 
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION cashflut_save_purchase_shares(household uuid, moving_account uuid) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+    UPDATE public.tax_marks m
+    SET personal = b.personal, repaid = b.personal - greatest(b.personal_available,0.0000), updated_at = now()
+    FROM public.accounts a
+    JOIN public.transactions t ON t.account_id = a.id
+    JOIN public.space_members member ON member.space_id = a.space_id AND member.kind = 'household'
+    JOIN public.repayment_balances b ON b.id = t.id AND b.user_id = member.user_id
+    WHERE a.space_id = household AND household IN (SELECT public.cashflut_current_spaces())
+      AND m.transaction_id = t.id AND m.user_id = member.user_id
+      AND t.amount < 0 AND (t.amount, t.currency, t.booking_date) = (m.amount, m.currency, m.booking_date)
+      AND ((moving_account IS NULL AND member.user_id = public.cashflut_current_user())
+        OR (a.id = moving_account AND a.managed_by = public.cashflut_current_user()
+            AND member.user_id <> a.managed_by))
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION cashflut_save_purchase_shares(household uuid, moving_account uuid) RETURNS void
+LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+    UPDATE public.tax_marks m
+    SET personal = b.personal, repaid = b.personal - b.personal_available, updated_at = now()
+    FROM public.accounts a
+    JOIN public.transactions t ON t.account_id = a.id
+    JOIN public.space_members member ON member.space_id = a.space_id AND member.kind = 'household'
+    JOIN public.repayment_balances b ON b.id = t.id AND b.user_id = member.user_id
+    WHERE a.space_id = household AND household IN (SELECT public.cashflut_current_spaces())
+      AND m.transaction_id = t.id AND m.user_id = member.user_id
+      AND t.amount < 0 AND (t.amount, t.currency, t.booking_date) = (m.amount, m.currency, m.booking_date)
+      AND ((moving_account IS NULL AND member.user_id = public.cashflut_current_user())
+        OR (a.id = moving_account AND a.managed_by = public.cashflut_current_user()
+            AND member.user_id <> a.managed_by))
+$$;
+-- +goose StatementEnd
+
 DROP TRIGGER repayment_departure ON space_members;
 DROP FUNCTION cashflut_release_private_links();
 CREATE CONSTRAINT TRIGGER repayment_share AFTER DELETE OR UPDATE ON account_shares
