@@ -85,7 +85,7 @@ const expanded = ref(false)
     class="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4"
     aria-labelledby="statistics-categories"
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 id="statistics-categories" class="font-semibold max-md:text-sm">
         <span class="max-md:sr-only">{{ t('statistics.categories.title') }}</span><span
           class="md:hidden"
@@ -95,7 +95,7 @@ const expanded = ref(false)
       </h2>
       <SelectField
         v-model="compare"
-        class="ml-auto w-fit! shrink-0 [&_label]:sr-only [&_select]:w-fit! [&_select]:border-0! [&_select]:bg-transparent! [&_select]:shadow-none! [&_select]:pl-0! [&_select]:text-xs!"
+        class="ml-auto w-fit! max-w-full [&_label]:sr-only [&_select]:w-fit! [&_select]:max-w-full [&_select]:border-0! [&_select]:bg-transparent! [&_select]:shadow-none! [&_select]:pl-0! [&_select]:text-xs!"
         :label="t('statistics.filter.compare')"
         :options="options"
       />

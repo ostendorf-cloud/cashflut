@@ -117,7 +117,17 @@ async function remove() {
           >
             {{ money(summary[field], summary.currency) }}
           </dd>
-          <dd class="text-sm text-muted-foreground">
+          <dd
+            class="text-sm text-muted-foreground"
+            :title="
+              field === 'limits' && !sameAmount(summary.limits, summary.available)
+                ? t('reports.available') + ' · ' + money(summary.available, summary.currency)
+                : undefined
+            "
+          >
+            <span v-if="field === 'limits' && !sameAmount(summary.limits, summary.available)" class="sr-only"
+              >{{ t('reports.available') }} {{ money(summary.available, summary.currency) }}</span
+            >
             {{
               field === 'limits'
                 ? t('reports.count', summary.count)

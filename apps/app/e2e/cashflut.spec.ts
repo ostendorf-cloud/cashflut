@@ -3186,7 +3186,9 @@ test.describe('signed in', () => {
 
   test('returns focus from the budget panel and restores the selected range', async ({ page }) => {
     await page.goto('/en-US/budgets')
-    await expect(page.getByText('Including carryover · €420.00')).toBeVisible()
+    await expect(page.getByTitle('Including carryover · €420.00')).toBeVisible()
+    await expect(page.getByText('50% of the limit')).toBeVisible()
+    await expect(page.getByText('€220.00', { exact: true })).toBeVisible()
     const tile = page.getByRole('button', { name: /Details for .*Groceries/ }).first()
     await tile.press('Enter')
     await expect(page.getByRole('dialog')).toBeVisible()
