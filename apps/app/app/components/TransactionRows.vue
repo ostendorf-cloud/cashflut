@@ -218,7 +218,7 @@ onUnmounted(cancelPress)
         @click.capture="suppress($event, item.id)"
       >
         <h3
-          v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
+          v-if="grouped && !pending && items[index - 1]?.booking_date !== item.booking_date"
           class="flex flex-wrap justify-between gap-2 pb-2 text-sm font-semibold"
           :class="{ 'pt-5': index > 0 }"
         >
@@ -233,17 +233,21 @@ onUnmounted(cancelPress)
           class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
           :class="
             grouped && [
-              'border-x border-b bg-card max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
-              items[index - 1]?.booking_date !== item.booking_date && 'rounded-t-xl border-t',
-              items[index + 1]?.booking_date !== item.booking_date && 'rounded-b-xl',
+              pending &&
+                '[&_[data-booking]]:opacity-65 [&_[data-category-icon]]:opacity-65 [&_.text-foreground]:opacity-65',
+              'border-x border-b bg-card lg:grid lg:grid-cols-[36px_minmax(0,1fr)_152px] lg:gap-3.5 lg:px-4 lg:py-2.5 max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
+              (pending ? index === 0 : items[index - 1]?.booking_date !== item.booking_date) &&
+                'rounded-t-xl border-t',
+              (pending ? index === items.length - 1 : items[index + 1]?.booking_date !== item.booking_date) &&
+                'rounded-b-xl',
             ]
           "
         >
           <div
             v-if="selectable || grouped || pending"
             data-testid="booking-mark"
-            :class="grouped && 'max-lg:row-span-2'"
-            class="relative z-10 flex size-8 shrink-0 items-center justify-center"
+            :class="grouped ? 'size-9 max-lg:row-span-2' : 'size-8'"
+            class="relative z-10 flex shrink-0 items-center justify-center"
           >
             <div
               :class="
@@ -253,7 +257,7 @@ onUnmounted(cancelPress)
                   : 'group-has-[label:focus-within]:invisible md:group-hover:invisible')
               "
             >
-              <CategoryMark :mark="mark(item.category_id) ?? {}" />
+              <CategoryMark :mark="mark(item.category_id) ?? {}" :large="grouped" />
             </div>
             <label
               v-if="selectable"
@@ -282,7 +286,7 @@ onUnmounted(cancelPress)
             class="min-w-0 grow basis-24"
             :class="
               grouped &&
-              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
+              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-3.5'
             "
           >
             <div class="min-w-0" :class="grouped && 'max-lg:col-start-2 max-lg:row-start-1'">
@@ -323,8 +327,10 @@ onUnmounted(cancelPress)
               variant="ghost"
               size="sm"
               :class="
-                grouped &&
-                'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2'
+                grouped && [
+                  'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2',
+                  !item.category_id && 'border-dashed border-(--category-amber) text-(--category-amber)',
+                ]
               "
               class="h-auto min-w-0 justify-start wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
               @click="emit('categorize', item.id)"
@@ -346,7 +352,7 @@ onUnmounted(cancelPress)
             </UiButton>
             <span
               v-if="grouped && showAccount"
-              class="block text-sm break-words text-muted-foreground max-lg:col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
+              class="block text-sm break-words text-muted-foreground col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
               :title="item.account_name"
               >{{ item.account_name }}</span
             >
@@ -442,9 +448,9 @@ onUnmounted(cancelPress)
           </div>
           <div
             class="ml-auto flex min-w-0 max-w-full items-center gap-2 wrap-anywhere"
-            :class="grouped && 'max-lg:col-start-3 max-lg:row-start-1'"
+            :class="grouped && 'max-lg:col-start-3 max-lg:row-start-1 lg:gap-3.5'"
           >
-            <div class="flex min-w-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-32'">
+            <div class="flex min-w-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-[120px]'">
               <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
                 t('repayment.settled')
               }}</UiBadge>
@@ -468,7 +474,7 @@ onUnmounted(cancelPress)
             </div>
             <ChevronRight
               v-if="grouped || pending"
-              class="size-4 shrink-0 text-muted-foreground"
+              class="size-4 shrink-0 text-muted-foreground lg:size-4.5"
               aria-hidden="true"
             />
           </div>

@@ -378,3 +378,31 @@ func TestStaleRuleDraft(t *testing.T) {
 		})
 	}
 }
+
+func TestStoredPurposeLabels(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	row := p.enter(a.Id, "-1", "Shop", "Order")
+	const prefix = "mandatereference:one,creditorid:two,remittanceinformation:"
+	for _, tc := range []struct{ name, purpose, title string }{{"Shop", "Order, 1", "Shop"}, {"", "Order, 1", "Order, 1"}, {"", "", ""}} {
+		raw := prefix + tc.purpose
+		f.exec(t, "UPDATE transactions SET source='bank',purpose=$1,counterparty_name=$2 WHERE id=$3", raw, tc.name, row.Id)
+		var got gen.Transaction
+		p.get("/v1/transactions/"+row.Id.String(), &got)
+		if got.Purpose != tc.purpose || (tc.title != "" && (got.Title == nil || *got.Title != tc.title)) || (tc.title == "" && got.TitleKey == nil) {
+			t.Fatal("unexpected transaction label")
+		}
+		if f.count(t, "SELECT count(*) FROM transactions WHERE id=$1 AND purpose=$2", row.Id, raw) != 1 {
+			t.Fatal("stored purpose changed")
+		}
+		if tc.title != "" {
+			var page gen.SortingPage
+			p.get("/v1/spaces/"+p.me.PersonalSpaceId.String()+"/sorting?section=unsorted", &page)
+			if len(page.Groups) != 1 || page.Groups[0].Label != tc.title {
+				t.Fatal("unexpected sorting label")
+			}
+		}
+	}
+}

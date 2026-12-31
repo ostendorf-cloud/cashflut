@@ -426,6 +426,32 @@ function seedTaxMarks() {
 }
 
 function act(action: string) {
+  if (action === 'portfolio-cash') {
+    const cash = depotAccounts(Date.now()).find((a) => a.id === id(113))!
+    cash.institution = { name: 'Scalable Capital', country: 'DE' }
+    cash.valuation = {
+      source: 'depot',
+      availability: 'available',
+      linked: true,
+      as_of: today(),
+      fetched_at: new Date().toISOString(),
+      broker_read_at: null,
+      quoted_at: null,
+      stale_reasons: [],
+    }
+    state.accounts.push(cash)
+  }
+  if (action === 'book-cinema') {
+    const payment = state.pending.shift()!
+    state.transactions.unshift({
+      ...state.transactions[0]!,
+      ...payment,
+      booking_date: payment.date,
+      category_id: null,
+      category_source: null,
+      id: id(3000),
+    })
+  }
   if (action === 'tax-marks') seedTaxMarks()
   if (action === 'empty-unit' || action === 'booking-unit') {
     const account = state.accounts[2]!

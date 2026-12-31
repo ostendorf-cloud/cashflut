@@ -142,10 +142,8 @@ func FitsPart(kind, part string) bool {
 	switch part {
 	case PartSecurities:
 		return kind == "depot"
-	case PartClearing:
-		return kind == "current" || kind == "cash" || kind == "other"
-	case PartSavings:
-		return kind == "savings" || kind == "fixed_term" || kind == "other"
+	case PartClearing, PartSavings:
+		return kind == "current" || kind == "cash" || kind == "savings" || kind == "fixed_term" || kind == "other"
 	}
 	return false
 }

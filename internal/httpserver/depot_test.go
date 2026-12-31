@@ -203,9 +203,20 @@ func TestDepotsReconcile(t *testing.T) {
 		}
 	}
 	want("470.00")
+	f.exec(t, "UPDATE accounts SET institution_name=NULL,institution_country=NULL WHERE id=$1", savings.Id)
+	f.exec(t, "UPDATE accounts SET institution_name='Example Bank' WHERE id=$1", scDepot.Id)
+	for _, kind := range []string{"fixed_term", "savings"} {
+		p.do(http.MethodPatch, "/v1/accounts/"+savings.Id.String(), map[string]any{"kind": kind}, 200, nil)
+	}
 	p.refresh(first)
 	p.refresh(second)
 	p.refresh(second)
+	if got := p.get1(savings.Id); got.Kind != "savings" || got.Valuation == nil || !got.Valuation.Linked || got.Institution == nil || got.Institution.Name != "Scalable Capital" || got.Institution.Country != "DE" {
+		t.Fatal("cash classification or broker missing after refresh")
+	}
+	if got := p.get1(scDepot.Id); got.Institution == nil || got.Institution.Name != "Example Bank" {
+		t.Fatal("existing institution changed")
+	}
 	want("470.00")
 	if n := f.count(t, "SELECT count(*) FROM depot_valuations"); n > 8 {
 		t.Errorf("%d snapshots", n)
@@ -351,9 +362,12 @@ func TestDepotLinkRules(t *testing.T) {
 	if links() != 4 {
 		t.Errorf("%d links after refusals", links())
 	}
-	// An account that a link gives the value of keeps its kind, its balance and itself.
+	// Securities still require a depot.
 	one := "/v1/accounts/" + first.Id.String()
-	p.refused(http.MethodPatch, one, map[string]any{"kind": "savings"}, 409, "depot_kind_mismatch")
+	problem := p.refused(http.MethodPatch, one, map[string]any{"kind": "savings"}, 409, "depot_kind_mismatch")
+	if problem.Detail == nil || !strings.Contains(*problem.Detail, "Securities require a depot") {
+		t.Fatal("missing kind restriction")
+	}
 	p.do(http.MethodPatch, one, map[string]any{"name": "Renamed"}, 200, nil)
 	p.refused(http.MethodDelete, one, nil, 409, "account_depot_linked")
 	p.refused(http.MethodPost, "/v1/transactions", entry(first.Id, "-1", "x"), 409, "account_depot_linked")
@@ -923,5 +937,46 @@ func TestSwitchBetweenPortfolioReads(t *testing.T) {
 	p.switchAccount(second, uuid.MustParse(id), true)
 	if value, _ := p.valuation(second); requests.Load() != 0 || fixed(t, value) != "20.00" {
 		t.Fatal("read the disabled portfolio", requests.Load(), value)
+	}
+}
+
+func TestLinkedCashForecast(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	current := p.manualAccount("Current", "current", "1000")
+	p.history(current.Id, 4, map[string]string{"Income": "100"})
+	p.do(http.MethodPut, "/v1/accounts/"+current.Id.String()+"/balance", map[string]string{"amount": "1000", "date": today()}, 200, nil)
+	_, connection := p.connectDepot("client-sc", parqetstub.Portfolio{
+		ID: "sc", Name: "SC", Currency: "EUR", Broker: "scalablecapital",
+		Holdings: []parqetstub.Holding{cash("c", "Cash", "10000")},
+	})
+	id := p.depot(connection).Links[1].AccountId
+	path := "/v1/accounts/" + id.String()
+	terms := path + "/interest-terms"
+	p.do(http.MethodPatch, path, map[string]string{"kind": "savings"}, 200, nil)
+	var interest gen.AccountInterest
+	p.do(http.MethodPost, terms, map[string]string{"valid_from": today(), "rate": "3", "payout": "monthly"}, 201, &interest)
+	p.refresh(connection)
+	savings := p.euros("person")
+	if text(savings.Balance) != "11000.00" || len(savings.Months) != 13 || savings.Months[1].Interest == "0.00" {
+		t.Fatalf("unexpected savings forecast: %+v", savings)
+	}
+	p.do(http.MethodDelete, terms+"/"+interest.Terms[0].Id.String(), nil, 204, nil)
+	p.do(http.MethodPatch, path, map[string]string{"kind": "fixed_term"}, 200, nil)
+	p.do(http.MethodPost, terms, map[string]string{"valid_from": today(), "rate": "3", "payout": "at_end", "ends_on": monthStart(3)}, 201, nil)
+	p.refresh(connection)
+	fixed := p.euros("person")
+	if text(fixed.Balance) != "1000.00" || len(fixed.Months) != 13 {
+		t.Fatalf("unexpected deposit forecast: %+v", fixed)
+	}
+	for i, month := range fixed.Months {
+		want := "0.00"
+		if i == 3 {
+			want = "10000.00"
+		}
+		if month.Deposits != want {
+			t.Errorf("month %d deposits = %s, want %s", i, month.Deposits, want)
+		}
 	}
 }

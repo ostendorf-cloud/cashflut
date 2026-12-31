@@ -55,11 +55,11 @@ func TestJudge(t *testing.T) {
 func TestFitsPart(t *testing.T) {
 	t.Parallel()
 	for part, kinds := range map[string][]string{
-		account.PartSecurities: {"depot"}, account.PartClearing: {"current", "cash", "other"},
-		account.PartSavings: {"savings", "fixed_term", "other"}, "x": nil,
+		account.PartSecurities: {"depot"}, account.PartClearing: {"current", "savings", "fixed_term", "cash", "other"},
+		account.PartSavings: {"current", "savings", "fixed_term", "cash", "other"}, "x": nil,
 	} {
 		var got []string
-		for _, kind := range []string{"current", "savings", "fixed_term", "card", "loan", "cash", "depot", "other"} {
+		for _, kind := range []string{"current", "savings", "fixed_term", "card", "loan", "cash", "depot", "other", "unknown"} {
 			if account.FitsPart(kind, part) {
 				got = append(got, kind)
 			}

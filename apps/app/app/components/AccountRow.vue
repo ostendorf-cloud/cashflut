@@ -9,6 +9,13 @@ const { t } = useI18n()
 const { money, percent, day } = useFormat()
 
 const shared = computed(() => props.account.space.kind === 'household')
+const subtitle = computed(() =>
+  accountSubtitle(
+    props.account,
+    shared.value && !props.compact ? t('arrange.household') : '',
+    props.manager ? t('accounts.managedBy', { name: props.manager }) : '',
+  ),
+)
 const broken = computed(
   () => props.account.connection_state === 'expired' || props.account.connection_state === 'revoked',
 )
@@ -16,7 +23,7 @@ const broken = computed(
 
 <template>
   <li
-    :class="compact && 'flex-nowrap! items-center! gap-x-2! px-0!'"
+    :class="compact ? 'flex-nowrap! items-center! gap-x-2! px-0!' : 'min-h-20'"
     class="relative flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4 hover:bg-accent/50"
   >
     <div class="flex min-w-0 gap-3" :class="compact ? 'items-center' : 'items-start'">
@@ -30,10 +37,8 @@ const broken = computed(
             >{{ account.name }}</NuxtLink
           >
         </h3>
-        <p class="text-sm text-muted-foreground">
-          {{ account.institution?.name ?? t(`accountKind.${account.kind}`) }}
-          <template v-if="shared && !compact"> · {{ t('arrange.household') }}</template>
-          <template v-if="manager"> · {{ t('accounts.managedBy', { name: manager }) }}</template>
+        <p v-if="subtitle" class="text-sm text-muted-foreground">
+          {{ subtitle }}
         </p>
         <p v-if="broken" class="flex items-center gap-1.5 text-sm text-destructive">
           <TriangleAlert class="size-4" aria-hidden="true" />

@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/category"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
@@ -100,7 +101,7 @@ func (v *sortingReview) include(row sqlcgen.SortingRowsRow, section string, spac
 	ref := uuid.UUID(digest[:16])
 	label := row.CounterpartyName
 	if label == "" {
-		label = row.Purpose
+		label = bank.ParsePurpose(row.Purpose).Purpose
 	}
 	if label == "" && row.TitleFallback != nil {
 		label = *row.TitleFallback

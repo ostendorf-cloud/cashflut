@@ -166,6 +166,30 @@ func (q *Queries) EndDepotLink(ctx context.Context, arg EndDepotLinkParams) erro
 	return err
 }
 
+const fillPortfolioInstitution = `-- name: FillPortfolioInstitution :exec
+UPDATE accounts a
+SET institution_name = $1, institution_country = $2
+WHERE a.id = $3 AND a.enabled AND a.institution_name IS NULL AND a.institution_country IS NULL
+  AND EXISTS (SELECT 1 FROM depot_links l WHERE l.id = $4 AND l.account_id = a.id AND l.ended_at IS NULL)
+`
+
+type FillPortfolioInstitutionParams struct {
+	InstitutionName    *string
+	InstitutionCountry *string
+	AccountID          uuid.UUID
+	LinkID             uuid.UUID
+}
+
+func (q *Queries) FillPortfolioInstitution(ctx context.Context, arg FillPortfolioInstitutionParams) error {
+	_, err := q.db.Exec(ctx, fillPortfolioInstitution,
+		arg.InstitutionName,
+		arg.InstitutionCountry,
+		arg.AccountID,
+		arg.LinkID,
+	)
+	return err
+}
+
 const finishDepotRead = `-- name: FinishDepotRead :execrows
 UPDATE depot_connections
 SET state = $1, error_code = $2, failures = $3, last_attempt_at = $4,

@@ -149,12 +149,10 @@ defineExpose({ add })
             :id="'move-' + id"
             :title="accounts.get(id)!.name"
             :subtitle="
-              [
-                accounts.get(id)!.institution?.name,
+              accountSubtitle(
+                accounts.get(id)!,
                 accounts.get(id)!.space.kind === 'household' ? t('arrange.household') : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')
+              )
             "
             :aria-label="t('arrange.moveName', { name: accounts.get(id)!.name })"
             draggable="true"

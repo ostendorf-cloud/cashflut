@@ -214,6 +214,84 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
+
+  test('shows bank names and omits missing subtitles', async ({ page, request }) => {
+    await mock(request, 'portfolio-cash')
+    for (const path of ['accounts', 'net-worth']) {
+      await page.goto('/en-US/' + path)
+      const row = (name: string) =>
+        page.getByRole('main').getByRole('link', { name, exact: true }).first().locator('../..')
+      await expect(row('Everyday account').locator('p').first()).toHaveText('Demo Bank')
+      await expect(row('Scalable Verrechnungskonto').locator('p').first()).toHaveText('Scalable Capital')
+      await expect(row('Holiday savings').locator('p')).toHaveCount(0)
+    }
+    await page.goto('/en-US/household')
+    const shared = page.getByRole('link', { name: 'Joint account', exact: true }).first().locator('../..')
+    await expect(shared).toBeVisible()
+    await expect(shared).not.toContainText('Current account')
+    await expect(shared.locator('p')).not.toHaveText(/^ ·/)
+  })
+
+  for (const [width, colorScheme] of [
+    [390, 'light'],
+    [390, 'dark'],
+    [2560, 'dark'],
+  ] as const) {
+    test(`keeps booking actions separate at ${width}px in ${colorScheme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/en-US/transactions')
+      const first = page.getByRole('list', { name: 'Booked' }).getByRole('listitem').first()
+      await expect(page.locator('a[href*="/transactions/pending/"][data-booking]').first()).toHaveCSS(
+        'opacity',
+        '0.65',
+      )
+      await expect(first.locator('[data-category-icon]')).toHaveCSS('width', '36px')
+      await expect(first.locator('[data-category]')).toHaveCSS('border-top-style', 'dashed')
+      await first.locator('[data-category]').click()
+      const dialog = page.getByRole('dialog')
+      await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Living › Groceries' })
+      await dialog.getByRole('button', { name: 'Save category' }).click()
+      await expect(dialog).toContainText('Create a rule too?')
+      await page.keyboard.press('Escape')
+      await expect(first.locator('[data-category]')).toContainText('Groceries')
+      await first.locator('[data-booking]').click()
+      await expect(page).toHaveURL(/transactions\/0197/)
+      await page.goto('/en-US/transactions')
+      await page.getByRole('button', { name: 'Filters', exact: true }).click()
+      await page.getByRole('button', { name: 'Select transactions' }).click()
+      await first.getByRole('checkbox').check()
+      await page.getByRole('button', { name: 'Add to project', exact: true }).click()
+      await dialog.getByLabel('Project').selectOption({ label: 'Summer trip' })
+    })
+  }
+
+  test('centers pages and keeps the booking columns separate', async ({ page }) => {
+    for (const width of [2560, 1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      for (const path of ['en-US/settings', 'de-DE/settings', 'en-US/transactions']) {
+        await page.goto('/' + path)
+        const content = page.locator('[data-page-content]')
+        await expect(content).toBeVisible()
+        const frame = await page.locator('#main').boundingBox()
+        const box = await content.boundingBox()
+        expect(box!.width).toBe(
+          Math.min(path.endsWith('settings') ? 880 : 1280, frame!.width - (width < 768 ? 32 : 64)),
+        )
+        expect(box!.x + box!.width / 2).toBeCloseTo(frame!.x + frame!.width / 2)
+        if (!path.endsWith('transactions') || width < 1024) continue
+        const search = page.getByRole('searchbox')
+        await expect(search).toBeVisible()
+        expect((await search.boundingBox())!.width).toBeLessThanOrEqual(520)
+        const category = page.locator('[data-category]').first()
+        await expect(category).toBeVisible()
+        const account = category.locator('xpath=following-sibling::span[@title]')
+        await expect(account).toBeVisible()
+        const chip = await category.boundingBox()
+        expect((await account.boundingBox())!.x).toBeGreaterThan(chip!.x + chip!.width)
+      }
+    }
+  })
   test('switches the account page when switching language by keyboard', async ({ page }) => {
     await page.goto('/en-US/account')
     await page.getByRole('button', { name: /Language/ }).press('Enter')
@@ -742,7 +820,7 @@ test.describe('signed in', () => {
         const first = (await daily.boundingBox())!
         const last = (await page.getByRole('region', { name: 'Savings' }).boundingBox())!
         expect(last.y).toBe(first.y)
-        expect(last.x + last.width - first.x).toBeGreaterThan(width * 0.75)
+        expect(last.x + last.width - first.x).toBe(1280)
         await expectNoSidewaysScroll(page)
       }
     })
@@ -2961,7 +3039,8 @@ test.describe('signed in', () => {
 
     await page.getByRole('link', { name: 'Net worth' }).click()
     const row = page.getByRole('region', { name: 'Accounts in this month' }).getByRole('listitem')
-    await expect(row).toContainText('Depot')
+    await expect(row).toContainText('Demo Bank')
+    await expect(row).not.toContainText('Depot')
     await expect(row).toContainText('€5,000.00')
   })
 
@@ -4467,7 +4546,7 @@ test.describe('when a budget change fails', () => {
     await expect(dialog.getByRole('alert')).toBeVisible()
     await expect(limit).toHaveValue('875')
     await save.click()
-    await expect(dialog).toBeHidden()
+    await expect(dialog).toHaveCount(0)
     expect(await sent(request)).toMatchObject({ amount: '875' })
   })
 })

@@ -267,7 +267,6 @@ onMounted(async () => {
   >
     <template #actions>
       <SortingLink />
-      <UiButton variant="outline" @click="showRepayment('list')">{{ t('repayment.title') }}</UiButton>
     </template>
     <template #banner>
       <section v-if="repayment" class="grid min-w-0 gap-4 rounded-lg border p-4">
@@ -329,7 +328,7 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,14rem)_12rem_auto]"
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:justify-start lg:grid-cols-[minmax(12rem,520px)_minmax(8rem,10rem)_10rem_max-content]"
         @submit.prevent="change({ q: search })"
       >
         <label class="relative min-w-0 max-lg:col-span-full"
@@ -364,7 +363,7 @@ onMounted(async () => {
           ><ListFilter aria-hidden="true" class="max-lg:hidden" />{{ t('nav.filters') }}</UiButton
         >
         <template v-if="expanded">
-          <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4 [contain:inline-size]">
             <TextField v-model="from" type="date" :label="t('transactions.filter.from')" />
             <TextField v-model="to" type="date" :label="t('transactions.filter.to')" />
             <SelectField v-model="space" :label="t('transactions.filter.space')" :options="spaceOptions" />
@@ -374,6 +373,13 @@ onMounted(async () => {
               :options="categoryChoices"
             />
           </div>
+          <UiButton
+            type="button"
+            class="col-span-full justify-self-start max-md:h-11"
+            variant="outline"
+            @click="showRepayment('list')"
+            >{{ t('repayment.title') }}</UiButton
+          >
           <UiButton
             v-if="selectable"
             class="col-span-full justify-self-start max-md:h-11"
@@ -402,7 +408,7 @@ onMounted(async () => {
 
     <PendingRows :items="pendingRows" :failed="pendingFailed" show-account @retry="pending.refetch()" />
     <section v-if="rows.length > 0" class="flex flex-col gap-3">
-      <h2 v-if="hasPending" class="font-semibold">{{ t('transactions.booked') }}</h2>
+      <h2 v-if="hasPending" class="sr-only">{{ t('transactions.booked') }}</h2>
       <div role="status" :class="{ 'sr-only': !reports.length }">
         <UiAlert v-if="reports.length > 0">
           <UiAlertDescription>

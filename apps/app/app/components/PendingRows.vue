@@ -13,8 +13,8 @@ const rows = computed(() => props.items.map((item) => ({ ...item, booking_date: 
 </script>
 
 <template>
-  <section v-if="items.length > 0 || failed" :aria-labelledby="id" class="flex flex-col gap-3">
-    <div class="flex flex-col gap-1">
+  <section v-if="items.length > 0 || failed" :aria-labelledby="id" class="flex flex-col gap-2">
+    <div class="flex flex-wrap items-baseline justify-between gap-1">
       <h2 :id="id" class="font-semibold">{{ t('transactions.pending.title') }}</h2>
       <p class="text-sm text-muted-foreground">{{ t('transactions.pending.text') }}</p>
     </div>
@@ -29,6 +29,7 @@ const rows = computed(() => props.items.map((item) => ({ ...item, booking_date: 
     <TransactionRows
       v-if="rows.length > 0"
       pending
+      :grouped="showAccount"
       :items="rows"
       :label="t('transactions.pending.title')"
       :show-account="showAccount"

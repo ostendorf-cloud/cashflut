@@ -51,7 +51,7 @@ var (
 	DepotPartLinked           = &Error{Status: 409, Code: "depot_part_linked", Detail: "Another account already takes its value from this part."}
 	DepotPartUnavailable      = &Error{Status: 409, Code: "depot_part_unavailable", Detail: "Parqet gives no complete value for this part."}
 	DepotCurrencyMismatch     = &Error{Status: 409, Code: "depot_currency_mismatch", Detail: "The account and the part need the same currency."}
-	DepotKindMismatch         = &Error{Status: 409, Code: "depot_kind_mismatch", Detail: "The kind of the account does not fit this part."}
+	DepotKindMismatch         = &Error{Status: 409, Code: "depot_kind_mismatch", Detail: "Securities require a depot. For cash, choose current, savings, fixed-term, cash or other."}
 	DepotLimit                = &Error{Status: 409, Code: "limit_reached", Detail: "A person has at most 10 depot connections."}
 	DepotAccountUnavailable   = &Error{Status: 409, Code: "depot_account_unavailable", Detail: "Parqet has suspended this account. Cashflut keeps the connection and tries again each day."}
 	DepotUnavailable          = &Error{Status: 502, Code: "depot_unavailable", Detail: "Parqet does not answer or its answer cannot be read."}

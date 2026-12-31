@@ -403,6 +403,7 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	var stored error
 	// The pending entries of all pages. They replace the stored ones only after the last page.
 	var pending []bank.Transaction
+	booked := map[string]int{}
 	latest := newEvidence(link.Currency)
 	if err := check(); err != nil {
 		return err
@@ -420,6 +421,8 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 			latest.add(t)
 			if !t.Booked {
 				pending = append(pending, t)
+			} else if t.BookingDate >= from {
+				booked[paymentKey(t)]++
 			}
 		}
 		stored = w.write(ctx, r, link.AccountID, len(batch), func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
@@ -433,6 +436,7 @@ func (w *Worker) account(ctx context.Context, client bank.Client, r run, link sq
 	if err != nil {
 		return fromBank(err)
 	}
+	pending = remainingPending(pending, booked)
 	err = w.write(ctx, r, link.AccountID, len(pending), func(q *sqlcgen.Queries, spaceID uuid.UUID) (int, error) {
 		if err := replacePending(ctx, q, spaceID, link.AccountID, pending); err != nil {
 			return 0, err
@@ -665,6 +669,24 @@ func canonical(amount string) string {
 		return strings.TrimRight(strings.TrimRight(amount, "0"), ".")
 	}
 	return amount
+}
+
+func paymentKey(t bank.Transaction) string {
+	if t.Reference == "" {
+		t.Purpose = bank.ParsePurpose(t.Purpose).Purpose
+	}
+	return Tuple(t)
+}
+
+func remainingPending(entries []bank.Transaction, booked map[string]int) []bank.Transaction {
+	return slices.DeleteFunc(entries, func(t bank.Transaction) bool {
+		key := paymentKey(t)
+		if booked[key] == 0 {
+			return false
+		}
+		booked[key]--
+		return true
+	})
 }
 
 // Tuple is what makes two entries of a bank look the same: the reference, the booking date, the
