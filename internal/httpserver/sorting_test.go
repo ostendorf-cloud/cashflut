@@ -388,7 +388,7 @@ func TestStoredPurposeLabels(t *testing.T) {
 	const prefix = "mandatereference:one,creditorid:two,remittanceinformation:"
 	for _, tc := range []struct{ name, purpose, title string }{{"Shop", "Order, 1", "Shop"}, {"", "Order, 1", "Order, 1"}, {"", "", ""}} {
 		raw := prefix + tc.purpose
-		f.exec(t, "UPDATE transactions SET purpose=$1,counterparty_name=$2 WHERE id=$3", raw, tc.name, row.Id)
+		f.exec(t, "UPDATE transactions SET source='bank',purpose=$1,counterparty_name=$2 WHERE id=$3", raw, tc.name, row.Id)
 		var got gen.Transaction
 		p.get("/v1/transactions/"+row.Id.String(), &got)
 		if got.Purpose != tc.purpose || (tc.title != "" && (got.Title == nil || *got.Title != tc.title)) || (tc.title == "" && got.TitleKey == nil) {

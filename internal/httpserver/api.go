@@ -556,7 +556,9 @@ func titleOf(e title.Entry) (text *string, key *gen.TitleKey) {
 }
 
 func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
-	t.Purpose = bank.ParsePurpose(t.Purpose).Purpose
+	if t.Source != string(gen.TransactionSourceManual) {
+		t.Purpose = bank.ParsePurpose(t.Purpose).Purpose
+	}
 	text, key := titleOf(title.Entry{Counterparty: t.CounterpartyName, Purpose: t.Purpose, Fallback: t.TitleFallback, Kind: t.TitleKind, Amount: t.Amount})
 	out := gen.Transaction{
 		Title: text, TitleKey: key, OwnIban: optional(t.OwnIban), OwnTransfer: &t.OwnTransfer,

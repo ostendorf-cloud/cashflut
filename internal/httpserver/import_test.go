@@ -843,3 +843,20 @@ func TestHouseholdImportNeedsBankConfirmation(t *testing.T) {
 	}
 	manager.sorted(row.Id, nil, "")
 }
+
+func TestManualPurposeSurvivesAmountEdit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	for _, suffix := range []string{"Tea, cake", ""} {
+		raw := "mandatereference:one,creditorid:two,remittanceinformation:" + suffix
+		var row gen.Transaction
+		p.do(http.MethodPost, "/v1/transactions", entry(a.Id, "-5", raw), http.StatusCreated, &row)
+		got := p.transaction(row.Id)
+		p.do(http.MethodPut, "/v1/transactions/"+row.Id.String(), change("-7", got.Purpose), http.StatusOK, nil)
+		if f.count(t, "SELECT count(*) FROM transactions WHERE id=$1 AND amount=-7 AND purpose=$2", row.Id, raw) != 1 {
+			t.Fatal("amount edit changed the manual purpose")
+		}
+	}
+}
