@@ -20,13 +20,16 @@ const monthly = computed(() =>
       : undefined,
 )
 const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.sort.next')))
-const badge = computed(() => {
+const percentage = computed(() =>
+  props.share ? t('counting.percentage', { percent: props.share }) : undefined,
+)
+const notice = computed(() => {
   const { contract } = props.item
-  const share = props.share ? t('counting.percentage', { percent: props.share }) : ''
-  const cancel =
-    contract?.cancel_by && !contract.ended ? t('contracts.cancelBy', { date: day(contract.cancel_by) }) : ''
-  return [share, cancel].filter(Boolean).join(' · ') || undefined
+  return contract?.cancel_by && !contract.ended
+    ? t('contracts.cancelBy', { date: day(contract.cancel_by) })
+    : undefined
 })
+const badge = computed(() => [percentage.value, notice.value].filter(Boolean).join(' · ') || undefined)
 const subtitle = computed(() => {
   const item = props.item
   if (item.household_destination_id) return t('counting.transfers')
@@ -45,6 +48,8 @@ const subtitle = computed(() => {
       <CustomDetailRow
         :title="item.name"
         :data-badge="badge"
+        :aria-label="notice ? [item.name, percentage].filter(Boolean).join(' ') : undefined"
+        :aria-description="notice"
         class="max-md:px-3 max-md:[&>svg]:hidden max-md:[&>div.text-right]:max-w-24"
         :subtitle="subtitle"
         :tone="income ? 'income' : undefined"
