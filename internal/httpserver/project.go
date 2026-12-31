@@ -23,7 +23,7 @@ func toProjectBudget(amount, currency string) *gen.ProjectBudget {
 func toProject(p project.Project) gen.Project {
 	out := gen.Project{
 		Id: p.ID, SpaceId: p.SpaceID, Name: p.Name, StartsOn: optional(p.StartsOn), EndsOn: optional(p.EndsOn),
-		Budget: toProjectBudget(p.BudgetAmount, p.BudgetCurrency), BudgetLeft: optional(p.BudgetLeft),
+		BudgetEur: optional(p.BudgetEur), Budget: toProjectBudget(p.BudgetAmount, p.BudgetCurrency), BudgetLeft: optional(p.BudgetLeft),
 		ClosedAt: p.ClosedAt, Transactions: int(p.Transactions), Spent: []gen.ProjectAmount{},
 	}
 	for _, a := range p.Spent {
@@ -67,12 +67,15 @@ func toProjectInput(name string, startsOn, endsOn *string, budget *gen.ProjectBu
 // The answers with figures and the list of transactions take a turn at the gate of the statistics:
 // they are added up from the counted transactions.
 func (a *api) ListProjects(ctx context.Context, r gen.ListProjectsRequestObject) (gen.ListProjectsResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	leave, err := a.turn(ctx, a.limits.statistics, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
 	defer leave()
-	rows, err := a.Projects.List(ctx, userFrom(ctx).ID, r.Params.SpaceId)
+	rows, err := a.Projects.Reporting(a.Now(), r.Params.Reporting != nil).List(ctx, userFrom(ctx).ID, r.Params.SpaceId)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +85,12 @@ func (a *api) ListProjects(ctx context.Context, r gen.ListProjectsRequestObject)
 	}
 	out := gen.ListProjects200JSONResponse{Items: []gen.Project{}, NextCursor: next}
 	for _, p := range rows {
-		out.Items = append(out.Items, toProject(p))
+		item := toProject(p)
+		if r.Params.Reporting != nil {
+			count := int(p.ExcludedBookings)
+			item.ExcludedBookings = &count
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -105,16 +113,24 @@ func (a *api) CreateProject(ctx context.Context, r gen.CreateProjectRequestObjec
 }
 
 func (a *api) GetProject(ctx context.Context, r gen.GetProjectRequestObject) (gen.GetProjectResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	leave, err := a.turn(ctx, a.limits.statistics, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
 	defer leave()
-	d, err := a.Projects.Get(ctx, userFrom(ctx).ID, r.Id)
+	d, err := a.Projects.Reporting(a.Now(), r.Params.Reporting != nil).Get(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetProject200JSONResponse(toProjectDetail(d)), nil
+	out := toProjectDetail(d)
+	if r.Params.Reporting != nil {
+		count := int(d.Project.ExcludedBookings)
+		out.Project.ExcludedBookings = &count
+	}
+	return gen.GetProject200JSONResponse(out), nil
 }
 
 func (a *api) UpdateProject(ctx context.Context, r gen.UpdateProjectRequestObject) (gen.UpdateProjectResponseObject, error) {
@@ -168,18 +184,21 @@ func (a *api) ReopenProject(ctx context.Context, r gen.ReopenProjectRequestObjec
 }
 
 func (a *api) ListProjectTransactions(ctx context.Context, r gen.ListProjectTransactionsRequestObject) (gen.ListProjectTransactionsResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	leave, err := a.turn(ctx, a.limits.statistics, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
 	defer leave()
-	items, next, err := a.Projects.Transactions(ctx, userFrom(ctx).ID, r.Id, r.Params.Limit, r.Params.Cursor)
+	items, next, err := a.Projects.Reporting(a.Now(), r.Params.Reporting != nil).Transactions(ctx, userFrom(ctx).ID, r.Id, r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListProjectTransactions200JSONResponse{Items: []gen.ProjectTransaction{}, NextCursor: next}
 	for _, i := range items {
-		out.Items = append(out.Items, gen.ProjectTransaction{Transaction: toTransaction(i.Transaction), CountedAmount: optional(i.Counted)})
+		out.Items = append(out.Items, gen.ProjectTransaction{Transaction: toTransaction(i.Transaction), CountedAmount: optional(i.Counted), CountedEur: optional(i.CountedEUR)})
 	}
 	return out, nil
 }

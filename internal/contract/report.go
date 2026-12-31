@@ -13,11 +13,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
 
 // Filter selects a recurring report for the screen or download.
 type Filter struct {
+	ReportEUR                                bool
 	Scope                                    Scope
 	Account                                  *uuid.UUID
 	Category, Sort, Order, Direction, Layout string
@@ -25,6 +27,7 @@ type Filter struct {
 
 // Entry is one recurring amount in the selected scope.
 type Entry struct {
+	AmountEUR, MonthlyEUR string
 	State
 	Account, Category string
 	CategoryID        *uuid.UUID
@@ -56,12 +59,13 @@ type Average struct {
 
 // Report contains active groups and the suggestions that may be restored.
 type Report struct {
-	PaidUpContractIDs []uuid.UUID
-	Groups            []*Group
-	Page              []*Group
-	Confirmed         []*Average
-	Totals            []*Average
-	Dismissed         []sqlcgen.ListIncomeRejectionsRow
+	ReportEUR, MissingRate bool
+	PaidUpContractIDs      []uuid.UUID
+	Groups                 []*Group
+	Page                   []*Group
+	Confirmed              []*Average
+	Totals                 []*Average
+	Dismissed              []sqlcgen.ListIncomeRejectionsRow
 }
 
 func (c Cadence) rank() int {
@@ -113,7 +117,15 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 	if err != nil {
 		return Report{}, err
 	}
-	return group(in, f), nil
+	if !f.ReportEUR {
+		return group(in, f), nil
+	}
+	direction := f.Direction
+	f.Direction = ""
+	out := group(in, f)
+	out.ReportEUR = true
+	err = out.value(ctx, sqlcgen.New(s.pool), s.now().UTC(), direction)
+	return out, err
 }
 
 func sumEntry(totals map[string]*Average, e Entry, income bool) {
@@ -267,4 +279,52 @@ func group(in Signals, f Filter) Report {
 		})
 	}
 	return out
+}
+
+func (r *Report) value(ctx context.Context, q *sqlcgen.Queries, today time.Time, direction string) error {
+	var batch euro.Batch
+	for _, g := range r.Groups {
+		for i := range g.Items {
+			entry := &g.Items[i]
+			day := entry.NextDue()
+			if day.IsZero() || day.After(today) {
+				day = today
+			}
+			batch.Add(entry.Part.FloatString(2), entry.Currency, day, func(v string) { entry.AmountEUR = v })
+			batch.Add(entry.Monthly.FloatString(2), entry.Currency, day, func(v string) { entry.MonthlyEUR = v })
+		}
+	}
+	if err := batch.Value(ctx, q); err != nil {
+		return err
+	}
+	hidden := func(g *Group) bool { return g.Income && direction == "cost" || !g.Income && direction == "income" }
+	totals, confirmed := map[string]*Average{}, map[string]*Average{}
+	for _, g := range r.Groups {
+		for _, e := range g.Items {
+			if e.MonthlyEUR == "" {
+				r.MissingRate = true
+				continue
+			}
+			e.Currency = "EUR"
+			e.Monthly = rat(e.MonthlyEUR)
+			if !e.Estimate {
+				sumEntry(confirmed, e, g.Income)
+			}
+			if !hidden(g) {
+				sumEntry(totals, e, g.Income)
+			}
+		}
+	}
+	r.Groups = slices.DeleteFunc(r.Groups, hidden)
+	r.Page = slices.DeleteFunc(r.Page, hidden)
+	finish := func(values map[string]*Average) []*Average {
+		t := values["EUR"]
+		if t == nil {
+			return nil
+		}
+		t.Remaining.Sub(t.Income, t.Fixed).Sub(t.Remaining, t.Savings)
+		return []*Average{t}
+	}
+	r.Totals, r.Confirmed = finish(totals), finish(confirmed)
+	return nil
 }

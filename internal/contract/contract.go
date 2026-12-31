@@ -332,13 +332,16 @@ func needs(ctx context.Context, userID uuid.UUID, scope Scope) func(*sqlcgen.Que
 }
 
 // Summary adds up the contracts. A person without a household has no household summary.
-func (s *Service) Summary(ctx context.Context, userID uuid.UUID, scope Scope) (out Summary, err error) {
+func (s *Service) Summary(ctx context.Context, userID uuid.UUID, scope Scope, reportEUR bool) (out Summary, err error) {
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
 	v, err := s.recurring(ctx, userID, scope, time.Time{}, time.Time{})
 	if err != nil {
 		return out, err
+	}
+	if reportEUR {
+		return s.EuroSummary(ctx, v.States, scope)
 	}
 	return Summarize(v.States, scope, s.today()), nil
 }

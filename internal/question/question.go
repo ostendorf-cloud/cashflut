@@ -131,11 +131,12 @@ type Conversation struct {
 
 // Question is a question with its answer.
 type Question struct {
-	SpaceID  *uuid.UUID `json:"space_id,omitempty"`
-	revision uuid.UUID
-	ID       uuid.UUID `json:"id"`
-	Question string    `json:"question"`
-	State    string    `json:"state"`
+	reportEUR bool
+	SpaceID   *uuid.UUID `json:"space_id,omitempty"`
+	revision  uuid.UUID
+	ID        uuid.UUID `json:"id"`
+	Question  string    `json:"question"`
+	State     string    `json:"state"`
 	// ErrorCode is set for a failed question.
 	ErrorCode *string `json:"error_code"`
 	// Answer is nil when there is no text to show.
@@ -209,8 +210,8 @@ func checkQuestion(text string) (string, error) {
 }
 
 // Create asks a question in a new conversation.
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string, space *uuid.UUID) (Conversation, error) {
-	id, asked, err := s.ask(ctx, userID, nil, text, space)
+func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string, space *uuid.UUID, reportEUR bool) (Conversation, error) {
+	id, asked, err := s.ask(ctx, userID, nil, text, space, reportEUR)
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -220,13 +221,13 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, text string, spa
 }
 
 // Ask asks a further question in a conversation.
-func (s *Service) Ask(ctx context.Context, userID, conversationID uuid.UUID, text string, space *uuid.UUID) (Question, error) {
-	_, asked, err := s.ask(ctx, userID, &conversationID, text, space)
+func (s *Service) Ask(ctx context.Context, userID, conversationID uuid.UUID, text string, space *uuid.UUID, reportEUR bool) (Question, error) {
+	_, asked, err := s.ask(ctx, userID, &conversationID, text, space, reportEUR)
 	return asked, err
 }
 
 // ask stores a question and starts to answer it. The request does not wait for the model.
-func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.UUID, text string, space *uuid.UUID) (uuid.UUID, Question, error) {
+func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.UUID, text string, space *uuid.UUID, reportEUR bool) (uuid.UUID, Question, error) {
 	text, err := checkQuestion(text)
 	if err != nil {
 		return uuid.Nil, Question{}, err
@@ -247,7 +248,7 @@ func (s *Service) ask(ctx context.Context, userID uuid.UUID, conversation *uuid.
 	}()
 
 	now := s.o.Now().UTC().Truncate(time.Microsecond)
-	asked := Question{ID: uuid.Must(uuid.NewV7()), Question: text, State: Running, Queries: []Query{}, CreatedAt: now}
+	asked := Question{reportEUR: reportEUR, ID: uuid.Must(uuid.NewV7()), Question: text, State: Running, Queries: []Query{}, CreatedAt: now}
 	var id uuid.UUID
 	if conversation != nil {
 		id = *conversation

@@ -13,21 +13,26 @@ WITH links AS MATERIALIZED (
 ), held AS (
     SELECT l.project_id, count(*) AS transactions FROM links l GROUP BY l.project_id
 ), spent AS (
-    SELECT l.project_id, v.currency, -sum(v.adjusted) AS amount
+    SELECT l.project_id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           -sum(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS amount,
+           count(DISTINCT v.transaction_id) FILTER (WHERE @report_eur::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded
     FROM links l
     JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = @user_id
     WHERE v.side = 'spending'
-    GROUP BY l.project_id, v.currency
+    GROUP BY l.project_id, 2
 )
 SELECT p.id, p.space_id, s.kind AS space_kind, s.name AS space_name, p.name,
        COALESCE(p.starts_on::text, '')::text AS starts_on, COALESCE(p.ends_on::text, '')::text AS ends_on,
        COALESCE(p.budget_amount::text, '')::text AS budget_amount, COALESCE(p.budget_currency, '')::text AS budget_currency,
-       COALESCE((p.budget_amount - COALESCE(b.amount, 0))::numeric(23, 4)::text, '')::text AS budget_left,
+       COALESCE(b.excluded,0)::bigint AS excluded_bookings,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(p.budget_amount,p.budget_currency,LEAST(p.ends_on,CAST(@today::text AS date)))::text END,'')::text AS budget_eur,
+       COALESCE((CASE WHEN @report_eur::boolean THEN cashflut_eur(p.budget_amount,p.budget_currency,LEAST(p.ends_on,CAST(@today::text AS date)))
+                 ELSE p.budget_amount END - COALESCE(b.amount, 0))::numeric(23, 4)::text, '')::text AS budget_left,
        p.closed_at, COALESCE(h.transactions, 0)::bigint AS transactions
 FROM projects p
 JOIN spaces s ON s.id = p.space_id
 LEFT JOIN held h ON h.project_id = p.id
-LEFT JOIN spent b ON b.project_id = p.id AND b.currency = p.budget_currency
+LEFT JOIN spent b ON b.project_id = p.id AND (@report_eur::boolean OR b.currency = p.budget_currency)
 WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
   AND (sqlc.narg('space_id')::uuid IS NULL OR p.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('id')::uuid IS NULL OR p.id = sqlc.narg('id'))
@@ -46,7 +51,8 @@ WITH links AS MATERIALIZED (
       AND (sqlc.narg('space_id')::uuid IS NULL OR x.space_id = sqlc.narg('space_id'))
       AND (sqlc.narg('id')::uuid IS NULL OR x.project_id = sqlc.narg('id'))
 ), counted AS (
-    SELECT l.project_id, v.currency, -v.adjusted AS spent, v.main_id, v.sub_id,
+    SELECT l.project_id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(-v.adjusted,v.currency,v.booking_date) ELSE -v.adjusted END AS spent, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM links l
     JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = @user_id
@@ -56,6 +62,7 @@ WITH links AS MATERIALIZED (
            array_remove(array_agg(DISTINCT main_id), NULL) AS main_ids, array_remove(array_agg(DISTINCT sub_id), NULL) AS sub_ids,
            sum(spent) AS spent
     FROM counted
+    WHERE spent IS NOT NULL
     GROUP BY project_id, currency, GROUPING SETS ((), (main), (main, sub))
 )
 SELECT project_id, currency, is_total::boolean AS is_total, is_main::boolean AS is_main, COALESCE(main, '')::text AS main,
@@ -81,7 +88,8 @@ WITH links AS MATERIALIZED (
     ORDER BY t.booking_date DESC, t.id DESC
     LIMIT @max_rows
 )
-SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.adjusted::text, '')::text AS counted_amount
+SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.adjusted::text, '')::text AS counted_amount,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date)::text END,'')::text AS counted_eur
 FROM links l
 LEFT JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = @user_id AND v.side = 'spending'
 ORDER BY l.booking_date DESC, l.transaction_id DESC;

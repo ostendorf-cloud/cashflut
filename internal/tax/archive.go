@@ -28,8 +28,9 @@ const maxEntryName = 200
 
 // Archive is the ZIP of the marks of a year: a CSV file and the receipts.
 type Archive struct {
-	service *Service
-	year    int
+	reportEUR bool
+	service   *Service
+	year      int
 	// marks are in the order of the booking date.
 	marks []Mark
 	// first is the content of the first receipt, read before the first byte.
@@ -43,11 +44,19 @@ func (a *Archive) Name() string { return "taxes-" + strconv.Itoa(a.year) + ".zip
 // Archive reads the marks of a year. A store that does not answer for the first receipt fails here,
 // before the answer begins.
 func (s *Service) Archive(ctx context.Context, userID uuid.UUID, year int) (*Archive, error) {
-	out := &Archive{service: s, year: year}
+	return s.ReportArchive(ctx, userID, year, false)
+}
+
+// ReportArchive includes dated EUR columns on request.
+func (s *Service) ReportArchive(ctx context.Context, userID uuid.UUID, year int, reportEUR bool) (*Archive, error) {
+	out := &Archive{service: s, year: year, reportEUR: reportEUR}
 	y := int32(year) //nolint:gosec // The contract bounds it.
 	// The database transaction ends before the first file is read.
 	err := s.read(ctx, userID, func(q *sqlcgen.Queries) (err error) {
 		out.marks, err = export.TaxMarks(ctx, q, userID, &y)
+		if err == nil && reportEUR {
+			return export.ValueTaxMarks(ctx, q, out.marks)
+		}
 		return err
 	})
 	if err != nil {
@@ -174,17 +183,24 @@ func text(value *string) string {
 }
 
 func (a *Archive) csv(included, lost [][]string) ([]byte, error) {
-	buf, w, err := export.NewCSV("booking_date", "amount", "currency", "counterparty", "account", "purpose", "kind_key",
-		"kind_name", "note", "receipts", "receipts_missing", "personal", "repaid", "remaining")
+	header := []string{"booking_date", "amount", "currency", "counterparty", "account", "purpose", "kind_key",
+		"kind_name", "note", "receipts", "receipts_missing", "personal", "repaid", "remaining"}
+	if a.reportEUR {
+		header = append(header, "amount_eur", "personal_eur", "repaid_eur", "remaining_eur", "missing_rate")
+	}
+	buf, w, err := export.NewCSV(header...)
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
 	for i, m := range a.marks {
-		if err := w.Write([]string{
+		row := []string{
 			m.BookingDate, m.Amount, m.Currency, export.Cell(m.CounterpartyName), export.Cell(text(m.AccountName)),
 			export.Cell(text(m.Purpose)), text(m.KindKey), export.Cell(text(m.KindName)), export.Cell(m.Note),
-			strings.Join(included[i], "; "), strings.Join(lost[i], "; "), m.Personal, m.Repaid, m.Remaining,
-		}); err != nil {
+			strings.Join(included[i], "; "), strings.Join(lost[i], "; "), m.Personal, m.Repaid, m.Remaining}
+		if a.reportEUR {
+			row = append(row, m.AmountEUR, m.PersonalEUR, m.RepaidEUR, m.RemainingEUR, strconv.FormatBool(m.AmountEUR == ""))
+		}
+		if err := w.Write(row); err != nil {
 			return nil, fmt.Errorf("write the file: %w", err)
 		}
 	}

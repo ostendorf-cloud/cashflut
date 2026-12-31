@@ -438,6 +438,9 @@ func toAccount(x account.Account) gen.Account {
 }
 
 func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject) (gen.ListAccountsResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	management := r.Params.Connections != nil && *r.Params.Connections
 	read := a.Accounts.List
 	if management {
@@ -465,15 +468,29 @@ func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject)
 		}
 		out.Items = append(out.Items, item)
 	}
+	if r.Params.Reporting != nil {
+		if err := a.valueAccounts(ctx, out.Items); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
 func (a *api) GetAccount(ctx context.Context, r gen.GetAccountRequestObject) (gen.GetAccountResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	x, err := a.Accounts.Get(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetAccount200JSONResponse(toAccount(x)), nil
+	items := []gen.Account{toAccount(x)}
+	if r.Params.Reporting != nil {
+		if err := a.valueAccounts(ctx, items); err != nil {
+			return nil, err
+		}
+	}
+	return gen.GetAccount200JSONResponse(items[0]), nil
 }
 
 func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObject) (gen.UpdateAccountResponseObject, error) {
@@ -742,7 +759,10 @@ func (a *api) RemoveHouseholdPerson(ctx context.Context, r gen.RemoveHouseholdPe
 }
 
 func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdRequestObject) (gen.CompareHouseholdResponseObject, error) {
-	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -751,6 +771,10 @@ func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdReques
 		item := gen.HouseholdComparison{
 			Difference: &row.Difference, TotalDifference: &row.TotalDifference, SharedCost: &row.SharedCost, TotalSharedCost: &row.TotalSharedCost, Balance: &row.Balance, TotalBalance: &row.TotalBalance,
 			Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost,
+		}
+		if r.Params.Reporting != nil {
+			count := int(row.ExcludedBookings)
+			item.ExcludedBookings = &count
 		}
 		if row.SignedIn {
 			item.UserId = &row.Target

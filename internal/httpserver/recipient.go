@@ -82,6 +82,9 @@ func (a *api) DeleteRecipientGroup(ctx context.Context, r gen.DeleteRecipientGro
 }
 
 func (a *api) GetRecipient(ctx context.Context, r gen.GetRecipientRequestObject) (gen.GetRecipientResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	user := userFrom(ctx).ID
 	leave, err := a.turn(ctx, a.limits.statistics, user)
 	if err != nil {
@@ -89,12 +92,16 @@ func (a *api) GetRecipient(ctx context.Context, r gen.GetRecipientRequestObject)
 	}
 	defer leave()
 	p := r.Params
-	report, err := a.Statistics.Recipient(ctx, user, r.Id, statistics.Filter{View: string(p.View), Currency: p.Currency, Figure: string(p.Side), From: p.From, To: p.To, Limit: p.Limit, Cursor: p.Cursor})
+	report, err := a.Statistics.Recipient(ctx, user, r.Id, statistics.Filter{ReportEUR: p.Reporting != nil, View: string(p.View), Currency: p.Currency, Figure: string(p.Side), From: p.From, To: p.To, Limit: p.Limit, Cursor: p.Cursor})
 	if err != nil {
 		return nil, err
 	}
 	out := gen.GetRecipient200JSONResponse{Name: report.Name, GroupId: report.Group, Months: []gen.RecipientMonth{}, Payments: gen.StatisticsTransactionList{Items: []gen.StatisticsTransaction{}, NextCursor: report.Next}}
 	for _, m := range report.Months {
+		if p.Reporting != nil {
+			count := int(m.ExcludedBookings)
+			out.ExcludedBookings = &count
+		}
 		out.Total, out.Count, out.Average = m.Overall, int(m.Payments), optional(m.Average)
 		if m.Eligible {
 			out.AverageMonths++
@@ -102,7 +109,7 @@ func (a *api) GetRecipient(ctx context.Context, r gen.GetRecipientRequestObject)
 		out.Months = append(out.Months, gen.RecipientMonth{Month: m.Month, Eligible: m.Eligible, Total: m.Total})
 	}
 	for _, item := range report.Payments {
-		out.Payments.Items = append(out.Payments.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted})
+		out.Payments.Items = append(out.Payments.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted, CountedEur: optional(item.CountedEUR)})
 	}
 	return out, nil
 }

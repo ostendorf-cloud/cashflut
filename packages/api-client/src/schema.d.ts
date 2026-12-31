@@ -4350,6 +4350,11 @@ export interface components {
         /** @description Amounts for one user or one entry, at current shares rounded per booking. */
         HouseholdComparison: {
             /**
+             * @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+             * @example 1
+             */
+            excluded_bookings?: number;
+            /**
              * @description Paid minus assigned cost this month.
              * @example 12.00
              */
@@ -5178,6 +5183,11 @@ export interface components {
         /** @description The latest balance of an account. */
         Balance: {
             /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
+            /**
              * @description The balance.
              * @example 1234.56
              */
@@ -5192,6 +5202,11 @@ export interface components {
         };
         /** @description A dated balance in its stored currency. */
         ExportBalance: {
+            /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
             /**
              * @description The currency of this balance.
              * @example EUR
@@ -5210,6 +5225,11 @@ export interface components {
         };
         /** @description The balance and own share in one currency. */
         AccountBalance: {
+            /**
+             * @description Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            my_balance_eur?: string;
             /**
              * @description The currency of this balance.
              * @example EUR
@@ -5232,6 +5252,11 @@ export interface components {
         };
         /** @description A bank account. */
         Account: {
+            /**
+             * @description Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            my_balance_eur?: string;
             /**
              * Format: uuid
              * @description The parent connection in the management list.
@@ -5536,6 +5561,10 @@ export interface components {
         };
         /** @description An expected repayment. */
         OpenPurchase: {
+            /** @description Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate. */
+            remaining_eur?: string;
+            /** @description Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate. */
+            booked_eur?: string;
             /**
              * Format: uuid
              * @description Id.
@@ -5731,6 +5760,8 @@ export interface components {
         };
         /** @description List purchases awaiting repayment. */
         OpenPurchaseList: {
+            /** @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date. */
+            excluded_bookings?: number;
             /**
              * @description Items.
              * @example []
@@ -7134,6 +7165,16 @@ export interface components {
         /** @description A transaction of a managed account. */
         ExportTransaction: {
             /**
+             * @description The EUR valuation lacks an eligible rate.
+             * @example true
+             */
+            missing_rate?: boolean;
+            /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -7652,6 +7693,16 @@ export interface components {
         /** @description An active cost or receipt. Amounts include the selected share. */
         RecurringRow: {
             /**
+             * @description Decimal monthly in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            monthly_eur?: string;
+            /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
+            /**
              * Format: uuid
              * @description Receiving household account for a contribution in the personal report.
              * @example 01970000-0000-7000-8000-000000000003
@@ -7894,6 +7945,11 @@ export interface components {
         };
         /** @description Active schedules and dismissed receipts. */
         RecurringReport: {
+            /**
+             * @description The EUR valuation lacks an eligible rate.
+             * @example true
+             */
+            missing_rate?: boolean;
             /** @description Monthly totals excluding estimates across both directions. */
             confirmed?: components["schemas"]["RecurringTotal"][];
             /** @description Contracts in this page scope that have no remaining installments before expiry. */
@@ -8604,6 +8660,8 @@ export interface components {
         };
         /** @description Fixed costs and expected payments. */
         ContractSummary: {
+            /** @description A planned contribution lacks a rate in EUR reporting. */
+            missing_rate?: boolean;
             /**
              * @description The last day of the month.
              * @example 2026-01-15
@@ -9455,6 +9513,41 @@ export interface components {
         /** @description A savings goal with what of it is saved. */
         Goal: {
             /**
+             * @description The EUR valuation lacks an eligible rate.
+             * @example true
+             */
+            missing_rate?: boolean;
+            /**
+             * @description Decimal estimated tax in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            estimated_tax_eur?: string;
+            /**
+             * @description Decimal interest in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            interest_eur?: string;
+            /**
+             * @description Decimal per month in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            per_month_eur?: string;
+            /**
+             * @description Decimal missing in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            missing_eur?: string;
+            /**
+             * @description Decimal saved in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            saved_eur?: string;
+            /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
+            /**
              * @description Whether interest includes the estimated deduction.
              * @example false
              */
@@ -9896,6 +9989,26 @@ export interface components {
         /** @description A transaction a person marked for their tax return. */
         TaxMark: {
             /**
+             * @description Decimal remaining in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            remaining_eur?: string;
+            /**
+             * @description Decimal repaid in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            repaid_eur?: string;
+            /**
+             * @description Decimal personal in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            personal_eur?: string;
+            /**
+             * @description Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            amount_eur?: string;
+            /**
              * @description The counterparty account belongs to the same area or is visible from a personal account.
              * @example false
              */
@@ -10002,6 +10115,11 @@ export interface components {
         };
         /** @description A page of TaxMark entries. */
         TaxMarkList: {
+            /**
+             * @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+             * @example 1
+             */
+            excluded_bookings?: number;
             /** @description The entries. */
             items: components["schemas"]["TaxMark"][];
             /**
@@ -10261,6 +10379,16 @@ export interface components {
         /** @description A project with what it costs. */
         Project: {
             /**
+             * @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+             * @example 1
+             */
+            excluded_bookings?: number;
+            /**
+             * @description Decimal budget in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            budget_eur?: string;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -10363,6 +10491,11 @@ export interface components {
         };
         /** @description A transaction of a project. */
         ProjectTransaction: {
+            /**
+             * @description Decimal counted in EUR reporting. Absent without an eligible ECB rate or source amount.
+             * @example 25.00
+             */
+            counted_eur?: string;
             transaction: components["schemas"]["Transaction"];
             /**
              * @description What counts, with the sign of the booking. Null when it does not count as spending.
@@ -11168,6 +11301,11 @@ export interface components {
         /** @description Signed amounts for one recipient in the selected view and period. */
         RecipientReport: {
             /**
+             * @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+             * @example 1
+             */
+            excluded_bookings?: number;
+            /**
              * @description Display name or IBAN.
              * @example Bakery
              */
@@ -11834,6 +11972,10 @@ export interface components {
         };
         /** @description A query that ran for a question, with its result. A list is empty when the query has no such result. */
         ConversationQuery: {
+            /** @description A planned contribution lacks a rate in EUR reporting. */
+            missing_rate?: boolean;
+            /** @description Distinct bookings excluded from EUR reporting because no exchange rate covers their date. */
+            excluded_bookings?: number;
             /**
              * @description The query.
              * @example category_sums
@@ -12196,6 +12338,8 @@ export interface operations {
     compareHousehold: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description The booking month. Defaults to this month in UTC.
                  * @example 2026-06
@@ -13303,6 +13447,8 @@ export interface operations {
     listAccounts: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Only accounts you manage through connections, including disabled accounts after removal.
                  * @example true
@@ -13412,7 +13558,10 @@ export interface operations {
     };
     getAccount: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path: {
                 /**
@@ -14165,6 +14314,8 @@ export interface operations {
     listOpenPurchases: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description The most entries of a page.
                  * @example 50
@@ -15787,6 +15938,8 @@ export interface operations {
     getRecurring: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Personal shares or the full household.
                  * @example person
@@ -15849,6 +16002,8 @@ export interface operations {
     exportRecurring: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Personal shares or the full household.
                  * @example person
@@ -16589,6 +16744,8 @@ export interface operations {
     getContractSummary: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description person: the own contracts and the own part of the household ones. household: the household contracts in full.
                  * @example person
@@ -16619,6 +16776,8 @@ export interface operations {
     listGoals: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Only this space.
                  * @example 01970000-0000-7000-8000-000000000001
@@ -16748,6 +16907,8 @@ export interface operations {
     listProjects: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Only this space.
                  * @example 01970000-0000-7000-8000-000000000001
@@ -16816,7 +16977,10 @@ export interface operations {
     };
     getProject: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path: {
                 /**
@@ -16969,6 +17133,8 @@ export interface operations {
     listProjectTransactions: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description The most entries of a page.
                  * @example 50
@@ -17180,7 +17346,10 @@ export interface operations {
     };
     exportAccounts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17207,7 +17376,10 @@ export interface operations {
     };
     exportTransactions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17234,7 +17406,10 @@ export interface operations {
     };
     exportData: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -17419,6 +17594,8 @@ export interface operations {
     listTaxMarks: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description The year the marks count for.
                  * @example 2026
@@ -17737,7 +17914,10 @@ export interface operations {
     };
     exportTaxYear: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path: {
                 /**
@@ -19295,6 +19475,8 @@ export interface operations {
     getRecipient: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Whose figures.
                  * @example person
@@ -19824,7 +20006,10 @@ export interface operations {
     };
     createConversation: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -19911,7 +20096,10 @@ export interface operations {
     };
     askQuestion: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path: {
                 /**

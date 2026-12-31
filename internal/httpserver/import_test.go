@@ -614,6 +614,10 @@ func TestExport(t *testing.T) {
 		}
 		return rows
 	}
+	valued := read("/v1/exports/transactions?reporting=EUR", "transactions.csv")
+	if len(valued) != 3 || !slices.Equal(valued[0][14:], []string{"amount_eur", "missing_rate"}) || !slices.Equal(valued[1][14:], []string{"-2.00", "false"}) {
+		t.Fatal("incorrect EUR export")
+	}
 	accounts := read("/v1/exports/accounts", "accounts.csv")
 	if len(accounts) != 2 || accounts[1][0] != "'=HYPERLINK(1)" || accounts[1][5] != "4.0000" {
 		t.Errorf("accounts %q", accounts)

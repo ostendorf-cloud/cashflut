@@ -23,6 +23,9 @@ func toGoal(g goal.Goal) gen.Goal {
 
 // The goals take no turn at a gate: they are computed from the list of accounts only.
 func (a *api) ListGoals(ctx context.Context, r gen.ListGoalsRequestObject) (gen.ListGoalsResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	rows, err := a.Goals.List(ctx, userFrom(ctx).ID, r.Params.SpaceId)
 	if err != nil {
 		return nil, err
@@ -34,6 +37,11 @@ func (a *api) ListGoals(ctx context.Context, r gen.ListGoalsRequestObject) (gen.
 	out := gen.ListGoals200JSONResponse{Items: []gen.Goal{}, NextCursor: next}
 	for _, g := range rows {
 		out.Items = append(out.Items, toGoal(g))
+	}
+	if r.Params.Reporting != nil {
+		if err := a.valueGoals(ctx, out.Items); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

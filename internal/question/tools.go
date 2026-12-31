@@ -57,14 +57,16 @@ const (
 // Query is a query that ran for a question, with its result as the page shows it: the texts are the
 // original ones.
 type Query struct {
-	Tool        string      `json:"tool"`
-	View        string      `json:"view"`
-	From        string      `json:"from"`
-	To          string      `json:"to"`
-	CompareFrom string      `json:"compare_from"`
-	CompareTo   string      `json:"compare_to"`
-	CategoryIDs []uuid.UUID `json:"category_ids"`
-	Text        string      `json:"text"`
+	ExcludedBookings *int        `json:"excluded_bookings,omitempty"`
+	MissingRate      *bool       `json:"missing_rate,omitempty"`
+	Tool             string      `json:"tool"`
+	View             string      `json:"view"`
+	From             string      `json:"from"`
+	To               string      `json:"to"`
+	CompareFrom      string      `json:"compare_from"`
+	CompareTo        string      `json:"compare_to"`
+	CategoryIDs      []uuid.UUID `json:"category_ids"`
+	Text             string      `json:"text"`
 	// SpaceID is set when the query was limited to the personal space.
 	SpaceID        *uuid.UUID    `json:"space_id"`
 	Truncated      bool          `json:"truncated"`
@@ -438,7 +440,7 @@ func (r *run) sums(ctx context.Context, on switches, c ai.ToolCall) (query Query
 	if len(ids) > maxIDs {
 		return query, nil, false, errCall
 	}
-	filter := statistics.SumsFilter{
+	filter := statistics.SumsFilter{ReportEUR: r.question.reportEUR,
 		View: in.View, From: in.From, To: in.To, CompareFrom: in.CompareFrom, CompareTo: in.CompareTo, CategoryIDs: ids,
 	}
 	filter.SpaceID = limitTo(on)
@@ -461,7 +463,17 @@ func (r *run) sums(ctx context.Context, on switches, c ai.ToolCall) (query Query
 		out.Compared = &periodResult{From: r.values.month(in.CompareFrom), To: r.values.month(in.CompareTo)}
 	}
 	// The rows of a currency come in the order of the four figures.
+	if r.question.reportEUR {
+		n := 0
+		query.ExcludedBookings = &n
+	}
 	for _, row := range sums.Totals {
+		if r.question.reportEUR {
+			*query.ExcludedBookings = int(row.Excluded)
+			if row.Valued == 0 {
+				continue
+			}
+		}
 		household = household || others(on, row.SpaceIds)
 		if len(query.Totals) == 0 || query.Totals[len(query.Totals)-1].Currency != row.Currency {
 			query.Totals = append(query.Totals, Total{Currency: row.Currency})
@@ -562,6 +574,13 @@ func (r *run) contracts(ctx context.Context, on switches, c ai.ToolCall) (query 
 		return query, nil, false, err
 	}
 	query = emptyQuery(c.Name)
+	if r.question.reportEUR {
+		summary, err = r.s.o.Contracts.EuroSummary(ctx, states, contract.Scope(in.View))
+		if err != nil {
+			return query, nil, false, err
+		}
+		query.MissingRate = &summary.MissingRate
+	}
 	query.View = in.View
 	query.SpaceID = limitTo(on)
 	household = in.View == statistics.Household
@@ -695,7 +714,7 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 		if err != nil {
 			return fmt.Errorf("search the transactions: %w", err)
 		}
-		totals, err = q.SumFoundTransactions(ctx, sqlcgen.SumFoundTransactionsParams{
+		totals, err = q.SumFoundTransactions(ctx, sqlcgen.SumFoundTransactionsParams{ReportEur: r.question.reportEUR,
 			View:   view,
 			UserID: r.userID, SpaceID: spaceID, FromDate: from, ToDate: to, Search: *pattern,
 		})
@@ -714,7 +733,17 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 	out := searchResult{
 		From: r.values.date(in.From), To: r.values.date(in.To), AllPayments: []searchTotalResult{}, Transactions: []foundResult{},
 	}
+	if r.question.reportEUR {
+		n := 0
+		query.ExcludedBookings = &n
+	}
 	for _, t := range totals {
+		if r.question.reportEUR {
+			*query.ExcludedBookings += int(t.Excluded)
+			if t.Payments == t.Excluded {
+				continue
+			}
+		}
 		household = household || others(on, t.SpaceIds)
 		sum := SearchTotal{
 			Currency: t.Currency, Count: int(t.Payments), Spent: importer.Normalize(t.Spent),

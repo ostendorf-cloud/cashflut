@@ -4,6 +4,10 @@ package contract
 
 import (
 	"cmp"
+	"context"
+
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"maps"
 	"math/big"
 	"slices"
@@ -40,9 +44,10 @@ type Expected struct {
 
 // Summary is what the contracts cost.
 type Summary struct {
-	Until    time.Time
-	Totals   []Total
-	Expected []Expected
+	MissingRate bool
+	Until       time.Time
+	Totals      []Total
+	Expected    []Expected
 }
 
 // round2 rounds half away from zero to two decimals.
@@ -104,4 +109,55 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 		return cmp.Or(a.Due.Compare(b.Due), cmp.Compare(a.Name, b.Name), slices.Compare(a.ContractID[:], b.ContractID[:]))
 	})
 	return out
+}
+
+// EuroSummary values each contract's attributed cost before adding it to the report.
+func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) (Summary, error) {
+	today := s.today()
+	out := Summarize(states, scope, today)
+	out.Totals = []Total{}
+	var batch euro.Batch
+	var fixed, saving, expected big.Rat
+	available := false
+	add := func(target *big.Rat) func(string) {
+		return func(amount string) {
+			if amount == "" {
+				out.MissingRate = true
+				return
+			}
+			available = true
+			target.Add(target, rat(amount))
+		}
+	}
+	for _, state := range states {
+		for _, t := range Summarize([]State{state}, scope, today).Totals {
+			if state.Saving {
+				batch.Add(t.SavingPerYear, t.Currency, today, add(&saving))
+			} else {
+				batch.Add(t.FixedPerYear, t.Currency, today, add(&fixed))
+			}
+		}
+	}
+	for i := range out.Expected {
+		row := &out.Expected[i]
+		day := row.Due
+		if day.After(today) {
+			day = today
+		}
+		batch.Add(row.Amount, row.Currency, day, func(value string) {
+			add(&expected)(value)
+			if value != "" {
+				row.Amount = value
+				row.Currency = "EUR"
+			}
+		})
+	}
+	if err := batch.Value(ctx, sqlcgen.New(s.pool)); err != nil {
+		return Summary{}, err
+	}
+	if available {
+		month := func(year *big.Rat) string { return new(big.Rat).Quo(year, big.NewRat(12, 1)).FloatString(2) }
+		out.Totals = append(out.Totals, Total{Currency: "EUR", FixedPerMonth: month(&fixed), SavingPerMonth: month(&saving), FixedPerYear: fixed.FloatString(2), SavingPerYear: saving.FloatString(2), Expected: expected.FloatString(2)})
+	}
+	return out, nil
 }

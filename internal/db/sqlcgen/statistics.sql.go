@@ -669,22 +669,22 @@ WITH bounds AS (
            CAST(CAST($3 AS text) AS date) AS c,
            (CAST(CAST($4 AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
-    SELECT v.currency, v.side, COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub,
-           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) ELSE -(CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END AS amount,
+    SELECT v.transaction_id, CASE WHEN $5::boolean THEN 'EUR' ELSE v.currency END::text AS currency, v.side, COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub,
+           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN $5::boolean THEN cashflut_eur((CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) ELSE -(CASE WHEN $5::boolean THEN cashflut_eur((CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) END AS amount,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM report_transactions v CROSS JOIN bounds
-    WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END
-      AND ($5::uuid IS NULL OR v.space_id = $5)
-      AND ($8::uuid[] IS NULL
-           OR v.main_id = ANY($8::uuid[]) OR v.sub_id = ANY($8::uuid[]))
+    WHERE v.user_id = $7 AND v.view = CASE WHEN $6::uuid IS NOT NULL AND $8::text = 'person' THEN 'scoped' ELSE $8::text END
+      AND ($6::uuid IS NULL OR v.space_id = $6)
+      AND ($9::uuid[] IS NULL
+           OR v.main_id = ANY($9::uuid[]) OR v.sub_id = ANY($9::uuid[]))
       AND v.booking_date >= LEAST(bounds.a, bounds.c) AND v.booking_date < GREATEST(bounds.b, bounds.d)
 ), sums AS (
     SELECT currency, side, main, sub, GROUPING(sub) = 1 AS is_main,
            array_remove(array_agg(DISTINCT main_id), NULL) AS main_ids, array_remove(array_agg(DISTINCT sub_id), NULL) AS sub_ids,
            array_agg(DISTINCT space_id) AS space_ids,
            COALESCE(sum(amount) FILTER (WHERE chosen), 0) AS amount, COALESCE(sum(amount) FILTER (WHERE compared), 0) AS compared
-    FROM counted WHERE chosen OR compared
+    FROM counted WHERE (chosen OR compared) AND amount IS NOT NULL
     GROUP BY currency, side, main, GROUPING SETS ((), (sub))
 )
 SELECT currency, side::text AS side, is_main::boolean AS is_main, main::text AS main,
@@ -701,6 +701,7 @@ type ListPeriodCategorySumsParams struct {
 	ToMonth     string
 	CompareFrom *string
 	CompareTo   *string
+	ReportEur   bool
 	SpaceID     *uuid.UUID
 	UserID      uuid.UUID
 	View        string
@@ -728,6 +729,7 @@ func (q *Queries) ListPeriodCategorySums(ctx context.Context, arg ListPeriodCate
 		arg.ToMonth,
 		arg.CompareFrom,
 		arg.CompareTo,
+		arg.ReportEur,
 		arg.SpaceID,
 		arg.UserID,
 		arg.View,
@@ -768,14 +770,14 @@ WITH bounds AS (
            CAST(CAST($3 AS text) AS date) AS c,
            (CAST(CAST($4 AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
-    SELECT v.currency, v.side, (CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) AS amount, v.space_id,
+    SELECT v.transaction_id, CASE WHEN $5::boolean THEN 'EUR' ELSE v.currency END::text AS currency, v.side, (CASE WHEN $5::boolean THEN cashflut_eur((CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $6::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) AS amount, v.space_id,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM report_transactions v CROSS JOIN bounds
-    WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END
-      AND ($5::uuid IS NULL OR v.space_id = $5)
-      AND ($8::uuid[] IS NULL
-           OR v.main_id = ANY($8::uuid[]) OR v.sub_id = ANY($8::uuid[]))
+    WHERE v.user_id = $7 AND v.view = CASE WHEN $6::uuid IS NOT NULL AND $8::text = 'person' THEN 'scoped' ELSE $8::text END
+      AND ($6::uuid IS NULL OR v.space_id = $6)
+      AND ($9::uuid[] IS NULL
+           OR v.main_id = ANY($9::uuid[]) OR v.sub_id = ANY($9::uuid[]))
       AND v.booking_date >= LEAST(bounds.a, bounds.c) AND v.booking_date < GREATEST(bounds.b, bounds.d)
 ), sums AS (
     SELECT currency, array_agg(DISTINCT space_id) AS space_ids,
@@ -796,7 +798,9 @@ WITH bounds AS (
     UNION ALL
     SELECT currency, space_ids, 'saved'::text AS figure, 4 AS place, (saved)::numeric AS amount, (saved_compared)::numeric AS compared FROM sums
 )
-SELECT currency, figure::text AS figure, space_ids::uuid[] AS space_ids,
+SELECT (SELECT count(DISTINCT transaction_id) FROM counted WHERE (chosen OR compared) AND amount IS NULL)::bigint AS excluded,
+       (SELECT count(*) FROM counted WHERE (chosen OR compared) AND amount IS NOT NULL)::bigint AS valued,
+       currency, figure::text AS figure, space_ids::uuid[] AS space_ids,
        amount::text AS amount, compared::text AS compared, (amount - compared)::text AS difference,
        COALESCE(round((amount - compared) * 100 / NULLIF(abs(compared), 0), 1)::text, '')::text AS change_percent
 FROM figures
@@ -809,6 +813,7 @@ type ListPeriodTotalsParams struct {
 	ToMonth     string
 	CompareFrom *string
 	CompareTo   *string
+	ReportEur   bool
 	SpaceID     *uuid.UUID
 	UserID      uuid.UUID
 	View        string
@@ -816,6 +821,8 @@ type ListPeriodTotalsParams struct {
 }
 
 type ListPeriodTotalsRow struct {
+	Excluded      int64
+	Valued        int64
 	Currency      string
 	Figure        string
 	SpaceIds      []uuid.UUID
@@ -833,6 +840,7 @@ func (q *Queries) ListPeriodTotals(ctx context.Context, arg ListPeriodTotalsPara
 		arg.ToMonth,
 		arg.CompareFrom,
 		arg.CompareTo,
+		arg.ReportEur,
 		arg.SpaceID,
 		arg.UserID,
 		arg.View,
@@ -846,6 +854,8 @@ func (q *Queries) ListPeriodTotals(ctx context.Context, arg ListPeriodTotalsPara
 	for rows.Next() {
 		var i ListPeriodTotalsRow
 		if err := rows.Scan(
+			&i.Excluded,
+			&i.Valued,
 			&i.Currency,
 			&i.Figure,
 			&i.SpaceIds,
@@ -865,16 +875,18 @@ func (q *Queries) ListPeriodTotals(ctx context.Context, arg ListPeriodTotalsPara
 }
 
 const listRecipientPayments = `-- name: ListRecipientPayments :many
-SELECT v.transaction_id, v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
+SELECT v.transaction_id, COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date)::text END,'')::text AS counted_eur,
+       v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
 FROM recipient_payments v
-WHERE v.user_id = $1 AND v.view = $2 AND v.currency = $3 AND v.side = $4 AND v.identity_key = $5::text
-  AND v.booking_date>=CAST($6::text AS date) AND v.booking_date<CAST($7::text AS date)+interval '1 month'
-  AND ($8::text IS NULL
-       OR (v.booking_date,v.transaction_id)<(CAST($8::text AS date),$9::uuid))
-ORDER BY v.booking_date DESC,v.transaction_id DESC LIMIT $10
+WHERE v.user_id = $2 AND v.view = $3 AND ($1::boolean OR v.currency = $4) AND v.side = $5 AND v.identity_key = $6::text
+  AND v.booking_date>=CAST($7::text AS date) AND v.booking_date<CAST($8::text AS date)+interval '1 month'
+  AND ($9::text IS NULL
+       OR (v.booking_date,v.transaction_id)<(CAST($9::text AS date),$10::uuid))
+ORDER BY v.booking_date DESC,v.transaction_id DESC LIMIT $11
 `
 
 type ListRecipientPaymentsParams struct {
+	ReportEur   bool
 	UserID      uuid.UUID
 	View        string
 	Currency    string
@@ -889,12 +901,14 @@ type ListRecipientPaymentsParams struct {
 
 type ListRecipientPaymentsRow struct {
 	TransactionID uuid.UUID
+	CountedEur    string
 	CountedAmount string
 	BookingDate   string
 }
 
 func (q *Queries) ListRecipientPayments(ctx context.Context, arg ListRecipientPaymentsParams) ([]ListRecipientPaymentsRow, error) {
 	rows, err := q.db.Query(ctx, listRecipientPayments,
+		arg.ReportEur,
 		arg.UserID,
 		arg.View,
 		arg.Currency,
@@ -913,7 +927,12 @@ func (q *Queries) ListRecipientPayments(ctx context.Context, arg ListRecipientPa
 	items := []ListRecipientPaymentsRow{}
 	for rows.Next() {
 		var i ListRecipientPaymentsRow
-		if err := rows.Scan(&i.TransactionID, &i.CountedAmount, &i.BookingDate); err != nil {
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.CountedEur,
+			&i.CountedAmount,
+			&i.BookingDate,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -930,20 +949,21 @@ WITH months AS (
     FROM generate_series(CAST($1::text AS date),CAST($2::text AS date),interval '1 month') d
 ), history AS (
     SELECT min(booking_date) AS first_day FROM counted_transactions x
-    WHERE x.user_id = $3 AND x.view = $4 AND x.currency = $5
+    WHERE x.user_id = $3 AND x.view = $4 AND ($5::boolean OR x.currency = $6)
 ), sums AS (
-    SELECT date_trunc('month',v.booking_date)::date AS month, sum(v.adjusted) AS total, count(*) AS payments
+    SELECT date_trunc('month',v.booking_date)::date AS month, sum(CASE WHEN $5::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS total, count(*) AS payments,
+           count(DISTINCT v.transaction_id) FILTER (WHERE $5::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded
     FROM recipient_payments v
-    WHERE v.user_id = $3 AND v.view = $4 AND v.currency = $5 AND v.side = $6 AND v.identity_key = $7::text
+    WHERE v.user_id = $3 AND v.view = $4 AND ($5::boolean OR v.currency = $6) AND v.side = $7 AND v.identity_key = $8::text
       AND v.booking_date>=CAST($1::text AS date) AND v.booking_date<CAST($2::text AS date)+interval '1 month'
     GROUP BY 1
 ), course AS (
-    SELECT m.month,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
-      COALESCE(m.month>h.first_day AND m.month<CAST($8::text AS date),false) AS eligible
+    SELECT m.month,COALESCE(s.excluded,0) AS excluded,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
+      COALESCE(m.month>h.first_day AND m.month<CAST($9::text AS date),false) AS eligible
     FROM months m CROSS JOIN history h LEFT JOIN sums s ON s.month=m.month
 )
 SELECT to_char(month,'YYYY-MM')::text AS month,total::text AS total,eligible::boolean AS eligible,
-       (sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
+       (sum(excluded) OVER ())::int AS excluded_bookings,(sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
        COALESCE(round(avg(total) FILTER (WHERE eligible) OVER (),2)::text,'')::text AS average
 FROM course ORDER BY month LIMIT 120
 `
@@ -953,6 +973,7 @@ type RecipientCourseParams struct {
 	ToMonth      string
 	UserID       uuid.UUID
 	View         string
+	ReportEur    bool
 	Currency     string
 	Side         string
 	IdentityKey  string
@@ -960,12 +981,13 @@ type RecipientCourseParams struct {
 }
 
 type RecipientCourseRow struct {
-	Month    string
-	Total    string
-	Eligible bool
-	Payments int32
-	Overall  string
-	Average  string
+	Month            string
+	Total            string
+	Eligible         bool
+	ExcludedBookings int32
+	Payments         int32
+	Overall          string
+	Average          string
 }
 
 func (q *Queries) RecipientCourse(ctx context.Context, arg RecipientCourseParams) ([]RecipientCourseRow, error) {
@@ -974,6 +996,7 @@ func (q *Queries) RecipientCourse(ctx context.Context, arg RecipientCourseParams
 		arg.ToMonth,
 		arg.UserID,
 		arg.View,
+		arg.ReportEur,
 		arg.Currency,
 		arg.Side,
 		arg.IdentityKey,
@@ -990,6 +1013,7 @@ func (q *Queries) RecipientCourse(ctx context.Context, arg RecipientCourseParams
 			&i.Month,
 			&i.Total,
 			&i.Eligible,
+			&i.ExcludedBookings,
 			&i.Payments,
 			&i.Overall,
 			&i.Average,
@@ -1142,37 +1166,41 @@ func (q *Queries) RenameRecipientGroup(ctx context.Context, arg RenameRecipientG
 }
 
 const sumFoundTransactions = `-- name: SumFoundTransactions :many
-SELECT v.currency, count(*)::bigint AS payments,
-       COALESCE(-sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
-       COALESCE(sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
-       COALESCE(-sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
+SELECT CASE WHEN $1::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+       count(DISTINCT v.transaction_id) FILTER (WHERE $1::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded,
+       count(*)::bigint AS payments,
+       COALESCE(-sum((CASE WHEN $1::boolean THEN cashflut_eur((CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
+       COALESCE(sum((CASE WHEN $1::boolean THEN cashflut_eur((CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
+       COALESCE(-sum((CASE WHEN $1::boolean THEN cashflut_eur((CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
 FROM report_transactions v
-WHERE v.user_id = $2 AND v.view = CASE WHEN $1::uuid IS NOT NULL AND $3::text = 'person' THEN 'scoped' ELSE $3::text END
-  AND ($1::uuid IS NULL OR v.space_id = $1)
-  AND ($4::text IS NULL OR v.booking_date >= CAST(CAST($4 AS text) AS date))
-  AND ($5::text IS NULL OR v.booking_date <= CAST(CAST($5 AS text) AS date))
+WHERE v.user_id = $3 AND v.view = CASE WHEN $2::uuid IS NOT NULL AND $4::text = 'person' THEN 'scoped' ELSE $4::text END
+  AND ($2::uuid IS NULL OR v.space_id = $2)
+  AND ($5::text IS NULL OR v.booking_date >= CAST(CAST($5 AS text) AS date))
+  AND ($6::text IS NULL OR v.booking_date <= CAST(CAST($6 AS text) AS date))
   AND v.transaction_id = ANY(ARRAY(
       SELECT t.id FROM enabled_transactions t
-      WHERE t.space_id = $1::uuid
-        AND (t.counterparty_name ILIKE $6::text OR t.purpose ILIKE $6::text
-             OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $6::text)))
-GROUP BY v.currency
-ORDER BY v.currency
+      WHERE t.space_id = $2::uuid
+        AND (t.counterparty_name ILIKE $7::text OR t.purpose ILIKE $7::text
+             OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7::text)))
+GROUP BY 1
+ORDER BY 1
 LIMIT 200
 `
 
 type SumFoundTransactionsParams struct {
-	SpaceID  *uuid.UUID
-	UserID   uuid.UUID
-	View     string
-	FromDate *string
-	ToDate   *string
-	Search   string
+	ReportEur bool
+	SpaceID   *uuid.UUID
+	UserID    uuid.UUID
+	View      string
+	FromDate  *string
+	ToDate    *string
+	Search    string
 }
 
 type SumFoundTransactionsRow struct {
 	Currency string
+	Excluded int64
 	Payments int64
 	Spent    string
 	Received string
@@ -1185,6 +1213,7 @@ type SumFoundTransactionsRow struct {
 // planner read them for each row.
 func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransactionsParams) ([]SumFoundTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, sumFoundTransactions,
+		arg.ReportEur,
 		arg.SpaceID,
 		arg.UserID,
 		arg.View,
@@ -1201,6 +1230,7 @@ func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransact
 		var i SumFoundTransactionsRow
 		if err := rows.Scan(
 			&i.Currency,
+			&i.Excluded,
 			&i.Payments,
 			&i.Spent,
 			&i.Received,

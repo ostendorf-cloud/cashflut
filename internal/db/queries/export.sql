@@ -6,6 +6,7 @@
 -- name: ExportTransactions :many
 SELECT t.id, t.account_id, a.name AS account_name, t.booking_date::text AS booking_date,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(t.amount,t.currency,t.booking_date)::text END,'')::text AS amount_eur,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.bank_code, t.merchant_category_code, t.source,
        COALESCE(c.key, '')::text AS category_key, COALESCE(c.name, '')::text AS category_name,
        COALESCE(t.category_source, '')::text AS category_source,

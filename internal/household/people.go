@@ -180,7 +180,7 @@ func removeEntry(ctx context.Context, q *sqlcgen.Queries, h Household, id uuid.U
 }
 
 // Compare uses one member's household view for every target.
-func (s *Service) Compare(ctx context.Context, user, space uuid.UUID, month *string) (rows []sqlcgen.CompareHouseholdRow, err error) {
+func (s *Service) Compare(ctx context.Context, user, space uuid.UUID, month *string, reportEUR bool) (rows []sqlcgen.CompareHouseholdRow, err error) {
 	date := s.now().UTC()
 	if month != nil {
 		date, err = time.Parse("2006-01", *month)
@@ -192,7 +192,7 @@ func (s *Service) Compare(ctx context.Context, user, space uuid.UUID, month *str
 		if _, err := load(ctx, q, user, space); err != nil {
 			return err
 		}
-		rows, err = q.CompareHousehold(ctx, sqlcgen.CompareHouseholdParams{SpaceID: space, UserID: user, Month: date.Format("2006-01") + "-01"})
+		rows, err = q.CompareHousehold(ctx, sqlcgen.CompareHouseholdParams{ReportEur: reportEUR, SpaceID: space, UserID: user, Month: date.Format("2006-01") + "-01"})
 		if err != nil {
 			return fmt.Errorf("compare household: %w", err)
 		}

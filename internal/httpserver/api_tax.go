@@ -12,7 +12,9 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bank"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
 	"github.com/ostendorf-cloud/cashflut/internal/filestore"
@@ -133,13 +135,33 @@ func (a *api) ListTaxYears(ctx context.Context, r gen.ListTaxYearsRequestObject)
 }
 
 func (a *api) ListTaxMarks(ctx context.Context, r gen.ListTaxMarksRequestObject) (gen.ListTaxMarksResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	rows, next, err := a.Taxes.Marks(ctx, userFrom(ctx).ID, r.Params.Year, r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListTaxMarks200JSONResponse{Items: []gen.TaxMark{}, NextCursor: next}
+	if r.Params.Reporting != nil {
+		user := userFrom(ctx).ID
+		if err := db.InUserTx(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
+			year := int32(r.Params.Year) //nolint:gosec // Marks validated the year.
+			count, err := q.CountExcludedTaxMarks(ctx, sqlcgen.CountExcludedTaxMarksParams{UserID: user, Year: &year})
+			if err != nil {
+				return err
+			}
+			n := int(count)
+			out.ExcludedBookings = &n
+			return export.ValueTaxMarks(ctx, q, rows)
+		}); err != nil {
+			return nil, err
+		}
+	}
 	for _, m := range rows {
-		out.Items = append(out.Items, toTaxMark(m))
+		item := toTaxMark(m)
+		item.AmountEur, item.PersonalEur, item.RepaidEur, item.RemainingEur = optional(m.AmountEUR), optional(m.PersonalEUR), optional(m.RepaidEUR), optional(m.RemainingEUR)
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -294,6 +316,9 @@ func (x archiveResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error
 }
 
 func (a *api) ExportTaxYear(ctx context.Context, r gen.ExportTaxYearRequestObject) (gen.ExportTaxYearResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	id := userFrom(ctx).ID
 	if r.Year < 1900 || r.Year > 2200 {
 		return nil, fault.Invalid
@@ -307,7 +332,7 @@ func (a *api) ExportTaxYear(ctx context.Context, r gen.ExportTaxYearRequestObjec
 	}
 	// The wait for the turn used time that the file store may need before the first byte.
 	extendDownload(ctx)
-	archive, err := a.Taxes.Archive(ctx, id, r.Year)
+	archive, err := a.Taxes.ReportArchive(ctx, id, r.Year, r.Params.Reporting != nil)
 	if err != nil {
 		leave()
 		return nil, err
