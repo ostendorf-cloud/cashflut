@@ -95,7 +95,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	})
 }
 
-func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
+func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope, since time.Time) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
 	rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 	if err != nil {
 		return in, nil, err
@@ -140,14 +140,9 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 		}
 	}
 	if len(in.contributions) > 0 {
-		paid, err := q.ContributionReceipts(ctx, user)
-		if err != nil {
+		if err := settleContributions(ctx, q, in.contributions, user, today, scope, since); err != nil {
 			return in, nil, err
 		}
-		if len(paid) > 100000 {
-			return in, nil, fault.LimitReached
-		}
-		followContributions(in.contributions, paid, today)
 	}
 	rejected, err := q.ListIncomeRejections(ctx, user)
 	if err != nil {
@@ -188,7 +183,7 @@ func pending(v view, today time.Time) []*Series {
 
 func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.InsertIncomeRejectionParams, error) {
 	var match sqlcgen.InsertIncomeRejectionParams
-	in, _, err := readIncome(ctx, q, user, s.today(), Person)
+	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{})
 	if err != nil {
 		return match, err
 	}
@@ -322,46 +317,86 @@ type receiptBooking struct {
 	date, amount, sourceIBAN string
 }
 
-// followContributions applies each month's credits to the oldest open dues in
-// that currency and account. A surplus does not pay a future month.
-func followContributions(states []State, credits []sqlcgen.ContributionReceiptsRow, today time.Time) {
-	type key struct {
-		person, account uuid.UUID
-		currency        string
+func settleContributions(ctx context.Context, q *sqlcgen.Queries, states []State, user uuid.UUID, today time.Time, scope Scope, since time.Time) error {
+	month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
+	detail := month
+	if scope == Household {
+		detail = month.AddDate(0, 1, 0)
 	}
-	type due struct {
-		state     *State
-		date      time.Time
-		remaining *big.Rat
+	if !since.IsZero() && since.Before(detail) {
+		detail = since
 	}
-	groups := map[key][]due{}
+	params := sqlcgen.ContributionReceiptsParams{
+		UserID: user, Household: scope == Household,
+		CurrentMonth: month.Format(time.DateOnly), DetailFrom: detail.Format(time.DateOnly), MaxRows: pageRows,
+	}
+	dues := contributionDues(states, today)
+	for {
+		page, err := q.ContributionReceipts(ctx, params)
+		if err != nil {
+			return fmt.Errorf("read contribution receipts: %w", err)
+		}
+		dues.apply(page, month.Format("2006-01"))
+		if len(page) < pageRows {
+			break
+		}
+		last := page[len(page)-1]
+		params.AfterDate, params.AfterPerson, params.AfterAccount = &last.BookingDate, last.PersonID, last.AccountID
+		params.AfterCurrency, params.AfterID = last.Currency, last.TransactionID
+	}
+	dues.finish(states, today)
+	return nil
+}
+
+type receiptKey struct {
+	person, account uuid.UUID
+	currency        string
+}
+
+type contributionDue struct {
+	state     *State
+	date      time.Time
+	remaining *big.Rat
+}
+
+type openContributions map[receiptKey][]contributionDue
+
+func contributionDues(states []State, today time.Time) openContributions {
+	groups := openContributions{}
 	current := today.Format("2006-01")
 	for i := range states {
 		s := &states[i]
-		k := key{*s.PersonID, s.AccountID, s.Currency}
+		k := receiptKey{*s.PersonID, s.AccountID, s.Currency}
 		for n := 0; ; n++ {
 			d := s.step(s.Due, n)
 			if d.Format("2006-01") > current {
 				break
 			}
 			s.steps = n
-			groups[k] = append(groups[k], due{s, d, rat(s.Amount)})
+			groups[k] = append(groups[k], contributionDue{s, d, rat(s.Amount)})
 		}
 	}
 	for _, items := range groups {
-		slices.SortStableFunc(items, func(a, b due) int { return a.date.Compare(b.date) })
+		slices.SortStableFunc(items, func(a, b contributionDue) int { return a.date.Compare(b.date) })
 	}
+	return groups
+}
+
+// Apply each month's credits to the oldest open dues. A surplus does not pay a future month.
+func (groups openContributions) apply(credits []sqlcgen.ContributionReceiptsRow, current string) {
 	for _, r := range credits {
 		if r.Month > current {
 			break
 		}
-		k := key{r.PersonID, r.AccountID, r.Currency}
+		k := receiptKey{r.PersonID, r.AccountID, r.Currency}
 		left := rat(r.Received)
 		items := groups[k]
 		if len(items) > 0 && items[0].date.Format("2006-01") <= r.Month {
 			s := items[0].state
-			s.settledReceipts = append(s.settledReceipts, r.TransactionID)
-			if r.Month == current {
+			if r.TransactionID != uuid.Nil {
+				s.settledReceipts = append(s.settledReceipts, r.TransactionID)
+			}
+			if r.Month == current && r.TransactionID != uuid.Nil {
 				s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString(), r.SourceIban})
 			}
 		}
@@ -376,6 +411,10 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 		}
 		groups[k] = items
 	}
+}
+
+func (groups openContributions) finish(states []State, today time.Time) {
+	current := today.Format("2006-01")
 	for _, items := range groups {
 		for _, d := range items {
 			s := d.state

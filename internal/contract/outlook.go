@@ -49,7 +49,7 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.recurring(ctx, userID, scope, time.Time{}, until)
+	v, err := s.loadRecurring(ctx, userID, scope, time.Time{}, until, since, false)
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}

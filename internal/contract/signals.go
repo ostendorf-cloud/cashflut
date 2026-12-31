@@ -55,10 +55,10 @@ func (s *Service) SignalsAt(ctx context.Context, userID uuid.UUID, now time.Time
 }
 
 func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time) (out Signals, err error) {
-	return s.loadRecurring(ctx, userID, scope, until, through, false)
+	return s.loadRecurring(ctx, userID, scope, until, through, time.Time{}, false)
 }
 
-func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time, preview bool) (out Signals, err error) {
+func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through, since time.Time, preview bool) (out Signals, err error) {
 	var mode string
 	today := s.today()
 	fixed := New(s.pool, func() time.Time { return today })
@@ -75,7 +75,7 @@ func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Sco
 		if in, err = fixed.fetch(ctx, q, userID, scope); err != nil {
 			return err
 		}
-		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope); err != nil {
+		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope, since); err != nil {
 			return err
 		}
 		if out.Accounts, err = db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {

@@ -229,7 +229,7 @@ func figures(in Signals) []Figures {
 
 // CompareCounting computes both choices from the same matched bookings.
 func (s *Service) CompareCounting(ctx context.Context, user uuid.UUID) ([]Figures, []Figures, error) {
-	in, err := s.loadRecurring(ctx, user, Person, time.Time{}, time.Time{}, true)
+	in, err := s.loadRecurring(ctx, user, Person, time.Time{}, time.Time{}, time.Time{}, true)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -1439,6 +1439,18 @@ func TestSharedReceiptSettlesPrivateSchedule(t *testing.T) {
 	if err != nil || len(after.Payments) != 0 || !slices.Contains(after.Paid, receipt.Id) {
 		t.Fatal("receipt did not settle the private schedule", err)
 	}
+	f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", giroIBAN, receipt.Id)
+	for _, enabled := range []bool{false, true} {
+		f.exec(t, "UPDATE accounts SET enabled=$1 WHERE id=$2", enabled, own.Id)
+		personal, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+		if err != nil || slices.Contains(personal.Paid, receipt.Id) != enabled {
+			t.Fatal("wrong private settlement", err)
+		}
+		shared, err := service.Outlook(t.Context(), b.me.Id, contract.Household, now.AddDate(0, 0, -1), now)
+		if err != nil || !slices.Contains(shared.Paid, receipt.Id) {
+			t.Fatal("missing shared settlement", err)
+		}
+	}
 }
 
 func TestPaidUpContractPage(t *testing.T) {
@@ -1455,5 +1467,46 @@ func TestPaidUpContractPage(t *testing.T) {
 	a.get("/v1/recurring?layout=page", &page)
 	if c.Ended || page.PaidUpContractIds == nil || !slices.Equal(*page.PaidUpContractIds, []uuid.UUID{c.Id}) || len(*page.Rows) != 0 || len(page.Totals) != 0 {
 		t.Fatal("expected a paid-up contract without a recurring cost")
+	}
+}
+
+func TestContributionHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "current", "100")
+	a.share(joint.Id, h.Id, nil)
+	now := f.clock.Now().UTC()
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	previous := month.AddDate(0, -1, 0)
+	input := incomeBody(joint.Id, "800", previous.Format(time.DateOnly))
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	cat := a.category(h.Id, "contributions").Id
+	a.addRule(cat, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	a.enter(joint.Id, "300", "Home", "Deposit")
+	// Keep pre-schedule history, a settled prior month and more than a page of current credits.
+	f.exec(t, `INSERT INTO transactions (id, space_id, account_id, source, source_key,
+        booking_date, amount, currency, raw_payload, key_id, category_id, category_source, purpose)
+        SELECT uuidv7(), space_id, id, 'bank', uuidv7()::text, batch.day, batch.amount, 'EUR', '', '', $2, 'manual', 'Deposit'
+        FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 100001), ($3::date, 400, 2), ($4::date, 0.01, 2000))
+            AS batch(day, amount, entries)
+        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, month)
+	for _, scope := range []string{"person", "household"} {
+		var report gen.RecurringReport
+		a.get("/v1/recurring?view="+scope, &report)
+		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
+			t.Fatal("missing contribution schedule", scope)
+		}
+		equalAmounts(t, text(report.Groups[0].Items[0].Outstanding), "480")
+	}
+	outlook, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Household, month, month.AddDate(0, 1, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outlook.Paid) != 2001 || slices.Contains(outlook.Paid, uuid.Nil) {
+		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
 	}
 }

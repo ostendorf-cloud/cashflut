@@ -348,7 +348,7 @@ func (s *Service) paymentInput(ctx context.Context, q *sqlcgen.Queries, user uui
 	if !income {
 		return s.fetch(ctx, q, user, Person)
 	}
-	in, _, err := readIncome(ctx, q, user, s.today(), Person)
+	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{})
 	return in, err
 }
 

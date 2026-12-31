@@ -471,6 +471,10 @@ type DepotValuation struct {
 	UpdatedAt    time.Time
 }
 
+type DisabledPersonalIban struct {
+	Iban string
+}
+
 type EnabledTransaction struct {
 	ID                   uuid.UUID
 	SpaceID              uuid.UUID
