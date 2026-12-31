@@ -319,7 +319,7 @@ func (s *Service) RestoreIncome(ctx context.Context, user, id uuid.UUID) error {
 }
 
 type receiptBooking struct {
-	date, amount string
+	date, amount, sourceIBAN string
 }
 
 // followContributions applies each month's credits to the oldest open dues in
@@ -362,7 +362,7 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 			s := items[0].state
 			s.settledReceipts = append(s.settledReceipts, r.TransactionID)
 			if r.Month == current {
-				s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString()})
+				s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString(), r.SourceIban})
 			}
 		}
 		for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {

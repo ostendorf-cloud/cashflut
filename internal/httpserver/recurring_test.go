@@ -1308,21 +1308,24 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	t.Parallel()
 	for _, amounts := range [][]string{{"800", "200"}, {"200", "800"}} {
 		t.Run(strings.Join(amounts, "-"), func(t *testing.T) {
-			t.Run("paired", func(t *testing.T) { testHouseholdTransfers(t, amounts, false) })
-			t.Run("distinct", func(t *testing.T) { testHouseholdTransfers(t, amounts, true) })
+			t.Run("paired", func(t *testing.T) { testHouseholdTransfers(t, amounts, giroIBAN, "800") })
+			t.Run("distinct", func(t *testing.T) { testHouseholdTransfers(t, amounts, giroIBAN, "200") })
+			t.Run("second account", func(t *testing.T) { testHouseholdTransfers(t, amounts, "DE75512108001245126199", "800") })
 		})
 	}
 }
 
-func testHouseholdTransfers(t *testing.T, amounts []string, distinct bool) {
+func testHouseholdTransfers(t *testing.T, amounts []string, source, first string) {
 	f := newFixture(t)
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, a, b)
 	own := a.newAccount("Own", "EUR", giroIBAN)
 	joint := a.newAccount("Joint", "EUR", jointIBAN)
 	a.share(joint.Id, h.Id, nil)
+	var paid uuid.UUID
 	for _, days := range []int{62, 31, 0} {
 		x := a.book(own.Id, ago(days), "-800", "Home")
+		paid = x.Id
 		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", jointIBAN, x.Id)
 	}
 	a.resort(a.me.PersonalSpaceId)
@@ -1379,19 +1382,24 @@ func testHouseholdTransfers(t *testing.T, amounts []string, distinct bool) {
 		want   int64
 	}
 	cases := []step{{"800", 200}, {"100", 100}, {"100", 0}}
-	if distinct {
-		cases = []step{{"200", 0}}
+	if source != giroIBAN {
+		a.newAccount("Second", "EUR", source)
+	}
+	if source != giroIBAN || first != "800" {
+		cases = []step{{first, 0}}
 	}
 	for _, tc := range cases {
 		receipt := a.enter(joint.Id, tc.credit, "Home", "Deposit")
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", source, receipt.Id)
+		a.resort(h.Id)
 		now := f.clock.Now()
 		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
 		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Person, until.AddDate(0, -12, 0), until)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Contains(got.Paid, receipt.Id) {
-			t.Error("settled receipt left in the average")
+		if !slices.Contains(got.Paid, receipt.Id) || !slices.Contains(got.Paid, paid) {
+			t.Error("settled booking left in the average")
 		}
 		if tc.want == 0 && len(got.Payments) != 0 || tc.want != 0 && (len(got.Payments) != 1 || got.Payments[0].Amount.Cmp(big.NewRat(tc.want, 1)) != 0) || len(got.Receipts) != 0 {
 			t.Fatalf("expected only %d outstanding after %s", tc.want, tc.credit)

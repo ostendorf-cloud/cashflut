@@ -90,7 +90,7 @@ JOIN accounts a ON a.id = input.account_id;
 
 -- name: ContributionReceipts :many
 SELECT p.id AS person_id, v.account_id, v.currency, v.booking_date::text AS booking_date, to_char(v.booking_date,'YYYY-MM')::text AS month,
-       v.adjusted::text AS received, v.transaction_id
+       v.adjusted::text AS received, v.transaction_id, cashflut_iban(v.counterparty_iban)::text AS source_iban
 FROM counted_transactions v
 JOIN contribution_matches m ON m.transaction_id=v.transaction_id
 JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)

@@ -16,10 +16,12 @@ import (
 
 // Project schedules after matching so a mode switch never changes assignments.
 func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time) {
+	sources := map[uuid.UUID]string{}
 	destinations := map[string]uuid.UUID{}
 	names := map[uuid.UUID]string{}
 	for _, a := range in.Accounts {
 		if a.SpaceKind != "household" {
+			sources[a.ID] = normalizeIBAN(value(a.Iban))
 			continue
 		}
 		names[a.ID] = a.Name
@@ -117,7 +119,11 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 			if r.Due.Format("2006-01") <= month {
 				if c.LastCharge.Format("2006-01") == month && c.NextDue().Format("2006-01") > month {
 					if c.Latest != nil {
-						paid = append(paid, payment{k, receiptBooking{c.LastCharge.Format(time.DateOnly), c.Latest.Amount.RatString()}})
+						paid = append(paid, payment{k, receiptBooking{
+							date:       c.LastCharge.Format(time.DateOnly),
+							amount:     c.Latest.Amount.RatString(),
+							sourceIBAN: sources[c.Latest.AccountID],
+						}})
 					}
 				} else if c.NextDue().Format("2006-01") == month {
 					open = append(open, openDue{index, r})
