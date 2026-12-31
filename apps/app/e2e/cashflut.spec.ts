@@ -3834,6 +3834,25 @@ test.describe('signed in', () => {
     await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeFocused()
   })
 
+  test('returns to household projects from the detail page and after deletion', async ({ page }) => {
+    await page.goto('/en-US/projects')
+    const space = page.getByLabel('Projects of')
+    await space.selectOption({ label: 'Home' })
+    const project = page.getByRole('link', { name: 'Kitchen' })
+    await project.click()
+    await expect(page.getByRole('heading', { name: 'Kitchen', level: 1 })).toBeVisible()
+    await page.getByRole('link', { name: 'All projects' }).press('Enter')
+    await expect(space).toHaveValue(householdSpace.id)
+    await expect(project).toBeVisible()
+
+    await project.click()
+    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete project' }).click()
+    await expect(space).toHaveValue(householdSpace.id)
+    await expect(page.getByText('No project yet')).toBeVisible()
+    await expect(project).toHaveCount(0)
+  })
+
   test('moves the focus to the next row after taking one out', async ({ page }) => {
     await page.goto('/en-US/transactions')
     for (const nth of [0, 1]) {
