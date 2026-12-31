@@ -918,50 +918,61 @@ WITH filtered AS NOT MATERIALIZED (
     SELECT t.id, t.booking_date, t.currency, t.amount
     FROM transactions t
     JOIN accounts enabled_account ON enabled_account.id = t.account_id AND enabled_account.enabled
-    WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-      AND ($2::uuid IS NULL OR t.id = $2)
-      AND ($3::uuid IS NULL OR t.account_id = $3)
-      AND ($4::uuid IS NULL OR t.space_id = $4)
-      AND ($5::text IS NULL OR t.booking_date >= CAST(CAST($5 AS text) AS date))
-      AND ($6::text IS NULL OR t.booking_date <= CAST(CAST($6 AS text) AS date))
-      AND ($7::text IS NULL
-           OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7
-           OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7)
-      AND ($8::uuid[] IS NULL OR t.id = ANY($8::uuid[]))
-      AND ($9::uuid IS NULL OR t.category_id IN (
-           SELECT c.id FROM categories c WHERE c.id = $9 OR c.parent_id = $9))
-      AND (NOT $10::boolean OR t.category_id IS NULL)
+    WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+      AND ($3::uuid IS NULL OR t.id = $3)
+      AND ($4::uuid IS NULL OR t.account_id = $4)
+      AND ($5::uuid IS NULL OR t.space_id = $5)
+      AND ($6::text IS NULL OR t.booking_date >= CAST(CAST($6 AS text) AS date))
+      AND ($7::text IS NULL OR t.booking_date <= CAST(CAST($7 AS text) AS date))
+      AND ($8::text IS NULL
+           OR t.counterparty_name ILIKE $8 OR t.purpose ILIKE $8
+           OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $8)
+      AND ($9::uuid[] IS NULL OR t.id = ANY($9::uuid[]))
+      AND ($10::uuid IS NULL OR t.category_id IN (
+           SELECT c.id FROM categories c WHERE c.id = $10 OR c.parent_id = $10))
+      AND (NOT $11::boolean OR t.category_id IS NULL)
 ), page_rows AS (
     SELECT t.id, t.booking_date
     FROM filtered t
-    WHERE ($11::text IS NULL
-           OR (t.booking_date, t.id) < (CAST(CAST($11 AS text) AS date), $12::uuid))
+    WHERE ($12::text IS NULL
+           OR (t.booking_date, t.id) < (CAST(CAST($12 AS text) AS date), $13::uuid))
     ORDER BY t.booking_date DESC, t.id DESC
-    LIMIT $13
+    LIMIT $14
 ), sums AS (
-    SELECT f.booking_date, f.currency, sum(f.amount)::text AS day_total
+    SELECT f.booking_date, f.currency, sum(f.amount)::text AS day_total,
+           sum(CASE WHEN $1::boolean THEN cashflut_eur(f.amount, f.currency, f.booking_date) END) AS eur
     FROM filtered f
-    WHERE $14::boolean
+    WHERE $15::boolean
       AND f.booking_date IN (
         SELECT p.booking_date FROM page_rows p
         ORDER BY p.booking_date DESC, p.id DESC
-        LIMIT greatest($13::int - 1, 0)
+        LIMIT greatest($14::int - 1, 0)
       )
     GROUP BY f.booking_date, f.currency
 ), daily AS (
-    SELECT booking_date, jsonb_object_agg(currency, day_total) AS totals
+    SELECT booking_date, jsonb_object_agg(currency, day_total) AS totals, sum(eur) AS eur
     FROM sums GROUP BY booking_date
 ), tally AS MATERIALIZED (
     SELECT pg_current_snapshot()::text AS count_snapshot,
-           CASE WHEN NOT $14::boolean OR NOT EXISTS (SELECT 1 FROM page_rows) THEN 0
-                WHEN $15::text = pg_current_snapshot()::text THEN $16::bigint
-                WHEN $11::text IS NULL AND (SELECT count(*) FROM page_rows) < $13::int
+           CASE WHEN $1::boolean THEN (
+               SELECT count(*) FROM filtered f WHERE f.currency <> 'EUR' AND NOT EXISTS (
+                   SELECT FROM exchange_rates e WHERE e.currency = f.currency AND e.rate_date <= f.booking_date
+               )
+           ) ELSE 0 END::bigint AS excluded_bookings,
+           CASE WHEN NOT $15::boolean OR NOT EXISTS (SELECT 1 FROM page_rows) THEN 0
+                WHEN $16::text = pg_current_snapshot()::text THEN $17::bigint
+                WHEN $12::text IS NULL AND (SELECT count(*) FROM page_rows) < $14::int
                     THEN (SELECT count(*) FROM page_rows)
                 ELSE (SELECT count(*) FROM filtered)
            END::bigint AS filtered_count
 )
 SELECT coalesce(daily.totals::text, '{}')::text AS day_totals,
        coalesce(daily.totals ->> t.currency, '')::text AS day_total,
+       CASE WHEN $1::boolean AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+            THEN t.raw_payload ELSE ''::bytea END::bytea AS original_payload,
+       CASE WHEN $1::boolean THEN t.key_id ELSE '' END::text AS original_key,
+       tally.excluded_bookings, COALESCE(daily.eur::text, '')::text AS day_eur,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(t.amount,t.currency,t.booking_date)::text END, '')::text AS amount_eur,
        tally.filtered_count, tally.count_snapshot, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        (cashflut_iban(t.counterparty_iban) <> ''
         AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
@@ -980,7 +991,7 @@ SELECT coalesce(daily.totals::text, '{}')::text AS day_totals,
        -- holds it only while its account is in the household.
        ARRAY(
            SELECT x.project_id FROM project_transactions x
-           JOIN space_members pm ON pm.space_id = x.space_id AND pm.user_id = $1
+           JOIN space_members pm ON pm.space_id = x.space_id AND pm.user_id = $2
            WHERE x.transaction_id = t.id AND (pm.kind = 'personal' OR x.space_id = t.space_id)
            ORDER BY pm.kind DESC
        )::uuid[] AS project_ids,
@@ -994,11 +1005,12 @@ LEFT JOIN daily ON daily.booking_date = f.booking_date
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
-LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $1
+LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $2
 ORDER BY t.booking_date DESC, t.id DESC
 `
 
 type ListTransactionsParams struct {
+	ReportEur        bool
 	UserID           uuid.UUID
 	ID               *uuid.UUID
 	AccountID        *uuid.UUID
@@ -1020,6 +1032,11 @@ type ListTransactionsParams struct {
 type ListTransactionsRow struct {
 	DayTotals            string
 	DayTotal             string
+	OriginalPayload      []byte
+	OriginalKey          string
+	ExcludedBookings     int64
+	DayEur               string
+	AmountEur            string
 	FilteredCount        int64
 	CountSnapshot        string
 	ID                   uuid.UUID
@@ -1059,6 +1076,7 @@ type ListTransactionsRow struct {
 // Inline the filters so the cursor and the selected dates can use the booking index.
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listTransactions,
+		arg.ReportEur,
 		arg.UserID,
 		arg.ID,
 		arg.AccountID,
@@ -1086,6 +1104,11 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 		if err := rows.Scan(
 			&i.DayTotals,
 			&i.DayTotal,
+			&i.OriginalPayload,
+			&i.OriginalKey,
+			&i.ExcludedBookings,
+			&i.DayEur,
+			&i.AmountEur,
 			&i.FilteredCount,
 			&i.CountSnapshot,
 			&i.ID,

@@ -582,7 +582,10 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 
 func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsRequestObject) (gen.ListTransactionsResponseObject, error) {
 	p := r.Params
-	f := account.Filter{AccountID: p.AccountId, SpaceID: p.SpaceId, Search: p.Q, Limit: p.Limit, Cursor: p.Cursor, CategoryID: p.CategoryId}
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	f := account.Filter{ReportEUR: p.Reporting != nil, AccountID: p.AccountId, SpaceID: p.SpaceId, Search: p.Q, Limit: p.Limit, Cursor: p.Cursor, CategoryID: p.CategoryId}
 	f.Unsorted = p.Unsorted != nil && *p.Unsorted
 	if p.From != nil {
 		from := p.From.Format(time.DateOnly)
@@ -602,8 +605,19 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		return nil, err
 	}
 	out := gen.ListTransactions200JSONResponse{Items: []gen.Transaction{}, NextCursor: next}
+	if f.ReportEUR {
+		excluded := 0
+		if len(rows) > 0 {
+			excluded = int(rows[0].ExcludedBookings)
+		}
+		out.ExcludedBookings = &excluded
+	}
 	for _, t := range rows {
 		item := toTransaction(t)
+		original, unit := a.Accounts.OriginalMoney(t, a.Connections)
+		item.OriginalAmount, item.OriginalCurrency = optional(original), optional(unit)
+		item.AmountEur = optional(t.AmountEur)
+		item.DayTotalEur = optional(t.DayEur)
 		count := int(t.FilteredCount)
 		item.FilteredCount = &count
 		item.DayTotal = &t.DayTotal
@@ -621,11 +635,18 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 		return nil, err
 	}
 	defer leave()
-	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, a.Connections)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, r.Params.Reporting != nil, a.Connections)
 	if err != nil {
 		return nil, err
 	}
 	out := toTransaction(t)
+	if r.Params.Reporting != nil {
+		out.AmountEur = optional(t.AmountEur)
+		out.OriginalAmount, out.OriginalCurrency = optional(d.OriginalAmount), optional(d.OriginalCurrency)
+	}
 	link, err := a.Contracts.PaymentLink(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err

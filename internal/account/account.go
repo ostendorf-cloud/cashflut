@@ -639,6 +639,7 @@ func writeMemberShares(ctx context.Context, q *sqlcgen.Queries, accountID, house
 
 // Filter narrows the list of transactions. The dates are YYYY-MM-DD.
 type Filter struct {
+	ReportEUR          bool
 	AccountID, SpaceID *uuid.UUID
 	From, To           *string
 	Search             *string
@@ -701,7 +702,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	params := sqlcgen.ListTransactionsParams{
 		UserID: userID, AccountID: f.AccountID, SpaceID: f.SpaceID, FromDate: f.From, ToDate: f.To,
 		CategoryID: f.CategoryID, Unsorted: f.Unsorted,
-		WithTotals: true,
+		WithTotals: true, ReportEur: f.ReportEUR,
 	}
 	if f.CategoryID != nil && f.Unsorted {
 		return nil, nil, fault.Invalid
@@ -760,14 +761,27 @@ func (s *Service) PendingTransaction(ctx context.Context, userID, id uuid.UUID) 
 	return row, err
 }
 
+// OriginalMoney opens only the sealed payload selected for an authorized booking.
+func (s *Service) OriginalMoney(row sqlcgen.ListTransactionsRow, provider interface{ StoredDetails([]byte) bank.Details }) (string, string) {
+	if len(row.OriginalPayload) == 0 {
+		return "", ""
+	}
+	raw, err := s.cipher.OpenBytes(row.OriginalPayload, row.OriginalKey, "transaction:"+row.ID.String())
+	if err != nil {
+		return "", ""
+	}
+	details := provider.StoredDetails(raw)
+	return details.OriginalAmount, details.OriginalCurrency
+}
+
 // Transaction returns one transaction.
-func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID, provider interface{ StoredDetails([]byte) bank.Details }) (row sqlcgen.ListTransactionsRow, details bank.Details, err error) {
+func (s *Service) Transaction(ctx context.Context, userID, id uuid.UUID, reportEUR bool, provider interface{ StoredDetails([]byte) bank.Details }) (row sqlcgen.ListTransactionsRow, details bank.Details, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		payload, err := q.BookingPayload(ctx, sqlcgen.BookingPayloadParams{ID: id, UserID: userID})
 		if err != nil && !db.IsNoRows(err) {
 			return fmt.Errorf("read booking details: %w", err)
 		}
-		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, ID: &id, MaxRows: 1})
+		rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, ID: &id, MaxRows: 1, ReportEur: reportEUR})
 		if err != nil {
 			return fmt.Errorf("find the transaction: %w", err)
 		}

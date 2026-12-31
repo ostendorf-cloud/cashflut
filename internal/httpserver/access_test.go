@@ -360,6 +360,24 @@ func TestDayTotalBeforeCursor(t *testing.T) {
 	f.exec(t, "UPDATE transactions SET currency='USD',purpose='splitday' WHERE id=$1", rows[2].Id)
 	var multi gen.TransactionList
 	p.get("/v1/transactions?q=splitday&limit=1", &multi)
+	if multi.ExcludedBookings != nil || multi.Items[0].AmountEur != nil {
+		t.Fatal("unexpected valuation in native mode")
+	}
+	checkReport := func(excluded int, total string) {
+		t.Helper()
+		var result gen.TransactionList
+		p.get("/v1/transactions?q=splitday&limit=1&reporting=EUR", &result)
+		if result.ExcludedBookings == nil || *result.ExcludedBookings != excluded || len(result.Items) != 1 || result.Items[0].DayTotalEur == nil || *result.Items[0].DayTotalEur != total {
+			t.Fatal("incorrect EUR total or exclusions")
+		}
+	}
+	checkReport(1, "-11.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-12-02',4)")
+	checkReport(1, "-11.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-11-30',2)")
+	checkReport(0, "-1.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-12-01',1.25)")
+	checkReport(0, "4.40")
 	sums := multi.Items[0].DayTotals
 	if sums == nil || strings.TrimRight((*sums)["EUR"], "0") != "-11.6" || strings.TrimRight((*sums)["USD"], "0") != "20." {
 		t.Fatal("missing currency before pagination")

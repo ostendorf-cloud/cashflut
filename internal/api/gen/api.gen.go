@@ -1964,6 +1964,21 @@ func (e ValuationSource) Valid() bool {
 	}
 }
 
+// Defines values for Reporting.
+const (
+	ReportingEUR Reporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the Reporting enum.
+func (e Reporting) Valid() bool {
+	switch e {
+	case ReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportRecurringParamsView.
 const (
 	ExportRecurringParamsViewHousehold ExportRecurringParamsView = "household"
@@ -2198,6 +2213,36 @@ func (e GetSortingParamsSection) Valid() bool {
 	case Suggested:
 		return true
 	case Unsorted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTransactionsParamsReporting.
+const (
+	ListTransactionsParamsReportingEUR ListTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListTransactionsParamsReporting enum.
+func (e ListTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ListTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetTransactionParamsReporting.
+const (
+	GetTransactionParamsReportingEUR GetTransactionParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetTransactionParamsReporting enum.
+func (e GetTransactionParamsReporting) Valid() bool {
+	switch e {
+	case GetTransactionParamsReportingEUR:
 		return true
 	default:
 		return false
@@ -9966,6 +10011,11 @@ type Transaction struct {
 	// Examples: -12.34
 	Amount string `json:"amount"`
 
+	// AmountEur Signed decimal in EUR at the booking date using the last ECB rate on or before that date. Absent without a valuation or outside EUR reporting.
+	//
+	// Examples: -36.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// BankCode The code of the bank for the kind of booking.
 	//
 	// Examples: PMNT
@@ -10012,6 +10062,11 @@ type Transaction struct {
 	// Examples: -11.60
 	DayTotal *string `json:"day_total,omitempty"`
 
+	// DayTotalEur Sum of valued bookings on this date across all filtered pages, in EUR. Absent if none have a valuation.
+	//
+	// Examples: -32.00
+	DayTotalEur *string `json:"day_total_eur,omitempty"`
+
 	// DayTotals Signed booked sums by currency for this date across all filtered pages, excluding pending entries.
 	//
 	// Examples: {"EUR":"-11.60","USD":"20.00"}
@@ -10041,6 +10096,16 @@ type Transaction struct {
 	//
 	// Examples: 5411
 	MerchantCategoryCode string `json:"merchant_category_code"`
+
+	// OriginalAmount Original decimal amount reported by the bank, when available in EUR reporting. The booked amount determines the valuation.
+	//
+	// Examples: 45.00
+	OriginalAmount *string `json:"original_amount,omitempty"`
+
+	// OriginalCurrency Currency of the bank's original amount in EUR reporting.
+	//
+	// Examples: USD
+	OriginalCurrency *string `json:"original_currency,omitempty"`
 
 	// OwnIban The IBAN of the account when known.
 	//
@@ -10157,6 +10222,11 @@ type TransactionInput struct {
 
 // TransactionList A page of Transaction entries.
 type TransactionList struct {
+	// ExcludedBookings In EUR reporting, the number of matching bookings without a valuation before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries of this page.
 	Items []Transaction `json:"items"`
 
@@ -10233,6 +10303,9 @@ type Cursor = string
 
 // Limit defines model for Limit.
 type Limit = int
+
+// Reporting defines model for Reporting.
+type Reporting string
 
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
@@ -10857,6 +10930,9 @@ type ListTaxYearsParams struct {
 
 // ListTransactionsParams defines parameters for ListTransactions.
 type ListTransactionsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// AccountId Only this account.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 
@@ -10884,6 +10960,18 @@ type ListTransactionsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListTransactionsParamsReporting defines parameters for ListTransactions.
+type ListTransactionsParamsReporting string
+
+// GetTransactionParams defines parameters for GetTransaction.
+type GetTransactionParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetTransactionParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetTransactionParamsReporting defines parameters for GetTransaction.
+type GetTransactionParamsReporting string
 
 // SetAccountArrangementsJSONRequestBody defines body for SetAccountArrangements for application/json ContentType.
 type SetAccountArrangementsJSONRequestBody = AccountArrangements
@@ -11655,7 +11743,7 @@ type ServerInterface interface {
 	DeleteTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetTransaction A transaction
 	// (GET /v1/transactions/{id})
-	GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetTransactionParams)
 	// UpdateTransaction Change a transaction
 	// (PUT /v1/transactions/{id})
 	UpdateTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -17531,6 +17619,19 @@ func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListTransactionsParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "account_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -17714,8 +17815,24 @@ func (siw *ServerInterfaceWrapper) GetTransaction(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTransactionParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetTransaction(w, r, id)
+		siw.Handler.GetTransaction(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -33290,7 +33407,8 @@ func (response DeleteTransaction409ApplicationProblemPlusJSONResponse) VisitDele
 }
 
 type GetTransactionRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params GetTransactionParams
 }
 
 type GetTransactionResponseObject interface {
@@ -39686,10 +39804,11 @@ func (sh *strictHandler) DeleteTransaction(w http.ResponseWriter, r *http.Reques
 }
 
 // GetTransaction operation middleware
-func (sh *strictHandler) GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetTransactionParams) {
 	var request GetTransactionRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetTransaction(ctx, request.(GetTransactionRequestObject))

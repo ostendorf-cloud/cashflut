@@ -156,7 +156,8 @@ WITH filtered AS NOT MATERIALIZED (
     ORDER BY t.booking_date DESC, t.id DESC
     LIMIT sqlc.arg(max_rows)
 ), sums AS (
-    SELECT f.booking_date, f.currency, sum(f.amount)::text AS day_total
+    SELECT f.booking_date, f.currency, sum(f.amount)::text AS day_total,
+           sum(CASE WHEN @report_eur::boolean THEN cashflut_eur(f.amount, f.currency, f.booking_date) END) AS eur
     FROM filtered f
     WHERE sqlc.arg(with_totals)::boolean
       AND f.booking_date IN (
@@ -166,10 +167,15 @@ WITH filtered AS NOT MATERIALIZED (
       )
     GROUP BY f.booking_date, f.currency
 ), daily AS (
-    SELECT booking_date, jsonb_object_agg(currency, day_total) AS totals
+    SELECT booking_date, jsonb_object_agg(currency, day_total) AS totals, sum(eur) AS eur
     FROM sums GROUP BY booking_date
 ), tally AS MATERIALIZED (
     SELECT pg_current_snapshot()::text AS count_snapshot,
+           CASE WHEN @report_eur::boolean THEN (
+               SELECT count(*) FROM filtered f WHERE f.currency <> 'EUR' AND NOT EXISTS (
+                   SELECT FROM exchange_rates e WHERE e.currency = f.currency AND e.rate_date <= f.booking_date
+               )
+           ) ELSE 0 END::bigint AS excluded_bookings,
            CASE WHEN NOT sqlc.arg(with_totals)::boolean OR NOT EXISTS (SELECT 1 FROM page_rows) THEN 0
                 WHEN sqlc.arg(previous_snapshot)::text = pg_current_snapshot()::text THEN sqlc.arg(previous_count)::bigint
                 WHEN sqlc.narg('after_date')::text IS NULL AND (SELECT count(*) FROM page_rows) < sqlc.arg(max_rows)::int
@@ -179,6 +185,11 @@ WITH filtered AS NOT MATERIALIZED (
 )
 SELECT coalesce(daily.totals::text, '{}')::text AS day_totals,
        coalesce(daily.totals ->> t.currency, '')::text AS day_total,
+       CASE WHEN @report_eur::boolean AND (t.source = 'bank' OR t.matched_key IS NOT NULL)
+            THEN t.raw_payload ELSE ''::bytea END::bytea AS original_payload,
+       CASE WHEN @report_eur::boolean THEN t.key_id ELSE '' END::text AS original_key,
+       tally.excluded_bookings, COALESCE(daily.eur::text, '')::text AS day_eur,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(t.amount,t.currency,t.booking_date)::text END, '')::text AS amount_eur,
        tally.filtered_count, tally.count_snapshot, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        (cashflut_iban(t.counterparty_iban) <> ''
         AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))

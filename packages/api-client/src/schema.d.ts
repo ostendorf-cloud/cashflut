@@ -6155,6 +6155,26 @@ export interface components {
         /** @description A booked transaction. */
         Transaction: {
             /**
+             * @description Original decimal amount reported by the bank, when available in EUR reporting. The booked amount determines the valuation.
+             * @example 45.00
+             */
+            original_amount?: string;
+            /**
+             * @description Currency of the bank's original amount in EUR reporting.
+             * @example USD
+             */
+            original_currency?: string;
+            /**
+             * @description Signed decimal in EUR at the booking date using the last ECB rate on or before that date. Absent without a valuation or outside EUR reporting.
+             * @example -36.00
+             */
+            amount_eur?: string;
+            /**
+             * @description Sum of valued bookings on this date across all filtered pages, in EUR. Absent if none have a valuation.
+             * @example -32.00
+             */
+            day_total_eur?: string;
+            /**
              * @description Signed booked sums by currency for this date across all filtered pages, excluding pending entries.
              * @example {
              *       "EUR": "-11.60",
@@ -6550,6 +6570,11 @@ export interface components {
         };
         /** @description A page of Transaction entries. */
         TransactionList: {
+            /**
+             * @description In EUR reporting, the number of matching bookings without a valuation before pagination.
+             * @example 1
+             */
+            excluded_bookings?: number;
             /** @description The entries of this page. */
             items: components["schemas"]["Transaction"][];
             /**
@@ -12028,6 +12053,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+        Reporting: "EUR";
         /** @description Exact trusted HTTPS origin without a trailing slash. */
         AuthOrigin: string;
         /**
@@ -14381,6 +14408,8 @@ export interface operations {
     listTransactions: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Only this account.
                  * @example 01970000-0000-7000-8000-000000000001
@@ -14666,7 +14695,10 @@ export interface operations {
     };
     getTransaction: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path: {
                 /**
