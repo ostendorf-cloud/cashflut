@@ -421,3 +421,30 @@ func TestPendingAcrossPages(t *testing.T) {
 		}
 	}
 }
+
+func TestBankPurposeInReports(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	const raw = "mandatereference:id,creditorid:issuer,remittanceinformation:Tea, cake"
+	if err := f.bank.AddTransaction(bankstub.CurrentAccount, bankstub.Entry{Purpose: raw, Amount: "-6.35"}); err != nil {
+		t.Fatal(err)
+	}
+	connectionID := p.connect().Id.String()
+	var key, month string
+	if err := f.owner.QueryRow(t.Context(), "SELECT source_key,to_char(booking_date,'YYYY-MM') FROM transactions WHERE purpose=$1", raw).Scan(&key, &month); err != nil {
+		t.Fatal(err)
+	}
+	var report gen.StatisticsTransactionList
+	p.get("/v1/statistics/transactions?view=person&currency=EUR&figure=spending&from="+month+"&to="+month, &report)
+	if !slices.ContainsFunc(report.Items, func(item gen.StatisticsTransaction) bool {
+		row := item.Transaction
+		return row.Purpose == "Tea, cake" && row.Title != nil && *row.Title == row.Purpose
+	}) {
+		t.Fatal("report missing remittance title")
+	}
+	syncNow(p, connectionID)
+	if f.count(t, "SELECT count(*) FROM transactions WHERE source_key=$1 AND purpose=$2 AND matched_key IS NULL", key, raw) != 1 || f.count(t, "SELECT count(*) FROM transactions WHERE purpose=$1", raw) != 1 {
+		t.Fatal("a repeated read changed bank identity")
+	}
+}
