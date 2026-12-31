@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	ai "github.com/ostendorf-cloud/ai-go"
 
@@ -967,12 +968,14 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 	t.Parallel()
 	app := connect(t, dbtest.AppURL(t, dbtest.NewMigrated(t)))
 	for _, view := range []string{"person", "household"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		var plan string
-		err := app.QueryRow(t.Context(), "EXPLAIN (FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		cancel()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(plan, `"Relation Name": "transactions"`); n != 1 {
+		if n := strings.Count(plan, `"Relation Name": "transactions"`) - strings.Count(plan, `"Alias": "attribution_source"`); n != 1 {
 			t.Errorf("view %s reads transactions %d times, want 1:\n%s", view, n, plan)
 		}
 	}

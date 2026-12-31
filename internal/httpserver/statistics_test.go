@@ -753,4 +753,18 @@ func TestDatedHouseholdShares(t *testing.T) {
 			t.Fatalf("found %d original projections, want 3", n)
 		}
 	}
+	month := today()[:7]
+	query := "currency=EUR&figure=spending&from=" + month + "&to=" + month
+	for _, tc := range []struct {
+		who        *person
+		view, want string
+	}{{a, "person", "-588.00"}, {b, "person", "-392.00"}, {a, "household", "-980.00"}} {
+		if sum, n := tc.who.counted(tc.view, query); sum != tc.want || n != 1 {
+			t.Errorf("%s: got %s on %d rows, want %s on one row", tc.view, sum, n, tc.want)
+		}
+	}
+	month = ago(60)[:7]
+	if sum, n := a.counted("person", "currency=EUR&figure=spending&from="+month+"&to="+month); sum != "-25.00" || n != 1 {
+		t.Errorf("unverified booking: got %s on %d rows, want current share", sum, n)
+	}
 }

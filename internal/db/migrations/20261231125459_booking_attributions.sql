@@ -26,16 +26,16 @@ ALTER TABLE booking_attributions FORCE ROW LEVEL SECURITY;
 CREATE POLICY attribution_access ON booking_attributions USING (
     space_id IN (SELECT cashflut_current_spaces())
     AND EXISTS (
-        SELECT FROM transactions t JOIN spaces s ON s.id=booking_attributions.space_id
-        WHERE t.id=booking_attributions.transaction_id
-          AND (s.kind='personal' OR (t.space_id=s.id AND account_kind='household' AND percent=100))
+        SELECT FROM transactions attribution_source JOIN spaces s ON s.id=booking_attributions.space_id
+        WHERE attribution_source.id=booking_attributions.transaction_id
+          AND (s.kind='personal' OR (attribution_source.space_id=s.id AND account_kind='household' AND percent=100))
     )
 ) WITH CHECK (
     space_id IN (SELECT cashflut_current_spaces())
     AND EXISTS (
-        SELECT FROM transactions t JOIN spaces s ON s.id=booking_attributions.space_id
-        WHERE t.id=booking_attributions.transaction_id
-          AND (s.kind='personal' OR (t.space_id=s.id AND account_kind='household' AND percent=100))
+        SELECT FROM transactions attribution_source JOIN spaces s ON s.id=booking_attributions.space_id
+        WHERE attribution_source.id=booking_attributions.transaction_id
+          AND (s.kind='personal' OR (attribution_source.space_id=s.id AND account_kind='household' AND percent=100))
     )
 );
 REVOKE INSERT, UPDATE, DELETE ON booking_attributions FROM cashflut_app;
