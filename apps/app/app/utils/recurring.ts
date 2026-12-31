@@ -116,3 +116,7 @@ export function groupedPayments(items: PaymentRow[], selected: unknown): Payment
     ]
   })
 }
+
+export function matchesSpace(space: string, household: string | undefined, view: string) {
+  return (space === household) === (view === 'household')
+}

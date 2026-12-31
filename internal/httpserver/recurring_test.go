@@ -1727,3 +1727,26 @@ func TestRecurringSubcent(t *testing.T) {
 		t.Error("native schedule changed")
 	}
 }
+
+func TestRecurringPageSeparatesHousehold(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "current", "100")
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "50", b.me.Id: "50"})
+	a.do(http.MethodPost, "/v1/contracts", contractBody(joint.Id, "Shared bill", "20", "monthly", today()), 201, nil)
+	for _, mode := range []gen.HouseholdCountingMode{"share", "contributions"} {
+		a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: mode}, 204, nil)
+		for _, view := range []string{"person", "household"} {
+			query := "?layout=page&view=" + view
+			var result gen.RecurringReport
+			a.get("/v1/recurring"+query, &result)
+			csv := a.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
+			want := view == "household"
+			if (len(*result.Rows) > 0) != want || csv.Code != 200 || strings.Contains(csv.Body.String(), "Shared bill") != want {
+				t.Fatalf("unexpected %s rows in %s mode", view, mode)
+			}
+		}
+	}
+}

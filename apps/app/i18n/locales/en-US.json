@@ -763,7 +763,7 @@
     "settle": "{from} pays {to}",
     "home": "Household",
     "part": "Household contracts, your share",
-    "options": "Filters, suggestions and totals"
+    "options": "Filter and sort"
   },
   "household": {
     "title": "Household",
@@ -1635,6 +1635,7 @@
       "expected": "Still expected this month"
     },
     "suggestions": {
+      "count": "One suggestion | {count} suggestions",
       "title": "Suggestions",
       "text": "Suggestions count in no sum until you confirm them.",
       "confirm": "Confirm",

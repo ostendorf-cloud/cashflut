@@ -18,7 +18,7 @@ const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
 const session = useSessionStore()
-const { schedule, money, day, percent } = useFormat()
+const { schedule, money, day } = useFormat()
 const { deleteContract, rejectSuggestion, restoreSuggestion } = useMutations()
 useHead({ title: () => t('contracts.title') })
 
@@ -60,7 +60,6 @@ const paymentsOnly = computed(() => view.value === 'person' && counting.data.val
 const contracts = useContractsQuery()
 const suggestions = useContractSuggestionsQuery()
 const rejections = useContractRejectionsQuery()
-const summary = useContractSummaryQuery(view)
 const accountsQuery = useAccountsQuery()
 const accounts = computed(() => accountsQuery.data.value?.items ?? [])
 const accountName = (id: string) => accounts.value.find((account) => account.id === id)?.name ?? ''
@@ -75,10 +74,10 @@ const destinations = computed(
 )
 function inView<T extends { space_id: string; counterparty_iban?: string }>(items: T[] | undefined): T[] {
   return (items ?? []).filter((item) => {
-    const shared = item.space_id === session.household?.id
-    if (view.value === 'household') return shared
-    if (paymentsOnly.value) return !shared
-    return shared || !item.counterparty_iban || !destinations.value.has(normalizeIban(item.counterparty_iban))
+    if (!matchesSpace(item.space_id, session.household?.id, view.value)) return false
+    if (view.value === 'household') return true
+    if (paymentsOnly.value) return true
+    return !item.counterparty_iban || !destinations.value.has(normalizeIban(item.counterparty_iban))
   })
 }
 const narrow = window.matchMedia('(width < 48rem)')
@@ -105,7 +104,7 @@ const rows = computed(() =>
   recurring.data.value
     ? paymentRows(
         recurring.data.value,
-        (contracts.data.value?.items ?? []).filter((c) => !c.ended || inView([c]).length > 0),
+        inView(contracts.data.value?.items),
         filter.value,
         accountName,
         categoryName,
@@ -119,13 +118,6 @@ watchEffect(() => {
     endedList.value.open = true
 })
 const householdInfo = useHouseholdQuery()
-const optionsOpen = ref<boolean>()
-watch(view, () => {
-  optionsOpen.value = undefined
-})
-const showOptions = computed(
-  () => optionsOpen.value ?? (!!route.query.suggestions || !!route.query.sort || filtered.value),
-)
 function visibleRows(items: PaymentRow[], key: string) {
   if (key !== 'receipts' && key !== 'payments') return items
   return groupedPayments(items, route.query.payment).map((first) => {
@@ -147,7 +139,6 @@ const sections = computed(() => {
   const household = view.value === 'household'
   const groups = [
     { key: 'payments', title: t('counting.transfers') },
-    { key: 'shared', title: t('counting.part') },
     {
       key: 'cost',
       title: household ? t('counting.contracts') : t('counting.own'),
@@ -160,8 +151,6 @@ const sections = computed(() => {
       if (row.contract?.ended) return false
       if (row.household_destination_id || row.user_id || row.person_id)
         return key === (row.direction === 'cost' ? 'payments' : 'receipts')
-      if (!household && row.contract && row.contract.space_id === session.household?.id)
-        return key === 'shared'
       return row.direction === key
     })
     if (!items.length) return []
@@ -202,6 +191,11 @@ const categoryOptions = computed(() => [
 const sortOptions = computed(() =>
   ['amount', 'name', 'next', 'category'].map((value) => ({ value, label: t(`recurring.sort.${value}`) })),
 )
+function jump() {
+  const section = document.getElementById('suggestions')
+  section?.focus()
+  section?.scrollIntoView()
+}
 function select(key: string, value: string) {
   void router.replace({ query: { ...route.query, [key]: value || undefined } })
 }
@@ -220,13 +214,12 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
     notify.failure(e)
   }
 }
-const totals = computed(() => summary.data.value?.totals ?? [])
+const hiddenCount = computed(() => rejected.value.length + (recurring.data.value?.dismissed.length ?? 0))
 
 const queries = computed(() => [
   contracts,
   suggestions,
   rejections,
-  summary,
   recurring,
   accountsQuery,
   ...(session.household ? [view.value === 'person' ? counting : householdInfo] : []),
@@ -345,6 +338,14 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     :empty-text="t('contracts.empty.text', { product })"
     @retry="retry"
   >
+    <template v-if="offered.length" #description>
+      <p class="text-sm text-muted-foreground">
+        {{ t('contracts.description') }}
+        <a class="text-primary underline" href="#suggestions" @click.prevent="jump">{{
+          t('contracts.suggestions.count', offered.length)
+        }}</a>
+      </p>
+    </template>
     <template #actions>
       <DropdownMenu>
         <DropdownMenuTrigger as-child
@@ -353,9 +354,6 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <DropdownMenuContent align="end">
           <DropdownMenuItem @select="editIncome(null)">{{ t('recurring.add') }}</DropdownMenuItem>
           <DropdownMenuItem @select="edit(null)">{{ t('contracts.add') }}</DropdownMenuItem>
-          <DropdownMenuItem @select="optionsOpen = !showOptions">{{
-            t('counting.options')
-          }}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </template>
@@ -376,7 +374,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       </div>
     </template>
     <p
-      v-if="recurring.data.value?.missing_rate || summary.data.value?.missing_rate"
+      v-if="recurring.data.value?.missing_rate"
       class="text-sm text-muted-foreground"
     >
       {{ t('rates.incomplete') }}
@@ -403,154 +401,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         "
       />
     </section>
-    <div v-show="showOptions">
+    <div>
       <div class="grid gap-4 py-4">
-        <details v-if="totals.length">
-          <summary>{{ t('contracts.sums.title') }} · {{ t('recurring.wholeView') }}</summary>
-          <section :aria-label="t('contracts.sums.title')">
-            <div v-for="total in totals" :key="total.currency" class="rounded-lg border bg-card p-4">
-              <dl class="grid gap-3 sm:grid-cols-2 @5xl/page-frame:grid-cols-4">
-                <div>
-                  <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerMonth') }}</dt>
-                  <dd class="text-lg font-semibold tabular-nums">
-                    {{ money(total.fixed_per_month, total.currency) }}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.fixedPerYear') }}</dt>
-                  <dd class="text-lg font-semibold tabular-nums">
-                    {{ money(total.fixed_per_year, total.currency) }}
-                  </dd>
-                </div>
-                <template v-if="/[1-9]/.test(total.saving_per_year)">
-                  <div>
-                    <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerMonth') }}</dt>
-                    <dd class="tabular-nums">{{ money(total.saving_per_month, total.currency) }}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.savingPerYear') }}</dt>
-                    <dd class="tabular-nums">{{ money(total.saving_per_year, total.currency) }}</dd>
-                  </div>
-                </template>
-                <div>
-                  <dt class="text-sm text-muted-foreground">{{ t('contracts.sums.expected') }}</dt>
-                  <dd class="tabular-nums">{{ money(total.expected, total.currency) }}</dd>
-                </div>
-              </dl>
-            </div>
-          </section>
-        </details>
-        <section
-          v-if="offered.length > 0"
-          :aria-label="t('contracts.suggestions.title')"
-          class="flex flex-col gap-3"
-        >
-          <h2 class="font-semibold">{{ t('contracts.suggestions.title') }}</h2>
-          <p class="text-sm text-muted-foreground">{{ t('contracts.suggestions.text') }}</p>
-          <ul class="divide-y rounded-lg border bg-card">
-            <li
-              v-for="item in offered"
-              :key="item.id"
-              class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
-            >
-              <CustomMark :color-key="item.id" :initials="item.name.slice(0, 2).toUpperCase()" />
-              <div class="flex min-w-0 flex-1 flex-col gap-1">
-                <h3 class="font-medium break-words">{{ item.name }}</h3>
-                <p class="text-sm tabular-nums">
-                  <SignedAmount
-                    :amount="item.amount"
-                    :currency="item.currency"
-                    :expense="!('estimate' in item)"
-                  />
-                  ·
-                  {{ schedule(item) }}
-                </p>
-                <p class="text-sm text-muted-foreground">
-                  <template v-if="item.charges"
-                    >{{ t('recurring.matches', { count: item.charges }) }} ·
-                  </template>
-                  <template v-if="'last_charge_on' in item"
-                    >{{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
-                  </template>
-                  <template v-else-if="item.last_booking_on"
-                    >{{ t('contracts.lastCharge', { date: day(item.last_booking_on) }) }} ·
-                  </template>
-                  {{ accountName(item.account_id) }}
-                </p>
-                <div
-                  v-if="('unconfirmed' in item && item.unconfirmed) || item.saving"
-                  class="flex flex-wrap gap-2"
-                >
-                  <UiBadge v-if="'unconfirmed' in item && item.unconfirmed" variant="outline">
-                    {{ t('contracts.suggestions.unconfirmed') }}
-                  </UiBadge>
-                  <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
-                </div>
-              </div>
-              <div class="col-span-full flex flex-wrap gap-2 sm:col-span-1">
-                <UiButton
-                  size="sm"
-                  class="max-md:h-11"
-                  @click="'estimate' in item ? editIncome(item) : edit(null, item)"
-                >
-                  {{ t('contracts.suggestions.confirm') }}
-                  <span class="sr-only">{{ item.name }}</span>
-                </UiButton>
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  class="max-md:h-11"
-                  @click="'estimate' in item ? change('dismiss', item.id) : askReject(item)"
-                >
-                  {{ t('recurring.dismiss') }}
-                  <span class="sr-only">{{ item.name }}</span>
-                </UiButton>
-              </div>
-            </li>
-          </ul>
-        </section>
-
-        <div
-          v-for="item in recurring.data.value?.dismissed"
-          :key="item.id"
-          class="flex flex-wrap items-center gap-3"
-        >
-          <span
-            >{{ item.counterparty_name || item.counterparty_iban }} ·
-            <SignedAmount :amount="item.amount" :currency="item.currency" /></span
-          ><UiButton variant="outline" @click="change('restore', item.id)">{{
-            t('recurring.restore')
-          }}</UiButton>
-        </div>
-        <section
-          v-if="rejected.length > 0"
-          :aria-label="t('contracts.rejected.title')"
-          class="flex flex-col gap-3"
-        >
-          <h2 class="font-semibold">{{ t('contracts.rejected.title') }}</h2>
-          <ul class="divide-y rounded-lg border bg-card">
-            <li
-              v-for="item in rejected"
-              :key="item.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0 text-sm">
-                <p class="break-words">{{ partyName(item) }}</p>
-                <p class="text-muted-foreground tabular-nums">
-                  <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
-                  {{ schedule(item) }}
-                  ·
-                  {{ accountName(item.account_id) }}
-                </p>
-              </div>
-              <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="restore(item)">
-                {{ t('contracts.rejected.restore') }}
-                <span class="sr-only">{{ partyName(item) }}</span>
-              </UiButton>
-            </li>
-          </ul>
-        </section>
-
         <div
           class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[auto_repeat(3,minmax(0,1fr))_auto]"
         >
@@ -632,11 +484,6 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           v-for="item in section.items"
           :key="item.id"
           :item="item"
-          :share="
-            section.key === 'shared'
-              ? percent(accounts.find((a) => a.id === item.account_id)?.my_share_percent ?? '0')
-              : undefined
-          "
           :compact="compact"
           :documents="keepsFiles"
           @edit="$event.contract ? edit($event.contract) : editIncome($event)"
@@ -644,6 +491,119 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           @remove="removeRow($event)"
       /></CustomDetailList>
     </section>
+    <section
+      id="suggestions"
+      tabindex="-1"
+      v-if="offered.length > 0"
+      :aria-label="t('contracts.suggestions.title')"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap justify-between gap-2">
+        <h2 class="font-semibold">{{ t('contracts.suggestions.count', offered.length) }}</h2>
+        <p class="text-sm text-muted-foreground">{{ t('contracts.suggestions.text') }}</p>
+      </div>
+      <ul class="divide-y rounded-lg border bg-card">
+        <li
+          v-for="item in offered"
+          :key="item.id"
+          class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]"
+        >
+          <CustomMark :color-key="item.id" :initials="item.name.slice(0, 2).toUpperCase()" />
+          <div class="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 class="font-medium break-words">{{ item.name }}</h3>
+            <p class="text-sm text-muted-foreground">
+              <template v-if="item.charges"
+                >{{ t('recurring.matches', { count: item.charges }) }} ·
+              </template>
+              <template v-if="'last_charge_on' in item"
+                >{{ t('contracts.lastCharge', { date: day(item.last_charge_on) }) }} ·
+              </template>
+              <template v-else-if="item.last_booking_on"
+                >{{ t('contracts.lastCharge', { date: day(item.last_booking_on) }) }} ·
+              </template>
+              {{ accountName(item.account_id) }}
+            </p>
+            <div
+              v-if="('unconfirmed' in item && item.unconfirmed) || item.saving"
+              class="flex flex-wrap gap-2"
+            >
+              <UiBadge v-if="'unconfirmed' in item && item.unconfirmed" variant="outline">
+                {{ t('contracts.suggestions.unconfirmed') }}
+              </UiBadge>
+              <UiBadge v-if="item.saving" variant="secondary">{{ t('contracts.saving') }}</UiBadge>
+            </div>
+          </div>
+          <p class="text-sm tabular-nums max-md:col-start-2">
+            <SignedAmount :amount="item.amount" :currency="item.currency" :expense="!('estimate' in item)" />
+            ·
+            {{ schedule(item) }}
+          </p>
+          <div class="col-span-full flex flex-wrap gap-2 md:col-span-1">
+            <UiButton
+              size="sm"
+              class="max-md:h-11"
+              @click="'estimate' in item ? editIncome(item) : edit(null, item)"
+            >
+              {{ t('contracts.suggestions.confirm') }}
+              <span class="sr-only">{{ item.name }}</span>
+            </UiButton>
+            <UiButton
+              variant="outline"
+              size="sm"
+              class="max-md:h-11"
+              @click="'estimate' in item ? change('dismiss', item.id) : askReject(item)"
+            >
+              {{ t('recurring.dismiss') }}
+              <span class="sr-only">{{ item.name }}</span>
+            </UiButton>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <details v-if="hiddenCount">
+      <summary>{{ t('contracts.rejected.title') }} ({{ hiddenCount }})</summary>
+      <div
+        v-for="item in recurring.data.value?.dismissed"
+        :key="item.id"
+        class="flex flex-wrap items-center gap-3"
+      >
+        <span
+          >{{ item.counterparty_name || item.counterparty_iban }} ·
+          <SignedAmount :amount="item.amount" :currency="item.currency" /></span
+        ><UiButton variant="outline" @click="change('restore', item.id)">{{
+          t('recurring.restore')
+        }}</UiButton>
+      </div>
+      <section
+        v-if="rejected.length > 0"
+        :aria-label="t('contracts.rejected.title')"
+        class="flex flex-col gap-3"
+      >
+        <h2 class="font-semibold">{{ t('contracts.rejected.title') }}</h2>
+        <ul class="divide-y rounded-lg border bg-card">
+          <li
+            v-for="item in rejected"
+            :key="item.id"
+            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+          >
+            <div class="min-w-0 text-sm">
+              <p class="break-words">{{ partyName(item) }}</p>
+              <p class="text-muted-foreground tabular-nums">
+                <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·
+                {{ schedule(item) }}
+                ·
+                {{ accountName(item.account_id) }}
+              </p>
+            </div>
+            <UiButton variant="ghost" size="sm" class="max-md:h-11" @click="restore(item)">
+              {{ t('contracts.rejected.restore') }}
+              <span class="sr-only">{{ partyName(item) }}</span>
+            </UiButton>
+          </li>
+        </ul>
+      </section>
+    </details>
     <details v-if="ended.length" ref="endedList">
       <summary>{{ t('contracts.ended.title') }} ({{ ended.length }})</summary>
       <section :aria-label="t('contracts.ended.title')">

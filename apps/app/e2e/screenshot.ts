@@ -355,12 +355,46 @@ async function standardPictures(browser: Browser) {
   }
 }
 
+async function designPictures(browser: Browser, drafts: string) {
+  await fetch(api + '/__mock/reset', { method: 'POST' })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({ colorScheme, reducedMotion: 'reduce', locale: 'de-DE' })
+    await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+    const page = await context.newPage()
+    const capture = async (name: string) => {
+      for (const width of [1440, 360, 390, 1920, 2560]) {
+        await page.setViewportSize({ width, height: width < 400 ? 844 : 1100 })
+        await page.waitForTimeout(140)
+        await page.screenshot({
+          path: folder + '/' + name + '-' + width + '-' + colorScheme + '.png',
+          animations: 'disabled',
+          fullPage: true,
+        })
+      }
+    }
+    for (const draft of ['recurring', 'recurring-open']) {
+      await page.goto('file://' + drafts + '/' + draft + '.html', { waitUntil: 'domcontentloaded' })
+      await capture('draft-' + draft)
+    }
+    for (const view of ['person', 'household']) {
+      await page.goto(app + '/de-DE/contracts?view=' + view, { waitUntil: 'networkidle' })
+      await capture('contracts-' + view)
+      await page
+        .getByRole('button', { name: view === 'person' ? 'Phone plan' : 'Home internet', exact: true })
+        .click({ timeout: 4000 })
+      await page.getByRole('dialog').waitFor()
+      await capture('contracts-' + view + '-open')
+    }
+    await context.close()
+  }
+}
 try {
   await ready(`${api}/health`)
   await ready(`${app}/config.json`)
   await mkdir(folder, { recursive: true })
   const browser = await chromium.launch()
-  if (process.env.PAGE_PICTURES) await pagePictures(browser)
+  if (process.env.DESIGN_DRAFTS) await designPictures(browser, process.env.DESIGN_DRAFTS)
+  else if (process.env.PAGE_PICTURES) await pagePictures(browser)
   else if (process.env.REPORT_PICTURES) await reportPictures(browser, folder)
   else if (process.env.OVERVIEW_PICTURES) await overviewPictures(browser, folder)
   else await standardPictures(browser)

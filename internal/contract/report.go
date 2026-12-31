@@ -166,6 +166,9 @@ func group(in Signals, f Filter) Report {
 	confirmed := map[string]*Average{}
 	for _, r := range in.Dismissed {
 		a, ok := accounts[r.AccountID]
+		if f.Layout == "page" && f.Scope == Person && a.SpaceKind == "household" {
+			continue
+		}
 		if f.Direction == "cost" || !ok || (f.Category != "" && (f.Layout != "page" || f.Category != "unsorted")) || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
 			continue
 		}
@@ -174,6 +177,9 @@ func group(in Signals, f Filter) Report {
 		}
 	}
 	add := func(state State, income, estimate bool) {
+		if f.Layout == "page" && f.Scope == Person && state.Household && state.HouseholdDestination == nil {
+			return
+		}
 		if state.Ended || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
 			return
 		}

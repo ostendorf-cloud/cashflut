@@ -37,7 +37,9 @@ const errorText = computed(() => textOf(props.error))
             :class="compactHeader && 'grow basis-28 wrap-anywhere'"
           >
             <h1 tabindex="-1" class="text-xl font-semibold break-words outline-none">{{ title }}</h1>
-            <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
+            <slot name="description"
+              ><p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p></slot
+            >
           </div>
           <div
             v-if="$slots.actions"

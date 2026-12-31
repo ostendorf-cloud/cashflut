@@ -18,6 +18,12 @@ const colors = ['var(--category-amber-fill)', 'var(--category-blue-fill)', 'var(
 const categories = useStatisticsCategoryName(() => props.report.view)
 const { mark, name } = useCategories()
 const scope = computed(() => ({ view: props.report.view, account_id: props.report.account_id }))
+const accounts = useAccountsQuery()
+function paymentView(id: string | undefined) {
+  return accounts.data.value?.items.find((account) => account.id === id)?.space.kind === 'household'
+    ? 'household'
+    : props.report.view
+}
 const recurring = useRecurringQuery(scope)
 const fixed = computed(() => recurring.data.value?.confirmed?.filter((item) => !sameAmount(item.fixed, '0')))
 const budgets = useBudgetsQuery()
@@ -189,7 +195,11 @@ const months = computed(() =>
         :to="
           localePath({
             path: '/contracts',
-            query: { ...scope, account_id: line.account_id, payment: line.target_id },
+            query: {
+              view: paymentView(line.account_id),
+              account_id: line.account_id,
+              payment: line.target_id,
+            },
           })
         "
         ><CategoryMark
@@ -260,7 +270,7 @@ const months = computed(() =>
       :to="
         localePath({
           path: '/contracts',
-          query: { view: 'person', account_id: line.account_id, payment: line.target_id },
+          query: { view: paymentView(line.account_id), account_id: line.account_id, payment: line.target_id },
         })
       "
       class="block py-2 wrap-anywhere"

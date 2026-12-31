@@ -1135,7 +1135,8 @@ createServer(async (request, response) => {
           (c.id !== id(813) || counting === 'contributions') &&
           (household
             ? c.space_id === householdSpace.id
-            : counting !== 'contributions' || c.space_id !== householdSpace.id),
+            : (q.get('layout') !== 'page' && counting !== 'contributions') ||
+              c.space_id !== householdSpace.id),
       )
       .map((c) => ({
         ...c,
@@ -1207,8 +1208,10 @@ createServer(async (request, response) => {
       ...receipts
         .filter(
           (r) =>
-            !household ||
-            state.accounts.some((a) => a.id === r.account_id && a.space.id === householdSpace.id),
+            (!household && q.get('layout') !== 'page') ||
+            state.accounts.some(
+              (a) => a.id === r.account_id && (a.space.id === householdSpace.id) === household,
+            ),
         )
         .map((r) => ({
           ...r,

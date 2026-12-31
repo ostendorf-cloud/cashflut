@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { groupedPayments, paymentRows, type PaymentRow } from '../app/utils/recurring'
+import { groupedPayments, matchesSpace, paymentRows, type PaymentRow } from '../app/utils/recurring'
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
@@ -271,4 +271,14 @@ describe('grouped household payments', () => {
       { id: 'b', amount_eur: total, monthly_eur: total, parts },
     ])
   })
+})
+
+it('separates active, ended and suggested items independently of counting', () => {
+  const items = ['home', 'own', 'own', 'home']
+  for (const view of ['person', 'household']) {
+    expect(items.filter((id) => matchesSpace(id, 'home', view))).toEqual(
+      view === 'person' ? ['own', 'own'] : ['home', 'home'],
+    )
+  }
+  expect(matchesSpace('own', undefined, 'person')).toBe(true)
 })
