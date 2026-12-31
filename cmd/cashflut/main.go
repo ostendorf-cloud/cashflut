@@ -289,6 +289,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() { signIn.Run(background) })
 	jobs.Go(func() { syncs.Run(background) })
+	jobs.Go(func() { worker.RunRates(background, pool, logger) })
 	jobs.Go(func() { depots.Run(background) })
 	jobs.Go(func() { notifications.Run(background) })
 	jobs.Go(func() { suggestions.Run(background) })

@@ -560,6 +560,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if strings.HasSuffix(source.Path, "_interest_tax_settings.sql") {
 			checkInterestTaxMigration(t, conn, provider, source.Version)
 		}
+		if strings.HasSuffix(source.Path, "_exchange_rates.sql") {
+			checkExchangeRates(t, conn, provider, source.Version)
+		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
 		}
@@ -1156,5 +1159,37 @@ func checkContributionUpgrade(t *testing.T, conn *sql.DB) {
  WHERE a.name='joint'`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("wrong contribution categories or personal figures after upgrade: %v", err)
+	}
+}
+
+func checkExchangeRates(t *testing.T, conn *sql.DB, provider *goose.Provider, version int64) {
+	t.Helper()
+	ctx := t.Context()
+	const insert = "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ($1,$2,$3)"
+	for _, row := range [][]any{{"EUR", "2026-03-01", "1"}, {"usd", "2026-03-01", "1"}, {"USD", "infinity", "1"}, {"USD", "2026-03-01", "0"}, {"USD", "2026-03-01", "NaN"}, {"USD", "2026-03-01", "Infinity"}} {
+		if _, err := conn.ExecContext(ctx, insert, row...); err == nil || !strings.Contains(err.Error(), "check constraint") {
+			t.Fatal("expected invalid rate refusal", err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, insert, "USD", "2026-03-01", "1.25"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.ApplyVersion(ctx, version, false); err == nil || !strings.Contains(err.Error(), "Cannot remove exchange rate history") {
+		t.Fatal("expected rollback refusal", err)
+	}
+	var ok bool
+	if err := conn.QueryRowContext(ctx, `
+ SELECT cashflut_eur(-0.005,'EUR',current_date)=-0.01
+ AND cashflut_eur(-45,'USD','2026-03-01')+cashflut_eur(5,'USD','2026-03-03')=-32
+ AND cashflut_eur(125,'USD','2026-03-01')=100
+ AND cashflut_eur(0,'USD','2026-02-28') IS NULL
+ AND cashflut_eur(1,'XXX',current_date) IS NULL
+ AND NOT has_table_privilege('cashflut_app','exchange_rates','DELETE')
+ AND NOT has_column_privilege('cashflut_app','exchange_rates','units_per_eur','UPDATE')
+ AND NOT has_table_privilege('cashflut_accounts','exchange_rates','SELECT')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("invalid valuation or grants", err)
+	}
+	if _, err := conn.ExecContext(ctx, "DELETE FROM exchange_rates"); err != nil {
+		t.Fatal(err)
 	}
 }

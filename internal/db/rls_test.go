@@ -27,7 +27,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 // globalTables have no policy: they hold what is read before the person is known.
-var globalTables = []string{"ai_go_version", "ai_operator_totals", "bank_logos", "goose_db_version", "login_attempts", "users", "web_sessions"}
+var globalTables = []string{"ai_go_version", "ai_operator_totals", "bank_logos", "exchange_rates", "goose_db_version", "login_attempts", "users", "web_sessions"}
 
 func connect(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
