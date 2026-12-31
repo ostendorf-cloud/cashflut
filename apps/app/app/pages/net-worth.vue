@@ -31,7 +31,7 @@ const history = computed(
       (m) => range.value !== 'six' || m.month >= addMonths(choice.value.month, -5),
     ) ?? [],
 )
-const { order, accounts, preferences } = useAccountOrder()
+const { groups, accounts, preferences } = useAccountOrder()
 const currencies = computed(() => netWorth.data.value?.currencies ?? [])
 // Without a known balance there is no figure, not even zero. These accounts stand apart.
 const missing = computed(() => netWorth.data.value?.missing_currencies ?? [])
@@ -173,12 +173,12 @@ const currencyOptions = computed(() =>
           </dl>
         </section>
       </div>
-      <NetWorthAccounts :order="order" :accounts="shown.accounts" :currency="currency" />
+      <NetWorthAccounts :groups="groups" :accounts="shown.accounts" :currency="currency" />
     </template>
     <NetWorthAccounts
       v-for="item in missing"
       :key="item.currency"
-      :order="order"
+      :groups="groups"
       :accounts="item.accounts"
       :currency="item.currency"
       :title="t('netWorth.unknown', { currency: item.currency })"

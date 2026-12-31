@@ -264,7 +264,7 @@ async function leave() {
             @click="accounts.refetch()"
             >{{ t('states.error.retry') }}</UiButton
           >
-          <ul v-else class="divide-y rounded-xl border bg-card">
+          <ul v-else-if="shared.length" class="divide-y rounded-xl border bg-card">
             <AccountRow
               v-for="a in shared"
               :key="a.id"

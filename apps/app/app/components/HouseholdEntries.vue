@@ -26,6 +26,13 @@ const comparison = useComparison(
   () => props.household.id,
   () => month.value,
 )
+const comparisonRows = computed(() => {
+  const shared =
+    accounts.data.value?.items.filter(
+      (account) => account.space.id === props.household.id && account.enabled !== false,
+    ) ?? []
+  return comparison.data.value?.map((line) => ({ ...line, share: commonShare(shared, line) })) ?? []
+})
 const selected = ref<Entry>()
 const open = ref(false)
 const removing = ref(false)
@@ -168,7 +175,7 @@ async function changePicture(id: string, file?: File) {
       <p v-else-if="!comparison.data.value?.length">{{ t('people.empty') }}</p>
       <dl v-else class="flex flex-col gap-2 tabular-nums">
         <template
-          v-for="(line, index) in comparison.data.value"
+          v-for="(line, index) in comparisonRows"
           :key="line.currency + (line.user_id ?? line.person_id)"
         >
           <template
@@ -196,7 +203,7 @@ async function changePicture(id: string, file?: File) {
           >
           <dt class="border-t pt-3 font-medium">
             {{ choices.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label }} ·
-            {{ line.currency }}
+            {{ line.currency }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
           </dt>
           <dd>
             {{

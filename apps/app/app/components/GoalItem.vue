@@ -38,6 +38,9 @@ const nameId = useId()
           >
           <template #default="{ close }"
             ><p>{{ t('goals.target', { amount: amount(goal.amount) }) }}</p>
+            <p v-if="linked">{{ linked.name }}</p>
+            <p v-else-if="goal.state === 'unlinked'">{{ t('goals.accountGone') }}</p>
+            <p v-else-if="!goal.account_id">{{ t('reports.manual') }}</p>
             <p v-if="goal.saved">
               {{ amount(goal.saved) }} {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}
             </p>
@@ -90,9 +93,10 @@ const nameId = useId()
         {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}
       </p>
       <div class="flex items-center gap-2">
-        <StatisticsBar :length="savedLength(goal)" /><span class="text-sm tabular-nums">{{
-          percent(String(Math.round(savedLength(goal))))
-        }}</span>
+        <StatisticsBar :length="savedLength(goal)" /><span
+          class="shrink-0 text-sm whitespace-nowrap tabular-nums"
+          >{{ percent(String(Math.round(savedLength(goal)))) }}</span
+        >
       </div>
     </template>
     <template v-else>

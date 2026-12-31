@@ -97,3 +97,14 @@ export function useComparison(id: () => string, month: () => string) {
       ),
   })
 }
+
+/** A percentage describes the whole comparison only if all shared accounts agree. */
+export function commonShare(accounts: Schemas['Account'][], line: Schemas['HouseholdComparison']) {
+  const shares = accounts.map((account) =>
+    line.user_id
+      ? account.shares.find((s) => s.user_id === line.user_id)?.percent
+      : account.person_shares?.find((s) => s.person_id === line.person_id)?.percent,
+  )
+  const first = shares[0]
+  return first && shares.every((s) => s && sameAmount(first, s)) ? first : undefined
+}

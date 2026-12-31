@@ -172,6 +172,10 @@ async function reportPictures(browser: Browser, directory: string) {
           }
           await page.goto(app + '/de-DE/' + name)
           await page.locator('main h2').first().waitFor({ state: 'attached' })
+          if (name === 'household') await page.locator('main dl').first().waitFor()
+          if (['statistics', 'forecast', 'net-worth'].includes(name))
+            await page.locator('main [role="img"] svg').first().waitFor()
+          await page.evaluate(() => document.fonts.ready)
           await capture()
           if (name === 'budgets' || name === 'goals') {
             await page.locator('main button[data-ui-detail-trigger]').first().click()
