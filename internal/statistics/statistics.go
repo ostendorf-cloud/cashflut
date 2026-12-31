@@ -71,7 +71,8 @@ type Currency struct {
 type Item struct {
 	Transaction sqlcgen.ListTransactionsRow
 	// Counted is what it counts in the view.
-	Counted string
+	Counted    string
+	CountedEUR string
 }
 
 // Filter says which transactions make up a figure. The months are YYYY-MM, both included.
@@ -313,9 +314,9 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 		return items, next, nil
 	}
 	ids := make([]uuid.UUID, len(counted))
-	amounts := make(map[uuid.UUID]string, len(counted))
+	amounts := make(map[uuid.UUID]sqlcgen.ListCountedTransactionsRow, len(counted))
 	for i, row := range counted {
-		ids[i], amounts[row.TransactionID] = row.TransactionID, row.CountedAmount
+		ids[i], amounts[row.TransactionID] = row.TransactionID, row
 	}
 	rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, Ids: ids, MaxRows: int32(len(ids))}) //nolint:gosec // At most 200.
 	if err != nil {
@@ -323,13 +324,13 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 	}
 	// Both lists are ordered by booking date and ID.
 	for _, t := range rows {
-		items = append(items, Item{Transaction: t, Counted: amounts[t.ID]})
+		items = append(items, Item{Transaction: t, Counted: amounts[t.ID].CountedAmount, CountedEUR: amounts[t.ID].CountedEur})
 	}
 	return items, next, nil
 }
 
 // Month reads the overview and its latest bookings from the same counted shares as the drill-down.
-func (s *Service) Month(ctx context.Context, userID uuid.UUID, view, month string, account *uuid.UUID) ([]Currency, []Item, error) {
+func (s *Service) Month(ctx context.Context, userID uuid.UUID, view, month string, account *uuid.UUID, reportEUR bool) ([]Currency, []Item, error) {
 	day, err := firstDay(month)
 	if err != nil {
 		return nil, nil, err
@@ -340,17 +341,17 @@ func (s *Service) Month(ctx context.Context, userID uuid.UUID, view, month strin
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}
-		months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view, AccountID: account})
+		months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
 		if err != nil {
 			return fmt.Errorf("sum monthly bookings: %w", err)
 		}
-		categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view, AccountID: account})
+		categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
 		if err != nil {
 			return fmt.Errorf("sum monthly categories: %w", err)
 		}
 		currencies = join(months, categories, nil, nil, nil)
 		const limit = 4
-		rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, AccountID: account, FromMonth: day, ToMonth: day, Sides: sides["after_saving"], MaxRows: limit})
+		rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, ReportEur: reportEUR, AccountID: account, FromMonth: day, ToMonth: day, Sides: sides["after_saving"], MaxRows: limit})
 		if err != nil {
 			return fmt.Errorf("list recent bookings: %w", err)
 		}

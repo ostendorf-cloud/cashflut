@@ -1554,3 +1554,59 @@ func TestContributionHistory(t *testing.T) {
 		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
 	}
 }
+
+func TestOverviewEuroAndIncompleteAlert(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.manualAccount("Cash", "cash", "100")
+	var usd gen.Account
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": today()}, http.StatusCreated, &usd)
+	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	check := func(want string, count int) {
+		t.Helper()
+		var report gen.MoneyOverview
+		p.get("/v1/overview?reporting=EUR", &report)
+		if len(report.Currencies) != 1 || report.Currencies[0].Currency != "EUR" {
+			t.Fatal("expected a single EUR breakdown")
+		}
+		remaining := report.Currencies[0].Remaining
+		if want == "" && remaining != nil || want != "" && (remaining == nil || *remaining != want) {
+			t.Fatal("incorrect remainder")
+		}
+		due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(201, 1)})
+		if err != nil || len(due) != count {
+			t.Fatal("unexpected alerts", err)
+		}
+	}
+	check("", 0)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	check("200.00", 1)
+}
+
+func TestOverviewEuroMonthlyShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.newAccount("Cash", "EUR", giroIBAN)
+	dollars := p.newAccount("Dollars", "USD", "")
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	p.book(cash.Id, "2025-06-01", "100", "Income")
+	p.book(dollars.Id, "2025-06-02", "-45", "Shop", category)
+	p.book(dollars.Id, "2025-06-03", "5", "Shop", category)
+	check := func(excluded int, spent, remaining string) {
+		t.Helper()
+		var report gen.MoneyOverview
+		p.get("/v1/overview?month=2025-06&reporting=EUR", &report)
+		if report.ExcludedBookings == nil || *report.ExcludedBookings != excluded || report.Monthly == nil || len(*report.Monthly) != 1 {
+			t.Fatal("incorrect month coverage")
+		}
+		m := (*report.Monthly)[0]
+		if m.Currency != "EUR" || fixed(t, m.Spending) != spent || fixed(t, m.Remainder) != remaining {
+			t.Fatal("incorrect combined month")
+		}
+	}
+	check(2, "0.00", "100.00")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25)")
+	check(0, "32.00", "68.00")
+}

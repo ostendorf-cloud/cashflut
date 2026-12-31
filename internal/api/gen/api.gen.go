@@ -2075,6 +2075,21 @@ func (e ExportRecurringParamsOrder) Valid() bool {
 	}
 }
 
+// Defines values for GetOverviewParamsReporting.
+const (
+	GetOverviewParamsReportingEUR GetOverviewParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetOverviewParamsReporting enum.
+func (e GetOverviewParamsReporting) Valid() bool {
+	switch e {
+	case GetOverviewParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRecipientParamsSide.
 const (
 	GetRecipientParamsSideIncome   GetRecipientParamsSide = "income"
@@ -7183,7 +7198,7 @@ type MemberRegistration struct {
 
 // MoneyOverview Money left through month end or the day before the next selected salary.
 type MoneyOverview struct {
-	// Currencies One breakdown per selected currency.
+	// Currencies One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder.
 	Currencies []OverviewCurrency `json:"currencies"`
 
 	// Cutoff Last day included.
@@ -7193,6 +7208,11 @@ type MoneyOverview struct {
 
 	// Defaults Default inclusion of each visible account before individual choices.
 	Defaults []AccountChoice `json:"defaults"`
+
+	// ExcludedBookings Number of distinct counted bookings in the selected month without a valuation in EUR reporting.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
 
 	// Fallback A selected salary was unavailable.
 	//
@@ -7477,10 +7497,25 @@ type OverviewLine struct {
 	// Examples: true
 	Late *bool `json:"late,omitempty"`
 
+	// MissingRate The balance or occurrence has no eligible quote. Its EUR amount is absent.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// Name Account or recurring item.
 	//
 	// Examples: Rent
 	Name string `json:"name"`
+
+	// OriginalAmount Signed decimal before conversion, for foreign lines in EUR reporting.
+	//
+	// Examples: -45.00
+	OriginalAmount *string `json:"original_amount,omitempty"`
+
+	// OriginalCurrency Currency of the original line before conversion.
+	//
+	// Examples: USD
+	OriginalCurrency *string `json:"original_currency,omitempty"`
 
 	// TargetId Contract or income for this occurrence.
 	//
@@ -9640,6 +9675,11 @@ type StatisticsTransaction struct {
 	// Examples: -6.17
 	CountedAmount string `json:"counted_amount"`
 
+	// CountedEur Signed decimal after attribution, repayment adjustments and conversion at the booking date. Absent without an eligible rate or in native reporting.
+	//
+	// Examples: -36.00
+	CountedEur *string `json:"counted_eur,omitempty"`
+
 	// Transaction A booked transaction.
 	Transaction Transaction `json:"transaction"`
 }
@@ -10642,6 +10682,9 @@ type ListOpenPurchasesParams struct {
 
 // GetOverviewParams defines parameters for GetOverview.
 type GetOverviewParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetOverviewParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Month UTC calendar month for booked figures, including the first and last day. Defaults to this month.
 	Month *string `form:"month,omitempty" json:"month,omitempty"`
 
@@ -10651,6 +10694,9 @@ type GetOverviewParams struct {
 	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 }
+
+// GetOverviewParamsReporting defines parameters for GetOverview.
+type GetOverviewParamsReporting string
 
 // ListPendingTransactionsParams defines parameters for ListPendingTransactions.
 type ListPendingTransactionsParams struct {
@@ -15287,6 +15333,19 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetOverviewParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "month" -------------
 

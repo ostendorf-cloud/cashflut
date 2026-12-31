@@ -4037,6 +4037,7 @@ paths:
       summary: "Monthly bookings and available money"
       description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "month"
           in: "query"
           description: "UTC calendar month for booked figures, including the first and last day. Defaults to this month."
@@ -12651,6 +12652,11 @@ components:
       description: "Money left through month end or the day before the next selected salary."
       required: ["cutoff", "currencies", "settings", "fallback", "upcoming", "defaults"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Number of distinct counted bookings in the selected month without a valuation in EUR reporting."
+          examples: [1]
         monthly:
           type: "array"
           description: "Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering."
@@ -12688,7 +12694,7 @@ components:
           examples: ["2026-06-30"]
         currencies:
           type: "array"
-          description: "One breakdown per selected currency."
+          description: "One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder."
           items:
             $ref: "#/components/schemas/OverviewCurrency"
     OverviewCurrency:
@@ -12714,6 +12720,18 @@ components:
       description: "A balance, occurrence or excluded account."
       required: ["account_id", "name", "kind", "currency"]
       properties:
+        original_amount:
+          type: "string"
+          description: "Signed decimal before conversion, for foreign lines in EUR reporting."
+          examples: ["-45.00"]
+        original_currency:
+          type: "string"
+          description: "Currency of the original line before conversion."
+          examples: ["USD"]
+        missing_rate:
+          type: "boolean"
+          description: "The balance or occurrence has no eligible quote. Its EUR amount is absent."
+          examples: [true]
         target_id: { type: "string", format: "uuid", description: "Contract or income for this occurrence.", examples: ["01970000-0000-7000-8000-000000000001"] }
         late:
           type: "boolean"
@@ -16389,6 +16407,10 @@ components:
       description: "A transaction behind a figure."
       required: ["transaction", "counted_amount"]
       properties:
+        counted_eur:
+          type: "string"
+          description: "Signed decimal after attribution, repayment adjustments and conversion at the booking date. Absent without an eligible rate or in native reporting."
+          examples: ["-36.00"]
         transaction:
           $ref: "#/components/schemas/Transaction"
         counted_amount:

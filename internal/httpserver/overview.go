@@ -11,6 +11,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
@@ -30,7 +31,11 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	if r.Params.View != nil {
 		view = string(*r.Params.View)
 	}
-	booked, recent, err := a.Statistics.Month(ctx, id, view, month, r.Params.AccountId)
+	reportEUR := r.Params.Reporting != nil
+	if reportEUR && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	booked, recent, err := a.Statistics.Month(ctx, id, view, month, r.Params.AccountId, reportEUR)
 	if err != nil {
 		return nil, err
 	}
@@ -49,17 +54,32 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	if err != nil {
 		return nil, err
 	}
+	if reportEUR {
+		totals, err = overview.Euro(ctx, a.Pool, today, totals)
+		if err != nil {
+			return nil, err
+		}
+	}
 	settings := toPreferences(signals.Preferences)
 	out := gen.GetOverview200JSONResponse{
 		Settings: settings, Fallback: signals.Fallback, Defaults: []gen.AccountChoice{},
 		Upcoming: []gen.OverviewLine{}, Cutoff: signals.Cutoff.Format(time.DateOnly),
 		Currencies: []gen.OverviewCurrency{},
 	}
+	if reportEUR {
+		out.ExcludedBookings = new(int)
+	}
 	monthly := []gen.OverviewMonth{}
 	for _, currency := range booked {
 		for _, m := range currency.Months {
 			if m.Month != month {
 				continue
+			}
+			if reportEUR {
+				*out.ExcludedBookings += int(m.Excluded)
+				if m.Excluded > 0 && m.Valued == 0 {
+					continue
+				}
 			}
 			entry := gen.OverviewMonth{Currency: m.Currency, Income: m.Income, Spending: m.Spending, Saved: m.Saved, Remainder: m.AfterSaving, Categories: []gen.StatisticsSubcategory{}}
 			for _, cat := range currency.Categories {
@@ -70,7 +90,7 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	}
 	latest := []gen.StatisticsTransaction{}
 	for _, item := range recent {
-		latest = append(latest, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted})
+		latest = append(latest, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted, CountedEur: optional(item.CountedEUR)})
 	}
 	next := []gen.OverviewLine{}
 	for _, p := range overview.Next(outlook, today, r.Params.AccountId) {
@@ -101,7 +121,7 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		}
 		for _, l := range c.Lines {
 			x.Lines = append(x.Lines, gen.OverviewLine{
-				Currency: c.Code, AccountId: l.AccountID, Name: l.Name, Kind: gen.OverviewLineKind(l.Kind),
+				OriginalAmount: optional(l.OriginalAmount), OriginalCurrency: optional(l.OriginalCurrency), MissingRate: missingRate(l.MissingRate), Currency: c.Code, AccountId: l.AccountID, Name: l.Name, Kind: gen.OverviewLineKind(l.Kind),
 				Amount: optional(l.Amount), Due: contractDay(l.Due), Late: &l.Late,
 			})
 		}
@@ -124,4 +144,11 @@ func overviewLine(p contract.Payment) gen.OverviewLine {
 		TargetId: &p.Target, Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
 		Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due), Late: &p.Late,
 	}
+}
+
+func missingRate(missing bool) *bool {
+	if missing {
+		return &missing
+	}
+	return nil
 }

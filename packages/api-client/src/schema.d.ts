@@ -7939,6 +7939,11 @@ export interface components {
         };
         /** @description Money left through month end or the day before the next selected salary. */
         MoneyOverview: {
+            /**
+             * @description Number of distinct counted bookings in the selected month without a valuation in EUR reporting.
+             * @example 1
+             */
+            excluded_bookings?: number;
             /** @description Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering. */
             monthly?: components["schemas"]["OverviewMonth"][];
             /** @description The four latest counted bookings in the requested month, view and account. */
@@ -7960,7 +7965,7 @@ export interface components {
              * @example 2026-06-30
              */
             cutoff: string;
-            /** @description One breakdown per selected currency. */
+            /** @description One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder. */
             currencies: components["schemas"]["OverviewCurrency"][];
         };
         /** @description Balances plus income less costs and savings. */
@@ -7980,6 +7985,21 @@ export interface components {
         };
         /** @description A balance, occurrence or excluded account. */
         OverviewLine: {
+            /**
+             * @description Signed decimal before conversion, for foreign lines in EUR reporting.
+             * @example -45.00
+             */
+            original_amount?: string;
+            /**
+             * @description Currency of the original line before conversion.
+             * @example USD
+             */
+            original_currency?: string;
+            /**
+             * @description The balance or occurrence has no eligible quote. Its EUR amount is absent.
+             * @example true
+             */
+            missing_rate?: boolean;
             /**
              * Format: uuid
              * @description Contract or income for this occurrence.
@@ -11568,6 +11588,11 @@ export interface components {
         };
         /** @description A transaction behind a figure. */
         StatisticsTransaction: {
+            /**
+             * @description Signed decimal after attribution, repayment adjustments and conversion at the booking date. Absent without an eligible rate or in native reporting.
+             * @example -36.00
+             */
+            counted_eur?: string;
             transaction: components["schemas"]["Transaction"];
             /**
              * @description What it counts in the view, with the sign of the booking.
@@ -16036,6 +16061,8 @@ export interface operations {
     getOverview: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description UTC calendar month for booked figures, including the first and last day. Defaults to this month.
                  * @example 2026-12

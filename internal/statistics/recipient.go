@@ -175,7 +175,7 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 		}
 		counted := make([]sqlcgen.ListCountedTransactionsRow, len(payments))
 		for i, r := range payments {
-			counted[i] = sqlcgen.ListCountedTransactionsRow(r)
+			counted[i] = sqlcgen.ListCountedTransactionsRow{TransactionID: r.TransactionID, BookingDate: r.BookingDate, CountedAmount: r.CountedAmount}
 		}
 		out.Payments, out.Next, e = pageItems(ctx, q, user, counted, limit)
 		return e
