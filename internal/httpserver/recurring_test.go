@@ -1474,12 +1474,15 @@ func TestPaidUpContractPage(t *testing.T) {
 }
 
 type receiptTrace struct {
-	reads int
+	matches, batches int
 }
 
 func (r *receiptTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, "-- name: ContributionReceipts ") {
-		r.reads++
+	if strings.Contains(data.SQL, "FROM contribution_matches m") && strings.Contains(data.SQL, "WITH schedules AS") {
+		r.matches++
+	}
+	if data.SQL == "FETCH FORWARD 10000 FROM contribution_receipts" {
+		r.batches++
 	}
 	return ctx
 }
@@ -1531,10 +1534,17 @@ func TestContributionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if trace.reads != 1 {
-		t.Fatalf("forecast read contribution history %d times, want once", trace.reads)
+	if trace.matches != 1 || trace.batches < 5 {
+		t.Fatalf("forecast ran %d matches and %d fetches, want one match and at least five fetches", trace.matches, trace.batches)
 	}
-	if len(outlook.Paid) != 40001 || slices.Contains(outlook.Paid, uuid.Nil) {
+	seen := make(map[uuid.UUID]bool, len(outlook.Paid))
+	for _, id := range outlook.Paid {
+		if id == uuid.Nil || seen[id] {
+			t.Fatal("missing or repeated forecast receipt")
+		}
+		seen[id] = true
+	}
+	if len(outlook.Paid) != 40001 {
 		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
 	}
 }
