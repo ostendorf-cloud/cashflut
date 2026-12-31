@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/forecast"
 )
 
@@ -51,12 +52,20 @@ func (a *api) GetForecast(ctx context.Context, r gen.GetForecastRequestObject) (
 		return nil, err
 	}
 	defer leave()
-	f, err := a.Forecasts.Get(ctx, userFrom(ctx).ID, string(r.Params.View))
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	f, err := a.Forecasts.Report(ctx, userFrom(ctx).ID, string(r.Params.View), r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.GetForecast200JSONResponse{
 		View: gen.StatisticsView(f.View), Today: f.Today.Format(time.DateOnly), Currencies: []gen.ForecastCurrency{},
+	}
+	if r.Params.Reporting != nil {
+		count := int(f.Excluded)
+		out.ExcludedBookings = &count
+		out.MissingInputs = &f.MissingInputs
 	}
 	for _, c := range f.Currencies {
 		out.Currencies = append(out.Currencies, toForecastCurrency(c))

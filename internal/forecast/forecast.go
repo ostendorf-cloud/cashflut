@@ -58,9 +58,11 @@ func New(pool *pgxpool.Pool, contracts *contract.Service, now func() time.Time) 
 
 // Forecast is the one of a view. Every amount is a decimal with two digits.
 type Forecast struct {
-	View       string
-	Today      time.Time
-	Currencies []Currency
+	Excluded      int64
+	MissingInputs bool
+	View          string
+	Today         time.Time
+	Currencies    []Currency
 }
 
 // Currency is the forecast of one currency.
@@ -102,6 +104,7 @@ type counted struct {
 
 // data is what one read of the database returns.
 type data struct {
+	incomplete  bool
 	interestIDs []uuid.UUID
 	afterTax    bool
 	currencies  map[string]*counted
@@ -181,7 +184,7 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 	return out, units, nil
 }
 
-func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
+func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID, reportEUR bool) (out data, err error) {
 	until := firstOfMonth(today).AddDate(0, horizon+1, -1)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		accountRows, err := db.ReportAccounts(ctx, q, userID)
@@ -305,7 +308,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		slices.SortFunc(excludedIDs, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 		excludedIDs = slices.Compact(excludedIDs)
 		flows, err := q.ListUsualFlows(ctx, sqlcgen.ListUsualFlowsParams{
-			Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountUnits: units, ExcludedIds: excludedIDs,
+			ReportEur: reportEUR, Today: today.Format(time.DateOnly), View: view, UserID: userID, AccountUnits: units, ExcludedIds: excludedIDs,
 		})
 		if err != nil {
 			return fmt.Errorf("read the usual flows: %w", err)
@@ -317,6 +320,7 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 		if err != nil {
 			return fmt.Errorf("read the goals: %w", err)
 		}
+		needs := map[string][]string{}
 		for _, row := range goals {
 			// The view of a person counts the goals of the personal space only.
 			if (row.SpaceKind == Household) != (view == Household) {
@@ -333,10 +337,17 @@ func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today
 			if amount.Sign() == 0 {
 				continue
 			}
+			if reportEUR {
+				needs[g.Currency] = append(needs[g.Currency], g.PerMonth)
+				continue
+			}
 			if out.needs[g.Currency] == nil {
 				out.needs[g.Currency] = new(big.Rat)
 			}
 			out.needs[g.Currency].Add(out.needs[g.Currency], amount)
+		}
+		if reportEUR {
+			return out.combine(ctx, q, today, view, all, needs)
 		}
 		return nil
 	})
@@ -402,6 +413,11 @@ func (d data) currency(code string, today time.Time, payments, receipts []contra
 
 // Get returns the forecast of a view. A person without a household has none of the household.
 func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out Forecast, err error) {
+	return s.Report(ctx, userID, view, false)
+}
+
+// Report retains native matching and combines only eligible accounts and open payments.
+func (s *Service) Report(ctx context.Context, userID uuid.UUID, view string, reportEUR bool) (out Forecast, err error) {
 	if view != Person && view != Household {
 		return out, fault.Invalid
 	}
@@ -414,7 +430,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 		return out, err
 	}
 	paidIDs := append([]uuid.UUID{}, outlook.Paid...)
-	got, err := s.read(ctx, userID, view, today, paidIDs)
+	got, err := s.read(ctx, userID, view, today, paidIDs, reportEUR)
 	if err != nil {
 		return out, err
 	}
@@ -436,6 +452,13 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 	}
 	payments, receipts, hints := eligible(outlook.Payments), eligible(outlook.Receipts), eligible(outlook.Suggestions)
 	out = Forecast{View: view, Today: today, Currencies: []Currency{}}
+	if reportEUR {
+		if err := got.schedule(ctx, sqlcgen.New(s.pool), today, payments, receipts, hints); err != nil {
+			return out, err
+		}
+		out.MissingInputs = got.incomplete
+		out.Excluded = got.flows["EUR"].ExcludedBookings
+	}
 	for _, code := range slices.Sorted(maps.Keys(got.currencies)) {
 		c, err := got.currency(code, today, payments[code], receipts[code])
 		c.SuggestIncome = len(hints[code]) > 0 && len(receipts[code]) == 0

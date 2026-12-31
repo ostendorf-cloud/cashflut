@@ -9536,6 +9536,16 @@ export interface components {
         };
         /** @description The forecast of the liquid money of a view. */
         Forecast: {
+            /**
+             * @description Distinct unvalued bookings in the common EUR history, after scheduled exclusions.
+             * @example 1
+             */
+            excluded_bookings?: number;
+            /**
+             * @description A balance, planned payment or savings target lacks a rate for EUR reporting.
+             * @example true
+             */
+            missing_inputs?: boolean;
             view: components["schemas"]["StatisticsView"];
             /**
              * @description The day it starts from, in UTC.
@@ -17139,6 +17149,8 @@ export interface operations {
     getForecast: {
         parameters: {
             query: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description person: the own accounts and the own part of the household ones. household: the household accounts in full.
                  * @example person

@@ -2090,6 +2090,21 @@ func (e ExportRecurringParamsOrder) Valid() bool {
 	}
 }
 
+// Defines values for GetForecastParamsReporting.
+const (
+	GetForecastParamsReportingEUR GetForecastParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetForecastParamsReporting enum.
+func (e GetForecastParamsReporting) Valid() bool {
+	switch e {
+	case GetForecastParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetNetWorthParamsReporting.
 const (
 	GetNetWorthParamsReportingEUR GetNetWorthParamsReporting = "EUR"
@@ -5954,6 +5969,16 @@ type FileStorageState string
 type Forecast struct {
 	// Currencies One entry per currency of the counted accounts.
 	Currencies []ForecastCurrency `json:"currencies"`
+
+	// ExcludedBookings Distinct unvalued bookings in the common EUR history, after scheduled exclusions.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
+	// MissingInputs A balance, planned payment or savings target lacks a rate for EUR reporting.
+	//
+	// Examples: true
+	MissingInputs *bool `json:"missing_inputs,omitempty"`
 
 	// Today The day it starts from, in UTC.
 	//
@@ -10720,9 +10745,15 @@ type ExportRecurringParamsOrder string
 
 // GetForecastParams defines parameters for GetForecast.
 type GetForecastParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetForecastParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View person: the own accounts and the own part of the household ones. household: the household accounts in full.
 	View StatisticsView `form:"view" json:"view"`
 }
+
+// GetForecastParamsReporting defines parameters for GetForecast.
+type GetForecastParamsReporting string
 
 // ListGoalsParams defines parameters for ListGoals.
 type ListGoalsParams struct {
@@ -14589,6 +14620,19 @@ func (siw *ServerInterfaceWrapper) GetForecast(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetForecastParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "view" -------------
 

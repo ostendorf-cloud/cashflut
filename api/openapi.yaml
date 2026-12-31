@@ -5088,6 +5088,7 @@ paths:
       summary: "The forecast of the liquid money"
       description: "Per currency the balance of the current, savings, cash and card accounts, an estimate of it for the end of this month and of the 12 months after it with a range, and whether what is usually left is enough for the savings goals. It needs 3 full months of transactions. 404 for household without one."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: true
@@ -14325,6 +14326,15 @@ components:
       description: "The forecast of the liquid money of a view."
       required: ["view", "today", "currencies"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct unvalued bookings in the common EUR history, after scheduled exclusions."
+          examples: [1]
+        missing_inputs:
+          type: "boolean"
+          description: "A balance, planned payment or savings target lacks a rate for EUR reporting."
+          examples: [true]
         view:
           $ref: "#/components/schemas/StatisticsView"
         today:

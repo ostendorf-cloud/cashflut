@@ -34,7 +34,8 @@ WITH chosen AS (
         AND b.booked_month = chosen.month - make_interval(months => g.n)
     GROUP BY a.currency, a.id
 ), spans AS (
-    SELECT currency, min(covered)::int AS full_months FROM coverage GROUP BY currency
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE currency END::text AS currency,
+           min(covered)::int AS full_months FROM coverage GROUP BY 1
 ), selected AS MATERIALIZED (
     SELECT v.transaction_id, v.booking_date, v.currency, v.amount, v.side,
            o.id IS NULL AS receipt
@@ -48,19 +49,23 @@ WITH chosen AS (
           WHERE s.id = v.space_id AND s.kind = 'household' AND pref.household_mode = 'contributions'
       )))
 ), flows AS (
-    SELECT t.currency, t.booking_date,
+    SELECT t.id AS transaction_id, t.currency, t.booking_date,
            CASE WHEN @view = 'household' THEN t.amount ELSE sign(t.amount) * t.personal END AS amount
     FROM own o CROSS JOIN chosen
     JOIN report_balances t ON t.account_id = o.id AND t.currency = o.currency
         AND t.booking_date >= chosen.month - interval '12 months' AND t.booking_date < chosen.month
     WHERE t.user_id = @user_id AND t.id <> ALL(@excluded_ids::uuid[])
     UNION ALL
-    SELECT currency, booking_date, amount FROM selected WHERE receipt
+    SELECT transaction_id, currency, booking_date, amount FROM selected WHERE receipt
+), valued AS MATERIALIZED (
+    SELECT transaction_id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE currency END::text AS currency, booking_date,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(amount,currency,booking_date) ELSE amount END AS amount
+    FROM flows
 ), booked AS (
     SELECT t.currency, date_trunc('month', t.booking_date)::date AS month,
            sum(t.amount) AS net, sum(t.amount)
                FILTER (WHERE NOT chosen.last_day AND extract(day FROM t.booking_date) > extract(day FROM chosen.today)) AS rest
-    FROM flows t CROSS JOIN chosen
+    FROM valued t CROSS JOIN chosen
     GROUP BY t.currency, date_trunc('month', t.booking_date)::date
 ), months AS (
     -- Also the months without a booking.
@@ -74,7 +79,11 @@ WITH chosen AS (
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'spending'), 0) / p.full_months AS spending,
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0) / p.full_months AS saved
     FROM spans p CROSS JOIN chosen
-    JOIN selected v ON v.currency = p.currency
+    JOIN (
+        SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE currency END::text AS currency, booking_date, side,
+               CASE WHEN @report_eur::boolean THEN cashflut_eur(amount,currency,booking_date) ELSE amount END AS amount
+        FROM selected
+    ) v ON v.currency = p.currency
         AND v.booking_date >= chosen.month - make_interval(months => p.full_months)
     WHERE p.full_months > 0
     GROUP BY p.currency, p.full_months
@@ -82,7 +91,9 @@ WITH chosen AS (
     SELECT currency, full_months, avg(net) AS net, avg(rest) AS rest, COALESCE(var_samp(net), 0) AS variance
     FROM months GROUP BY currency, full_months
 )
-SELECT s.currency, s.full_months::int AS full_months, s.net::text AS net, s.rest::text AS rest, s.variance::text AS variance,
+SELECT s.currency, s.full_months::int AS full_months,
+       (SELECT count(DISTINCT v.transaction_id) FROM valued v CROSS JOIN chosen
+        WHERE @report_eur::boolean AND v.amount IS NULL AND v.booking_date >= chosen.month - make_interval(months => s.full_months))::bigint AS excluded_bookings, s.net::text AS net, s.rest::text AS rest, s.variance::text AS variance,
        COALESCE(c.income, 0)::text AS income, COALESCE(c.spending, 0)::text AS spending, COALESCE(c.saved, 0)::text AS saved,
        (s.net - COALESCE(c.income - c.spending - c.saved, 0))::text AS moved
 FROM sums s LEFT JOIN counted c ON c.currency = s.currency
