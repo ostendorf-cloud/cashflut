@@ -1225,3 +1225,31 @@ func TestHouseholdCounting(t *testing.T) {
 	a.do(http.MethodPut, path, gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	check(a, "share")
 }
+
+func TestMemberContributionSchedule(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "current", "100")
+	a.share(joint.Id, h.Id, nil)
+	input := incomeBody(joint.Id, "800", today()[:8]+"01")
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	for _, p := range []*person{a, b} {
+		p.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	}
+	var own, other, shared gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &own)
+	b.get("/v1/recurring?layout=page", &other)
+	b.get("/v1/recurring?view=household&layout=page", &shared)
+	if len(own.Totals) != 1 || own.Totals[0].Fixed != "800.00" || own.Totals[0].Income != "0.00" || len(*own.Rows) != 1 || (*own.Rows)[0].Name != "Joint" {
+		t.Fatal("missing contribution by destination")
+	}
+	if len(other.Totals) != 0 || len(shared.Totals) != 1 || shared.Totals[0].Income != "800.00" {
+		t.Fatal("wrong member or household totals")
+	}
+	if s := a.summary("person"); len(s.Totals) != 1 || s.Totals[0].FixedPerMonth != "800.00" {
+		t.Fatal("summary differs from contribution row")
+	}
+}

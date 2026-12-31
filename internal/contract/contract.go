@@ -342,11 +342,11 @@ func (s *Service) Summary(ctx context.Context, userID uuid.UUID, scope Scope) (o
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.read(ctx, userID, scope, needs(ctx, userID, scope))
+	v, err := s.recurring(ctx, userID, scope, time.Time{}, time.Time{})
 	if err != nil {
 		return out, err
 	}
-	return Summarize(v.states, scope, s.today()), nil
+	return Summarize(v.States, scope, s.today()), nil
 }
 
 // Overview reads once and returns the contracts that have not ended, and the sums of the same
@@ -364,11 +364,21 @@ func (s *Service) overview(ctx context.Context, userID uuid.UUID, scope Scope, w
 	if scope != Person && scope != Household {
 		return nil, Summary{}, fault.Invalid
 	}
-	v, err := s.read(ctx, userID, scope, nil)
-	if err != nil {
-		return nil, Summary{}, fmt.Errorf("list the contracts: %w", err)
+	var entries []State
+	if space == nil && withHousehold && scope == Person {
+		v, err := s.recurring(ctx, userID, scope, time.Time{}, time.Time{})
+		if err != nil {
+			return nil, Summary{}, err
+		}
+		entries = v.States
+	} else {
+		v, err := s.read(ctx, userID, scope, nil)
+		if err != nil {
+			return nil, Summary{}, fmt.Errorf("list the contracts: %w", err)
+		}
+		entries = v.states
 	}
-	states := slices.DeleteFunc(v.states, func(x State) bool {
+	states := slices.DeleteFunc(entries, func(x State) bool {
 		return space != nil && x.SpaceID != *space || x.Ended || (x.Household && !withHousehold) || (scope == Household && !x.Household) ||
 			(scope == Person && x.Share.Sign() == 0)
 	})
