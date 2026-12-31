@@ -12,7 +12,7 @@ const detail = useTransactionDetail(props.id, false)
 const booking = computed(() =>
   detail.data.value && 'booking_date' in detail.data.value ? detail.data.value : null,
 )
-const accounts = useAccountsQuery()
+
 const filter = computed(() =>
   booking.value
     ? recipientFilter(
@@ -39,14 +39,6 @@ const views = computed(() => [
 const sides = computed(() =>
   ['income', 'spending', 'saved'].map((value) => ({ value, label: t(`statistics.figure.${value}`) })),
 )
-const currencies = computed(() => {
-  const units = new Set([filter.value?.currency, booking.value?.currency])
-  for (const account of accounts.data.value?.items ?? []) {
-    units.add(account.currency)
-    for (const balance of account.balances) units.add(balance.currency)
-  }
-  return [...units].flatMap((value) => (value && value !== 'XXX' ? [{ value, label: value }] : []))
-})
 function field(key: keyof RecipientFilter) {
   return computed({
     get: () => filter.value?.[key] ?? '',
@@ -65,7 +57,7 @@ function field(key: keyof RecipientFilter) {
 }
 const view = field('view'),
   side = field('side'),
-  currency = field('currency'),
+  currency = 'EUR',
   from = field('from'),
   to = field('to')
 useHead({ title: () => t('recipient.title') })
@@ -104,10 +96,10 @@ useHead({ title: () => t('recipient.title') })
           :options="views"
         />
         <SelectField v-model="side" :label="t('recipient.side')" :options="sides" />
-        <SelectField v-model="currency" :label="t('statistics.filter.currency')" :options="currencies" />
       </div>
     </template>
     <template v-if="report">
+      <ExcludedBookings :count="report.excluded_bookings" />
       <section class="grid gap-3">
         <h2 class="text-lg font-semibold">
           {{ t('recipient.total', { count: report.count, amount: signedMoney(report.total, currency) }) }}
@@ -146,8 +138,8 @@ useHead({ title: () => t('recipient.title') })
               {{ item.transaction.account_name }}</span
             >
             <SignedAmount
-              :amount="item.counted_amount"
-              :currency="currency"
+              :amount="item.counted_eur ?? item.counted_amount"
+              :currency="item.counted_eur ? currency : item.transaction.currency"
               :transfer="item.transaction.own_transfer"
             />
           </NuxtLink>

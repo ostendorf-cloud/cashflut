@@ -91,7 +91,7 @@ export function useRepaymentLists() {
     query: async ({ pageParam, signal }) =>
       body(
         await $api.GET('/v1/open-purchases', {
-          params: { query: { cursor: pageParam || undefined } },
+          params: { query: { reporting: 'EUR', cursor: pageParam || undefined } },
           signal,
         }),
       ),

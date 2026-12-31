@@ -43,12 +43,13 @@ function lengths(categories: Schemas['ProjectCategory'][]) {
 const rows = computed(
   () =>
     transactions.data.value?.pages.flatMap((page) =>
-      page.items.map(({ transaction, counted_amount }) => ({
+      page.items.map(({ transaction, counted_amount, counted_eur }) => ({
         ...transaction,
         category_id: undefined,
         suggestion: null,
         project_ids: undefined,
         counted_amount,
+        counted_eur,
       })),
     ) ?? [],
 )

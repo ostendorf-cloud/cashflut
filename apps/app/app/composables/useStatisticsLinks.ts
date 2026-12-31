@@ -8,7 +8,7 @@ export function useStatisticsLinks(choice: MaybeRefOrGetter<StatisticsChoice>) {
   const list = (filter: FigureFilter) =>
     localePath({
       path: '/statistics/transactions',
-      query: { ...choiceQuery(toValue(choice)), ...figureQuery(filter) },
+      query: { ...choiceQuery(toValue(choice)), ...figureQuery(filter), reporting: 'EUR' },
     })
 
   return { page, list }

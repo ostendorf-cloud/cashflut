@@ -250,9 +250,11 @@ func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error
 
 // Transactions is the CSV file of the transactions of the managed accounts.
 func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	buf, w, err := NewCSV(s.columns([]string{"account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
+	buf, w, err := NewCSV(s.columns([]string{
+		"account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
 		"bank_code", "merchant_category_code", "source",
-		"category_key", "category_name", "category_source"}, "amount_eur", "missing_rate")...)
+		"category_key", "category_name", "category_source",
+	}, "amount_eur", "missing_rate")...)
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}

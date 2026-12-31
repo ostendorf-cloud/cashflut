@@ -50,7 +50,7 @@ async function download() {
   try {
     const content = body(
       await $api.GET('/v1/exports/tax-years/{year}', {
-        params: { path: { year: year.value } },
+        params: { path: { year: year.value }, query: { reporting: 'EUR' } },
         parseAs: 'blob',
       }),
     ) as unknown as Blob
@@ -61,6 +61,7 @@ async function download() {
     downloading.value = false
   }
 }
+const euro = 'EUR'
 </script>
 
 <template>
@@ -83,6 +84,7 @@ async function download() {
       <SelectField v-model="chosen" class="max-w-40" :label="t('tax.year')" :options="options" />
     </template>
 
+    <ExcludedBookings :count="marks.filter((mark) => !mark.amount_eur).length" />
     <UiEmpty v-if="marks.length === 0" class="border border-dashed">
       <UiEmptyHeader>
         <UiEmptyTitle>{{ t('tax.empty.title', { year }) }}</UiEmptyTitle>
@@ -118,9 +120,15 @@ async function download() {
             <p v-if="hasPurchaseShare(mark)">
               {{
                 t('repayment.tax', {
-                  personal: money(mark.personal, mark.currency),
-                  repaid: money(mark.repaid, mark.currency),
-                  remaining: money(mark.remaining, mark.currency),
+                  personal: money(
+                    mark.personal_eur ?? mark.personal,
+                    mark.personal_eur ? euro : mark.currency,
+                  ),
+                  repaid: money(mark.repaid_eur ?? mark.repaid, mark.repaid_eur ? euro : mark.currency),
+                  remaining: money(
+                    mark.remaining_eur ?? mark.remaining,
+                    mark.remaining_eur ? euro : mark.currency,
+                  ),
                 })
               }}
             </p>
@@ -135,9 +143,18 @@ async function download() {
             </UiButton>
           </div>
         </div>
-        <p class="shrink-0 font-semibold tabular-nums">
-          <SignedAmount :transfer="mark.own_transfer" :amount="mark.amount" :currency="mark.currency" />
-        </p>
+        <div class="shrink-0 font-semibold tabular-nums">
+          <div class="text-right">
+            <SignedAmount
+              :transfer="mark.own_transfer"
+              :amount="mark.amount_eur ?? mark.amount"
+              :currency="mark.amount_eur ? euro : mark.currency"
+            />
+            <p v-if="mark.amount_eur && mark.currency !== euro" class="text-xs text-muted-foreground">
+              {{ money(mark.amount, mark.currency) }}
+            </p>
+          </div>
+        </div>
       </li>
     </ul>
     <TaxKinds />

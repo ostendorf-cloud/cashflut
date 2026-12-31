@@ -215,6 +215,28 @@ test.describe('language and color mode', () => {
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
 
+  for (const locale of ['en-US', 'de-DE']) {
+    test('shows a delayed EUR quote in ' + locale, async ({ page, request }) => {
+      await mock(request, 'euro-demo')
+      await page.goto('/' + locale + '/transactions')
+      const warning = page.getByText(
+        locale === 'en-US' ? /One booking has no exchange rate/ : /Für einen Umsatz fehlt der Wechselkurs/,
+      )
+      const link = page.getByRole('link', { name: 'Demo Market', exact: true }).first()
+      await link.waitFor()
+      await expect(warning).toBeVisible()
+      await mock(request, 'quote')
+      await page.reload()
+      await link.waitFor()
+      await expect(warning).toHaveCount(0)
+      await link.click()
+      const panel = page.getByRole('dialog', { name: 'Demo Market' })
+      await expect(panel).toContainText(/36[.,]00/)
+      await expect(panel).toContainText(/45[.,]00/)
+      await expectNoSidewaysScroll(page)
+    })
+  }
+
   test('shows bank names and omits missing subtitles', async ({ page, request }) => {
     await mock(request, 'portfolio-cash')
     for (const path of ['accounts', 'net-worth']) {

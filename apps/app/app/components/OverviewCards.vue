@@ -41,6 +41,7 @@ function drill(currency: string, figure: Figure, ids?: string[]) {
     path: '/statistics/transactions',
     query: {
       ...props.report,
+      reporting: 'EUR',
       currency,
       figure,
       ...(ids?.length ? { category_id: ids } : ids ? { unsorted: 'true' } : {}),
@@ -115,7 +116,7 @@ const months = computed(() =>
       </div>
       <p v-if="!data.recent?.length">{{ t('statistics.empty.title') }}</p>
       <NuxtLink
-        v-for="{ transaction: row, counted_amount } in data.recent"
+        v-for="{ transaction: row, counted_amount, counted_eur } in data.recent"
         :key="row.id"
         :to="localePath('/transactions/' + row.id)"
         class="flex flex-wrap items-center gap-2 border-b py-2"
@@ -125,7 +126,14 @@ const months = computed(() =>
           }}<small class="block text-muted-foreground"
             >{{ nearby(row.booking_date) }} · {{ row.account_name }}</small
           ></span
-        ><SignedAmount :amount="counted_amount" :currency="row.currency" />
+        ><span
+          ><SignedAmount
+            :amount="counted_eur ?? counted_amount"
+            :currency="counted_eur ? 'EUR' : row.currency"
+          /><span v-if="counted_eur && row.currency !== 'EUR'" class="block text-xs text-muted-foreground">{{
+            signedMoney(counted_amount, row.currency)
+          }}</span></span
+        >
       </NuxtLink>
     </section>
     <section class="min-w-0 space-y-3 rounded-xl border bg-card p-4">

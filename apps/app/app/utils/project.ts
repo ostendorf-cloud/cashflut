@@ -76,8 +76,9 @@ export function projectInput(
 }
 
 /** The length of the bar of what is spent of the budget, in percent. It is full from the budget on. */
-export function budgetLength(project: Pick<Project, 'budget' | 'spent'>): number {
-  const { budget, spent } = project
+export function budgetLength(project: Pick<Project, 'budget' | 'spent' | 'budget_eur'>): number {
+  const { spent } = project
+  const budget = project.budget_eur ? { currency: 'EUR', amount: project.budget_eur } : project.budget
   if (!budget) return 0
   const used = spent.find((item) => item.currency === budget.currency)?.amount ?? '0'
   return Math.min(barLengths([used, budget.amount])[0]!, 100)

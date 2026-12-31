@@ -24,6 +24,8 @@ export interface StatisticsChoice {
 
 /** The transactions behind a figure, as the address of the list names them. */
 export interface FigureFilter {
+  reporting?: 'EUR'
+  budget_id?: string
   figure: Figure
   from: string
   to: string
@@ -98,6 +100,10 @@ export function parseFigure(query: Record<string, unknown>, month: string): Figu
     category_id,
     unsorted: category_id.length === 0 && first(query.unsorted) === 'true',
     counterparty: first(query.counterparty).slice(0, 1000),
+    ...(first(query.reporting) === 'EUR' ? { reporting: 'EUR' as const } : {}),
+    ...(uuid.test(first(query.budget_id)) && first(query.reporting) === 'EUR'
+      ? { budget_id: first(query.budget_id) }
+      : {}),
     ...(uuid.test(first(query.account_id)) ? { account_id: first(query.account_id) } : {}),
     space_id: uuid.test(first(query.space_id)) ? first(query.space_id) : '',
   }
@@ -113,6 +119,8 @@ export function figureQuery(filter: FigureFilter): Record<string, string | strin
     ...(filter.unsorted ? { unsorted: 'true' } : {}),
     ...(filter.counterparty ? { counterparty: filter.counterparty } : {}),
     ...(filter.space_id ? { space_id: filter.space_id } : {}),
+    ...(filter.reporting ? { reporting: filter.reporting } : {}),
+    ...(filter.budget_id ? { budget_id: filter.budget_id } : {}),
     ...(filter.account_id ? { account_id: filter.account_id } : {}),
   }
 }

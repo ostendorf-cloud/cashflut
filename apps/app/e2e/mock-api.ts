@@ -588,6 +588,26 @@ function act(action: string) {
       ],
     }
   }
+  if (action === 'euro-demo') {
+    const source = state.transactions.find((t) => t.counterparty_name === 'Corner Bakery')!
+    state.transactions.unshift({
+      ...source,
+      id: id(counter++),
+      counterparty_name: 'Demo Market',
+      amount: '-45.00',
+      currency: 'USD',
+      booking_date: today(),
+    })
+    const account = state.accounts[0]!
+    Object.assign(account.balances[0]!, {
+      currency: 'USD',
+      balance: { amount: '125', amount_eur: '100.00', as_of: today() },
+    })
+  }
+  if (action === 'quote') {
+    const row = state.transactions.find((t) => t.counterparty_name === 'Demo Market')!
+    Object.assign(row, { amount_eur: '-36.00' })
+  }
   if (action === 'overview-demo') {
     for (const entry of state.transactions) {
       const category =
@@ -1320,7 +1340,11 @@ createServer(async (request, response) => {
               },
             ]
           : [],
-      recent: rows.slice(0, 4).map((transaction) => ({ transaction, counted_amount: transaction.amount })),
+      recent: rows.slice(0, 4).map((transaction) => ({
+        transaction,
+        counted_amount: transaction.amount,
+        counted_eur: 'amount_eur' in transaction ? transaction.amount_eur : undefined,
+      })),
       next,
       defaults: state.accounts.map((a) => ({ account_id: a.id, included: true })),
       fallback: false,
@@ -1399,7 +1423,22 @@ createServer(async (request, response) => {
           ),
         )
       }
-      return send(response, 200, page(state.accounts.filter((a) => a.enabled !== false)))
+      return send(
+        response,
+        200,
+        page(
+          state.accounts
+            .filter((a) => a.enabled !== false)
+            .map((a) => ({
+              ...a,
+              balances: a.balances.map((b) =>
+                b.currency === 'EUR' && b.balance
+                  ? { ...b, balance: { ...b.balance, amount_eur: b.balance.amount } }
+                  : b,
+              ),
+            })),
+        ),
+      )
     }
     const account = state.accounts.find((entry) => entry.id === item)
     if (!account) return problem(response, 404, 'not_found')
@@ -2383,15 +2422,22 @@ createServer(async (request, response) => {
     )
     const totals = new Map<string, string>()
     for (const row of items) {
-      const key = row.booking_date + row.currency
-      const debit = row.amount.startsWith('-') ? row.amount.slice(1) : '-' + row.amount
+      const eur = 'amount_eur' in row && typeof row.amount_eur === 'string' ? row.amount_eur : undefined
+      const key = row.booking_date + (eur ? 'EUR' : row.currency)
+      const amount = eur ?? row.amount
+      const debit = amount.startsWith('-') ? amount.slice(1) : '-' + amount
       totals.set(key, amountChange(totals.get(key) ?? '0', debit))
     }
     const start = Number(query.get('cursor') ?? 0)
     const end = start + Number(query.get('limit') ?? 50)
     return send(response, 200, {
+      excluded_bookings:
+        query.get('reporting') === 'EUR'
+          ? items.filter((row) => row.currency !== 'EUR' && !('amount_eur' in row)).length
+          : undefined,
       items: items.slice(start, end).map((row) => ({
         ...row,
+        day_total_eur: totals.get(row.booking_date + 'EUR'),
         filtered_count: items.length,
         day_totals: Object.fromEntries(
           [...totals]

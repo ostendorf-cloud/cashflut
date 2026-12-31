@@ -177,10 +177,10 @@ const sections = computed(() => {
       return row.direction === key
     })
     if (!items.length) return []
-    const totals = [...new Set(items.filter((r) => r.monthly).map((r) => r.currency))].map((currency) => ({
-      currency,
-      amount: reportSum(...items.filter((r) => r.currency === currency && r.monthly).map((r) => r.monthly)),
-    }))
+    const valued = items.flatMap((r) =>
+      r.monthly_eur ? [r.monthly_eur] : r.currency === 'EUR' && r.monthly ? [r.monthly] : [],
+    )
+    const totals = valued.length ? [{ currency: 'EUR', amount: reportSum(...valued) }] : []
     return [{ key, title, items: visibleRows(items, key), totals }]
   })
 })
@@ -387,6 +387,12 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         >
       </div>
     </template>
+    <p
+      v-if="recurring.data.value?.missing_rate || summary.data.value?.missing_rate"
+      class="text-sm text-muted-foreground"
+    >
+      {{ t('rates.incomplete') }}
+    </p>
     <section
       v-for="total in recurring.data.value?.confirmed"
       :key="total.currency"

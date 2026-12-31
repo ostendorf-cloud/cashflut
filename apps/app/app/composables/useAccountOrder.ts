@@ -30,18 +30,23 @@ function decimal(value: bigint) {
   const digits = (value < 0n ? -value : value).toString().padStart(5, '0')
   return (value < 0n ? '-' : '') + digits.slice(0, -4) + '.' + digits.slice(-4)
 }
-export function totals(items: Account[]) {
+export function totals(items: Account[], reportEUR = false) {
   const sums = new Map<string, bigint>()
   let incomplete = false
   for (const account of items) {
     if (!account.balances.length) incomplete = true
     for (const { currency, balance, state } of account.balances) {
       if (state === 'missing' || account.valuation?.availability === 'stale') incomplete = true
-      if (!balance || currency === 'XXX') {
+      if (!balance || currency === 'XXX' || (reportEUR && !balance.amount_eur)) {
         incomplete = true
         continue
       }
-      sums.set(currency, (sums.get(currency) ?? 0n) + units(signedBalance(account, balance.amount)))
+      const code = reportEUR ? 'EUR' : currency
+      sums.set(
+        code,
+        (sums.get(code) ?? 0n) +
+          units(signedBalance(account, reportEUR ? balance.amount_eur! : balance.amount)),
+      )
     }
   }
   return {

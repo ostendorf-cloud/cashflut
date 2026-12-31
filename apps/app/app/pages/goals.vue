@@ -28,7 +28,11 @@ const view = computed(() => (household.value ? 'household' : 'person'))
 const forecast = useForecastQuery(view)
 const verdicts = computed(() => {
   if (!forecast.data.value) return []
-  return goalCurrencies(shown.value).map((currency) => {
+  return goalCurrencies(
+    shown.value
+      .filter((g) => !g.missing_rate)
+      .map((g) => ({ ...g, currency: g.amount_eur ? 'EUR' : g.currency })),
+  ).map((currency) => {
     const found = forecast.data.value?.currencies.find((item) => item.currency === currency)
     const link = { path: localePath('/forecast'), query: { view: view.value, currency } }
     if (!found?.goals_per_month || found.left_per_month === null) {

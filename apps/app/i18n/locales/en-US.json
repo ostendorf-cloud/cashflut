@@ -1,4 +1,8 @@
 {
+  "rates": {
+    "excluded": "One booking has no exchange rate and is excluded from totals. | {count} bookings have no exchange rate and are excluded from totals.",
+    "incomplete": "Some amounts have no exchange rate. You can still see the original amounts."
+  },
   "arrange": {
     "keepCopy": "Keep edits as a new arrangement",
     "kind": "Account type",
@@ -993,7 +997,7 @@
       "failed": "The notifications of this device could not be read or changed. Check your connection and reload the page.",
       "kinds": {
         "title": "What you hear about",
-        "text": "These choices hold for you on all your devices. The amount applies to each currency.",
+        "text": "These choices hold for you on all your devices. Enter the amount in euros.",
         "consent_ending": "A bank consent ends soon",
         "sync_failing": "A bank sync keeps failing",
         "unusual_charge": "A charge is much higher than usual",
@@ -1537,7 +1541,6 @@
       "month": "Month",
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
-      "currency": "Currency",
       "compare": "Compare with"
     },
     "running": "This month is not over yet.",

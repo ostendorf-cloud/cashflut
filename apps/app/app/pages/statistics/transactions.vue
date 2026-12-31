@@ -25,12 +25,13 @@ const transactions = useStatisticsTransactionsQuery(() => ({
 const rows = computed(
   () =>
     transactions.data.value?.pages.flatMap((page) =>
-      page.items.map(({ transaction, counted_amount }) => ({
+      page.items.map(({ transaction, counted_amount, counted_eur }) => ({
         ...transaction,
         // The list has no category button. A suggestion can still be accepted or dismissed.
         category_id: undefined,
         project_ids: undefined,
         counted_amount,
+        counted_eur,
       })),
     ) ?? [],
 )
@@ -89,6 +90,7 @@ function retry() {
       </p>
     </template>
 
+    <ExcludedBookings :count="transactions.data.value?.pages[0]?.excluded_bookings" />
     <TransactionRows
       :items="rows"
       :label="title"

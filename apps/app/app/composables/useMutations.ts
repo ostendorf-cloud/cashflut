@@ -672,14 +672,14 @@ export function useMutations(onSorted?: () => Promise<void>) {
 
   const createConversation = useMutation({
     mutation: async (input: Schemas['QuestionInput']) =>
-      body(await $api.POST('/v1/conversations', { body: input })),
+      body(await $api.POST('/v1/conversations', { params: { query: { reporting: 'EUR' } }, body: input })),
     onSettled: () => refresh('conversations', 'ai'),
   })
   const askQuestion = useMutation({
     mutation: async (input: { id: string; question: string }) =>
       body(
         await $api.POST('/v1/conversations/{id}/questions', {
-          params: { path: { id: input.id } },
+          params: { query: { reporting: 'EUR' }, path: { id: input.id } },
           body: { question: input.question },
         }),
       ),

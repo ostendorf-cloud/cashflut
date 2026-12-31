@@ -16,6 +16,11 @@
       | 'title_key'
     > & {
       day_totals?: Record<string, string>
+      day_total_eur?: string
+      amount_eur?: string
+      original_currency?: string
+      original_amount?: string
+      counted_eur?: string
       day_total?: string
       matched_user_id?: string
       matched_person_id?: string
@@ -157,17 +162,7 @@ const totals = computed(() => {
   const days = new Map<string, Map<string, string>>()
   if (props.grouped)
     for (const row of props.items) {
-      if (row.day_totals) {
-        days.set(
-          row.booking_date,
-          new Map(Object.entries(row.day_totals).sort(([a], [b]) => a.localeCompare(b))),
-        )
-        continue
-      }
-      if (row.day_total === undefined) continue
-      const sums = days.get(row.booking_date) ?? new Map<string, string>()
-      sums.set(row.currency, row.day_total)
-      days.set(row.booking_date, sums)
+      if (row.day_total_eur) days.set(row.booking_date, new Map([['EUR', row.day_total_eur]]))
     }
   return days
 })
@@ -456,10 +451,24 @@ onUnmounted(cancelPress)
               }}</UiBadge>
               <p class="font-semibold tabular-nums">
                 <SignedAmount
-                  :amount="item.counted_amount ?? item.amount"
-                  :currency="item.currency"
+                  :amount="item.counted_eur ?? item.amount_eur ?? item.counted_amount ?? item.amount"
+                  :currency="item.counted_eur || item.amount_eur ? 'EUR' : item.currency"
                   :transfer="item.own_transfer"
                 />
+              </p>
+              <p
+                v-if="(item.counted_eur || item.amount_eur) && item.currency !== 'EUR'"
+                class="text-xs text-muted-foreground tabular-nums"
+              >
+                {{ signedMoney(item.counted_amount ?? item.amount, item.currency) }}
+              </p>
+              <p
+                v-if="
+                  item.original_amount && item.original_currency && item.original_currency !== item.currency
+                "
+                class="text-xs text-muted-foreground tabular-nums"
+              >
+                {{ signedMoney(item.original_amount, item.original_currency) }}
               </p>
               <p
                 v-if="

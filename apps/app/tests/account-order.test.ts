@@ -82,3 +82,16 @@ test('separates bank countries and keeps unassigned and shared rows', () => {
   expect(group([a, b, c], { ...settings, selected: 'bank' })).toEqual([['cash'], ['card'], ['loan']])
   expect(group([a, b, c], { ...settings, selected: 'space' })).toEqual([['cash', 'loan'], ['card']])
 })
+
+test('combines dated EUR values and flags unvalued balances', () => {
+  const usd = account('current', '125', 'a', 'USD')
+  const eur = account('loan', '10')
+  const unknown = account('cash', '100', 'b', 'XXX')
+  usd.balances[0]!.balance!.amount_eur = '100.00'
+  eur.balances[0]!.balance!.amount_eur = '10.00'
+  expect(totals([usd, eur, unknown], true)).toEqual({
+    incomplete: true,
+    amounts: [{ currency: 'EUR', value: '90.0000' }],
+  })
+  expect(totals([unknown], true)).toEqual({ incomplete: true, amounts: [] })
+})

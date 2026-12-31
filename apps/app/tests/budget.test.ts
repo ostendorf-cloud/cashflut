@@ -101,3 +101,9 @@ describe('the figures of a budget', () => {
     expect(budgetStateKey('tight')).toBe('budgets.state.tight')
   })
 })
+
+it('edits the entered limit and drills into the matching EUR spending', () => {
+  const dollars = { ...budget, amount: '100.00', entered_amount: '125.00', entered_currency: 'USD' }
+  expect(budgetForm('en-US', dollars)).toMatchObject({ amount: '125.00', currency: 'USD' })
+  expect(budgetSpending(dollars, undefined).filter).toMatchObject({ reporting: 'EUR', budget_id: dollars.id })
+})

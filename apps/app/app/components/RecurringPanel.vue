@@ -20,7 +20,14 @@ const share = computed(() =>
 </script>
 <template>
   <p class="text-xl font-semibold">
-    <SignedAmount :amount="item.amount" :currency="item.currency" :expense="item.direction === 'cost'" />
+    <SignedAmount
+      :amount="item.amount_eur ?? item.amount"
+      :currency="item.amount_eur ? 'EUR' : item.currency"
+      :expense="item.direction === 'cost'"
+    />
+    <span v-if="item.amount_eur && item.currency !== 'EUR'" class="text-xs text-muted-foreground">{{
+      money(item.amount, item.currency)
+    }}</span>
   </p>
   <p>
     {{ schedule(item) }}

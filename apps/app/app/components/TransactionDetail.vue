@@ -81,6 +81,7 @@ function back() {
     router.back()
   else void router.replace(localePath('/transactions'))
 }
+const euro = 'EUR'
 </script>
 
 <template>
@@ -104,7 +105,25 @@ function back() {
       <article v-if="row" class="grid min-w-0 gap-5">
         <header class="space-y-2">
           <p class="text-3xl font-semibold tabular-nums wrap-anywhere">
-            <SignedAmount :amount="row.amount" :currency="row.currency" :transfer="row.own_transfer" />
+            <SignedAmount
+              :amount="booked?.amount_eur ?? row.amount"
+              :currency="booked?.amount_eur ? euro : row.currency"
+              :transfer="row.own_transfer"
+            />
+            <span
+              v-if="booked?.amount_eur && row.currency !== euro"
+              class="block text-sm text-muted-foreground"
+              >{{ signedMoney(row.amount, row.currency) }}</span
+            >
+            <span
+              v-if="
+                booked?.original_amount &&
+                booked.original_currency &&
+                booked.original_currency !== row.currency
+              "
+              class="block text-sm text-muted-foreground"
+              >{{ signedMoney(booked.original_amount, booked.original_currency) }}</span
+            >
           </p>
           <p v-if="row.purpose" class="wrap-anywhere text-muted-foreground">{{ row.purpose }}</p>
         </header>
@@ -160,7 +179,7 @@ function back() {
             {{
               t('recipient.total', {
                 count: historySummary.count,
-                amount: signedMoney(historySummary.total, booked.currency),
+                amount: signedMoney(historySummary.total, euro),
               })
             }}
           </p>

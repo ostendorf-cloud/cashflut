@@ -91,7 +91,7 @@ export function useComparison(id: () => string, month: () => string) {
     query: async ({ signal }) =>
       body(
         await $api.GET('/v1/households/{id}/comparison', {
-          params: { path: { id: id() }, query: { month: month() } },
+          params: { path: { id: id() }, query: { month: month(), reporting: 'EUR' } },
           signal,
         }),
       ),
