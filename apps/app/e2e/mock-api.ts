@@ -207,6 +207,34 @@ function previewOf(body: Record<string, unknown>) {
   }
 }
 
+function recipientPayments(name: string, view: string, month: string) {
+  const payments = state.transactions.filter(
+    (t) =>
+      t.counterparty_name === name &&
+      t.booking_date.startsWith(month) &&
+      t.currency === 'EUR' &&
+      t.amount.startsWith('-') &&
+      state.accounts.some(
+        (a) =>
+          a.id === t.account_id &&
+          a.enabled !== false &&
+          (view === 'person' || a.space.id === householdSpace.id),
+      ),
+  )
+  const decimal = (n: bigint) => '-' + n / 100n + '.' + String(n % 100n).padStart(2, '0')
+  let total = 0n
+  const items = payments.map((transaction) => {
+    const [whole, fraction = ''] = transaction.amount.slice(1).split('.')
+    const cents = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2))
+    // Alex owns half of the joint demo account. Round each share separately.
+    const counted =
+      view === 'person' && transaction.space_id === householdSpace.id ? (cents + 1n) / 2n : cents
+    total += counted
+    return { transaction, counted_amount: decimal(counted) }
+  })
+  return { items, total: decimal(total) }
+}
+
 const page = <T>(items: T[]) => ({ items, next_cursor: null })
 
 function me() {
@@ -797,18 +825,18 @@ createServer(async (request, response) => {
         [
           ...state.household.members.map((m) => ({ user_id: m.user_id })),
           ...(state.household.people ?? []).map((p) => ({ person_id: p.id })),
-        ].map((p, _, rows) => ({
+        ].map((p, index, rows) => ({
           ...p,
-          difference: '-100',
-          total_difference: '-200',
+          difference: index === 0 ? '200' : '100',
+          total_difference: index === 0 ? '400' : '200',
           shared_cost: String(rows.length * 400),
           total_shared_cost: String(rows.length * 800),
-          balance: String(-rows.length * 100),
-          total_balance: String(-rows.length * 200),
+          balance: String((rows.length + 1) * 100),
+          total_balance: String((rows.length + 1) * 200),
           currency: 'EUR',
-          paid: '300',
+          paid: index === 0 ? '600' : '500',
           cost: '400',
-          total_paid: '600',
+          total_paid: index === 0 ? '1200' : '1000',
           total_cost: '800',
         })),
       )
@@ -1385,17 +1413,22 @@ createServer(async (request, response) => {
     return send(response, 201, group)
   }
   if (resource === 'recipients') {
-    const transaction = state.transactions.find((t) => t.id === item)!
+    const transaction = state.transactions.find((t) => t.id === item)
+    if (!transaction) return problem(response, 404, 'not_found')
     const group = personalGroups[0]
-    const month = url.searchParams.get('to')
+    const month = url.searchParams.get('to')!
+    const { items, total } =
+      url.searchParams.get('from') === month && url.searchParams.get('side') === 'spending'
+        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, month)
+        : { items: [{ transaction, counted_amount: transaction.amount }], total: transaction.amount }
     return send(response, 200, {
       name: group?.name ?? transaction.counterparty_name,
       group_id: group?.id,
-      count: 1,
-      total: transaction.amount,
+      count: items.length,
+      total,
       average_months: 0,
-      months: [{ month, total: transaction.amount, eligible: false }],
-      payments: page([{ transaction, counted_amount: transaction.amount }]),
+      months: [{ month, total, eligible: false }],
+      payments: page(items),
     })
   }
   if (resource === 'statistics') {
@@ -1404,9 +1437,27 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     if (!item) {
-      const figures = statisticsOf(view, query.get('month')!)
+      const month = query.get('month')!
+      const figures = statisticsOf(view, month)
+      const name = 'Green Grocer'
+      const { items, total } = recipientPayments(name, view, month)
+      const currency = figures.currencies[0]!
+      currency.counterparties = ['Green Grocer', 'City Utilities', 'Corner Bakery']
+        .flatMap((name) => {
+          const group = recipientPayments(name, view, month)
+          return group.items.length ? [{ name, spent: group.total.slice(1) }] : []
+        })
+        .sort((a, b) => b.spent.localeCompare(a.spent, 'en', { numeric: true }))
+      const first = items[0]
+      if (first)
+        currency.recipients = [
+          { name, transaction_id: first.transaction.id, count: items.length, side: 'spending', total },
+        ]
       return send(response, 200, state.accounts.length ? figures : { ...figures, currencies: [] })
     }
+    const name = query.get('counterparty')
+    if (name && query.get('from') === query.get('to'))
+      return send(response, 200, page(recipientPayments(name, view, query.get('from')!).items))
     // A few of the stored transactions stand for those behind any figure: money out for spending.
     const spent = query.get('figure') === 'spending'
     const unsorted = query.get('unsorted') === 'true'

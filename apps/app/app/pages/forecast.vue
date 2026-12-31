@@ -1,5 +1,14 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import {
+  Banknote,
+  ShoppingCart,
+  PiggyBank,
+  ArrowLeftRight,
+  CalendarPlus,
+  FileText,
+  Wallet,
+} from '@lucide/vue'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -44,13 +53,20 @@ const based = computed(() => {
   const usual = shown.value?.usual
   if (!usual) return []
   return [
-    { name: t('forecast.based.income'), value: usual.income },
-    { name: t('forecast.based.spending'), value: usual.spending },
-    { name: t('forecast.based.saved'), value: usual.saved },
-    { name: t('forecast.based.moved'), value: usual.moved },
-    { name: t('forecast.receipts'), value: shown.value?.receipts_per_month ?? '0.00' },
-    { name: t('forecast.based.contracts'), value: usual.contracts },
-    ...(usual.costs ? [{ name: t('reports.costs'), value: usual.costs }] : []),
+    { icon: Banknote, tone: 'green' as const, name: t('forecast.based.income'), value: usual.income },
+    { icon: ShoppingCart, tone: 'amber' as const, name: t('forecast.based.spending'), value: usual.spending },
+    { icon: PiggyBank, tone: 'blue' as const, name: t('forecast.based.saved'), value: usual.saved },
+    { icon: ArrowLeftRight, tone: 'violet' as const, name: t('forecast.based.moved'), value: usual.moved },
+    {
+      icon: CalendarPlus,
+      tone: 'green' as const,
+      name: t('forecast.receipts'),
+      value: shown.value?.receipts_per_month ?? '0.00',
+    },
+    { icon: FileText, tone: 'indigo' as const, name: t('forecast.based.contracts'), value: usual.contracts },
+    ...(usual.costs
+      ? [{ icon: Wallet, tone: 'slate' as const, name: t('reports.costs'), value: usual.costs }]
+      : []),
   ]
 })
 
@@ -165,12 +181,21 @@ const currencyOptions = computed(() =>
             </p>
             <dl class="divide-y rounded-lg border bg-card">
               <div v-for="item in based" :key="item.name" class="flex flex-wrap justify-between gap-x-4 p-3">
-                <dt>{{ item.name }}</dt>
-                <dd class="tabular-nums">{{ amount(item.value) }}</dd>
+                <dt class="flex items-center gap-2">
+                  <CustomMark :color-key="item.name" :tone="item.tone"
+                    ><component :is="item.icon" class="size-4" /></CustomMark
+                  >{{ item.name }}
+                </dt>
+                <dd
+                  class="ml-auto self-center tabular-nums"
+                  :class="item.tone === 'green' && 'text-(color:--payment-in)'"
+                >
+                  {{ amount(item.value) }}
+                </dd>
               </div>
             </dl>
             <details class="text-sm text-muted-foreground">
-              <summary class="cursor-pointer">{{ t('reports.calculation') }}</summary>
+              <summary class="min-h-6 cursor-pointer max-md:min-h-11">{{ t('reports.calculation') }}</summary>
               {{ t('reports.explanation') }}
             </details>
             <NuxtLink class="underline" :to="localePath({ path: '/goals', query: { space: goalSpace } })">{{

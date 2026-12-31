@@ -2417,7 +2417,8 @@
     "changed": "New amount"
   },
   "reports": {
-    "coverage": "Why balances may be calculated, missing or out of date",
+    "coverage": "Missing balances",
+    "oldBalance": "Stale balances",
     "stale": "A stale valuation still counts at its last known value.",
     "calculation": "How the monthly surplus works",
     "payments": "{count} payment | {count} payments",

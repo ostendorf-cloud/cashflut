@@ -663,20 +663,7 @@ export function statisticsOf(view: 'person' | 'household', month: string): Schem
           { ...categorySums(view, [[5], scaled(6_200)]), subcategories: [] },
           { ...categorySums(view, [[], scaled(3_150)]), previous_month: null, subcategories: [] },
         ],
-        recipients: [
-          {
-            name: 'Green Grocer',
-            transaction_id: id(201),
-            count: 5,
-            side: 'spending',
-            total: cents(-scaled(31_075)),
-          },
-        ],
-        counterparties: [
-          { name: 'Green Grocer', spent: cents(scaled(31_075)) },
-          { name: 'City Utilities', spent: cents(scaled(8_400)) },
-          { name: 'Corner Bakery', spent: cents(scaled(4_200)) },
-        ],
+        counterparties: [],
         balances: Array.from({ length: 13 }, (_, n) => ({
           month: monthBefore(month, 12 - n),
           amount: cents(scaled(640_000 + n * 21_000 + ((n * 5) % 3) * 30_000)),

@@ -2417,7 +2417,8 @@
     "changed": "Neuer Betrag"
   },
   "reports": {
-    "coverage": "Warum Kontostände berechnet, unbekannt oder veraltet sein können",
+    "coverage": "Kontostände fehlen",
+    "oldBalance": "Veraltete Kontostände",
     "stale": "Bei einer veralteten Bewertung zählt der letzte bekannte Wert.",
     "calculation": "Wie sich der monatliche Überschuss ergibt",
     "payments": "{count} Zahlung | {count} Zahlungen",

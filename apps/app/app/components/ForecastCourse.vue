@@ -78,6 +78,8 @@ const points = computed<Point[]>(() => {
   }))
 })
 
+const endpoint = (point: Point) =>
+  point.index === points.value.length - 1 ? (point.text?.balance ?? '') : ''
 const x = (point: Point) => point.index
 const amount = (point: Point) => point.amount
 const low = (point: Point) => point.low
@@ -140,7 +142,16 @@ const tableOpen = ref(false)
           curve-type="linear"
         />
         <VisLine :x="x" :y="amount" color="var(--chart-1)" :line-width="2" curve-type="linear" />
-        <VisScatter :x="x" :y="amount" color="var(--chart-1)" :size="6" />
+        <VisScatter
+          :label="endpoint"
+          label-position="right"
+          label-color="var(--foreground)"
+          :label-hide-overlapping="false"
+          :x="x"
+          :y="amount"
+          color="var(--chart-1)"
+          :size="6"
+        />
         <VisAxis
           type="x"
           :tick-format="labelTick"
@@ -153,9 +164,7 @@ const tableOpen = ref(false)
         <ChartCrosshair :template="tooltip" color="transparent" />
       </VisXYContainer>
     </ChartContainer>
-    <p v-if="!tableOpen && months.length" class="self-end text-sm font-semibold tabular-nums">
-      {{ money(months.at(-1)!.amount, currency) }}
-    </p>
+
     <p class="text-sm text-muted-foreground">
       {{
         showInterest

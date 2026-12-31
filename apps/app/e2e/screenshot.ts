@@ -172,6 +172,28 @@ async function reportPictures(browser: Browser, directory: string) {
           }
           await page.goto(app + '/de-DE/' + name)
           await page.locator('main h2').first().waitFor({ state: 'attached' })
+          if (name === 'statistics') {
+            const categories = page.locator('section[aria-labelledby="statistics-categories"]')
+            for (const [label, icon, color] of [
+              ['Leben', 'cart', 'orange'],
+              ['Mobilität', 'bike', 'teal'],
+              ['Gesundheit', 'heart', 'pink'],
+            ] as const) {
+              const row = categories.getByRole('listitem').filter({ hasText: label }).first()
+              await row
+                .locator('[data-category-icon="' + icon + '"]')
+                .first()
+                .waitFor()
+              await row
+                .locator('rect[fill="var(--category-' + color + '-fill)"]')
+                .waitFor({ state: 'attached' })
+            }
+            const toggle = categories.getByText('Unterkategorien von Leben', { exact: true })
+            await toggle.click()
+            await categories.locator('details li [data-category-icon="cart"]').waitFor()
+            await toggle.click()
+            await page.evaluate(() => window.scrollTo(0, 0))
+          }
           if (name === 'household') await page.locator('main dl').first().waitFor()
           if (['statistics', 'forecast', 'net-worth'].includes(name))
             await page.locator('main [role="img"] svg').first().waitFor()

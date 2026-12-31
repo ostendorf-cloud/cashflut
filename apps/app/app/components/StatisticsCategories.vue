@@ -108,7 +108,7 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
           <template v-else>{{ t('statistics.categories.noValue') }}</template>
         </p>
         <details v-if="item.subcategories.length">
-          <summary class="cursor-pointer text-sm">
+          <summary class="min-h-6 cursor-pointer max-md:min-h-11 text-sm">
             {{ t('statistics.categories.subcategoriesOf', { name: item.name }) }}
           </summary>
           <ul

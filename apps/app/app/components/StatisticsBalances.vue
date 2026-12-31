@@ -71,6 +71,8 @@ const points = computed<Point[]>(() => {
   })
 })
 
+const endpoint = (point: Point) =>
+  point.index === points.value.length - 1 ? (point.text?.balance ?? '') : ''
 const x = (point: Point) => point.index
 const all = (point: Point) => point.amount
 const stored = (point: Point) => point.stored
@@ -143,7 +145,16 @@ const tableOpen = ref(false)
             curve-type="linear"
             :line-dash-array="[4, 4]"
           />
-          <VisScatter :x="x" :y="all" color="var(--chart-1)" :size="compact ? 4 : 8" />
+          <VisScatter
+            :label="endpoint"
+            label-position="right"
+            label-color="var(--foreground)"
+            :label-hide-overlapping="false"
+            :x="x"
+            :y="all"
+            color="var(--chart-1)"
+            :size="compact ? 4 : 8"
+          />
           <VisAxis
             type="x"
             :tick-format="monthTick"
@@ -163,11 +174,19 @@ const tableOpen = ref(false)
           <ChartCrosshair :template="tooltip" color="transparent" />
         </VisXYContainer>
       </ChartContainer>
-      <p v-if="!tableOpen && balances.length" class="self-end text-sm font-semibold tabular-nums">
-        {{ money(balances.at(-1)!.amount, currency) }}
-      </p>
+
       <details v-if="hasComputed || hasMissing || hasStale" class="text-sm text-muted-foreground">
-        <summary class="cursor-pointer">{{ t('reports.coverage') }}</summary>
+        <summary class="min-h-6 cursor-pointer max-md:min-h-11">
+          {{
+            [
+              hasComputed && t('statistics.balances.computed'),
+              hasMissing && t('reports.coverage'),
+              hasStale && t('reports.oldBalance'),
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }}
+        </summary>
         <p v-if="hasComputed" class="text-sm text-muted-foreground">{{ t('statistics.balances.note') }}</p>
         <p v-if="hasMissing" class="text-sm text-muted-foreground">
           {{ t('statistics.balances.missingNote') }}

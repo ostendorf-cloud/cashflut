@@ -2652,6 +2652,67 @@ test.describe('signed in', () => {
     await expect(page.getByText('Dein Konto ist geschlossen.')).toBeVisible()
   })
 
+  for (const view of ['person', 'household'] as const) {
+    test('reconciles recipient payments in ' + view, async ({ page }) => {
+      const today = new Date()
+      const month = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1, 1))
+        .toISOString()
+        .slice(0, 7)
+      await page.goto('/en-US/statistics?view=' + view + '&month=' + month)
+      const group = page.getByRole('link', { name: /Green Grocer.*payments/ })
+      const summary = await group.innerText()
+      await group.click()
+      await expect(page).toHaveURL(new RegExp('view=' + view + '&from=' + month + '&to=' + month))
+      const rows = page.locator('main a[href*="/transactions/"]').filter({ hasText: 'Green Grocer' })
+      await expect(rows.first()).toBeVisible()
+      const count = await rows.count()
+      expect(count).toBeGreaterThan(1)
+      const cents = view === 'person' ? 3108 : 6215
+      const total = cents * count
+      const amount = '€' + Math.floor(total / 100) + '.' + String(total % 100).padStart(2, '0')
+      expect(summary).toContain(count + ' payments')
+      expect(summary).toContain(amount)
+      await expect(page.getByText(new RegExp(count + ' payments .*' + amount + ' total'))).toBeVisible()
+      const date = new Date(month + '-01T00:00:00Z')
+      const shortMonth = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+      for (const row of await rows.all()) {
+        await expect(row).toContainText(view === 'person' ? '€31.08' : '€62.15')
+        await expect(row).toContainText(new RegExp(shortMonth + ' [0-9]+, ' + date.getUTCFullYear()))
+      }
+    })
+  }
+
+  for (const width of [360, 1440]) {
+    test('labels the descending balance after a gap at ' + width, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.route('**/v1/statistics?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        data.currencies[0].balances = [
+          { month: '2026-01', amount: '800', computed: false, accounts_missing: 1 },
+          { month: '2026-03', amount: '700', computed: false, accounts_missing: 0 },
+          { month: '2026-04', amount: '100', computed: false, accounts_missing: 0 },
+        ]
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto('/en-US/statistics?month=2026-04')
+      const chart = page.getByRole('img', { name: /Line chart of the balances/ })
+      const endpoint = chart.locator('svg text').filter({ hasText: '€100.00' })
+      await expect(endpoint).toBeVisible()
+      const bounds = (await chart.boundingBox())!
+      const label = (await endpoint.boundingBox())!
+      expect(label.y).toBeGreaterThan(bounds.y + bounds.height / 2)
+      expect(label.x + label.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+      for (const text of ['Missing balances', 'Subcategories of Living']) {
+        const toggle = page.locator('summary').filter({ hasText: text })
+        await expect(toggle).toHaveText(text)
+        expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(width === 360 ? 44 : 24)
+        await toggle.press('Enter')
+      }
+      await expect(page.getByText(/Some points leave out accounts/)).toBeVisible()
+    })
+  }
+
   test('shows the statistics of a person and of the household', async ({ page }) => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: 'Statistics' }).click()
@@ -2675,9 +2736,11 @@ test.describe('signed in', () => {
       await expect(chart).not.toContainText(running)
       const box = (await chart.boundingBox())!
       // The chart answers a moving pointer, and only once it has wired its events: move until it does.
-      let x = box.width - 16
+      const label = chart.locator('svg text').filter({ hasText: amounts[1] })
+      const end = name.test('Line chart') ? (await label.boundingBox())!.x - box.x : box.width
+      let x = end - 16
       await expect(async () => {
-        x = x === box.width - 12 ? box.width - 16 : box.width - 12
+        x = x === end - 12 ? end - 16 : end - 12
         await chart.hover({ position: { x, y: box.height / 2 } })
         await expect(chart).toContainText(running, { timeout: 500 })
       }).toPass()
