@@ -34,9 +34,9 @@ type NetWorthCurrency struct {
 	Missing, Stale int32
 }
 
-// NetWorth returns the net worth of a month and of the 12 before it, ordered by currency. A currency
+// NetWorth returns the net worth of a month and of the 12 before it or all history, ordered by currency. A currency
 // without any known balance in these months is in missing, without any figure.
-func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month string) (known, missing []NetWorthCurrency, err error) {
+func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month string, all bool) (known, missing []NetWorthCurrency, err error) {
 	day, err := firstDay(month)
 	if err != nil {
 		return nil, nil, err
@@ -46,7 +46,7 @@ func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month st
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}
-		rows, err = s.course(ctx, q, userID, view, day)
+		rows, err = s.course(ctx, q, userID, view, day, all)
 		return err
 	})
 	if err != nil {

@@ -111,6 +111,20 @@ func TestBudgetsCountWhatTheListShows(t *testing.T) {
 	yearly := anna.budgetOn("2025-06-15", groceries, "yearly", "EUR", "1000", false)
 	common := anna.budgetOn("2025-06-15", commonGroceries, "monthly", "EUR", "100", false)
 
+	var first, second gen.BudgetList
+	anna.get("/v1/budgets?limit=1", &first)
+	anna.get("/v1/budgets?limit=1&cursor="+*first.NextCursor, &second)
+	if first.Monthly == nil || len(*first.Monthly) != 3 || !cmp.Equal(first.Monthly, second.Monthly) {
+		t.Fatal("monthly summaries differ between pages")
+	}
+	for _, s := range *first.Monthly {
+		if s.SpaceId == personal.SpaceID && s.Currency == "EUR" {
+			if s.Count != 2 {
+				t.Fatal("wrong monthly count")
+			}
+			equalAmounts(t, s.Limits, "200")
+		}
+	}
 	for _, tc := range []struct {
 		name, view string
 		id         uuid.UUID

@@ -290,3 +290,21 @@ func TestExactMatchingUsesNameForTermsWithoutIBAN(t *testing.T) {
 		t.Fatal("only the booking with the matching name should settle the occurrence")
 	}
 }
+
+func TestInfrequentTerms(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		interval Interval
+		unit     string
+		count    int32
+		want     bool
+	}{
+		{Monthly, "", 0, false}, {Quarterly, "", 0, true}, {Yearly, "", 0, true}, {Custom, "week", 4, false}, {Custom, "week", 5, true}, {Custom, "month", 1, false}, {Custom, "month", 2, true},
+	} {
+		var state State
+		state.Interval, state.IntervalUnit, state.IntervalCount = tc.interval, tc.unit, tc.count
+		if state.infrequent() != tc.want {
+			t.Errorf("wrong cadence for %v", tc)
+		}
+	}
+}

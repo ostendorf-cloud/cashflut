@@ -26,8 +26,9 @@ type Payment struct {
 	Currency  string
 	Due       time.Time
 	// Amount is the part that the scope counts.
-	Amount *big.Rat
-	Saving bool
+	Amount     *big.Rat
+	Saving     bool
+	Infrequent bool
 }
 
 // Outlook is what the contracts say about the time ahead and about the past.
@@ -66,6 +67,10 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	return out, nil
 }
 
+func (s State) infrequent() bool {
+	return s.Interval == Quarterly || s.Interval == Yearly || s.Interval == Custom && (s.IntervalUnit == "month" && s.IntervalCount >= 2 || s.IntervalUnit == "week" && s.IntervalCount >= 5)
+}
+
 // expectedPayments lists what the contracts still expect until a day, as the scope counts it.
 func expectedPayments(states []State, scope Scope, until time.Time) (out []Payment) {
 	for _, state := range states {
@@ -76,7 +81,7 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
 			out = append(out, Payment{
-				Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
+				Infrequent: state.infrequent(), Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
 			})
 		}
 	}

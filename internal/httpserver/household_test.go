@@ -408,6 +408,10 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 			equalAmounts(t, line.Paid, "300")
 			equalAmounts(t, line.Cost, "400")
 			equalAmounts(t, line.TotalCost, "400.02")
+			equalAmounts(t, *line.Difference, "-100")
+			equalAmounts(t, *line.TotalDifference, "-100.02")
+			equalAmounts(t, *line.SharedCost, "1000")
+			equalAmounts(t, *line.TotalBalance, "-700.04")
 		} else {
 			equalAmounts(t, line.Cost, "600")
 			equalAmounts(t, line.Paid, "0")

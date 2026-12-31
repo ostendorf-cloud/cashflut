@@ -620,6 +620,12 @@ func TestRecipientMembership(t *testing.T) {
 	if c.Recipients == nil || len(*c.Recipients) != 3 || len(c.Counterparties) != 2 {
 		t.Fatal("missing recipient sides or legacy counterparties")
 	}
+	for _, group := range *c.Recipients {
+		detail := p.recipient(group.TransactionId, "view=person&currency=EUR&from=2025-04&to=2025-04&side="+string(group.Side))
+		if group.Count == nil || *group.Count != detail.Count || fixed(t, group.Total) != fixed(t, detail.Total) {
+			t.Fatal("recipient group differs from its bookings")
+		}
+	}
 	p.do(http.MethodDelete, "/v1/recipient-groups/"+iban.Id.String(), nil, 204, nil)
 	if r = p.recipient(x.Id, query); r.Count != 3 {
 		t.Fatal("name did not take over")

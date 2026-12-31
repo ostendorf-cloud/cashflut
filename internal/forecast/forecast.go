@@ -85,7 +85,7 @@ type Currency struct {
 }
 
 // Usual is what usually changes the balance per month.
-type Usual struct{ Income, Spending, Saved, Moved, Contracts string }
+type Usual struct{ Income, Spending, Saved, Moved, Contracts, Costs string }
 
 // Month is the balance expected at the end of a month, as "2006-01".
 type Month struct {
@@ -367,7 +367,8 @@ func (d data) currency(code string, today time.Time, payments, receipts []contra
 	average := perMonth(receipts, today, true)
 	out.Receipts, out.Payments = receipts, payments
 	out.ReceiptsPerMonth = average.FloatString(2)
-	out.Usual = &Usual{
+	costs := perMonth(payments, today, false)
+	out.Usual = &Usual{Costs: costs.FloatString(2),
 		Income: income.FloatString(2), Spending: spending.FloatString(2), Saved: saved.FloatString(2),
 		Moved: moved.FloatString(2), Contracts: perMonth(payments, today, true).FloatString(2),
 	}
@@ -390,7 +391,7 @@ func (d data) currency(code string, today time.Time, payments, receipts []contra
 		out.EstimatedTax = totalTax.FloatString(2)
 		out.Interest = totalInterest.FloatString(2)
 	}
-	remains := left(new(big.Rat).Add(income, average), spending, moved, perMonth(payments, today, false))
+	remains := left(new(big.Rat).Add(income, average), spending, moved, costs)
 	out.LeftPerMonth = remains.FloatString(2)
 	if need := d.needs[code]; need != nil {
 		out.GoalsPerMonth, out.GoalsState = need.FloatString(2), verdict(need, remains)

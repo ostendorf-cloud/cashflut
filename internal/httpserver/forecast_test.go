@@ -51,7 +51,7 @@ func (p *person) history(account uuid.UUID, months int, rows map[string]string, 
 }
 
 func usual(income, spending, saved, moved, contracts string) *gen.ForecastUsual {
-	return &gen.ForecastUsual{Income: income, Spending: spending, Saved: saved, Moved: moved, Contracts: contracts}
+	return &gen.ForecastUsual{Costs: &contracts, Income: income, Spending: spending, Saved: saved, Moved: moved, Contracts: contracts}
 }
 
 func TestForecastOfAPersonAndAHousehold(t *testing.T) {

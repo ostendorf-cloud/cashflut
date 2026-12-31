@@ -161,6 +161,9 @@ func TestNetWorthCourseOfADepot(t *testing.T) {
 		worth("2025-05", "6670.00", "6670.00", "0", 0),
 		worth("2025-06", "6670.00", "6670.00", "0", 0),
 	}
+	want[2].Change = new("200")
+	want[3].Change = new("970")
+	want[4].Change = new("0")
 	if diff := cmp.Diff(want, got[0].Months, cmpAmounts()); diff != "" {
 		t.Error(diff)
 	}
@@ -367,4 +370,28 @@ func TestPossibleDuplicate(t *testing.T) {
 	p.switchAccount(a.Id, c.Id, true)
 	p.switchAccount(b, uuid.MustParse(id), false)
 	check(false)
+}
+
+func TestNetWorthHistoryRange(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Loan", "loan", "0")
+	stored := f.storedOnly(t)
+	stored(a.Id, "2023-01-31", "500")
+	stored(a.Id, "2025-05-31", "400")
+	stored(a.Id, "2025-06-30", "300")
+	if len(p.netWorth("person", "2025-06")[0].Months) != 13 {
+		t.Fatal("default course is not bounded")
+	}
+	var out gen.NetWorth
+	p.get("/v1/net-worth?view=person&month=2025-06&all=true", &out)
+	c := out.Currencies[0]
+	if len(c.Months) != 30 || c.Months[0].Month != "2023-01" {
+		t.Fatal("missing history")
+	}
+	equalAmounts(t, *c.Accounts[0].Previous, "-400")
+	equalAmounts(t, *c.Accounts[0].Change, "100")
+	equalAmounts(t, *c.Months[29].YearChange, "100")
+	equalAmounts(t, *(*c.Composition)[0].Amount, "-300")
 }

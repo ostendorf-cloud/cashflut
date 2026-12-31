@@ -723,7 +723,8 @@ func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdReques
 	}
 	out := gen.CompareHousehold200JSONResponse{}
 	for _, row := range rows {
-		item := gen.HouseholdComparison{Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost}
+		item := gen.HouseholdComparison{Difference: &row.Difference, TotalDifference: &row.TotalDifference, SharedCost: &row.SharedCost, TotalSharedCost: &row.TotalSharedCost, Balance: &row.Balance, TotalBalance: &row.TotalBalance,
+			Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost}
 		if row.SignedIn {
 			item.UserId = &row.Target
 		} else {

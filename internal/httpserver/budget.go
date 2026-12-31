@@ -33,11 +33,15 @@ func (a *api) ListBudgets(ctx context.Context, r gen.ListBudgetsRequestObject) (
 	if err != nil {
 		return nil, err
 	}
+	monthly := []gen.BudgetSummary{}
+	for _, s := range budget.Summaries(rows) {
+		monthly = append(monthly, gen.BudgetSummary{SpaceId: s.SpaceID, Currency: s.Currency, Count: s.Count, Over: s.Over, Limits: s.Limits.FloatString(4), Available: s.Available.FloatString(4), Spent: s.Spent.FloatString(4), Remaining: s.Remaining.FloatString(4)})
+	}
 	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(b sqlcgen.ListBudgetsRow) uuid.UUID { return b.ID })
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListBudgets200JSONResponse{Items: []gen.Budget{}, NextCursor: next}
+	out := gen.ListBudgets200JSONResponse{Monthly: &monthly, Items: []gen.Budget{}, NextCursor: next}
 	for _, b := range rows {
 		out.Items = append(out.Items, toBudget(b))
 	}

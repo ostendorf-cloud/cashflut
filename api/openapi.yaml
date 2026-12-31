@@ -7592,6 +7592,11 @@ paths:
       summary: "The net worth over 13 months"
       description: "What is owned and owed at the end of the chosen month and of the 12 before it, today for the running month, per currency. Nothing is converted. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full. A loan always counts as a minus."
       parameters:
+        - name: "all"
+          in: "query"
+          description: "Include history from the first record instead of the last thirteen months."
+          schema: { type: "boolean", default: false }
+          example: true
         - name: "view"
           in: "query"
           required: true
@@ -9123,6 +9128,12 @@ components:
       description: "Amounts for one user or one entry, at current shares rounded per booking."
       required: ["currency", "paid", "cost", "total_paid", "total_cost"]
       properties:
+        difference: { type: "string", description: "Paid minus assigned cost this month.", examples: ["12.00"] }
+        total_difference: { type: "string", description: "Paid minus assigned cost since the beginning.", examples: ["12.00"] }
+        shared_cost: { type: "string", description: "All shared spending this month before allocation.", examples: ["12.00"] }
+        total_shared_cost: { type: "string", description: "All shared spending before allocation.", examples: ["12.00"] }
+        balance: { type: "string", description: "All contributions minus shared spending this month.", examples: ["12.00"] }
+        total_balance: { type: "string", description: "All contributions minus shared spending since the beginning.", examples: ["12.00"] }
         user_id:
           type: "string"
           format: "uuid"
@@ -11949,6 +11960,7 @@ components:
       description: "One scheduled receipt or cost for this view."
       required: ["name", "due_on", "amount", "income"]
       properties:
+        infrequent: { type: "boolean", description: "Due less often than monthly under the terms on this date.", examples: [true] }
         name: { type: "string", description: "Name of the entry.", examples: ["Salary"] }
         due_on: { type: "string", description: "Original due date.", examples: ["2026-06-30"] }
         amount: { type: "string", description: "Positive amount for this view.", examples: ["1000.00"] }
@@ -13828,11 +13840,29 @@ components:
           description: "The running month."
           pattern: "^[0-9]{4}-[0-9]{2}$"
           examples: ["2026-03"]
+    BudgetSummary:
+      type: "object"
+      description: "Monthly totals in one space and currency."
+      required: ["space_id", "currency", "count", "over", "limits", "available", "spent", "remaining"]
+      properties:
+        space_id: { type: "string", format: "uuid", description: "Budget space.", examples: ["01970000-0000-7000-8000-000000000001"] }
+        currency: { type: "string", description: "ISO 4217.", examples: ["EUR"] }
+        count: { type: "integer", description: "Number of budgets.", examples: [4] }
+        over: { type: "integer", description: "Budgets above available funds.", examples: [1] }
+        limits: { type: "string", description: "Limits before carryover.", examples: ["12.00"] }
+        available: { type: "string", description: "Limits with carryover.", examples: ["12.00"] }
+        spent: { type: "string", description: "Spending so far.", examples: ["12.00"] }
+        remaining: { type: "string", description: "Available less spending.", examples: ["12.00"] }
     BudgetList:
       type: "object"
       description: "A page of Budget entries."
       required: ["items", "next_cursor"]
       properties:
+        monthly:
+          type: "array"
+          description: "Monthly budgets across all pages by space and currency."
+          items:
+            $ref: "#/components/schemas/BudgetSummary"
         items:
           type: "array"
           description: "The entries."
@@ -14191,6 +14221,7 @@ components:
       description: "What usually changes the balance per month."
       required: ["income", "spending", "saved", "moved", "contracts"]
       properties:
+        costs: { type: "string", description: "Monthly scheduled costs excluding savings over the next twelve full months.", examples: ["12.00"] }
         income:
           type: "string"
           description: "Average income excluding settled recurring payments."
@@ -15844,6 +15875,7 @@ components:
       description: "One of the largest recipients on either side."
       required: ["transaction_id", "side", "name", "total"]
       properties:
+        count: { type: "integer", description: "Payments in this group and month.", examples: [2] }
         transaction_id: { description: "Visible booking.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         side: { description: "Side of the statistics.", type: "string", enum: ["income", "spending", "saved"], examples: ["spending"] }
         name: { description: "Display name or IBAN.", type: "string", examples: ["Bakery"] }
@@ -16101,11 +16133,25 @@ components:
           description: "These accounts, by name."
           items:
             $ref: "#/components/schemas/NetWorthAccount"
+    WorthKind:
+      type: "object"
+      description: "Accounts of one kind."
+      required: ["kind", "count"]
+      properties:
+        kind:
+          $ref: "#/components/schemas/AccountKind"
+        count: { type: "integer", description: "Number of accounts.", examples: [2] }
+        amount: { type: "string", description: "Signed subtotal if all values are known.", examples: ["12.00"] }
     NetWorthCurrency:
       type: "object"
       description: "The net worth in one currency."
       required: ["currency", "months", "accounts"]
       properties:
+        composition:
+          type: "array"
+          description: "Accounts by kind in the chosen month."
+          items:
+            $ref: "#/components/schemas/WorthKind"
         currency:
           type: "string"
           description: "ISO 4217."
@@ -16134,6 +16180,8 @@ components:
       description: "The net worth at the end of a month, or today for the running one."
       required: ["month", "amount", "assets", "debts", "computed", "accounts_missing"]
       properties:
+        change: { type: "string", description: "Signed change since the previous month end.", examples: ["12.00"] }
+        year_change: { type: "string", description: "Signed change since the same month last year.", examples: ["12.00"] }
         month:
           type: "string"
           description: "The month."
@@ -16171,6 +16219,8 @@ components:
       description: "What an account counts in the chosen month."
       required: ["id", "name", "kind", "amount", "computed"]
       properties:
+        previous: { type: "string", description: "Value at the previous month end.", examples: ["12.00"] }
+        change: { type: "string", description: "Signed change since the previous month end.", examples: ["12.00"] }
         id:
           type: "string"
           description: "The account."
