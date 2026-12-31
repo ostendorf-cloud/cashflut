@@ -160,6 +160,15 @@ func TestPendingEntriesAreReplacedByEveryCompleteRead(t *testing.T) {
 		t.Error("a pending entry is among the booked ones")
 	}
 
+	const raw = "mandatereference:one,creditorid:two,remittanceinformation:" + bankstub.ShopPurpose
+	f.exec(t, "UPDATE pending_transactions SET purpose=$1 WHERE id=$2", raw, first[0].Id)
+	if got := p.pending(); len(got) != 1 || got[0].Purpose != bankstub.ShopPurpose {
+		t.Fatal("stored pending purpose was not cleaned")
+	}
+	if f.count(t, "SELECT count(*) FROM pending_transactions WHERE purpose=$1", raw) != 1 {
+		t.Fatal("reading changed stored text")
+	}
+
 	// A failed second page keeps the old rows.
 	f.bank.FailPage(2)
 	syncNow(p, id)
@@ -369,5 +378,46 @@ func TestWaitingConnectionsDoNotFillTheScheduleBatch(t *testing.T) {
 	FROM waiting`, id)
 	if queueDue(t, f, f.connections) != 1 || f.count(t, "SELECT count(*) FROM sync_runs WHERE state='queued' AND bank_connection_id=$1", id) != 1 {
 		t.Fatal("the schedule missed the one connection whose retry time passed")
+	}
+}
+
+func TestPendingAcrossPages(t *testing.T) {
+	t.Parallel()
+	for _, firstPending := range []bool{false, true} {
+		f := newFixture(t)
+		p := f.signIn(t, ada)
+		add := func(account int, e bankstub.Entry) {
+			t.Helper()
+			if err := f.bank.AddTransaction(account, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const raw = "mandatereference:,creditorid:,remittanceinformation:Tea, cake"
+		payment := func(pending bool) bankstub.Entry {
+			e := bankstub.Entry{DaysAgo: 1, Amount: "-6.35", Counterparty: "Bakery", Purpose: "Tea, cake", Pending: pending}
+			if pending {
+				e.Purpose = raw
+			}
+			return e
+		}
+		add(bankstub.CurrentAccount, payment(firstPending))
+		for range 10 {
+			add(bankstub.CurrentAccount, bankstub.Entry{DaysAgo: 1, Amount: "-1", Purpose: "Other"})
+		}
+		add(bankstub.CurrentAccount, payment(!firstPending))
+		add(bankstub.SavingsAccount, payment(true))
+		id := p.connect().Id.String()
+		for range 2 {
+			rows := p.pending()
+			if len(rows) != 2 || !slices.ContainsFunc(rows, func(row gen.PendingTransaction) bool {
+				return row.Purpose == "Tea, cake" && row.AccountId == p.account(bankstub.SavingsIBAN).Id
+			}) {
+				t.Fatal("pending matches crossed accounts or pages")
+			}
+			if f.count(t, "SELECT count(*) FROM transactions WHERE purpose='Tea, cake'") != 1 {
+				t.Fatal("unexpected booked count")
+			}
+			syncNow(p, id)
+		}
 	}
 }

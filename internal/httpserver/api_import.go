@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/account"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/auth"
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
@@ -182,6 +183,7 @@ func toMapping(m *importer.Mapping) *gen.CsvMapping {
 }
 
 func toImportRow(r importer.Row, transfer bool) gen.ImportRow {
+	r.Purpose = bank.ParsePurpose(r.Purpose).Purpose
 	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Amount: r.Amount})
 	return gen.ImportRow{
 		Title: text, TitleKey: key, OwnTransfer: &transfer,
@@ -191,6 +193,7 @@ func toImportRow(r importer.Row, transfer bool) gen.ImportRow {
 }
 
 func toStored(r sqlcgen.ListComparableTransactionsRow, transfer bool) gen.ImportStoredRow {
+	r.Purpose = bank.ParsePurpose(r.Purpose).Purpose
 	text, key := titleOf(title.Entry{Counterparty: r.CounterpartyName, Purpose: r.Purpose, Fallback: r.TitleFallback, Kind: r.TitleKind, Amount: r.Amount})
 	return gen.ImportStoredRow{
 		Title: text, TitleKey: key, OwnTransfer: &transfer,

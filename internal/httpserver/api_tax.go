@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/bank"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
@@ -34,7 +35,8 @@ func toTaxReceipt(r sqlcgen.ListTaxReceiptsRow) gen.TaxReceipt {
 func toTaxMark(m tax.Mark) gen.TaxMark {
 	purpose := ""
 	if m.Purpose != nil {
-		purpose = *m.Purpose
+		purpose = bank.ParsePurpose(*m.Purpose).Purpose
+		m.Purpose = optional(purpose)
 	}
 	text, key := titleOf(title.Entry{Counterparty: m.CounterpartyName, Purpose: purpose, Fallback: m.TitleFallback, Kind: m.TitleKind, Amount: m.Amount})
 	out := gen.TaxMark{
