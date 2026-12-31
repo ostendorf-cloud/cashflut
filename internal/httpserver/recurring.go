@@ -268,7 +268,30 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 
 func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCountingRequestObject) (gen.GetHouseholdCountingResponseObject, error) {
 	mode, err := a.Households.Counting(ctx, userFrom(ctx).ID)
-	return gen.GetHouseholdCounting200JSONResponse{Mode: gen.HouseholdCountingMode(mode)}, err
+	if err != nil {
+		return nil, err
+	}
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	share, payments, err := a.Contracts.CompareCounting(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	convert := func(rows []contract.Figures) []gen.HouseholdFigures {
+		out := make([]gen.HouseholdFigures, 0, len(rows))
+		for _, r := range rows {
+			x := gen.HouseholdFigures{Monthly: recurringTotal(r.Monthly)}
+			if r.NetWorth != nil {
+				x.NetWorth = optional(r.NetWorth.FloatString(2))
+			}
+			out = append(out, x)
+		}
+		return out
+	}
+	return gen.GetHouseholdCounting200JSONResponse{Mode: gen.HouseholdCountingPreviewMode(mode), Share: convert(share), Contributions: convert(payments)}, nil
 }
 
 func (a *api) SetHouseholdCounting(ctx context.Context, r gen.SetHouseholdCountingRequestObject) (gen.SetHouseholdCountingResponseObject, error) {

@@ -845,6 +845,24 @@ func (e HouseholdCountingMode) Valid() bool {
 	}
 }
 
+// Defines values for HouseholdCountingPreviewMode.
+const (
+	HouseholdCountingPreviewModeContributions HouseholdCountingPreviewMode = "contributions"
+	HouseholdCountingPreviewModeShare         HouseholdCountingPreviewMode = "share"
+)
+
+// Valid indicates whether the value is a known member of the HouseholdCountingPreviewMode enum.
+func (e HouseholdCountingPreviewMode) Valid() bool {
+	switch e {
+	case HouseholdCountingPreviewModeContributions:
+		return true
+	case HouseholdCountingPreviewModeShare:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HouseholdPersonColor.
 const (
 	HouseholdPersonColorBlue   HouseholdPersonColor = "blue"
@@ -6238,6 +6256,36 @@ type HouseholdCounting struct {
 //
 // Examples: share
 type HouseholdCountingMode string
+
+// HouseholdCountingPreview The saved choice and both personal calculations for the signed-in member.
+type HouseholdCountingPreview struct {
+	// Contributions Personal figures counting payments to the household.
+	Contributions []HouseholdFigures `json:"contributions"`
+
+	// Mode The effective personal choice.
+	//
+	// Examples: share
+	Mode HouseholdCountingPreviewMode `json:"mode"`
+
+	// Share Personal figures including shares of household accounts.
+	Share []HouseholdFigures `json:"share"`
+}
+
+// HouseholdCountingPreviewMode The effective personal choice.
+//
+// Examples: share
+type HouseholdCountingPreviewMode string
+
+// HouseholdFigures Current balances and recurring totals in one currency.
+type HouseholdFigures struct {
+	// Monthly Monthly averages rounded half away from zero before summing. Weekly schedules use 52 weeks per year.
+	Monthly RecurringTotal `json:"monthly"`
+
+	// NetWorth Assets less debts, absent when a balance is missing.
+	//
+	// Examples: 123.45
+	NetWorth *string `json:"net_worth"`
+}
 
 // HouseholdInput The name of a household.
 type HouseholdInput struct {
@@ -25422,7 +25470,7 @@ type GetHouseholdCountingResponseObject interface {
 	VisitGetHouseholdCountingResponse(w http.ResponseWriter) error
 }
 
-type GetHouseholdCounting200JSONResponse HouseholdCounting
+type GetHouseholdCounting200JSONResponse HouseholdCountingPreview
 
 func (response GetHouseholdCounting200JSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
 

@@ -55,12 +55,22 @@ func (s *Service) SignalsAt(ctx context.Context, userID uuid.UUID, now time.Time
 }
 
 func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time) (out Signals, err error) {
+	return s.loadRecurring(ctx, userID, scope, until, through, false)
+}
+
+func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Scope, until, through time.Time, preview bool) (out Signals, err error) {
+	var mode string
 	today := s.today()
 	fixed := New(s.pool, func() time.Time { return today })
 	var in, incoming input
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if err := needs(ctx, userID, scope)(q); err != nil {
 			return err
+		}
+		if scope == Person && !preview {
+			if mode, err = q.GetHouseholdMode(ctx); err != nil {
+				return err
+			}
 		}
 		if in, err = fixed.fetch(ctx, q, userID, scope); err != nil {
 			return err
@@ -123,6 +133,9 @@ func (s *Service) recurring(ctx context.Context, userID uuid.UUID, scope Scope, 
 			},
 		}
 		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last, Evidence: item.Charges})
+	}
+	if mode == "contributions" {
+		out.contributions(userID)
 	}
 	if until.IsZero() {
 		return out, nil

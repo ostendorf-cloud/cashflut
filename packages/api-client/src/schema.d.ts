@@ -7571,6 +7571,28 @@ export interface components {
             accounts: components["schemas"]["AccountPlacements"];
         };
         AccountPlacements: string[];
+        /** @description The saved choice and both personal calculations for the signed-in member. */
+        HouseholdCountingPreview: {
+            /**
+             * @description The effective personal choice.
+             * @example share
+             * @enum {string}
+             */
+            mode: "share" | "contributions";
+            /** @description Personal figures including shares of household accounts. */
+            share: components["schemas"]["HouseholdFigures"][];
+            /** @description Personal figures counting payments to the household. */
+            contributions: components["schemas"]["HouseholdFigures"][];
+        };
+        /** @description Current balances and recurring totals in one currency. */
+        HouseholdFigures: {
+            monthly: components["schemas"]["RecurringTotal"];
+            /**
+             * @description Assets less debts, absent when a balance is missing.
+             * @example 123.45
+             */
+            net_worth: string | null;
+        };
         /** @description How the signed-in person counts household activity. */
         HouseholdCounting: {
             /**
@@ -15554,7 +15576,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HouseholdCounting"];
+                    "application/json": components["schemas"]["HouseholdCountingPreview"];
                 };
             };
             400: components["responses"]["Problem"];

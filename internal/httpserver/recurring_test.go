@@ -145,6 +145,22 @@ func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
 	if personal.Totals[0].Income != "6.50" || household.Totals[0].Income != "12.99" {
 		t.Fatal("incorrect income share")
 	}
+	var preview gen.HouseholdCountingPreview
+	member.get("/v1/household-counting", &preview)
+	if len(preview.Share) != 1 || preview.Share[0].Monthly.Income != "6.50" || text(preview.Share[0].NetWorth) != "50.00" || len(preview.Contributions) != 0 {
+		t.Fatal("incorrect household preview")
+	}
+	member.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	var switched gen.RecurringReport
+	member.get("/v1/recurring", &switched)
+	if len(switched.Totals) != 0 {
+		t.Fatal("household income still counted")
+	}
+	member.get("/v1/recurring?view=household", &switched)
+	if len(switched.Totals) != 1 || switched.Totals[0].Income != "12.99" {
+		t.Fatal("lost household income")
+	}
+	member.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	id := personal.Groups[0].Items[0].Id
 	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
 	member.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)

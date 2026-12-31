@@ -113,7 +113,10 @@ WITH chosen AS (
     JOIN spaces s ON s.id = a.space_id
     JOIN space_members m ON m.space_id = a.space_id AND m.user_id = @user_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
-    WHERE @view::text = 'person' OR s.kind = 'household'
+    WHERE (@view::text = 'household' AND s.kind = 'household')
+       OR (@view::text = 'person' AND (s.kind = 'personal' OR NOT EXISTS (
+           SELECT FROM overview_settings o WHERE o.user_id = @user_id AND o.household_mode = 'contributions'
+       )))
 ), bounds AS (
     SELECT CASE WHEN @all_history::boolean THEN
         (SELECT min(least(o.first_stored,o.first_booked,

@@ -3646,7 +3646,7 @@ paths:
           content:
             "application/json":
               schema:
-                $ref: "#/components/schemas/HouseholdCounting"
+                $ref: "#/components/schemas/HouseholdCountingPreview"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -12282,6 +12282,37 @@ components:
       type: array
       maxItems: 10000
       items: {type: string, format: uuid}
+    HouseholdCountingPreview:
+      type: "object"
+      description: "The saved choice and both personal calculations for the signed-in member."
+      required: ["mode", "share", "contributions"]
+      properties:
+        mode:
+          type: "string"
+          description: "The effective personal choice."
+          enum: ["share", "contributions"]
+          examples: ["share"]
+        share:
+          type: "array"
+          description: "Personal figures including shares of household accounts."
+          items:
+            $ref: "#/components/schemas/HouseholdFigures"
+        contributions:
+          type: "array"
+          description: "Personal figures counting payments to the household."
+          items:
+            $ref: "#/components/schemas/HouseholdFigures"
+    HouseholdFigures:
+      type: "object"
+      description: "Current balances and recurring totals in one currency."
+      required: ["monthly", "net_worth"]
+      properties:
+        monthly:
+          $ref: "#/components/schemas/RecurringTotal"
+        net_worth:
+          type: ["string", "null"]
+          description: "Assets less debts, absent when a balance is missing."
+          examples: ["123.45"]
     HouseholdCounting:
       type: "object"
       description: "How the signed-in person counts household activity."

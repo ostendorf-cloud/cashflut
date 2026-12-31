@@ -80,7 +80,10 @@ WITH chosen AS (
     JOIN spaces s ON s.id = a.space_id
     JOIN space_members m ON m.space_id = a.space_id AND m.user_id = $5
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
-    WHERE $4::text = 'person' OR s.kind = 'household'
+    WHERE ($4::text = 'household' AND s.kind = 'household')
+       OR ($4::text = 'person' AND (s.kind = 'personal' OR NOT EXISTS (
+           SELECT FROM overview_settings o WHERE o.user_id = $5 AND o.household_mode = 'contributions'
+       )))
 ), bounds AS (
     SELECT CASE WHEN $2::boolean THEN
         (SELECT min(least(o.first_stored,o.first_booked,

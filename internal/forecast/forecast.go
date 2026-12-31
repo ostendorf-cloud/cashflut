@@ -184,7 +184,7 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
 	until := firstOfMonth(today).AddDate(0, horizon+1, -1)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		accountRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
+		accountRows, err := db.ReportAccounts(ctx, q, userID)
 		if err != nil {
 			return fmt.Errorf("list the accounts: %w", err)
 		}

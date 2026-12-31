@@ -97,7 +97,7 @@ type AccountKey struct {
 
 // Accounts are the accounts that a person sees, by ID and currency.
 func Accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) (map[AccountKey]sqlcgen.ListAccountsRow, error) {
-	rows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
+	rows, err := db.ReportAccounts(ctx, q, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
@@ -118,7 +118,7 @@ func (s *Service) list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("read the goals: %w", err)
 	}
-	accountRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
+	accountRows, err := db.ReportAccounts(ctx, q, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the accounts: %w", err)
 	}
