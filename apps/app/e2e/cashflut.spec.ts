@@ -3213,6 +3213,31 @@ test.describe('signed in', () => {
     await page.getByTitle('Show as table').click()
     await expect(page.getByRole('row')).toHaveCount(26)
   })
+  test.describe('at the turn of the UTC budget year', () => {
+    test.use({ timezoneId: 'Europe/Berlin' })
+    test('updates the limit and reset date when the budget month changes', async ({ page }) => {
+      let month = '2026-12'
+      await page.route(/\/v1\/budgets(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        for (const budget of data.items) {
+          if (budget.period === 'monthly') Object.assign(budget, { from: month, to: month })
+        }
+        await route.fulfill({ response, json: data })
+      })
+      await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+01:00'))
+      await page.goto('/en-US/budgets')
+      await expect(page.getByText('Limit in December')).toBeVisible()
+      await expect(page.getByText('until tomorrow')).toBeVisible()
+
+      month = '2027-01'
+      await page.clock.setFixedTime(new Date('2027-01-01T01:30:00+01:00'))
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await expect(page.getByText('Limit in January')).toBeVisible()
+      await expect(page.getByText('until Feb 1, 2027')).toBeVisible()
+    })
+  })
+
   test('shows the budgets and opens the list behind what is spent', async ({ page }) => {
     await page.goto('/en-US/budgets')
     const month = page.getByRole('region', { name: 'This month' })

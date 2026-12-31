@@ -10,10 +10,6 @@ const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
 const query = useBudgetsQuery()
 const { money, monthOnly, day, percent } = useFormat()
-const current = today()
-const month = current.slice(0, 7)
-const next = addMonths(month, 1) + '-01'
-const tomorrow = Date.parse(next) - Date.parse(current) === 86400000
 function used(spent: string, limits: string) {
   const change = percentage(spent, limits)
   return change === null ? null : percent(change)
@@ -27,6 +23,14 @@ type Budget = Schemas['Budget']
 const shown = computed(() =>
   (query.data.value?.items ?? []).filter((item) => item.space_id === spaceId.value),
 )
+const monthlyPeriod = computed(() => {
+  const month = shown.value.find((budget) => budget.period === 'monthly')?.to
+  if (!month) return null
+  const next = addMonths(month, 1) + '-01'
+  const todayUTC = new Date().toISOString().slice(0, 10)
+  const tomorrow = Date.parse(next) - Date.parse(todayUTC) === 86400000
+  return { month, next, tomorrow }
+})
 const sections = computed(() =>
   periods
     .map((period) => ({ period, items: shown.value.filter((item) => item.period === period) }))
@@ -94,7 +98,7 @@ async function remove() {
     </template>
 
     <div v-for="summary in totals" :key="summary.currency" class="grid gap-2">
-      <dl class="grid grid-cols-2 rounded-xl border bg-card xl:grid-cols-4">
+      <dl v-if="monthlyPeriod" class="grid grid-cols-2 rounded-xl border bg-card xl:grid-cols-4">
         <div
           v-for="field in ['limits', 'spent', 'remaining'] as const"
           :key="field"
@@ -103,7 +107,7 @@ async function remove() {
           <dt class="text-sm text-muted-foreground">
             {{
               field === 'limits'
-                ? t('reports.monthLimit', { month: monthOnly(month) })
+                ? t('reports.monthLimit', { month: monthOnly(monthlyPeriod.month) })
                 : field === 'remaining'
                   ? t('reports.free')
                   : t('reports.spent')
@@ -133,9 +137,9 @@ async function remove() {
                 ? t('reports.count', summary.count)
                 : field === 'spent'
                   ? t('reports.used', { percent: used(summary.spent, summary.limits) })
-                  : tomorrow
+                  : monthlyPeriod.tomorrow
                     ? t('reports.tomorrow')
-                    : t('reports.until', { date: day(next) })
+                    : t('reports.until', { date: day(monthlyPeriod.next) })
             }}
           </dd>
         </div>
