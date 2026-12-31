@@ -1050,6 +1050,15 @@ export function reportExamples(state: State, now: number) {
       })
     }
   }
+  const month = day(now, 0).slice(0, 7)
+  const yearStart = month.slice(0, 4) + '-01'
+  const history = Array.from({ length: 13 }, (_, n) =>
+    reportBookings(state, 'person', monthBefore(month, n)),
+  ).flat()
+  state.transactions = history.map((row) => row.transaction)
+  const housing = history
+    .filter((row) => row.category === 10 && row.transaction.booking_date >= yearStart)
+    .reduce((spent, row) => spent - row.counted, 0)
   state.budgets = [
     ...(
       [
@@ -1057,7 +1066,7 @@ export function reportExamples(state: State, now: number) {
         [4, '200.00', '217.30', '-17.30', '217.30', 'over'],
         [11, '170.00', '162.40', '7.60', '168.00', 'tight'],
         [5, '80.00', '62.00', '18.00', '62.00', 'ok'],
-        [10, '1200.00', '640.00', '560.00', '640.00', 'ok'],
+        [10, '12000.00', cents(housing), cents(1200000 - housing), null, 'ok'],
       ] as const
     ).map(([n, amount, spent, left, expected, status], i) =>
       budget(now, {
@@ -1066,6 +1075,7 @@ export function reportExamples(state: State, now: number) {
         category_ids: [category(n), categoryId(householdSpace.id, n)],
         space_id,
         period: n === 10 ? 'yearly' : 'monthly',
+        from: n === 10 ? yearStart : month,
         carry_over: n === 13,
         amount: n === 13 ? '430.00' : amount,
         carried: n === 13 ? '20.00' : '0.00',
@@ -1091,7 +1101,7 @@ const spending = [
 ] as const
 
 // The joint account is shared equally. Keep its amounts even down to the cent.
-export function reportBookings(state: State, view: 'person' | 'household', month: string) {
+function reportBookings(state: State, view: 'person' | 'household', month: string) {
   const running = day(Date.now(), 0).slice(0, 7)
   const offset = (value: string) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5))
   const back = offset(running) - offset(month)
@@ -1136,6 +1146,9 @@ export function reportStatistics(state: State, view: 'person' | 'household', mon
   const currency = figures.currencies[0]!
   const history = currency.months.map((m) => reportBookings(state, view, m.month))
   const current = history.at(-1)!
+  if (!state.transactions.some((t) => t.booking_date.startsWith(month))) {
+    state.transactions.push(...reportBookings(state, 'person', month).map((row) => row.transaction))
+  }
   const sum = (rows: typeof current) => rows.reduce((total, row) => total + row.counted, 0)
   currency.months.forEach((m, index) => {
     const rows = history[index]!

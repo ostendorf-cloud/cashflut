@@ -2748,6 +2748,17 @@ test.describe('signed in', () => {
         if (view === 'person' && !back) expect(total).toBe(BigInt(base))
       }
     }
+
+    await page.goto('/en-US/budgets')
+    const housing = page.getByRole('region', { name: 'This year' }).getByRole('link', { name: /Wohnen/ })
+    const amount = await housing.innerText()
+    const pending = page.waitForResponse((r) => r.url().includes('/v1/statistics/transactions?'))
+    await housing.click()
+    const { items } = await (await pending).json()
+    expect(items).toHaveLength(2 * (now.getUTCMonth() + 1))
+    let spent = 0n
+    for (const { counted_amount } of items) spent -= BigInt(counted_amount.replace('.', ''))
+    expect(spent).toBe(BigInt(amount.replace(/\D/g, '')))
   })
 
   test('expands spending categories and retains the saved account order in the German reports', async ({

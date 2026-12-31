@@ -37,7 +37,6 @@ import {
   seed,
   statisticsOf,
   reportExamples,
-  reportBookings,
   reportStatistics,
   reportList,
   type State,
@@ -1465,14 +1464,7 @@ createServer(async (request, response) => {
     if (failing) return problem(response, 500, 'internal')
     if (!item) {
       const month = query.get('month')!
-      if (reports) {
-        const records = reportBookings(state, 'person', month).map((r) => r.transaction)
-        state.transactions = [
-          ...records,
-          ...state.transactions.filter((t) => !t.booking_date.startsWith(month)),
-        ]
-        return send(response, 200, reportStatistics(state, view, month))
-      }
+      if (reports) return send(response, 200, reportStatistics(state, view, month))
       const figures = statisticsOf(view, month)
       const name = 'Green Grocer'
       const { items, total } = recipientPayments(name, view, month)
