@@ -465,3 +465,24 @@ func (s *Service) DeletePerson(ctx context.Context, userID uuid.UUID) error {
 		return q.DeleteUser(ctx, userID)
 	})
 }
+
+// Counting returns the signed-in person's household counting choice.
+func (s *Service) Counting(ctx context.Context, userID uuid.UUID) (string, error) {
+	var mode string
+	err := db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		var err error
+		mode, err = q.GetHouseholdMode(ctx)
+		return err
+	})
+	return mode, err
+}
+
+// SetCounting changes only the signed-in person's household counting choice.
+func (s *Service) SetCounting(ctx context.Context, userID uuid.UUID, mode string) error {
+	if mode != "share" && mode != "contributions" {
+		return fault.Invalid
+	}
+	return db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		return q.SetHouseholdMode(ctx, mode)
+	})
+}

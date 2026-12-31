@@ -265,3 +265,15 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 		Headers: gen.ExportRecurring200ResponseHeaders{ContentDisposition: attachment("recurring.csv")},
 	}, nil
 }
+
+func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCountingRequestObject) (gen.GetHouseholdCountingResponseObject, error) {
+	mode, err := a.Households.Counting(ctx, userFrom(ctx).ID)
+	return gen.GetHouseholdCounting200JSONResponse{Mode: gen.HouseholdCountingMode(mode)}, err
+}
+
+func (a *api) SetHouseholdCounting(ctx context.Context, r gen.SetHouseholdCountingRequestObject) (gen.SetHouseholdCountingResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	return gen.SetHouseholdCounting204Response{}, a.Households.SetCounting(ctx, userFrom(ctx).ID, string(r.Body.Mode))
+}

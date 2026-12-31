@@ -134,3 +134,12 @@ INSERT INTO recurring_pattern_history(space_id, recurring_income_id, until_on, a
 SELECT space_id, @target::uuid, CAST(@boundary::text AS date), account_id, amount, currency,
     counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit
 FROM recurring_pattern_history WHERE recurring_pattern_history.id = @id;
+
+-- name: GetHouseholdMode :one
+SELECT COALESCE((SELECT household_mode FROM overview_settings WHERE user_id = cashflut_current_user()), 'share')::text AS mode;
+
+-- name: SetHouseholdMode :exec
+INSERT INTO overview_settings (id, user_id, household_mode)
+VALUES (uuidv7(), cashflut_current_user(), @household_mode)
+ON CONFLICT (user_id) DO UPDATE SET household_mode = excluded.household_mode, updated_at = now()
+WHERE overview_settings.household_mode <> excluded.household_mode;

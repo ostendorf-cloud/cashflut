@@ -1168,3 +1168,44 @@ func TestOverviewSkipsSettledReceipt(t *testing.T) {
 		t.Fatal("settlement did not advance to the next occurrence")
 	}
 }
+
+func TestHouseholdCounting(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	makeHousehold(t, a, b)
+	const path = "/v1/household-counting"
+	check := func(p *person, want gen.HouseholdCountingMode) {
+		t.Helper()
+		var got gen.HouseholdCounting
+		p.get(path, &got)
+		if got.Mode != want {
+			t.Fatalf("got mode %q, want %q", got.Mode, want)
+		}
+	}
+	check(a, "share")
+	box := a.manualAccount("Box", "cash", "100")
+	a.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(box.Id, "12.99", ago(-5)), 204, nil)
+	var report gen.RecurringReport
+	a.get("/v1/recurring", &report)
+	id := report.Groups[0].Items[0].Id
+	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
+	a.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
+	for range 2 {
+		a.do(http.MethodPut, path, gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	}
+	a.refused(http.MethodPut, path, gen.HouseholdCounting{Mode: "both"}, 400, "invalid_request")
+	check(a, "contributions")
+	check(b, "share")
+	var kept gen.OverviewSettings
+	a.get("/v1/overview-settings", &kept)
+	if kept.Horizon != "salary" || kept.SalaryIncomeId == nil || *kept.SalaryIncomeId != id || len(kept.Choices) != 1 || kept.Choices[0] != settings.Choices[0] {
+		t.Fatal("counting change replaced overview settings")
+	}
+	settings.Horizon = "month_end"
+	settings.SalaryIncomeId = nil
+	a.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
+	check(a, "contributions")
+	a.do(http.MethodPut, path, gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	check(a, "share")
+}

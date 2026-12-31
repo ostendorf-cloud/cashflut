@@ -137,6 +137,17 @@ func (q *Queries) DeleteRecurringIncome(ctx context.Context, id uuid.UUID) (int6
 	return result.RowsAffected(), nil
 }
 
+const getHouseholdMode = `-- name: GetHouseholdMode :one
+SELECT COALESCE((SELECT household_mode FROM overview_settings WHERE user_id = cashflut_current_user()), 'share')::text AS mode
+`
+
+func (q *Queries) GetHouseholdMode(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getHouseholdMode)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
+}
+
 const getOverviewSettings = `-- name: GetOverviewSettings :one
 SELECT s.horizon, i.id AS salary_income_id
 FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
@@ -491,6 +502,18 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, arg ListRecurringInc
 		return nil, err
 	}
 	return items, nil
+}
+
+const setHouseholdMode = `-- name: SetHouseholdMode :exec
+INSERT INTO overview_settings (id, user_id, household_mode)
+VALUES (uuidv7(), cashflut_current_user(), $1)
+ON CONFLICT (user_id) DO UPDATE SET household_mode = excluded.household_mode, updated_at = now()
+WHERE overview_settings.household_mode <> excluded.household_mode
+`
+
+func (q *Queries) SetHouseholdMode(ctx context.Context, householdMode string) error {
+	_, err := q.db.Exec(ctx, setHouseholdMode, householdMode)
+	return err
 }
 
 const setIncomeBounds = `-- name: SetIncomeBounds :exec

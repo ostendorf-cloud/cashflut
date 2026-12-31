@@ -692,6 +692,7 @@ type OverviewSetting struct {
 	SalaryIncomeID *uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	HouseholdMode  string
 }
 
 type PaymentAssignment struct {

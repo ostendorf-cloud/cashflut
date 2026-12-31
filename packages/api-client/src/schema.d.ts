@@ -1670,6 +1670,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/household-counting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read how the household counts in personal reports
+         * @description The choice belongs to the signed-in person. Without a choice, personal reports use shares.
+         */
+        get: operations["getHouseholdCounting"];
+        /**
+         * Set how the household counts in personal reports
+         * @description Only the signed-in person’s reports use this choice.
+         */
+        put: operations["setHouseholdCounting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/overview-settings": {
         parameters: {
             query?: never;
@@ -7547,6 +7571,15 @@ export interface components {
             accounts: components["schemas"]["AccountPlacements"];
         };
         AccountPlacements: string[];
+        /** @description How the signed-in person counts household activity. */
+        HouseholdCounting: {
+            /**
+             * @description Count shares of household bookings or the person's own contributions.
+             * @example share
+             * @enum {string}
+             */
+            mode: "share" | "contributions";
+        };
         /** @description Personal horizon and overrides. New liquid accounts count unless linked to a goal. */
         OverviewSettings: {
             /**
@@ -15497,6 +15530,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccountArrangements"];
                 };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    getHouseholdCounting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdCounting"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+        };
+    };
+    setHouseholdCounting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdCounting"];
+            };
+        };
+        responses: {
+            /** @description The result. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];

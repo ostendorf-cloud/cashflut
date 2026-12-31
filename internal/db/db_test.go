@@ -234,6 +234,20 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Fatalf("up %d: %v", source.Version, err)
 		}
 		up := schema(t, conn)
+		if strings.HasSuffix(source.Path, "_household_counting.sql") {
+			if _, err := conn.ExecContext(t.Context(), "INSERT INTO overview_settings(id,user_id,household_mode) SELECT uuidv7(),id,'contributions' FROM users LIMIT 1"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE overview_settings SET household_mode='both'"); err == nil {
+				t.Fatal("accepted unknown mode")
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "household counting choices") {
+				t.Fatal("expected protection for household counting choices", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM overview_settings WHERE household_mode='contributions'"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_account_arrangements.sql") {
 			if _, err := conn.ExecContext(t.Context(), `INSERT INTO account_arrangement_settings(user_id,revision,settings) SELECT id,1,'{"arrangements":[]}' FROM users LIMIT 1`); err != nil {
 				t.Fatal(err)
