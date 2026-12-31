@@ -3,6 +3,8 @@
 // Writes screenshots of the built web app against the mock API with the demo data of data.ts, to
 // look at them. Run `task build:web` first, then in apps/app:
 // `E2E_APP_PORT=<port> E2E_API_PORT=<port> node e2e/screenshot.ts <folder>`.
+import { id } from './data.ts'
+import { csrfValue } from './mock-accounts.ts'
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -222,6 +224,105 @@ async function reportPictures(browser: Browser, directory: string) {
   }
 }
 
+async function pagePictures(browser: Browser) {
+  const change = async (action: string) => fetch(api + '/__mock/' + action, { method: 'POST' })
+  for (const mode of ['light', 'dark'] as const)
+    for (const width of [2560, 390]) {
+      await change('reset')
+      await change('portfolio-cash')
+      await change('both-models')
+      const context = await browser.newContext({
+        colorScheme: mode,
+        locale: 'en-US',
+        reducedMotion: 'reduce',
+        viewport: { width, height: width === 390 ? 844 : 1200 },
+      })
+      await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+      const request = context.request
+      const write = { headers: { 'X-CSRF-Token': csrfValue }, failOnStatusCode: true }
+      const question = await request.post(api + '/v1/conversations', {
+        ...write,
+        data: { question: 'What did groceries cost?' },
+      })
+      const conversation = (await question.json()) as { id: string }
+      const paths = [
+        '',
+        'account',
+        'account/delete',
+        'account/return',
+        'account/verify',
+        'accounts',
+        'accounts/' + id(113),
+        'budgets',
+        'categories',
+        'connections',
+        'contracts',
+        'forecast',
+        'goals',
+        'household',
+        'import/' + id(101),
+        'net-worth',
+        'payments/' + id(400),
+        'projects',
+        'projects/' + id(800),
+        'questions',
+        'questions/' + conversation.id,
+        'recipients/' + id(1000),
+        'rules',
+        'settings',
+        'sign-in',
+        'sorting',
+        'statistics',
+        'statistics/transactions?currency=EUR&figure=spending',
+        'taxes',
+        'transactions',
+        'transactions/' + id(1000),
+        'transactions/pending/' + id(2000),
+      ]
+      await request.patch(api + '/v1/accounts/' + id(113), { ...write, data: { kind: 'savings' } })
+      for (const path of [...paths, 'transactions?booked']) {
+        const page = await context.newPage()
+        if (path === 'sign-in') await context.clearCookies()
+        if (path === 'transactions?booked') await change('book-cinema')
+        const name =
+          path === 'transactions?booked'
+            ? 'booked'
+            : path
+                .split('?')[0]!
+                .replace(/\/01970000-.*/, '-detail')
+                .replaceAll('/', '-') || 'overview'
+        await page.goto(
+          app +
+            (path === 'account/return' ? '/' : '/en-US/') +
+            (path === 'transactions?booked' ? 'transactions' : path),
+        )
+        await page.waitForLoadState('networkidle')
+        if (path === 'accounts/' + id(113)) await page.reload({ waitUntil: 'networkidle' })
+        const content = await page
+          .locator('[data-page-content]')
+          .boundingBox({ timeout: 150 })
+          .catch(() => null)
+        const search = await page
+          .locator('input[type=search]')
+          .first()
+          .boundingBox({ timeout: 150 })
+          .catch(() => null)
+        console.log(
+          name,
+          width,
+          mode,
+          content?.width,
+          search?.width,
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        )
+        await page.screenshot({ path: folder + '/' + name + '-' + width + '-' + mode + '.png' })
+        await page.close()
+        if (path === 'sign-in') await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+      }
+      await context.close()
+    }
+}
+
 async function standardPictures(browser: Browser) {
   for (const shot of shots) {
     if (process.env.CONNECTION_PICTURES && !shot.name.startsWith('connection')) continue
@@ -259,7 +360,8 @@ try {
   await ready(`${app}/config.json`)
   await mkdir(folder, { recursive: true })
   const browser = await chromium.launch()
-  if (process.env.REPORT_PICTURES) await reportPictures(browser, folder)
+  if (process.env.PAGE_PICTURES) await pagePictures(browser)
+  else if (process.env.REPORT_PICTURES) await reportPictures(browser, folder)
   else if (process.env.OVERVIEW_PICTURES) await overviewPictures(browser, folder)
   else await standardPictures(browser)
   await browser.close()
