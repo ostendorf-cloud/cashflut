@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"math/big"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1305,6 +1306,12 @@ func TestMemberContributionSchedule(t *testing.T) {
 
 func TestRecurringHouseholdTransfers(t *testing.T) {
 	t.Parallel()
+	for _, amounts := range [][]string{{"800", "200"}, {"200", "800"}} {
+		t.Run(strings.Join(amounts, "-"), func(t *testing.T) { testHouseholdTransfers(t, amounts) })
+	}
+}
+
+func testHouseholdTransfers(t *testing.T, amounts []string) {
 	f := newFixture(t)
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, a, b)
@@ -1334,7 +1341,7 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	if len(r.Totals) != 1 || r.Totals[0].Fixed != "800.00" || (*r.Rows)[0].Name != "Joint" {
 		t.Fatal("expected a single contribution to Joint")
 	}
-	for _, amount := range []string{"800", "200"} {
+	for _, amount := range amounts {
 		input := incomeBody(joint.Id, amount, today()[:8]+"01")
 		input.UserId = &a.me.Id
 		a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
@@ -1368,12 +1375,15 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 		credit string
 		want   int64
 	}{{"800", 200}, {"100", 100}, {"100", 0}} {
-		a.enter(joint.Id, tc.credit, "Home", "Deposit")
+		receipt := a.enter(joint.Id, tc.credit, "Home", "Deposit")
 		now := f.clock.Now()
 		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
 		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Person, until.AddDate(0, -12, 0), until)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !slices.Contains(got.Paid, receipt.Id) {
+			t.Error("settled receipt left in the average")
 		}
 		if tc.want == 0 && len(got.Payments) != 0 || tc.want != 0 && (len(got.Payments) != 1 || got.Payments[0].Amount.Cmp(big.NewRat(tc.want, 1)) != 0) || len(got.Receipts) != 0 {
 			t.Fatalf("expected only %d outstanding after %s", tc.want, tc.credit)
@@ -1383,5 +1393,34 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	a.get("/v1/recurring?layout=page", &r)
 	if len(r.Totals) != 0 || len(a.contracts("")) != 1 {
 		t.Fatal("mode switch must hide but retain the contribution")
+	}
+}
+
+func TestSharedReceiptSettlesPrivateSchedule(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	body := contractBody(own.Id, "Home", "800", "monthly", today())
+	body["counterparty_iban"] = jointIBAN
+	a.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	input := incomeBody(joint.Id, "800", today())
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	now := f.clock.Now()
+	service := contract.New(f.pool, f.clock.Now)
+	before, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+	if err != nil || len(before.Payments) != 1 {
+		t.Fatal("expected one open payment", err)
+	}
+	receipt := a.enter(joint.Id, "800", "Home", "Deposit")
+	after, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+	if err != nil || len(after.Payments) != 0 || !slices.Contains(after.Paid, receipt.Id) {
+		t.Fatal("receipt did not settle the private schedule", err)
 	}
 }

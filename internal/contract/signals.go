@@ -135,7 +135,7 @@ func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Sco
 		out.Estimates = append(out.Estimates, State{Contract: c, anchor: item.NextDue, Latest: last, Evidence: item.Charges})
 	}
 	if scope == Person && !preview {
-		out.countHousehold(userID, mode == "contributions")
+		out.countHousehold(userID, mode == "contributions", today)
 	}
 	if until.IsZero() {
 		return out, nil

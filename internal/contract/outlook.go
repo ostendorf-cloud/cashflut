@@ -190,6 +190,9 @@ func (s *State) expected(scope Scope, until time.Time) (amount *big.Rat, dues []
 
 // A receipt may settle part of this month while later months still use the full schedule.
 func (s State) dueAmount(due time.Time, full *big.Rat) *big.Rat {
+	if s.contributionDue != nil && due.Equal(s.NextDue()) {
+		return round2(s.contributionDue)
+	}
 	if s.PersonID != nil && s.Outstanding.Sign() > 0 && due.Equal(s.NextDue()) {
 		return round2(s.Outstanding)
 	}

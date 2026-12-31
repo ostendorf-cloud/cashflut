@@ -15,7 +15,7 @@ import (
 )
 
 // Project schedules after matching so a mode switch never changes assignments.
-func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
+func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time) {
 	destinations := map[string]uuid.UUID{}
 	names := map[uuid.UUID]string{}
 	for _, a := range in.Accounts {
@@ -31,7 +31,7 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 		id               uuid.UUID
 		currency, amount string
 	}
-	confirmed := map[schedule]int{}
+	confirmed := map[schedule][]int{}
 	destination := func(c State) (uuid.UUID, bool) {
 		iban := normalizeIBAN(c.Party.IBAN)
 		if iban == "" && c.Latest != nil {
@@ -45,6 +45,10 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 		return internal || (payments && c.Household) || c.PersonID != nil
 	}
 	in.Estimates = slices.DeleteFunc(in.Estimates, incoming)
+	shared := func(s State) bool { return s.Household }
+	if payments {
+		in.States = slices.DeleteFunc(in.States, shared)
+	}
 	for i, c := range in.States {
 		if c.Household || c.Ended {
 			continue
@@ -53,7 +57,8 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 			in.States[i].HouseholdDestination = &target
 			in.States[i].Name = names[target]
 			if c.Interval == Monthly && !c.final(c.NextDue()) {
-				confirmed[schedule{target, c.Currency, rat(c.Amount).RatString()}]++
+				key := schedule{target, c.Currency, rat(c.Amount).RatString()}
+				confirmed[key] = append(confirmed[key], i)
 			}
 		}
 	}
@@ -69,22 +74,72 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 	}
 	db.ExcludeHouseholdBalances(in.Accounts)
 	in.Charges = slices.DeleteFunc(in.Charges, func(c *Charge) bool { _, shared := names[c.AccountID]; return shared })
-	shared := func(s State) bool { return s.Household }
-	in.States = slices.DeleteFunc(in.States, shared)
+	// A private payment can cover a due whose receipt was allocated to a
+	// different schedule. Reserve that credit before counting the open dues.
+	type account struct {
+		id       uuid.UUID
+		currency string
+	}
+	reserved := map[account]*big.Rat{}
+	type openDue struct {
+		index   int
+		receipt State
+	}
+	var open []openDue
+	month := today.Format("2006-01")
 
 	for _, r := range in.Receipts {
 		if r.MemberID == nil || *r.MemberID != user || r.PersonID == nil {
 			continue
 		}
 		key := schedule{r.AccountID, r.Currency, rat(r.Amount).RatString()}
-		if confirmed[key] > 0 {
-			confirmed[key]--
+		if matches := confirmed[key]; len(matches) > 0 {
+			index := matches[0]
+			confirmed[key] = matches[1:]
+			c := &in.States[index]
+			c.settledReceipts = r.settledReceipts
+			if r.Due.Format("2006-01") <= month {
+				if c.LastCharge.Format("2006-01") == month && c.NextDue().Format("2006-01") > month {
+					k := account{r.AccountID, r.Currency}
+					if reserved[k] == nil {
+						reserved[k] = new(big.Rat)
+					}
+					reserved[k].Add(reserved[k], r.Outstanding)
+				} else if c.NextDue().Format("2006-01") == month {
+					open = append(open, openDue{index, r})
+				}
+			}
 			continue
+		}
+		if r.Due.Format("2006-01") <= month {
+			open = append(open, openDue{len(in.States), r})
 		}
 		r.Share = big.NewRat(1, 1)
 		r.HouseholdDestination = &r.AccountID
 		r.Name = names[r.AccountID]
 		in.States = append(in.States, r)
+	}
+	for _, d := range open {
+		c, r := &in.States[d.index], d.receipt
+		remaining := new(big.Rat).Set(r.Outstanding)
+		if left := reserved[account{r.AccountID, r.Currency}]; left != nil && left.Sign() > 0 {
+			available := new(big.Rat).Sub(rat(r.Amount), remaining)
+			if available.Cmp(left) > 0 {
+				available.Set(left)
+			}
+			remaining.Add(remaining, available)
+			left.Sub(left, available)
+		}
+		if c.PersonID != nil && remaining.Sign() > 0 && c.Outstanding.Sign() == 0 {
+			c.steps--
+		}
+		if c.PersonID != nil {
+			c.Outstanding = remaining
+		} else if remaining.Sign() == 0 {
+			c.steps++
+		} else {
+			c.contributionDue = remaining
+		}
 	}
 	in.Receipts = slices.DeleteFunc(in.Receipts, incoming)
 }
@@ -153,8 +208,9 @@ func (s *Service) CompareCounting(ctx context.Context, user uuid.UUID) ([]Figure
 	split.Estimates = slices.Clone(in.Estimates)
 	split.Charges = slices.Clone(in.Charges)
 	split.Receipts = slices.Clone(in.Receipts)
-	split.countHousehold(user, false)
+	today := s.today()
+	split.countHousehold(user, false, today)
 	share := figures(split)
-	in.countHousehold(user, true)
+	in.countHousehold(user, true, today)
 	return share, figures(in), nil
 }
