@@ -1,0 +1,106 @@
+-- SPDX-License-Identifier: Elastic-2.0
+
+-- +goose Up
+CREATE VIEW report_transactions WITH (security_invoker = true) AS
+WITH destinations AS (
+    SELECT cashflut_iban(a.iban) AS iban, min(a.id::text)::uuid AS account_id
+    FROM accounts a JOIN spaces s ON s.id = a.space_id
+    WHERE s.kind = 'household' AND a.enabled AND cashflut_iban(a.iban) <> ''
+    GROUP BY cashflut_iban(a.iban) HAVING count(*) = 1
+), personal AS (
+    SELECT b.*, o.household_mode IS NOT DISTINCT FROM 'contributions' AS payments,
+           CASE WHEN b.kind = 'personal' THEN d.account_id
+                WHEN c.kind = 'contribution' AND EXISTS (
+                    SELECT FROM accounts a WHERE a.space_id = b.person_id AND a.enabled
+                    AND cashflut_iban(a.iban) <> '' AND cashflut_iban(a.iban) = cashflut_iban(b.counterparty_iban)
+                ) THEN b.account_id END AS destination,
+           CASE WHEN b.kind = 'personal' THEN b.amount ELSE -b.amount END AS flow
+    FROM recipient_balances b
+    LEFT JOIN overview_settings o ON o.user_id = b.user_id
+    LEFT JOIN destinations d ON d.iban = cashflut_iban(b.counterparty_iban)
+    LEFT JOIN categories c ON c.id = b.category_id
+), paired AS (
+    SELECT p.*,
+           count(*) FILTER (WHERE kind = 'personal') OVER payment AS own_count,
+           count(*) FILTER (WHERE kind = 'household') OVER (payment ORDER BY id) AS receipt_number
+    FROM personal p
+    WHERE NOT payments OR kind = 'personal' OR destination IS NOT NULL
+    WINDOW payment AS (PARTITION BY user_id, destination, booking_date, currency, flow)
+), parts AS (
+    SELECT b.user_id, 'person'::text AS view, b.id AS transaction_id, b.booking_date, b.currency,
+           CASE WHEN b.payments THEN b.flow ELSE sign(b.amount) * b.personal END::numeric AS amount,
+           b.amount AS full_amount, b.category_id, b.counterparty_name, b.space_id, b.account_id,
+           CASE WHEN b.payments THEN sign(b.flow) * (b.available + CASE WHEN b.kind = 'personal' THEN b.private_amount ELSE 0 END)
+                ELSE sign(b.amount) * b.personal_available END::numeric AS adjusted,
+           sign(b.amount) * (b.personal_available + b.private_amount) AS scoped, b.counterparty_iban,
+           b.payments AND b.destination IS NOT NULL AS contribution
+    FROM paired b
+    WHERE (NOT b.payments AND b.destination IS NULL)
+       OR (b.payments AND (b.kind = 'personal' OR b.receipt_number > b.own_count))
+    UNION ALL
+    SELECT b.user_id, 'scoped'::text, b.id, b.booking_date, b.currency, sign(b.amount) * b.personal,
+           b.amount, b.category_id, b.counterparty_name, b.space_id, b.account_id,
+           sign(b.amount) * b.personal_available, sign(b.amount) * (b.personal_available + b.private_amount),
+           b.counterparty_iban, false
+    FROM recipient_balances b
+    UNION ALL
+    SELECT b.user_id, 'household'::text, b.id, b.booking_date, b.currency, b.amount,
+           b.amount, b.category_id, b.counterparty_name, b.space_id, b.account_id,
+           sign(b.amount) * b.available, sign(b.amount) * b.available, b.counterparty_iban, false
+    FROM recipient_balances b WHERE b.kind = 'household'
+)
+SELECT p.user_id, p.view, p.transaction_id, p.booking_date, p.currency, p.amount,
+       CASE WHEN p.contribution THEN 'spending'
+            WHEN c.kind IN ('income', 'contribution') THEN 'income'
+            WHEN c.kind = 'spending' THEN 'spending'
+            WHEN c.kind = 'saving' THEN 'saved'
+            WHEN p.full_amount > 0 THEN 'income'
+            ELSE 'spending' END AS side,
+       COALESCE(parent.id, c.id) AS main_id, COALESCE(parent.key, c.key) AS main_key,
+       CASE WHEN parent.id IS NOT NULL THEN c.id END AS sub_id,
+       CASE WHEN parent.id IS NOT NULL THEN c.key END AS sub_key,
+       btrim(p.counterparty_name) AS counterparty_name, p.space_id, p.account_id, p.adjusted, p.scoped, p.counterparty_iban
+FROM parts p
+LEFT JOIN categories c ON c.id = p.category_id
+LEFT JOIN categories parent ON parent.id = c.parent_id
+WHERE p.amount <> 0 AND (p.contribution OR (c.kind IS DISTINCT FROM 'transfer'
+  AND (p.view = 'household' OR c.kind IS DISTINCT FROM 'contribution')));
+
+GRANT SELECT ON report_transactions TO cashflut_app;
+
+CREATE OR REPLACE VIEW counted_transactions WITH (security_invoker = true) AS
+SELECT user_id, view, transaction_id, booking_date, currency, amount, side, main_id, main_key, sub_id,
+       sub_key, counterparty_name, space_id, account_id, adjusted, scoped, counterparty_iban
+FROM report_transactions WHERE view <> 'scoped';
+
+-- +goose Down
+CREATE OR REPLACE VIEW counted_transactions WITH (security_invoker = true) AS
+WITH parts AS (
+    SELECT b.user_id, 'person'::text AS view, b.id AS transaction_id, b.booking_date, b.currency,
+           sign(b.amount) * b.personal AS amount,
+           b.amount AS full_amount, b.category_id, b.counterparty_name, b.space_id, b.account_id,
+           sign(b.amount) * b.personal_available AS adjusted,
+           sign(b.amount) * (b.personal_available + b.private_amount) AS scoped, b.counterparty_iban
+    FROM recipient_balances b
+    UNION ALL
+    SELECT b.user_id, 'household'::text, b.id, b.booking_date, b.currency, b.amount,
+           b.amount, b.category_id, b.counterparty_name, b.space_id, b.account_id,
+           sign(b.amount) * b.available, sign(b.amount) * b.available, b.counterparty_iban
+    FROM recipient_balances b WHERE b.kind = 'household'
+)
+SELECT p.user_id, p.view, p.transaction_id, p.booking_date, p.currency, p.amount,
+       CASE WHEN c.kind IN ('income', 'contribution') THEN 'income'
+            WHEN c.kind = 'spending' THEN 'spending'
+            WHEN c.kind = 'saving' THEN 'saved'
+            WHEN p.full_amount > 0 THEN 'income'
+            ELSE 'spending' END AS side,
+       COALESCE(parent.id, c.id) AS main_id, COALESCE(parent.key, c.key) AS main_key,
+       CASE WHEN parent.id IS NOT NULL THEN c.id END AS sub_id,
+       CASE WHEN parent.id IS NOT NULL THEN c.key END AS sub_key,
+       btrim(p.counterparty_name) AS counterparty_name, p.space_id, p.account_id, p.adjusted, p.scoped, p.counterparty_iban
+FROM parts p
+LEFT JOIN categories c ON c.id = p.category_id
+LEFT JOIN categories parent ON parent.id = c.parent_id
+WHERE p.amount <> 0 AND c.kind IS DISTINCT FROM 'transfer'
+  AND (p.view = 'household' OR c.kind IS DISTINCT FROM 'contribution');
+DROP VIEW report_transactions;

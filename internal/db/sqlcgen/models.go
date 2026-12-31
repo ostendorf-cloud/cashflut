@@ -352,7 +352,7 @@ type CountedTransaction struct {
 	TransactionID    uuid.UUID
 	BookingDate      string
 	Currency         string
-	Amount           int32
+	Amount           pgtype.Numeric
 	Side             string
 	MainID           uuid.UUID
 	MainKey          *string
@@ -361,7 +361,7 @@ type CountedTransaction struct {
 	CounterpartyName string
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
-	Adjusted         int32
+	Adjusted         pgtype.Numeric
 	Scoped           int32
 	CounterpartyIban string
 }
@@ -974,6 +974,26 @@ type RepaymentTotal struct {
 	SpaceID       uuid.UUID
 	Mixed         bool
 	Allocated     int64
+}
+
+type ReportTransaction struct {
+	UserID           uuid.UUID
+	View             string
+	TransactionID    uuid.UUID
+	BookingDate      string
+	Currency         string
+	Amount           pgtype.Numeric
+	Side             string
+	MainID           uuid.UUID
+	MainKey          *string
+	SubID            interface{}
+	SubKey           interface{}
+	CounterpartyName string
+	SpaceID          uuid.UUID
+	AccountID        uuid.UUID
+	Adjusted         pgtype.Numeric
+	Scoped           int32
+	CounterpartyIban string
 }
 
 type SortingVisit struct {

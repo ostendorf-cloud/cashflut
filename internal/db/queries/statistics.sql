@@ -229,8 +229,8 @@ LIMIT CASE WHEN @all_history::boolean THEN NULL ELSE 5000 END;
 -- name: ListCountedTransactions :many
 -- The transactions behind a figure, newest first, each with what it counts.
 SELECT v.transaction_id, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
-FROM counted_transactions v
-WHERE v.user_id = @user_id AND v.view = @view AND (@currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
+FROM report_transactions v
+WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END AND (@currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
   AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
   AND v.booking_date >= CAST(CAST(@from_month AS text) AS date)
   AND v.booking_date < CAST(CAST(@to_month AS text) AS date) + interval '1 month'
@@ -256,8 +256,8 @@ WITH bounds AS (
            v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) ELSE -(CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END AS amount,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
-    FROM counted_transactions v CROSS JOIN bounds
-    WHERE v.user_id = @user_id AND v.view = @view
+    FROM report_transactions v CROSS JOIN bounds
+    WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END
       AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
       AND (sqlc.narg('category_ids')::uuid[] IS NULL
            OR v.main_id = ANY(sqlc.narg('category_ids')::uuid[]) OR v.sub_id = ANY(sqlc.narg('category_ids')::uuid[]))
@@ -289,8 +289,8 @@ WITH bounds AS (
     SELECT v.currency, v.side, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) AS amount, v.space_id,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
-    FROM counted_transactions v CROSS JOIN bounds
-    WHERE v.user_id = @user_id AND v.view = @view
+    FROM report_transactions v CROSS JOIN bounds
+    WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END
       AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
       AND (sqlc.narg('category_ids')::uuid[] IS NULL
            OR v.main_id = ANY(sqlc.narg('category_ids')::uuid[]) OR v.sub_id = ANY(sqlc.narg('category_ids')::uuid[]))
@@ -330,8 +330,8 @@ SELECT v.currency, count(*)::bigint AS payments,
        COALESCE(sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
        COALESCE(-sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
-FROM counted_transactions v
-WHERE v.user_id = @user_id AND v.view = @view::text
+FROM report_transactions v
+WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END
   AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('from_date')::text IS NULL OR v.booking_date >= CAST(CAST(sqlc.narg('from_date') AS text) AS date))
   AND (sqlc.narg('to_date')::text IS NULL OR v.booking_date <= CAST(CAST(sqlc.narg('to_date') AS text) AS date))

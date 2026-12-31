@@ -768,3 +768,44 @@ func TestDatedHouseholdShares(t *testing.T) {
 		t.Errorf("unverified booking: got %s on %d rows, want current share", sum, n)
 	}
 }
+
+func TestContributionSpending(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "60", b.me.Id: "40"})
+	a.book(joint.Id, "2025-06-02", "-980", "Rent")
+	add := func(id uuid.UUID, amount, iban string) {
+		t.Helper()
+		x := a.book(id, "2025-06-01", amount, "Transfer")
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", iban, x.Id)
+	}
+	add(own.Id, "-800", jointIBAN)
+	add(joint.Id, "800", giroIBAN)
+	add(own.Id, "50", jointIBAN)
+	a.resort(a.me.PersonalSpaceId)
+	a.resort(h.Id)
+	check := func(p *person, view, want string, rows int) {
+		t.Helper()
+		got, n := p.counted(view, "currency=EUR&figure=spending&from=2025-06&to=2025-06")
+		if got != want || n != rows {
+			t.Fatalf("%s: got %s on %d rows, want %s on %d", view, got, n, want, rows)
+		}
+	}
+	check(a, "person", "-588.00", 1)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	check(a, "person", "-750.00", 2)
+	check(b, "person", "-392.00", 1)
+	check(a, "household", "-980.00", 1)
+	add(joint.Id, "800", giroIBAN)
+	a.resort(h.Id)
+	check(a, "person", "-1550.00", 3)
+	add(own.Id, "-800", jointIBAN)
+	a.resort(a.me.PersonalSpaceId)
+	check(a, "person", "-1550.00", 3)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	check(a, "person", "-588.00", 1)
+}

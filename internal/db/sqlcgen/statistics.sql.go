@@ -380,8 +380,8 @@ func (q *Queries) ListCategorySums(ctx context.Context, arg ListCategorySumsPara
 
 const listCountedTransactions = `-- name: ListCountedTransactions :many
 SELECT v.transaction_id, (CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
-FROM counted_transactions v
-WHERE v.user_id = $2 AND v.view = $3 AND ($4::text = '' OR v.currency = $4) AND v.side = ANY($5::text[])
+FROM report_transactions v
+WHERE v.user_id = $2 AND v.view = CASE WHEN $1::uuid IS NOT NULL AND $3::text = 'person' THEN 'scoped' ELSE $3::text END AND ($4::text = '' OR v.currency = $4) AND v.side = ANY($5::text[])
   AND ($6::uuid IS NULL OR v.account_id = $6)
   AND v.booking_date >= CAST(CAST($7 AS text) AS date)
   AND v.booking_date < CAST(CAST($8 AS text) AS date) + interval '1 month'
@@ -609,8 +609,8 @@ WITH bounds AS (
            v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) ELSE -(CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END AS amount,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
-    FROM counted_transactions v CROSS JOIN bounds
-    WHERE v.user_id = $6 AND v.view = $7
+    FROM report_transactions v CROSS JOIN bounds
+    WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END
       AND ($5::uuid IS NULL OR v.space_id = $5)
       AND ($8::uuid[] IS NULL
            OR v.main_id = ANY($8::uuid[]) OR v.sub_id = ANY($8::uuid[]))
@@ -707,8 +707,8 @@ WITH bounds AS (
     SELECT v.currency, v.side, (CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END) AS amount, v.space_id,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
-    FROM counted_transactions v CROSS JOIN bounds
-    WHERE v.user_id = $6 AND v.view = $7
+    FROM report_transactions v CROSS JOIN bounds
+    WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END
       AND ($5::uuid IS NULL OR v.space_id = $5)
       AND ($8::uuid[] IS NULL
            OR v.main_id = ANY($8::uuid[]) OR v.sub_id = ANY($8::uuid[]))
@@ -1083,8 +1083,8 @@ SELECT v.currency, count(*)::bigint AS payments,
        COALESCE(sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
        COALESCE(-sum((CASE WHEN $1::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
-FROM counted_transactions v
-WHERE v.user_id = $2 AND v.view = $3::text
+FROM report_transactions v
+WHERE v.user_id = $2 AND v.view = CASE WHEN $1::uuid IS NOT NULL AND $3::text = 'person' THEN 'scoped' ELSE $3::text END
   AND ($1::uuid IS NULL OR v.space_id = $1)
   AND ($4::text IS NULL OR v.booking_date >= CAST(CAST($4 AS text) AS date))
   AND ($5::text IS NULL OR v.booking_date <= CAST(CAST($5 AS text) AS date))
