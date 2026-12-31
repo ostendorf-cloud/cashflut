@@ -2769,6 +2769,15 @@ test.describe('signed in', () => {
     await page.goto('/de-DE/statistics')
     const categories = page.getByRole('region', { name: 'Ausgaben nach Kategorie' })
     await expect(categories.getByRole('listitem')).toHaveCount(5)
+    await expect(categories).toContainText(/12\s*% mehr/)
+    await expect(categories).toContainText(/31\s*% weniger/)
+    const comparison = categories.getByRole('link').filter({ hasText: /12\s*% mehr/ })
+    await expect(comparison).toHaveAttribute('title', /368,00/)
+    await categories.getByRole('button', { name: 'Als Tabelle zeigen' }).click()
+    await expect(
+      categories.getByRole('table').getByRole('link', { name: /Lebensmittel.*368,00/ }),
+    ).toBeVisible()
+    await categories.getByRole('button', { name: 'Diagramm anzeigen' }).click()
     await categories.getByRole('button', { name: '2 weitere anzeigen' }).press('Enter')
     await expect(categories.getByRole('listitem')).toHaveCount(7)
     await categories.getByRole('button', { name: 'Weniger anzeigen' }).press('Enter')
@@ -3303,7 +3312,7 @@ test.describe('signed in', () => {
     ['de-DE', 'Übertrag aus Vormonaten', 'Erwartete Zinsen nach Steuern', 'Geschätzte Steuer'],
   ] as const) {
     test(`shows carryover and taxed interest as separate rows in ${locale}`, async ({ page, request }) => {
-      await mock(request, 'report-demo')
+      await mock(request, 'report-carry')
       await page.setViewportSize({ width: 360, height: 800 })
       const panel = page.getByRole('dialog')
       await page.goto(`/${locale}/budgets`)
@@ -3363,7 +3372,10 @@ test.describe('signed in', () => {
     const list = page.getByRole('main').getByRole('listitem')
     await expect(list.filter({ hasText: 'Summer holiday' })).toContainText('Save €150.00 a month')
     await expect(list.filter({ hasText: 'Emergency fund' })).toContainText('Reached')
-    await list.filter({ hasText: 'New bike' }).getByRole('button').click()
+    const unlinked = list.filter({ hasText: 'New bike' })
+    await expect(unlinked).toContainText('No account linked')
+    await expect(unlinked.locator('rect[width="0%"]')).toHaveCount(1)
+    await unlinked.getByRole('button').click()
     await expect(page.getByRole('dialog')).toContainText('The account is no longer available.')
     await page.keyboard.press('Escape')
     await expectAccessible(page)

@@ -4,6 +4,7 @@ import { contributionLengths, reportSum } from '../app/utils/report'
 import { describe, expect, it } from 'vitest'
 import { sameAmount } from '../app/utils/amount'
 import {
+  percentage,
   spendingChange,
   addMonths,
   fullyRepaid,
@@ -127,6 +128,10 @@ it('opens one recipient without putting a name or IBAN in the filters', () => {
 })
 
 it('compares exact decimal spending without dividing by zero', () => {
+  expect(spendingChange('99.01', '100')).toBe('0')
+  expect(spendingChange('101', '100')).toBe('1')
+  expect(percentage('99.01', '100')).toBe('99')
+  expect(percentage('105', '100')).toBe('105')
   expect(spendingChange('1', '0.0000')).toBeNull()
   expect(spendingChange('1.125', '1')).toBe('13')
   expect(spendingChange('0.875', '1.00')).toBe('-13')

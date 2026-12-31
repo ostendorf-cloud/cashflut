@@ -124,6 +124,7 @@ const currencyOptions = computed(() =>
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('forecast.title')"
     :description="t('forecast.description')"
     :status="status"
@@ -194,8 +195,7 @@ const currencyOptions = computed(() =>
             <dl v-if="monthly" class="divide-y">
               <div v-for="row in monthly.rows" :key="row.name" class="flex flex-wrap items-center gap-3 py-4">
                 <dt class="flex grow basis-36 items-center gap-3 font-semibold">
-                  <CustomMark :tone="row.tone" :color-key="row.name"
-                    ><component :is="row.icon" class="size-4" /></CustomMark
+                  <ReportMark :tone="row.tone"><component :is="row.icon" class="size-4" /></ReportMark
                   ><span
                     >{{ row.name
                     }}<span class="block text-sm font-normal text-muted-foreground">{{
@@ -250,8 +250,7 @@ const currencyOptions = computed(() =>
                   class="flex flex-wrap justify-between gap-x-4 p-3"
                 >
                   <dt class="flex items-center gap-2">
-                    <CustomMark :color-key="item.name" :tone="item.tone"
-                      ><component :is="item.icon" class="size-4" /></CustomMark
+                    <ReportMark :tone="item.tone"><component :is="item.icon" class="size-4" /></ReportMark
                     >{{ item.name }}
                   </dt>
                   <dd
@@ -278,7 +277,7 @@ const currencyOptions = computed(() =>
               :key="i"
               class="flex items-center gap-3 rounded-xl border bg-card p-4"
             >
-              <CustomMark :color-key="p.name"><CalendarPlus class="size-4" /></CustomMark>
+              <ReportMark tone="blue"><CalendarPlus class="size-4" /></ReportMark>
               <span class="min-w-0 grow font-semibold wrap-anywhere"
                 >{{ p.name
                 }}<span class="block text-sm font-normal text-muted-foreground">{{

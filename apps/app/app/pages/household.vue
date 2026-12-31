@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Plus } from '@lucide/vue'
 import { product } from '../../shared/product'
 
 import type { Invitation } from '@cashflut/api-client'
@@ -111,6 +112,7 @@ async function leave() {
 
 <template>
   <ViewFrame
+    report-actions
     :title="data?.name ?? t('household.title')"
     :description="data ? t('reports.members', data.members.length) : t('household.description')"
     :status="status"
@@ -208,7 +210,7 @@ async function leave() {
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
         >
           <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-auto basis-48">
             <p class="text-sm font-semibold wrap-anywhere">{{ item.email }}</p>
             <p class="text-sm text-muted-foreground">
               {{ t(`invitationState.${item.state}`) }}
@@ -221,7 +223,7 @@ async function leave() {
             v-if="item.state === 'open'"
             variant="outline"
             size="sm"
-            class="max-md:h-11"
+            class="max-md:h-11 max-md:w-full"
             @click="askWithdraw(item)"
           >
             {{ t('household.invitations.withdraw') }}
@@ -275,8 +277,8 @@ async function leave() {
               :to="localePath('/accounts/' + a.id)"
             />
           </ul>
-          <UiButton as-child variant="ghost" class="self-start"
-            ><NuxtLink :to="localePath('/accounts')">{{ t('reports.share') }}</NuxtLink></UiButton
+          <UiButton as-child variant="ghost" class="self-start ml-13 px-0!"
+            ><NuxtLink :to="localePath('/accounts')"><Plus />{{ t('reports.share') }}</NuxtLink></UiButton
           >
         </section>
       </div>

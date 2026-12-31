@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { ChevronDown } from '@lucide/vue'
 import type { Household, Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ household: Household }>()
@@ -132,8 +133,10 @@ async function changePicture(id: string, file?: File) {
     <UiCardContent class="flex flex-col gap-4"
       ><Teleport to="#household-management"
         ><details class="relative">
-          <summary class="h-9 cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium max-md:h-11">
-            {{ t('reports.more') }}
+          <summary
+            class="flex justify-between gap-2 items-center h-9 cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium max-md:h-11"
+          >
+            {{ t('reports.more') }}<ChevronDown class="size-4" />
           </summary>
           <div
             class="absolute top-full left-0 z-20 mt-2 grid max-h-[65vh] w-72 gap-4 overflow-auto rounded-xl border bg-card p-4 shadow-lg md:right-0 md:left-auto"

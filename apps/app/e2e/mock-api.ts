@@ -515,10 +515,10 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
-  if (action === 'report-demo') {
+  if (action === 'report-demo' || action === 'report-carry') {
     reports = true
     translateNames()
-    reportExamples(state, Date.now())
+    reportExamples(state, Date.now(), action === 'report-carry')
     layouts = {
       revision: 1,
       sort: 'manual',

@@ -84,6 +84,7 @@ async function remove() {
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('goals.title')"
     :description="t('goals.description')"
     :status="status"
@@ -113,14 +114,14 @@ async function remove() {
         :key="item.currency"
         class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5"
       >
-        <CustomMark :color-key="item.currency" :tone="item.enough ? 'green' : 'amber'"
+        <ReportMark :tone="item.enough ? 'green' : 'amber'"
           ><component :is="item.enough ? CircleCheck : CircleAlert" class="size-5"
-        /></CustomMark>
+        /></ReportMark>
         <div class="grow basis-24">
           <strong>{{ item.title }}</strong>
           <p class="text-sm text-muted-foreground">{{ item.text }}</p>
         </div>
-        <UiButton as-child class="max-w-full whitespace-normal" variant="outline"
+        <UiButton as-child class="max-w-full whitespace-normal max-md:w-full" variant="outline"
           ><NuxtLink :to="item.link">
             {{ t('goals.verdict.open') }}
             <span class="sr-only">{{ item.currency }}</span>

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { Table2, ChartLine } from '@lucide/vue'
+import { Info, Table2, ChartLine } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
 import {
@@ -102,7 +102,7 @@ const tableOpen = ref(false)
     :aria-labelledby="heading"
   >
     <slot name="summary" />
-    <h2 :id="heading" :class="(compact || $slots.summary) && 'sr-only'" class="pr-10 font-semibold">
+    <h2 :id="heading" :class="(compact || $slots.summary) && 'sr-only'" class="pr-20 font-semibold">
       {{ title }}
     </h2>
     <p v-if="balances.length === 0" class="text-sm text-muted-foreground">
@@ -135,7 +135,7 @@ const tableOpen = ref(false)
         v-if="!tableOpen"
         :config="config"
         class="aspect-auto"
-        :class="compact ? 'h-32' : 'min-h-48 flex-1'"
+        :class="compact ? 'h-32' : range ? 'min-h-48 flex-1' : 'h-50'"
         role="img"
         :aria-label="chartLabel"
       >
@@ -179,17 +179,21 @@ const tableOpen = ref(false)
         </VisXYContainer>
       </ChartContainer>
 
-      <details v-if="hasComputed || hasMissing || hasStale" class="text-sm text-muted-foreground">
-        <summary class="min-h-6 cursor-pointer max-md:min-h-11">
-          {{
-            [
-              hasComputed && t('statistics.balances.computed'),
-              hasMissing && t('reports.coverage'),
-              hasStale && t('reports.oldBalance'),
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          }}
+      <details v-if="hasComputed || hasMissing || hasStale" class="contents text-sm text-muted-foreground">
+        <summary
+          class="flex absolute top-2 right-12 max-md:right-14 size-9 max-md:size-11 cursor-pointer items-center justify-center rounded-md hover:bg-muted"
+        >
+          <Info class="size-4" /><span class="sr-only">
+            {{
+              [
+                hasComputed && t('statistics.balances.computed'),
+                hasMissing && t('reports.coverage'),
+                hasStale && t('reports.oldBalance'),
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }}
+          </span>
         </summary>
         <p v-if="hasComputed" class="text-sm text-muted-foreground">{{ t('statistics.balances.note') }}</p>
         <p v-if="hasMissing" class="text-sm text-muted-foreground">

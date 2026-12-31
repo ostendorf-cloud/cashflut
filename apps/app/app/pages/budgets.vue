@@ -9,7 +9,15 @@ const notify = useNotify()
 const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
 const query = useBudgetsQuery()
-const { money } = useFormat()
+const { money, monthOnly, day, percent } = useFormat()
+const current = today()
+const month = current.slice(0, 7)
+const next = addMonths(month, 1) + '-01'
+const tomorrow = Date.parse(next) - Date.parse(current) === 86400000
+function used(spent: string, limits: string) {
+  const change = percentage(spent, limits)
+  return change === null ? null : percent(change)
+}
 const totals = computed(() => query.data.value?.monthly.filter((s) => s.space_id === spaceId.value) ?? [])
 const { deleteBudget } = useMutations()
 useHead({ title: () => t('budgets.title') })
@@ -61,6 +69,7 @@ async function remove() {
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('budgets.title')"
     :description="t('budgets.description')"
     :status="status"
@@ -91,15 +100,32 @@ async function remove() {
           :key="field"
           class="min-w-0 p-4 wrap-anywhere"
         >
-          <dt class="text-sm text-muted-foreground">{{ t(`reports.${field}`) }}</dt>
-          <dd class="text-xl font-semibold">{{ money(summary[field], summary.currency) }}</dd>
+          <dt class="text-sm text-muted-foreground">
+            {{
+              field === 'limits'
+                ? t('reports.monthLimit', { month: monthOnly(month) })
+                : field === 'remaining'
+                  ? t('reports.free')
+                  : t('reports.spent')
+            }}
+          </dt>
+          <dd
+            class="text-xl font-semibold"
+            :class="
+              field === 'remaining' && !summary.remaining.startsWith('-') && 'text-(color:--payment-in)'
+            "
+          >
+            {{ money(summary[field], summary.currency) }}
+          </dd>
           <dd class="text-sm text-muted-foreground">
             {{
               field === 'limits'
                 ? t('reports.count', summary.count)
                 : field === 'spent'
-                  ? t('reports.available') + ' · ' + money(summary.available, summary.currency)
-                  : t('budgets.section.monthly')
+                  ? t('reports.used', { percent: used(summary.spent, summary.limits) })
+                  : tomorrow
+                    ? t('reports.tomorrow')
+                    : t('reports.until', { date: day(next) })
             }}
           </dd>
         </div>
@@ -109,7 +135,7 @@ async function remove() {
           <dd class="text-sm text-muted-foreground">
             {{
               summary.over === 1 && attention(summary.currency)
-                ? attention(summary.currency) + ' · ' + t('budgets.state.over')
+                ? t('reports.exceeded', { name: attention(summary.currency) })
                 : t('reports.over', { over: summary.over, count: summary.count })
             }}
           </dd>
@@ -136,7 +162,7 @@ async function remove() {
         <li v-if="section === sections.at(-1)">
           <UiButton
             variant="outline"
-            class="h-full min-h-32 w-full rounded-xl border-dashed text-muted-foreground"
+            class="bg-transparent! h-full min-h-32 w-full rounded-xl border-dashed text-muted-foreground"
             @click="start(null)"
             ><Plus />{{ t('budgets.create') }}</UiButton
           >

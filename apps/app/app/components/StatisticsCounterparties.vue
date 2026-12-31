@@ -10,6 +10,7 @@ const props = defineProps<{
   currency: string
   choice: StatisticsChoice
 }>()
+const { mark } = useCategories()
 const localePath = useLocalePath()
 const { t } = useI18n()
 const { money, monthName } = useFormat()
@@ -46,7 +47,10 @@ const rows = computed(() => {
             query: { view: choice.view, from: choice.month, to: choice.month, side: r.side, currency },
           }"
         >
-          <CustomMark :color-key="r.name"><Store class="size-4" /></CustomMark
+          <CategoryMark v-if="mark(r.category_id)" :mark="mark(r.category_id)" /><ReportMark
+            v-else
+            tone="slate"
+            ><Store class="size-4" /></ReportMark
           ><span class="min-w-0 grow font-semibold wrap-anywhere"
             >{{ r.name
             }}<span v-if="r.count" class="block text-sm font-normal text-muted-foreground">{{
@@ -76,7 +80,11 @@ const rows = computed(() => {
                   }"
                 >
                   <span class="min-w-0 flex items-center gap-2 wrap-anywhere"
-                    ><CustomMark :color-key="r.name"><ArrowDownLeft class="size-4" /></CustomMark>
+                    ><CategoryMark v-if="mark(r.category_id)" :mark="mark(r.category_id)" /><ReportMark
+                      v-else
+                      tone="slate"
+                      ><ArrowDownLeft class="size-4"
+                    /></ReportMark>
                     {{ r.name }}</span
                   ><span v-if="r.count" class="grow text-sm text-muted-foreground">{{
                     t('reports.payments', r.count)
@@ -99,7 +107,7 @@ const rows = computed(() => {
         <li v-for="item in rows" :key="item.name" class="flex flex-col gap-2 p-4 relative">
           <div class="flex flex-wrap items-baseline justify-between gap-x-4">
             <p class="flex gap-2 items-center min-w-0 font-medium break-words">
-              <CustomMark :color-key="item.name" :initials="item.name.slice(0, 1)" /> {{ item.name }}
+              <ReportMark tone="slate"><Store class="size-4" /></ReportMark> {{ item.name }}
             </p>
             <p class="font-semibold">
               <span v-if="item.zero">{{ item.text }}</span><StatisticsAmount

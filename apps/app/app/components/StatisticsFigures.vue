@@ -10,9 +10,17 @@ const props = defineProps<{
   choice: StatisticsChoice
 }>()
 const { t } = useI18n()
-const { money, signedMoney, percent, monthName } = useFormat()
+const { money, monthOnly, percent, monthName } = useFormat()
 const { list } = useStatisticsLinks(() => props.choice)
 
+function comparison(value: string, previous: string, month: string) {
+  const change = reportSum(value, opposite(previous))
+  if (sameAmount(change, '0')) return t('reports.sameMonth')
+  return t(change.startsWith('-') ? 'reports.lessThan' : 'reports.moreThan', {
+    amount: money(withoutSign(change), props.currency),
+    month: monthOnly(month),
+  })
+}
 const items = computed(() => {
   const month = props.figures.month
   const item = (figure: 'income' | 'saved' | 'spending' | 'remaining', value: string, text: string) => ({
@@ -25,9 +33,7 @@ const items = computed(() => {
           ' ' +
           (props.figures.savings_rate === null ? t('statistics.noRate') : percent(props.figures.savings_rate))
         : props.previous
-          ? signedMoney(reportSum(value, opposite(props.previous[figure])), props.currency) +
-            ' · ' +
-            monthName(props.previous.month, 'short')
+          ? comparison(value, props.previous[figure], props.previous.month)
           : t('statistics.categories.noValue'),
   })
   const amount = (figure: 'income' | 'saved' | 'spending' | 'remaining', value: string) =>

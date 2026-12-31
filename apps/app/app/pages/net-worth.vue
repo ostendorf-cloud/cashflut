@@ -99,7 +99,7 @@ const figures = computed(() => {
     { name: t('netWorth.figure.total'), value: month.amount },
     { name: t('netWorth.figure.assets'), value: month.assets },
     { name: t('netWorth.figure.debts'), value: month.debts },
-    ...(month.change ? [{ name: t('reports.change'), value: month.change }] : []),
+    ...(month.change ? [{ name: t('reports.thisMonth'), value: month.change }] : []),
     ...(month.year_change ? [{ name: t('reports.annual'), value: month.year_change }] : []),
   ]
 })
@@ -126,6 +126,7 @@ const currencyOptions = computed(() =>
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('netWorth.title')"
     :description="t('reports.worthIntro')"
     :status="status"
@@ -178,7 +179,7 @@ const currencyOptions = computed(() =>
           :series-name="t('netWorth.figure.total')"
         >
           <template #summary>
-            <div class="flex flex-wrap justify-between gap-3 pr-9">
+            <div class="flex flex-wrap justify-between gap-3 pr-20">
               <dl v-if="figures[0]" class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
                 <div class="w-full">
                   <dt>{{ figures[0].name }}</dt>
@@ -186,7 +187,14 @@ const currencyOptions = computed(() =>
                     {{ money(figures[0].value, currency) }}
                   </dd>
                 </div>
-                <div v-for="item in figures.slice(3)" :key="item.name" class="flex gap-1">
+                <div
+                  v-for="item in figures.slice(3)"
+                  :key="item.name"
+                  class="flex flex-row-reverse gap-1"
+                  :class="
+                    !item.value.startsWith('-') && !sameAmount(item.value, '0') && 'text-(color:--payment-in)'
+                  "
+                >
                   <dt>{{ item.name }}</dt>
                   <dd>{{ signedMoney(item.value, currency) }}</dd>
                 </div>
@@ -215,8 +223,7 @@ const currencyOptions = computed(() =>
           <dl class="divide-y">
             <div v-for="k in kinds" :key="k.kind" class="flex items-center justify-between gap-2 py-3">
               <dt class="flex items-center gap-3 font-semibold">
-                <CustomMark :tone="k.tone" :color-key="k.kind"
-                  ><component :is="icons[k.kind]" class="size-4" /></CustomMark
+                <ReportMark :tone="k.tone"><component :is="icons[k.kind]" class="size-4" /></ReportMark
                 ><span
                   >{{ t(`accountKind.${k.kind}`)
                   }}<span class="block text-sm font-normal text-muted-foreground">{{
@@ -233,7 +240,7 @@ const currencyOptions = computed(() =>
             </div>
           </dl>
           <details v-if="figures[0]" class="border-t py-3">
-            <summary class="cursor-pointer font-semibold">
+            <summary class="cursor-pointer list-none font-semibold">
               <span class="float-right">{{ money(figures[0].value, currency) }}</span>{{ figures[0].name }}
             </summary>
             <p v-for="item in figures.slice(1, 3)" :key="item.name">

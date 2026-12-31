@@ -68,13 +68,13 @@ const facts = computed(() => {
               </div>
             </dl>
             <StatisticsBar
-              :color="mark(budget.category_id)?.color"
+              :tone="budget.state === 'over' ? 'red' : budget.state === 'tight' ? 'amber' : 'green'"
               :length="spentLength(budget)"
             /><StatisticsAmount
               v-if="isSomething(budget.spent)"
               :to="list(spending.filter)"
               :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
-              >{{ t('budgets.open', { name: title, amount: amount(budget.spent) }) }}</StatisticsAmount
+              >{{ t('reports.showBookings') }}</StatisticsAmount
             >
             <div class="flex flex-wrap gap-2">
               <UiButton
@@ -130,7 +130,11 @@ const facts = computed(() => {
           : t('budgets.left', { amount: amount(budget.left) })
       }}
     </p>
-    <StatisticsBar class="order-2" :color="mark(budget.category_id)?.color" :length="spentLength(budget)" />
+    <StatisticsBar
+      class="order-2"
+      :tone="budget.state === 'over' ? 'red' : budget.state === 'tight' ? 'amber' : 'green'"
+      :length="spentLength(budget)"
+    />
     <div class="order-3 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
       <span
         ><StatisticsAmount

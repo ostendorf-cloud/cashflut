@@ -44,6 +44,7 @@ const currencyOptions = computed(() =>
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('statistics.title')"
     :description="choice.month === running ? t('statistics.running') : monthName(choice.month)"
     :status="status"

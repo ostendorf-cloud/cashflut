@@ -41,11 +41,11 @@ const nameId = useId()
               class="flex items-center gap-3 text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
               :aria-label="t('reports.details', { name: goal.name })"
             >
-              <CustomMark :tone="reportTone(goal.id)" :color-key="goal.id"
+              <ReportMark :tone="reportTone(goal.id)"
                 ><component
                   :is="goal.state === 'reached' ? CircleCheck : goal.state === 'unlinked' ? Link2Off : Target"
                   class="size-5"
-              /></CustomMark>
+              /></ReportMark>
               <span
                 >{{ goal.name
                 }}<span class="block text-sm font-normal text-muted-foreground"
@@ -61,7 +61,6 @@ const nameId = useId()
             ><dl class="divide-y">
               <div
                 v-for="row in [
-                  [t('goals.title'), goal.name],
                   [t('reports.linked'), goal.state === 'unlinked' ? t('goals.accountGone') : source],
                   [t('reports.target'), amount(goal.amount)],
                   [t('statistics.figure.saved'), goal.saved ? amount(goal.saved) : t('goals.balanceUnknown')],
@@ -118,7 +117,11 @@ const nameId = useId()
       </h2>
       <strong v-if="goal.saved !== null" class="shrink-0">{{ percent(savedPercent(goal)) }}</strong>
     </div>
-    <StatisticsBar v-if="goal.saved !== null" :tone="reportTone(goal.id)" :length="savedLength(goal)" />
+    <StatisticsBar
+      v-if="goal.saved !== null || goal.state === 'unlinked'"
+      :tone="reportTone(goal.id)"
+      :length="goal.state === 'unlinked' ? 0 : savedLength(goal)"
+    />
     <div class="flex justify-between gap-2 text-xs text-muted-foreground">
       <span v-if="goal.saved !== null"
         ><strong class="text-foreground">{{ amount(goal.saved) }}</strong>
@@ -126,7 +129,10 @@ const nameId = useId()
       ><span v-else>{{ t('goals.target', { amount: amount(goal.amount) }) }}</span>
       <span
         class="text-right"
-        :class="(goal.state === 'overdue' || goal.state === 'unlinked') && 'text-destructive'"
+        :class="{
+          'text-destructive': goal.state === 'overdue',
+          'text-(color:--payment-in)': goal.state === 'reached',
+        }"
         >{{
           goal.state === 'open' && goal.per_month
             ? t('goals.perMonth', { amount: amount(goal.per_month) })

@@ -49,7 +49,12 @@ watch(address, () => {
     class="relative inline-flex h-[40px] w-[80px] shrink-0 items-center justify-center overflow-hidden rounded-md border"
     :class="[loaded ? 'bg-(--logo)' : 'bg-muted', compact && 'w-10! border-0 bg-transparent!']"
   >
-    <CustomMark v-if="!loaded && account" :color-key="account.institution?.name ?? account.id"
+    <CustomMark
+      v-if="compact && !loaded && account"
+      :color-key="account.institution?.name ?? account.id"
+      :initials="(account.institution?.name || account.name).slice(0, 2).toLocaleUpperCase()"
+    />
+    <CustomMark v-else-if="!loaded && account" :color-key="account.institution?.name ?? account.id"
       ><component :is="icon" class="size-5"
     /></CustomMark>
     <component :is="icon" v-else-if="!loaded" class="size-5 text-muted-foreground" aria-hidden="true" />

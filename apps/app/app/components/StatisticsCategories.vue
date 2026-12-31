@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Table2, ChartBar } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 
 // The spending per category with the chosen comparison. An entry can hold the category of both
@@ -63,7 +64,19 @@ const rows = computed(() => {
   }))
 })
 
-const compareLabel = computed(() => options.value.find((item) => item.value === compare.value)!.label)
+const tableOpen = ref(false)
+function description(change: string | null) {
+  if (change === null) return t('statistics.categories.noValue')
+  if (change === '0')
+    return compare.value === 'previous'
+      ? t('reports.sameMonth')
+      : compare.value === 'average'
+        ? t('reports.sameAverage')
+        : t('reports.sameYear')
+  return t(change.startsWith('-') ? 'reports.decrease' : 'reports.increase', {
+    amount: percent(withoutSign(change)),
+  })
+}
 const expanded = ref(false)
 </script>
 
@@ -73,13 +86,28 @@ const expanded = ref(false)
     aria-labelledby="statistics-categories"
   >
     <div class="flex items-center justify-between gap-2">
-      <h2 id="statistics-categories" class="font-semibold">{{ t('statistics.categories.title') }}</h2>
+      <h2 id="statistics-categories" class="font-semibold max-md:text-sm">
+        <span class="max-md:sr-only">{{ t('statistics.categories.title') }}</span><span
+          class="md:hidden"
+          aria-hidden="true"
+          >{{ t('categories.title') }}</span
+        >
+      </h2>
       <SelectField
         v-model="compare"
-        class="max-w-[46%] [&_label]:sr-only [&_select]:border-0 [&_select]:text-xs"
+        class="ml-auto w-fit! shrink-0 [&_label]:sr-only [&_select]:w-fit! [&_select]:border-0! [&_select]:bg-transparent! [&_select]:shadow-none! [&_select]:pl-0! [&_select]:text-xs!"
         :label="t('statistics.filter.compare')"
         :options="options"
       />
+      <UiButton
+        v-if="rows.length"
+        variant="ghost"
+        size="icon"
+        class="shrink-0 text-muted-foreground"
+        :aria-label="tableOpen ? t('reports.chart') : t('statistics.data')"
+        @click="tableOpen = !tableOpen"
+        ><ChartBar v-if="tableOpen" /><Table2 v-else
+      /></UiButton>
     </div>
     <p v-if="choice.compare === 'average'" class="text-xs text-muted-foreground">
       {{ t('statistics.categories.averageOver', averageMonths) }}
@@ -87,6 +115,34 @@ const expanded = ref(false)
     <p v-if="rows.length === 0" class="text-xs text-muted-foreground">
       {{ t('statistics.categories.empty') }}
     </p>
+    <div
+      v-else-if="tableOpen"
+      class="overflow-x-auto"
+      tabindex="0"
+      role="group"
+      :aria-label="t('statistics.categories.title')"
+    >
+      <table class="w-full text-sm">
+        <thead>
+          <tr>
+            <th class="text-left">{{ t('statistics.categories.title') }}</th>
+            <th class="text-right">{{ monthName(choice.month) }}</th>
+            <th class="text-right">{{ spanName }}</th>
+          </tr>
+        </thead>
+        <tbody v-for="group in rows" :key="group.key">
+          <tr v-for="item in [group, ...group.subcategories]" :key="item.key" class="border-t">
+            <th class="text-left" :class="item !== group && 'pl-3 font-normal'">{{ item.name }}</th>
+            <td v-for="(entry, index) in [item.spent, item.before]" :key="index" class="py-2 text-right">
+              <StatisticsAmount v-if="entry && !entry.zero" :to="entry.to" :label="entry.label">{{
+                entry.text
+              }}</StatisticsAmount>
+              <template v-else>{{ entry?.text ?? t('statistics.categories.noValue') }}</template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <ul v-else class="divide-y" :aria-label="t('statistics.categories.title')">
       <li
         v-for="item in expanded ? rows : rows.slice(0, 5)"
@@ -109,17 +165,15 @@ const expanded = ref(false)
         </div>
         <StatisticsBar :color="item.mark?.color" :length="item.length" />
         <p class="text-xs text-muted-foreground">
-          {{ compareLabel }}:
-          <span v-if="item.change !== null">{{ percent(item.change) }} · </span>
-          <span v-if="item.before?.zero">{{ item.before.text }}</span><StatisticsAmount
-            v-else-if="item.before"
+          <StatisticsAmount
+            v-if="item.before && !item.before.zero"
             class="relative max-md:min-h-6!"
+            :title="item.before.label"
             :to="item.before.to"
             :label="item.before.label"
-          >
-            {{ item.before.text }}
-          </StatisticsAmount>
-          <template v-else>{{ t('statistics.categories.noValue') }}</template>
+            >{{ description(item.change) }}</StatisticsAmount><span v-else :title="item.before?.label">{{
+            description(item.change)
+          }}</span>
         </p>
         <details v-if="item.subcategories.length" class="relative">
           <summary class="min-h-6 cursor-pointer max-md:min-h-11 text-sm">
@@ -144,16 +198,15 @@ const expanded = ref(false)
                 </p>
               </div>
               <p class="text-xs text-muted-foreground">
-                {{ compareLabel }}:
-                <span v-if="sub.change !== null">{{ percent(sub.change) }} · </span>
-                <span v-if="sub.before?.zero">{{ sub.before.text }}</span><StatisticsAmount
-                  v-else-if="sub.before"
+                <StatisticsAmount
+                  v-if="sub.before && !sub.before.zero"
+                  class="relative max-md:min-h-6!"
+                  :title="sub.before.label"
                   :to="sub.before.to"
                   :label="sub.before.label"
-                >
-                  {{ sub.before.text }}
-                </StatisticsAmount>
-                <template v-else>{{ t('statistics.categories.noValue') }}</template>
+                  >{{ description(sub.change) }}</StatisticsAmount><span v-else :title="sub.before?.label">{{
+                  description(sub.change)
+                }}</span>
               </p>
             </li>
           </ul>
@@ -161,9 +214,9 @@ const expanded = ref(false)
       </li>
     </ul>
     <UiButton
-      v-if="rows.length > 5"
+      v-if="!tableOpen && rows.length > 5"
       variant="ghost"
-      class="self-start"
+      class="ml-12 self-start px-0!"
       :aria-expanded="expanded"
       @click="expanded = !expanded"
       >{{ expanded ? t('reports.less') : t('reports.extra', rows.length - 5) }}</UiButton

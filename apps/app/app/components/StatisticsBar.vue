@@ -2,7 +2,7 @@
 <script setup lang="ts">
 // The bar of a list, as long as its percentage of the longest one. The amount beside it says the
 // value, so the bar is decoration.
-defineProps<{ tone?: ReportTone; length: number; color?: string }>()
+defineProps<{ tone?: ReportTone | 'green' | 'red'; length: number; color?: string }>()
 </script>
 
 <template>

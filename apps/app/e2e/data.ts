@@ -967,7 +967,7 @@ export function answeredQuestion(n: number, question: string): Schemas['Conversa
 }
 
 /** German examples for the report captures. Keep the default fixtures for the browser tests. */
-export function reportExamples(state: State, now: number) {
+export function reportExamples(state: State, now: number, carry: boolean) {
   const space_id = personalSpace.id
   const category = (n: number) => categoryId(space_id, n)
   const shared = (manager: Schemas['Person'], my_balance: string) => ({
@@ -1077,8 +1077,8 @@ export function reportExamples(state: State, now: number) {
         period: n === 10 ? 'yearly' : 'monthly',
         from: n === 10 ? yearStart : month,
         carry_over: n === 13,
-        amount: n === 13 ? '430.00' : amount,
-        carried: n === 13 ? '20.00' : '0.00',
+        amount: carry && n === 13 ? '430.00' : amount,
+        carried: carry && n === 13 ? '20.00' : '0.00',
         available: amount,
         spent,
         left,
@@ -1106,13 +1106,21 @@ function reportBookings(state: State, view: 'person' | 'household', month: strin
   const offset = (value: string) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5))
   const back = offset(running) - offset(month)
   const rows = [
-    ...spending.map(([category, value, name]) => ({
+    ...spending.map(([category, value, name], index) => ({
       category,
-      value: -value - ((back * 137) % 2000),
+      value:
+        back === 1
+          ? -[98000, 36800, 20100, 23500, 8400, 18200, 16000][index]!
+          : -value - ((back * 137) % 2000),
       name,
       side: 'spending',
     })),
-    { category: 0, value: 296500 + ((back * 317) % 10000), name: 'Gehalt', side: 'income' },
+    {
+      category: 0,
+      value: back === 1 ? 290000 : 296500 + ((back * 317) % 10000),
+      name: 'Gehalt',
+      side: 'income',
+    },
     { category: 0, value: -30000, name: 'Sparplan', side: 'saved' },
   ]
   return rows.flatMap(({ category, value, name, side }, index) => {
@@ -1181,6 +1189,7 @@ export function reportStatistics(state: State, view: 'person' | 'household', mon
       name,
       side: 'spending',
       transaction_id: rows[0]!.transaction.id,
+      category_id: rows[0]!.transaction.category_id ?? undefined,
       count: rows.length,
       total: cents(sum(rows)),
     }
