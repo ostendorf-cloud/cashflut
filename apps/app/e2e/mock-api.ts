@@ -652,6 +652,20 @@ function act(action: string) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
   }
+  if (action === 'operator-model') {
+    state.ai.spaces.forEach((space, index) =>
+      Object.assign(space, {
+        source: 'operator',
+        revision: id(810 + index),
+        provider: 'openai',
+        model: state.ai.model,
+        allow_operator: true,
+        allow_own: true,
+        confirmed: index === 0,
+        enabled: index === 0,
+      }),
+    )
+  }
   if (action === 'own-models' || action === 'both-models') {
     Object.assign(state.ai, { available: false, model: null, daily_tokens: null, tokens_used: 0 })
     state.ai.spaces.forEach((s, index) =>

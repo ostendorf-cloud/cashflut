@@ -80,6 +80,7 @@ async function overviewPictures(browser: Browser, directory: string) {
     categories: '/categories',
     'category-open': '/categories',
     account: '/account',
+    'ai-operator': '/settings?tab=ai',
     'ai-settings': '/settings?tab=ai',
   }
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -99,6 +100,7 @@ async function overviewPictures(browser: Browser, directory: string) {
     })
     await fetch(api + '/__mock/reset', { method: 'POST' })
     for (const [name, path] of Object.entries(paths)) {
+      if (name === 'ai-operator') await fetch(api + '/__mock/operator-model', { method: 'POST' })
       if (name === 'ai-settings') await fetch(api + '/__mock/both-models', { method: 'POST' })
       const page = await context.newPage()
       await page.goto(app + '/en-US' + path)
@@ -111,6 +113,10 @@ async function overviewPictures(browser: Browser, directory: string) {
           .click()
       if (name.endsWith('-open')) await page.getByRole('dialog').waitFor()
       if (name === 'account') await page.getByRole('button', { name: /^Demo/ }).first().click()
+      if (name === 'ai-operator') {
+        await page.getByRole('heading', { name: 'Operator model' }).first().waitFor()
+        await page.getByRole('button', { name: 'Connect a model' }).first().waitFor()
+      }
       await page.mouse.move(0, 0)
       await page.waitForTimeout(600)
       for (const width of [1440, 1920, 2560, 360]) {
