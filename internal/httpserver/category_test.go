@@ -1060,7 +1060,11 @@ func TestCategoryServiceInheritsStarterMark(t *testing.T) {
 		}
 		t.Fatal("missing child")
 	}
-	check("house", "blue")
+	check("cart", "orange")
+	housing := p.category(space, "housing")
+	if housing.Icon == nil || *housing.Icon != "house" || housing.Color == nil || *housing.Color != "blue" {
+		t.Error("housing should have a distinct mark from living expenses")
+	}
 	icon, color := "sun", "pink"
 	if _, err := service.Rename(t.Context(), p.me.Id, main.Id, nil, &icon, &color); err != nil {
 		t.Fatal(err)

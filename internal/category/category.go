@@ -474,14 +474,30 @@ func Mark(c sqlcgen.ListCategoriesRow) (string, string) {
 	}
 	if c.MainKey != nil {
 		switch *c.MainKey {
-		case "living":
+		case "housing":
 			icon, color = "house", "blue"
+		case "living":
+			icon, color = "cart", "orange"
+		case "insurance":
+			icon, color = "umbrella", "teal"
+		case "digital":
+			icon, color = "smartphone", "violet"
+		case "shopping":
+			icon, color = "tag", "blue"
+		case "gifts":
+			icon, color = "sun", "amber"
+		case "donations":
+			icon, color = "heart", "green"
+		case "taxes":
+			icon, color = "file", "slate"
+		case "transfers":
+			icon, color = "landmark", "slate"
 		case "health":
 			icon, color = "heart", "pink"
 		case "mobility":
 			icon, color = "bike", "teal"
 		case "leisure":
-			icon, color = "film", "violet"
+			icon, color = "film", "amber"
 		case "contributions":
 			icon, color = "users", "amber"
 		}
