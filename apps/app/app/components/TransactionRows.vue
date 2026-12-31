@@ -226,8 +226,8 @@ onUnmounted(cancelPress)
         </h3>
         <div class="flex items-center justify-between gap-2 p-3 md:gap-4">
           <div
-            data-testid="booking-mark"
             v-if="selectable || grouped"
+            data-testid="booking-mark"
             class="relative flex size-8 shrink-0 items-center justify-center"
           >
             <div
