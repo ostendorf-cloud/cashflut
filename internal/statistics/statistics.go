@@ -131,8 +131,11 @@ func checkView(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view s
 	}
 }
 
-// course reads the balances at the end of the month that starts on day and of the 12 before it.
+// course reads the balances at the end of the month that starts on day and the preceding 12 months or all history.
 func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string, all bool) ([]sqlcgen.ListBalanceCourseRow, error) {
+	if err := q.LimitBookingRead(ctx); err != nil {
+		return nil, fmt.Errorf("limit the balance read: %w", err)
+	}
 	rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{
 		AllHistory: all, Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
 	})

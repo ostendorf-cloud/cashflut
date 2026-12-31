@@ -94,7 +94,7 @@ ORDER BY currency, place
 LIMIT 500;
 
 -- name: ListBalanceCourse :many
--- The balance at the end of the chosen month and of the 12 before it, today for the running month.
+-- The balance at the end of the chosen month and the preceding 12 months or all history, through today.
 -- With a stored balance on that day or later, it is the next one minus the transactions in between.
 -- Depot links take precedence over stored balances. Keep this calculation in sync with
 -- ListDailyBalances in interest.sql and the latest balance in ListAccounts.
@@ -123,22 +123,15 @@ WITH chosen AS (
     SELECT m.month::date AS month, LEAST((m.month + interval '1 month')::date - 1, chosen.today) AS day
     FROM chosen CROSS JOIN bounds CROSS JOIN generate_series(least(chosen.month,coalesce(date_trunc('month',bounds.earliest::timestamp),chosen.month - interval '12 months')), chosen.month, interval '1 month') AS m (month)
     WHERE m.month <= chosen.today
-), points AS (
-    SELECT o.currency, o.id, o.name, o.kind, d.month, o.percent,
+), anchors AS (
+    SELECT o.currency, o.id, o.name, o.kind, d.month, d.day, o.percent,
            d.day < o.first_stored AND NOT v.from_depot AS computed,
-           CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL) END
+           CASE WHEN v.from_depot THEN v.amount
                 WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
-                WHEN n.as_of IS NOT NULL THEN n.amount - (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
-                ELSE v.amount + (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL)
-           END AS balance,
+                WHEN n.as_of IS NOT NULL THEN n.amount
+                ELSE v.amount END AS amount,
+           CASE WHEN v.covered THEN d.day
+                ELSE COALESCE(n.as_of, v.booked_until, d.day) END AS anchor_day,
            v.from_depot, v.covered, v.as_of, v.valuation_id,
            (v.failed OR (v.failed_now AND d.day = chosen.today)) AS failed,
            -- The limits of days are those of internal/account/valuation.go: keep both the same.
@@ -159,6 +152,34 @@ WITH chosen AS (
         ORDER BY b.as_of LIMIT 1
     ) n ON NOT v.from_depot
     WHERE o.percent > 0
+), spans AS (
+    SELECT id, currency, min(least(day, anchor_day)) AS start_day, max(greatest(day, anchor_day)) AS end_day
+    FROM anchors WHERE amount IS NOT NULL AND day <> anchor_day
+    GROUP BY id, currency
+), events AS (
+    -- Include both endpoints even on days without bookings. Each booking enters the running totals once.
+    SELECT id, currency, day, 0::numeric AS booked, 0::numeric AS manual FROM anchors
+    UNION ALL
+    SELECT id, currency, anchor_day, 0, 0 FROM anchors
+    UNION ALL
+    SELECT t.account_id, t.currency, t.booking_date, t.amount,
+           CASE WHEN t.source <> 'bank' AND t.matched_key IS NULL THEN t.amount ELSE 0 END
+    FROM spans r JOIN enabled_transactions t ON t.account_id = r.id AND t.currency = r.currency
+        AND t.booking_date > r.start_day AND t.booking_date <= r.end_day
+), running AS (
+    SELECT id, currency, day, sum(sum(booked)) OVER timeline AS booked, sum(sum(manual)) OVER timeline AS manual
+    FROM events
+    GROUP BY id, currency, day
+    WINDOW timeline AS (PARTITION BY id, currency ORDER BY day)
+), points AS (
+    SELECT a.currency, a.month, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
+           a.as_of, a.valuation_id, a.failed, a.stale,
+           -- Work back from the next balance with all bookings, forward only with unmatched manual entries.
+           a.amount + CASE WHEN a.anchor_day > a.day THEN d.booked - b.booked
+                           ELSE d.manual - b.manual END AS balance
+    FROM anchors a
+    JOIN running d ON d.id = a.id AND d.currency = a.currency AND d.day = a.day
+    JOIN running b ON b.id = a.id AND b.currency = a.currency AND b.day = a.anchor_day
 ), parts AS (
     SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part

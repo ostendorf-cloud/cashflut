@@ -3,6 +3,8 @@
 package httpserver_test
 
 import (
+	"context"
+	"errors"
 	"math/big"
 	"net/http"
 	"testing"
@@ -10,10 +12,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
 	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
+	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
 func (p *person) netWorth(view, month string) []gen.NetWorthCurrency {
@@ -394,4 +398,59 @@ func TestNetWorthHistoryRange(t *testing.T) {
 	equalAmounts(t, *c.Accounts[0].Change, "100")
 	equalAmounts(t, *c.Months[29].YearChange, "100")
 	equalAmounts(t, *(*c.Composition)[0].Amount, "-300")
+}
+
+func TestNetWorthHistoryTimeout(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.manualAccount("Current", "current", "100")
+	lock, err := f.owner.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = lock.Rollback(t.Context()) })
+	if _, err := lock.Exec(t.Context(), "LOCK TABLE balances IN ACCESS EXCLUSIVE MODE"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	service := statistics.New(f.pool, f.clock.Now)
+	_, _, err = service.NetWorth(ctx, p.me.Id, "person", "2025-06", true)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("expected PostgreSQL to cancel the statement, got %v", err)
+	}
+	if err := lock.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.NetWorth(ctx, p.me.Id, "person", "2025-06", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNetWorthSparseHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Current", "current", "0")
+	stored := f.storedOnly(t)
+	stored(a.Id, "1900-01-31", "100")
+	stored(a.Id, "2025-04-15", "200")
+	p.book(a.Id, "2025-02-28", "10", "x")
+	p.book(a.Id, "2025-03-01", "30", "x")
+	p.book(a.Id, "2025-04-15", "60", "x")
+	p.book(a.Id, "2025-04-16", "-5", "x")
+	p.book(a.Id, "2025-06-30", "1", "x")
+
+	var out gen.NetWorth
+	p.get("/v1/net-worth?view=person&month=2025-06&all=true", &out)
+	months := out.Currencies[0].Months
+	if len(months) != 1506 || months[0].Month != "1900-01" {
+		t.Fatal("incomplete history")
+	}
+	for i, want := range []string{"100", "110", "140", "195", "195", "196"} {
+		equalAmounts(t, months[1500+i].Amount, want)
+	}
 }
