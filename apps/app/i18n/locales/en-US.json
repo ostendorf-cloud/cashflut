@@ -69,7 +69,7 @@
     "comparison": "Who paid what in {month}?",
     "month": "Booking month",
     "empty": "Share an account with the household to compare payments.",
-    "figures": "{paid} of {cost}",
+    "comparisonCost": "of {cost}",
     "all": "All time · Paid {paid} · Cost share {cost}",
     "target": "Contribution from",
     "generic": "No assignment",

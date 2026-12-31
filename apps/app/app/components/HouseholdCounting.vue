@@ -78,9 +78,9 @@ async function choose(mode?: string) {
         class="divide-y rounded-xl border bg-card px-5 tabular-nums"
       >
         <div class="flex items-center justify-between gap-2 py-3">
-          <dt>
+          <dt class="font-semibold">
             {{ t('counting.worth')
-            }}<span class="block text-sm text-muted-foreground">{{
+            }}<span class="block text-sm font-normal text-muted-foreground">{{
               data.mode === 'share' ? t('counting.with') : t('counting.without')
             }}</span>
           </dt>
@@ -89,16 +89,18 @@ async function choose(mode?: string) {
           </dd>
         </div>
         <div class="flex items-center justify-between gap-2 py-3">
-          <dt>
+          <dt class="font-semibold">
             {{ t('counting.fixed')
-            }}<span class="block text-sm text-muted-foreground">{{ costBreakdown(row, data.mode) }}</span>
+            }}<span class="block text-sm font-normal text-muted-foreground">{{
+              costBreakdown(row, data.mode)
+            }}</span>
           </dt>
           <dd class="shrink-0 text-lg font-semibold">{{ money(row.monthly.fixed, row.monthly.currency) }}</dd>
         </div>
         <div class="flex items-center justify-between gap-2 py-3">
-          <dt>
+          <dt class="font-semibold">
             {{ t('counting.remaining')
-            }}<span class="block text-sm text-muted-foreground">{{
+            }}<span class="block text-sm font-normal text-muted-foreground">{{
               t('counting.after', { amount: money(row.monthly.savings, row.monthly.currency) })
             }}</span>
           </dt>

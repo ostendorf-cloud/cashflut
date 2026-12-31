@@ -69,7 +69,7 @@
     "comparison": "Wer hat im {month} was getragen?",
     "month": "Buchungsmonat",
     "empty": "Teile ein Konto mit dem Haushalt, um Zahlungen zu vergleichen.",
-    "figures": "{paid} von {cost}",
+    "comparisonCost": "von {cost}",
     "all": "Insgesamt · Gezahlt {paid} · Kostenanteil {cost}",
     "target": "Beitrag von",
     "generic": "Keine Zuordnung",

@@ -235,21 +235,27 @@ async function changePicture(id: string, file?: File) {
             <dt class="text-sm text-muted-foreground">{{ t('reports.sharedCosts') }} {{ split }}</dt>
             <dd class="text-3xl font-semibold">{{ money(first.shared_cost, currency) }}</dd>
           </div>
-          <div v-for="line in lines" :key="line.user_id ?? line.person_id" class="grid gap-2 pt-2">
-            <dt class="flex items-center gap-2 font-medium">
+          <div
+            v-for="line in lines"
+            :key="line.user_id ?? line.person_id"
+            class="relative grid gap-1 pt-2"
+            :class="{ 'pl-12': line.name }"
+          >
+            <dt class="flex min-h-6 items-center gap-2 font-medium">
               <CustomMark
                 v-if="line.name"
-                class="rounded-full!"
+                class="absolute top-[calc(50%+0.25rem)] left-0 -translate-y-1/2 rounded-full!"
                 :tone="line.tone"
                 :color-key="line.user_id ?? entryPrefix + line.person_id"
                 :initials="line.name.slice(0, 1)"
               />
               {{ line.name }}
-              <span class="ml-auto text-right text-sm">{{
-                t('people.figures', { paid: money(line.paid, currency), cost: money(line.cost, currency) })
-              }}</span>
+              <span class="ml-auto text-right text-sm text-muted-foreground">
+                <strong class="font-semibold text-foreground">{{ money(line.paid, currency) }}</strong>
+                {{ t('people.comparisonCost', { cost: money(line.cost, currency) }) }}
+              </span>
             </dt>
-            <dd class="ml-12">
+            <dd>
               <StatisticsBar v-if="line.length > 0" :tone="line.tone" :length="line.length" />
             </dd>
           </div>
