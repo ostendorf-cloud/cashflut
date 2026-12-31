@@ -70,7 +70,7 @@
     },
     "forecast": {
       "title": "Vermögen und Prognose",
-      "text": "{product} zeigt das Vermögen je Währung über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt geplanten Einnahmen und Ausgaben, erwarteten Zinsen, fälligem Festgeld und einer Spanne. Parqet liefert eigene Konten für Wertpapiere und Guthaben. Doppelte Konten kannst du ausschalten."
+      "text": "{product} zeigt das Vermögen in Euro über 13 Monate und schätzt das verfügbare Geld der nächsten 12 Monate samt geplanten Einnahmen und Ausgaben, erwarteten Zinsen, fälligem Festgeld und einer Spanne. Parqet liefert eigene Konten für Wertpapiere und Guthaben. Doppelte Konten kannst du ausschalten."
     },
     "model": {
       "title": "Optionales Modell",
@@ -107,7 +107,7 @@
     "payments": "Keine Zahlungen: {product} liest nur.",
     "registration": "Keine offene Registrierung: Der Betreiber entscheidet, wer hineinkommt.",
     "hosted": "Kein gehosteter Dienst: {product} betreibst du selbst.",
-    "currency": "Keine Währungsumrechnung.",
+    "currency": "Umsätze ohne EZB-Kurs fehlen in den Euro-Summen.",
     "securities": "Keine eigenen Kurse: Der Wert eines Depots kommt aus deinem Parqet-Konto oder du trägst ihn ein.",
     "mail": "Einladungen erscheinen nach der Anmeldung und kommen nicht per E-Mail.",
     "tested": "Das Lesen von der Bank und aus Parqet ist gegen Attrappen getestet, noch nicht gegen die echten Schnittstellen."
