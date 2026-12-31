@@ -3363,7 +3363,11 @@ test.describe('signed in', () => {
       const gate = Promise.withResolvers<boolean>()
       await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
         await gate.promise
-        await route.fulfill({ status: 500, json: { code: 'internal' } })
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { title: 'Internal error', status: 500, code: 'internal' },
+        })
       })
       await page.route(/\/v1\/goals(\?.*)?$/, async (route) => {
         const response = await route.fetch()
