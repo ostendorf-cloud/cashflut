@@ -218,7 +218,7 @@ onUnmounted(cancelPress)
         @click.capture="suppress($event, item.id)"
       >
         <h3
-          v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
+          v-if="grouped && !pending && items[index - 1]?.booking_date !== item.booking_date"
           class="flex flex-wrap justify-between gap-2 pb-2 text-sm font-semibold"
           :class="{ 'pt-5': index > 0 }"
         >
@@ -233,9 +233,11 @@ onUnmounted(cancelPress)
           class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
           :class="
             grouped && [
-              'border-x border-b bg-card max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
-              items[index - 1]?.booking_date !== item.booking_date && 'rounded-t-xl border-t',
-              items[index + 1]?.booking_date !== item.booking_date && 'rounded-b-xl',
+              'border-x border-b bg-card lg:grid lg:grid-cols-[44px_minmax(0,1fr)_158px] lg:gap-3.5 lg:px-4 max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
+              (pending ? index === 0 : items[index - 1]?.booking_date !== item.booking_date) &&
+                'rounded-t-xl border-t',
+              (pending ? index === items.length - 1 : items[index + 1]?.booking_date !== item.booking_date) &&
+                'rounded-b-xl',
             ]
           "
         >
@@ -282,7 +284,7 @@ onUnmounted(cancelPress)
             class="min-w-0 grow basis-24"
             :class="
               grouped &&
-              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
+              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-3.5'
             "
           >
             <div class="min-w-0" :class="grouped && 'max-lg:col-start-2 max-lg:row-start-1'">
@@ -346,7 +348,7 @@ onUnmounted(cancelPress)
             </UiButton>
             <span
               v-if="grouped && showAccount"
-              class="block text-sm break-words text-muted-foreground max-lg:col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
+              class="block text-sm break-words text-muted-foreground lg:col-start-3 max-lg:col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
               :title="item.account_name"
               >{{ item.account_name }}</span
             >

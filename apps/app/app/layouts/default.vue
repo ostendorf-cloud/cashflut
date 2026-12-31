@@ -41,12 +41,18 @@ useLiveEvents()
           '@max-xs/page-frame:[&_[data-slot=badge]]:max-w-full @max-xs/page-frame:[&_[data-slot=badge]]:whitespace-normal',
         ]"
       >
-        <ConsentBanner
-          v-if="
-            route.path === localePath('/accounts') || route.path.startsWith(localePath('/accounts') + '/')
-          "
-        />
-        <slot />
+        <div
+          data-page-content
+          class="mx-auto w-full"
+          :class="route.path === localePath('/settings') ? 'max-w-[880px]' : 'max-w-[1280px]'"
+        >
+          <ConsentBanner
+            v-if="
+              route.path === localePath('/accounts') || route.path.startsWith(localePath('/accounts') + '/')
+            "
+          />
+          <slot />
+        </div>
       </div>
     </UiSidebarInset>
     <UpdateNotice />

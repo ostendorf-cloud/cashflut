@@ -29,6 +29,7 @@ const rows = computed(() => props.items.map((item) => ({ ...item, booking_date: 
     <TransactionRows
       v-if="rows.length > 0"
       pending
+      :grouped="showAccount"
       :items="rows"
       :label="t('transactions.pending.title')"
       :show-account="showAccount"

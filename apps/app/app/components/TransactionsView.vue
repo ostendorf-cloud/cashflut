@@ -329,7 +329,7 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,14rem)_12rem_auto]"
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:justify-start lg:grid-cols-[minmax(12rem,520px)_minmax(9rem,12rem)_12rem_max-content]"
         @submit.prevent="change({ q: search })"
       >
         <label class="relative min-w-0 max-lg:col-span-full"
