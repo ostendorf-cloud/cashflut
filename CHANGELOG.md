@@ -1,5 +1,22 @@
 # Changelog
 
+## [v0.7.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.6.0...v0.7.0) (2026-12-31)
+
+### Breaking Changes
+
+- **connections:** manage separate provider accounts and accesses ([#87](https://github.com/ostendorf-cloud/cashflut/pull/87))
+- **transactions:** show booking details and link recurring payments ([#85](https://github.com/ostendorf-cloud/cashflut/pull/85))
+
+### Features
+
+- **reports:** redesign reports and planning pages ([#91](https://github.com/ostendorf-cloud/cashflut/pull/91))
+- **app:** redesign overview, transactions, categories and account ([#90](https://github.com/ostendorf-cloud/cashflut/pull/90))
+- **contracts:** share recurring rows and details ([#89](https://github.com/ostendorf-cloud/cashflut/pull/89))
+- **accounts:** group and arrange accounts ([#88](https://github.com/ostendorf-cloud/cashflut/pull/88))
+- **forecast:** schedule confirmed income alongside contracts ([#86](https://github.com/ostendorf-cloud/cashflut/pull/86))
+- **app:** adopt inline sign-in and shared page frames ([#84](https://github.com/ostendorf-cloud/cashflut/pull/84))
+- **household:** support people without sign-in ([#82](https://github.com/ostendorf-cloud/cashflut/pull/82))
+
 ## [v0.6.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 ### Breaking Changes
