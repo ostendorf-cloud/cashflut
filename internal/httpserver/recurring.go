@@ -180,6 +180,9 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			rows = append(rows, recurringGroup(g).Items[0])
 		}
 		out.Rows = &rows
+		if len(report.PaidUpContractIDs) > 0 {
+			out.PaidUpContractIds = &report.PaidUpContractIDs
+		}
 	}
 	for _, g := range report.Groups {
 		out.Groups = append(out.Groups, recurringGroup(g))

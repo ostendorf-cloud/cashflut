@@ -147,6 +147,15 @@ it('keeps the booking amount exact and leaves an unknown interval open', () => {
 })
 
 describe('recurring rows', () => {
+  it('keeps paid-up contracts in scope without adding another installment', () => {
+    const paid = { ...contract, renewal_months: null, next_due_on: '2027-01-15' }
+    const report = { groups: [], totals: [], dismissed: [], rows: [], paid_up_contract_ids: [paid.id] }
+    expect(paymentRows(report, [paid], {}, () => 'Cash')).toMatchObject([
+      { contract: paid, monthly: '', next_due_on: '' },
+    ])
+    expect(paymentRows(report, [paid], { direction: 'income' }, () => 'Cash')).toEqual([])
+  })
+
   it('keeps ended contracts but never restores an active cost omitted by the report', () => {
     const ended = { ...contract, id: 'ended', ended: true }
     const omitted = { ...contract, counterparty_iban: '', effective_category_id: 'food' }

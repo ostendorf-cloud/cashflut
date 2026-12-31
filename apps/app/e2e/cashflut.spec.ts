@@ -315,6 +315,21 @@ test.describe('signed in', () => {
     await expect(payments).toBeChecked()
     await expect(page.getByText(/24,310.00/)).toBeVisible()
   })
+  test('opens the last paid contract before and after expiry without a household', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, 'no-household')
+    const link = '/en-US/contracts?payment=' + sampleId(400)
+    for (const action of ['paid-up', 'expired']) {
+      await mock(request, action)
+      await page.goto(link)
+      await expect(page.getByRole('dialog')).toContainText('Phone plan')
+      await expect(page).toHaveURL(link)
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('button', { name: 'Phone plan', exact: true })).toBeVisible()
+    }
+  })
   test('keeps the payment link until the counting choice loads', async ({ page, request, allowStatuses }) => {
     await mock(request, 'counting-demo')
     await page.goto('/de-DE/contracts')

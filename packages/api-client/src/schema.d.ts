@@ -7871,6 +7871,8 @@ export interface components {
         RecurringReport: {
             /** @description Monthly totals excluding estimates across both directions. */
             confirmed?: components["schemas"]["RecurringTotal"][];
+            /** @description Contracts in this page scope that have no remaining installments before expiry. */
+            paid_up_contract_ids?: string[];
             /** @description Rows in page order when requested. */
             rows?: components["schemas"]["RecurringRow"][];
             /** @description Only populated groups. */

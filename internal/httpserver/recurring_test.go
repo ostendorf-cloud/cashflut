@@ -1432,3 +1432,20 @@ func TestSharedReceiptSettlesPrivateSchedule(t *testing.T) {
 		t.Fatal("receipt did not settle the private schedule", err)
 	}
 }
+
+func TestPaidUpContractPage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.signIn(t, ada)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	body := contractBody(own.Id, "Phone", "20", "monthly", today())
+	body["counterparty_name"], body["ends_on"] = "Phone", today()
+	a.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	a.book(own.Id, today(), "-20", "Phone")
+	c := a.contracts("")[0]
+	var page gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &page)
+	if c.Ended || page.PaidUpContractIds == nil || !slices.Equal(*page.PaidUpContractIds, []uuid.UUID{c.Id}) || len(*page.Rows) != 0 || len(page.Totals) != 0 {
+		t.Fatal("expected a paid-up contract without a recurring cost")
+	}
+}

@@ -8606,6 +8606,9 @@ type RecurringReport struct {
 	// Groups Only populated groups.
 	Groups []RecurringGroup `json:"groups"`
 
+	// PaidUpContractIds Contracts in this page scope that have no remaining installments before expiry.
+	PaidUpContractIds *[]openapi_types.UUID `json:"paid_up_contract_ids,omitempty"`
+
 	// Rows Rows in page order when requested.
 	Rows *[]RecurringRow `json:"rows,omitempty"`
 

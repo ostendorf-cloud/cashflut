@@ -34,8 +34,9 @@ export function paymentRows(
     byId.delete(row.id)
   }
   if (filter.direction === 'income') return rows
+  const paidUp = new Set(report.paid_up_contract_ids)
   for (const c of byId.values()) {
-    if (!c.ended) continue
+    if (!c.ended && !paidUp.has(c.id)) continue
     const category_id = c.effective_category_id ?? c.category_id
     if (!matchesRecurring({ account_id: c.account_id, category_id }, filter)) continue
     rows.push({

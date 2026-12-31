@@ -12556,6 +12556,12 @@ components:
           description: "Monthly totals excluding estimates across both directions."
           items:
             $ref: "#/components/schemas/RecurringTotal"
+        paid_up_contract_ids:
+          type: "array"
+          description: "Contracts in this page scope that have no remaining installments before expiry."
+          items:
+            type: "string"
+            format: "uuid"
         rows:
           type: "array"
           description: "Rows in page order when requested."

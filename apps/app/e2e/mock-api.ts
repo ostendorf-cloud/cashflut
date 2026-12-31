@@ -619,6 +619,15 @@ function act(action: string) {
     sent = null
     answers = 'sentence'
   }
+  if (action === 'paid-up' || action === 'expired') {
+    Object.assign(state.contracts[0]!, {
+      last_charge_on: '2026-12-15',
+      ends_on: '2026-12-31',
+      next_due_on: '2027-01-15',
+      renewal_months: null,
+      ended: action === 'expired',
+    })
+  }
   if (action === 'recurring-order') {
     const base = state.contracts[0]!
     state.contracts = [
@@ -1094,10 +1103,14 @@ createServer(async (request, response) => {
     const q = url.searchParams
     const household = q.get('view') === 'household'
     const demo = state.contracts.some((c) => c.id === id(813))
+    const paidUp = state.contracts.filter(
+      (c) => !c.ended && c.ends_on && !c.renewal_months && c.next_due_on > c.ends_on,
+    )
     const costs = state.contracts
       .filter(
         (c) =>
           !c.ended &&
+          !paidUp.includes(c) &&
           (c.id !== id(813) || counting === 'contributions') &&
           (household
             ? c.space_id === householdSpace.id
@@ -1207,6 +1220,7 @@ createServer(async (request, response) => {
     const first = receipts[0]
     return send(response, 200, {
       rows,
+      paid_up_contract_ids: paidUp.map((c) => c.id),
       confirmed: entries.length
         ? [
             {

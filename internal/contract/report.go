@@ -56,11 +56,12 @@ type Average struct {
 
 // Report contains active groups and the suggestions that may be restored.
 type Report struct {
-	Groups    []*Group
-	Page      []*Group
-	Confirmed []*Average
-	Totals    []*Average
-	Dismissed []sqlcgen.ListIncomeRejectionsRow
+	PaidUpContractIDs []uuid.UUID
+	Groups            []*Group
+	Page              []*Group
+	Confirmed         []*Average
+	Totals            []*Average
+	Dismissed         []sqlcgen.ListIncomeRejectionsRow
 }
 
 func (c Cadence) rank() int {
@@ -161,7 +162,7 @@ func group(in Signals, f Filter) Report {
 		}
 	}
 	add := func(state State, income, estimate bool) {
-		if state.Ended || state.final(state.NextDue()) || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
+		if state.Ended || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
 			return
 		}
 		part := rat(state.Amount)
@@ -186,6 +187,12 @@ func group(in Signals, f Filter) Report {
 			category = e.CategoryID.String()
 		}
 		if f.Category != "" && f.Category != category {
+			return
+		}
+		if state.final(state.NextDue()) {
+			if f.Layout == "page" && !income && !estimate && f.Direction != "income" {
+				out.PaidUpContractIDs = append(out.PaidUpContractIDs, state.ID)
+			}
 			return
 		}
 		e.Monthly = round2(new(big.Rat).Quo(new(big.Rat).Mul(part, state.perYear()), big.NewRat(12, 1)))
