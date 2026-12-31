@@ -212,10 +212,12 @@ async function changePicture(id: string, file?: File) {
             <slot name="management" />
           </div></details
       ></Teleport>
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="font-semibold max-md:text-sm">{{ t('people.comparison', { month: selectedMonth }) }}</h2>
+      <div class="flex items-center justify-between gap-2 [@media(max-width:500px)]:flex-wrap">
+        <h2 class="basis-28 grow font-semibold max-md:text-sm">
+          {{ t('people.comparison', { month: selectedMonth }) }}
+        </h2>
         <MonthPicker
-          class="shrink-0 border-0 text-muted-foreground max-md:w-32 max-md:text-xs max-md:[&_button]:size-7"
+          class="max-w-full shrink-0 border-0 text-muted-foreground max-md:w-32 max-md:text-xs max-md:[&_button]:size-7"
           :aria-label="t('people.month')"
           :month="month"
           :running="new Date().toISOString().slice(0, 7)"

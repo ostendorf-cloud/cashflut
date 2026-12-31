@@ -120,6 +120,9 @@ watchEffect(() => {
 })
 const householdInfo = useHouseholdQuery()
 const optionsOpen = ref<boolean>()
+watch(view, () => {
+  optionsOpen.value = undefined
+})
 const showOptions = computed(
   () => optionsOpen.value ?? (!!route.query.suggestions || !!route.query.sort || filtered.value),
 )
