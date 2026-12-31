@@ -14,7 +14,7 @@ function names(key: string) {
 }
 const notify = useNotify()
 const { decimal } = useFormat()
-const { name, inSpace } = useCategories()
+const { name, mark, inSpace } = useCategories()
 const starter = ref<ReturnType<typeof starterRules>[number]>()
 const { spaceId, options: spaces } = useSpaceChoice()
 const examples = computed(() => starterRules(inSpace(spaceId.value), t, names))
@@ -99,7 +99,9 @@ async function remove() {
             class="flex flex-wrap items-center justify-between gap-2 py-3"
           >
             <div class="min-w-0 break-words">
-              <h2 class="font-semibold">{{ name(example.category_id) }}</h2>
+              <h2 class="font-semibold">
+                <CategoryMark :mark="mark(example.category_id)" />{{ name(example.category_id) }}
+              </h2>
               <p>
                 {{
                   example.counterparty
@@ -122,7 +124,9 @@ async function remove() {
     <ol class="divide-y rounded-lg border bg-card">
       <li v-for="rule in rules" :key="rule.id" class="flex flex-wrap items-start justify-between gap-3 p-4">
         <div class="flex min-w-0 flex-col gap-1">
-          <h2 class="font-semibold break-words">{{ name(rule.category_id) }}</h2>
+          <h2 class="font-semibold break-words">
+            <CategoryMark :mark="mark(rule.category_id)" />{{ name(rule.category_id) }}
+          </h2>
           <ul class="text-sm break-words">
             <li v-for="condition in conditions(rule)" :key="condition">{{ condition }}</li>
           </ul>

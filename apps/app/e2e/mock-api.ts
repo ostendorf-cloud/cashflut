@@ -8,6 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
+import { amountChange } from '../app/utils/overview.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
   accounts,
@@ -482,6 +483,20 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
+  if (action === 'overview-demo') {
+    for (const entry of state.transactions) {
+      const category =
+        entry.counterparty_name === 'Corner Bakery'
+          ? 3
+          : entry.counterparty_name === 'Example Employer'
+            ? 1
+            : undefined
+      if (category) {
+        entry.category_id = categoryId(entry.space_id, category)
+        entry.category_source = 'manual'
+      }
+    }
+  }
   if (action === 'reset') {
     claim = undefined
     resetAccount()
@@ -528,6 +543,36 @@ function act(action: string) {
         counterparty_iban: '',
       },
     ]
+  }
+  if (action === 'shared-income') {
+    const account = state.accounts.find((a) => a.id === id(103))!
+    const income: Schemas['RecurringRow'] = {
+      id: id(751),
+      account_id: account.id,
+      account: account.name,
+      category: '',
+      name: 'Shared income',
+      currency: 'EUR',
+      amount: '50.00',
+      monthly: '50.00',
+      full_amount: '100.00',
+      interval: 'monthly',
+      next_due_on: today(),
+      estimate: false,
+      saving: false,
+      counterparty_name: 'Employer',
+      counterparty_iban: '',
+    }
+    const settled = { ...income, id: id(752), name: 'Settled income' }
+    receipts = [income, settled]
+    state.transactions[1]!.recurring_link = {
+      income: true,
+      target_id: settled.id,
+      name: settled.name,
+      explicit: true,
+      active: true,
+      due_on: today(),
+    }
   }
   if (action === 'empty') {
     state = { ...state, accounts: [], transactions: [], pending: [], applications: [], connections: [] }
@@ -607,12 +652,33 @@ function act(action: string) {
   }
   if (action === 'fail') failing = true
   if (action === 'recover') failing = false
+  if (action === 'split-day') {
+    state.transactions[50]!.currency = 'USD'
+    for (const row of state.transactions.slice(49, 51)) {
+      row.booking_date = state.transactions[49]!.booking_date
+      row.amount = '-5.00'
+    }
+  }
   if (action === 'suggest') {
     // Two unsorted payments of the bakery get a suggestion.
     const open = state.transactions.filter((entry) => entry.counterparty_name === 'Corner Bakery')
     for (const entry of open.slice(0, 2)) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
+  }
+  if (action === 'operator-model') {
+    state.ai.spaces.forEach((space, index) =>
+      Object.assign(space, {
+        source: 'operator',
+        revision: id(810 + index),
+        provider: 'openai',
+        model: state.ai.model,
+        allow_operator: true,
+        allow_own: true,
+        confirmed: index === 0,
+        enabled: index === 0,
+      }),
+    )
   }
   if (action === 'own-models' || action === 'both-models') {
     Object.assign(state.ai, { available: false, model: null, daily_tokens: null, tokens_used: 0 })
@@ -887,7 +953,21 @@ createServer(async (request, response) => {
         amount: household ? c.amount : c.my_amount,
         monthly: household ? c.amount : c.my_amount,
       }))
-    const entries = [...costs, ...receipts.map((r) => ({ ...r, direction: 'income' }))].filter(
+    const entries = [
+      ...costs,
+      ...receipts
+        .filter(
+          (r) =>
+            !household ||
+            state.accounts.some((a) => a.id === r.account_id && a.space.id === householdSpace.id),
+        )
+        .map((r) => ({
+          ...r,
+          amount: household ? r.full_amount : r.amount,
+          monthly: household ? r.full_amount : r.monthly,
+          direction: 'income',
+        })),
+    ].filter(
       (row) =>
         (!q.get('account_id') || row.account_id === q.get('account_id')) &&
         (!q.get('category') || (row.category_id ?? 'unsorted') === q.get('category')),
@@ -954,9 +1034,65 @@ createServer(async (request, response) => {
     return response.end('direction,name\nincome,Salary')
   }
   if (resource === 'overview') {
+    const month = url.searchParams.get('month')!
+    const view = url.searchParams.get('view') === 'household' ? 'household' : 'person'
+    const accountId = url.searchParams.get('account_id')
+    const figures = statisticsOf(view, month).currencies[0]
+    const visible = (id: string) =>
+      (!accountId || id === accountId) &&
+      state.accounts.some((a) => a.id === id && (view === 'person' || a.space.id === householdSpace.id))
+    const rows = state.transactions.filter(
+      (row) => visible(row.account_id) && row.booking_date.startsWith(month),
+    )
+    const next = [
+      ...state.contracts
+        .filter((c) => !c.ended)
+        .map((c) => ({ ...c, kind: 'payment', amount: '-' + (view === 'person' ? c.my_amount : c.amount) })),
+      ...receipts.map((r) => ({
+        ...r,
+        amount: view === 'household' ? r.full_amount : r.amount,
+        kind: 'income',
+      })),
+    ]
+      .filter(
+        (r) =>
+          visible(r.account_id) &&
+          r.next_due_on >= today() &&
+          !state.transactions.some(
+            (t) => t.recurring_link?.target_id === r.id && t.recurring_link.due_on === r.next_due_on,
+          ),
+      )
+      .sort((a, b) => a.next_due_on.localeCompare(b.next_due_on))
+      .slice(0, 4)
+      .map((r) => ({ ...r, target_id: r.id, due: r.next_due_on }))
+    const example = !accountId && view === 'person' && month === today().slice(0, 7)
+    const income = example
+      ? '2965.00'
+      : rows
+          .filter((r) => !r.amount.startsWith('-'))
+          .reduce((n, r) => amountChange(n, '-' + r.amount), '0.00')
+    const spending = example
+      ? '1948.40'
+      : rows.filter((r) => r.amount.startsWith('-')).reduce((n, r) => amountChange(n, r.amount), '0.00')
+    const saved = example ? '300.00' : '0.00'
     const account = state.accounts[0]
     return send(response, 200, {
       settings,
+      monthly:
+        account && (example || rows.length)
+          ? [
+              {
+                currency: 'EUR',
+                income,
+                spending,
+                saved,
+                remainder: amountChange(amountChange(income, spending), saved),
+                categories: example ? (figures?.categories ?? []) : [],
+              },
+            ]
+          : [],
+      recent: rows.slice(0, 4).map((transaction) => ({ transaction, counted_amount: transaction.amount })),
+      next,
       defaults: state.accounts.map((a) => ({ account_id: a.id, included: true })),
       fallback: false,
       upcoming: [],
@@ -1380,7 +1516,29 @@ createServer(async (request, response) => {
   if (resource === 'category-review') return send(response, 200, { category_ids: [] })
   if (resource === 'categories') {
     if (!item) {
-      if (method === 'GET') return send(response, 200, page(state.categories))
+      if (method === 'GET')
+        return send(
+          response,
+          200,
+          page(
+            state.categories.map((entry) => {
+              const main = state.categories.find((c) => c.id === entry.parent_id) ?? entry
+              return {
+                ...entry,
+                icon: main.icon ?? 'tag',
+                color: main.color ?? 'slate',
+                month_count: state.transactions.filter(
+                  (row) =>
+                    row.booking_date.startsWith(today().slice(0, 7)) &&
+                    (row.category_id === entry.id ||
+                      state.categories.some(
+                        (child) => child.id === row.category_id && child.parent_id === entry.id,
+                      )),
+                ).length,
+              }
+            }),
+          ),
+        )
       const parent = state.categories.find((entry) => entry.id === body.parent_id)
       const category = {
         id: id(counter++),
@@ -1389,6 +1547,8 @@ createServer(async (request, response) => {
         key: null,
         name: String(body.name),
         kind: parent?.kind ?? (body.kind as 'spending'),
+        color: body.color as Schemas['CategoryColor'],
+        icon: body.icon as Schemas['CategoryIcon'],
       }
       state.categories.push(category)
       return send(response, 201, category)
@@ -1397,6 +1557,8 @@ createServer(async (request, response) => {
     if (!category) return problem(response, 404, 'not_found')
     if (method === 'PATCH') {
       category.name = body.name === null ? null : String(body.name)
+      if (body.color) category.color = body.color as Schemas['CategoryColor']
+      if (body.icon) category.icon = body.icon as Schemas['CategoryIcon']
       return send(response, 200, category)
     }
     const gone = state.categories
@@ -1914,10 +2076,25 @@ createServer(async (request, response) => {
         (query.get('unsorted') !== 'true' || entry.category_id === null) &&
         `${entry.counterparty_name} ${entry.purpose}`.toLowerCase().includes(text),
     )
+    const totals = new Map<string, string>()
+    for (const row of items) {
+      const key = row.booking_date + row.currency
+      const debit = row.amount.startsWith('-') ? row.amount.slice(1) : '-' + row.amount
+      totals.set(key, amountChange(totals.get(key) ?? '0', debit))
+    }
     const start = Number(query.get('cursor') ?? 0)
     const end = start + Number(query.get('limit') ?? 50)
     return send(response, 200, {
-      items: items.slice(start, end),
+      items: items.slice(start, end).map((row) => ({
+        ...row,
+        filtered_count: items.length,
+        day_totals: Object.fromEntries(
+          [...totals]
+            .filter(([key]) => key.startsWith(row.booking_date))
+            .map(([key, value]) => [key.slice(10), value]),
+        ),
+        day_total: totals.get(row.booking_date + row.currency),
+      })),
       next_cursor: end < items.length ? String(end) : null,
     })
   }

@@ -14,7 +14,7 @@ import {
 import { secureApp } from './https'
 import { mockCode, mockPassword } from './mock-accounts'
 
-const dialog = (page: Page) => page.getByRole('dialog')
+const dialog = (page: Page) => page.getByRole('dialog').last()
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
 /** Confirms a change with a sign-in at the provider. The page comes back with the dialog open. */
@@ -30,7 +30,7 @@ async function enter(page: Page, code: string) {
 }
 
 async function setPassword(page: Page) {
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account?panel=password')
   await button(page, 'Set password').click()
   await proveAtProvider(page)
   await dialog(page).getByLabel('New password').fill(mockPassword)
@@ -155,7 +155,7 @@ test.describe('the own account', () => {
     await setPassword(page)
     await signInWithPassword(page)
     await expect(home(page)).toBeVisible()
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/account?panel=second-factor')
     await button(page, 'Set up authenticator app').click()
     await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Current password' })
     await dialog(page).getByLabel('Current password', { exact: true }).last().fill(mockPassword)
@@ -172,25 +172,28 @@ test.describe('the own account', () => {
     expect((await file).suggestedFilename()).toBe('recovery-codes.txt')
     await dialog(page).getByRole('button', { name: 'Close' }).first().click()
     await expect(page.getByText('Recovery codes left: 3')).toBeVisible()
+    await page.keyboard.press('Escape')
 
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await signInWithPassword(page)
     await button(page, 'Recovery code').click()
     await page.getByLabel('Recovery code').fill('mocka-00001')
+
     await button(page, 'Confirm sign-in').click()
     await expect(home(page)).toBeVisible()
   })
 
   test('connects a second sign-in and disconnects it', async ({ page, request }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/account?panel=linked-sign-ins')
     const unlink = page.getByRole('button', { name: /^Disconnect/ })
     await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
     await expect(unlink).toHaveCount(0)
     await page.getByRole('button', { name: /^Connect/ }).click()
     await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Connect' }).click()
-    await expect(page).toHaveURL('/en-US/settings')
+    await expect(page).toHaveURL('/en-US/account')
+    await button(page, 'Sign-in provider').click()
     await expect(unlink).toHaveCount(2)
 
     await unlink.last().click()
@@ -198,22 +201,24 @@ test.describe('the own account', () => {
     await dialog(page).getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
     await button(page, 'Try again').click()
+    await button(page, 'Sign-in provider').click()
     await expect(unlink).toHaveCount(2)
 
     await request.post(`${apiOrigin}/__mock/provider?ok`)
     await unlink.last().click()
     await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Disconnect' }).click()
-    await expect(page).toHaveURL('/en-US/settings')
+    await expect(page).toHaveURL('/en-US/account')
+    await button(page, 'Sign-in provider').click()
     await expect(page.getByRole('button', { name: /^Connect/ })).toBeVisible()
     await expect(unlink).toHaveCount(0)
   })
 
   test('changes the name and the picture, which the menu shows', async ({ page }) => {
-    await page.goto('/en-US/settings')
+    await page.goto('/en-US/account?panel=profile')
     await page.getByLabel('Display name').fill('Alexandra')
     await button(page, 'Save name').click()
-    const menu = page.getByRole('button', { name: /Open your menu/ })
+    const menu = page.getByRole('button', { name: /Alex|alex@/, includeHidden: true })
     await expect(menu).toContainText('Alexandra')
     // The browser draws the picture that it uploads.
     const png = await page.evaluate(() => {
@@ -254,13 +259,15 @@ test.describe('the own account', () => {
         isUserVerified: true,
       },
     })
-    await page.goto(`${origin}/en-US/settings`)
+    await page.goto(`${origin}/en-US/account?panel=passkeys`)
     await button(page, 'Add passkey').click()
     await proveAtProvider(page)
     await dialog(page).getByRole('button', { name: 'Add passkey' }).click()
-    await expect(page).toHaveURL(`${origin}/en-US/settings`)
+    await expect(page).toHaveURL(`${origin}/en-US/account`)
+    await button(page, 'Passkeys').click()
     await expect(page.getByRole('button', { name: /^Remove passkey/ })).toBeVisible()
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await button(page, 'Sign in with a passkey').click()
     await expect(home(page)).toBeVisible()
@@ -269,8 +276,8 @@ test.describe('the own account', () => {
   for (const locale of ['en-US', 'de-DE']) {
     test(`fits a phone in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 740 })
-      await page.goto(`/${locale}/settings`)
-      await expect(page.getByRole('heading', { level: 3 }).first()).toBeVisible()
+      await page.goto(`/${locale}/account`)
+      await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
     })
@@ -288,7 +295,7 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
       { name: '__Host-cashflut_account', secure: true, httpOnly: true },
       { name: '__Host-cashflut_csrf', secure: true, httpOnly: false },
     ])
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
     expect(await page.context().cookies(origin)).toEqual([])
@@ -302,7 +309,7 @@ test('verifies the address and previews deletion without consuming the link', as
 }) => {
   await signIn(context)
   await request.post(`${apiOrigin}/__mock/provider?mail`)
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto('/en-US/account?panel=delete')
   await button(page, 'Send verification link').click()
   await expect(page.getByText('Check your inbox, then refresh here.')).toBeVisible()
   const fragment = '#' + 'A'.repeat(43)
@@ -323,12 +330,12 @@ test('verifies the address and previews deletion without consuming the link', as
   await expect(page).toHaveURL('/en-US/account/verify')
   await button(page, 'Verify email address').click()
   await expect(page.getByText(/Address verified/)).toBeVisible()
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto('/en-US/account?panel=delete')
   await button(page, 'Delete account').click()
   await proveAtProvider(page)
   await dialog(page).getByRole('button', { name: 'Send link' }).click()
   await expect(dialog(page)).toBeHidden()
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto('/en-US/account?panel=delete')
   await expect(button(page, 'Withdraw request')).toBeVisible()
   await context.clearCookies()
   await checkAction('/de-DE/account/delete', 'Konto endgültig löschen')
@@ -376,7 +383,7 @@ test.describe('account deletion errors', () => {
   test('retries a failed count before offering deletion', async ({ page, context }) => {
     await signIn(context)
     await page.route('**/tax-mark-counts*', (route) => route.fulfill({ status: 503, json: {} }))
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/account?panel=delete')
     await expect(page.getByText(/could not count the tax marks/)).toBeVisible()
     await expect(button(page, 'Delete account')).toHaveCount(0)
     await page.unroute('**/tax-mark-counts*')
@@ -384,3 +391,32 @@ test.describe('account deletion errors', () => {
     await expect(button(page, 'Delete account')).toBeVisible()
   })
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('opens each account panel by keyboard on a phone in ' + colorScheme, async ({ page, context }) => {
+    await signIn(context)
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US')
+    await button(page, 'Toggle the sidebar').press('Enter')
+    await dialog(page).getByRole('button', { name: /^Alex/ }).press('Enter')
+    await expect(page.getByRole('menuitem')).toHaveText(['Your account', 'Settings', 'Sign out'])
+    await page.getByRole('menuitem', { name: 'Your account' }).press('Enter')
+    await expect(page).toHaveURL('/en-US/account')
+    for (const name of [
+      'Profile',
+      'Passkeys',
+      'Password',
+      'Authenticator app',
+      'Sign-in provider',
+      'Export data',
+      'Review account deletion',
+    ]) {
+      await button(page, name).press('Enter')
+      await expect(dialog(page)).toBeVisible()
+      await expect(page).toHaveURL(/panel=/)
+      await page.goBack()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+  })
+}

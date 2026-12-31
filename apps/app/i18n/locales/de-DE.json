@@ -103,7 +103,7 @@
     "side": "Art der Zahlung",
     "empty": "Hier gibt es keine Zahlungen.",
     "try": "Wähle einen anderen Zeitraum oder eine andere Ansicht.",
-    "total": "{count} Zahlungen · insgesamt {amount}",
+    "total": "{count} Zahlung · insgesamt {amount} | {count} Zahlungen · insgesamt {amount}",
     "average": "Im Schnitt {amount} pro Monat über {count} volle Monate.",
     "noAverage": "Keine vollen Monate für einen Durchschnitt.",
     "full": "Der Schnitt lässt den ersten Monat der Historie in dieser Währung und den laufenden Monat aus. Volle Monate ohne Zahlungen zählen mit null.",
@@ -147,7 +147,6 @@
   },
   "detail": {
     "title": "Umsatzdetails",
-    "back": "Zurück zu den Umsätzen",
     "missing": "Umsatz nicht verfügbar",
     "retry": "Sieh in der Umsatzliste nach.",
     "iban": "IBAN der Gegenseite",
@@ -208,6 +207,14 @@
     "skip": "Zum Inhalt springen"
   },
   "overview": {
+    "report": "Monat und Konto",
+    "leftIn": "Übrig im {month}",
+    "available": "Verfügbares Geld",
+    "attention": "Braucht Aufmerksamkeit",
+    "recent": "Letzte Umsätze",
+    "next": "Anstehende Zahlungen und Einnahmen",
+    "noNext": "Im nächsten Jahr stehen keine Zahlungen oder Einnahmen an.",
+    "change": "Seit dem Vormonat {amount}",
     "left": "Diesen Monat noch übrig",
     "through": "Bis einschließlich {date}",
     "unavailable": "Keine Summe für {currency}",
@@ -240,12 +247,7 @@
     "no": "Immer auslassen",
     "saved": "Übersicht gespeichert",
     "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
-    "upcoming": "Diesen Monat noch fällig",
-    "booked": "Diesen Monat gebucht",
-    "income": "Einnahmen",
-    "spending": "Ausgaben",
-    "tight": "Ein Budget wird knapp oder ist überschritten",
-    "expired": "Bankverbindung erneuern"
+    "upcoming": "Meine fälligen Zahlungen in diesem Monat"
   },
   "sorting": {
     "top": "Oberste Ebene",
@@ -271,6 +273,12 @@
     "confirm": "Die automatische Zuordnung rückgängig machen? Spätere Änderungen bleiben erhalten. | {count} automatische Zuordnungen rückgängig machen? Spätere Änderungen bleiben erhalten."
   },
   "nav": {
+    "money": "Geld",
+    "analysis": "Auswerten",
+    "planning": "Planen",
+    "setup": "Einrichten",
+    "filters": "Filter",
+    "clearSelection": "Auswahl aufheben",
     "sorting": "Umsätze sortieren",
     "overview": "Übersicht",
     "label": "Hauptnavigation",
@@ -650,12 +658,13 @@
     "settled": "Vollständig erstattet"
   },
   "transactions": {
+    "matching": "Ein gebuchter Umsatz | {count} gebuchte Umsätze",
     "title": "Umsätze",
     "more": "Mehr laden",
     "failed": "Die Umsätze wurden nicht geladen.",
     "filter": {
       "label": "Umsätze filtern",
-      "search": "Name oder Verwendungszweck suchen",
+      "search": "Name oder Verwendungszweck",
       "account": "Konto",
       "space": "Bereich",
       "from": "Von",
@@ -664,7 +673,11 @@
       "allSpaces": "Alles",
       "reset": "Filter zurücksetzen",
       "category": "Kategorie",
-      "allCategories": "Alle Kategorien"
+      "allCategories": "Alle Kategorien",
+      "allMonths": "Alle Monate",
+      "range": "Zeitraum",
+      "select": "Umsätze auswählen",
+      "choose": "Kategorie wählen"
     },
     "empty": {
       "filtered": {
@@ -973,6 +986,17 @@
       "failed": "Die Einstellungen der Vorschläge wurden nicht geladen.",
       "world": "Verarbeitung weltweit möglich",
       "local": "Deutschland oder lokal",
+      "choice": "Welches Modell?",
+      "sent": "Gesendet",
+      "payments": "Zahlungsdaten und Kategorien",
+      "queries": "Fragen, Abfragen und Ergebnisse",
+      "masked": "Vorher ersetzt",
+      "identifiers": "Bekannte Namen, IBANs, Karten- und lange Nummern",
+      "never": "Nie als Zahlungsfelder gesendet",
+      "credentials": "Bankzugänge und Passwörter",
+      "more": "Weitere Hinweise",
+      "disclosure": "Was bekommt das Modell?",
+      "details": "Betreiberzugriff und Schlüssel",
       "identifier": "Bereichs-ID für die Freigabe durch den Betreiber: {id}",
       "unreadable": "Cashflut kann den gespeicherten Schlüssel nicht lesen. Der Versand ist aus. Gib einen neuen Schlüssel ein oder entferne das Modell.",
       "supplier": "Schlüssel von {name}. Verlässt diese Person den Haushalt, endet der Versand.",
@@ -1269,6 +1293,38 @@
     }
   },
   "categories": {
+    "icon": "Symbol",
+    "color": "Farbe",
+    "count": "Buchungen in diesem Monat",
+    "inherited": "Farbe und Symbol kommen von der Hauptkategorie.",
+    "colors": {
+      "orange": "Orange",
+      "blue": "Blau",
+      "green": "Grün",
+      "violet": "Violett",
+      "pink": "Rosa",
+      "teal": "Türkis",
+      "amber": "Bernstein",
+      "slate": "Schiefergrau"
+    },
+    "icons": {
+      "cart": "Einkaufswagen",
+      "house": "Haus",
+      "bike": "Fahrrad",
+      "film": "Film",
+      "heart": "Herz",
+      "zap": "Blitz",
+      "banknote": "Geldschein",
+      "sun": "Sonne",
+      "umbrella": "Regenschirm",
+      "users": "Personen",
+      "landmark": "Bank",
+      "file": "Dokument",
+      "tag": "Etikett",
+      "disc": "Schallplatte",
+      "smartphone": "Smartphone",
+      "more": "Drei Punkte"
+    },
     "title": "Kategorien",
     "description": "Jeder Bereich hat eigene Kategorien.",
     "space": "Bereich",
@@ -1288,10 +1344,10 @@
     },
     "rename": {
       "action": "Umbenennen",
-      "title": "{name} umbenennen",
+      "title": "{name} bearbeiten",
       "text": "Ein eigener Name gilt in jeder Sprache.",
       "reset": "Standardnamen verwenden",
-      "saved": "Die Kategorie ist umbenannt."
+      "saved": "Die Kategorie ist gespeichert."
     },
     "delete": {
       "action": "Löschen",
@@ -1303,7 +1359,10 @@
       "none": "Keine",
       "hint": "Umsätze und Regeln ziehen dorthin um. Nötig, wenn die Kategorie benutzt wird.",
       "done": "Die Kategorie ist gelöscht."
-    }
+    },
+    "noChildren": "Keine Unterkategorien",
+    "children": "Unterkategorien",
+    "usage": "Umsätze diesen Monat · {count}"
   },
   "transactionSource": {
     "bank": "Von der Bank",
@@ -1442,6 +1501,7 @@
     },
     "running": "Dieser Monat ist noch nicht vorbei.",
     "figure": {
+      "after_saving": "Nach dem Sparen übrig",
       "income": "Einnahmen",
       "spending": "Ausgaben",
       "remaining": "Übrig",

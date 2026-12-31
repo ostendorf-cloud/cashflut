@@ -7,6 +7,7 @@ import { CircleAlert, RefreshCw } from '@lucide/vue'
 // already there shows above the content.
 const props = defineProps<{
   title: string
+  compactHeader?: boolean
   description?: string
   status: ViewStatus
   error?: unknown
@@ -26,12 +27,22 @@ const errorText = computed(() => textOf(props.error))
     <template #header>
       <div class="flex min-w-0 flex-col gap-6">
         <slot name="back" />
-        <header class="flex flex-wrap items-end justify-between gap-4">
-          <div class="flex max-w-2xl min-w-0 flex-col gap-1">
+        <header
+          class="flex justify-between"
+          :class="compactHeader ? 'flex-wrap items-start gap-1' : 'flex-wrap items-end gap-4'"
+        >
+          <div
+            class="flex max-w-2xl min-w-0 flex-col gap-1"
+            :class="compactHeader && 'grow basis-28 wrap-anywhere'"
+          >
             <h1 tabindex="-1" class="text-xl font-semibold break-words outline-none">{{ title }}</h1>
             <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
           </div>
-          <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2">
+          <div
+            v-if="$slots.actions"
+            class="flex flex-wrap items-center gap-2"
+            :class="compactHeader && 'shrink-0'"
+          >
             <slot name="actions" />
           </div>
         </header>

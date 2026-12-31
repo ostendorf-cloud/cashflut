@@ -192,15 +192,16 @@ test.describe('language and color mode', () => {
     await page.goto('/en-US')
     const color = page.locator('meta[name="theme-color"]')
     await expect(color).toHaveAttribute('content', '#296944')
-    await page.getByRole('button', { name: /Open your menu/ }).click()
-    await page.getByRole('menuitem', { name: 'Color mode' }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
+    await page.getByRole('menuitem', { name: 'Your account' }).click()
+    await page.getByRole('button', { name: /Theme/ }).click()
     await page.getByRole('menuitemradio', { name: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(color).toHaveAttribute('content', '#88d1a2')
     // The choice may leave the menu open.
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
     const button = page.getByRole('button', { name: 'Color mode' })
@@ -213,27 +214,26 @@ test.describe('language and color mode', () => {
 
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
-  test('keeps the settings link when switching language by keyboard', async ({ page }) => {
-    await page.goto('/en-US/settings?tab=ai#ai')
-    await page.getByRole('button', { name: /Open your menu/ }).press('Enter')
-    await page.getByRole('menuitem', { name: 'Language' }).press('ArrowRight')
+  test('switches the account page when switching language by keyboard', async ({ page }) => {
+    await page.goto('/en-US/account')
+    await page.getByRole('button', { name: /Language/ }).press('Enter')
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).press('Enter')
-    await expect(page).toHaveURL('/de-DE/settings?tab=ai#ai')
+    await expect(page).toHaveURL('/de-DE/account')
     await page.reload()
-    await expect(page.getByRole('link', { name: 'KI', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('heading', { name: 'Dein Konto' })).toBeVisible()
   })
 
   test('leaves the deletion dialog behind when going back', async ({ page }) => {
-    await page.goto('/en-US/settings')
-    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.goto('/en-US/account')
+    await page.getByRole('button', { name: 'Review account deletion' }).click()
     await page.getByRole('button', { name: 'Delete account' }).click()
     await expect(page.getByRole('dialog')).toContainText('Parqet')
     await page.goBack()
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
   for (const [language, groups] of [
-    ['en-US', ['General', 'AI', 'Data']],
-    ['de-DE', ['Allgemein', 'KI', 'Daten']],
+    ['en-US', ['General', 'AI']],
+    ['de-DE', ['Allgemein', 'KI']],
   ] as const) {
     test('settings groups in ' + language, async ({ page }) => {
       await page.goto('/' + language + '/settings?tab=unknown')
@@ -246,14 +246,14 @@ test.describe('signed in', () => {
       await page.reload()
       await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
       await expectAccessible(page)
-      await links.last().click()
+      await links.first().click()
       await expectAccessible(page)
       await page.goBack()
       await expect(links.nth(1)).toHaveAttribute('aria-current', 'page')
       await page.goForward()
-      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await expect(links.first()).toHaveAttribute('aria-current', 'page')
       await page.goto('/' + language + '/settings#export')
-      await expect(links.last()).toHaveAttribute('aria-current', 'page')
+      await expect(page).toHaveURL('/' + language + '/account?panel=export')
     })
   }
 
@@ -467,7 +467,8 @@ test.describe('signed in', () => {
   test('explains the remainder on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 720 })
     await page.goto('/en-US')
-    await expect(page.getByText('€850.00')).toBeInViewport()
+    await expect(page.getByText('€716.60').first()).toBeInViewport()
+    await expect(page.getByText('€850.00')).toBeVisible()
     await page.getByText('How is this calculated?').press('Enter')
     await expect(page.getByText(/Estimated income/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
@@ -591,8 +592,94 @@ test.describe('signed in', () => {
     await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
   })
 
+  test('opens the selected account and payment in both views', async ({ page, request }) => {
+    await mock(request, 'shared-income')
+    for (const view of ['person', 'household']) {
+      await page.goto('/en-US?view=' + view + '&account_id=' + joint)
+      const payment = page.getByRole('link', { name: /Home internet/ })
+      const total = view === 'person' ? '€20.00' : '€40.00'
+      await expect(payment).toContainText(total)
+      await expect(page.getByRole('link', { name: /Shared income/ })).toContainText(
+        view === 'person' ? '€50.00' : '€100.00',
+      )
+      await expect(page.getByRole('link', { name: /Settled income/ })).toHaveCount(0)
+      await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toContainText(total)
+      await expect(page.getByRole('link', { name: /Phone plan/ })).toHaveCount(0)
+      await payment.click()
+      await expect(page).toHaveURL(new RegExp('view=' + view))
+      await expect(page.getByRole('dialog')).toContainText('Home internet')
+    }
+  })
+
+  test.describe('overview retries', () => {
+    test.use({ allowStatuses: [401, 503] })
+    for (const endpoint of ['spaces/*/sorting', 'budgets', 'bank-connections', 'recurring', 'overview']) {
+      test('retries ' + endpoint, async ({ page }) => {
+        let fail = true
+        await page.route('**/v1/spaces/*/sorting*', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: { ...(await response.json()), unsorted: 2, suggested: 1 } })
+        })
+        await page.route('**/v1/' + endpoint + '*', (route) =>
+          fail ? route.fulfill({ status: 503, json: { code: 'unavailable' } }) : route.fallback(),
+        )
+        await page.goto('/en-US')
+        const retry = page
+          .getByRole('main')
+          .getByRole('button', { name: /Try again/ })
+          .first()
+        await expect(retry).toBeVisible()
+        const renewal = page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })
+        if (endpoint === 'overview') await expect(renewal).toHaveCount(1)
+        fail = false
+        await retry.click()
+        await expect(retry).toBeHidden()
+        await expect(renewal).toHaveCount(1)
+        await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toContainText(
+          '6 booked transactions',
+        )
+        await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toBeVisible()
+      })
+    }
+  })
+
+  test('keeps a parent mark on a child booking after reload', async ({ page }) => {
+    await page.goto('/en-US/categories?space=' + householdSpace.id)
+    await page
+      .getByRole('button', { name: /^Living/ })
+      .first()
+      .click()
+    await page.getByRole('button', { name: 'Violet', exact: true }).click()
+    await page.getByRole('button', { name: 'Sun', exact: true }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await page.goto('/en-US/transactions')
+    await page.reload()
+    const row = page.getByRole('listitem').filter({ hasText: 'Green Grocer' }).first()
+    const mark = row.locator('[data-category-icon]')
+    await expect(mark).toHaveAttribute('data-category-icon', 'sun')
+    await expect
+      .poll(() => mark.evaluate((element) => (element instanceof HTMLElement ? element.style.color : '')))
+      .toBe('var(--category-violet)')
+  })
+
+  test('keeps the personal cutoff when switching the report month', async ({ page }) => {
+    await page.goto('/en-US')
+    await expect(page.getByText('€716.60').first()).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: /Sort transactions/ })).toHaveCount(0)
+    await page.goto('/en-US?month=2025-12')
+    await expect(page.getByText('€716.60')).toHaveCount(0)
+    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
+    await page.getByRole('button', { name: /December 2025/ }).click()
+    await page.getByRole('button', { name: 'Previous month' }).click()
+    await expect(page).toHaveURL(/month=2025-11/)
+    await page.keyboard.press('Escape')
+    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })).toHaveCount(1)
+  })
+
   test('identifies an excluded account alongside a usable total', async ({ page }) => {
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       data.currencies[0].lines.push({
@@ -612,7 +699,7 @@ test.describe('signed in', () => {
 
   test('offers a fresh balance and refreshes Overview after a booking', async ({ page, request }) => {
     let restored = false
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       if (!restored) {
@@ -679,7 +766,7 @@ test.describe('signed in', () => {
   })
 
   test('keeps upcoming payments visible when no accounts are selected', async ({ page }) => {
-    await page.route('**/v1/overview', async (route) => {
+    await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
       data.upcoming = [data.currencies[0].lines[2]]
@@ -692,7 +779,8 @@ test.describe('signed in', () => {
     })
     await page.goto('/en-US')
     await expect(page.getByText(/No accounts selected/)).toBeVisible()
-    await expect(page.getByRole('link', { name: /Still due this month.*Rent/ })).toBeVisible()
+    await page.getByText('Personal payments still due this month', { exact: true }).press('Enter')
+    await expect(page.locator('details').getByRole('link', { name: /Rent/ })).toBeVisible()
     await expect(page.getByText('No accounts to show')).toHaveCount(0)
     await page.getByRole('button', { name: 'Dates and accounts' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -956,6 +1044,37 @@ test.describe('signed in', () => {
     expect(persisted).not.toMatch(/Corner Bakery|Daily errands|v1\/(transactions|recipients)/)
   })
 
+  for (const [locale, searchLabel, filtersLabel, selectionLabel, bookedLabel] of [
+    ['en-US', 'Search name or purpose', 'Filters', 'Select transactions', 'Booked'],
+    ['de-DE', 'Name oder Verwendungszweck', 'Filter', 'Umsätze auswählen', 'Gebucht'],
+  ]) {
+    test(`keeps booking filters and selection usable at 360px in ${locale}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto(`/${locale}/transactions`)
+      const filters = page.getByRole('button', { name: filtersLabel, exact: true })
+      const search = page.getByRole('searchbox', { name: searchLabel })
+      const searchBounds = (await search.boundingBox())!
+      const filterBounds = (await filters.boundingBox())!
+      expect(searchBounds.width).toBeGreaterThan(300)
+      expect(searchBounds.y + searchBounds.height).toBeLessThan(filterBounds.y)
+
+      const row = page
+        .getByRole('list', { name: bookedLabel })
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: 'Corner Bakery', exact: true }) })
+        .first()
+      const link = row.getByRole('link', { name: 'Corner Bakery', exact: true })
+      await expect(link).toBeVisible()
+      await expect(row.getByText('Bread and rolls', { exact: true })).toBeHidden()
+
+      await filters.click()
+      await page.getByRole('button', { name: selectionLabel, exact: true }).click()
+      await row.getByRole('checkbox').check()
+      await expect(page.getByRole('dialog')).toBeHidden()
+      await expectNoSidewaysScroll(page)
+    })
+  }
+
   test('returns from a booking to the second page on a phone', async ({ page, context }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -976,6 +1095,7 @@ test.describe('signed in', () => {
     const top = await page.evaluate(() => window.scrollY)
     await last.press('Enter')
     await expect(page).toHaveURL(/transactions\/[0-9a-f-]+$/)
+    await expect(page.getByRole('dialog')).toBeVisible()
     await page.getByRole('button', { name: /Copy.*Counterparty IBAN/ }).click()
     await expect(page.getByRole('button', { name: /Copied/ })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('DE89370400440532013000')
@@ -987,14 +1107,55 @@ test.describe('signed in', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(top)
   })
 
+  test('closes a booking panel and restores the filtered row', async ({ page }) => {
+    await page.goto('/en-US/transactions?q=Corner')
+    const row = page.getByRole('link', { name: /Corner Bakery/ }).first()
+    await row.click()
+    const panel = page.getByRole('dialog', { name: 'Corner Bakery' })
+    await expect(panel).toBeVisible()
+    await panel.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(page).toHaveURL('/en-US/transactions?q=Corner')
+    await expect(row).toBeFocused()
+  })
+
   test('opens a pending transaction after reload', async ({ page }) => {
     await page.goto('/en-US/transactions')
     await page.getByRole('link', { name: 'Night Cinema' }).click()
     await expect(page).toHaveURL(/transactions\/pending\/[0-9a-f-]+$/)
+    await expect(page.getByRole('dialog', { name: 'Night Cinema' })).toBeVisible()
     await page.reload()
-    await expect(page.getByText('Two tickets')).toBeVisible()
-    await page.getByRole('button', { name: 'Back to transactions' }).click()
+    await expect(page.getByRole('dialog', { name: 'Night Cinema' }).getByText('Two tickets')).toBeVisible()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(page).toHaveURL('/en-US/transactions')
+  })
+
+  test('keeps a month in the URL and offers custom dates under filters', async ({ page }) => {
+    await page.goto('/en-US/transactions')
+    await expect(page.getByRole('checkbox', { name: /Select all shown/ })).toHaveCount(0)
+    await expect(page.getByLabel('From', { exact: true })).toHaveCount(0)
+    const month = page.getByRole('combobox', { name: 'Month', exact: true })
+    await month.selectOption({ index: 1 })
+    await expect(page).toHaveURL(/from=\d{4}-\d{2}-01.*to=/)
+    const selected = await month.inputValue()
+    await page.reload()
+    await expect(month).toHaveValue(selected)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await page.getByLabel('From', { exact: true }).fill('2024-02-15')
+    await expect(month).toHaveValue('range')
+  })
+
+  test('counts a split day once after loading the next page', async ({ page, request }) => {
+    await mock(request, 'split-day')
+    await page.goto('/en-US/transactions')
+    const list = page.getByRole('list', { name: 'Booked' })
+    await expect(list.getByRole('heading', { level: 3 })).toHaveCount(50)
+    const header = list.getByRole('heading', { level: 3 }).nth(49)
+    await expect(header).toContainText('€5.00')
+    await expect(header).toContainText('$5.00')
+    const original = await header.textContent()
+    await page.getByRole('button', { name: 'Load more' }).click()
+    await expect(list.getByRole('heading', { level: 3 })).toHaveCount(59)
+    expect(await header.textContent()).toBe(original)
   })
 
   test('filters the transactions through the address and loads more', async ({ page, request }) => {
@@ -1063,7 +1224,7 @@ test.describe('signed in', () => {
       await page.goto('/en-US/transactions?q=Corner')
       const dialog = page.getByRole('dialog')
       await page
-        .getByRole('button', { name: /^Category: Unsorted Corner Bakery/ })
+        .getByRole('button', { name: /^Category: Choose category Corner Bakery/ })
         .first()
         .click()
       await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Gifts' })
@@ -1177,7 +1338,7 @@ test.describe('signed in', () => {
     })
     await page.goto('/de-DE/transactions')
     await page
-      .getByRole('button', { name: /^Kategorie: Unsortiert Corner Bakery/ })
+      .getByRole('button', { name: /^Kategorie: Kategorie wählen Corner Bakery/ })
       .first()
       .click()
     const field = page.getByRole('dialog').getByRole('combobox', { name: 'Kategorie' })
@@ -1196,7 +1357,7 @@ test.describe('signed in', () => {
   test('corrects a category and makes a rule of it', async ({ page, request }) => {
     await page.goto('/en-US/transactions')
     await page
-      .getByRole('button', { name: /^Category: Unsorted Corner Bakery/ })
+      .getByRole('button', { name: /^Category: Choose category Corner Bakery/ })
       .first()
       .click()
     const dialog = page.getByRole('dialog')
@@ -1448,6 +1609,7 @@ test.describe('signed in', () => {
 
   test('filters the transactions by Unsorted and keeps it in the address', async ({ page }) => {
     await page.goto('/en-US/transactions')
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
     const filter = page.getByRole('combobox', { name: 'Category' })
     await filter.click()
     await filter.fill('unsort')
@@ -1483,7 +1645,8 @@ test.describe('signed in', () => {
     test('is deleted only with a replacement', async ({ page }) => {
       await page.goto('/en-US/categories')
       await expectAccessible(page)
-      await page.getByRole('button', { name: 'Delete Mobility' }).click()
+      await page.getByRole('button', { name: /^Mobility/ }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('button', { name: 'Delete category' }).click()
       await expect(dialog.getByRole('alert')).toContainText('Choose a category that takes over.')
@@ -1493,7 +1656,7 @@ test.describe('signed in', () => {
         .selectOption('01970000-0000-7000-8000-000000000205')
       await dialog.getByRole('button', { name: 'Delete category' }).click()
       await expect(dialog).toBeHidden()
-      await expect(page.getByRole('heading', { level: 2, name: 'Mobility' })).toHaveCount(0)
+      await expect(page.getByRole('heading', { level: 3, name: /^Mobility/ })).toHaveCount(0)
     })
   })
 
@@ -1502,18 +1665,37 @@ test.describe('signed in', () => {
     await page.getByRole('combobox', { name: 'Area' }).selectOption({ label: 'Home' })
     await expect(page).toHaveURL(/\?space=/)
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Transfers between household accounts' }),
+      page.getByRole('heading', { level: 3, name: /Transfers between household accounts/ }),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Add subcategory Health' }).click()
+    await page.getByRole('button', { name: /^Health/ }).click()
+    await page.getByRole('button', { name: 'Add subcategory' }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('Pharmacy')
     await page.getByRole('dialog').getByRole('button', { name: 'Create category' }).click()
+    await page.getByRole('button', { name: /^Health/ }).press('Enter')
+    await page.getByRole('button', { name: 'Violet', exact: true }).click()
+    await page.getByRole('button', { name: 'Sun', exact: true }).click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.reload()
+    await page.getByRole('button', { name: /^Health/ }).click()
+    await expect(page.getByRole('button', { name: 'Violet', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(page.getByRole('button', { name: 'Sun', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(page.getByRole('button', { name: 'Rename Pharmacy' })).toBeVisible()
-    await page.getByRole('button', { name: 'Rename Health' }).click()
+    await page.getByRole('button', { name: 'Rename Pharmacy' }).click()
+    await expect(page.getByText('The main category sets the color and icon.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Violet' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Health/ }).click()
     await page.getByRole('dialog').getByLabel('Name').fill('Body')
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-    await page.getByRole('button', { name: 'Rename Body' }).click()
+    await page.getByRole('button', { name: /^Body/ }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Use the standard name' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Health' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 3, name: /^Health/ })).toBeVisible()
   })
 
   test('lists, changes and deletes rules', async ({ page, request }) => {
@@ -2148,9 +2330,14 @@ test.describe('signed in', () => {
     await expect(section).toHaveCount(0)
   })
 
-  test('warns about an ended consent everywhere but on the bank access', async ({ page }) => {
+  test('keeps ended consent on accounts and the overview', async ({ page }) => {
     await page.goto('/en-US')
     const banner = page.getByRole('region', { name: 'Consent of your banks' })
+    await expect(page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })).toBeVisible()
+    await page.goto('/en-US/transactions')
+    await expect(page.getByRole('search')).toBeVisible()
+    await expect(banner).toHaveCount(0)
+    await page.goto('/en-US/accounts')
     await expect(banner).toContainText('Sample Savings Bank: the consent has ended.')
     await expectAccessible(page)
     await banner.getByRole('link', { name: 'Open Connections' }).click()
@@ -2166,7 +2353,7 @@ test.describe('signed in', () => {
     await expect(card.getByRole('term').filter({ hasText: 'Next run' })).toBeVisible()
     await expect(card).toContainText('Renew it now, so that Cashflut keeps reading this bank.')
     await expectAccessible(page)
-    await page.goto('/en-US')
+    await page.goto('/en-US/accounts')
     await expect(page.getByRole('region', { name: 'Consent of your banks' })).toContainText(
       'Demo Bank: the consent ends on',
     )
@@ -2268,7 +2455,7 @@ test.describe('signed in', () => {
   })
 
   test('downloads the three exports', async ({ page }) => {
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/settings#export')
     await expect(page.getByText(/including balances and IBANs/)).toBeVisible()
     await expect(page.getByText(/lists transactions from the accounts you manage/)).toBeVisible()
     await expect(
@@ -2339,6 +2526,7 @@ test.describe('signed in', () => {
 
   test('shows the stored values when a changed mark is opened again', async ({ page }) => {
     await page.goto('/en-US/transactions')
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
     await page
       .getByRole('button', { name: /^Mark for taxes/ })
       .first()
@@ -2389,9 +2577,9 @@ test.describe('signed in', () => {
       /^\?import_id=[\w-]+$/,
       'Also deleted: 1 tax mark.',
     )
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/account?panel=delete')
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('dialog')).toContainText('Also deleted: 3 tax marks and 1 receipt.')
+    await expect(page.getByRole('dialog').last()).toContainText('Also deleted: 3 tax marks and 1 receipt.')
   })
 
   test.describe('when the marks cannot be counted', () => {
@@ -2409,7 +2597,7 @@ test.describe('signed in', () => {
           body: JSON.stringify({ type: 'about:blank', title: 'Failed', status: 500, code: 'internal' }),
         }),
       )
-      await page.goto('/en-US/settings?tab=data')
+      await page.goto('/en-US/account?panel=delete')
       await expect(page.getByText('Cashflut could not count the tax marks', { exact: false })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Delete account' })).toHaveCount(0)
     })
@@ -2418,6 +2606,7 @@ test.describe('signed in', () => {
   test('marks without a file store and offers no receipts', async ({ page, request }) => {
     await mock(request, 'no-files')
     await page.goto('/en-US/transactions')
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
     await page
       .getByRole('button', { name: /^Mark for taxes/ })
       .first()
@@ -2431,11 +2620,11 @@ test.describe('signed in', () => {
   })
 
   test('deletes the own account after a confirmation', async ({ page }) => {
-    await page.goto('/de-DE/settings?tab=data')
-    await expect(page).toHaveTitle('Einstellungen - Cashflut')
+    await page.goto('/de-DE/account?panel=delete')
+    await expect(page).toHaveTitle('Dein Konto - Cashflut')
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Konto löschen' }).click()
-    const proof = page.getByRole('dialog')
+    const proof = page.getByRole('dialog').last()
     await expect(proof).toContainText('Du bekommst keine E-Mail zur Bestätigung')
     await proof.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL('/account/return')
@@ -2467,9 +2656,9 @@ test.describe('signed in', () => {
       await expect(chart).not.toContainText(running)
       const box = (await chart.boundingBox())!
       // The chart answers a moving pointer, and only once it has wired its events: move until it does.
-      let x = box.width - 20
+      let x = box.width - 36
       await expect(async () => {
-        x = x === box.width - 20 ? box.width - 24 : box.width - 20
+        x = x === box.width - 32 ? box.width - 36 : box.width - 32
         await chart.hover({ position: { x, y: box.height / 2 } })
         await expect(chart).toContainText(running, { timeout: 500 })
       }).toPass()
@@ -2755,9 +2944,9 @@ test.describe('signed in', () => {
     await counted(() => page.getByRole('button', { name: 'Delete Phone plan' }).click())
     await page.goto(`/en-US/accounts/${savings}`)
     await counted(() => page.getByRole('button', { name: 'Delete account' }).click())
-    await page.goto('/en-US/settings?tab=data')
+    await page.goto('/en-US/account?panel=delete')
     await page.getByRole('button', { name: 'Delete account' }).click()
-    await expect(page.getByRole('dialog')).toContainText('Also deleted: 1 contract document.')
+    await expect(page.getByRole('dialog').last()).toContainText('Also deleted: 1 contract document.')
   })
 
   test.describe('when the documents cannot be counted', () => {
@@ -3084,13 +3273,13 @@ test.describe('signed in', () => {
     await expect(page.getByText('No transaction is in this project.')).toBeVisible()
 
     await page.getByRole('link', { name: 'Choose transactions' }).click()
-    await page
-      .getByRole('button', { name: /^Add to project Corner Bakery/ })
-      .first()
-      .click()
-    await dialog.getByLabel('Your project').selectOption({ label: 'Holiday' })
-    await dialog.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('button', { name: /^Project: Holiday/ })).toBeVisible()
+    await page.locator('[data-booking]').filter({ hasText: 'Corner Bakery' }).first().click()
+    const detail = page.getByRole('dialog', { name: 'Corner Bakery' })
+    await detail.getByRole('button', { name: 'Projects' }).click()
+    await page.getByLabel('Your project').selectOption({ label: 'Holiday' })
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(detail.getByText('Holiday')).toBeVisible()
+    await detail.getByRole('button', { name: 'Close', exact: true }).click()
     await expectAccessible(page)
 
     await page.getByRole('link', { name: 'Projects', exact: true }).click()
@@ -3114,13 +3303,16 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     for (const nth of [0, 1]) {
       await page
-        .getByRole('button', { name: /^Add to project/ })
-        .nth(nth)
+        .getByRole('list', { name: 'Booked' })
+        .locator('[data-booking]')
+        .nth(nth + 2)
         .click()
-      const dialog = page.getByRole('dialog')
-      await dialog.getByLabel('Your project').selectOption({ label: 'Summer trip' })
-      await dialog.getByRole('button', { name: 'Save' }).click()
-      await expect(dialog).toHaveCount(0)
+      const detail = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Projects' }) })
+      await detail.getByRole('button', { name: 'Projects' }).click()
+      await page.getByLabel('Your project').selectOption({ label: 'Summer trip' })
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(detail.getByText('Summer trip')).toBeVisible()
+      await detail.getByRole('button', { name: 'Close', exact: true }).click()
     }
     await page.goto('/en-US/projects/01970000-0000-7000-8000-000000000800')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
@@ -3140,10 +3332,76 @@ test.describe('signed in', () => {
     await expect(rows.first()).toBeFocused()
   })
 
+  test.describe('touch selection', () => {
+    test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+    test('only a long press selects a booking through its mark', async ({ page }) => {
+      await page.goto('/en-US/transactions')
+      const row = page.getByRole('list', { name: 'Booked' }).getByRole('listitem').first()
+      const box = row.getByRole('checkbox')
+      const mark = row.getByTestId('booking-mark')
+      await mark.scrollIntoViewIfNeeded()
+      const { x, y } = await mark.evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      })
+      await page.touchscreen.tap(x, y)
+      await expect(box).not.toBeChecked()
+
+      const session = await page.context().newCDPSession(page)
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', offset = 0) =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + offset }],
+        })
+      await page.clock.install()
+      await touch('touchStart')
+      await touch('touchMove', -80)
+      await page.clock.fastForward(600)
+      await touch('touchEnd')
+      await expect(box).not.toBeChecked()
+      await expect(page).toHaveURL('/en-US/transactions')
+
+      await page.reload()
+      await mark.scrollIntoViewIfNeeded()
+      await touch('touchStart')
+      await page.clock.fastForward(600)
+      await touch('touchEnd')
+      await expect(box).toBeChecked()
+      await expect(page).toHaveURL('/en-US/transactions')
+    })
+  })
+
+  test('cancels selection on scroll and keeps a long press on the list', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/en-US/transactions')
+    const row = page.getByRole('list', { name: 'Booked' }).getByRole('listitem').first()
+    const box = row.getByRole('checkbox')
+    const link = row.locator('[data-booking]')
+    await expect(box).toBeVisible()
+    await page.clock.install()
+    await link.dispatchEvent('pointerdown', { pointerType: 'touch' })
+    await link.dispatchEvent('pointercancel', { pointerType: 'touch' })
+    await page.clock.fastForward(600)
+    await expect(box).not.toBeChecked()
+    await link.dispatchEvent('pointerdown', { pointerType: 'touch' })
+    await page.clock.fastForward(600)
+    await link.dispatchEvent('pointerup', { pointerType: 'touch' })
+    await link.dispatchEvent('click', { detail: 1 })
+    await expect(box).toBeChecked()
+    await expect(page).toHaveURL('/en-US/transactions')
+    await page.getByRole('button', { name: 'Clear selection' }).click()
+    await expect(box).not.toBeChecked()
+    await box.press('Space')
+    await expect(box).toBeChecked()
+  })
+
   test('adds and takes out several shown transactions at once', async ({ page }) => {
     await page.goto('/en-US/transactions')
     const rows = page.getByRole('list', { name: 'Booked' }).getByRole('listitem')
     await expect(rows).toHaveCount(50)
+    await page.getByRole('button', { name: 'Filters', exact: true }).click()
+    await page.getByRole('button', { name: 'Select transactions' }).click()
     await page.getByRole('checkbox', { name: 'Select all shown (50)' }).check()
     await page.getByRole('button', { name: 'Add to project', exact: true }).click()
     const dialog = page.getByRole('dialog')
@@ -3192,6 +3450,8 @@ test.describe('signed in', () => {
         await route.fulfill({ headers: cors(), json: { changed, moved: 0, skipped: [] } })
       })
       await page.goto('/en-US/transactions')
+      await page.getByRole('button', { name: 'Filters', exact: true }).click()
+      await page.getByRole('button', { name: 'Select transactions' }).click()
       await page.getByRole('checkbox', { name: 'Select all shown (150)' }).check()
       const title = action === 'add' ? 'Add to project' : 'Take out of project'
       await page.getByRole('button', { name: title, exact: true }).click()
@@ -3324,10 +3584,11 @@ test.describe('signed in', () => {
           '/connections',
           '/settings',
           '/settings?tab=ai',
-          '/settings?tab=data',
+          '/account?panel=delete',
         ]) {
           await page.goto(`/${locale}${path}`)
-          await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+          if (path === '/account?panel=delete') await expect(page.getByRole('dialog')).toBeVisible()
+          else await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           await page.waitForLoadState('load')
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
           await expectNoSidewaysScroll(page)
@@ -3433,17 +3694,15 @@ test.describe('a new version', () => {
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => Object.assign(window, { before: true }))
     // Nuxt has fetched the pages of the visible links already. The settings are behind a menu.
-    // The first file it asks for stays gone until the app loads a document again.
-    let gone: string | undefined
+    // Both menu links can prefetch chunks. The old build stays gone until a document reload.
     let reloaded = false
     page.on('request', (request) => {
       if (request.resourceType() === 'document') reloaded = true
     })
     await page.route('**/_nuxt/*.js', (route) => {
-      gone ??= route.request().url()
-      return !reloaded && route.request().url() === gone ? route.fulfill({ status: 404 }) : route.continue()
+      return !reloaded ? route.fulfill({ status: 404 }) : route.continue()
     })
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
     await expect(page).toHaveURL(/\/en-US\/settings$/)
@@ -3514,7 +3773,7 @@ test.describe('notifications', () => {
     await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
-    await page.getByRole('link', { name: 'Data', exact: true }).click()
+    await page.getByRole('link', { name: 'AI', exact: true }).click()
     await page.getByRole('link', { name: 'General', exact: true }).click()
     await expect(amount).toHaveValue('250.50')
     await group.getByRole('button', { name: 'Save amount' }).click()
@@ -3535,7 +3794,7 @@ test.describe('notifications', () => {
     const deleted = page.waitForRequest(
       (request) => request.method() === 'DELETE' && request.url().includes('/v1/push/subscriptions/'),
     )
-    await page.getByRole('button', { name: /Open your menu/ }).click()
+    await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await deleted
     await expect(page).toHaveURL(/sign-in/)

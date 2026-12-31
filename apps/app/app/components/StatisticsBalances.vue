@@ -15,6 +15,7 @@ import {
 // dashed line of its own. Balances open no list: they come from the bank. The net worth draws its
 // course with it too, under its own names.
 const props = defineProps<{
+  compact?: boolean
   balances: Schemas['StatisticsBalance'][]
   currency: string
   title?: string
@@ -88,7 +89,7 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
 
 <template>
   <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
-    <h2 :id="heading" class="font-semibold">{{ title }}</h2>
+    <h2 :id="heading" :class="compact && 'sr-only'" class="font-semibold">{{ title }}</h2>
     <p v-if="balances.length === 0" class="text-sm text-muted-foreground">
       {{ t('statistics.balances.empty') }}
     </p>
@@ -115,7 +116,13 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
           {{ t('statistics.balances.computed') }}
         </li>
       </ul>
-      <ChartContainer :config="config" class="aspect-auto h-56" role="img" :aria-label="chartLabel">
+      <ChartContainer
+        :config="config"
+        class="aspect-auto"
+        :class="compact ? 'h-32' : 'h-56'"
+        role="img"
+        :aria-label="chartLabel"
+      >
         <VisXYContainer :data="points" :duration="0">
           <VisLine :x="x" :y="stored" color="var(--chart-1)" :line-width="2" curve-type="linear" />
           <VisLine
@@ -126,15 +133,22 @@ const hasMissing = computed(() => props.balances.some((item) => item.accounts_mi
             curve-type="linear"
             :line-dash-array="[4, 4]"
           />
-          <VisScatter :x="x" :y="all" color="var(--chart-1)" :size="8" />
+          <VisScatter :x="x" :y="all" color="var(--chart-1)" :size="compact ? 4 : 8" />
           <VisAxis
             type="x"
             :tick-format="monthTick"
-            :tick-values="points.map(x)"
+            :tick-values="compact ? [...new Set([0, points.length - 1])] : points.map(x)"
             :grid-line="false"
             :tick-text-hide-overlapping="true"
           />
-          <VisAxis type="y" :tick-format="valueTick" :num-ticks="4" :domain-line="false" :tick-line="false" />
+          <VisAxis
+            v-if="!compact"
+            type="y"
+            :tick-format="valueTick"
+            :num-ticks="4"
+            :domain-line="false"
+            :tick-line="false"
+          />
           <ChartTooltip />
           <ChartCrosshair :template="tooltip" color="transparent" />
         </VisXYContainer>

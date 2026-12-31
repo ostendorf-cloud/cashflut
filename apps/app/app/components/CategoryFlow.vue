@@ -10,7 +10,7 @@ const { t } = useI18n()
 const { titleOf } = useTitle()
 const notify = useNotify()
 const { day, signedMoney } = useFormat()
-const { options } = useCategories()
+const { options, mark } = useCategories()
 const { setCategory, resetCategory } = useMutations(props.afterSave)
 
 const chooseOpen = ref(false)
@@ -103,6 +103,7 @@ function makeRule() {
     :failure="failure"
     @submit="save"
   >
+    <CategoryMark :mark="mark(choice)" />
     <SelectField v-model="choice" :label="t('category.dialog.field')" :options="choices" :hint="origin" />
     <div v-if="transaction?.category_source === 'manual'">
       <UiButton

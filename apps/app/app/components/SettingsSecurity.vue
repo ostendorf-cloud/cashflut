@@ -4,9 +4,15 @@ import type { Command } from '#ui/accounts'
 import type { AccountPanel } from '../composables/useAccountPanel'
 
 // The ways to sign in: provider, password, passkeys and the authenticator app.
-const props = defineProps<{ panel: AccountPanel }>()
+const props = defineProps<{
+  panel: AccountPanel
+  method: 'password' | 'second-factor' | 'linked-sign-ins' | 'passkeys'
+}>()
 const { t } = useI18n()
 const { state, labels } = props.panel
+onBeforeUnmount(() => {
+  if (state.selected) state.dismiss()
+})
 const methods = computed(() => state.snapshot?.methods)
 
 const commands = (...actions: Command['action'][]) =>
@@ -16,6 +22,7 @@ const groups = computed(() => {
   if (!on) return []
   return [
     {
+      id: 'linked-sign-ins',
       title: t('settings.security.provider'),
       text: on.identities.items.length ? '' : t('settings.security.noProvider'),
       items: on.identities.items.map((item) =>
@@ -24,6 +31,7 @@ const groups = computed(() => {
       commands: commands('link_oidc', 'unlink_oidc'),
     },
     {
+      id: 'password',
       title: labels.value.password,
       text: on.password_set ? t('settings.security.passwordSet') : t('settings.security.noPassword'),
       items: [],
@@ -32,6 +40,7 @@ const groups = computed(() => {
     ...(state.snapshot?.offered.passkey
       ? [
           {
+            id: 'passkeys',
             title: t('settings.security.passkeys'),
             text: state.snapshot.passkeys.length ? '' : labels.value.emptyPasskeys,
             items: [],
@@ -40,6 +49,7 @@ const groups = computed(() => {
         ]
       : []),
     {
+      id: 'second-factor',
       title: t('settings.security.totp'),
       text: on.totp_enabled
         ? `${labels.value.remaining}: ${on.recovery_codes_remaining}`
@@ -49,12 +59,12 @@ const groups = computed(() => {
         ? commands('regenerate_codes', 'disable_totp', 'setup_totp')
         : commands('setup_totp'),
     },
-  ]
+  ].filter((group) => group.id === props.method)
 })
 </script>
 
 <template>
-  <UiCard v-if="methods">
+  <UiCard v-if="methods" data-ui-account-part="security">
     <UiCardHeader>
       <h2 class="leading-none font-semibold">{{ t('settings.security.title') }}</h2>
       <UiCardDescription>{{ t('settings.security.text') }}</UiCardDescription>
@@ -74,5 +84,6 @@ const groups = computed(() => {
         />
       </section>
     </UiCardContent>
+    <AccountDialog :panel="panel" />
   </UiCard>
 </template>

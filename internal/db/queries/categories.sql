@@ -65,8 +65,10 @@ WHERE s.id = @id AND m.user_id = @user_id;
 
 -- name: ListCategories :many
 -- The categories of the spaces of a person, or one of them.
-SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind
+SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind,
+       main.key AS main_key, main.icon, main.color
 FROM categories c
+JOIN categories main ON main.id=coalesce(c.parent_id,c.id) AND main.space_id=c.space_id
 JOIN spaces s ON s.id = c.space_id
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('space_id')::uuid IS NULL OR c.space_id = sqlc.narg('space_id'))
@@ -74,9 +76,22 @@ WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sq
 ORDER BY s.kind DESC, c.position, c.name, c.id
 LIMIT 2000;
 
+-- name: CategoryMonthCounts :many
+SELECT c.id, count(*)::bigint AS month_count
+FROM categories c
+JOIN categories k ON k.space_id = c.space_id AND (k.id = c.id OR k.parent_id = c.id)
+JOIN transactions t ON t.space_id = k.space_id AND t.category_id = k.id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
+WHERE c.id = ANY(sqlc.arg(ids)::uuid[])
+  AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
+  AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
+GROUP BY c.id
+ORDER BY c.id
+LIMIT 200;
+
 -- name: ListCategoriesOfSpace :many
 -- Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
-SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color FROM categories
 WHERE space_id = @space_id
 ORDER BY created_at, id
 LIMIT 2000;
@@ -85,11 +100,11 @@ LIMIT 2000;
 SELECT count(*) FROM categories WHERE space_id = @space_id;
 
 -- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
-VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position, @withhold_text);
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color)
+VALUES (@id, @space_id, @parent_id, @key, @name, @kind, @position, @withhold_text, @icon, @color);
 
 -- name: RenameCategory :exec
-UPDATE categories SET name = @name, updated_at = now() WHERE id = @id AND space_id = @space_id;
+UPDATE categories SET name = @name, icon = coalesce(sqlc.narg(icon), icon), color = coalesce(sqlc.narg(color), color), updated_at = now() WHERE id = @id AND space_id = @space_id;
 
 -- name: DeleteCategories :exec
 DELETE FROM categories WHERE space_id = @space_id AND id = ANY(@ids::uuid[]);

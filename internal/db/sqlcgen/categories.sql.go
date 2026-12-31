@@ -20,6 +20,45 @@ func (q *Queries) AcknowledgeCategoryReview(ctx context.Context, userID uuid.UUI
 	return err
 }
 
+const categoryMonthCounts = `-- name: CategoryMonthCounts :many
+SELECT c.id, count(*)::bigint AS month_count
+FROM categories c
+JOIN categories k ON k.space_id = c.space_id AND (k.id = c.id OR k.parent_id = c.id)
+JOIN transactions t ON t.space_id = k.space_id AND t.category_id = k.id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
+WHERE c.id = ANY($1::uuid[])
+  AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
+  AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
+GROUP BY c.id
+ORDER BY c.id
+LIMIT 200
+`
+
+type CategoryMonthCountsRow struct {
+	ID         uuid.UUID
+	MonthCount int64
+}
+
+func (q *Queries) CategoryMonthCounts(ctx context.Context, ids []uuid.UUID) ([]CategoryMonthCountsRow, error) {
+	rows, err := q.db.Query(ctx, categoryMonthCounts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CategoryMonthCountsRow{}
+	for rows.Next() {
+		var i CategoryMonthCountsRow
+		if err := rows.Scan(&i.ID, &i.MonthCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const categoryReview = `-- name: CategoryReview :many
 SELECT c.id FROM spaces s
 JOIN space_members own ON own.space_id = s.id
@@ -199,8 +238,8 @@ func (q *Queries) GetTransactionSpace(ctx context.Context, arg GetTransactionSpa
 }
 
 const insertCategory = `-- name: InsertCategory :exec
-INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO categories (id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertCategoryParams struct {
@@ -212,6 +251,8 @@ type InsertCategoryParams struct {
 	Kind         string
 	Position     int32
 	WithholdText bool
+	Icon         *string
+	Color        *string
 }
 
 func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) error {
@@ -224,6 +265,8 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 		arg.Kind,
 		arg.Position,
 		arg.WithholdText,
+		arg.Icon,
+		arg.Color,
 	)
 	return err
 }
@@ -268,8 +311,10 @@ func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRule
 }
 
 const listCategories = `-- name: ListCategories :many
-SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind
+SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind,
+       main.key AS main_key, main.icon, main.color
 FROM categories c
+JOIN categories main ON main.id=coalesce(c.parent_id,c.id) AND main.space_id=c.space_id
 JOIN spaces s ON s.id = c.space_id
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR c.space_id = $2)
@@ -291,6 +336,9 @@ type ListCategoriesRow struct {
 	Key      *string
 	Name     *string
 	Kind     string
+	MainKey  *string
+	Icon     *string
+	Color    *string
 }
 
 // The categories of the spaces of a person, or one of them.
@@ -310,6 +358,9 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 			&i.Key,
 			&i.Name,
 			&i.Kind,
+			&i.MainKey,
+			&i.Icon,
+			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -322,7 +373,7 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 }
 
 const listCategoriesOfSpace = `-- name: ListCategoriesOfSpace :many
-SELECT id, space_id, parent_id, key, name, kind, position, withhold_text FROM categories
+SELECT id, space_id, parent_id, key, name, kind, position, withhold_text, icon, color FROM categories
 WHERE space_id = $1
 ORDER BY created_at, id
 LIMIT 2000
@@ -337,6 +388,8 @@ type ListCategoriesOfSpaceRow struct {
 	Kind         string
 	Position     int32
 	WithholdText bool
+	Icon         *string
+	Color        *string
 }
 
 // Oldest first. A space holds at most 200, unless an upgrade or an account move added more.
@@ -358,6 +411,8 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 			&i.Kind,
 			&i.Position,
 			&i.WithholdText,
+			&i.Icon,
+			&i.Color,
 		); err != nil {
 			return nil, err
 		}
@@ -554,17 +609,25 @@ func (q *Queries) MoveCategories(ctx context.Context, arg MoveCategoriesParams) 
 }
 
 const renameCategory = `-- name: RenameCategory :exec
-UPDATE categories SET name = $1, updated_at = now() WHERE id = $2 AND space_id = $3
+UPDATE categories SET name = $1, icon = coalesce($2, icon), color = coalesce($3, color), updated_at = now() WHERE id = $4 AND space_id = $5
 `
 
 type RenameCategoryParams struct {
 	Name    *string
+	Icon    *string
+	Color   *string
 	ID      uuid.UUID
 	SpaceID uuid.UUID
 }
 
 func (q *Queries) RenameCategory(ctx context.Context, arg RenameCategoryParams) error {
-	_, err := q.db.Exec(ctx, renameCategory, arg.Name, arg.ID, arg.SpaceID)
+	_, err := q.db.Exec(ctx, renameCategory,
+		arg.Name,
+		arg.Icon,
+		arg.Color,
+		arg.ID,
+		arg.SpaceID,
+	)
 	return err
 }
 

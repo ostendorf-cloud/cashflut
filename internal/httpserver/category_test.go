@@ -14,6 +14,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
+	"github.com/ostendorf-cloud/cashflut/internal/category"
 )
 
 func (p *person) categories(space uuid.UUID) []gen.Category {
@@ -183,9 +184,16 @@ func TestEachConditionOfARule(t *testing.T) {
 			}
 			rule := p.addRule(target, 100, tc.conditions)
 			hit := p.transactions("&category_id=" + target.String())
+			after := p.transactions("")
+			if len(after) != len(before) {
+				t.Fatal("saving a rule changed the number of bookings")
+			}
 			changed := 0
-			for _, old := range before {
-				now := p.transaction(old.Id)
+			for i, old := range before {
+				now := after[i]
+				if now.Id != old.Id {
+					t.Fatal("saving a rule changed the booking order")
+				}
 				if (old.CategoryId == nil) != (now.CategoryId == nil) || (old.CategoryId != nil && *old.CategoryId != *now.CategoryId) {
 					changed++
 				}
@@ -440,7 +448,7 @@ func TestCategoriesTravelWithAnAccount(t *testing.T) {
 	h := makeHousehold(t, anna, ben)
 	space := anna.me.PersonalSpaceId
 	current, savings := anna.account(bankstub.CurrentIBAN).Id, anna.account(bankstub.SavingsIBAN).Id
-	garden := anna.addCategory(map[string]any{"space_id": space, "kind": "spending", "name": "Garden"})
+	garden := anna.addCategory(map[string]any{"space_id": space, "kind": "spending", "name": "Garden", "icon": "sun"})
 	seeds := anna.addCategory(map[string]any{"space_id": space, "parent_id": garden.Id, "name": "Seeds"})
 	shop, coffee := anna.entries(current, bankstub.ShopPurpose)[0], anna.entries(current, bankstub.CoffeePurpose)[0]
 	rent := anna.entries(current, bankstub.RentPurpose)[0]
@@ -448,12 +456,16 @@ func TestCategoriesTravelWithAnAccount(t *testing.T) {
 	anna.setCategory(shop, &seeds.Id)
 	anna.setCategory(coffee, &groceries)
 	// The household has a category of this name already, written another way.
-	ours := ben.addCategory(map[string]any{"space_id": h.Id, "kind": "spending", "name": "RENTING"})
-	mine := anna.addCategory(map[string]any{"space_id": space, "kind": "spending", "name": "Renting"})
+	ours := ben.addCategory(map[string]any{"space_id": h.Id, "kind": "spending", "name": "RENTING", "color": "pink"})
+	mine := anna.addCategory(map[string]any{"space_id": space, "kind": "spending", "name": "Renting", "color": "green"})
 	anna.setCategory(rent, &mine.Id)
 
 	anna.do(http.MethodPut, "/v1/accounts/"+current.String()+"/assignment", assign(&h.Id), http.StatusOK, nil)
 	sharedGarden, sharedSeeds := ben.category(h.Id, "Garden"), ben.category(h.Id, "Seeds")
+	target := ben.category(h.Id, "RENTING")
+	if sharedSeeds.Icon == nil || *sharedSeeds.Icon != "sun" || target.Color == nil || *target.Color != "pink" {
+		t.Fatal("incorrect marks after move")
+	}
 	if sharedSeeds.ParentId == nil || *sharedSeeds.ParentId != sharedGarden.Id || sharedSeeds.Kind != "spending" {
 		t.Errorf("%+v under %+v", sharedSeeds, sharedGarden)
 	}
@@ -521,11 +533,21 @@ func TestDeleteACategory(t *testing.T) {
 
 	// A default takes a name and gives it up again. An own category always has one.
 	var renamed gen.Category
-	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": " Moved "}, http.StatusOK, &renamed)
+	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": " Moved ", "color": "pink"}, http.StatusOK, &renamed)
 	if renamed.Name == nil || *renamed.Name != "Moved" {
 		t.Errorf("%+v", renamed)
 	}
-	p.do(http.MethodPatch, "/v1/categories/"+transfers.Id.String(), map[string]any{"name": nil}, http.StatusOK, &renamed)
+	path = "/v1/categories/" + transfers.Id.String()
+	p.refused(http.MethodPatch, path, map[string]any{"color": "green"}, 400, "invalid_request")
+	starter := p.category(space, "transfers")
+	if starter.Name == nil || *starter.Name != "Moved" || starter.Color == nil || *starter.Color != "pink" {
+		t.Fatal("missing name changed starter")
+	}
+	p.do(http.MethodPatch, path, map[string]any{"name": "Again"}, http.StatusOK, &renamed)
+	if renamed.Color == nil || *renamed.Color != "pink" {
+		t.Fatal("name edit lost mark")
+	}
+	p.do(http.MethodPatch, path, map[string]any{"name": nil}, http.StatusOK, &renamed)
 	if renamed.Name != nil {
 		t.Errorf("%+v", renamed)
 	}
@@ -955,4 +977,107 @@ func TestHiddenRulePreview(t *testing.T) {
 			t.Fatal("wrong rule matches", preview)
 		}
 	}
+}
+
+func TestCategoryMarks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	main := p.addCategory(map[string]any{"space_id": space, "name": "Garden", "kind": "spending", "icon": "sun", "color": "green"})
+	child := p.addCategory(map[string]any{"space_id": space, "name": "Plants", "parent_id": main.Id})
+	check := func(c gen.Category, icon string) {
+		t.Helper()
+		if c.Icon == nil || string(*c.Icon) != icon || c.Color == nil || *c.Color != "green" || c.MonthCount == nil || *c.MonthCount != 0 {
+			t.Fatal("incorrect inherited mark or count")
+		}
+	}
+	check(child, "sun")
+	path := "/v1/categories/" + main.Id.String()
+	p.do(http.MethodPatch, path, map[string]any{"name": "Outside", "icon": "umbrella"}, http.StatusOK, nil)
+	p.do(http.MethodPatch, path, map[string]any{"name": "Garden"}, http.StatusOK, nil)
+	p.refused(http.MethodPatch, path, map[string]any{"name": "Garden", "color": "unknown"}, 400, "invalid_request")
+	p.refused(http.MethodPatch, "/v1/categories/"+child.Id.String(), map[string]any{"name": "Changed", "icon": "bike"}, 400, "invalid_request")
+	check(p.category(space, "Plants"), "umbrella")
+	p.connect()
+	rows := p.transactions("")
+	for i, id := range []uuid.UUID{child.Id, main.Id, child.Id} {
+		p.setCategory(rows[i], &id)
+		f.exec(t, "UPDATE transactions SET booking_date=(now() AT TIME ZONE 'UTC')::date WHERE id=$1", rows[i].Id)
+	}
+	f.exec(t, "UPDATE transactions SET booking_date=date_trunc('month',now() AT TIME ZONE 'UTC')::date-1 WHERE id=$1", rows[2].Id)
+	if *p.category(space, "Plants").MonthCount != 1 || *p.category(space, "Garden").MonthCount != 2 {
+		t.Fatal("incorrect month boundaries or parent totals")
+	}
+}
+
+func TestBookingTotalsFollowAccountVisibility(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	c := p.connect()
+	first := p.bankBooking(c.Id, bankstub.CurrentAccount, "VisibilityFirst", "-8.40")
+	second := p.bankBooking(c.Id, bankstub.SavingsAccount, "VisibilitySecond", "-3.20")
+	category := p.addCategory(map[string]any{"space_id": first.SpaceId, "name": "Garden", "kind": "spending"})
+	for _, row := range []gen.Transaction{first, second} {
+		p.setCategory(row, &category.Id)
+		f.exec(t, "UPDATE transactions SET booking_date=(now() AT TIME ZONE 'UTC')::date WHERE id=$1", row.Id)
+	}
+	for _, enabled := range []bool{true, false, true} {
+		p.switchAccount(second.AccountId, c.Id, enabled)
+		count, total := 1, "-8.4"
+		if enabled {
+			count, total = 2, "-11.6"
+		}
+		items := p.transactions("&q=Visibility")
+		marks := p.category(first.SpaceId, "Garden")
+		if len(items) != count || marks.MonthCount == nil || *marks.MonthCount != count {
+			t.Fatal("category and booking counts must follow account visibility")
+		}
+		for _, item := range items {
+			if item.FilteredCount == nil || *item.FilteredCount != count || item.DayTotal == nil || strings.TrimRight(*item.DayTotal, "0") != total {
+				t.Fatal("daily totals must follow account visibility")
+			}
+		}
+	}
+}
+
+func TestCategoryServiceInheritsStarterMark(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	space := p.me.PersonalSpaceId
+	main := p.category(space, "living")
+	child := p.addCategory(map[string]any{"space_id": space, "parent_id": main.Id, "name": "Plants"})
+	service := category.New(f.pool)
+	check := func(icon, color string) {
+		t.Helper()
+		result, err := service.List(t.Context(), p.me.Id, &space, new(200), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range result.Rows {
+			if row.ID == child.Id {
+				i, c := category.Mark(row)
+				if i != icon || c != color {
+					t.Fatal("child did not follow parent")
+				}
+				return
+			}
+		}
+		t.Fatal("missing child")
+	}
+	check("cart", "orange")
+	housing := p.category(space, "housing")
+	if housing.Icon == nil || *housing.Icon != "house" || housing.Color == nil || *housing.Color != "blue" {
+		t.Error("housing should have a distinct mark from living expenses")
+	}
+	icon, color := "sun", "pink"
+	if _, err := service.Rename(t.Context(), p.me.Id, main.Id, nil, &icon, &color); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Rename(t.Context(), p.me.Id, child.Id, child.Name, &icon, nil); err == nil {
+		t.Fatal("accepted child override")
+	}
+	check(icon, color)
 }

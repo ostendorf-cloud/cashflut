@@ -5,6 +5,7 @@ package overview_test
 import (
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -62,5 +63,29 @@ func TestDefaultHonorsEarmarksAndDepotLinks(t *testing.T) {
 				t.Fatal("choice ignored")
 			}
 		})
+	}
+}
+
+func TestNextCrossesMonthBoundary(t *testing.T) {
+	t.Parallel()
+	day := time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
+	id := uuid.New()
+	payment := contract.Payment{AccountID: id, Amount: big.NewRat(1, 1), Due: day}
+	outlook := contract.Outlook{Payments: []contract.Payment{payment}}
+	for _, offset := range []int{-1, 5, 4, 3, 2, 1} {
+		payment.Due = day.AddDate(0, 0, offset)
+		outlook.Receipts = append(outlook.Receipts, payment)
+	}
+	other := payment
+	other.AccountID = uuid.New()
+	outlook.Payments = append(outlook.Payments, other)
+	next := overview.Next(outlook, day, &id)
+	if len(next) != 4 || next[0].Amount.Sign() != -1 || next[1].Amount.Sign() != 1 || payment.Amount.Sign() != 1 {
+		t.Fatal("incorrect direction or horizon")
+	}
+	for i, row := range next {
+		if row.AccountID != id || !row.Due.Equal(day.AddDate(0, 0, i)) {
+			t.Fatal("incorrect order or account")
+		}
 	}
 }

@@ -352,6 +352,7 @@ export function useStatisticsTransactionsQuery(
       unsorted: filter.unsorted || undefined,
       counterparty: filter.counterparty || undefined,
       space_id: filter.space_id || undefined,
+      account_id: filter.account_id,
     }
   }
   return useInfiniteQuery({
@@ -628,11 +629,14 @@ export function useCategoryReviewQuery() {
   })
 }
 
-export function useOverviewQuery() {
+export function useOverviewQuery(
+  report: MaybeRefOrGetter<{ month: string; view: StatisticsView; account_id?: string }>,
+) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['overview'],
-    query: async ({ signal }) => body(await $api.GET('/v1/overview', { signal })),
+    key: () => ['overview', toValue(report)],
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/overview', { params: { query: toValue(report) }, signal })),
   })
 }
 

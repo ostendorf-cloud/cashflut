@@ -18,7 +18,7 @@ const { closeProject, reopenProject, deleteProject, removeProjectTransaction } =
 const project = computed(() => query.data.value?.project)
 const currencies = computed(() => query.data.value?.currencies ?? [])
 const household = computed(() => !!session.household && project.value?.space_id === session.household.id)
-const { name } = useStatisticsCategoryName(() => (household.value ? 'household' : 'person'))
+const { name, mark } = useStatisticsCategoryName(() => (household.value ? 'household' : 'person'))
 const open = computed(() => project.value?.closed_at === null)
 const title = computed(() => project.value?.name ?? t('projects.title'))
 useHead({ title })
@@ -219,7 +219,9 @@ async function remove() {
             class="flex flex-col gap-1.5 p-4"
           >
             <div class="flex items-baseline justify-between gap-4">
-              <span class="min-w-0 break-words">{{ name(category.category_ids) }}</span>
+              <span class="min-w-0 break-words"
+                ><CategoryMark :mark="mark(category.category_ids)" />{{ name(category.category_ids) }}</span
+              >
               <span class="font-semibold tabular-nums">{{ money(category.spent, currency.currency) }}</span>
             </div>
             <StatisticsBar :length="lengths(currency.categories)[index]!" />
@@ -229,7 +231,9 @@ async function remove() {
                 :key="sub.category_ids.join()"
                 class="flex justify-between gap-4"
               >
-                <span class="min-w-0 break-words">{{ name(sub.category_ids) }}</span>
+                <span class="min-w-0 break-words"
+                  ><CategoryMark :mark="mark(sub.category_ids)" />{{ name(sub.category_ids) }}</span
+                >
                 <span class="tabular-nums">{{ money(sub.spent, currency.currency) }}</span>
               </li>
             </ul>

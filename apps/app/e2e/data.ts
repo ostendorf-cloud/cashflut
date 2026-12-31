@@ -70,8 +70,18 @@ const starting: Seeded[] = [
 /** The id of a category of the starting set in a space. */
 export const categoryId = (space: string, n: number) => id((space === personalSpace.id ? 200 : 300) + n)
 
+const starterMarks: Record<number, Pick<Schemas['Category'], 'icon' | 'color'>> = {
+  1: { icon: 'banknote', color: 'green' },
+  2: { icon: 'cart', color: 'orange' },
+  4: { icon: 'bike', color: 'teal' },
+  5: { icon: 'heart', color: 'pink' },
+  6: { icon: 'landmark', color: 'slate' },
+  8: { icon: 'sun', color: 'amber' },
+  9: { icon: 'heart', color: 'green' },
+}
 function categoriesOf(space: string): Schemas['Category'][] {
   return starting.map(([n, key, kind, parent]) => ({
+    ...starterMarks[parent ?? n],
     id: categoryId(space, n),
     space_id: space,
     parent_id: parent ? categoryId(space, parent) : null,

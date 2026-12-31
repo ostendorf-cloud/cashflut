@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -588,13 +589,25 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		to := p.To.Format(time.DateOnly)
 		f.To = &to
 	}
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	rows, next, err := a.Accounts.Transactions(ctx, userFrom(ctx).ID, f)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListTransactions200JSONResponse{Items: []gen.Transaction{}, NextCursor: next}
 	for _, t := range rows {
-		out.Items = append(out.Items, toTransaction(t))
+		item := toTransaction(t)
+		count := int(t.FilteredCount)
+		item.FilteredCount = &count
+		item.DayTotal = &t.DayTotal
+		if err := json.Unmarshal([]byte(t.DayTotals), &item.DayTotals); err != nil {
+			return nil, err
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }

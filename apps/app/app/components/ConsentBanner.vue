@@ -11,6 +11,8 @@ const route = useRoute()
 const localePath = useLocalePath()
 const { dateTime } = useFormat()
 const now = useNow()
+defineProps<{ overview?: boolean }>()
+const consent = useConsent()
 const connections = useConnectionsQuery()
 
 const notices = computed(() => {
@@ -21,10 +23,47 @@ const notices = computed(() => {
     return notice ? [{ connection, notice }] : []
   })
 })
+const count = defineModel<number>('count')
+watchEffect(() => {
+  count.value = notices.value.length
+})
 </script>
 
 <template>
-  <section v-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">
+  <UiSkeleton v-if="overview && connections.status.value === 'pending'" class="h-10" />
+  <div v-else-if="overview && connections.error.value">
+    <NuxtLink class="underline" :to="localePath('/connections')">{{ t('banks.consent.action') }}</NuxtLink>
+    <UiButton @click="connections.refetch()">{{ t('states.error.retry') }}</UiButton>
+  </div>
+  <template v-else-if="overview">
+    <template v-for="{ connection, notice } in notices" :key="connection.id">
+      <button
+        v-if="notice === 'ended'"
+        type="button"
+        class="w-full text-left"
+        :disabled="consent.busy.value"
+        @click="consent.start(connection.id)"
+      >
+        <AttentionRow
+          :mark="{ icon: 'landmark', color: 'pink' }"
+          :title="t('banks.connections.renew')"
+          :detail="connection.bank_name"
+        />
+      </button>
+      <NuxtLink v-else :to="localePath('/connections')"
+        ><AttentionRow
+          :mark="{ icon: 'landmark', color: 'amber' }"
+          :title="t('banks.consent.action')"
+          :detail="
+            t('banks.consent.ending', {
+              bank: connection.bank_name,
+              time: dateTime(connection.consent_expires_at!),
+            })
+          "
+      /></NuxtLink>
+    </template>
+  </template>
+  <section v-else-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">
     <UiAlert role="note">
       <TriangleAlert aria-hidden="true" />
       <UiAlertDescription>

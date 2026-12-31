@@ -5,7 +5,7 @@
 
 export const views = ['person', 'household'] as const
 export const comparisons = ['previous', 'last_year', 'average'] as const
-export const figures = ['income', 'spending', 'remaining', 'saved'] as const
+export const figures = ['income', 'spending', 'remaining', 'saved', 'after_saving'] as const
 
 export type StatisticsView = (typeof views)[number]
 export type Comparison = (typeof comparisons)[number]
@@ -31,6 +31,7 @@ export interface FigureFilter {
   counterparty: string
   /** Only the accounts of this space, empty for all. */
   space_id: string
+  account_id?: string
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -95,6 +96,7 @@ export function parseFigure(query: Record<string, unknown>, month: string): Figu
     category_id,
     unsorted: category_id.length === 0 && first(query.unsorted) === 'true',
     counterparty: first(query.counterparty).slice(0, 1000),
+    ...(uuid.test(first(query.account_id)) ? { account_id: first(query.account_id) } : {}),
     space_id: uuid.test(first(query.space_id)) ? first(query.space_id) : '',
   }
 }
@@ -109,6 +111,7 @@ export function figureQuery(filter: FigureFilter): Record<string, string | strin
     ...(filter.unsorted ? { unsorted: 'true' } : {}),
     ...(filter.counterparty ? { counterparty: filter.counterparty } : {}),
     ...(filter.space_id ? { space_id: filter.space_id } : {}),
+    ...(filter.account_id ? { account_id: filter.account_id } : {}),
   }
 }
 

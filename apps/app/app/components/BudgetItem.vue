@@ -8,7 +8,7 @@ const props = defineProps<{ budget: Schemas['Budget'] }>()
 const emit = defineEmits<{ change: []; remove: [] }>()
 const { t } = useI18n()
 const { money } = useFormat()
-const { name } = useCategories()
+const { name, mark } = useCategories()
 const session = useSessionStore()
 
 const spending = computed(() => budgetSpending(props.budget, session.household?.id))
@@ -22,7 +22,9 @@ const nameId = useId()
 <template>
   <li class="flex flex-col gap-2 p-4" :aria-labelledby="nameId">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-      <h3 :id="nameId" class="min-w-0 font-medium break-words">{{ title }}</h3>
+      <h3 :id="nameId" class="min-w-0 font-medium break-words">
+        <CategoryMark :mark="mark(budget.category_id)" /> {{ title }}
+      </h3>
       <UiBadge
         :variant="
           budget.state === 'over' ? 'destructive' : budget.state === 'tight' ? 'default' : 'secondary'
@@ -40,7 +42,7 @@ const nameId = useId()
       </StatisticsAmount>
       <span>{{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span>
     </p>
-    <StatisticsBar :length="spentLength(budget)" />
+    <StatisticsBar :color="mark(budget.category_id)?.color" :length="spentLength(budget)" />
     <p class="font-medium">
       {{
         isNegative(budget.left)

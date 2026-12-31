@@ -5,11 +5,14 @@ package account
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -79,9 +82,10 @@ func (a Account) BalanceState(currency string) string {
 
 // Service reads and changes accounts.
 type Service struct {
-	pool   *pgxpool.Pool
-	cipher *seal.Cipher
-	now    func() time.Time
+	lastCount atomic.Pointer[bookingCount]
+	pool      *pgxpool.Pool
+	cipher    *seal.Cipher
+	now       func() time.Time
 }
 
 // New builds a Service. The cipher seals the payload of a transaction entered by hand. now is the
@@ -680,6 +684,14 @@ func (s *Service) Pending(ctx context.Context, userID uuid.UUID, f Filter) (rows
 	return rows, nil
 }
 
+// Keep one count for consecutive pages. PostgreSQL checks the snapshot again
+// in the page statement, so a committed change invalidates the count.
+type bookingCount struct {
+	filter   [sha256.Size]byte
+	snapshot string
+	total    int64
+}
+
 // Transactions returns one page, newest first, and the cursor of the next page or nil.
 func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) (rows []sqlcgen.ListTransactionsRow, next *string, err error) {
 	limit, err := page.Limit(f.Limit)
@@ -689,7 +701,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	params := sqlcgen.ListTransactionsParams{
 		UserID: userID, AccountID: f.AccountID, SpaceID: f.SpaceID, FromDate: f.From, ToDate: f.To,
 		CategoryID: f.CategoryID, Unsorted: f.Unsorted,
-		MaxRows: int32(limit + 1), //nolint:gosec // At most 201.
+		WithTotals: true,
 	}
 	if f.CategoryID != nil && f.Unsorted {
 		return nil, nil, fault.Invalid
@@ -697,14 +709,26 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	if params.Search, err = SearchPattern(f.Search); err != nil {
 		return nil, nil, err
 	}
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode booking filters: %w", err)
+	}
+	key := sha256.Sum256(raw)
+	params.MaxRows = int32(limit + 1) //nolint:gosec // At most 201.
 	if f.Cursor != nil && *f.Cursor != "" {
 		date, id, err := page.ParseDated(*f.Cursor)
 		if err != nil {
 			return nil, nil, fault.Invalid
 		}
 		params.AfterDate, params.AfterID = &date, &id
+		if prev := s.lastCount.Load(); prev != nil && prev.filter == key {
+			params.PreviousSnapshot, params.PreviousCount = prev.snapshot, prev.total
+		}
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if err := q.LimitBookingRead(ctx); err != nil {
+			return err
+		}
 		rows, err = q.ListTransactions(ctx, params)
 		return err
 	})
@@ -712,6 +736,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 		return nil, nil, fmt.Errorf("list the transactions: %w", err)
 	}
 	if len(rows) > limit {
+		s.lastCount.Store(&bookingCount{filter: key, snapshot: rows[0].CountSnapshot, total: rows[0].FilteredCount})
 		rows = rows[:limit]
 		c := page.Dated(rows[limit-1].BookingDate, rows[limit-1].ID)
 		next = &c

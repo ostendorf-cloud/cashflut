@@ -103,7 +103,7 @@
     "side": "Type of payment",
     "empty": "No payments here.",
     "try": "Try another period or view.",
-    "total": "{count} payments · {amount} total",
+    "total": "{count} payment · {amount} total | {count} payments · {amount} total",
     "average": "{amount} per month on average over {count} full months.",
     "noAverage": "No full months for an average.",
     "full": "The average skips the first month of history in this currency and the current month. Full months without payments count as zero.",
@@ -147,7 +147,6 @@
   },
   "detail": {
     "title": "Transaction details",
-    "back": "Back to transactions",
     "missing": "Transaction unavailable",
     "retry": "Check the transaction list.",
     "iban": "Counterparty IBAN",
@@ -208,6 +207,14 @@
     "skip": "Skip to the content"
   },
   "overview": {
+    "report": "Month and account",
+    "leftIn": "Left in {month}",
+    "available": "Available money",
+    "attention": "Needs attention",
+    "recent": "Recent transactions",
+    "next": "Upcoming payments and income",
+    "noNext": "No payments or income due in the next year.",
+    "change": "Change since last month {amount}",
     "left": "Left this month",
     "through": "Through {date}",
     "unavailable": "No total for {currency}",
@@ -240,12 +247,7 @@
     "no": "Always exclude",
     "saved": "Overview saved",
     "fallback": "No next payday is available. The cutoff is month end.",
-    "upcoming": "Still due this month",
-    "booked": "Booked this month",
-    "income": "Income",
-    "spending": "Spending",
-    "tight": "A budget is tight or over its limit",
-    "expired": "Renew bank access"
+    "upcoming": "Personal payments still due this month"
   },
   "sorting": {
     "top": "Top level",
@@ -271,6 +273,12 @@
     "confirm": "Undo the remaining automatic assignment? Later changes stay in place. | Undo {count} automatic assignments? Later changes stay in place."
   },
   "nav": {
+    "money": "Money",
+    "analysis": "Analysis",
+    "planning": "Planning",
+    "setup": "Setup",
+    "filters": "Filters",
+    "clearSelection": "Clear selection",
     "sorting": "Sort transactions",
     "overview": "Overview",
     "label": "Main navigation",
@@ -650,6 +658,7 @@
     "settled": "Fully repaid"
   },
   "transactions": {
+    "matching": "One booked transaction | {count} booked transactions",
     "title": "Transactions",
     "more": "Load more",
     "failed": "The transactions did not load.",
@@ -664,7 +673,11 @@
       "allSpaces": "Everything",
       "reset": "Clear filters",
       "category": "Category",
-      "allCategories": "All categories"
+      "allCategories": "All categories",
+      "allMonths": "All months",
+      "range": "Date range",
+      "select": "Select transactions",
+      "choose": "Choose category"
     },
     "empty": {
       "filtered": {
@@ -973,6 +986,17 @@
       "failed": "The settings of the suggestions did not load.",
       "world": "Processing may be worldwide",
       "local": "Germany or local",
+      "choice": "Which model?",
+      "sent": "Sent",
+      "payments": "Payment details and categories",
+      "queries": "Questions, queries and results",
+      "masked": "Masked",
+      "identifiers": "Known names, IBANs, card numbers and long numbers",
+      "never": "Never sent as payment fields",
+      "credentials": "Bank credentials and passwords",
+      "more": "What else to check",
+      "disclosure": "What does the model receive?",
+      "details": "Operator access and key supplier",
       "identifier": "Space ID for operator access: {id}",
       "unreadable": "Cashflut cannot read the saved key. Sending is off. Enter a new key or remove the model.",
       "supplier": "Key supplied by {name}. Sending stops if this person leaves.",
@@ -1269,6 +1293,38 @@
     }
   },
   "categories": {
+    "icon": "Icon",
+    "color": "Color",
+    "count": "Transactions this month",
+    "inherited": "The main category sets the color and icon.",
+    "colors": {
+      "orange": "Orange",
+      "blue": "Blue",
+      "green": "Green",
+      "violet": "Violet",
+      "pink": "Pink",
+      "teal": "Teal",
+      "amber": "Amber",
+      "slate": "Slate"
+    },
+    "icons": {
+      "cart": "Shopping cart",
+      "house": "House",
+      "bike": "Bicycle",
+      "film": "Film",
+      "heart": "Heart",
+      "zap": "Lightning",
+      "banknote": "Banknote",
+      "sun": "Sun",
+      "umbrella": "Umbrella",
+      "users": "People",
+      "landmark": "Bank",
+      "file": "Document",
+      "tag": "Tag",
+      "disc": "Record",
+      "smartphone": "Smartphone",
+      "more": "Three dots"
+    },
     "title": "Categories",
     "description": "Each area has its own categories.",
     "space": "Area",
@@ -1288,10 +1344,10 @@
     },
     "rename": {
       "action": "Rename",
-      "title": "Rename {name}",
+      "title": "Edit {name}",
       "text": "A name you choose is the same in every language.",
       "reset": "Use the standard name",
-      "saved": "The category is renamed."
+      "saved": "The category is saved."
     },
     "delete": {
       "action": "Delete",
@@ -1303,7 +1359,10 @@
       "none": "None",
       "hint": "Its transactions and rules move there. Needed when the category is in use.",
       "done": "The category is deleted."
-    }
+    },
+    "noChildren": "No subcategories",
+    "children": "Subcategories",
+    "usage": "Transactions this month · {count}"
   },
   "transactionSource": {
     "bank": "From the bank",
@@ -1442,6 +1501,7 @@
     },
     "running": "This month is not over yet.",
     "figure": {
+      "after_saving": "Left after saving",
       "income": "Income",
       "spending": "Spending",
       "remaining": "Left",

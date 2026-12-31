@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/repayment"
 )
 
@@ -45,10 +46,11 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
 // Input is a category to add. A main category has a Kind, a subcategory a ParentID.
 type Input struct {
-	SpaceID  uuid.UUID
-	ParentID *uuid.UUID
-	Kind     *string
-	Name     string
+	Icon, Color *string
+	SpaceID     uuid.UUID
+	ParentID    *uuid.UUID
+	Kind        *string
+	Name        string
 }
 
 func checkName(value string) (string, error) {
@@ -155,16 +157,46 @@ func SortPerson(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) error
 	return nil
 }
 
-// List returns the categories of the own spaces, or of one of them.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) (rows []sqlcgen.ListCategoriesRow, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListCategories(ctx, sqlcgen.ListCategoriesParams{UserID: userID, SpaceID: spaceID})
-		return err
+// Page holds the requested categories and their current month's booking counts.
+type Page struct {
+	Rows   []sqlcgen.ListCategoriesRow
+	Counts map[uuid.UUID]int64
+	Next   *string
+}
+
+// List counts bookings only for categories on the requested page.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, limit *int, cursor *string) (Page, error) {
+	var out Page
+	err := db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if err := q.LimitBookingRead(ctx); err != nil {
+			return err
+		}
+		rows, err := q.ListCategories(ctx, sqlcgen.ListCategoriesParams{UserID: userID, SpaceID: spaceID})
+		if err != nil {
+			return err
+		}
+		out.Rows, out.Next, err = page.Cut(limit, cursor, rows, func(c sqlcgen.ListCategoriesRow) uuid.UUID { return c.ID })
+		if err != nil || len(out.Rows) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, len(out.Rows))
+		for i, c := range out.Rows {
+			ids[i] = c.ID
+		}
+		counts, err := q.CategoryMonthCounts(ctx, ids)
+		if err != nil {
+			return err
+		}
+		out.Counts = make(map[uuid.UUID]int64, len(counts))
+		for _, c := range counts {
+			out.Counts[c.ID] = c.MonthCount
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list the categories: %w", err)
+		return Page{}, fmt.Errorf("list the categories: %w", err)
 	}
-	return rows, nil
+	return out, nil
 }
 
 // Create adds a category.
@@ -189,6 +221,9 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 			return err
 		}
 		if in.ParentID != nil {
+			if in.Icon != nil || in.Color != nil {
+				return fault.Invalid
+			}
 			parent, err := find(ctx, q, userID, *in.ParentID)
 			if err != nil {
 				return err
@@ -209,7 +244,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 			return fault.LimitReached
 		}
 		if err := q.InsertCategory(ctx, sqlcgen.InsertCategoryParams{
-			ID: id, SpaceID: in.SpaceID, ParentID: in.ParentID, Name: &name, Kind: kind, Position: ownPosition,
+			ID: id, SpaceID: in.SpaceID, ParentID: in.ParentID, Name: &name, Kind: kind, Position: ownPosition, Icon: in.Icon, Color: in.Color,
 		}); err != nil {
 			return fmt.Errorf("store the category: %w", err)
 		}
@@ -223,7 +258,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 
 // Rename gives a category a name. Nil gives a category of the starting set its translated name
 // back.
-func (s *Service) Rename(ctx context.Context, userID, id uuid.UUID, name *string) (out sqlcgen.ListCategoriesRow, err error) {
+func (s *Service) Rename(ctx context.Context, userID, id uuid.UUID, name, icon, color *string) (out sqlcgen.ListCategoriesRow, err error) {
 	if name != nil {
 		checked, err := checkName(*name)
 		if err != nil {
@@ -236,10 +271,10 @@ func (s *Service) Rename(ctx context.Context, userID, id uuid.UUID, name *string
 		if err != nil {
 			return err
 		}
-		if name == nil && row.Key == nil {
+		if (name == nil && row.Key == nil) || (row.ParentID != nil && (icon != nil || color != nil)) {
 			return fault.Invalid
 		}
-		if err := q.RenameCategory(ctx, sqlcgen.RenameCategoryParams{ID: id, SpaceID: row.SpaceID, Name: name}); err != nil {
+		if err := q.RenameCategory(ctx, sqlcgen.RenameCategoryParams{ID: id, SpaceID: row.SpaceID, Name: name, Icon: icon, Color: color}); err != nil {
 			return fmt.Errorf("rename the category: %w", err)
 		}
 		if out, err = find(ctx, q, userID, id); err != nil {
@@ -455,4 +490,54 @@ func (s *Service) Acknowledge(ctx context.Context, userID uuid.UUID) error {
 		return fmt.Errorf("acknowledge category review: %w", err)
 	}
 	return nil
+}
+
+// Mark resolves the main category even when only one child is read.
+func Mark(c sqlcgen.ListCategoriesRow) (string, string) {
+	icon, color := "tag", "slate"
+	switch c.Kind {
+	case "income":
+		icon, color = "banknote", "green"
+	case "saving":
+		icon, color = "landmark", "blue"
+	case "spending":
+		icon, color = "cart", "orange"
+	}
+	if c.MainKey != nil {
+		switch *c.MainKey {
+		case "housing":
+			icon, color = "house", "blue"
+		case "living":
+			icon, color = "cart", "orange"
+		case "insurance":
+			icon, color = "umbrella", "teal"
+		case "digital":
+			icon, color = "smartphone", "violet"
+		case "shopping":
+			icon, color = "tag", "blue"
+		case "gifts":
+			icon, color = "sun", "amber"
+		case "donations":
+			icon, color = "heart", "green"
+		case "taxes":
+			icon, color = "file", "slate"
+		case "transfers":
+			icon, color = "landmark", "slate"
+		case "health":
+			icon, color = "heart", "pink"
+		case "mobility":
+			icon, color = "bike", "teal"
+		case "leisure":
+			icon, color = "film", "amber"
+		case "contributions":
+			icon, color = "users", "amber"
+		}
+	}
+	if c.Icon != nil {
+		icon = *c.Icon
+	}
+	if c.Color != nil {
+		color = *c.Color
+	}
+	return icon, color
 }

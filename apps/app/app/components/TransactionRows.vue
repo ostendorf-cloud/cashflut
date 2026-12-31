@@ -15,6 +15,8 @@
       | 'title'
       | 'title_key'
     > & {
+      day_totals?: Record<string, string>
+      day_total?: string
       matched_user_id?: string
       matched_person_id?: string
       contribution_conflict?: boolean
@@ -31,7 +33,7 @@
     }
   "
 >
-import { ReceiptText } from '@lucide/vue'
+import { ReceiptText, ChevronRight } from '@lucide/vue'
 import type { Transaction } from '@cashflut/api-client'
 
 // Transactions, newest first, with the button that loads the next page. The label names the list. A
@@ -45,6 +47,8 @@ import type { Transaction } from '@cashflut/api-client'
 const props = defineProps<{
   items: Row[]
   label: string
+  grouped?: boolean
+  selecting?: boolean
   pending?: boolean
   more?: boolean
   busy?: boolean
@@ -52,7 +56,6 @@ const props = defineProps<{
   editable?: boolean
   takeOut?: boolean
   selectable?: boolean
-  repayable?: boolean
   taxable?: boolean
 }>()
 const emit = defineEmits<{
@@ -62,7 +65,6 @@ const emit = defineEmits<{
   categorize: [id: string]
   project: [id: string]
   takeOut: [id: string]
-  repay: [id: string]
   tax: [item: Row]
 }>()
 const selected = defineModel<string[]>('selected', { default: () => [] })
@@ -70,8 +72,8 @@ const { t } = useI18n()
 const entryPrefix = 'person:'
 const localePath = useLocalePath()
 const { titleOf, purposeOf } = useTitle()
-const { name } = useCategories()
-const { day, signedMoney } = useFormat()
+const { name, mark } = useCategories()
+const { day, nearby, signedMoney } = useFormat()
 
 function select(id: string, on: boolean) {
   selected.value = on ? [...selected.value, id] : selected.value.filter((item) => item !== id)
@@ -113,7 +115,9 @@ async function submitRegistration() {
   }
 }
 const session = useSessionStore()
-const projects = useProjectsQuery(() => props.items.some((item) => item.project_ids !== undefined))
+const projects = useProjectsQuery(
+  () => !props.grouped && props.items.some((item) => item.project_ids !== undefined),
+)
 /** The names of the projects of a row, or the offer to add it. Null without either. */
 function projectLabel(item: Row): string | null {
   if (item.project_ids === undefined) return null
@@ -149,6 +153,47 @@ async function focusAfterChoice(id: string) {
 
 // For a page whose button of a row takes that row off the list.
 defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
+const totals = computed(() => {
+  const days = new Map<string, Map<string, string>>()
+  if (props.grouped)
+    for (const row of props.items) {
+      if (row.day_totals) {
+        days.set(
+          row.booking_date,
+          new Map(Object.entries(row.day_totals).sort(([a], [b]) => a.localeCompare(b))),
+        )
+        continue
+      }
+      if (row.day_total === undefined) continue
+      const sums = days.get(row.booking_date) ?? new Map<string, string>()
+      sums.set(row.currency, row.day_total)
+      days.set(row.booking_date, sums)
+    }
+  return days
+})
+let timer: ReturnType<typeof setTimeout> | undefined
+let pressed = ''
+function cancelPress() {
+  clearTimeout(timer)
+}
+function press(event: PointerEvent, id: string) {
+  cancelPress()
+  pressed = ''
+  if (!props.selectable || event.pointerType !== 'touch' || (event.target as Element).closest('button,label'))
+    return
+  timer = setTimeout(() => {
+    pressed = id
+    select(id, !selected.value.includes(id))
+  }, 500)
+}
+function suppress(event: MouseEvent, id: string) {
+  if (pressed === id && event.detail) {
+    event.preventDefault()
+    event.stopPropagation()
+    pressed = ''
+  }
+}
+onUnmounted(cancelPress)
 </script>
 
 <template>
@@ -156,183 +201,277 @@ defineExpose({ focusRow: (id: string) => rows.get(id)?.focus() })
     <ul
       ref="list"
       tabindex="-1"
-      class="divide-y overflow-hidden rounded-lg border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      :class="!grouped && 'divide-y overflow-hidden rounded-lg border bg-card'"
+      class="outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :aria-label="label"
     >
       <li
-        v-for="item in items"
+        v-for="(item, index) in items"
         :key="item.id"
         :ref="(element) => keepRow(item.id, element)"
         tabindex="-1"
-        class="flex items-start justify-between gap-4 p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        class="group outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        @pointerdown="press($event, item.id)"
+        @pointermove="cancelPress"
+        @pointercancel="cancelPress"
+        @pointerup="cancelPress"
+        @click.capture="suppress($event, item.id)"
       >
-        <label v-if="selectable" class="flex size-6 shrink-0 items-center justify-center max-md:size-11">
-          <UiCheckbox
-            :model-value="selected.includes(item.id)"
-            @update:model-value="select(item.id, $event === true)"
-          />
-          <span class="sr-only">
-            {{
-              t('projects.selection.row', {
-                name: titleOf(item),
-                date: day(item.booking_date),
-              })
-            }}
-          </span>
-        </label>
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <NuxtLink
-            :to="localePath(pending ? '/transactions/pending/' + item.id : '/transactions/' + item.id)"
-            :data-booking="item.id"
-            class="font-medium break-words underline underline-offset-4"
+        <h3
+          v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
+          class="flex flex-wrap justify-between gap-2 pb-2 text-sm font-semibold"
+          :class="{ 'pt-5': index > 0 }"
+        >
+          <time class="first-letter:uppercase" :datetime="item.booking_date">{{
+            nearby(item.booking_date)
+          }}</time>
+          <span v-for="[unit, total] in totals.get(item.booking_date)" :key="unit">{{
+            signedMoney(total, unit)
+          }}</span>
+        </h3>
+        <div
+          class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
+          :class="
+            grouped && [
+              'border-x border-b bg-card max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
+              items[index - 1]?.booking_date !== item.booking_date && 'rounded-t-xl border-t',
+              items[index + 1]?.booking_date !== item.booking_date && 'rounded-b-xl',
+            ]
+          "
+        >
+          <div
+            v-if="selectable || grouped || pending"
+            data-testid="booking-mark"
+            :class="grouped && 'max-lg:row-span-2'"
+            class="relative z-10 flex size-8 shrink-0 items-center justify-center"
           >
-            {{ titleOf(item) }}
-          </NuxtLink>
-          <p v-if="purposeOf(item)" class="text-sm break-words text-muted-foreground">
-            {{ purposeOf(item) }}
-          </p>
-          <p class="text-xs break-words text-muted-foreground">
-            <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
-            <template v-if="showAccount"> · {{ item.account_name }}</template>
-          </p>
-          <p v-if="item.matched_user_id || item.matched_person_id" class="text-sm">
-            {{
-              t('people.match', {
-                name:
-                  targets.find(
-                    (c) => c.value === (item.matched_user_id ?? entryPrefix + item.matched_person_id),
-                  )?.label ?? '',
-              })
-            }}
-          </p>
-          <p v-if="item.contribution_conflict" class="text-sm">{{ t('people.conflict') }}</p>
-          <UiButton
-            v-if="
-              item.source &&
-              item.space_id &&
-              item.space_id === session.household?.id &&
-              item.counterparty_iban &&
-              !item.matched_user_id &&
-              !item.matched_person_id &&
-              household.data.value?.people?.length
+            <div
+              :class="
+                selectable &&
+                (selecting || selected.length
+                  ? 'invisible'
+                  : 'group-has-[label:focus-within]:invisible md:group-hover:invisible')
+              "
+            >
+              <CategoryMark :mark="mark(item.category_id) ?? {}" />
+            </div>
+            <label
+              v-if="selectable"
+              :class="
+                !selecting &&
+                !selected.length &&
+                'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 md:group-hover:pointer-events-auto md:group-hover:opacity-100'
+              "
+              class="absolute flex size-8 shrink-0 items-center justify-center max-md:size-11"
+            >
+              <UiCheckbox
+                :model-value="selected.includes(item.id)"
+                @update:model-value="select(item.id, $event === true)"
+              />
+              <span class="sr-only">
+                {{
+                  t('projects.selection.row', {
+                    name: titleOf(item),
+                    date: day(item.booking_date),
+                  })
+                }}
+              </span>
+            </label>
+          </div>
+          <div
+            class="min-w-0 grow basis-24"
+            :class="
+              grouped &&
+              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
             "
-            variant="outline"
-            size="sm"
-            class="self-start"
-            @click="register(item.id, item.space_id)"
-            >{{ t('people.register') }}</UiButton
           >
-          <UiButton
-            v-if="item.category_id !== undefined"
-            data-category
-            variant="outline"
-            size="sm"
-            class="mt-1.5 h-auto max-w-full self-start py-1 text-left whitespace-normal max-md:min-h-11"
-            @click="emit('categorize', item.id)"
-          >
-            <span class="sr-only">{{ t('category.of') }}</span>
-            {{ name(item.category_id) }}
-            <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
-            <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-          </UiButton>
-          <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
-          <UiButton
-            v-if="projectLabel(item) !== null"
-            variant="ghost"
-            size="sm"
-            class="h-auto max-w-full self-start py-1 text-left whitespace-normal underline max-md:min-h-11"
-            @click="emit('project', item.id)"
-          >
-            <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
-            {{ projectLabel(item) }}
-            <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-          </UiButton>
-          <p v-if="item.source && item.source !== 'bank'">
-            <UiBadge variant="secondary">{{ t(`transactionSource.${item.source}`) }}</UiBadge>
-          </p>
-          <p v-if="item.counted_amount === null">
-            <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
-          </p>
-          <UiButton
-            v-if="repayable && !sameAmount(item.amount, '0')"
-            variant="outline"
-            size="sm"
-            class="mt-1 self-start max-md:h-11"
-            @click="emit('repay', item.id)"
-          >
-            {{ t('repayment.title')
-            }}<span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }}</span>
-          </UiButton>
-          <div v-if="taxable && item.tax_mark_id !== undefined">
+            <div class="min-w-0" :class="grouped && 'max-lg:col-start-2 max-lg:row-start-1'">
+              <NuxtLink
+                :to="localePath(pending ? '/transactions/pending/' + item.id : '/transactions/' + item.id)"
+                :data-booking="item.id"
+                class="font-medium break-words hover:underline"
+                :class="(grouped || pending) && 'after:absolute after:inset-0'"
+              >
+                {{ titleOf(item) }}
+              </NuxtLink>
+              <p
+                v-if="purposeOf(item)"
+                class="text-sm break-words text-muted-foreground"
+                :class="grouped && 'max-lg:hidden'"
+              >
+                {{ purposeOf(item) }}
+              </p>
+              <p v-if="!grouped" class="text-xs break-words text-muted-foreground">
+                <time :datetime="item.booking_date">{{ day(item.booking_date) }}</time>
+                <template v-if="showAccount"> · {{ item.account_name }}</template>
+              </p>
+              <p v-if="item.matched_user_id || item.matched_person_id" class="text-sm">
+                {{
+                  t('people.match', {
+                    name:
+                      targets.find(
+                        (c) => c.value === (item.matched_user_id ?? entryPrefix + item.matched_person_id),
+                      )?.label ?? '',
+                  })
+                }}
+              </p>
+              <p v-if="item.contribution_conflict" class="text-sm">{{ t('people.conflict') }}</p>
+            </div>
             <UiButton
-              :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
+              v-if="item.category_id !== undefined"
+              data-category
+              variant="ghost"
               size="sm"
-              class="mt-1 max-md:h-11"
-              @click="emit('tax', item)"
+              :class="
+                grouped &&
+                'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2'
+              "
+              class="h-auto min-w-0 justify-start wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
+              @click="emit('categorize', item.id)"
             >
-              <ReceiptText aria-hidden="true" />
-              {{ item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add') }}
+              <span class="sr-only">{{ t('category.of') }}</span>
+              <CategoryMark v-if="!grouped && !selectable" :mark="mark(item.category_id)" />
+              <span
+                v-if="grouped && item.category_id"
+                class="size-2 shrink-0 rounded-full"
+                :style="{
+                  backgroundColor: 'var(--category-' + (mark(item.category_id)?.color ?? 'slate') + '-fill)',
+                }"
+              />
+              <span :class="grouped && 'max-lg:truncate'">
+                {{ grouped && !item.category_id ? t('transactions.filter.choose') : name(item.category_id) }}
+              </span>
+              <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
               <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
             </UiButton>
-          </div>
-          <div v-if="takeOut">
-            <UiButton variant="outline" size="sm" class="mt-1 max-md:h-11" @click="emit('takeOut', item.id)">
-              {{ t('projects.takeOut') }}
-              <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-            </UiButton>
-          </div>
-          <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
-            <UiButton
-              variant="outline"
-              size="sm"
-              class="max-md:h-11"
-              :aria-label="
-                t('transactions.editName', {
-                  name: titleOf(item),
-                  date: day(item.booking_date),
-                })
-              "
-              @click="emit('edit', item)"
+            <span
+              v-if="grouped && showAccount"
+              class="block text-sm break-words text-muted-foreground max-lg:col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
+              :title="item.account_name"
+              >{{ item.account_name }}</span
             >
-              {{ t('transactions.edit') }}
-            </UiButton>
-            <UiButton
-              variant="outline"
-              size="sm"
-              class="max-md:h-11"
-              :aria-label="
-                t('transactions.removeName', {
-                  name: titleOf(item),
-                  date: day(item.booking_date),
-                })
-              "
-              @click="emit('remove', item)"
+            <div
+              class="flex flex-wrap items-center gap-1"
+              :class="grouped && 'relative max-lg:col-start-2 max-lg:col-end-4 lg:col-span-full empty:hidden'"
             >
-              {{ t('transactions.remove') }}
-            </UiButton>
+              <UiButton
+                v-if="
+                  item.source &&
+                  item.space_id &&
+                  item.space_id === session.household?.id &&
+                  item.counterparty_iban &&
+                  !item.matched_user_id &&
+                  !item.matched_person_id &&
+                  household.data.value?.people?.length
+                "
+                variant="outline"
+                size="sm"
+                class="self-start"
+                @click="register(item.id, item.space_id)"
+                >{{ t('people.register') }}</UiButton
+              >
+              <CategorySuggestion :transaction="item" :done="() => focusAfterChoice(item.id)" />
+              <UiButton
+                v-if="!grouped && projectLabel(item) !== null"
+                variant="ghost"
+                size="sm"
+                class="h-auto max-w-full py-1 text-left whitespace-normal underline max-md:min-h-11"
+                @click="emit('project', item.id)"
+              >
+                <span v-if="item.project_ids?.length" class="sr-only">{{ t('projects.of') }}</span>
+                {{ projectLabel(item) }}
+                <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+              </UiButton>
+              <p v-if="item.source && item.source !== 'bank'">
+                <UiBadge variant="secondary">{{ t(`transactionSource.${item.source}`) }}</UiBadge>
+              </p>
+              <p v-if="item.counted_amount === null">
+                <UiBadge variant="secondary">{{ t('projects.notCounted') }}</UiBadge>
+              </p>
+              <div v-if="taxable && item.tax_mark_id !== undefined">
+                <UiButton
+                  :variant="item.tax_mark_id ? 'secondary' : 'ghost'"
+                  size="sm"
+                  class="max-md:h-11"
+                  @click="emit('tax', item)"
+                >
+                  <ReceiptText aria-hidden="true" />
+                  <span :class="grouped && 'sr-only'">{{
+                    item.tax_mark_id ? t('tax.mark.edit') : t('tax.mark.add')
+                  }}</span>
+                  <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+                </UiButton>
+              </div>
+              <div v-if="takeOut">
+                <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('takeOut', item.id)">
+                  {{ t('projects.takeOut') }}
+                  <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
+                </UiButton>
+              </div>
+              <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  class="max-md:h-11"
+                  :aria-label="
+                    t('transactions.editName', {
+                      name: titleOf(item),
+                      date: day(item.booking_date),
+                    })
+                  "
+                  @click="emit('edit', item)"
+                >
+                  {{ t('transactions.edit') }}
+                </UiButton>
+                <UiButton
+                  variant="outline"
+                  size="sm"
+                  class="max-md:h-11"
+                  :aria-label="
+                    t('transactions.removeName', {
+                      name: titleOf(item),
+                      date: day(item.booking_date),
+                    })
+                  "
+                  @click="emit('remove', item)"
+                >
+                  {{ t('transactions.remove') }}
+                </UiButton>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="flex shrink-0 flex-col items-end gap-0.5">
-          <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
-            t('repayment.settled')
-          }}</UiBadge>
-          <p class="font-semibold tabular-nums">
-            <SignedAmount
-              :amount="item.counted_amount ?? item.amount"
-              :currency="item.currency"
-              :transfer="item.own_transfer"
+          <div
+            class="ml-auto flex min-w-0 max-w-full items-center gap-2 wrap-anywhere"
+            :class="grouped && 'max-lg:col-start-3 max-lg:row-start-1'"
+          >
+            <div class="flex min-w-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-32'">
+              <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
+                t('repayment.settled')
+              }}</UiBadge>
+              <p class="font-semibold tabular-nums">
+                <SignedAmount
+                  :amount="item.counted_amount ?? item.amount"
+                  :currency="item.currency"
+                  :transfer="item.own_transfer"
+                />
+              </p>
+              <p
+                v-if="
+                  item.counted_amount !== undefined &&
+                  item.counted_amount !== null &&
+                  !sameAmount(item.counted_amount, item.amount)
+                "
+                class="text-xs text-muted-foreground tabular-nums"
+              >
+                {{ t('statistics.booked', { amount: signedMoney(item.amount, item.currency) }) }}
+              </p>
+            </div>
+            <ChevronRight
+              v-if="grouped || pending"
+              class="size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
             />
-          </p>
-          <p
-            v-if="
-              item.counted_amount !== undefined &&
-              item.counted_amount !== null &&
-              !sameAmount(item.counted_amount, item.amount)
-            "
-            class="text-xs text-muted-foreground tabular-nums"
-          >
-            {{ t('statistics.booked', { amount: signedMoney(item.amount, item.currency) }) }}
-          </p>
+          </div>
         </div>
       </li>
     </ul>

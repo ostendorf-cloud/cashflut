@@ -210,6 +210,8 @@ type Category struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	WithholdText bool
+	Icon         *string
+	Color        *string
 }
 
 type CategoryProposal struct {

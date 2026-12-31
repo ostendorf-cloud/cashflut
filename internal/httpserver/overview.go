@@ -10,11 +10,12 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
 
-func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (gen.GetOverviewResponseObject, error) {
+func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (gen.GetOverviewResponseObject, error) {
 	id := userFrom(ctx).ID
 	leave, err := a.compute(ctx, id)
 	if err != nil {
@@ -22,6 +23,22 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 	}
 	defer leave()
 	now := a.Now().UTC()
+	month, view := now.Format("2006-01"), "person"
+	if r.Params.Month != nil {
+		month = *r.Params.Month
+	}
+	if r.Params.View != nil {
+		view = string(*r.Params.View)
+	}
+	booked, recent, err := a.Statistics.Month(ctx, id, view, month, r.Params.AccountId)
+	if err != nil {
+		return nil, err
+	}
+	today := now.Truncate(24 * time.Hour)
+	outlook, err := a.Contracts.Outlook(ctx, id, contract.Scope(view), today, today.AddDate(1, 0, 0))
+	if err != nil {
+		return nil, err
+	}
 	y, m, _ := now.Date()
 	until := time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC)
 	signals, err := a.Contracts.SignalsAt(ctx, id, now)
@@ -38,6 +55,28 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 		Upcoming: []gen.OverviewLine{}, Cutoff: signals.Cutoff.Format(time.DateOnly),
 		Currencies: []gen.OverviewCurrency{},
 	}
+	monthly := []gen.OverviewMonth{}
+	for _, currency := range booked {
+		for _, m := range currency.Months {
+			if m.Month != month {
+				continue
+			}
+			entry := gen.OverviewMonth{Currency: m.Currency, Income: m.Income, Spending: m.Spending, Saved: m.Saved, Remainder: m.AfterSaving, Categories: []gen.StatisticsSubcategory{}}
+			for _, cat := range currency.Categories {
+				entry.Categories = append(entry.Categories, toCategorySums(cat.ListCategorySumsRow))
+			}
+			monthly = append(monthly, entry)
+		}
+	}
+	latest := []gen.StatisticsTransaction{}
+	for _, item := range recent {
+		latest = append(latest, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted})
+	}
+	next := []gen.OverviewLine{}
+	for _, p := range overview.Next(outlook, today, r.Params.AccountId) {
+		next = append(next, overviewLine(p))
+	}
+	out.Monthly, out.Recent, out.Next = &monthly, &latest, &next
 	seen := map[uuid.UUID]bool{}
 	status := overview.Status(signals)
 	for _, account := range signals.Accounts {
@@ -53,19 +92,7 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 		})
 	}
 	for _, p := range signals.Upcoming(until) {
-		kind := gen.OverviewLineKind("income")
-		switch {
-		case p.Estimate:
-			kind = "estimate"
-		case p.Saving:
-			kind = "saving"
-		case p.Amount.Sign() < 0:
-			kind = "payment"
-		}
-		out.Upcoming = append(out.Upcoming, gen.OverviewLine{
-			Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
-			Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due), Late: &p.Late,
-		})
+		out.Upcoming = append(out.Upcoming, overviewLine(p))
 	}
 	for _, c := range totals {
 		x := gen.OverviewCurrency{Currency: c.Code}
@@ -81,4 +108,20 @@ func (a *api) GetOverview(ctx context.Context, _ gen.GetOverviewRequestObject) (
 		out.Currencies = append(out.Currencies, x)
 	}
 	return out, nil
+}
+
+func overviewLine(p contract.Payment) gen.OverviewLine {
+	kind := gen.OverviewLineKind("income")
+	switch {
+	case p.Estimate:
+		kind = "estimate"
+	case p.Saving:
+		kind = "saving"
+	case p.Amount.Sign() < 0:
+		kind = "payment"
+	}
+	return gen.OverviewLine{
+		TargetId: &p.Target, Currency: p.Currency, AccountId: p.AccountID, Name: p.Name, Kind: kind,
+		Amount: optional(p.Amount.FloatString(2)), Due: contractDay(p.Due), Late: &p.Late,
+	}
 }

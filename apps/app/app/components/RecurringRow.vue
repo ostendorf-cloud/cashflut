@@ -53,10 +53,16 @@ const subtitle = computed(() => {
         :amount="signedMoney((income ? '' : '-') + item.amount, item.currency)"
         :state="compact ? undefined : monthly"
       >
-        <template #mark><CustomMark :color-key="item.id" :initials="initials" /></template>
+        <template #mark>
+          <CategoryMark v-if="categories.mark(item.category_id)" :mark="categories.mark(item.category_id)" />
+          <CustomMark v-else :color-key="item.id" :initials="initials" />
+        </template>
       </CustomDetailRow>
     </template>
-    <template #mark><CustomMark :color-key="item.id" :initials="initials" /></template>
+    <template #mark>
+      <CategoryMark v-if="categories.mark(item.category_id)" :mark="categories.mark(item.category_id)" />
+      <CustomMark v-else :color-key="item.id" :initials="initials" />
+    </template>
     <template #default="{ close }">
       <RecurringPanel
         :item="item"

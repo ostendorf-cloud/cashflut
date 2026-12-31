@@ -386,6 +386,22 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_category_marks.sql") {
+			for _, statement := range []string{"UPDATE categories SET icon='invalid'", "UPDATE categories SET color='invalid'", "UPDATE categories SET icon='cart' WHERE parent_id IS NOT NULL"} {
+				if _, err := conn.ExecContext(t.Context(), statement); err == nil {
+					t.Fatal("invalid mark accepted")
+				}
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE categories SET icon='sun' WHERE parent_id IS NULL"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "Saved category marks") {
+				t.Fatal("unsafe rollback", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE categories SET icon=NULL"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_logos.sql") {
 			checkLogos(t, conn)
 		}

@@ -35,6 +35,10 @@ watch(
   },
 )
 
+onBeforeUnmount(() => {
+  if (state.selected?.action === 'deletion') state.dismiss()
+})
+
 function retryCounts() {
   if (tax.failed.value) void tax.retry()
   if (documents.failed.value) void documents.retry()

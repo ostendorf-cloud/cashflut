@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { chromium } from '@playwright/test'
+import { chromium, type Browser } from '@playwright/test'
 
 const folder = process.argv[2]
 const { E2E_APP_PORT: appPort, E2E_API_PORT: apiPort } = process.env
@@ -71,11 +71,76 @@ const shots = [
   { name: 'household-en-light', max: 2000, locale: 'en-US', mode: 'light', path: '/household', width: 1280 },
 ] as const
 
-try {
-  await ready(`${api}/health`)
-  await ready(`${app}/config.json`)
-  await mkdir(folder, { recursive: true })
-  const browser = await chromium.launch()
+// OVERVIEW_PICTURES=1 recreates the seven review views in a fresh workspace.
+async function overviewPictures(browser: Browser, directory: string) {
+  const paths = {
+    overview: '',
+    transactions: '/transactions',
+    'transaction-open': '/transactions',
+    categories: '/categories',
+    'category-open': '/categories',
+    account: '/account',
+    'ai-operator': '/settings?tab=ai',
+    'ai-settings': '/settings?tab=ai',
+  }
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const context = await browser.newContext({
+      locale: 'en-US',
+      colorScheme,
+      reducedMotion: 'reduce',
+      viewport: { width: 1440, height: 1000 },
+    })
+    await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+    await context.route(/\/v1\/(me|accounts\/current\/profile)$/, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), name: 'Demo', display_name: 'Demo', email: 'demo@example.com' },
+      })
+    })
+    await fetch(api + '/__mock/reset', { method: 'POST' })
+    await fetch(api + '/__mock/overview-demo', { method: 'POST' })
+    for (const [name, path] of Object.entries(paths)) {
+      if (name === 'ai-operator') await fetch(api + '/__mock/operator-model', { method: 'POST' })
+      if (name === 'ai-settings') await fetch(api + '/__mock/both-models', { method: 'POST' })
+      const page = await context.newPage()
+      if (path === '/transactions') {
+        await page.route('**/v1/spaces/*/sorting*', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: { ...(await response.json()), unsorted: 2 } })
+        })
+      }
+      await page.goto(app + '/en-US' + path)
+      await page.getByRole('main').getByRole('heading').first().waitFor()
+      if (name === 'transaction-open') await page.getByRole('link', { name: 'Green Grocer' }).first().click()
+      if (name === 'category-open')
+        await page
+          .getByRole('button', { name: /^Living/ })
+          .first()
+          .click()
+      if (name.endsWith('-open')) await page.getByRole('dialog').waitFor()
+      if (name === 'account') await page.getByRole('button', { name: /^Demo/ }).first().click()
+      if (name === 'ai-operator') {
+        await page.getByRole('heading', { name: 'Operator model' }).first().waitFor()
+        await page.getByRole('button', { name: 'Connect a model' }).first().waitFor()
+      }
+      await page.mouse.move(0, 0)
+      await page.waitForTimeout(600)
+      for (const width of [1440, 1920, 2560, 360]) {
+        await page.setViewportSize({ width, height: 1000 })
+        await page.waitForTimeout(150)
+        await page.screenshot({
+          path: directory + '/' + name + '-' + width + '-' + colorScheme + '.png',
+          animations: 'disabled',
+        })
+      }
+      await page.close()
+    }
+    await context.close()
+  }
+}
+
+async function standardPictures(browser: Browser) {
   for (const shot of shots) {
     if (process.env.CONNECTION_PICTURES && !shot.name.startsWith('connection')) continue
     const context = await browser.newContext({
@@ -105,6 +170,15 @@ try {
     await page.screenshot({ path: `${folder}/${shot.name}.png` })
     await context.close()
   }
+}
+
+try {
+  await ready(`${api}/health`)
+  await ready(`${app}/config.json`)
+  await mkdir(folder, { recursive: true })
+  const browser = await chromium.launch()
+  if (process.env.OVERVIEW_PICTURES) await overviewPictures(browser, folder)
+  else await standardPictures(browser)
   await browser.close()
 } finally {
   for (const server of servers) server.kill()

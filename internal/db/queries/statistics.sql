@@ -8,6 +8,7 @@ WITH chosen AS (
     SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
+      AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
 ), currencies AS (
     -- full_months is how many months the average of ListCategorySums covers: keep both the same.
     SELECT counted.currency, min(counted.month) AS first_month,
@@ -27,7 +28,7 @@ WITH chosen AS (
     GROUP BY u.currency, u.full_months, m.month
 )
 SELECT currency, to_char(month, 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
-       (income - spending)::text AS remaining, saved::text AS saved,
+       (income - spending)::text AS remaining, saved::text AS saved, (income - spending - saved)::text AS after_saving,
        COALESCE(CASE WHEN income > 0 THEN round((income - spending) * 100 / income, 1) END::text, '')::text AS savings_rate,
        full_months::int AS average_months
 FROM sums
@@ -44,6 +45,7 @@ WITH chosen AS (
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
+      AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
 ), spans AS (
     -- The month of the oldest transaction is seldom complete, so the average starts after it.
     SELECT f.currency, f.first_month,
@@ -192,7 +194,8 @@ LIMIT 5000;
 -- The transactions behind a figure, newest first, each with what it counts.
 SELECT v.transaction_id, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
 FROM counted_transactions v
-WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = ANY(@sides::text[])
+WHERE v.user_id = @user_id AND v.view = @view AND (@currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
+  AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
   AND v.booking_date >= CAST(CAST(@from_month AS text) AS date)
   AND v.booking_date < CAST(CAST(@to_month AS text) AS date) + interval '1 month'
   AND (sqlc.narg('category_ids')::uuid[] IS NULL

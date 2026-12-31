@@ -300,6 +300,15 @@ func (q *Queries) IsAccountConnected(ctx context.Context, arg IsAccountConnected
 	return exists, err
 }
 
+const limitBookingRead = `-- name: LimitBookingRead :exec
+SET LOCAL statement_timeout = '5s'
+`
+
+func (q *Queries) LimitBookingRead(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, limitBookingRead)
+	return err
+}
+
 const listAccountStates = `-- name: ListAccountStates :many
 SELECT l.account_id, c.id AS connection_id, c.state, c.last_synced_at, l.unreadable_entries,
        l.fetch_state, l.balance_currencies
@@ -905,7 +914,55 @@ func (q *Queries) ListSharesOfSpaces(ctx context.Context, arg ListSharesOfSpaces
 }
 
 const listTransactions = `-- name: ListTransactions :many
-SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
+WITH filtered AS NOT MATERIALIZED (
+    SELECT t.id, t.booking_date, t.currency, t.amount
+    FROM transactions t
+    JOIN accounts enabled_account ON enabled_account.id = t.account_id AND enabled_account.enabled
+    WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
+      AND ($2::uuid IS NULL OR t.id = $2)
+      AND ($3::uuid IS NULL OR t.account_id = $3)
+      AND ($4::uuid IS NULL OR t.space_id = $4)
+      AND ($5::text IS NULL OR t.booking_date >= CAST(CAST($5 AS text) AS date))
+      AND ($6::text IS NULL OR t.booking_date <= CAST(CAST($6 AS text) AS date))
+      AND ($7::text IS NULL
+           OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7
+           OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7)
+      AND ($8::uuid[] IS NULL OR t.id = ANY($8::uuid[]))
+      AND ($9::uuid IS NULL OR t.category_id IN (
+           SELECT c.id FROM categories c WHERE c.id = $9 OR c.parent_id = $9))
+      AND (NOT $10::boolean OR t.category_id IS NULL)
+), page_rows AS (
+    SELECT t.id, t.booking_date
+    FROM filtered t
+    WHERE ($11::text IS NULL
+           OR (t.booking_date, t.id) < (CAST(CAST($11 AS text) AS date), $12::uuid))
+    ORDER BY t.booking_date DESC, t.id DESC
+    LIMIT $13
+), sums AS (
+    SELECT f.booking_date, f.currency, sum(f.amount)::text AS day_total
+    FROM filtered f
+    WHERE $14::boolean
+      AND f.booking_date IN (
+        SELECT p.booking_date FROM page_rows p
+        ORDER BY p.booking_date DESC, p.id DESC
+        LIMIT greatest($13::int - 1, 0)
+      )
+    GROUP BY f.booking_date, f.currency
+), daily AS (
+    SELECT booking_date, jsonb_object_agg(currency, day_total) AS totals
+    FROM sums GROUP BY booking_date
+), tally AS MATERIALIZED (
+    SELECT pg_current_snapshot()::text AS count_snapshot,
+           CASE WHEN NOT $14::boolean OR NOT EXISTS (SELECT 1 FROM page_rows) THEN 0
+                WHEN $15::text = pg_current_snapshot()::text THEN $16::bigint
+                WHEN $11::text IS NULL AND (SELECT count(*) FROM page_rows) < $13::int
+                    THEN (SELECT count(*) FROM page_rows)
+                ELSE (SELECT count(*) FROM filtered)
+           END::bigint AS filtered_count
+)
+SELECT coalesce(daily.totals::text, '{}')::text AS day_totals,
+       coalesce(daily.totals ->> t.currency, '')::text AS day_total,
+       tally.filtered_count, tally.count_snapshot, t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS account_name, t.space_id, t.booking_date::text AS booking_date,
        (cashflut_iban(t.counterparty_iban) <> ''
         AND cashflut_iban(t.counterparty_iban) <> cashflut_iban(COALESCE(a.iban, ''))
         AND EXISTS (
@@ -931,47 +988,40 @@ SELECT t.id, t.account_id, COALESCE(a.iban, '')::text AS own_iban, a.name AS acc
        tm.id AS tax_mark_id, t.withhold_text, matched.user_id AS matched_user_id, matched.person_id AS matched_person_id,
        (((matched.user_id IS NOT NULL OR matched.person_id IS NOT NULL) AND t.category_source IN ('manual','rule')
         AND c.key IS DISTINCT FROM 'contributions') IS TRUE)::boolean AS contribution_conflict
-FROM transactions t
-JOIN accounts a ON a.id = t.account_id AND a.enabled
+FROM page_rows f JOIN transactions t ON t.id=f.id
+CROSS JOIN tally
+LEFT JOIN daily ON daily.booking_date = f.booking_date
+JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories c ON c.id = t.category_id
 LEFT JOIN contribution_matches matched ON matched.transaction_id = t.id
 LEFT JOIN tax_marks tm ON tm.transaction_id = t.id AND tm.user_id = $1
-WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR t.id = $2)
-  AND ($3::uuid IS NULL OR t.account_id = $3)
-  AND ($4::uuid IS NULL OR t.space_id = $4)
-  AND ($5::text IS NULL OR t.booking_date >= CAST(CAST($5 AS text) AS date))
-  AND ($6::text IS NULL OR t.booking_date <= CAST(CAST($6 AS text) AS date))
-  AND ($7::text IS NULL
-       OR t.counterparty_name ILIKE $7 OR t.purpose ILIKE $7
-       OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE $7)
-  AND ($8::uuid[] IS NULL OR t.id = ANY($8::uuid[]))
-  AND ($9::uuid IS NULL OR t.category_id IN (
-       SELECT c.id FROM categories c WHERE c.id = $9 OR c.parent_id = $9))
-  AND (NOT $10::boolean OR t.category_id IS NULL)
-  AND ($11::text IS NULL
-       OR (t.booking_date, t.id) < (CAST(CAST($11 AS text) AS date), $12::uuid))
 ORDER BY t.booking_date DESC, t.id DESC
-LIMIT $13
 `
 
 type ListTransactionsParams struct {
-	UserID     uuid.UUID
-	ID         *uuid.UUID
-	AccountID  *uuid.UUID
-	SpaceID    *uuid.UUID
-	FromDate   *string
-	ToDate     *string
-	Search     *string
-	Ids        []uuid.UUID
-	CategoryID *uuid.UUID
-	Unsorted   bool
-	AfterDate  *string
-	AfterID    *uuid.UUID
-	MaxRows    int32
+	UserID           uuid.UUID
+	ID               *uuid.UUID
+	AccountID        *uuid.UUID
+	SpaceID          *uuid.UUID
+	FromDate         *string
+	ToDate           *string
+	Search           *string
+	Ids              []uuid.UUID
+	CategoryID       *uuid.UUID
+	Unsorted         bool
+	AfterDate        *string
+	AfterID          *uuid.UUID
+	MaxRows          int32
+	WithTotals       bool
+	PreviousSnapshot string
+	PreviousCount    int64
 }
 
 type ListTransactionsRow struct {
+	DayTotals            string
+	DayTotal             string
+	FilteredCount        int64
+	CountSnapshot        string
 	ID                   uuid.UUID
 	AccountID            uuid.UUID
 	OwnIban              string
@@ -1006,6 +1056,7 @@ type ListTransactionsRow struct {
 	ContributionConflict bool
 }
 
+// Inline the filters so the cursor and the selected dates can use the booking index.
 func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsParams) ([]ListTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listTransactions,
 		arg.UserID,
@@ -1021,6 +1072,9 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 		arg.AfterDate,
 		arg.AfterID,
 		arg.MaxRows,
+		arg.WithTotals,
+		arg.PreviousSnapshot,
+		arg.PreviousCount,
 	)
 	if err != nil {
 		return nil, err
@@ -1030,6 +1084,10 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 	for rows.Next() {
 		var i ListTransactionsRow
 		if err := rows.Scan(
+			&i.DayTotals,
+			&i.DayTotal,
+			&i.FilteredCount,
+			&i.CountSnapshot,
 			&i.ID,
 			&i.AccountID,
 			&i.OwnIban,

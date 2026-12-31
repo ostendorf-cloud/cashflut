@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { checkAccountPlacement } from '@ostendorf-cloud/ui/scripts/layout.mjs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 import { csrfValue } from './mock-accounts'
@@ -43,6 +44,12 @@ export { expect }
 export async function expectAccessible(page: Page) {
   // The app sets the title after it renders.
   await expect(page).toHaveTitle(/.+/)
+  if (
+    await page
+      .locator('[data-ui-account-page], [data-ui-settings-page], [data-layout-control~=user-menu]')
+      .count()
+  )
+    await checkAccountPlacement(page)
   for (const mode of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
     await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)

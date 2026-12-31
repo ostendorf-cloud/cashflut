@@ -18,6 +18,14 @@ export function useFormat() {
     )
   }
 
+  function nearby(value: string) {
+    const today = new Date().toISOString().slice(0, 10)
+    const days = (Date.parse(value) - Date.parse(today)) / 86400000
+    return days >= -1 && days <= 2
+      ? new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }).format(days, 'day')
+      : day(value)
+  }
+
   function dateTime(value: string): string {
     return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
       new Date(value),
@@ -65,6 +73,7 @@ export function useFormat() {
     shares,
     decimal,
     day,
+    nearby,
     dateTime,
     country,
     monthName,

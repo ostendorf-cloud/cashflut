@@ -51,9 +51,17 @@ async function set(spaceId: string, enabled: boolean) {
 </script>
 
 <template>
-  <CustomSettingsCard :title="t('settings.ai.title')"
-    ><div class="flex flex-col gap-3">
-      <p class="text-sm text-muted-foreground">{{ t('settings.ai.text') }}</p>
+  <UiCard class="min-w-0 p-5"
+    ><h2 class="text-lg font-semibold">{{ t('settings.ai.title') }}</h2>
+    <div class="flex flex-col gap-3">
+      <details
+        v-if="!switches.every((entry) => entry.space?.revision)"
+        open
+        class="text-sm text-muted-foreground"
+      >
+        <summary class="cursor-pointer py-2">{{ t('settings.ai.disclosure') }}</summary>
+        {{ t('settings.ai.text') }}
+      </details>
       <div v-if="!ai && query.status.value !== 'error'" role="status">
         <span class="sr-only">{{ t('states.loading') }}</span>
         <UiSkeleton class="h-16" />
@@ -97,5 +105,5 @@ async function set(spaceId: string, enabled: boolean) {
           <StatisticsBar :length="used.length" />
         </div>
       </template></div
-  ></CustomSettingsCard>
+  ></UiCard>
 </template>
