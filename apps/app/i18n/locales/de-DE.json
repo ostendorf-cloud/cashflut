@@ -2451,7 +2451,7 @@
     "less": "Weniger anzeigen",
     "worthIntro": "Alles, was du hast, minus alles, was du schuldest.",
     "accounts": "{count} Konto | {count} Konten",
-    "other": "Übrige Ausgaben und Umbuchungen",
+    "other": "Übrige Ausgaben",
     "afterSavings": "Bleibt nach dem Sparen",
     "members": "Haushalt mit {count} Person | Haushalt mit {count} Personen",
     "limit": "Limit",
@@ -2462,6 +2462,10 @@
     "linked": "Konto",
     "target": "Zielbetrag",
     "date": "Zieldatum",
-    "monthly": "Je Monat"
+    "monthly": "Je Monat",
+    "regular": "Übliche und geplante Einnahmen",
+    "scheduled": "Ohne Sparpläne",
+    "includesTransfers": "Mit Umbuchungen",
+    "includesPlans": "Mit Sparplänen"
   }
 }

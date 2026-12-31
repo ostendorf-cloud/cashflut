@@ -1852,7 +1852,7 @@ test.describe('signed in', () => {
     await page.getByRole('link', { name: 'Auf der Seite Haushalt annehmen oder ablehnen' }).click()
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Annehmen Flat share' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Flat share' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Flat share' })).toBeVisible()
 
     await mock(request, 'reset')
     await mock(request, 'no-household')
@@ -1860,7 +1860,7 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
     await page.getByRole('dialog').getByLabel('Name des Haushalts').fill('Zuhause')
     await page.getByRole('dialog').getByRole('button', { name: 'Haushalt anlegen' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Zuhause' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Zuhause' })).toBeVisible()
   })
 
   test('keeps the language and query and uses only the chosen access', async ({ page, request }) => {

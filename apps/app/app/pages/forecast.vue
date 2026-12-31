@@ -82,15 +82,34 @@ const monthly = computed(() => {
   return {
     left: reportSum(data.left_per_month, opposite(saved)),
     rows: [
-      { icon: Banknote, tone: 'green', name: t('statistics.figure.income'), value: income },
-      { icon: FileText, tone: 'blue', name: t('forecast.based.contracts'), value: opposite(costs) },
+      {
+        icon: Banknote,
+        tone: 'green',
+        name: t('statistics.figure.income'),
+        hint: t('reports.regular'),
+        value: income,
+      },
+      {
+        icon: FileText,
+        tone: 'blue',
+        name: t('forecast.based.contracts'),
+        hint: t('reports.scheduled'),
+        value: opposite(costs),
+      },
       {
         icon: ShoppingCart,
         tone: 'amber',
         name: t('reports.other'),
+        hint: t('reports.includesTransfers'),
         value: reportSum(data.left_per_month, opposite(income), costs),
       },
-      { icon: PiggyBank, tone: 'violet', name: t('statistics.figure.saved'), value: opposite(saved) },
+      {
+        icon: PiggyBank,
+        tone: 'violet',
+        name: t('statistics.figure.saved'),
+        hint: t('reports.includesPlans'),
+        value: opposite(saved),
+      },
     ] as const,
   }
 })
@@ -172,10 +191,15 @@ const currencyOptions = computed(() =>
             <h2 id="forecast-based" class="font-semibold">{{ t('forecast.based.title') }}</h2>
             <dl v-if="monthly" class="divide-y">
               <div v-for="row in monthly.rows" :key="row.name" class="flex flex-wrap items-center gap-3 py-4">
-                <dt class="flex grow items-center gap-3 font-semibold">
+                <dt class="flex grow basis-36 items-center gap-3 font-semibold">
                   <CustomMark :tone="row.tone" :color-key="row.name"
                     ><component :is="row.icon" class="size-4" /></CustomMark
-                  >{{ row.name }}
+                  ><span
+                    >{{ row.name
+                    }}<span class="block text-sm font-normal text-muted-foreground">{{
+                      row.hint
+                    }}</span></span
+                  >
                 </dt>
                 <dd class="ml-auto max-w-full text-right font-semibold">
                   <SignedAmount :amount="row.value" :transfer="row.tone !== 'green'" :currency="currency" />

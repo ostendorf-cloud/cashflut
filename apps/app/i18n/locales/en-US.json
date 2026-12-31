@@ -2451,7 +2451,7 @@
     "less": "Show less",
     "worthIntro": "What you own minus what you owe.",
     "accounts": "{count} account | {count} accounts",
-    "other": "Other spending and transfers",
+    "other": "Other spending",
     "afterSavings": "Left after saving",
     "members": "Household of {count} person | Household of {count} people",
     "limit": "Limit",
@@ -2462,6 +2462,10 @@
     "linked": "Account",
     "target": "Target",
     "date": "Due date",
-    "monthly": "Per month"
+    "monthly": "Per month",
+    "regular": "Usual and scheduled income",
+    "scheduled": "Excluding savings plans",
+    "includesTransfers": "Including transfers",
+    "includesPlans": "Including savings plans"
   }
 }

@@ -171,6 +171,15 @@ async function leave() {
     </template>
 
     <div v-if="data" class="grid grid-cols-1 items-start gap-6">
+      <UiSkeleton v-if="invitationStatus === 'loading'" class="h-16" />
+      <UiAlert v-if="invitations.error.value" variant="destructive" role="alert">
+        <UiAlertDescription>
+          <p>{{ t('household.invitations.failed') }}</p>
+          <UiButton variant="outline" size="sm" class="mt-3" @click="invitations.refetch()">
+            {{ t('states.error.retry') }}
+          </UiButton>
+        </UiAlertDescription>
+      </UiAlert>
       <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" :aria-label="t('household.members.label')">
         <li
           v-for="member in data.members"
@@ -193,15 +202,6 @@ async function leave() {
             <p class="text-sm break-all text-muted-foreground">{{ member.email }}</p>
           </div>
         </li>
-        <UiSkeleton v-if="invitationStatus === 'loading'" class="h-16" />
-        <UiAlert v-if="invitations.error.value" variant="destructive" role="alert">
-          <UiAlertDescription>
-            <p>{{ t('household.invitations.failed') }}</p>
-            <UiButton variant="outline" size="sm" class="mt-3" @click="invitations.refetch()">
-              {{ t('states.error.retry') }}
-            </UiButton>
-          </UiAlertDescription>
-        </UiAlert>
         <li
           v-for="item in invitationRows.filter((row) => row.state === 'open')"
           :key="item.id"
@@ -209,7 +209,7 @@ async function leave() {
         >
           <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
           <div class="min-w-0 flex-1">
-            <p class="font-semibold break-all">{{ item.email }}</p>
+            <p class="text-sm font-semibold wrap-anywhere">{{ item.email }}</p>
             <p class="text-sm text-muted-foreground">
               {{ t(`invitationState.${item.state}`) }}
               <template v-if="item.state === 'open'">
@@ -220,6 +220,7 @@ async function leave() {
           <UiButton
             v-if="item.state === 'open'"
             variant="outline"
+            size="sm"
             class="max-md:h-11"
             @click="askWithdraw(item)"
           >

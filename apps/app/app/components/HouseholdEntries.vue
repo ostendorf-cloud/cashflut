@@ -179,11 +179,11 @@ async function changePicture(id: string, file?: File) {
             <slot name="management" />
           </div></details
       ></Teleport>
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2 [&_h2]:min-w-0">
         <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
         <TextField
           v-model="month"
-          class="max-w-44 [&_label]:sr-only [&_input]:text-xs"
+          class="min-w-0 max-w-[55%] basis-44 [&_label]:sr-only [&_input]:text-xs"
           type="month"
           :label="t('people.month')"
         />
