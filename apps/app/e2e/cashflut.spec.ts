@@ -2713,6 +2713,43 @@ test.describe('signed in', () => {
     })
   }
 
+  test('reconciles German category links across months and scopes', async ({ page, request }) => {
+    await mock(request, 'report-demo')
+    const now = new Date()
+    for (const [view, back] of [
+      ['person', 0],
+      ['person', 1],
+      ['household', 1],
+      ['household', 0],
+    ] as const) {
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1))
+        .toISOString()
+        .slice(0, 7)
+      for (const [name, category, base] of [
+        ['Wohnen', 10, 98000],
+        ['Lebensmittel', 13, 41230],
+      ] as const) {
+        await page.goto('/de-DE/statistics?view=' + view + '&month=' + month)
+        const region = page.getByRole('region', { name: 'Ausgaben nach Kategorie' })
+        const link = region.getByRole('listitem').filter({ hasText: name }).getByRole('link').first()
+        const text = await link.innerText()
+        const pending = page.waitForResponse((r) => r.url().includes('/v1/statistics/transactions?'))
+        await link.click()
+        const { items } = await (await pending).json()
+        expect(items).toHaveLength(view === 'person' ? 2 : 1)
+        let total = 0n
+        for (const { transaction, counted_amount } of items) {
+          expect(transaction.booking_date.slice(0, 7)).toBe(month)
+          expect(transaction.category_id).toBe(categoryId(transaction.space_id, category))
+          if (view === 'household') expect(transaction.space_id).toBe(householdSpace.id)
+          total -= BigInt(counted_amount.replace('.', ''))
+        }
+        expect(total).toBe(BigInt(text.replace(/\D/g, '')))
+        if (view === 'person' && !back) expect(total).toBe(BigInt(base))
+      }
+    }
+  })
+
   test('expands spending categories and retains the saved account order in the German reports', async ({
     page,
     request,

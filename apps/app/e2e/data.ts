@@ -611,7 +611,8 @@ export function seed(now: number): State {
   }
 }
 
-const cents = (value: number) => (value / 100).toFixed(2)
+const cents = (value: number) =>
+  (value < 0 ? '-' : '') + String(Math.abs(value)).padStart(3, '0').replace(/(..)$/, '.$1')
 
 function monthBefore(month: string, n: number): string {
   const [year = 0, number = 1] = month.split('-').map(Number)
@@ -1062,6 +1063,7 @@ export function reportExamples(state: State, now: number) {
       budget(now, {
         id: id(610 + i),
         category_id: category(n),
+        category_ids: [category(n), categoryId(householdSpace.id, n)],
         space_id,
         period: n === 10 ? 'yearly' : 'monthly',
         carry_over: n === 13,
@@ -1077,14 +1079,121 @@ export function reportExamples(state: State, now: number) {
     ...state.budgets.filter((b) => b.space_id !== space_id),
   ]
 }
-export function reportCategories(view: 'person' | 'household') {
-  return [
-    [10, 98000],
-    [13, 41230],
-    [4, 21730],
-    [11, 16240],
-    [12, 8400],
-    [5, 6200],
-    [8, 3040],
-  ].map(([n, v]) => ({ ...categorySums(view, [[n!], v!]), subcategories: [] }))
+
+const spending = [
+  [10, 98000, 'Hausverwaltung'],
+  [13, 41230, 'Supermarkt'],
+  [4, 21730, 'Verkehrsbetriebe'],
+  [11, 16240, 'Sportverein'],
+  [12, 8400, 'Stadtwerke'],
+  [5, 6200, 'Buchhandlung'],
+  [8, 3040, 'Bäckerei'],
+] as const
+
+// The joint account is shared equally. Keep its amounts even down to the cent.
+export function reportBookings(state: State, view: 'person' | 'household', month: string) {
+  const running = day(Date.now(), 0).slice(0, 7)
+  const offset = (value: string) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5))
+  const back = offset(running) - offset(month)
+  const rows = [
+    ...spending.map(([category, value, name]) => ({
+      category,
+      value: -value - ((back * 137) % 2000),
+      name,
+      side: 'spending',
+    })),
+    { category: 0, value: 296500 + ((back * 317) % 10000), name: 'Gehalt', side: 'income' },
+    { category: 0, value: -30000, name: 'Sparplan', side: 'saved' },
+  ]
+  return rows.flatMap(({ category, value, name, side }, index) => {
+    const half = Math.trunc((value * 3) / 10)
+    return [state.accounts[0]!, state.accounts[2]!].flatMap((account, i) => {
+      if (!i && view === 'household') return []
+      const full = i ? half * 2 : value - half
+      const counted = i && view === 'person' ? half : full
+      const date = month + '-01'
+      const transaction: Schemas['Transaction'] = {
+        ...state.transactions[0]!,
+        id: id(offset(month) * 100 + index * 2 + i),
+        account_id: account.id,
+        account_name: account.name,
+        space_id: account.space.id,
+        booking_date: date,
+        value_date: date,
+        amount: cents(full),
+        counterparty_name: name,
+        purpose: name,
+        category_id: category ? categoryId(account.space.id, category) : null,
+        category_source: category ? 'manual' : null,
+      }
+      return [{ transaction, counted_amount: cents(counted), counted, category, side }]
+    })
+  })
+}
+
+export function reportStatistics(state: State, view: 'person' | 'household', month: string) {
+  const figures = statisticsOf(view, month)
+  const currency = figures.currencies[0]!
+  const history = currency.months.map((m) => reportBookings(state, view, m.month))
+  const current = history.at(-1)!
+  const sum = (rows: typeof current) => rows.reduce((total, row) => total + row.counted, 0)
+  currency.months.forEach((m, index) => {
+    const rows = history[index]!
+    const total = (side: string) => sum(rows.filter((r) => r.side === side))
+    const income = total('income')
+    const remaining = income + total('spending')
+    Object.assign(m, {
+      income: cents(income),
+      spending: cents(-total('spending')),
+      saved: cents(-total('saved')),
+      remaining: cents(remaining),
+      savings_rate: ((remaining * 100) / income).toFixed(1),
+    })
+  })
+  currency.categories = spending.map(([category]) => {
+    const payments = (rows: typeof current) => rows.filter((r) => r.category === category)
+    const totals = history.map((rows) => -sum(payments(rows)))
+    return {
+      category_ids: payments(current).map((r) => r.transaction.category_id!),
+      spent: cents(totals[12]!),
+      previous_month: cents(totals[11]!),
+      same_month_last_year: cents(totals[0]!),
+      average: cents(Math.round(totals.slice(0, 12).reduce((a, b) => a + b, 0) / 12)),
+      subcategories: [],
+    }
+  })
+  currency.recipients = spending.slice(0, 3).map(([category, , name]) => {
+    const rows = current.filter((r) => r.category === category)
+    return {
+      name,
+      side: 'spending',
+      transaction_id: rows[0]!.transaction.id,
+      count: rows.length,
+      total: cents(sum(rows)),
+    }
+  })
+  return figures
+}
+
+export function reportList(state: State, view: 'person' | 'household', query: URLSearchParams) {
+  const categories = query.getAll('category_id')
+  const figure = query.get('figure')
+  const from = query.get('from')!
+  const to = query.get('to')!
+  const items = []
+  for (let n = 0; n < 120; n++) {
+    const month = monthBefore(to, n)
+    if (month < from) break
+    for (const { transaction, counted_amount, side } of reportBookings(state, view, month)) {
+      if (figure !== side && figure !== 'after_saving' && !(figure === 'remaining' && side !== 'saved'))
+        continue
+      if (categories.length && !categories.includes(transaction.category_id ?? '')) continue
+      if (query.has('account_id') && query.get('account_id') !== transaction.account_id) continue
+      if (query.has('space_id') && query.get('space_id') !== transaction.space_id) continue
+      if (query.has('unsorted') && transaction.category_id) continue
+      if (query.has('counterparty') && query.get('counterparty') !== transaction.counterparty_name) continue
+      items.push({ transaction, counted_amount })
+    }
+  }
+  return items
 }

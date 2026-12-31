@@ -37,7 +37,9 @@ import {
   seed,
   statisticsOf,
   reportExamples,
-  reportCategories,
+  reportBookings,
+  reportStatistics,
+  reportList,
   type State,
 } from './data.ts'
 
@@ -1463,6 +1465,14 @@ createServer(async (request, response) => {
     if (failing) return problem(response, 500, 'internal')
     if (!item) {
       const month = query.get('month')!
+      if (reports) {
+        const records = reportBookings(state, 'person', month).map((r) => r.transaction)
+        state.transactions = [
+          ...records,
+          ...state.transactions.filter((t) => !t.booking_date.startsWith(month)),
+        ]
+        return send(response, 200, reportStatistics(state, view, month))
+      }
       const figures = statisticsOf(view, month)
       const name = 'Green Grocer'
       const { items, total } = recipientPayments(name, view, month)
@@ -1478,33 +1488,9 @@ createServer(async (request, response) => {
         currency.recipients = [
           { name, transaction_id: first.transaction.id, count: items.length, side: 'spending', total },
         ]
-      if (reports) {
-        currency.categories = reportCategories(view)
-        Object.assign(currency.months.at(-1)!, {
-          income: '2965.00',
-          spending: '1948.40',
-          remaining: '1016.60',
-          saved: '300.00',
-          savings_rate: '34.3',
-        })
-        currency.recipients = ['City Utilities', 'Green Grocer', 'Corner Bakery'].flatMap((name, i) => {
-          const group = recipientPayments(name, view, month)
-          const first = group.items[0]
-          return first
-            ? [
-                {
-                  name: ['Stadtwerke', 'Green Grocer', 'Bäckerei'][i]!,
-                  side: 'spending' as const,
-                  transaction_id: first.transaction.id,
-                  total: group.total,
-                  count: group.items.length,
-                },
-              ]
-            : []
-        })
-      }
       return send(response, 200, state.accounts.length ? figures : { ...figures, currencies: [] })
     }
+    if (reports) return send(response, 200, page(reportList(state, view, query)))
     const name = query.get('counterparty')
     if (name && query.get('from') === query.get('to'))
       return send(response, 200, page(recipientPayments(name, view, query.get('from')!).items))
