@@ -184,9 +184,16 @@ func TestEachConditionOfARule(t *testing.T) {
 			}
 			rule := p.addRule(target, 100, tc.conditions)
 			hit := p.transactions("&category_id=" + target.String())
+			after := p.transactions("")
+			if len(after) != len(before) {
+				t.Fatal("saving a rule changed the number of bookings")
+			}
 			changed := 0
-			for _, old := range before {
-				now := p.transaction(old.Id)
+			for i, old := range before {
+				now := after[i]
+				if now.Id != old.Id {
+					t.Fatal("saving a rule changed the booking order")
+				}
 				if (old.CategoryId == nil) != (now.CategoryId == nil) || (old.CategoryId != nil && *old.CategoryId != *now.CategoryId) {
 					changed++
 				}
