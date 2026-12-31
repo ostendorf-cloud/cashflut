@@ -362,6 +362,11 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 	if got := owner.transaction(booking.Id); got.MatchedUserId == nil || *got.MatchedUserId != first.me.Id || got.MatchedPersonId != nil {
 		t.Fatal("claim lost an earlier rule match")
 	}
+	first.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	month := today()[:7]
+	if sum, n := first.counted("person", "currency=EUR&figure=spending&from="+month+"&to="+month); sum != "-300.00" || n != 1 {
+		t.Fatalf("claimed contribution: got %s on %d rows", sum, n)
+	}
 	first.do(http.MethodPost, path+"/leave", nil, http.StatusNoContent, nil)
 	if got := owner.transaction(booking.Id); got.MatchedUserId != nil || got.CategoryId != nil {
 		t.Fatal("departure left a targeted category behind")

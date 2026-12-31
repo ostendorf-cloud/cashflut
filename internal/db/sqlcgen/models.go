@@ -976,6 +976,29 @@ type RepaymentTotal struct {
 	Allocated     int64
 }
 
+type ReportBalance struct {
+	ID                   uuid.UUID
+	SpaceID              uuid.UUID
+	AccountID            uuid.UUID
+	Currency             string
+	BookingDate          string
+	Amount               pgtype.Numeric
+	CategoryID           *uuid.UUID
+	CounterpartyName     string
+	UserID               uuid.UUID
+	Kind                 string
+	PersonID             *uuid.UUID
+	Available            int32
+	Personal             pgtype.Numeric
+	PersonalAvailable    int32
+	PrivateAmount        int64
+	CounterpartyIban     string
+	Purpose              string
+	TitleFallback        *string
+	TitleKind            *string
+	MerchantCategoryCode string
+}
+
 type ReportTransaction struct {
 	UserID           uuid.UUID
 	View             string

@@ -1,9 +1,10 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- +goose Up
-CREATE OR REPLACE VIEW recipient_balances WITH (security_invoker = true) AS
+CREATE VIEW report_balances WITH (security_invoker = true) AS
 WITH visible AS MATERIALIZED (
-    SELECT id, space_id, account_id, currency, booking_date, amount, category_id, counterparty_name, counterparty_iban
+    SELECT id, space_id, account_id, currency, booking_date, amount, category_id, counterparty_name, counterparty_iban,
+           purpose, title_fallback, title_kind, merchant_category_code
     FROM enabled_transactions
 ), dated AS MATERIALIZED (
     SELECT transaction_id, space_id, percent
@@ -51,7 +52,8 @@ SELECT t.id, t.space_id, t.account_id, t.currency, t.booking_date, t.amount, t.c
        cashflut_purchase_share(-abs(t.amount), m.percent) AS personal,
        COALESCE(cashflut_purchase_share(-(abs(t.amount) - COALESCE(r.allocated,0)), m.percent),0)
          - COALESCE(x.allocated,0) AS personal_available,
-       COALESCE(x.allocated,0) AS private_amount, t.counterparty_iban
+       COALESCE(x.allocated,0) AS private_amount, t.counterparty_iban,
+       t.purpose, t.title_fallback, t.title_kind, t.merchant_category_code
 FROM visible t
 JOIN LATERAL (
     SELECT member.user_id, member.kind, own.space_id AS person_id,
@@ -64,6 +66,13 @@ JOIN LATERAL (
 ) m ON true
 LEFT JOIN totals r ON r.transaction_id = t.id AND r.space_id = t.space_id AND NOT r.mixed
 LEFT JOIN totals x ON x.transaction_id = t.id AND x.space_id = m.person_id AND x.mixed;
+
+GRANT SELECT ON report_balances TO cashflut_app;
+
+CREATE OR REPLACE VIEW recipient_balances WITH (security_invoker = true) AS
+SELECT id, space_id, account_id, currency, booking_date, amount, category_id, counterparty_name,
+       user_id, kind, person_id, available, personal, personal_available, private_amount, counterparty_iban
+FROM report_balances;
 
 -- +goose Down
 CREATE OR REPLACE VIEW recipient_balances WITH (security_invoker = true) AS
@@ -123,3 +132,4 @@ JOIN LATERAL (
 ) m ON true
 LEFT JOIN totals r ON r.transaction_id = t.id AND r.space_id = t.space_id AND NOT r.mixed
 LEFT JOIN totals x ON x.transaction_id = t.id AND x.space_id = m.person_id AND x.mixed;
+DROP VIEW report_balances;

@@ -8,24 +8,48 @@ WITH destinations AS (
     WHERE s.kind = 'household' AND a.enabled AND cashflut_iban(a.iban) <> ''
     GROUP BY cashflut_iban(a.iban) HAVING count(*) = 1
 ), personal AS (
-    SELECT b.*, o.household_mode IS NOT DISTINCT FROM 'contributions' AS payments,
+    SELECT b.id, b.user_id, b.kind, b.booking_date, b.currency, b.amount, b.account_id, b.space_id,
+           b.personal, b.available, b.personal_available, b.private_amount, b.category_id, b.counterparty_name,
+           b.counterparty_iban, CASE WHEN b.kind = 'personal' THEN cashflut_iban(src.iban)
+                                     ELSE cashflut_iban(b.counterparty_iban) END AS source_iban,
+           o.household_mode IS NOT DISTINCT FROM 'contributions' AS payments,
            CASE WHEN b.kind = 'personal' THEN d.account_id
-                WHEN c.kind = 'contribution' AND EXISTS (
-                    SELECT FROM accounts a WHERE a.space_id = b.person_id AND a.enabled
-                    AND cashflut_iban(a.iban) <> '' AND cashflut_iban(a.iban) = cashflut_iban(b.counterparty_iban)
+                WHEN c.kind = 'contribution' AND b.user_id = cashflut_current_user() AND (
+                    EXISTS (
+                        SELECT FROM accounts a WHERE a.space_id = b.person_id AND a.enabled
+                          AND cashflut_iban(a.iban) <> '' AND cashflut_iban(a.iban) = cashflut_iban(b.counterparty_iban)
+                    ) OR EXISTS (
+                        SELECT FROM household_people hp
+                        WHERE hp.space_id = b.space_id AND hp.user_id = b.user_id
+                          AND (hp.id = (SELECT i.person_id FROM household_person_ibans i
+                                       WHERE i.space_id = b.space_id AND i.iban = cashflut_iban(b.counterparty_iban))
+                            OR (cashflut_iban(b.counterparty_iban) = '' AND hp.id = (
+                                SELECT cr.person_id FROM category_rules cr
+                                WHERE cr.space_id = b.space_id AND cr.person_id IS NOT NULL
+                                  AND (cr.counterparty IS NULL OR strpos(lower(cashflut_title(b.counterparty_name,b.purpose,b.title_fallback,b.title_kind,b.amount)),lower(cr.counterparty))>0)
+                                  AND (cr.purpose IS NULL OR strpos(lower(b.purpose),lower(cr.purpose))>0)
+                                  AND (cr.amount_min IS NULL OR abs(b.amount)>=cr.amount_min)
+                                  AND (cr.amount_max IS NULL OR abs(b.amount)<=cr.amount_max)
+                                  AND (cr.merchant_category_code IS NULL OR b.merchant_category_code=cr.merchant_category_code)
+                                ORDER BY cr.priority, cr.id DESC LIMIT 1
+                            )))
+                    )
                 ) THEN b.account_id END AS destination,
            CASE WHEN b.kind = 'personal' THEN b.amount ELSE -b.amount END AS flow
-    FROM recipient_balances b
+    FROM report_balances b
+    JOIN accounts src ON src.id = b.account_id
     LEFT JOIN overview_settings o ON o.user_id = b.user_id
     LEFT JOIN destinations d ON d.iban = cashflut_iban(b.counterparty_iban)
     LEFT JOIN categories c ON c.id = b.category_id
 ), paired AS (
-    SELECT p.*,
+    SELECT p.id, p.user_id, p.kind, p.booking_date, p.currency, p.amount, p.account_id, p.space_id,
+           p.personal, p.available, p.personal_available, p.private_amount, p.category_id, p.counterparty_name,
+           p.counterparty_iban, p.payments, p.flow, p.destination,
            count(*) FILTER (WHERE kind = 'personal') OVER payment AS own_count,
            count(*) FILTER (WHERE kind = 'household') OVER (payment ORDER BY id) AS receipt_number
     FROM personal p
     WHERE NOT payments OR kind = 'personal' OR destination IS NOT NULL
-    WINDOW payment AS (PARTITION BY user_id, destination, booking_date, currency, flow)
+    WINDOW payment AS (PARTITION BY user_id, destination, source_iban, booking_date, currency, flow)
 ), parts AS (
     SELECT b.user_id, 'person'::text AS view, b.id AS transaction_id, b.booking_date, b.currency,
            CASE WHEN b.payments THEN b.flow ELSE sign(b.amount) * b.personal END::numeric AS amount,
