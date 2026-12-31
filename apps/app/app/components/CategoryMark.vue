@@ -6,6 +6,7 @@ defineProps<{ mark?: Pick<Category, 'icon' | 'color'> }>()
 <template>
   <span
     v-if="mark"
+    :data-category-icon="mark.icon ?? 'tag'"
     aria-hidden="true"
     class="inline-flex size-8 shrink-0 items-center justify-center rounded-lg align-middle"
     :style="{

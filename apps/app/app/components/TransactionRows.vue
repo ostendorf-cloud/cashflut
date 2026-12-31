@@ -225,11 +225,17 @@ onUnmounted(cancelPress)
           }}</span>
         </h3>
         <div class="flex items-center justify-between gap-2 p-3 md:gap-4">
-          <div v-if="selectable || grouped" class="relative flex size-8 shrink-0 items-center justify-center">
+          <div
+            data-testid="booking-mark"
+            v-if="selectable || grouped"
+            class="relative flex size-8 shrink-0 items-center justify-center"
+          >
             <div
               :class="
                 selectable &&
-                (selected.length ? 'invisible' : 'group-focus-within:invisible md:group-hover:invisible')
+                (selected.length
+                  ? 'invisible'
+                  : 'group-has-[label:focus-within]:invisible md:group-hover:invisible')
               "
             >
               <CategoryMark v-if="mark(item.category_id)" :mark="mark(item.category_id)" />
@@ -238,7 +244,8 @@ onUnmounted(cancelPress)
             <label
               v-if="selectable"
               :class="
-                !selected.length && 'opacity-0 md:group-hover:opacity-100 group-focus-within:opacity-100'
+                !selected.length &&
+                'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100 md:group-hover:pointer-events-auto md:group-hover:opacity-100'
               "
               class="absolute flex size-8 shrink-0 items-center justify-center max-md:size-11"
             >

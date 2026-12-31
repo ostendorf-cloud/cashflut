@@ -654,7 +654,11 @@ test.describe('signed in', () => {
     await page.goto('/en-US/transactions')
     await page.reload()
     const row = page.getByRole('listitem').filter({ hasText: 'Green Grocer' }).first()
-    await expect(row.locator('[style*="category-violet"] svg.lucide-sun')).toHaveCount(1)
+    const mark = row.locator('[data-category-icon]')
+    await expect(mark).toHaveAttribute('data-category-icon', 'sun')
+    await expect
+      .poll(() => mark.evaluate((element) => (element instanceof HTMLElement ? element.style.color : '')))
+      .toBe('var(--category-violet)')
   })
 
   test('keeps the personal cutoff when switching the report month', async ({ page }) => {
@@ -3269,6 +3273,46 @@ test.describe('signed in', () => {
       .press('Enter')
     await expect(rows).toHaveCount(1)
     await expect(rows.first()).toBeFocused()
+  })
+
+  test.describe('touch selection', () => {
+    test.use({ hasTouch: true, viewport: { width: 360, height: 800 } })
+
+    test('only a long press selects a booking through its mark', async ({ page }) => {
+      await page.goto('/en-US/transactions')
+      const row = page.getByRole('list', { name: 'Booked' }).getByRole('listitem').first()
+      const box = row.getByRole('checkbox')
+      const mark = row.getByTestId('booking-mark')
+      await mark.scrollIntoViewIfNeeded()
+      const { x, y } = await mark.evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      })
+      await page.touchscreen.tap(x, y)
+      await expect(box).not.toBeChecked()
+
+      const session = await page.context().newCDPSession(page)
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', offset = 0) =>
+        session.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: type === 'touchEnd' ? [] : [{ x, y: y + offset }],
+        })
+      await page.clock.install()
+      await touch('touchStart')
+      await touch('touchMove', -80)
+      await page.clock.fastForward(600)
+      await touch('touchEnd')
+      await expect(box).not.toBeChecked()
+      await expect(page).toHaveURL('/en-US/transactions')
+
+      await page.reload()
+      await mark.scrollIntoViewIfNeeded()
+      await touch('touchStart')
+      await page.clock.fastForward(600)
+      await touch('touchEnd')
+      await expect(box).toBeChecked()
+      await expect(page).toHaveURL('/en-US/transactions')
+    })
   })
 
   test('cancels selection on scroll and keeps a long press on the list', async ({ page }) => {
