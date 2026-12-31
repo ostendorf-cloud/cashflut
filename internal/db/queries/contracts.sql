@@ -27,65 +27,122 @@ LIMIT 5000;
 
 -- name: ListCharges :many
 -- The booked outgoing payments from a day on that can be part of a contract: restricted rows need an exact match. saving says that the category is one of saving.
-SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
-       CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
-           JOIN accounts counterpart ON counterpart.id = other.account_id
-           JOIN spaces sp ON sp.id = counterpart.space_id
-           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
-           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
-           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
-           WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
-                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
-             AND other.booking_date = t.booking_date AND other.amount = -t.amount
-             AND other.currency = t.currency AND other.account_id <> t.account_id
-             AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
-       ) ELSE false END::boolean AS paired,
-       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
+WITH page AS MATERIALIZED (
+    SELECT k.kind AS category_kind,
+       t.id, t.account_id, t.space_id, t.booking_date, t.amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban,
        COALESCE(k.kind = 'saving', false)::boolean AS saving, t.created_at,
        (CASE WHEN t.source = 'manual' THEN 'manual'
              WHEN t.source = 'bank' OR t.matched_key IS NOT NULL THEN 'bank'
              ELSE t.import_id::text END)::text AS origin
-FROM enabled_transactions t
-JOIN accounts a ON a.id = t.account_id
-LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
-WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
-  AND t.amount < 0
-  AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND (sqlc.narg('after_date')::text IS NULL
-       OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
-ORDER BY t.booking_date, t.id
-LIMIT sqlc.arg(max_rows);
+    FROM enabled_transactions t
+    JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
+    WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
+      AND t.amount < 0
+      AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
+      AND (sqlc.narg('after_date')::text IS NULL
+           OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
+    ORDER BY t.booking_date, t.id
+    LIMIT sqlc.arg(max_rows)
+), transfer_keys AS (
+    SELECT DISTINCT booking_date, currency, -amount AS amount
+    FROM page WHERE category_kind = 'transfer'
+), candidates AS MATERIALIZED (
+    -- Read each day and currency before matching amounts, even when every amount differs.
+    SELECT other.booking_date, other.currency, other.amount, other.account_id
+    FROM (SELECT DISTINCT booking_date, currency FROM transfer_keys) days
+    JOIN enabled_transactions other ON other.booking_date = days.booking_date AND other.currency = days.currency
+    JOIN categories kind ON kind.id = other.category_id AND kind.kind = 'transfer'
+), eligible AS MATERIALIZED (
+    SELECT c.account_id, c.currency
+    FROM (SELECT DISTINCT account_id, currency FROM candidates) c
+    JOIN accounts counterpart ON counterpart.id = c.account_id
+    JOIN spaces sp ON sp.id = counterpart.space_id
+    LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
+    JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = c.currency
+    JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+    WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
+                ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+      AND counterpart.kind IN ('current','cash','card','savings')
+), pairs AS MATERIALIZED (
+    SELECT c.booking_date, c.currency, c.amount, array_agg(DISTINCT c.account_id) AS accounts
+    FROM candidates c
+    JOIN eligible e ON e.account_id = c.account_id AND e.currency = c.currency
+    -- IS TRUE keeps the key lookup hashable when row-level security leads to low row estimates.
+    WHERE ((c.booking_date, c.currency, c.amount) IN (SELECT booking_date, currency, amount FROM transfer_keys)) IS TRUE
+    GROUP BY c.booking_date, c.currency, c.amount
+)
+SELECT (COALESCE(t.category_kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       -- A match fails only when the source owns every counterpart for this key.
+       CASE WHEN t.category_kind = 'transfer' THEN
+           (t.booking_date, t.currency, -t.amount) IN (SELECT booking_date, currency, amount FROM pairs)
+           AND (t.booking_date, t.currency, -t.amount, t.account_id) NOT IN (
+               SELECT booking_date, currency, amount, accounts[1] FROM pairs WHERE cardinality(accounts) = 1
+           )
+       ELSE false END::boolean AS paired,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
+       t.currency, t.category_id, t.category_name, t.counterparty_name, t.counterparty_iban, t.account_iban,
+       t.saving, t.created_at, t.origin
+FROM page t
+ORDER BY t.booking_date, t.id;
 
 -- name: ListIncome :many
 -- The incoming payments, with the exclusions, paging and order of ListCharges.
-SELECT (COALESCE(k.kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
-       CASE WHEN k.kind = 'transfer' THEN EXISTS (
-           SELECT 1 FROM enabled_transactions other JOIN categories kind ON kind.id = other.category_id
-           JOIN accounts counterpart ON counterpart.id = other.account_id
-           JOIN spaces sp ON sp.id = counterpart.space_id
-           LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
-           JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = other.currency
-           JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
-           WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
-                       ELSE sp.kind = 'personal' OR sh.percent > 0 END)
-             AND other.booking_date = t.booking_date AND other.amount = -t.amount
-             AND other.currency = t.currency AND other.account_id <> t.account_id
-             AND kind.kind = 'transfer' AND counterpart.kind IN ('current','cash','card','savings')
-       ) ELSE false END::boolean AS paired,
-       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
+WITH page AS MATERIALIZED (
+    SELECT k.kind AS category_kind,
+       t.id, t.account_id, t.space_id, t.booking_date, t.amount,
        t.currency, t.category_id, COALESCE(k.name, k.key, '')::text AS category_name, t.counterparty_name, t.counterparty_iban, COALESCE(a.iban, '')::text AS account_iban
-FROM enabled_transactions t
-JOIN accounts a ON a.id = t.account_id
-LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
-WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
-  AND t.amount > 0
-  AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
-  AND (sqlc.narg('after_date')::text IS NULL
-       OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
-ORDER BY t.booking_date, t.id
-LIMIT sqlc.arg(max_rows);
+    FROM enabled_transactions t
+    JOIN accounts a ON a.id = t.account_id
+    LEFT JOIN categories k ON k.space_id = t.space_id AND k.id = t.category_id
+    WHERE t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
+      AND t.amount > 0
+      AND (t.booking_date >= CAST(CAST(sqlc.arg(from_date) AS text) AS date) OR EXISTS (SELECT 1 FROM payment_assignments p WHERE p.transaction_id=t.id))
+      AND (sqlc.narg('after_date')::text IS NULL
+           OR (t.booking_date, t.id) > (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
+    ORDER BY t.booking_date, t.id
+    LIMIT sqlc.arg(max_rows)
+), transfer_keys AS (
+    SELECT DISTINCT booking_date, currency, -amount AS amount
+    FROM page WHERE category_kind = 'transfer'
+), candidates AS MATERIALIZED (
+    -- Read each day and currency before matching amounts, even when every amount differs.
+    SELECT other.booking_date, other.currency, other.amount, other.account_id
+    FROM (SELECT DISTINCT booking_date, currency FROM transfer_keys) days
+    JOIN enabled_transactions other ON other.booking_date = days.booking_date AND other.currency = days.currency
+    JOIN categories kind ON kind.id = other.category_id AND kind.kind = 'transfer'
+), eligible AS MATERIALIZED (
+    SELECT c.account_id, c.currency
+    FROM (SELECT DISTINCT account_id, currency FROM candidates) c
+    JOIN accounts counterpart ON counterpart.id = c.account_id
+    JOIN spaces sp ON sp.id = counterpart.space_id
+    LEFT JOIN account_shares sh ON sh.account_id = counterpart.id AND sh.user_id = @user_id
+    JOIN account_currencies units ON units.account_id = counterpart.id AND units.currency = c.currency
+    JOIN LATERAL cashflut_account_value(counterpart.id, units.currency, 'infinity') balance ON balance.amount IS NOT NULL
+    WHERE (CASE WHEN @household::boolean THEN sp.kind = 'household'
+                ELSE sp.kind = 'personal' OR sh.percent > 0 END)
+      AND counterpart.kind IN ('current','cash','card','savings')
+), pairs AS MATERIALIZED (
+    SELECT c.booking_date, c.currency, c.amount, array_agg(DISTINCT c.account_id) AS accounts
+    FROM candidates c
+    JOIN eligible e ON e.account_id = c.account_id AND e.currency = c.currency
+    -- IS TRUE keeps the key lookup hashable when row-level security leads to low row estimates.
+    WHERE ((c.booking_date, c.currency, c.amount) IN (SELECT booking_date, currency, amount FROM transfer_keys)) IS TRUE
+    GROUP BY c.booking_date, c.currency, c.amount
+)
+SELECT (COALESCE(t.category_kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+       -- A match fails only when the source owns every counterpart for this key.
+       CASE WHEN t.category_kind = 'transfer' THEN
+           (t.booking_date, t.currency, -t.amount) IN (SELECT booking_date, currency, amount FROM pairs)
+           AND (t.booking_date, t.currency, -t.amount, t.account_id) NOT IN (
+               SELECT booking_date, currency, amount, accounts[1] FROM pairs WHERE cardinality(accounts) = 1
+           )
+       ELSE false END::boolean AS paired,
+       t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
+       t.currency, t.category_id, t.category_name, t.counterparty_name, t.counterparty_iban, t.account_iban
+FROM page t
+ORDER BY t.booking_date, t.id;
 
 -- name: CountContracts :one
 SELECT count(*) FROM contracts WHERE space_id = @space_id;
