@@ -10,6 +10,16 @@ import {
   ChartLine,
   Landmark,
 } from '@lucide/vue'
+const kindTones = {
+  current: 'blue',
+  savings: 'teal',
+  fixed_term: 'indigo',
+  card: 'red',
+  loan: 'amber',
+  cash: 'green',
+  depot: 'violet',
+  other: 'slate',
+} as const
 const icons = {
   current: WalletCards,
   savings: PiggyBank,
@@ -77,7 +87,7 @@ const kinds = computed(() => {
       ...k,
       width,
       x,
-      tone: reportTone(Object.keys(icons).indexOf(k.kind).toString(16)),
+      tone: kindTones[k.kind],
       change: changes.length === k.count ? reportSum(...changes) : null,
     }
   })
@@ -172,7 +182,7 @@ const currencyOptions = computed(() =>
               <dl v-if="figures[0]" class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
                 <div class="w-full">
                   <dt>{{ figures[0].name }}</dt>
-                  <dd class="text-3xl font-semibold text-foreground">
+                  <dd class="text-3xl font-semibold text-foreground min-[901px]:text-4xl">
                     {{ money(figures[0].value, currency) }}
                   </dd>
                 </div>

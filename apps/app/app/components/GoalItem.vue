@@ -13,6 +13,13 @@ const { money, day, percent } = useFormat()
 const amount = (value: string) => money(value, props.goal.currency)
 const accounts = useAccountsQuery()
 const linked = computed(() => accounts.data.value?.items.find((a) => a.id === props.goal.account_id))
+const source = computed(() => {
+  const goal = props.goal
+  if (goal.state === 'unlinked') return t('goals.state.unlinked')
+  if (!goal.account_id) return t('reports.manual')
+  if (linked.value) return linked.value.name
+  return accounts.error.value || accounts.data.value ? t('reports.accountUnavailable') : t('states.loading')
+})
 const nameId = useId()
 </script>
 
@@ -42,9 +49,7 @@ const nameId = useId()
               <span
                 >{{ goal.name
                 }}<span class="block text-sm font-normal text-muted-foreground"
-                  >{{
-                    linked?.name ??
-                    (goal.state === 'unlinked' ? t('goals.state.unlinked') : t('reports.manual'))
+                  >{{ source
                   }}<template v-if="goal.due_on">
                     · {{ t('goals.dueOn', { date: day(goal.due_on) }) }}</template
                   ></span
@@ -57,13 +62,17 @@ const nameId = useId()
               <div
                 v-for="row in [
                   [t('goals.title'), goal.name],
-                  [
-                    t('reports.linked'),
-                    linked?.name ??
-                      (goal.state === 'unlinked' ? t('goals.accountGone') : t('reports.manual')),
-                  ],
+                  [t('reports.linked'), goal.state === 'unlinked' ? t('goals.accountGone') : source],
                   [t('reports.target'), amount(goal.amount)],
                   [t('statistics.figure.saved'), goal.saved ? amount(goal.saved) : t('goals.balanceUnknown')],
+                  [
+                    goal.after_tax ? t('interestTax.goal') : t('goals.interest'),
+                    goal.interest !== null ? amount(goal.interest) : null,
+                  ],
+                  [
+                    t('reports.tax'),
+                    goal.interest !== null && goal.after_tax ? amount(goal.estimated_tax) : null,
+                  ],
                   [t('reports.date'), goal.due_on ? day(goal.due_on) : null],
                   [t('reports.monthly'), goal.per_month ? amount(goal.per_month) : null],
                 ].filter((v) => v[1])"
@@ -74,13 +83,6 @@ const nameId = useId()
                 <dd class="text-right font-semibold">{{ row[1] }}</dd>
               </div>
             </dl>
-            <p v-if="goal.interest !== null" class="text-sm text-muted-foreground">
-              {{
-                goal.after_tax
-                  ? t('interestTax.goal', { amount: amount(goal.interest), tax: amount(goal.estimated_tax) })
-                  : t('goals.interest', { amount: amount(goal.interest) })
-              }}
-            </p>
             <div class="flex flex-wrap gap-2">
               <UiButton
                 variant="outline"
@@ -116,7 +118,7 @@ const nameId = useId()
       </h2>
       <strong v-if="goal.saved !== null" class="shrink-0">{{ percent(savedPercent(goal)) }}</strong>
     </div>
-    <StatisticsBar :tone="reportTone(goal.id)" :length="savedLength(goal)" />
+    <StatisticsBar v-if="goal.saved !== null" :tone="reportTone(goal.id)" :length="savedLength(goal)" />
     <div class="flex justify-between gap-2 text-xs text-muted-foreground">
       <span v-if="goal.saved !== null"
         ><strong class="text-foreground">{{ amount(goal.saved) }}</strong>

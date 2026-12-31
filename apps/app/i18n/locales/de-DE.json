@@ -200,7 +200,7 @@
     "period": "Geschätzte Auszahlungen von morgen bis zum 31. Dezember",
     "payout": "Brutto {gross} · Geschätzte Steuer {tax} · Netto {net}",
     "after": "Nach geschätzten Steuern von {tax}",
-    "goal": "Enthält {amount} erwartete Zinsen nach geschätzten Steuern von {tax}",
+    "goal": "Erwartete Zinsen nach Steuern",
     "course": "Die Prognose enthält Zinsen nach geschätzten Steuern. Die Spanne wird weiter, je weiter du vorausschaust."
   },
   "a11y": {
@@ -1720,10 +1720,10 @@
     "spentOf": "von {amount}",
     "left": "{amount} übrig",
     "overBy": "{amount} darüber",
-    "carried": "Darin {amount} Übertrag aus früheren Monaten.",
+    "carried": "Übertrag aus Vormonaten",
     "expected": {
-      "monthly": "Voraussichtlich bis Monatsende: {amount}",
-      "yearly": "Voraussichtlich bis Jahresende: {amount}"
+      "monthly": "Zum Monatsende erwartet",
+      "yearly": "Zum Jahresende erwartet"
     },
     "noExpectation": {
       "monthly": "Noch keine Prognose. Dafür sind 3 volle Monate an Umsätzen nötig.",
@@ -1856,7 +1856,7 @@
     "balanceUnknown": "Das Konto hat noch keinen bekannten Stand.",
     "dueOn": "bis {date}",
     "perMonth": "noch {amount} im Monat",
-    "interest": "Enthält {amount} erwartete Zinsen (Schätzung vor Steuern)",
+    "interest": "Erwartete Zinsen vor Steuern",
     "change": "Ändern",
     "chooseAgain": "Konto wählen",
     "source": {
@@ -2443,6 +2443,7 @@
     "shared": "Gemeinsame Konten",
     "share": "Konto teilen",
     "difference": "Differenz",
+    "overallDifference": "Beiträge abzüglich Kosten {balance}",
     "total": "Gemeinsame Kosten {cost} · Beiträge abzüglich Kosten {balance}",
     "lifetime": "Seit Beginn",
     "manual": "Manuell gespart",
@@ -2455,7 +2456,6 @@
     "afterSavings": "Bleibt nach dem Sparen",
     "members": "Haushalt mit {count} Person | Haushalt mit {count} Personen",
     "limit": "Limit",
-    "projection": "Erwartet",
     "estimate": "erwartet {amount}",
     "count": "{count} Budget | {count} Budgets",
     "attention": "Braucht dich",
@@ -2466,6 +2466,9 @@
     "regular": "Übliche und geplante Einnahmen",
     "scheduled": "Ohne Sparpläne",
     "includesTransfers": "Mit Umbuchungen",
-    "includesPlans": "Mit Sparplänen"
+    "includesPlans": "Mit Sparplänen",
+    "accountUnavailable": "Kontoname nicht verfügbar",
+    "tax": "Geschätzte Steuer",
+    "sharedCosts": "Gemeinsame Kosten"
   }
 }

@@ -179,7 +179,9 @@ const currencyOptions = computed(() =>
             ><template #summary
               ><div v-if="last" class="pr-9 text-sm text-muted-foreground">
                 {{ t('forecast.figure.end', { month: monthName(last.month) }) }}
-                <p class="text-3xl font-semibold text-foreground">{{ amount(last.amount) }}</p>
+                <p class="text-3xl font-semibold text-foreground min-[901px]:text-4xl">
+                  {{ amount(last.amount) }}
+                </p>
                 {{ t('forecast.between', { low: amount(last.low), high: amount(last.high) }) }}
               </div></template
             ></ForecastCourse

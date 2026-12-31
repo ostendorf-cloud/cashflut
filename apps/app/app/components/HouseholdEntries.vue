@@ -203,14 +203,11 @@ async function changePicture(id: string, file?: File) {
               line.shared_cost && line.balance && comparison.data.value[index - 1]?.currency !== line.currency
             "
           >
-            <dt class="text-lg font-semibold">
-              {{
-                t('reports.total', {
-                  cost: money(line.shared_cost, line.currency),
-                  balance: signedMoney(line.balance, line.currency),
-                })
-              }}
-            </dt>
+            <dt class="text-sm text-muted-foreground">{{ t('reports.sharedCosts') }}</dt>
+            <dd class="text-[26px] font-semibold">{{ money(line.shared_cost, line.currency) }}</dd>
+            <dd class="text-sm text-muted-foreground">
+              {{ t('reports.overallDifference', { balance: signedMoney(line.balance, line.currency) }) }}
+            </dd>
             <dd v-if="line.total_shared_cost && line.total_balance" class="text-sm text-muted-foreground">
               <details>
                 <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>

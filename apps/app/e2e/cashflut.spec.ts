@@ -3163,8 +3163,8 @@ test.describe('signed in', () => {
     await expect(groceries).toContainText('€200.00 left')
     await groceries.getByRole('button').click()
     const panel = page.getByRole('dialog')
-    await expect(panel).toContainText('Includes €20.00 carried over')
-    await expect(panel).toContainText('Expected by the end of the month: €250.00')
+    await expect(panel.getByText('Carried over from earlier months').locator('..')).toContainText('€20.00')
+    await expect(panel.getByText('Expected by month end').locator('..')).toContainText('€250.00')
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
     await expect(page).not.toHaveURL(/budget=/)
@@ -3247,6 +3247,63 @@ test.describe('signed in', () => {
       await mock(request, 'recover')
       await retry.click()
       await expect(page.getByRole('heading', { level: 2, name: 'This month' })).toBeVisible()
+    })
+  })
+
+  for (const [locale, carry, interest, tax] of [
+    ['en-US', 'Carried over from earlier months', 'Expected interest after tax', 'Estimated tax'],
+    ['de-DE', 'Übertrag aus Vormonaten', 'Erwartete Zinsen nach Steuern', 'Geschätzte Steuer'],
+  ] as const) {
+    test(`shows carryover and taxed interest as separate rows in ${locale}`, async ({ page, request }) => {
+      await mock(request, 'report-demo')
+      await page.setViewportSize({ width: 360, height: 800 })
+      const panel = page.getByRole('dialog')
+      await page.goto(`/${locale}/budgets`)
+      await page
+        .getByRole('button', { name: /Lebensmittel/ })
+        .first()
+        .click()
+      await expect(panel.getByText(carry).locator('..').locator('dd')).toContainText('20')
+      await expectNoSidewaysScroll(page)
+      await page.goto(`/${locale}/goals`)
+      await page.getByRole('button', { name: /Sommerurlaub/ }).click()
+      await expect(panel.getByText(interest).locator('..').locator('dd')).toContainText('45')
+      await expect(panel.getByText(tax).locator('..').locator('dd')).toContainText('15')
+      await expectNoSidewaysScroll(page)
+    })
+  }
+
+  test.describe('while account names are unavailable', () => {
+    test.use({ allowStatuses: [401, 500] })
+    test('keeps linked savings distinct from manual zero and unknown balances', async ({ page }) => {
+      const gate = Promise.withResolvers<boolean>()
+      await page.route(/\/v1\/accounts(\?.*)?$/, async (route) => {
+        await gate.promise
+        await route.fulfill({ status: 500, json: { code: 'internal' } })
+      })
+      await page.route(/\/v1\/goals(\?.*)?$/, async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        Object.assign(data.items[0], { saved: '0.00' })
+        Object.assign(data.items[1], { state: 'unknown', saved: null })
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto('/en-US/goals')
+      const list = page.getByRole('main').getByRole('listitem')
+      const manual = list.filter({ hasText: 'Summer holiday' })
+      await expect(manual).toContainText('Manual savings')
+      await expect(manual.locator('rect[width="0%"]')).toHaveCount(1)
+      const linked = list.filter({ hasText: 'Emergency fund' })
+      await expect(linked).toContainText('Loading')
+      await expect(linked).toContainText('Balance unknown')
+      await expect(linked.locator('svg rect[width="100%"]')).toHaveCount(0)
+      await linked.getByRole('button').click()
+      const panel = page.getByRole('dialog')
+      await expect(panel).toContainText('Loading')
+      gate.resolve(true)
+      await expect(panel).toContainText('Account name unavailable')
+      await page.keyboard.press('Escape')
+      await expect(linked).toContainText('Account name unavailable')
     })
   })
 
@@ -4256,7 +4313,7 @@ test.describe('interest rates', () => {
 
     await page.goto('/en-US/goals')
     await page.locator('main button[data-ui-detail-trigger]').first().click()
-    await expect(page.getByText(/Includes .* expected interest \(estimate before tax\)/)).toBeVisible()
+    await expect(page.getByText('Expected interest before tax')).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
   })
@@ -4280,7 +4337,7 @@ test.describe('interest rates', () => {
 
     await page.goto('/de-DE/goals')
     await page.locator('main button[data-ui-detail-trigger]').first().click()
-    await expect(page.getByText(/Enthält .* erwartete Zinsen \(Schätzung vor Steuern\)/)).toBeVisible()
+    await expect(page.getByText('Erwartete Zinsen vor Steuern')).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
   })

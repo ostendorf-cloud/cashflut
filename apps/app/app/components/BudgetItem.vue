@@ -21,15 +21,13 @@ const facts = computed(() => {
   const b = props.budget
   return [
     { label: t('reports.limit'), value: amount(b.amount) },
+    ...(isSomething(b.carried) ? [{ label: t('budgets.carried'), value: amount(b.carried) }] : []),
     { label: t('reports.available'), value: amount(b.available) },
     { label: t('reports.spent'), value: amount(b.spent) },
     { label: t('reports.remaining'), value: amount(b.left) },
     {
-      label: t('reports.projection'),
-      value:
-        b.expected === null
-          ? t(`budgets.noExpectation.${b.period}`)
-          : t(`budgets.expected.${b.period}`, { amount: amount(b.expected) }),
+      label: t(`budgets.expected.${b.period}`),
+      value: b.expected === null ? t(`budgets.noExpectation.${b.period}`) : amount(b.expected),
     },
   ]
 })
@@ -69,9 +67,6 @@ const facts = computed(() => {
                 <dd class="text-right font-semibold">{{ row.value }}</dd>
               </div>
             </dl>
-            <p v-if="isSomething(budget.carried)">
-              {{ t('budgets.carried', { amount: amount(budget.carried) }) }}
-            </p>
             <StatisticsBar
               :color="mark(budget.category_id)?.color"
               :length="spentLength(budget)"
@@ -128,7 +123,7 @@ const facts = computed(() => {
         {{ t(budgetStateKey(budget.state)) }}
       </UiBadge>
     </div>
-    <p class="order-1 text-xl font-semibold">
+    <p class="order-1 text-2xl font-semibold">
       {{
         isNegative(budget.left)
           ? t('budgets.overBy', { amount: amount(withoutSign(budget.left)) })

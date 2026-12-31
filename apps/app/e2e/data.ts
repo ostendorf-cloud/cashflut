@@ -1018,6 +1018,9 @@ export function reportExamples(state: State, now: number) {
   const [trip, fund, bike] = state.goals
   Object.assign(trip!, {
     name: 'Sommerurlaub',
+    interest: '45.00',
+    after_tax: true,
+    estimated_tax: '15.00',
     account_id: id(105),
     amount: '5000.00',
     saved: '3120.00',
@@ -1062,7 +1065,8 @@ export function reportExamples(state: State, now: number) {
         space_id,
         period: n === 10 ? 'yearly' : 'monthly',
         carry_over: n === 13,
-        amount,
+        amount: n === 13 ? '430.00' : amount,
+        carried: n === 13 ? '20.00' : '0.00',
         available: amount,
         spent,
         left,

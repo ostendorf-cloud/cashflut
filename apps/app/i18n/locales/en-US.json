@@ -200,7 +200,7 @@
     "period": "Estimated payments from tomorrow through December 31",
     "payout": "Gross {gross} · Estimated tax {tax} · Net {net}",
     "after": "After estimated tax of {tax}",
-    "goal": "Includes {amount} expected interest after estimated tax of {tax}",
+    "goal": "Expected interest after tax",
     "course": "The forecast includes interest after estimated tax. The range widens as you look further ahead."
   },
   "a11y": {
@@ -1720,10 +1720,10 @@
     "spentOf": "spent of {amount}",
     "left": "{amount} left",
     "overBy": "{amount} over",
-    "carried": "Includes {amount} carried over from earlier months.",
+    "carried": "Carried over from earlier months",
     "expected": {
-      "monthly": "Expected by the end of the month: {amount}",
-      "yearly": "Expected by the end of the year: {amount}"
+      "monthly": "Expected by month end",
+      "yearly": "Expected by year end"
     },
     "noExpectation": {
       "monthly": "No expected end yet. It needs 3 full months of history.",
@@ -1856,7 +1856,7 @@
     "balanceUnknown": "The account has no known balance yet.",
     "dueOn": "Reach it by {date}",
     "perMonth": "Save {amount} a month",
-    "interest": "Includes {amount} expected interest (estimate before tax)",
+    "interest": "Expected interest before tax",
     "change": "Change",
     "chooseAgain": "Choose an account",
     "source": {
@@ -2443,6 +2443,7 @@
     "shared": "Shared accounts",
     "share": "Share an account",
     "difference": "Difference",
+    "overallDifference": "Contributions less costs {balance}",
     "total": "Shared costs {cost} · contributions less costs {balance}",
     "lifetime": "Since the beginning",
     "manual": "Manual savings",
@@ -2455,7 +2456,6 @@
     "afterSavings": "Left after saving",
     "members": "Household of {count} person | Household of {count} people",
     "limit": "Limit",
-    "projection": "Expected",
     "estimate": "Expected {amount}",
     "count": "{count} budget | {count} budgets",
     "attention": "Needs attention",
@@ -2466,6 +2466,9 @@
     "regular": "Usual and scheduled income",
     "scheduled": "Excluding savings plans",
     "includesTransfers": "Including transfers",
-    "includesPlans": "Including savings plans"
+    "includesPlans": "Including savings plans",
+    "accountUnavailable": "Account name unavailable",
+    "tax": "Estimated tax",
+    "sharedCosts": "Shared costs"
   }
 }
