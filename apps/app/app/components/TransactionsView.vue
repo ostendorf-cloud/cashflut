@@ -345,19 +345,19 @@ onMounted(async () => {
         /></label>
         <SelectField
           v-model="account"
-          class="min-w-0 [&_label]:sr-only"
+          class="min-w-0 [&_label]:sr-only max-lg:[&_select]:pl-2"
           :label="t('transactions.filter.account')"
           :options="accountOptions"
         />
         <SelectField
           v-model="month"
-          class="min-w-0 [&_label]:sr-only"
+          class="min-w-0 [&_label]:sr-only max-lg:[&_select]:pl-2"
           :label="t('statistics.filter.month')"
           :options="periods"
         />
         <UiButton
           type="button"
-          class="max-md:h-11 max-lg:px-2"
+          class="max-md:h-11 max-lg:has-[>svg]:px-2"
           variant="outline"
           :aria-expanded="expanded"
           @click="expanded = !expanded"
