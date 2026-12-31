@@ -4169,3 +4169,41 @@ test.describe('interest rates', () => {
     await expectAccessible(page)
   })
 })
+
+test.describe('when a budget change fails', () => {
+  test.use({ allowStatuses: [401, 500] })
+
+  test('keeps the edited limit until the retry succeeds', async ({ context, page, request }) => {
+    await signIn(context)
+    await page.goto('/en-US/budgets')
+    await page
+      .getByRole('button', { name: /Details for .*Groceries/ })
+      .first()
+      .click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: /Change .*Groceries/ }).click()
+    const limit = dialog.getByLabel('Limit')
+    await limit.fill('875')
+    await page.route(
+      '**/v1/budgets/*',
+      (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          headers: {
+            'Access-Control-Allow-Origin': appOrigin,
+            'Access-Control-Allow-Credentials': 'true',
+          },
+          json: { title: 'Failed', status: 500, code: 'internal' },
+        }),
+      { times: 1 },
+    )
+    const save = dialog.getByRole('button', { name: 'Save' })
+    await save.click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await expect(limit).toHaveValue('875')
+    await save.click()
+    await expect(dialog).toBeHidden()
+    expect(await sent(request)).toMatchObject({ amount: '875' })
+  })
+})
