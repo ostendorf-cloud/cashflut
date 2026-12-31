@@ -110,6 +110,7 @@ const defaults = (): Schemas['AccountArrangements'] => ({
   arrangements: [],
 })
 let layouts = defaults()
+let counting: Schemas['HouseholdCounting']['mode'] = 'share'
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let personalGroups: Schemas['RecipientGroup'][] = []
 let dismissedIncome: Schemas['RecurringRow'][] = []
@@ -577,6 +578,7 @@ function act(action: string) {
     }
   }
   if (action === 'reset') {
+    counting = 'share'
     claim = undefined
     resetAccount()
     layouts = defaults()
@@ -985,6 +987,39 @@ createServer(async (request, response) => {
     }
     return send(response, 200, layouts)
   }
+  if (resource === 'household-counting') {
+    if (method === 'PUT') {
+      counting = (body as Schemas['HouseholdCounting']).mode
+      return send(response, 204)
+    }
+    return send(response, 200, {
+      mode: counting,
+      share: [
+        {
+          net_worth: '24845.68',
+          monthly: {
+            currency: 'EUR',
+            income: '0',
+            fixed: '32.99',
+            savings: '0',
+            remaining: '-32.99',
+          },
+        },
+      ],
+      contributions: [
+        {
+          net_worth: '24310',
+          monthly: {
+            currency: 'EUR',
+            income: '0',
+            fixed: '812.99',
+            savings: '0',
+            remaining: '-812.99',
+          },
+        },
+      ],
+    })
+  }
   if (resource === 'overview-settings') {
     settings = body as Schemas['OverviewSettings']
     return send(response, 204)
@@ -1031,7 +1066,13 @@ createServer(async (request, response) => {
     const q = url.searchParams
     const household = q.get('view') === 'household'
     const costs = state.contracts
-      .filter((c) => !c.ended && (!household || c.space_id === householdSpace.id))
+      .filter(
+        (c) =>
+          !c.ended &&
+          (household
+            ? c.space_id === householdSpace.id
+            : counting !== 'contributions' || c.space_id !== householdSpace.id),
+      )
       .map((c) => ({
         ...c,
         direction: 'cost',
@@ -1042,7 +1083,34 @@ createServer(async (request, response) => {
         amount: household ? c.amount : c.my_amount,
         monthly: household ? c.amount : c.my_amount,
       }))
+    const joint = state.accounts.find((a) => a.space.id === householdSpace.id)
+    const dues =
+      reports && joint && (household || counting === 'contributions')
+        ? [
+            {
+              id: id(811),
+              account_id: joint.id,
+              account: joint.name,
+              name: household ? 'Alex' : joint.name,
+              user_id: alex.user_id,
+              direction: household ? 'income' : 'cost',
+              amount: '800.00',
+              monthly: '800.00',
+              full_amount: '800.00',
+              category_id: undefined,
+              category: '',
+              currency: 'EUR',
+              saving: false,
+              estimate: false,
+              interval: 'monthly',
+              next_due_on: '2027-01-01',
+              counterparty_name: '',
+              counterparty_iban: '',
+            },
+          ]
+        : []
     const entries = [
+      ...dues,
       ...costs,
       ...receipts
         .filter(

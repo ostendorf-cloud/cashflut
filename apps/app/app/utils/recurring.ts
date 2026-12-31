@@ -25,7 +25,7 @@ export function paymentRows(
   const rows: PaymentRow[] = []
   for (const row of report.rows ?? []) {
     if (row.estimate) continue
-    if (row.direction === 'income') {
+    if (row.direction === 'income' || row.user_id || row.person_id) {
       rows.push(row)
       continue
     }

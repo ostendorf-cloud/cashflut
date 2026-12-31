@@ -770,6 +770,12 @@ export function useMutations(onSorted?: () => Promise<void>) {
     onSettled: () => refresh('tax'),
   })
 
+  const saveCounting = useMutation({
+    mutation: async (settings: Schemas['HouseholdCounting']) => {
+      await $api.PUT('/v1/household-counting', { body: settings })
+    },
+    onSuccess: () => reread('household', 'statistics', 'contracts', 'accounts'),
+  })
   const saveOverview = useMutation({
     mutation: async (settings: Schemas['OverviewSettings']) => {
       await $api.PUT('/v1/overview-settings', { body: settings })
@@ -807,6 +813,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     onSuccess: () => reread('contracts'),
   })
   return {
+    saveCounting,
     saveOverview,
     changeRecipient,
     choosePayment,

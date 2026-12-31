@@ -69,7 +69,7 @@
     "comparison": "Contributions and costs",
     "month": "Booking month",
     "empty": "Share an account with the household to compare payments.",
-    "figures": "Paid {paid} · Cost share {cost}",
+    "figures": "{paid} of {cost}",
     "all": "All time · Paid {paid} · Cost share {cost}",
     "target": "Contribution from",
     "generic": "No assignment",
@@ -719,6 +719,40 @@
       "nameOrPurpose": "Fill in the name or the purpose.",
       "saved": "The transaction is saved."
     }
+  },
+  "counting": {
+    "transfers": "Your household contribution",
+    "own": "Your contracts",
+    "contracts": "Household contracts",
+    "receipts": "Contributions",
+    "title": "How your household counts",
+    "private": "This applies only to your personal view. Other members choose for themselves.",
+    "payments": "Count my contributions",
+    "paymentsHint": "Money you transfer to a household account counts as spending.",
+    "share": "Count my share",
+    "shareHint": "Your share applies to what the household owns and pays.",
+    "spending": "Your transfers appear as spending and contracts",
+    "excluded": "Household accounts stay out of your net worth",
+    "household": "You can see rent and utilities under Household",
+    "costs": "Your share of contracts and expenses",
+    "balances": "Your share of household balances",
+    "once": "Your transfers do not count twice",
+    "effect": "What changes",
+    "worth": "Your net worth",
+    "with": "including your share of household accounts",
+    "without": "excluding household accounts",
+    "fixed": "Your monthly fixed costs",
+    "sharedCosts": "your contracts and your share of shared contracts",
+    "ownCosts": "your contracts and regular contributions",
+    "remaining": "Left each month",
+    "after": "after saving {amount}",
+    "missing": "Balance missing",
+    "none": "There are no amounts for this choice yet.",
+    "history": "If a booking has no recorded share, your current share applies. The household comparison always uses current shares.",
+    "settle": "{from} pays {to}",
+    "home": "Household",
+    "part": "Household contracts, your share",
+    "options": "Filters, suggestions and totals"
   },
   "household": {
     "title": "Household",
@@ -1565,7 +1599,7 @@
   "contracts": {
     "transferWarning": "I agree to transfer the documents to {manager}. They can take the files to another household and share them there. I may lose access.",
     "title": "Contracts",
-    "description": "Compare recurring expenses and income and see how much you have left each month.",
+    "description": "Your regular payments and income.",
     "add": "Add contract",
     "edit": "Change",
     "saving": "Saving",
@@ -1576,7 +1610,7 @@
     "cancelBy": "Give notice by {date}",
     "view": {
       "label": "View",
-      "person": "My contracts"
+      "person": "Personal"
     },
     "empty": {
       "title": "No contracts yet",

@@ -173,6 +173,7 @@ async function leave() {
     </template>
 
     <div v-if="data" class="grid grid-cols-1 items-start gap-6">
+      <HouseholdCounting :accounts="shared" />
       <UiSkeleton v-if="invitationStatus === 'loading'" class="h-16" />
       <UiAlert v-if="invitations.error.value" variant="destructive" role="alert">
         <UiAlertDescription>

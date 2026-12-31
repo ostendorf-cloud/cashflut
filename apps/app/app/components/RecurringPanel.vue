@@ -7,6 +7,7 @@ const { t } = useI18n()
 const { money, schedule, day } = useFormat()
 const localePath = useLocalePath()
 const cost = computed(() => props.item.contract)
+const readOnly = computed(() => props.item.direction === 'cost' && !cost.value)
 const history = props.item.person_id || props.item.user_id ? null : usePayments(() => props.item.id, 3)
 const session = useSessionStore()
 const share = computed(() =>
@@ -19,15 +20,16 @@ const share = computed(() =>
 </script>
 <template>
   <p class="text-xl font-semibold">
-    <SignedAmount :amount="item.amount" :currency="item.currency" :expense="!!cost" />
+    <SignedAmount :amount="item.amount" :currency="item.currency" :expense="item.direction === 'cost'" />
   </p>
   <p>
     {{ schedule(item) }}
     <template v-if="item.next_due_on">
-      · {{ cost ? t('recurring.sort.next') : t('recurring.expected') }} {{ day(item.next_due_on) }}</template
+      · {{ item.direction === 'cost' ? t('recurring.sort.next') : t('recurring.expected') }}
+      {{ day(item.next_due_on) }}</template
     >
   </p>
-  <div class="flex flex-wrap gap-2">
+  <div v-if="!readOnly" class="flex flex-wrap gap-2">
     <UiButton @click="$emit('edit')"
       >{{ cost ? t('contracts.edit') : t('recurring.edit')
       }}<span class="sr-only">{{ item.name }}</span></UiButton
@@ -79,7 +81,7 @@ const share = computed(() =>
       t('payments.history')
     }}</NuxtLink>
   </section>
-  <UiButton variant="outline" @click="$emit('remove')"
+  <UiButton v-if="!readOnly" variant="outline" @click="$emit('remove')"
     >{{ cost ? t('contracts.delete.action') : t('recurring.remove')
     }}<span class="sr-only">{{ item.name }}</span></UiButton
   >

@@ -292,6 +292,47 @@ test.describe('signed in', () => {
       }
     }
   })
+
+  test('keeps household counting after reload and a refused change', async ({ page, allowStatuses }) => {
+    allowStatuses.push(403)
+    await page.goto('/en-US/household')
+    const share = page.getByRole('radio', { name: /Count my share/ })
+    const payments = page.getByRole('radio', { name: /Count my contributions/ })
+    await expect(share).toBeChecked()
+    await share.press('ArrowLeft')
+    await expect(payments).toBeChecked()
+    await expect(page.getByText(/24,310.00/)).toBeVisible()
+    await page.reload()
+    await expect(payments).toBeChecked()
+    await page.route('**/v1/household-counting', (route) =>
+      route.fulfill({
+        status: 403,
+        contentType: 'application/problem+json',
+        json: { code: 'forbidden', status: 403 },
+      }),
+    )
+    await share.click()
+    await expect(payments).toBeChecked()
+    await expect(page.getByText(/24,310.00/)).toBeVisible()
+  })
+  test('shows contribution schedules only in their scope', async ({ page, request }) => {
+    await mock(request, 'report-demo')
+    await page.goto('/de-DE/household')
+    await page.getByRole('radio', { name: /Meine Beiträge/ }).click()
+    await expect(page.getByText('812,99 €', { exact: true })).toBeVisible()
+    await page.goto('/de-DE/contracts')
+    const own = page.getByRole('region', { name: 'Dein Beitrag zum Haushalt' })
+    await expect(own).toContainText('800,00')
+    await own.getByRole('button').first().click()
+    const panel = page.getByRole('dialog')
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('button', { name: /Bearbeiten|Löschen/ })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('group', { name: 'Ansicht' }).getByRole('button', { name: 'Haushalt' }).click()
+    await expect(page).toHaveURL(/view=household/)
+    await expect(own).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Beiträge', exact: true })).toContainText('Alex')
+  })
   test('switches the account page when switching language by keyboard', async ({ page }) => {
     await page.goto('/en-US/account')
     await page.getByRole('button', { name: /Language/ }).press('Enter')
@@ -636,6 +677,7 @@ test.describe('signed in', () => {
     await dialog.getByLabel('Next due date').fill('2027-01-15')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toHaveCount(0)
+    await page.getByText('Filters, suggestions and totals', { exact: true }).click()
     await page.getByLabel('Sort by', { exact: true }).selectOption('name')
     await expect(page).toHaveURL(/sort=name/)
     await page.reload()
@@ -3067,6 +3109,7 @@ test.describe('signed in', () => {
 
   test('confirms, rejects and brings back a suggestion', async ({ page, request }) => {
     await page.goto('/en-US/contracts')
+    await page.getByText('Filters, suggestions and totals', { exact: true }).click()
     const suggestions = page.getByRole('region', { name: 'Suggestions', exact: true })
     await expect(suggestions.getByRole('listitem').filter({ hasText: 'Bike Insurance' })).toContainText(
       'Rests on 2 payments only',
@@ -3088,6 +3131,7 @@ test.describe('signed in', () => {
     await ask.getByRole('button', { name: 'Reject' }).click()
     await expect(suggestions).toHaveCount(0)
     await page.reload()
+    await page.getByText('Filters, suggestions and totals', { exact: true }).click()
     await expect(page.getByRole('region', { name: 'Rejected suggestions' })).toContainText('Bike Insurance')
     await page.getByRole('button', { name: 'Bring back Bike Insurance' }).click()
     await expect(suggestions).toContainText('Bike Insurance')
@@ -3236,6 +3280,7 @@ test.describe('signed in', () => {
 
   test('sums the own part and the household apart', async ({ page }) => {
     await page.goto('/en-US/contracts')
+    await page.getByText('Filters, suggestions and totals', { exact: true }).click()
     await page.locator('summary').filter({ hasText: 'Costs' }).click()
     const costs = page.getByRole('region', { name: 'Costs' })
     await expect(costs).toContainText('€395.88')
@@ -3244,8 +3289,9 @@ test.describe('signed in', () => {
     await page.keyboard.press('Escape')
     await page.locator('summary').filter({ hasText: 'Ended contracts' }).click()
     await expect(page.getByRole('region', { name: 'Ended contracts' })).toContainText('Old gym')
-    await page.getByLabel('View').selectOption('household')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page).toHaveURL('/en-US/contracts?view=household')
+    await page.getByText('Filters, suggestions and totals', { exact: true }).click()
     await page.locator('summary').filter({ hasText: 'Costs' }).click()
     await expect(costs).toContainText('€480.00')
     await page.reload()

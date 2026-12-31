@@ -69,7 +69,7 @@
     "comparison": "Beiträge und Kosten",
     "month": "Buchungsmonat",
     "empty": "Teile ein Konto mit dem Haushalt, um Zahlungen zu vergleichen.",
-    "figures": "Gezahlt {paid} · Kostenanteil {cost}",
+    "figures": "{paid} von {cost}",
     "all": "Insgesamt · Gezahlt {paid} · Kostenanteil {cost}",
     "target": "Beitrag von",
     "generic": "Keine Zuordnung",
@@ -719,6 +719,40 @@
       "nameOrPurpose": "Fülle den Namen oder den Verwendungszweck aus.",
       "saved": "Der Umsatz ist gespeichert."
     }
+  },
+  "counting": {
+    "transfers": "Dein Beitrag zum Haushalt",
+    "own": "Deine Verträge",
+    "contracts": "Verträge des Haushalts",
+    "receipts": "Beiträge",
+    "title": "So zählt der Haushalt bei dir",
+    "private": "Gilt nur für deine persönliche Ansicht. Andere Mitglieder wählen für sich selbst.",
+    "payments": "Meine Beiträge zählen",
+    "paymentsHint": "Was du auf ein Haushaltskonto überweist, ist für dich ausgegeben.",
+    "share": "Mein Anteil zählt",
+    "shareHint": "Von allem, was der Haushalt hat und zahlt, gehört dir dein Anteil.",
+    "spending": "Deine Überweisungen stehen als Ausgaben und Verträge bei dir",
+    "excluded": "Haushaltskonten zählen nicht zu deinem Vermögen",
+    "household": "Miete und Strom siehst du unter Haushalt",
+    "costs": "Dein Anteil an Verträgen und Ausgaben",
+    "balances": "Dein Anteil am Vermögen des Haushalts",
+    "once": "Deine Überweisungen zählen nicht extra",
+    "effect": "Das ändert sich dadurch",
+    "worth": "Dein Vermögen",
+    "with": "mit deinem Anteil an den Haushaltskonten",
+    "without": "ohne die Haushaltskonten",
+    "fixed": "Deine Fixkosten pro Monat",
+    "sharedCosts": "eigene Verträge und dein Anteil an gemeinsamen Verträgen",
+    "ownCosts": "eigene Verträge und regelmäßige Beiträge",
+    "remaining": "Bleibt dir pro Monat",
+    "after": "nach {amount} Sparen",
+    "missing": "Kontostand fehlt",
+    "none": "Für diese Auswahl gibt es noch keine Beträge.",
+    "history": "Fehlt der Anteil vom Buchungstag, gilt der heutige Anteil. Der Vergleich im Haushalt verwendet immer die heutigen Anteile.",
+    "settle": "{from} gleicht an {to} aus",
+    "home": "Haushalt",
+    "part": "Verträge des Haushalts, dein Anteil",
+    "options": "Filter, Vorschläge und Summen"
   },
   "household": {
     "title": "Haushalt",
@@ -1565,7 +1599,7 @@
   "contracts": {
     "transferWarning": "Ich übergebe die Dokumente an {manager}. Diese Person kann die Dateien in einen anderen Haushalt mitnehmen und dort teilen. Ich kann den Zugriff verlieren.",
     "title": "Verträge",
-    "description": "Vergleiche regelmäßige Ausgaben und Einnahmen und sieh, wie viel dir im Monat bleibt.",
+    "description": "Alles, was regelmäßig kommt und geht.",
     "add": "Vertrag anlegen",
     "edit": "Bearbeiten",
     "saving": "Sparen",
@@ -1576,7 +1610,7 @@
     "cancelBy": "Kündigen bis {date}",
     "view": {
       "label": "Ansicht",
-      "person": "Meine Verträge"
+      "person": "Persönlich"
     },
     "empty": {
       "title": "Noch keine Verträge",

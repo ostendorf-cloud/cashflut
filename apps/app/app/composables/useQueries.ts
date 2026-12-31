@@ -791,3 +791,13 @@ export function useAccountArrangementsQuery() {
     query: async ({ signal }) => body(await $api.GET('/v1/account-arrangements', { signal })),
   })
 }
+
+export function useHouseholdCounting() {
+  const { $api } = useNuxtApp()
+  const session = useSessionStore()
+  return useQuery({
+    key: () => ['household', session.household?.id ?? '', 'counting', session.me?.id ?? ''],
+    enabled: () => !!session.household,
+    query: async ({ signal }) => body(await $api.GET('/v1/household-counting', { signal })),
+  })
+}

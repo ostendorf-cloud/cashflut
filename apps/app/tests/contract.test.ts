@@ -220,3 +220,22 @@ it('merges omitted costs with reported costs for each sort and scope', () => {
     ).map((row) => row.id),
   ).toEqual(['b', 'a'])
 })
+
+it('keeps scheduled contributions without a private contract read-only', () => {
+  const entry = {
+    ...contract,
+    ends_on: undefined,
+    direction: 'cost' as const,
+    user_id: 'member',
+    full_amount: '800',
+    amount: '800',
+    monthly: '800',
+    estimate: false,
+    category: '',
+    account: 'Joint',
+  }
+  const report = { groups: [], totals: [], dismissed: [], rows: [entry] }
+  const rows = paymentRows(report, [], {}, () => 'Joint')
+  expect(rows).toEqual([entry])
+  expect(rows[0]?.contract).toBeUndefined()
+})
