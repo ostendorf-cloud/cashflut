@@ -10,9 +10,9 @@ const { monthName } = useFormat()
 </script>
 
 <template>
-  <div class="flex w-full items-center gap-2 sm:w-auto">
+  <div class="flex items-center rounded-lg border text-sm">
     <UiButton
-      variant="outline"
+      variant="ghost"
       size="icon"
       class="max-md:size-11"
       :aria-label="t('statistics.filter.previousMonth')"
@@ -20,11 +20,11 @@ const { monthName } = useFormat()
     >
       <ChevronLeft aria-hidden="true" />
     </UiButton>
-    <p class="min-w-0 flex-1 sm:min-w-36 text-center font-medium" aria-live="polite">
+    <p class="min-w-0 flex-1 text-center font-medium" aria-live="polite">
       <span class="sr-only">{{ t('statistics.filter.month') }}: </span>{{ monthName(month) }}
     </p>
     <UiButton
-      variant="outline"
+      variant="ghost"
       size="icon"
       class="max-md:size-11"
       :aria-label="t('statistics.filter.nextMonth')"

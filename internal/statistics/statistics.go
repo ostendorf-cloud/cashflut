@@ -131,10 +131,13 @@ func checkView(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view s
 	}
 }
 
-// course reads the balances at the end of the month that starts on day and of the 12 before it.
-func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string) ([]sqlcgen.ListBalanceCourseRow, error) {
+// course reads the balances at the end of the month that starts on day and the preceding 12 months or all history.
+func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string, all bool) ([]sqlcgen.ListBalanceCourseRow, error) {
+	if err := q.LimitBookingRead(ctx); err != nil {
+		return nil, fmt.Errorf("limit the balance read: %w", err)
+	}
 	rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{
-		Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
+		AllHistory: all, Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("add up the balances: %w", err)
@@ -171,7 +174,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string)
 		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{UserID: userID, View: view, Month: day}); err != nil {
 			return err
 		}
-		balances, err = s.course(ctx, q, userID, view, day)
+		balances, err = s.course(ctx, q, userID, view, day, false)
 		return err
 	})
 	if err != nil {

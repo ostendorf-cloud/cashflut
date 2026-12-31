@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 /** Use one integer scale even when a currency carries fractions of a cent. */
-function units(values: string[]) {
+export function units(values: string[]) {
   const scale = Math.max(...values.map((v) => v.split('.')[1]?.length ?? 0))
   const amounts = values.map((value) => {
     const [whole, fraction = ''] = value.split('.')

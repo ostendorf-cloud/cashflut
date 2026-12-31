@@ -620,6 +620,12 @@ func TestRecipientMembership(t *testing.T) {
 	if c.Recipients == nil || len(*c.Recipients) != 3 || len(c.Counterparties) != 2 {
 		t.Fatal("missing recipient sides or legacy counterparties")
 	}
+	for _, group := range *c.Recipients {
+		detail := p.recipient(group.TransactionId, "view=person&currency=EUR&from=2025-04&to=2025-04&side="+string(group.Side))
+		if group.Count == nil || *group.Count != detail.Count || fixed(t, group.Total) != fixed(t, detail.Total) {
+			t.Fatal("recipient group differs from its bookings")
+		}
+	}
 	p.do(http.MethodDelete, "/v1/recipient-groups/"+iban.Id.String(), nil, 204, nil)
 	if r = p.recipient(x.Id, query); r.Count != 3 {
 		t.Fatal("name did not take over")
@@ -706,4 +712,22 @@ func TestRecipientGroupLimits(t *testing.T) {
 	p.do(http.MethodDelete, item, nil, 204, nil)
 	extra.Remove = nil
 	p.do(http.MethodPost, path, extra, 201, &group)
+}
+
+func TestRecipientCategory(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	health := p.category(p.me.PersonalSpaceId, "health").Id
+	p.book(a.Id, "2025-02-01", "-1", "Market", health)
+	p.book(a.Id, "2025-02-02", "-1", "Market", health)
+	p.book(a.Id, "2025-02-03", "-100", "Market", p.category(p.me.PersonalSpaceId, "housing").Id)
+	c := p.currency("person", "2025-02", "EUR")
+	if c.Recipients == nil || len(*c.Recipients) != 1 {
+		t.Fatal("missing recipient")
+	}
+	r := (*c.Recipients)[0]
+	if r.CategoryId == nil || *r.CategoryId != health || r.Count == nil || *r.Count != 3 || fixed(t, r.Total) != "-102.00" {
+		t.Fatal("expected most frequent category and all counted payments")
+	}
 }

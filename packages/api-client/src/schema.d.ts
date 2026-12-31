@@ -4326,6 +4326,36 @@ export interface components {
         /** @description Amounts for one user or one entry, at current shares rounded per booking. */
         HouseholdComparison: {
             /**
+             * @description Paid minus assigned cost this month.
+             * @example 12.00
+             */
+            difference?: string;
+            /**
+             * @description Paid minus assigned cost since the beginning.
+             * @example 12.00
+             */
+            total_difference?: string;
+            /**
+             * @description All shared spending this month before allocation.
+             * @example 12.00
+             */
+            shared_cost?: string;
+            /**
+             * @description All shared spending before allocation.
+             * @example 12.00
+             */
+            total_shared_cost?: string;
+            /**
+             * @description All contributions minus shared spending this month.
+             * @example 12.00
+             */
+            balance?: string;
+            /**
+             * @description All contributions minus shared spending since the beginning.
+             * @example 12.00
+             */
+            total_balance?: string;
+            /**
              * Format: uuid
              * @description A member.
              * @example 01970000-0000-7000-8000-000000000003
@@ -7204,6 +7234,11 @@ export interface components {
         /** @description One scheduled receipt or cost for this view. */
         ForecastPayment: {
             /**
+             * @description Due less often than monthly under the terms on this date.
+             * @example true
+             */
+            infrequent?: boolean;
+            /**
              * @description Name of the entry.
              * @example Salary
              */
@@ -9060,8 +9095,54 @@ export interface components {
              */
             to: string;
         };
+        /** @description Monthly totals in one space and currency. */
+        BudgetSummary: {
+            /**
+             * Format: uuid
+             * @description Budget space.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            space_id: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Number of budgets.
+             * @example 4
+             */
+            count: number;
+            /**
+             * @description Budgets above available funds.
+             * @example 1
+             */
+            over: number;
+            /**
+             * @description Limits before carryover.
+             * @example 12.00
+             */
+            limits: string;
+            /**
+             * @description Limits with carryover.
+             * @example 12.00
+             */
+            available: string;
+            /**
+             * @description Spending so far.
+             * @example 12.00
+             */
+            spent: string;
+            /**
+             * @description Available less spending.
+             * @example 12.00
+             */
+            remaining: string;
+        };
         /** @description A page of Budget entries. */
         BudgetList: {
+            /** @description Monthly budgets across all pages by space and currency. */
+            monthly?: components["schemas"]["BudgetSummary"][];
             /** @description The entries. */
             items: components["schemas"]["Budget"][];
             /**
@@ -9394,6 +9475,11 @@ export interface components {
         };
         /** @description What usually changes the balance per month. */
         ForecastUsual: {
+            /**
+             * @description Monthly scheduled costs excluding savings over the next twelve full months.
+             * @example 12.00
+             */
+            costs?: string;
             /**
              * @description Average income excluding settled recurring payments.
              * @example 3000.00
@@ -10967,6 +11053,17 @@ export interface components {
         StatisticsRecipient: {
             /**
              * Format: uuid
+             * @description Most frequent assigned category among the payments, with ties in UUID order.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
+             * @description Payments in this group and month.
+             * @example 2
+             */
+            count?: number;
+            /**
+             * Format: uuid
              * @description Visible booking.
              * @example 01970000-0000-7000-8000-000000000001
              */
@@ -11254,8 +11351,24 @@ export interface components {
             /** @description These accounts, by name. */
             accounts: components["schemas"]["NetWorthAccount"][];
         };
+        /** @description Accounts of one kind. */
+        WorthKind: {
+            kind: components["schemas"]["AccountKind"];
+            /**
+             * @description Number of accounts.
+             * @example 2
+             */
+            count: number;
+            /**
+             * @description Signed subtotal if all values are known.
+             * @example 12.00
+             */
+            amount?: string;
+        };
         /** @description The net worth in one currency. */
         NetWorthCurrency: {
+            /** @description Accounts by kind in the chosen month. */
+            composition?: components["schemas"]["WorthKind"][];
             /**
              * @description ISO 4217.
              * @example EUR
@@ -11278,6 +11391,16 @@ export interface components {
         };
         /** @description The net worth at the end of a month, or today for the running one. */
         NetWorthMonth: {
+            /**
+             * @description Signed change since the previous month end.
+             * @example 12.00
+             */
+            change?: string;
+            /**
+             * @description Signed change since the same month last year.
+             * @example 12.00
+             */
+            year_change?: string;
             /**
              * @description The month.
              * @example 2026-01
@@ -11316,6 +11439,16 @@ export interface components {
         };
         /** @description What an account counts in the chosen month. */
         NetWorthAccount: {
+            /**
+             * @description Value at the previous month end.
+             * @example 12.00
+             */
+            previous?: string;
+            /**
+             * @description Signed change since the previous month end.
+             * @example 12.00
+             */
+            change?: string;
             /**
              * Format: uuid
              * @description The account.
@@ -19159,6 +19292,11 @@ export interface operations {
     getNetWorth: {
         parameters: {
             query: {
+                /**
+                 * @description Include history from the first record instead of the last thirteen months.
+                 * @example true
+                 */
+                all?: boolean;
                 /**
                  * @description Whose figures.
                  * @example person

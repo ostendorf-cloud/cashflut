@@ -41,6 +41,46 @@ var (
 	currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
 )
 
+// Summary holds all monthly limits in one space and currency before pagination.
+type Summary struct {
+	SpaceID                             uuid.UUID
+	Currency                            string
+	Count, Over                         int
+	Limits, Available, Spent, Remaining big.Rat
+}
+
+// Summaries preserves the order of the first budget in each group.
+func Summaries(rows []sqlcgen.ListBudgetsRow) []Summary {
+	type group struct {
+		space    uuid.UUID
+		currency string
+	}
+	indices := map[group]int{}
+	var result []Summary
+	for _, b := range rows {
+		if b.Period != Monthly {
+			continue
+		}
+		key := group{b.SpaceID, b.Currency}
+		i, found := indices[key]
+		if !found {
+			i = len(result)
+			indices[key] = i
+			result = append(result, Summary{SpaceID: b.SpaceID, Currency: b.Currency})
+		}
+		s := &result[i]
+		s.Count++
+		if b.State == "over" {
+			s.Over++
+		}
+		for sum, raw := range map[*big.Rat]string{&s.Limits: b.Amount, &s.Available: b.Available, &s.Spent: b.Spent, &s.Remaining: b.Remaining} {
+			value, _ := new(big.Rat).SetString(raw)
+			sum.Add(sum, value)
+		}
+	}
+	return result
+}
+
 // Service reads and changes budgets.
 type Service struct {
 	pool *pgxpool.Pool

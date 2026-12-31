@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { units } from './overview'
+
 // The choice of the statistics lives in the address, as the filters of the transactions do, so a
 // reload, a shared link and the way back from a list show the same figures.
 
@@ -193,4 +195,18 @@ export function recipientFilter(
       amount.startsWith('-') ? 'spending' : 'income',
     ),
   }
+}
+
+/** A zero baseline has no percentage change. Round only the final percentage. */
+export function spendingChange(current: string, baseline: string): string | null {
+  return percentage(current, baseline, true)
+}
+
+export function percentage(current: string, baseline: string, change = false): string | null {
+  if (!/[1-9]/.test(baseline) || baseline.startsWith('-')) return null
+  const { amounts } = units([current, baseline])
+  const before = amounts[1]!
+  const delta = amounts[0]! - (change ? before : 0n)
+  if (change && (delta < 0n ? -delta : delta) * 100n < before) return '0'
+  return String((delta * 200n + (delta < 0n ? -before : before)) / (2n * before))
 }

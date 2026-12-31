@@ -36,6 +36,9 @@ import {
   positions,
   seed,
   statisticsOf,
+  reportExamples,
+  reportStatistics,
+  reportList,
   type State,
 } from './data.ts'
 
@@ -111,6 +114,7 @@ let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] 
 let personalGroups: Schemas['RecipientGroup'][] = []
 let dismissedIncome: Schemas['RecurringRow'][] = []
 let receipts: Schemas['RecurringRow'][] = []
+let reports = false
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
 let counter = 5000
@@ -205,6 +209,34 @@ function previewOf(body: Record<string, unknown>) {
     unreadable: complete ? [{ line: 5, field: 'amount' }] : [],
     digest: 'digest-1',
   }
+}
+
+function recipientPayments(name: string, view: string, month: string) {
+  const payments = state.transactions.filter(
+    (t) =>
+      t.counterparty_name === name &&
+      t.booking_date.startsWith(month) &&
+      t.currency === 'EUR' &&
+      t.amount.startsWith('-') &&
+      state.accounts.some(
+        (a) =>
+          a.id === t.account_id &&
+          a.enabled !== false &&
+          (view === 'person' || a.space.id === householdSpace.id),
+      ),
+  )
+  const decimal = (n: bigint) => '-' + n / 100n + '.' + String(n % 100n).padStart(2, '0')
+  let total = 0n
+  const items = payments.map((transaction) => {
+    const [whole, fraction = ''] = transaction.amount.slice(1).split('.')
+    const cents = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2))
+    // Alex owns half of the joint demo account. Round each share separately.
+    const counted =
+      view === 'person' && transaction.space_id === householdSpace.id ? (cents + 1n) / 2n : cents
+    total += counted
+    return { transaction, counted_amount: decimal(counted) }
+  })
+  return { items, total: decimal(total) }
 }
 
 const page = <T>(items: T[]) => ({ items, next_cursor: null })
@@ -483,6 +515,27 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
+  if (action === 'report-demo' || action === 'report-carry') {
+    reports = true
+    translateNames()
+    reportExamples(state, Date.now(), action === 'report-carry')
+    layouts = {
+      revision: 1,
+      sort: 'manual',
+      selected: id(800),
+      arrangements: [
+        {
+          id: id(800),
+          name: 'Meine Konten',
+          unsorted: [],
+          groups: [
+            { id: id(801), name: 'Sparen und Anlegen', accounts: [107, 102, 105, 108].map(id) },
+            { id: id(802), name: 'Alltag und Kredit', accounts: [101, 103, 104, 106].map(id) },
+          ],
+        },
+      ],
+    }
+  }
   if (action === 'overview-demo') {
     for (const entry of state.transactions) {
       const category =
@@ -505,6 +558,7 @@ function act(action: string) {
     personalGroups = []
     dismissedIncome = []
     receipts = []
+    reports = false
     state = seed(Date.now())
     limited = null
     failing = false
@@ -794,12 +848,21 @@ createServer(async (request, response) => {
       return send(
         response,
         200,
-        (state.household.people ?? []).map((p) => ({
-          person_id: p.id,
+        [
+          ...state.household.members.map((m) => ({ user_id: m.user_id })),
+          ...(state.household.people ?? []).map((p) => ({ person_id: p.id })),
+        ].map((p, index, rows) => ({
+          ...p,
+          difference: index === 0 ? '200' : '100',
+          total_difference: index === 0 ? '400' : '200',
+          shared_cost: String(rows.length * 400),
+          total_shared_cost: String(rows.length * 800),
+          balance: String((rows.length + 1) * 100),
+          total_balance: String((rows.length + 1) * 200),
           currency: 'EUR',
-          paid: '300',
+          paid: index === 0 ? '600' : '500',
           cost: '400',
-          total_paid: '600',
+          total_paid: index === 0 ? '1200' : '1000',
           total_cost: '800',
         })),
       )
@@ -1348,7 +1411,16 @@ createServer(async (request, response) => {
     const view = url.searchParams.get('view') as 'person' | 'household'
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
-    return send(response, 200, netWorthOf(view, url.searchParams.get('month')!, state.accounts))
+    return send(
+      response,
+      200,
+      netWorthOf(
+        view,
+        url.searchParams.get('month')!,
+        state.accounts,
+        url.searchParams.get('all') === 'true',
+      ),
+    )
   }
 
   if (resource === 'recipient-groups') {
@@ -1367,17 +1439,22 @@ createServer(async (request, response) => {
     return send(response, 201, group)
   }
   if (resource === 'recipients') {
-    const transaction = state.transactions.find((t) => t.id === item)!
+    const transaction = state.transactions.find((t) => t.id === item)
+    if (!transaction) return problem(response, 404, 'not_found')
     const group = personalGroups[0]
-    const month = url.searchParams.get('to')
+    const month = url.searchParams.get('to')!
+    const { items, total } =
+      url.searchParams.get('from') === month && url.searchParams.get('side') === 'spending'
+        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, month)
+        : { items: [{ transaction, counted_amount: transaction.amount }], total: transaction.amount }
     return send(response, 200, {
       name: group?.name ?? transaction.counterparty_name,
       group_id: group?.id,
-      count: 1,
-      total: transaction.amount,
+      count: items.length,
+      total,
       average_months: 0,
-      months: [{ month, total: transaction.amount, eligible: false }],
-      payments: page([{ transaction, counted_amount: transaction.amount }]),
+      months: [{ month, total, eligible: false }],
+      payments: page(items),
     })
   }
   if (resource === 'statistics') {
@@ -1386,9 +1463,29 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     if (!item) {
-      const figures = statisticsOf(view, query.get('month')!)
+      const month = query.get('month')!
+      if (reports) return send(response, 200, reportStatistics(state, view, month))
+      const figures = statisticsOf(view, month)
+      const name = 'Green Grocer'
+      const { items, total } = recipientPayments(name, view, month)
+      const currency = figures.currencies[0]!
+      currency.counterparties = ['Green Grocer', 'City Utilities', 'Corner Bakery']
+        .flatMap((name) => {
+          const group = recipientPayments(name, view, month)
+          return group.items.length ? [{ name, spent: group.total.slice(1) }] : []
+        })
+        .sort((a, b) => b.spent.localeCompare(a.spent, 'en', { numeric: true }))
+      const first = items[0]
+      if (first)
+        currency.recipients = [
+          { name, transaction_id: first.transaction.id, count: items.length, side: 'spending', total },
+        ]
       return send(response, 200, state.accounts.length ? figures : { ...figures, currencies: [] })
     }
+    if (reports) return send(response, 200, page(reportList(state, view, query)))
+    const name = query.get('counterparty')
+    if (name && query.get('from') === query.get('to'))
+      return send(response, 200, page(recipientPayments(name, view, query.get('from')!).items))
     // A few of the stored transactions stand for those behind any figure: money out for spending.
     const spent = query.get('figure') === 'spending'
     const unsorted = query.get('unsorted') === 'true'
@@ -1579,6 +1676,20 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     const forecast = forecastOf(view, today(), state.accounts, state.goals, state.forecastInterest)
+    if (reports)
+      for (const currency of forecast.currencies)
+        for (const payment of currency.schedule ?? []) {
+          payment.name =
+            (
+              {
+                'Annual insurance': 'Haftpflicht',
+                'Annual bonus': 'Jahresbonus',
+                Rent: 'Miete',
+                'Savings plan': 'Sparplan',
+                'Monthly salary': 'Gehalt',
+              } as Record<string, string>
+            )[payment.name] ?? payment.name
+        }
     if (state.interestTax[view === 'person' ? personalSpace.id : householdSpace.id]?.enabled) {
       for (const c of forecast.currencies) {
         if (c.currency === 'EUR') {
@@ -1719,7 +1830,35 @@ createServer(async (request, response) => {
   if (resource === 'budgets') {
     if (method === 'GET') {
       if (failing) return problem(response, 500, 'internal')
-      return send(response, 200, page(state.budgets))
+      return send(response, 200, {
+        ...page(state.budgets),
+        monthly: [personalSpace, householdSpace].flatMap((space) => {
+          const entries = state.budgets.filter((b) => b.space_id === space.id && b.period === 'monthly')
+          const sum = (field: 'amount' | 'available' | 'spent' | 'left') =>
+            entries
+              .reduce((total, b) => {
+                const [whole, fraction = ''] = b[field].split('.')
+                return total + BigInt(whole + fraction.padEnd(4, '0'))
+              }, 0n)
+              .toString()
+              .padStart(5, '0')
+              .replace(/(....)$/, '.$1')
+          return entries.length
+            ? [
+                {
+                  space_id: space.id,
+                  currency: 'EUR',
+                  count: entries.length,
+                  over: entries.filter((b) => b.state === 'over').length,
+                  limits: sum('amount'),
+                  available: sum('available'),
+                  spent: sum('spent'),
+                  remaining: sum('left'),
+                },
+              ]
+            : []
+        }),
+      })
     }
     if (!item) {
       const category = state.categories.find((entry) => entry.id === body.category_id)

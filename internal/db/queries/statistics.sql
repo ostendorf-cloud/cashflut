@@ -94,7 +94,7 @@ ORDER BY currency, place
 LIMIT 500;
 
 -- name: ListBalanceCourse :many
--- The balance at the end of the chosen month and of the 12 before it, today for the running month.
+-- The balance at the end of the chosen month and the preceding 12 months or all history, through today.
 -- With a stored balance on that day or later, it is the next one minus the transactions in between.
 -- Depot links take precedence over stored balances. Keep this calculation in sync with
 -- ListDailyBalances in interest.sql and the latest balance in ListAccounts.
@@ -104,10 +104,6 @@ LIMIT 500;
 -- always a minus, and assets and debts are its parts above and below zero.
 WITH chosen AS (
     SELECT CAST(CAST(@month AS text) AS date) AS month, CAST(CAST(@today AS text) AS date) AS today
-), days AS (
-    SELECT m.month::date AS month, LEAST((m.month + interval '1 month')::date - 1, chosen.today) AS day
-    FROM chosen CROSS JOIN generate_series(chosen.month - interval '12 months', chosen.month, interval '1 month') AS m (month)
-    WHERE m.month <= chosen.today
 ), own AS (
     SELECT a.id, units.currency, a.name, a.kind,
            CASE WHEN @view::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent,
@@ -118,22 +114,24 @@ WITH chosen AS (
     JOIN space_members m ON m.space_id = a.space_id AND m.user_id = @user_id
     LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = m.user_id
     WHERE @view::text = 'person' OR s.kind = 'household'
-), points AS (
-    SELECT o.currency, o.id, o.name, o.kind, d.month, o.percent,
+), bounds AS (
+    SELECT CASE WHEN @all_history::boolean THEN
+        (SELECT min(least(o.first_stored,o.first_booked,
+            (SELECT min(v.as_of) FROM depot_valuations v WHERE v.account_id=o.id AND v.currency=o.currency)))
+         FROM own o WHERE o.percent > 0) END AS earliest
+), days AS (
+    SELECT m.month::date AS month, LEAST((m.month + interval '1 month')::date - 1, chosen.today) AS day
+    FROM chosen CROSS JOIN bounds CROSS JOIN generate_series(least(chosen.month,coalesce(date_trunc('month',bounds.earliest::timestamp),chosen.month - interval '12 months')), chosen.month, interval '1 month') AS m (month)
+    WHERE m.month <= chosen.today
+), anchors AS (
+    SELECT o.currency, o.id, o.name, o.kind, d.month, d.day, o.percent,
            d.day < o.first_stored AND NOT v.from_depot AS computed,
-           CASE WHEN v.from_depot THEN v.amount + CASE WHEN v.covered THEN 0 ELSE (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL) END
+           CASE WHEN v.from_depot THEN v.amount
                 WHEN d.day < LEAST(o.first_stored, o.first_booked) THEN NULL
-                WHEN n.as_of IS NOT NULL THEN n.amount - (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > d.day AND t.booking_date <= n.as_of)
-                ELSE v.amount + (
-                    SELECT COALESCE(sum(t.amount), 0) FROM enabled_transactions t
-                    WHERE t.account_id = o.id AND t.currency = o.currency AND t.booking_date > v.booked_until AND t.booking_date <= d.day
-                      AND t.source <> 'bank' AND t.matched_key IS NULL)
-           END AS balance,
+                WHEN n.as_of IS NOT NULL THEN n.amount
+                ELSE v.amount END AS amount,
+           CASE WHEN v.covered THEN d.day
+                ELSE COALESCE(n.as_of, v.booked_until, d.day) END AS anchor_day,
            v.from_depot, v.covered, v.as_of, v.valuation_id,
            (v.failed OR (v.failed_now AND d.day = chosen.today)) AS failed,
            -- The limits of days are those of internal/account/valuation.go: keep both the same.
@@ -154,6 +152,34 @@ WITH chosen AS (
         ORDER BY b.as_of LIMIT 1
     ) n ON NOT v.from_depot
     WHERE o.percent > 0
+), spans AS (
+    SELECT id, currency, min(least(day, anchor_day)) AS start_day, max(greatest(day, anchor_day)) AS end_day
+    FROM anchors WHERE amount IS NOT NULL AND day <> anchor_day
+    GROUP BY id, currency
+), events AS (
+    -- Include both endpoints even on days without bookings. Each booking enters the running totals once.
+    SELECT id, currency, day, 0::numeric AS booked, 0::numeric AS manual FROM anchors
+    UNION ALL
+    SELECT id, currency, anchor_day, 0, 0 FROM anchors
+    UNION ALL
+    SELECT t.account_id, t.currency, t.booking_date, t.amount,
+           CASE WHEN t.source <> 'bank' AND t.matched_key IS NULL THEN t.amount ELSE 0 END
+    FROM spans r JOIN enabled_transactions t ON t.account_id = r.id AND t.currency = r.currency
+        AND t.booking_date > r.start_day AND t.booking_date <= r.end_day
+), running AS (
+    SELECT id, currency, day, sum(sum(booked)) OVER timeline AS booked, sum(sum(manual)) OVER timeline AS manual
+    FROM events
+    GROUP BY id, currency, day
+    WINDOW timeline AS (PARTITION BY id, currency ORDER BY day)
+), points AS (
+    SELECT a.currency, a.month, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
+           a.as_of, a.valuation_id, a.failed, a.stale,
+           -- Work back from the next balance with all bookings, forward only with unmatched manual entries.
+           a.amount + CASE WHEN a.anchor_day > a.day THEN d.booked - b.booked
+                           ELSE d.manual - b.manual END AS balance
+    FROM anchors a
+    JOIN running d ON d.id = a.id AND d.currency = a.currency AND d.day = a.day
+    JOIN running b ON b.id = a.id AND b.currency = a.currency AND b.day = a.anchor_day
 ), parts AS (
     SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part
@@ -176,19 +202,29 @@ WITH chosen AS (
            (array_agg(valuation_id))[1] AS valuation_id
     FROM counted
     GROUP BY GROUPING SETS ((currency, month), (currency, month, id, name, kind))
+), changes AS (
+    SELECT currency, month, id, name, kind, is_total, balance, net, assets, debts, computed,
+           accounts_missing, accounts_stale, from_depot, depot_linked, depot_failed, valued_on, valuation_id,
+           lag(net) OVER series AS previous,
+           CASE WHEN accounts_missing=0 THEN net - lag(CASE WHEN accounts_missing=0 THEN net END) OVER series END AS change,
+           CASE WHEN accounts_missing=0 THEN net - lag(CASE WHEN accounts_missing=0 THEN net END,12) OVER series END AS year_change
+    FROM sums
+    WINDOW series AS (PARTITION BY currency,id ORDER BY month)
 )
-SELECT s.currency, to_char(s.month, 'YYYY-MM')::text AS month, COALESCE(s.id::text, '')::text AS account_id,
+SELECT COALESCE(s.previous::text,'')::text AS previous, COALESCE(s.change::text,'')::text AS change,
+       COALESCE(s.year_change::text,'')::text AS year_change, s.currency, to_char(s.month, 'YYYY-MM')::text AS month, COALESCE(s.id::text, '')::text AS account_id,
        COALESCE(s.name, '')::text AS account_name, COALESCE(s.kind, '')::text AS account_kind,
        COALESCE(s.balance::text, '')::text AS balance, COALESCE(s.net::text, '')::text AS net,
        s.assets::text AS assets, s.debts::text AS debts, s.computed::boolean AS computed,
        s.accounts_missing::int AS accounts_missing, s.accounts_stale::int AS accounts_stale,
        s.from_depot::boolean AS from_depot, s.depot_linked::boolean AS depot_linked, s.depot_failed::boolean AS depot_failed,
        COALESCE(s.valued_on::text, '')::text AS valued_on, d.day::text AS day, val.fetched_at, val.broker_at, val.quoted_at
-FROM sums s JOIN days d ON d.month = s.month
+FROM changes s
+JOIN days d ON d.month = s.month
 LEFT JOIN depot_valuations val ON val.id = s.valuation_id AND NOT s.is_total
 WHERE s.is_total OR s.month = CAST(CAST(@month AS text) AS date)
 ORDER BY s.currency, s.month, s.is_total DESC, s.name, s.id
-LIMIT 5000;
+LIMIT CASE WHEN @all_history::boolean THEN NULL ELSE 5000 END;
 
 -- name: ListCountedTransactions :many
 -- The transactions behind a figure, newest first, each with what it counts.
@@ -350,17 +386,19 @@ DELETE FROM recipient_aliases WHERE user_id = @user_id AND group_id = @group_id 
 
 -- name: TopRecipients :many
 WITH totals AS (
-    SELECT v.currency,v.side,v.identity_key,sum(v.adjusted) AS total,
+    SELECT v.currency,v.side,v.identity_key,count(*)::int AS payments,sum(v.adjusted) AS total,
+      COALESCE(mode() WITHIN GROUP (ORDER BY t.category_id),'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS category_id,
       (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
       (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
     FROM recipient_payments v
+    JOIN transactions t ON t.id=v.transaction_id
     WHERE v.user_id = @user_id AND v.view = @view AND v.side IN ('income','spending') AND v.label<>''
       AND v.booking_date>=CAST(@month::text AS date) AND v.booking_date<CAST(@month::text AS date)+interval '1 month'
     GROUP BY v.currency,v.side,v.identity_key
 ), ranked AS (
     SELECT *,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
 )
-SELECT currency,side,total::text AS total,label::text AS name,seed::uuid AS transaction_id
+SELECT currency,side,payments,category_id,total::text AS total,label::text AS name,seed::uuid AS transaction_id
 FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000;
 
 -- name: RecipientCourse :many

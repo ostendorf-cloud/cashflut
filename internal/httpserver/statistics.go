@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"math/big"
 
 	"github.com/google/uuid"
 
@@ -47,7 +48,11 @@ func toCurrency(c statistics.Currency) gen.StatisticsCurrency {
 	}
 	recipients := []gen.StatisticsRecipient{}
 	for _, x := range c.Recipients {
-		recipients = append(recipients, gen.StatisticsRecipient{TransactionId: x.TransactionID, Name: x.Name, Side: gen.StatisticsRecipientSide(x.Side), Total: x.Total})
+		group := gen.StatisticsRecipient{Count: count(x.Payments), TransactionId: x.TransactionID, Name: x.Name, Side: gen.StatisticsRecipientSide(x.Side), Total: x.Total}
+		if x.CategoryID != uuid.Nil {
+			group.CategoryId = &x.CategoryID
+		}
+		recipients = append(recipients, group)
 	}
 	out.Recipients = &recipients
 	for _, x := range c.Counterparties {
@@ -115,20 +120,43 @@ func toNetWorthAccounts(accounts []statistics.NetWorthAccount) []gen.NetWorthAcc
 		valuation := toValuation(x.Valuation)
 		out = append(out, gen.NetWorthAccount{
 			Id: x.ID, Name: x.AccountName, Kind: gen.AccountKind(x.AccountKind), Amount: optional(x.Net), Computed: x.Computed,
-			Valuation: &valuation,
+			Valuation: &valuation, Previous: optional(x.Previous), Change: optional(x.Change),
 		})
 	}
 	return out
 }
 
+func composition(accounts []statistics.NetWorthAccount) *[]gen.WorthKind {
+	kinds := []gen.WorthKind{}
+	indices := map[string]int{}
+	for _, a := range accounts {
+		i, found := indices[a.AccountKind]
+		if !found {
+			i = len(kinds)
+			indices[a.AccountKind] = i
+			kinds = append(kinds, gen.WorthKind{Kind: gen.AccountKind(a.AccountKind), Amount: optional("0")})
+		}
+		k := &kinds[i]
+		k.Count++
+		if k.Amount == nil || a.Net == "" {
+			k.Amount = nil
+			continue
+		}
+		sum, _ := new(big.Rat).SetString(*k.Amount)
+		value, _ := new(big.Rat).SetString(a.Net)
+		k.Amount = optional(sum.Add(sum, value).FloatString(4))
+	}
+	return &kinds
+}
+
 func toNetWorthCurrency(c statistics.NetWorthCurrency) gen.NetWorthCurrency {
 	out := gen.NetWorthCurrency{
-		Currency: c.Currency, Months: []gen.NetWorthMonth{}, Accounts: toNetWorthAccounts(c.Accounts),
+		Composition: composition(c.Accounts), Currency: c.Currency, Months: []gen.NetWorthMonth{}, Accounts: toNetWorthAccounts(c.Accounts),
 		AccountsMissing: count(c.Missing), AccountsStale: count(c.Stale),
 	}
 	for _, m := range c.Months {
 		out.Months = append(out.Months, gen.NetWorthMonth{
-			Month: m.Month, Amount: m.Net, Assets: m.Assets, Debts: m.Debts, Computed: m.Computed,
+			Change: optional(m.Change), YearChange: optional(m.YearChange), Month: m.Month, Amount: m.Net, Assets: m.Assets, Debts: m.Debts, Computed: m.Computed,
 			AccountsMissing: int(m.AccountsMissing), AccountsStale: count(m.AccountsStale),
 		})
 	}
@@ -142,7 +170,7 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	}
 	defer leave()
 	p := r.Params
-	currencies, unknown, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month)
+	currencies, unknown, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All)
 	if err != nil {
 		return nil, err
 	}

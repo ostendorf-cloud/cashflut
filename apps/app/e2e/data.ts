@@ -611,7 +611,8 @@ export function seed(now: number): State {
   }
 }
 
-const cents = (value: number) => (value / 100).toFixed(2)
+const cents = (value: number) =>
+  (value < 0 ? '-' : '') + String(Math.abs(value)).padStart(3, '0').replace(/(..)$/, '.$1')
 
 function monthBefore(month: string, n: number): string {
   const [year = 0, number = 1] = month.split('-').map(Number)
@@ -663,11 +664,7 @@ export function statisticsOf(view: 'person' | 'household', month: string): Schem
           { ...categorySums(view, [[5], scaled(6_200)]), subcategories: [] },
           { ...categorySums(view, [[], scaled(3_150)]), previous_month: null, subcategories: [] },
         ],
-        counterparties: [
-          { name: 'Green Grocer', spent: cents(scaled(31_075)) },
-          { name: 'City Utilities', spent: cents(scaled(8_400)) },
-          { name: 'Corner Bakery', spent: cents(scaled(4_200)) },
-        ],
+        counterparties: [],
         balances: Array.from({ length: 13 }, (_, n) => ({
           month: monthBefore(month, 12 - n),
           amount: cents(scaled(640_000 + n * 21_000 + ((n * 5) % 3) * 30_000)),
@@ -682,8 +679,7 @@ export function statisticsOf(view: 'person' | 'household', month: string): Schem
 const liquid = ['current', 'savings', 'cash', 'card']
 
 /**
- * The forecast of the accounts as they are now. The usual figures are invented: the balance grows by
- * the same amount each month, and the range widens with it.
+ * The two annual payments offset each other over the year but fall in different months.
  */
 export function forecastOf(
   view: 'person' | 'household',
@@ -710,36 +706,55 @@ export function forecastOf(
       const need = goals
         .filter((entry) => entry.space_id === space && entry.currency === currency)
         .reduce((total, entry) => total + Math.round(Number(entry.per_month ?? 0) * 100), 0)
-      const left = view === 'person' ? 52_000 : 40_000
+      const spending = view === 'person' ? 188_000 : 200_000
+      const usual = 185_000 - spending - 10_000
+      const left = usual + 100_000 - 35_000
+      const schedule: Schemas['ForecastPayment'][] = []
+      let amount = balance
       return {
         currency,
         balance: known.length ? cents(balance) : null,
         accounts_missing: balances.length - known.length,
         full_months: 12,
         receipts_per_month: '1000.00',
-        schedule: Array.from({ length: 12 }, (_, i) => ({
-          name: 'Monthly salary',
-          amount: '1000.00',
-          income: true,
-          due_on: monthBefore(today.slice(0, 7), -i - 1) + '-25',
-        })),
+        schedule,
         usual: {
+          costs: '350.00',
           income: '1850.00',
-          spending: '1880.00',
+          spending: cents(spending),
           saved: '200.00',
           moved: '-100.00',
           contracts: '450.00',
         },
         months: Array.from({ length: 13 }, (_, n) => {
-          const amount = balance + n * 32_000
+          const month = monthBefore(today.slice(0, 7), -n)
+          const receipts = n ? 99_000 + (n === 4 ? 12_000 : 0) : 0
+          const contracts = n ? 44_000 + (n === 2 ? 12_000 : 0) : 0
+          if (n) {
+            schedule.push(
+              { name: 'Rent', amount: '340.00', income: false, due_on: month + '-01' },
+              { name: 'Savings plan', amount: '100.00', income: false, due_on: month + '-03' },
+              { name: 'Monthly salary', amount: '990.00', income: true, due_on: month + '-25' },
+            )
+            if (n === 2 || n === 4)
+              schedule.push({
+                name: n === 2 ? 'Annual insurance' : 'Annual bonus',
+                amount: '120.00',
+                income: n === 4,
+                infrequent: true,
+                due_on: month + '-15',
+              })
+            amount += usual - 20_000 + receipts - contracts
+          }
+          if (withInterest) amount += 1699 + (n === 3 ? 500_000 : 0)
           const range = Math.round(Math.sqrt(n + 0.5) * 15_000)
           return {
-            month: monthBefore(today.slice(0, 7), -n),
+            month,
             amount: cents(amount),
             low: cents(amount - range),
             high: cents(amount + range),
-            receipts: n ? '1000.00' : '0.00',
-            contracts: n % 3 === 0 ? '690.00' : '450.00',
+            receipts: cents(receipts),
+            contracts: cents(contracts),
             after_tax: false,
             estimated_tax: '0.00',
             interest: withInterest ? '16.99' : '0.00',
@@ -765,7 +780,9 @@ export function netWorthOf(
   view: 'person' | 'household',
   month: string,
   accounts: Schemas['Account'][],
+  all = false,
 ): Schemas['NetWorth'] {
+  const length = all ? 25 : 13
   const seen = accounts.filter((entry) => view === 'person' || entry.space.kind === 'household')
   const counted = seen.map((entry) => {
     const balance = view === 'person' ? entry.my_balance : (entry.balance?.amount ?? null)
@@ -784,18 +801,31 @@ export function netWorthOf(
       const debts = sum((value) => value < 0)
       return {
         currency,
-        months: Array.from({ length: 13 }, (_, n) => {
-          const step = (12 - n) * 10_000
+        composition: [...new Set(own.map((o) => o.entry.kind))].map((kind) => {
+          const group = own.filter((o) => o.entry.kind === kind)
           return {
-            month: monthBefore(month, 12 - n),
+            kind,
+            count: group.length,
+            amount: group.every((o) => o.value !== null)
+              ? cents(group.reduce((sum, o) => sum + (o.value ?? 0), 0))
+              : undefined,
+          }
+        }),
+        months: Array.from({ length }, (_, n) => {
+          const step = (length - 1 - n) * 10_000
+          return {
+            month: monthBefore(month, length - 1 - n),
             amount: cents(assets + debts - step),
+            change: n >= 3 ? '100.00' : undefined,
+            year_change: n >= 14 ? '1200.00' : undefined,
             assets: cents(assets - step),
             debts: cents(debts),
             computed: n < 5,
             accounts_missing: n < 2 ? 1 : 0,
           }
         }),
-        accounts: own.map(({ entry, value }) => ({
+        accounts: own.map(({ entry, value }, i) => ({
+          change: value === null ? undefined : i === 0 ? '100.00' : '0.00',
           id: entry.id,
           name: entry.name,
           kind: entry.kind,
@@ -934,4 +964,258 @@ export function answeredQuestion(n: number, question: string): Schemas['Conversa
       },
     ],
   }
+}
+
+/** German examples for the report captures. Keep the default fixtures for the browser tests. */
+export function reportExamples(state: State, now: number, carry: boolean) {
+  const space_id = personalSpace.id
+  const category = (n: number) => categoryId(space_id, n)
+  const shared = (manager: Schemas['Person'], my_balance: string) => ({
+    space: { ...householdSpace, name: 'Zuhause' },
+    managed_by: manager,
+    my_balance,
+    my_share_percent: '50.00',
+    shares: [alex, sam].map((member) => ({ ...member, percent: '50.00' })),
+  })
+  const bank = { name: 'Demo Bank', country: 'DE' }
+  const savings = { name: 'Sample Sparkasse', country: 'DE' }
+  state.accounts = [
+    account(now, { id: id(101), name: 'Girokonto', kind: 'current', institution: bank }, '1234.56'),
+    account(now, { id: id(102), name: 'Tagesgeld', kind: 'savings', institution: savings }, '5000.00'),
+    account(
+      now,
+      {
+        id: id(103),
+        name: 'Haushaltskonto',
+        kind: 'current',
+        institution: { name: 'Gemeinschaftsbank', country: 'DE' },
+        ...shared(alex, '446.40'),
+      },
+      '892.80',
+    ),
+    account(
+      now,
+      { id: id(104), name: 'Rücklage', kind: 'savings', institution: savings, ...shared(sam, '730.00') },
+      '1460.00',
+    ),
+    account(now, { id: id(105), name: 'Urlaub', kind: 'savings', institution: bank }, '3120.00'),
+    account(now, { id: id(106), name: 'Autokredit', kind: 'loan', institution: savings }, '4300.00'),
+    account(
+      now,
+      {
+        id: id(107),
+        name: 'Depot Altersvorsorge',
+        kind: 'depot',
+        institution: { name: 'Parqet', country: 'DE' },
+      },
+      '11402.10',
+    ),
+    account(
+      now,
+      { id: id(108), name: 'Depot Spielgeld', kind: 'depot', institution: { name: 'Parqet', country: 'DE' } },
+      '415.32',
+    ),
+  ]
+  const [trip, fund, bike] = state.goals
+  Object.assign(trip!, {
+    name: 'Sommerurlaub',
+    interest: '45.00',
+    after_tax: true,
+    estimated_tax: '15.00',
+    account_id: id(105),
+    amount: '5000.00',
+    saved: '3120.00',
+    missing: '1880.00',
+    per_month: '275.00',
+    due_on: '2027-07-08',
+  })
+  Object.assign(fund!, { name: 'Notgroschen', saved: '5000.00' })
+  Object.assign(bike!, { name: 'Neues Fahrrad' })
+  for (const space of [personalSpace, householdSpace]) {
+    for (const [n, name, icon, color] of [
+      [10, 'Wohnen', 'house', 'blue'],
+      [11, 'Freizeit', 'sun', 'amber'],
+      [12, 'Energie', 'zap', 'violet'],
+      [13, 'Lebensmittel', 'cart', 'orange'],
+    ] as const) {
+      state.categories.push({
+        id: categoryId(space.id, n),
+        space_id: space.id,
+        key: null,
+        name,
+        kind: 'spending',
+        parent_id: null,
+        icon,
+        color,
+      })
+    }
+  }
+  const month = day(now, 0).slice(0, 7)
+  const yearStart = month.slice(0, 4) + '-01'
+  const history = Array.from({ length: 13 }, (_, n) =>
+    reportBookings(state, 'person', monthBefore(month, n)),
+  ).flat()
+  state.transactions = history.map((row) => row.transaction)
+  const housing = history
+    .filter((row) => row.category === 10 && row.transaction.booking_date >= yearStart)
+    .reduce((spent, row) => spent - row.counted, 0)
+  state.budgets = [
+    ...(
+      [
+        [13, '450.00', '412.30', '37.70', '445.00', 'tight'],
+        [4, '200.00', '217.30', '-17.30', '217.30', 'over'],
+        [11, '170.00', '162.40', '7.60', '168.00', 'tight'],
+        [5, '80.00', '62.00', '18.00', '62.00', 'ok'],
+        [10, '12000.00', cents(housing), cents(1200000 - housing), null, 'ok'],
+      ] as const
+    ).map(([n, amount, spent, left, expected, status], i) =>
+      budget(now, {
+        id: id(610 + i),
+        category_id: category(n),
+        category_ids: [category(n), categoryId(householdSpace.id, n)],
+        space_id,
+        period: n === 10 ? 'yearly' : 'monthly',
+        from: n === 10 ? yearStart : month,
+        carry_over: n === 13,
+        amount: carry && n === 13 ? '430.00' : amount,
+        carried: carry && n === 13 ? '20.00' : '0.00',
+        available: amount,
+        spent,
+        left,
+        expected,
+        state: status,
+      }),
+    ),
+    ...state.budgets.filter((b) => b.space_id !== space_id),
+  ]
+}
+
+const spending = [
+  [10, 98000, 'Hausverwaltung'],
+  [13, 41230, 'Supermarkt'],
+  [4, 21730, 'Verkehrsbetriebe'],
+  [11, 16240, 'Sportverein'],
+  [12, 8400, 'Stadtwerke'],
+  [5, 6200, 'Buchhandlung'],
+  [8, 3040, 'Bäckerei'],
+] as const
+
+// The joint account is shared equally. Keep its amounts even down to the cent.
+function reportBookings(state: State, view: 'person' | 'household', month: string) {
+  const running = day(Date.now(), 0).slice(0, 7)
+  const offset = (value: string) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5))
+  const back = offset(running) - offset(month)
+  const rows = [
+    ...spending.map(([category, value, name], index) => ({
+      category,
+      value:
+        back === 1
+          ? -[98000, 36800, 20100, 23500, 8400, 18200, 16000][index]!
+          : -value - ((back * 137) % 2000),
+      name,
+      side: 'spending',
+    })),
+    {
+      category: 0,
+      value: back === 1 ? 290000 : 296500 + ((back * 317) % 10000),
+      name: 'Gehalt',
+      side: 'income',
+    },
+    { category: 0, value: -30000, name: 'Sparplan', side: 'saved' },
+  ]
+  return rows.flatMap(({ category, value, name, side }, index) => {
+    const half = Math.trunc((value * 3) / 10)
+    return [state.accounts[0]!, state.accounts[2]!].flatMap((account, i) => {
+      if (!i && view === 'household') return []
+      const full = i ? half * 2 : value - half
+      const counted = i && view === 'person' ? half : full
+      const date = month + '-01'
+      const transaction: Schemas['Transaction'] = {
+        ...state.transactions[0]!,
+        id: id(offset(month) * 100 + index * 2 + i),
+        account_id: account.id,
+        account_name: account.name,
+        space_id: account.space.id,
+        booking_date: date,
+        value_date: date,
+        amount: cents(full),
+        counterparty_name: name,
+        purpose: name,
+        category_id: category ? categoryId(account.space.id, category) : null,
+        category_source: category ? 'manual' : null,
+      }
+      return [{ transaction, counted_amount: cents(counted), counted, category, side }]
+    })
+  })
+}
+
+export function reportStatistics(state: State, view: 'person' | 'household', month: string) {
+  const figures = statisticsOf(view, month)
+  const currency = figures.currencies[0]!
+  const history = currency.months.map((m) => reportBookings(state, view, m.month))
+  const current = history.at(-1)!
+  if (!state.transactions.some((t) => t.booking_date.startsWith(month))) {
+    state.transactions.push(...reportBookings(state, 'person', month).map((row) => row.transaction))
+  }
+  const sum = (rows: typeof current) => rows.reduce((total, row) => total + row.counted, 0)
+  currency.months.forEach((m, index) => {
+    const rows = history[index]!
+    const total = (side: string) => sum(rows.filter((r) => r.side === side))
+    const income = total('income')
+    const remaining = income + total('spending')
+    Object.assign(m, {
+      income: cents(income),
+      spending: cents(-total('spending')),
+      saved: cents(-total('saved')),
+      remaining: cents(remaining),
+      savings_rate: ((remaining * 100) / income).toFixed(1),
+    })
+  })
+  currency.categories = spending.map(([category]) => {
+    const payments = (rows: typeof current) => rows.filter((r) => r.category === category)
+    const totals = history.map((rows) => -sum(payments(rows)))
+    return {
+      category_ids: payments(current).map((r) => r.transaction.category_id!),
+      spent: cents(totals[12]!),
+      previous_month: cents(totals[11]!),
+      same_month_last_year: cents(totals[0]!),
+      average: cents(Math.round(totals.slice(0, 12).reduce((a, b) => a + b, 0) / 12)),
+      subcategories: [],
+    }
+  })
+  currency.recipients = spending.slice(0, 3).map(([category, , name]) => {
+    const rows = current.filter((r) => r.category === category)
+    return {
+      name,
+      side: 'spending',
+      transaction_id: rows[0]!.transaction.id,
+      category_id: rows[0]!.transaction.category_id ?? undefined,
+      count: rows.length,
+      total: cents(sum(rows)),
+    }
+  })
+  return figures
+}
+
+export function reportList(state: State, view: 'person' | 'household', query: URLSearchParams) {
+  const categories = query.getAll('category_id')
+  const figure = query.get('figure')
+  const from = query.get('from')!
+  const to = query.get('to')!
+  const items = []
+  for (let n = 0; n < 120; n++) {
+    const month = monthBefore(to, n)
+    if (month < from) break
+    for (const { transaction, counted_amount, side } of reportBookings(state, view, month)) {
+      if (figure !== side && figure !== 'after_saving' && !(figure === 'remaining' && side !== 'saved'))
+        continue
+      if (categories.length && !categories.includes(transaction.category_id ?? '')) continue
+      if (query.has('account_id') && query.get('account_id') !== transaction.account_id) continue
+      if (query.has('space_id') && query.get('space_id') !== transaction.space_id) continue
+      if (query.has('unsorted') && transaction.category_id) continue
+      if (query.has('counterparty') && query.get('counterparty') !== transaction.counterparty_name) continue
+      items.push({ transaction, counted_amount })
+    }
+  }
+  return items
 }

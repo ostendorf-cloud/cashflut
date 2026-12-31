@@ -84,7 +84,7 @@ WITH people AS (
     FROM counted_transactions v
     WHERE v.space_id = $1::uuid AND v.user_id = $3::uuid AND v.view='household'
 ), units AS (
-    SELECT u.currency FROM account_currencies u JOIN accounts a ON a.id=u.account_id WHERE a.space_id = $1::uuid
+    SELECT u.currency FROM account_currencies u JOIN accounts a ON a.id=u.account_id WHERE a.space_id = $1::uuid AND a.enabled
     UNION SELECT b.currency FROM bookings b
 ), items AS (
     SELECT b.currency, b.chosen, COALESCE(m.user_id,m.person_id) AS target, b.adjusted AS paid, 0::numeric AS cost
@@ -92,13 +92,26 @@ WITH people AS (
     UNION ALL
     SELECT b.currency, b.chosen, s.target, 0::numeric, -round(b.adjusted*s.percent/100,2)
     FROM bookings b JOIN shares s ON s.account_id=b.account_id WHERE b.side='spending'
+), totals AS (
+    SELECT b.currency,
+        -sum(b.adjusted) FILTER (WHERE b.side='spending' AND b.chosen) AS shared,
+        -sum(b.adjusted) FILTER (WHERE b.side='spending') AS lifetime,
+        sum(b.adjusted) FILTER (WHERE b.main_key='contributions' AND b.chosen) AS contributions,
+        sum(b.adjusted) FILTER (WHERE b.main_key='contributions') AS all_contributions
+    FROM bookings b GROUP BY b.currency
 )
 SELECT p.target::uuid AS target, p.signed_in::boolean AS signed_in, u.currency::text AS currency,
+    COALESCE(sum(i.paid-i.cost) FILTER (WHERE i.chosen),0)::text AS difference,
+    COALESCE(sum(i.paid-i.cost),0)::text AS total_difference,
+    COALESCE(t.shared,0)::text AS shared_cost, COALESCE(t.lifetime,0)::text AS total_shared_cost,
+    (COALESCE(t.contributions,0)-COALESCE(t.shared,0))::text AS balance,
+    (COALESCE(t.all_contributions,0)-COALESCE(t.lifetime,0))::text AS total_balance,
     COALESCE(sum(i.paid) FILTER (WHERE i.chosen),0)::text AS paid,
     COALESCE(sum(i.cost) FILTER (WHERE i.chosen),0)::text AS cost,
     COALESCE(sum(i.paid),0)::text AS total_paid, COALESCE(sum(i.cost),0)::text AS total_cost
 FROM people p CROSS JOIN units u LEFT JOIN items i ON i.target=p.target AND i.currency=u.currency
-GROUP BY p.target,p.signed_in,u.currency ORDER BY u.currency,p.target LIMIT 100000
+LEFT JOIN totals t ON t.currency=u.currency
+GROUP BY p.target,p.signed_in,u.currency,t.shared,t.lifetime,t.contributions,t.all_contributions ORDER BY u.currency,p.target LIMIT 100000
 `
 
 type CompareHouseholdParams struct {
@@ -108,13 +121,19 @@ type CompareHouseholdParams struct {
 }
 
 type CompareHouseholdRow struct {
-	Target    uuid.UUID
-	SignedIn  bool
-	Currency  string
-	Paid      string
-	Cost      string
-	TotalPaid string
-	TotalCost string
+	Target          uuid.UUID
+	SignedIn        bool
+	Currency        string
+	Difference      string
+	TotalDifference string
+	SharedCost      string
+	TotalSharedCost string
+	Balance         string
+	TotalBalance    string
+	Paid            string
+	Cost            string
+	TotalPaid       string
+	TotalCost       string
 }
 
 func (q *Queries) CompareHousehold(ctx context.Context, arg CompareHouseholdParams) ([]CompareHouseholdRow, error) {
@@ -130,6 +149,12 @@ func (q *Queries) CompareHousehold(ctx context.Context, arg CompareHouseholdPara
 			&i.Target,
 			&i.SignedIn,
 			&i.Currency,
+			&i.Difference,
+			&i.TotalDifference,
+			&i.SharedCost,
+			&i.TotalSharedCost,
+			&i.Balance,
+			&i.TotalBalance,
 			&i.Paid,
 			&i.Cost,
 			&i.TotalPaid,

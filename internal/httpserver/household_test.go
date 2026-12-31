@@ -393,7 +393,7 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 	if got.MatchedPersonId == nil || *got.MatchedPersonId != person.Id || got.CategoryId == nil {
 		t.Fatal("missing match")
 	}
-	allocation := assign(&h.Id, share{owner.me.Id, "60"})
+	allocation := assign(&h.Id, share{owner.me.Id, "50"})
 	allocation["person_shares"] = []map[string]any{{"person_id": person.Id, "percent": "40"}}
 	owner.do(http.MethodPut, "/v1/accounts/"+a.Id.String()+"/assignment", allocation, http.StatusOK, nil)
 	owner.book(a.Id, today(), "-1000", "Rent")
@@ -408,8 +408,13 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 			equalAmounts(t, line.Paid, "300")
 			equalAmounts(t, line.Cost, "400")
 			equalAmounts(t, line.TotalCost, "400.02")
+			equalAmounts(t, *line.Difference, "-100")
+			equalAmounts(t, *line.TotalDifference, "-100.02")
+			equalAmounts(t, *line.SharedCost, "1000")
+			equalAmounts(t, *line.TotalBalance, "-700.04")
 		} else {
-			equalAmounts(t, line.Cost, "600")
+			equalAmounts(t, line.Cost, "500")
+			equalAmounts(t, *line.Balance, "-700")
 			equalAmounts(t, line.Paid, "0")
 		}
 	}
@@ -433,7 +438,7 @@ func TestRegisterAndRemoveHouseholdPerson(t *testing.T) {
 		t.Fatal("obsolete contribution")
 	}
 	owner.get("/v1/accounts/"+a.Id.String(), &a)
-	if a.MySharePercent != "100.00" {
+	if a.MySharePercent != "90.00" {
 		t.Fatal("missing replacement share")
 	}
 }

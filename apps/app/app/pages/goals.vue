@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { CircleCheck, CircleAlert } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { goalCurrencies } from '~/utils/goal'
 
@@ -30,7 +31,13 @@ const verdicts = computed(() => {
     const found = forecast.data.value?.currencies.find((item) => item.currency === currency)
     const link = { path: localePath('/forecast'), query: { view: view.value, currency } }
     if (!found?.goals_per_month || found.left_per_month === null) {
-      return { currency, link, text: t('goals.verdict.noForecast', { currency }) }
+      return {
+        currency,
+        link,
+        title: t('forecast.title'),
+        enough: false,
+        text: t('goals.verdict.noForecast', { currency }),
+      }
     }
     const values = {
       need: money(found.goals_per_month, currency),
@@ -38,7 +45,13 @@ const verdicts = computed(() => {
     }
     const need = household.value ? t('goals.verdict.needHousehold', values) : t('goals.verdict.need', values)
     const verdict = found.goals_state === 'enough' ? t('goals.verdict.enough') : t('goals.verdict.short')
-    return { currency, link, text: `${need} ${t('goals.verdict.expected', values)} ${verdict}` }
+    return {
+      currency,
+      link,
+      title: verdict,
+      enough: found.goals_state === 'enough',
+      text: `${need} ${t('goals.verdict.expected', values)}`,
+    }
   })
 })
 
@@ -71,6 +84,7 @@ async function remove() {
 
 <template>
   <ViewFrame
+    report-actions
     :title="t('goals.title')"
     :description="t('goals.description')"
     :status="status"
@@ -80,25 +94,42 @@ async function remove() {
     @retry="query.refetch()"
   >
     <template #actions>
+      <SelectField
+        v-if="spaces.length > 1"
+        v-model="spaceId"
+        class="w-32 [&_label]:sr-only"
+        :label="t('goals.space')"
+        :options="spaces"
+      />
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
-    <template v-if="spaces.length > 1" #filters>
-      <SelectField v-model="spaceId" class="max-w-xs" :label="t('goals.space')" :options="spaces" />
-    </template>
+
     <template #empty-action>
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
 
     <ul v-if="verdicts.length > 0" class="flex flex-col gap-2">
-      <li v-for="item in verdicts" :key="item.currency" class="rounded-lg border p-4">
-        <p>{{ item.text }}</p>
-        <NuxtLink :to="item.link" class="inline-flex min-h-6 items-center underline max-md:min-h-11">
-          {{ t('goals.verdict.open') }}
-          <span class="sr-only">{{ item.currency }}</span>
-        </NuxtLink>
+      <li
+        v-for="item in verdicts"
+        :key="item.currency"
+        class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5"
+      >
+        <ReportMark :tone="item.enough ? 'green' : 'amber'"
+          ><component :is="item.enough ? CircleCheck : CircleAlert" class="size-5"
+        /></ReportMark>
+        <div class="grow basis-24">
+          <strong>{{ item.title }}</strong>
+          <p class="text-sm text-muted-foreground">{{ item.text }}</p>
+        </div>
+        <UiButton as-child class="max-w-full whitespace-normal max-md:w-full" variant="outline"
+          ><NuxtLink :to="item.link">
+            {{ t('goals.verdict.open') }}
+            <span class="sr-only">{{ item.currency }}</span>
+          </NuxtLink></UiButton
+        >
       </li>
     </ul>
-    <ul class="divide-y rounded-lg border bg-card">
+    <ul class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       <GoalItem
         v-for="goal in shown"
         :key="goal.id"

@@ -3189,6 +3189,9 @@ type BudgetList struct {
 	// Items The entries.
 	Items []Budget `json:"items"`
 
+	// Monthly Monthly budgets across all pages by space and currency.
+	Monthly *[]BudgetSummary `json:"monthly,omitempty"`
+
 	// NextCursor The cursor of the next page, or null.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -3200,6 +3203,49 @@ type BudgetPeriod string
 
 // BudgetState over: more is spent than is available. tight: the period is expected to end above it.
 type BudgetState string
+
+// BudgetSummary Monthly totals in one space and currency.
+type BudgetSummary struct {
+	// Available Limits with carryover.
+	//
+	// Examples: 12.00
+	Available string `json:"available"`
+
+	// Count Number of budgets.
+	//
+	// Examples: 4
+	Count int `json:"count"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// Limits Limits before carryover.
+	//
+	// Examples: 12.00
+	Limits string `json:"limits"`
+
+	// Over Budgets above available funds.
+	//
+	// Examples: 1
+	Over int `json:"over"`
+
+	// Remaining Available less spending.
+	//
+	// Examples: 12.00
+	Remaining string `json:"remaining"`
+
+	// SpaceId Budget space.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	SpaceId openapi_types.UUID `json:"space_id"`
+
+	// Spent Spending so far.
+	//
+	// Examples: 12.00
+	Spent string `json:"spent"`
+}
 
 // BudgetUpdate What can change of a budget.
 type BudgetUpdate struct {
@@ -5877,6 +5923,11 @@ type ForecastPayment struct {
 	// Examples: true
 	Income bool `json:"income"`
 
+	// Infrequent Due less often than monthly under the terms on this date.
+	//
+	// Examples: true
+	Infrequent *bool `json:"infrequent,omitempty"`
+
 	// Name Name of the entry.
 	//
 	// Examples: Salary
@@ -5889,6 +5940,11 @@ type ForecastUsual struct {
 	//
 	// Examples: 450.00
 	Contracts string `json:"contracts"`
+
+	// Costs Monthly scheduled costs excluding savings over the next twelve full months.
+	//
+	// Examples: 12.00
+	Costs *string `json:"costs,omitempty"`
 
 	// Income Average income excluding settled recurring payments.
 	//
@@ -6086,6 +6142,11 @@ type Household struct {
 
 // HouseholdComparison Amounts for one user or one entry, at current shares rounded per booking.
 type HouseholdComparison struct {
+	// Balance All contributions minus shared spending this month.
+	//
+	// Examples: 12.00
+	Balance *string `json:"balance,omitempty"`
+
 	// Cost Costs in the month.
 	//
 	// Examples: 400.00
@@ -6095,6 +6156,11 @@ type HouseholdComparison struct {
 	//
 	// Examples: EUR
 	Currency string `json:"currency"`
+
+	// Difference Paid minus assigned cost this month.
+	//
+	// Examples: 12.00
+	Difference *string `json:"difference,omitempty"`
 
 	// Paid Contributions in the month.
 	//
@@ -6106,15 +6172,35 @@ type HouseholdComparison struct {
 	// Examples: 01970000-0000-7000-8000-000000000003
 	PersonId *openapi_types.UUID `json:"person_id,omitempty"`
 
+	// SharedCost All shared spending this month before allocation.
+	//
+	// Examples: 12.00
+	SharedCost *string `json:"shared_cost,omitempty"`
+
+	// TotalBalance All contributions minus shared spending since the beginning.
+	//
+	// Examples: 12.00
+	TotalBalance *string `json:"total_balance,omitempty"`
+
 	// TotalCost All costs.
 	//
 	// Examples: 1200.00
 	TotalCost string `json:"total_cost"`
 
+	// TotalDifference Paid minus assigned cost since the beginning.
+	//
+	// Examples: 12.00
+	TotalDifference *string `json:"total_difference,omitempty"`
+
 	// TotalPaid All contributions.
 	//
 	// Examples: 900.00
 	TotalPaid string `json:"total_paid"`
+
+	// TotalSharedCost All shared spending before allocation.
+	//
+	// Examples: 12.00
+	TotalSharedCost *string `json:"total_shared_cost,omitempty"`
 
 	// UserId A member.
 	//
@@ -7024,6 +7110,11 @@ type NetWorthAccount struct {
 	// Examples: 5000.00
 	Amount *string `json:"amount"`
 
+	// Change Signed change since the previous month end.
+	//
+	// Examples: 12.00
+	Change *string `json:"change,omitempty"`
+
 	// Computed Whether a part is computed back from the transactions.
 	//
 	// Examples: false
@@ -7041,6 +7132,11 @@ type NetWorthAccount struct {
 	//
 	// Examples: Depot
 	Name string `json:"name"`
+
+	// Previous Value at the previous month end.
+	//
+	// Examples: 12.00
+	Previous *string `json:"previous,omitempty"`
 
 	// Valuation Where a value comes from and how old it is.
 	Valuation *Valuation `json:"valuation,omitempty"`
@@ -7060,6 +7156,9 @@ type NetWorthCurrency struct {
 	//
 	// Examples: 0
 	AccountsStale *int `json:"accounts_stale,omitempty"`
+
+	// Composition Accounts by kind in the chosen month.
+	Composition *[]WorthKind `json:"composition,omitempty"`
 
 	// Currency ISO 4217.
 	//
@@ -7108,6 +7207,11 @@ type NetWorthMonth struct {
 	// Examples: 5000.00
 	Assets string `json:"assets"`
 
+	// Change Signed change since the previous month end.
+	//
+	// Examples: 12.00
+	Change *string `json:"change,omitempty"`
+
 	// Computed Whether a part is computed back from the transactions.
 	//
 	// Examples: false
@@ -7122,6 +7226,11 @@ type NetWorthMonth struct {
 	//
 	// Examples: 2026-01
 	Month string `json:"month"`
+
+	// YearChange Signed change since the same month last year.
+	//
+	// Examples: 12.00
+	YearChange *string `json:"year_change,omitempty"`
 }
 
 // NoticeUnit The unit of a notice period.
@@ -9325,6 +9434,16 @@ type StatisticsMonth struct {
 
 // StatisticsRecipient One of the largest recipients on either side.
 type StatisticsRecipient struct {
+	// CategoryId Most frequent assigned category among the payments, with ties in UUID order.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
+	// Count Payments in this group and month.
+	//
+	// Examples: 2
+	Count *int `json:"count,omitempty"`
+
 	// Name Display name or IBAN.
 	//
 	// Examples: Bakery
@@ -10001,6 +10120,22 @@ type ValuationAvailability string
 // ValuationSource stored: a balance of a bank, of an import or entered by hand, with the bookings after it. depot: a snapshot of a depot connection.
 type ValuationSource string
 
+// WorthKind Accounts of one kind.
+type WorthKind struct {
+	// Amount Signed subtotal if all values are known.
+	//
+	// Examples: 12.00
+	Amount *string `json:"amount,omitempty"`
+
+	// Count Number of accounts.
+	//
+	// Examples: 2
+	Count int `json:"count"`
+
+	// Kind The kind of an account.
+	Kind AccountKind `json:"kind"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -10321,6 +10456,9 @@ type ListReceivedInvitationsParams struct {
 
 // GetNetWorthParams defines parameters for GetNetWorth.
 type GetNetWorthParams struct {
+	// All Include history from the first record instead of the last thirteen months.
+	All *bool `form:"all,omitempty" json:"all,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
@@ -14827,6 +14965,19 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetNetWorthParams
+
+	// ------------- Optional query parameter "all" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "all"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "all", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "view" -------------
 

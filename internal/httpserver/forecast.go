@@ -22,17 +22,17 @@ func toForecastCurrency(c forecast.Currency) gen.ForecastCurrency {
 	out.ReceiptsPerMonth = optional(c.ReceiptsPerMonth)
 	var schedule []gen.ForecastPayment
 	for _, p := range c.Payments {
-		schedule = append(schedule, gen.ForecastPayment{Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2)})
+		schedule = append(schedule, gen.ForecastPayment{Infrequent: &p.Infrequent, Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2)})
 	}
 	for _, p := range c.Receipts {
-		schedule = append(schedule, gen.ForecastPayment{Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2), Income: true})
+		schedule = append(schedule, gen.ForecastPayment{Infrequent: &p.Infrequent, Name: p.Name, DueOn: p.Due.Format(time.DateOnly), Amount: p.Amount.FloatString(2), Income: true})
 	}
 	if len(schedule) > 0 {
 		out.Schedule = &schedule
 	}
 	if u := c.Usual; u != nil {
 		out.Usual = &gen.ForecastUsual{
-			Income: u.Income, Spending: u.Spending, Saved: u.Saved, Moved: u.Moved, Contracts: u.Contracts,
+			Costs: &u.Costs, Income: u.Income, Spending: u.Spending, Saved: u.Saved, Moved: u.Moved, Contracts: u.Contracts,
 		}
 	}
 	for _, m := range c.Months {

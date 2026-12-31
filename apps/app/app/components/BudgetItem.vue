@@ -17,58 +17,137 @@ const { list } = useStatisticsLinks(() => spending.value.choice)
 const title = computed(() => name(props.budget.category_id))
 const amount = (value: string) => money(value, props.budget.currency)
 const nameId = useId()
+const barColor = computed(() =>
+  reportColor(
+    props.budget.state === 'over' ? 'red' : props.budget.state === 'tight' ? 'amber' : 'green',
+    true,
+  ),
+)
+const facts = computed(() => {
+  const b = props.budget
+  return [
+    { label: t('reports.limit'), value: amount(b.amount) },
+    ...(isSomething(b.carried) ? [{ label: t('budgets.carried'), value: amount(b.carried) }] : []),
+    { label: t('reports.available'), value: amount(b.available) },
+    { label: t('reports.spent'), value: amount(b.spent) },
+    { label: t('reports.remaining'), value: amount(b.left) },
+    {
+      label: t(`budgets.expected.${b.period}`),
+      value: b.expected === null ? t(`budgets.noExpectation.${b.period}`) : amount(b.expected),
+    },
+  ]
+})
 </script>
 
 <template>
-  <li class="flex flex-col gap-2 p-4" :aria-labelledby="nameId">
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-      <h3 :id="nameId" class="min-w-0 font-medium break-words">
-        <CategoryMark :mark="mark(budget.category_id)" /> {{ title }}
+  <li
+    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 hover:border-primary"
+    :aria-labelledby="nameId"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <h3 :id="nameId" class="min-w-0 font-semibold wrap-anywhere">
+        <CustomDetailPanel
+          :title="title"
+          :address="{ key: 'budget', value: budget.id }"
+          :close-label="t('dialog.close')"
+        >
+          <template #trigger
+            ><button
+              type="button"
+              class="flex items-center gap-3 text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              :aria-label="t('reports.details', { name: title })"
+            >
+              <CategoryMark :mark="mark(budget.category_id)" /><span
+                >{{ title
+                }}<span class="block text-sm font-normal text-muted-foreground"
+                  >{{ t(`budgets.period.${budget.period}`)
+                  }}<template v-if="budget.carry_over"> · {{ t('reports.available') }}</template></span
+                ></span
+              >
+            </button></template
+          >
+          <template #default="{ close }"
+            ><dl class="divide-y">
+              <div v-for="row in facts" :key="row.label" class="flex justify-between gap-3 py-3">
+                <dt>{{ row.label }}</dt>
+                <dd class="text-right font-semibold">{{ row.value }}</dd>
+              </div>
+            </dl>
+            <StatisticsBar :fill="barColor" :length="spentLength(budget)" /><StatisticsAmount
+              v-if="isSomething(budget.spent)"
+              :to="list(spending.filter)"
+              :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
+              >{{ t('reports.showBookings') }}</StatisticsAmount
+            >
+            <div class="flex flex-wrap gap-2">
+              <UiButton
+                variant="outline"
+                size="sm"
+                class="max-md:h-11"
+                @click="
+                  () => {
+                    close()
+                    emit('change')
+                  }
+                "
+              >
+                {{ t('budgets.change') }}
+                <span class="sr-only">{{ title }}</span>
+              </UiButton>
+              <UiButton
+                variant="outline"
+                size="sm"
+                class="max-md:h-11"
+                @click="
+                  () => {
+                    close()
+                    emit('remove')
+                  }
+                "
+              >
+                {{ t('budgets.delete.action') }}
+                <span class="sr-only">{{ title }}</span>
+              </UiButton>
+            </div>
+          </template>
+        </CustomDetailPanel>
       </h3>
-      <UiBadge
-        :variant="
-          budget.state === 'over' ? 'destructive' : budget.state === 'tight' ? 'default' : 'secondary'
-        "
-      >
+      <UiBadge variant="outline"
+        ><span
+          class="size-2 rounded-full"
+          :class="
+            budget.state === 'over'
+              ? 'bg-destructive'
+              : budget.state === 'tight'
+                ? 'bg-(--category-amber-fill)'
+                : 'bg-primary'
+          "
+        />
         {{ t(budgetStateKey(budget.state)) }}
       </UiBadge>
     </div>
-    <p class="flex flex-wrap items-center gap-x-1">
-      <StatisticsAmount
-        :to="list(spending.filter)"
-        :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
-      >
-        <span class="font-semibold">{{ amount(budget.spent) }}</span>
-      </StatisticsAmount>
-      <span>{{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span>
-    </p>
-    <StatisticsBar :color="mark(budget.category_id)?.color" :length="spentLength(budget)" />
-    <p class="font-medium">
+    <p class="order-1 text-2xl font-semibold">
       {{
         isNegative(budget.left)
           ? t('budgets.overBy', { amount: amount(withoutSign(budget.left)) })
           : t('budgets.left', { amount: amount(budget.left) })
       }}
     </p>
-    <p v-if="isSomething(budget.carried)" class="text-sm text-muted-foreground">
-      {{ t('budgets.carried', { amount: amount(budget.carried) }) }}
-    </p>
-    <p class="text-sm text-muted-foreground">
-      {{
-        budget.expected === null
-          ? t(`budgets.noExpectation.${budget.period}`)
-          : t(`budgets.expected.${budget.period}`, { amount: amount(budget.expected) })
-      }}
-    </p>
-    <div class="flex flex-wrap gap-2">
-      <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('change')">
-        {{ t('budgets.change') }}
-        <span class="sr-only">{{ title }}</span>
-      </UiButton>
-      <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('remove')">
-        {{ t('budgets.delete.action') }}
-        <span class="sr-only">{{ title }}</span>
-      </UiButton>
+    <StatisticsBar class="order-2" :fill="barColor" :length="spentLength(budget)" />
+    <div class="order-3 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
+      <span
+        ><StatisticsAmount
+          v-if="isSomething(budget.spent)"
+          class="relative"
+          :to="list(spending.filter)"
+          :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
+          >{{ amount(budget.spent) }}</StatisticsAmount
+        ><span v-else>{{ amount(budget.spent) }}</span>
+        {{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span
+      >
+      <span v-if="budget.expected" class="self-center">{{
+        t('reports.estimate', { amount: amount(budget.expected) })
+      }}</span>
     </div>
   </li>
 </template>

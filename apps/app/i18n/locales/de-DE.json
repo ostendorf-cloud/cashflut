@@ -200,7 +200,7 @@
     "period": "Geschätzte Auszahlungen von morgen bis zum 31. Dezember",
     "payout": "Brutto {gross} · Geschätzte Steuer {tax} · Netto {net}",
     "after": "Nach geschätzten Steuern von {tax}",
-    "goal": "Enthält {amount} erwartete Zinsen nach geschätzten Steuern von {tax}",
+    "goal": "Erwartete Zinsen nach Steuern",
     "course": "Die Prognose enthält Zinsen nach geschätzten Steuern. Die Spanne wird weiter, je weiter du vorausschaust."
   },
   "a11y": {
@@ -774,8 +774,8 @@
       "text": "Die Konten, die du verwaltest, werden wieder persönlich, und deine Anteile werden entfernt.",
       "action": "Haushalt verlassen",
       "confirmTitle": "{name} verlassen?",
-      "confirmText": "Die Konten, die du verwaltest, gehen zurück zu deinen persönlichen Konten, und die anderen sehen sie nicht mehr. Du siehst die Konten der anderen nicht mehr. Deine Gespräche mit Zahlen des Haushalts werden gelöscht.",
-      "confirmLast": "Du bist das einzige Mitglied, der Haushalt endet also. Deine Konten gehen zurück zu deinen persönlichen Konten. Deine Gespräche mit Zahlen des Haushalts werden gelöscht.",
+      "confirmText": "Die Konten, die du verwaltest, gehen zurück zu deinen persönlichen Konten, und die anderen sehen sie nicht mehr. Du siehst die Konten der anderen nicht mehr. Deine Gespräche mit Zahlen des Haushalts werden gelöscht. Deine Anteile an gemeinsamen Konten werden entfernt.",
+      "confirmLast": "Du bist das einzige Mitglied, der Haushalt endet also. Deine Konten gehen zurück zu deinen persönlichen Konten. Deine Gespräche mit Zahlen des Haushalts werden gelöscht. Deine Anteile an gemeinsamen Konten werden entfernt.",
       "done": "Du hast den Haushalt verlassen."
     }
   },
@@ -1491,7 +1491,7 @@
     "filter": {
       "label": "Auswahl der Auswertung",
       "view": "Zahlen für",
-      "person": "Mich",
+      "person": "Ich",
       "household": "Haushalt",
       "month": "Monat",
       "previousMonth": "Voriger Monat",
@@ -1514,21 +1514,21 @@
     "data": "Als Tabelle zeigen",
     "month": "Monat",
     "months": {
-      "title": "Einnahmen und Ausgaben pro Monat",
+      "title": "Einnahmen und Ausgaben",
       "chart": "Säulendiagramm der Einnahmen und Ausgaben pro Monat"
     },
     "categories": {
       "title": "Ausgaben nach Kategorie",
       "empty": "In diesem Monat und den Monaten davor gab es keine Ausgaben.",
       "noValue": "Kein Wert",
-      "previous": "Vormonat",
-      "lastYear": "Gleicher Monat im Vorjahr",
-      "average": "Durchschnitt der Monate davor",
+      "previous": "zum Vormonat",
+      "lastYear": "zum Vorjahr",
+      "average": "zum Schnitt",
       "averageOver": "Für einen Durchschnitt fehlt noch ein voller Monat. | Durchschnitt über {count} Monat | Durchschnitt über {count} Monate",
       "subcategoriesOf": "Unterkategorien von {name}"
     },
     "balances": {
-      "title": "Kontostände",
+      "title": "Geld auf den Konten",
       "chart": "Liniendiagramm der Kontostände am Ende jedes Monats",
       "balance": "Kontostand",
       "stored": "Gespeichert",
@@ -1697,7 +1697,7 @@
   },
   "budgets": {
     "title": "Budgets",
-    "description": "Lege je Ausgabenkategorie ein Limit fest und sieh, was davon ausgegeben ist. Knapp ist ein Budget, das voraussichtlich über dem Verfügbaren endet.",
+    "description": "Dein Limit je Kategorie.",
     "create": "Budget anlegen",
     "space": "Budgets von",
     "empty": {
@@ -1705,7 +1705,7 @@
       "text": "Ein Budget ist das Limit einer Ausgabenkategorie je Monat oder Jahr."
     },
     "section": {
-      "monthly": "Dieser Monat",
+      "monthly": "Jeden Monat",
       "yearly": "Dieses Jahr"
     },
     "period": {
@@ -1717,13 +1717,13 @@
       "tight": "Knapp",
       "over": "Überschritten"
     },
-    "spentOf": "ausgegeben von {amount}",
+    "spentOf": "von {amount}",
     "left": "{amount} übrig",
     "overBy": "{amount} darüber",
-    "carried": "Darin {amount} Übertrag aus früheren Monaten.",
+    "carried": "Übertrag aus Vormonaten",
     "expected": {
-      "monthly": "Voraussichtlich bis Monatsende: {amount}",
-      "yearly": "Voraussichtlich bis Jahresende: {amount}"
+      "monthly": "Zum Monatsende erwartet",
+      "yearly": "Zum Jahresende erwartet"
     },
     "noExpectation": {
       "monthly": "Noch keine Prognose. Dafür sind 3 volle Monate an Umsätzen nötig.",
@@ -1836,7 +1836,7 @@
   },
   "goals": {
     "title": "Sparziele",
-    "description": "Lege fest, wofür du sparst, und sieh, wie viel du dafür jeden Monat zurücklegen musst.",
+    "description": "Wofür du sparst und wann du es hast.",
     "create": "Ziel anlegen",
     "space": "Ziele von",
     "empty": {
@@ -1847,16 +1847,16 @@
       "open": "Offen",
       "reached": "Erreicht",
       "overdue": "Überfällig",
-      "unlinked": "Konto fehlt",
+      "unlinked": "Kein Konto verbunden",
       "unknown": "Stand unbekannt"
     },
-    "savedOf": "gespart von {amount}",
+    "savedOf": "von {amount}",
     "target": "Ziel: {amount}",
     "accountGone": "Das Konto ist nicht mehr verfügbar. Wähle ein anderes oder trage den Betrag ein.",
     "balanceUnknown": "Das Konto hat noch keinen bekannten Stand.",
-    "dueOn": "Erreichen bis {date}",
-    "perMonth": "{amount} je Monat zurücklegen",
-    "interest": "Enthält {amount} erwartete Zinsen (Schätzung vor Steuern)",
+    "dueOn": "bis {date}",
+    "perMonth": "noch {amount} im Monat",
+    "interest": "Erwartete Zinsen vor Steuern",
     "change": "Ändern",
     "chooseAgain": "Konto wählen",
     "source": {
@@ -1899,10 +1899,10 @@
       "need": "Deine Ziele brauchen {need} im Monat.",
       "needHousehold": "Die Ziele des Haushalts brauchen {need} im Monat.",
       "expected": "Laut Prognose bleiben {left} übrig.",
-      "enough": "Das reicht.",
+      "enough": "Dein Geld reicht für alle Ziele",
       "short": "Das reicht nicht.",
       "noForecast": "Um die Ziele in {currency} zu beurteilen, braucht die Prognose mindestens 3 volle Monate an Umsätzen.",
-      "open": "Prognose zeigen"
+      "open": "Prognose"
     }
   },
   "projects": {
@@ -2089,7 +2089,7 @@
   },
   "forecast": {
     "title": "Prognose",
-    "description": "Eine Schätzung des Geldes auf deinen Giro-, Spar-, Bargeld- und Kartenkonten über die nächsten 12 Monate.",
+    "description": "Wie viel Geld in zwölf Monaten auf deinen Konten liegt, wenn alles so weitergeht.",
     "filter": "Prognose wählen",
     "empty": {
       "title": "Kein Konto für eine Prognose",
@@ -2121,7 +2121,7 @@
       "noteWithInterest": "Eine Schätzung vor Steuern aus den letzten Monaten, deinen Verträgen und eingetragenen Zinssätzen, keine Zusage. Die Spanne wird weiter, je weiter sie vorausschaut."
     },
     "based": {
-      "title": "Je Monat",
+      "title": "So rechnet sich ein Monat",
       "text": "Mittel aus einem vollen Monat und geplante Zahlungen der nächsten 12 Monate. | Mittel aus {n} vollen Monaten und geplante Zahlungen der nächsten 12 Monate.",
       "income": "Einnahmen",
       "spending": "Ausgaben",
@@ -2415,5 +2415,74 @@
     "ends": "Spätestens bis",
     "effective": "Gültig ab",
     "changed": "Neuer Betrag"
+  },
+  "reports": {
+    "coverage": "Kontostände fehlen",
+    "oldBalance": "Veraltete Kontostände",
+    "stale": "Bei einer veralteten Bewertung zählt der letzte bekannte Wert.",
+    "calculation": "So wird gerechnet",
+    "payments": "{count} Zahlung | {count} Zahlungen",
+    "chart": "Diagramm anzeigen",
+    "period": "Zeitraum",
+    "six": "6 M",
+    "year": "1 J",
+    "all": "Alles",
+    "change": "Veränderung im Monat",
+    "annual": "in einem Jahr",
+    "kinds": "Woraus es besteht",
+    "available": "mit Übertrag",
+    "spent": "Ausgegeben",
+    "remaining": "Übrig",
+    "over": "{over} von {count} überschritten",
+    "costs": "Verträge ohne Sparbeträge",
+    "highlights": "Was in den nächsten Monaten heraussticht",
+    "explanation": "Der erste Monat umfasst nur die restlichen Tage. Der monatliche Überschuss gilt für die nächsten zwölf vollen Monate. Sparbeträge, geschätzte Zinsen, die Steuer darauf und zurückgezahlte Einlagen bleiben außen vor.",
+    "more": "Mehr",
+    "invite": "Person einladen",
+    "shared": "Gemeinsame Konten",
+    "share": "Konto teilen",
+    "difference": "Differenz",
+    "overallDifference": "Beiträge abzüglich Kosten {balance}",
+    "total": "Gemeinsame Kosten {cost} · Beiträge abzüglich Kosten {balance}",
+    "lifetime": "Seit Beginn",
+    "manual": "Manuell gespart",
+    "details": "Details zu {name}",
+    "extra": "{count} weitere anzeigen",
+    "less": "Weniger anzeigen",
+    "worthIntro": "Alles, was du hast, minus alles, was du schuldest.",
+    "accounts": "{count} Konto | {count} Konten",
+    "other": "Übrige Ausgaben",
+    "afterSavings": "Bleibt nach dem Sparen",
+    "members": "Haushalt mit {count} Person | Haushalt mit {count} Personen",
+    "limit": "Limit",
+    "estimate": "erwartet {amount}",
+    "count": "{count} Budget | {count} Budgets",
+    "attention": "Braucht dich",
+    "linked": "Konto",
+    "target": "Zielbetrag",
+    "date": "Zieldatum",
+    "monthly": "Je Monat",
+    "regular": "Übliche und geplante Einnahmen",
+    "scheduled": "Ohne Sparpläne",
+    "includesTransfers": "Mit Umbuchungen",
+    "includesPlans": "Mit Sparplänen",
+    "accountUnavailable": "Kontoname nicht verfügbar",
+    "tax": "Geschätzte Steuer",
+    "sharedCosts": "Gemeinsame Kosten",
+    "moreThan": "{amount} mehr als im {month}",
+    "lessThan": "{amount} weniger als im {month}",
+    "sameMonth": "wie im Vormonat",
+    "sameYear": "wie im Vorjahr",
+    "sameAverage": "wie im Durchschnitt",
+    "increase": "{amount} mehr",
+    "decrease": "{amount} weniger",
+    "thisMonth": "in diesem Monat",
+    "monthLimit": "Limit im {month}",
+    "free": "Noch frei",
+    "used": "{percent} des Limits",
+    "tomorrow": "bis morgen",
+    "until": "bis {date}",
+    "exceeded": "{name} ist überschritten",
+    "showBookings": "Umsätze zeigen"
   }
 }

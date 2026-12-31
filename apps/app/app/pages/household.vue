@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Plus } from '@lucide/vue'
 import { product } from '../../shared/product'
 
 import type { Invitation } from '@cashflut/api-client'
@@ -12,6 +13,11 @@ const { createHousehold, renameHousehold, leaveHousehold, invite, withdrawInvita
 useHead({ title: () => t('household.title') })
 
 const household = useHouseholdQuery()
+const accounts = useAccountsQuery()
+const localePath = useLocalePath()
+const shared = computed(
+  () => accounts.data.value?.items.filter((a) => a.space.id === data.value?.id && a.enabled !== false) ?? [],
+)
 const invitations = useInvitationsQuery()
 const received = useReceivedInvitationsQuery()
 
@@ -106,15 +112,52 @@ async function leave() {
 
 <template>
   <ViewFrame
-    :title="t('household.title')"
-    :description="t('household.description')"
+    report-actions
+    :title="data?.name ?? t('household.title')"
+    :description="data ? t('reports.members', data.members.length) : t('household.description')"
     :status="status"
     :error="session.household ? household.error.value : null"
     :empty-title="t('household.empty.title')"
     :empty-text="t('household.empty.text')"
     @retry="household.refetch()"
   >
-    <template #banner>
+    <template v-if="data" #actions
+      ><div id="household-management" />
+      <CustomDetailPanel
+        :title="t('household.invite.title')"
+        :description="t('household.invite.text', { product })"
+        :close-label="t('dialog.close')"
+        ><template #trigger
+          ><UiButton class="max-md:h-11">{{ t('reports.invite') }}</UiButton></template
+        >
+        <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">
+          <SelectField
+            v-if="data.people?.length"
+            v-model="claim"
+            :label="t('people.claim')"
+            :options="[
+              { value: '', label: t('people.newMember') },
+              ...data.people.map((p) => ({ value: p.id, label: p.name })),
+            ]"
+          />
+          <TextField
+            v-model="email"
+            type="email"
+            inputmode="email"
+            :label="t('household.invite.field')"
+            :error="emailError"
+            :maxlength="254"
+            required
+          />
+          <UiButton type="submit" class="max-md:h-11" :disabled="invite.isLoading.value">
+            {{ t('household.invite.action') }}
+          </UiButton>
+        </form>
+        <p role="status" class="text-sm break-words">
+          {{ sent ? t('household.invite.sent', { email: sent }) : '' }}
+        </p>
+      </CustomDetailPanel></template
+    ><template #banner>
       <UiAlert v-if="received.error.value" variant="destructive" role="alert">
         <UiAlertDescription>
           <p>{{ t('household.received.failed') }}</p>
@@ -129,119 +172,116 @@ async function leave() {
       <UiButton class="max-md:h-11" @click="openName">{{ t('household.create.action') }}</UiButton>
     </template>
 
-    <div v-if="data" class="grid grid-cols-1 items-start gap-6 @5xl/page-frame:grid-cols-2">
-      <UiCard>
-        <UiCardHeader>
-          <h2 class="leading-none font-semibold break-words">{{ data.name }}</h2>
-          <UiCardDescription>{{ t('household.members.text') }}</UiCardDescription>
-        </UiCardHeader>
-        <UiCardContent class="flex flex-col gap-4">
-          <ul class="divide-y rounded-md border" :aria-label="t('household.members.label')">
-            <li v-for="member in data.members" :key="member.user_id" class="p-3">
-              <p class="font-medium break-words">
-                {{ member.name || member.email }}
-                <span v-if="member.user_id === session.me?.id" class="font-normal text-muted-foreground">
-                  {{ t('household.members.you') }}
-                </span>
-              </p>
-              <p class="text-sm break-all text-muted-foreground">{{ member.email }}</p>
-            </li>
-          </ul>
-          <div>
-            <UiButton variant="outline" class="max-md:h-11" @click="openName">
-              {{ t('household.rename.action') }}
-            </UiButton>
-          </div>
-        </UiCardContent>
-      </UiCard>
-
-      <HouseholdEntries :key="data.id" :household="data" />
-      <UiCard>
-        <UiCardHeader>
-          <h2 class="leading-none font-semibold">{{ t('household.invite.title') }}</h2>
-          <UiCardDescription>{{ t('household.invite.text', { product }) }}</UiCardDescription>
-        </UiCardHeader>
-        <UiCardContent class="flex flex-col gap-3">
-          <form novalidate class="flex flex-col items-start gap-3" @submit.prevent="sendInvitation">
-            <SelectField
-              v-if="data.people?.length"
-              v-model="claim"
-              :label="t('people.claim')"
-              :options="[
-                { value: '', label: t('people.newMember') },
-                ...data.people.map((p) => ({ value: p.id, label: p.name })),
-              ]"
-            />
-            <TextField
-              v-model="email"
-              type="email"
-              inputmode="email"
-              :label="t('household.invite.field')"
-              :error="emailError"
-              :maxlength="254"
-              required
-            />
-            <UiButton type="submit" class="max-md:h-11" :disabled="invite.isLoading.value">
-              {{ t('household.invite.action') }}
-            </UiButton>
-          </form>
-          <p role="status" class="text-sm break-words">
-            {{ sent ? t('household.invite.sent', { email: sent }) : '' }}
-          </p>
-        </UiCardContent>
-      </UiCard>
-
-      <section aria-labelledby="invitations-title" class="flex flex-col gap-3">
-        <h2 id="invitations-title" class="font-semibold">{{ t('household.invitations.title') }}</h2>
-        <UiSkeleton v-if="invitationStatus === 'loading'" class="h-16" />
-        <UiAlert v-if="invitations.error.value" variant="destructive" role="alert">
-          <UiAlertDescription>
-            <p>{{ t('household.invitations.failed') }}</p>
-            <UiButton variant="outline" size="sm" class="mt-3" @click="invitations.refetch()">
-              {{ t('states.error.retry') }}
-            </UiButton>
-          </UiAlertDescription>
-        </UiAlert>
-        <p v-if="invitationStatus === 'empty'" class="text-sm text-muted-foreground">
-          {{ t('household.invitations.empty') }}
-        </p>
-        <ul v-if="invitationStatus === 'content'" class="divide-y rounded-lg border bg-card">
-          <li
-            v-for="item in invitationRows"
-            :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-3 p-4"
-          >
-            <div class="min-w-0">
-              <p class="font-medium break-all">{{ item.email }}</p>
-              <p class="text-sm text-muted-foreground">
-                {{ t(`invitationState.${item.state}`) }}
-                <template v-if="item.state === 'open'">
-                  · {{ t('household.invitations.until', { time: dateTime(item.expires_at) }) }}
-                </template>
-              </p>
-            </div>
-            <UiButton
-              v-if="item.state === 'open'"
-              variant="outline"
-              class="max-md:h-11"
-              @click="askWithdraw(item)"
-            >
-              {{ t('household.invitations.withdraw') }}
-              <span class="sr-only">{{ item.email }}</span>
-            </UiButton>
-          </li>
-        </ul>
-      </section>
-
-      <section aria-labelledby="leave-title" class="flex flex-col gap-2">
-        <h2 id="leave-title" class="font-semibold">{{ t('household.leave.title') }}</h2>
-        <p class="text-sm text-muted-foreground">{{ t('household.leave.text') }} {{ t('people.privacy') }}</p>
-        <div>
-          <UiButton variant="destructive" class="max-md:h-11" @click="leaveOpen = true">
-            {{ t('household.leave.action') }}
+    <div v-if="data" class="grid grid-cols-1 items-start gap-6">
+      <UiSkeleton v-if="invitationStatus === 'loading'" class="h-16" />
+      <UiAlert v-if="invitations.error.value" variant="destructive" role="alert">
+        <UiAlertDescription>
+          <p>{{ t('household.invitations.failed') }}</p>
+          <UiButton variant="outline" size="sm" class="mt-3" @click="invitations.refetch()">
+            {{ t('states.error.retry') }}
           </UiButton>
-        </div>
-      </section>
+        </UiAlertDescription>
+      </UiAlert>
+      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" :aria-label="t('household.members.label')">
+        <li
+          v-for="member in data.members"
+          :key="member.user_id"
+          class="flex items-center gap-3 rounded-xl border bg-card p-5"
+        >
+          <CustomMark
+            class="rounded-full!"
+            :tone="reportTone(member.user_id)"
+            :color-key="member.user_id"
+            :initials="(member.name || member.email).slice(0, 1)"
+          />
+          <div>
+            <p class="font-semibold">
+              {{ member.name || member.email }}
+              <span v-if="member.user_id === session.me?.id" class="font-normal text-muted-foreground">
+                {{ t('household.members.you') }}
+              </span>
+            </p>
+            <p class="text-sm break-all text-muted-foreground">{{ member.email }}</p>
+          </div>
+        </li>
+        <li
+          v-for="item in invitationRows.filter((row) => row.state === 'open')"
+          :key="item.id"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
+        >
+          <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
+          <div class="min-w-0 flex-auto basis-48">
+            <p class="text-sm font-semibold wrap-anywhere">{{ item.email }}</p>
+            <p class="text-sm text-muted-foreground">
+              {{ t(`invitationState.${item.state}`) }}
+              <template v-if="item.state === 'open'">
+                · {{ t('household.invitations.until', { time: dateTime(item.expires_at) }) }}
+              </template>
+            </p>
+          </div>
+          <UiButton
+            v-if="item.state === 'open'"
+            variant="outline"
+            size="sm"
+            class="max-md:h-11 max-md:w-full"
+            @click="askWithdraw(item)"
+          >
+            {{ t('household.invitations.withdraw') }}
+            <span class="sr-only">{{ item.email }}</span>
+          </UiButton>
+        </li>
+      </ul>
+      <div class="grid gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <HouseholdEntries :key="data.id" :household="data"
+          ><template #management
+            ><details>
+              <summary class="cursor-pointer">{{ t('household.invitations.title') }}</summary>
+              <p>{{ t('household.members.text') }}</p>
+              <p v-if="invitationStatus === 'empty'">{{ t('household.invitations.empty') }}</p>
+              <p v-for="row in invitationRows.filter((r) => r.state !== 'open')" :key="row.id">
+                {{ row.email }} · {{ t(`invitationState.${row.state}`) }}
+              </p>
+            </details>
+            <div>
+              <UiButton variant="outline" class="max-md:h-11" @click="openName">
+                {{ t('household.rename.action') }}
+              </UiButton>
+            </div>
+            <section aria-labelledby="leave-title" class="flex flex-col gap-2">
+              <h2 id="leave-title" class="font-semibold">{{ t('household.leave.title') }}</h2>
+              <p class="text-sm text-muted-foreground">
+                {{ t('household.leave.text') }} {{ t('people.privacy') }}
+              </p>
+              <div>
+                <UiButton variant="destructive" class="max-md:h-11" @click="leaveOpen = true">
+                  {{ t('household.leave.action') }}
+                </UiButton>
+              </div>
+            </section>
+          </template></HouseholdEntries
+        >
+        <section class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5">
+          <h2 class="font-semibold">{{ t('reports.shared') }}</h2>
+          <UiSkeleton v-if="accounts.isLoading.value" class="h-20" /><UiButton
+            v-else-if="accounts.error.value"
+            @click="accounts.refetch()"
+            >{{ t('states.error.retry') }}</UiButton
+          >
+          <ul v-else-if="shared.length" class="divide-y">
+            <AccountRow
+              v-for="a in shared"
+              :key="a.id"
+              compact
+              :account="a"
+              :manager="a.managed_by.name || a.managed_by.email"
+              :to="localePath('/accounts/' + a.id)"
+            />
+          </ul>
+          <UiButton as-child variant="ghost" class="self-start ml-13 px-0!"
+            ><NuxtLink :to="localePath('/accounts')"><Plus />{{ t('reports.share') }}</NuxtLink></UiButton
+          >
+        </section>
+      </div>
     </div>
 
     <template #dialogs>

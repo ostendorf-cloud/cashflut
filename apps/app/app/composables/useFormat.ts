@@ -50,7 +50,7 @@ export function useFormat() {
   }
 
   /** The number at a tick of a chart, which the scale of the chart makes. */
-  const tick = (value: number) => new Intl.NumberFormat(locale.value, { notation: 'compact' }).format(value)
+  const tick = (value: number) => new Intl.NumberFormat(locale.value, { useGrouping: 'always' }).format(value)
 
   /** A whole number, such as a count of tokens. */
   const count = (value: number) => new Intl.NumberFormat(locale.value).format(value)
@@ -76,6 +76,10 @@ export function useFormat() {
     nearby,
     dateTime,
     country,
+    monthOnly: (month: string) =>
+      new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(
+        new Date(month + '-01T00:00:00Z'),
+      ),
     monthName,
     tick,
   }

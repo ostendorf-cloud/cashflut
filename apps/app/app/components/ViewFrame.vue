@@ -7,6 +7,7 @@ import { CircleAlert, RefreshCw } from '@lucide/vue'
 // already there shows above the content.
 const props = defineProps<{
   title: string
+  reportActions?: boolean
   compactHeader?: boolean
   description?: string
   status: ViewStatus
@@ -41,7 +42,11 @@ const errorText = computed(() => textOf(props.error))
           <div
             v-if="$slots.actions"
             class="flex flex-wrap items-center gap-2"
-            :class="compactHeader && 'shrink-0'"
+            :class="[
+              compactHeader && 'shrink-0',
+              reportActions &&
+                'max-md:w-full max-md:[&>*]:grow max-md:[&>[role=group]]:flex-wrap max-md:[&>[role=group]>*]:grow max-md:[&_[aria-pressed]]:grow',
+            ]"
           >
             <slot name="actions" />
           </div>

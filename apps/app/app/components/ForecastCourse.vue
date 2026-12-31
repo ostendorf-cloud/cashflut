@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Table2, ChartLine } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { VisArea, VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
 import { hasNonZeroAmount } from '~/utils/interest'
@@ -78,6 +79,8 @@ const points = computed<Point[]>(() => {
   }))
 })
 
+const endpoint = (point: Point) =>
+  point.index === points.value.length - 1 ? (point.text?.balance ?? '') : ''
 const x = (point: Point) => point.index
 const amount = (point: Point) => point.amount
 const low = (point: Point) => point.low
@@ -91,12 +94,17 @@ const render = componentToString(config.value, ChartTooltipContent, {
 })
 const tooltip = (point: Point, at: number | Date) =>
   render?.({ balance: point.text.balance, range: point.text.range, period: point.text.period }, at) ?? ''
+const tableOpen = ref(false)
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
-    <h2 :id="heading" class="font-semibold">{{ t('forecast.course.title') }}</h2>
-    <ul class="flex flex-wrap gap-4 text-sm">
+  <section
+    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    :aria-labelledby="heading"
+  >
+    <slot name="summary" />
+    <h2 :id="heading" class="sr-only">{{ t('forecast.course.title') }}</h2>
+    <ul class="order-1 flex flex-wrap gap-4 text-sm">
       <li class="flex items-center gap-1.5">
         <svg class="h-2 w-6" aria-hidden="true">
           <line x1="0" y1="4" x2="24" y2="4" stroke="var(--chart-1)" stroke-width="2" />
@@ -112,8 +120,9 @@ const tooltip = (point: Point, at: number | Date) =>
       </li>
     </ul>
     <ChartContainer
+      v-if="!tableOpen"
       :config="config"
-      class="aspect-auto h-56"
+      class="aspect-auto min-h-52 flex-1"
       role="img"
       :aria-label="t('forecast.course.chart')"
     >
@@ -135,7 +144,16 @@ const tooltip = (point: Point, at: number | Date) =>
           curve-type="linear"
         />
         <VisLine :x="x" :y="amount" color="var(--chart-1)" :line-width="2" curve-type="linear" />
-        <VisScatter :x="x" :y="amount" color="var(--chart-1)" :size="6" />
+        <VisScatter
+          :label="endpoint"
+          label-position="right"
+          label-color="var(--foreground)"
+          :label-hide-overlapping="false"
+          :x="x"
+          :y="amount"
+          color="var(--chart-1)"
+          :size="6"
+        />
         <VisAxis
           type="x"
           :tick-format="labelTick"
@@ -148,17 +166,30 @@ const tooltip = (point: Point, at: number | Date) =>
         <ChartCrosshair :template="tooltip" color="transparent" />
       </VisXYContainer>
     </ChartContainer>
-    <p class="text-sm text-muted-foreground">
-      {{
-        showInterest
-          ? months[0]?.after_tax
-            ? t('interestTax.course')
-            : t('forecast.course.noteWithInterest')
-          : t('forecast.course.note')
-      }}
-    </p>
-    <details>
-      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">{{ t('statistics.data') }}</summary>
+
+    <details
+      class="order-last self-end"
+      :class="tableOpen && 'w-full'"
+      @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
+    >
+      <summary
+        class="absolute top-2 right-2 flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted max-md:size-11"
+        :title="tableOpen ? t('reports.chart') : t('statistics.data')"
+      >
+        <component :is="tableOpen ? ChartLine : Table2" class="size-4" /><span class="sr-only">
+          {{ tableOpen ? t('reports.chart') : t('statistics.data') }}</span
+        >
+      </summary>
+      <p class="text-sm text-muted-foreground">
+        {{
+          showInterest
+            ? months[0]?.after_tax
+              ? t('interestTax.course')
+              : t('forecast.course.noteWithInterest')
+            : t('forecast.course.note')
+        }}
+      </p>
+
       <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="t('forecast.course.title')">
         <table class="w-full text-sm">
           <thead>

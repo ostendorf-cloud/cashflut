@@ -51,7 +51,7 @@ func (p *person) history(account uuid.UUID, months int, rows map[string]string, 
 }
 
 func usual(income, spending, saved, moved, contracts string) *gen.ForecastUsual {
-	return &gen.ForecastUsual{Income: income, Spending: spending, Saved: saved, Moved: moved, Contracts: contracts}
+	return &gen.ForecastUsual{Costs: &contracts, Income: income, Spending: spending, Saved: saved, Moved: moved, Contracts: contracts}
 }
 
 func TestForecastOfAPersonAndAHousehold(t *testing.T) {
@@ -518,5 +518,42 @@ func TestForecastTransferScope(t *testing.T) {
 	member.history(other.Id, 3, map[string]string{"Incoming": "900"}, transfer)
 	if owner.euros("person").Usual.Moved != "0.00" {
 		t.Fatal("zero share paired")
+	}
+}
+
+func TestForecastScheduleBreakdown(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.manualAccount("Current", "current", "100")
+	p.history(a.Id, 4, map[string]string{"Market": "-100"})
+	due := monthStart(1)
+	saving := contractBody(a.Id, "Reserve", "80", "monthly", due)
+	saving["saving"] = true
+	for _, body := range []map[string]any{saving, contractBody(a.Id, "Rent", "500", "monthly", due), contractBody(a.Id, "Insurance", "120", "quarterly", due)} {
+		p.do(http.MethodPost, "/v1/contracts", body, http.StatusCreated, nil)
+	}
+	salary := incomeBody(a.Id, "2000", due)
+	bonus := incomeBody(a.Id, "1200", due)
+	bonus.Name, bonus.Interval = "Bonus", "yearly"
+	for _, body := range []gen.IncomeInput{salary, bonus} {
+		p.do(http.MethodPost, "/v1/recurring-incomes", body, http.StatusNoContent, nil)
+	}
+	got := p.euros("person")
+	if got.Usual == nil || got.Schedule == nil || text(got.Usual.Costs) != "540.00" || got.Usual.Contracts != "620.00" || text(got.LeftPerMonth) != "1460.00" {
+		t.Fatalf("usual %+v left %s", got.Usual, text(got.LeftPerMonth))
+	}
+	type cadence struct{ income, infrequent bool }
+	want := map[string]cadence{"Salary": {true, false}, "Bonus": {true, true}, "Rent": {}, "Insurance": {false, true}, "Reserve": {}}
+	counts := map[string]int{}
+	for _, payment := range *got.Schedule {
+		expected, ok := want[payment.Name]
+		if !ok || payment.Infrequent == nil || payment.Income != expected.income || *payment.Infrequent != expected.infrequent {
+			t.Fatalf("unexpected schedule entry %+v", payment)
+		}
+		counts[payment.Name]++
+	}
+	if diff := cmp.Diff(map[string]int{"Salary": 12, "Bonus": 1, "Rent": 12, "Insurance": 4, "Reserve": 12}, counts); diff != "" {
+		t.Error(diff)
 	}
 }

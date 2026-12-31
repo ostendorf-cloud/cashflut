@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { useInfiniteQuery, useQuery } from '@pinia/colada'
+import type { Schemas } from '@cashflut/api-client'
 import type { MaybeRefOrGetter } from 'vue'
 import type { FigureFilter, StatisticsView } from '../utils/statistics'
 
@@ -119,10 +120,15 @@ export function useBudgetsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({
     key: () => ['budgets'],
-    query: ({ signal }) =>
-      collect(async (cursor) =>
-        body(await $api.GET('/v1/budgets', { params: { query: { limit, cursor } }, signal })),
-      ),
+    query: async ({ signal }) => {
+      let monthly: Schemas['BudgetSummary'][] = []
+      const result = await collect(async (cursor) => {
+        const page = body(await $api.GET('/v1/budgets', { params: { query: { limit, cursor } }, signal }))
+        if (!cursor) monthly = page.monthly ?? []
+        return page
+      })
+      return { ...result, monthly }
+    },
   })
 }
 
@@ -324,13 +330,21 @@ export function useStatisticsQuery(
 }
 
 /** What is owned and owed, per currency. The key starts like those of the statistics: what changes one changes the other. */
-export function useNetWorthQuery(choice: MaybeRefOrGetter<{ view: StatisticsView; month: string }>) {
+export function useNetWorthQuery(
+  choice: MaybeRefOrGetter<{ view: StatisticsView; month: string }>,
+  all: MaybeRefOrGetter<boolean> = false,
+) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['statistics', 'net-worth', toValue(choice).view, toValue(choice).month],
+    key: () => ['statistics', 'net-worth', toValue(choice).view, toValue(choice).month, toValue(all)],
     query: async ({ signal }) => {
       const { view, month } = toValue(choice)
-      return body(await $api.GET('/v1/net-worth', { params: { query: { view, month } }, signal }))
+      return body(
+        await $api.GET('/v1/net-worth', {
+          params: { query: { view, month, all: toValue(all) || undefined } },
+          signal,
+        }),
+      )
     },
   })
 }

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { contributionLengths, reportSum } from '../app/utils/report'
 import { describe, expect, it } from 'vitest'
 import { sameAmount } from '../app/utils/amount'
 import {
+  percentage,
+  spendingChange,
   addMonths,
   fullyRepaid,
   barLengths,
@@ -122,4 +125,28 @@ it('opens one recipient without putting a name or IBAN in the filters', () => {
       true,
     ),
   ).toEqual({ view: 'household', from: '2025-03', to: '2025-03', currency: 'EUR', side: 'income' })
+})
+
+it('compares exact decimal spending without dividing by zero', () => {
+  expect(spendingChange('99.01', '100')).toBe('0')
+  expect(spendingChange('101', '100')).toBe('1')
+  expect(percentage('99.01', '100')).toBe('99')
+  expect(percentage('105', '100')).toBe('105')
+  expect(spendingChange('1', '0.0000')).toBeNull()
+  expect(spendingChange('1.125', '1')).toBe('13')
+  expect(spendingChange('0.875', '1.00')).toBe('-13')
+})
+
+it('compares contributions within a currency even without costs', () => {
+  const rows = [
+    { paid: '150', cost: '50', currency: 'EUR' },
+    { paid: '300', cost: '50', currency: 'EUR' },
+    { paid: '75', cost: '0', currency: 'EUR' },
+    { paid: '900', cost: '0', currency: 'USD' },
+  ]
+  expect(contributionLengths(rows)).toEqual([50, 100, 25, 100])
+})
+
+it('keeps fractional cents and signs when aggregating account changes', () => {
+  expect(reportSum('9007199254740993.0001', '-9007199254740993.01', '0.001')).toBe('-0.0089')
 })
