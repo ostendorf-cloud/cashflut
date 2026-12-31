@@ -2713,6 +2713,32 @@ test.describe('signed in', () => {
     })
   }
 
+  test('expands spending categories and retains the saved account order in the German reports', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, 'report-demo')
+    await page.goto('/de-DE/statistics')
+    const categories = page.getByRole('region', { name: 'Ausgaben nach Kategorie' })
+    await expect(categories.getByRole('listitem')).toHaveCount(5)
+    await categories.getByRole('button', { name: '2 weitere anzeigen' }).press('Enter')
+    await expect(categories.getByRole('listitem')).toHaveCount(7)
+    await categories.getByRole('button', { name: 'Weniger anzeigen' }).press('Enter')
+    await expect(categories.getByRole('listitem')).toHaveCount(5)
+    await page.goto('/de-DE/net-worth')
+    const links = page.getByRole('main').getByRole('listitem').getByRole('link')
+    await expect(links).toHaveText([
+      'Depot Altersvorsorge',
+      'Tagesgeld',
+      'Urlaub',
+      'Depot Spielgeld',
+      'Girokonto',
+      'Haushaltskonto',
+      'Rücklage',
+      'Autokredit',
+    ])
+  })
+
   test('shows the statistics of a person and of the household', async ({ page }) => {
     await page.goto('/en-US')
     await page.getByRole('link', { name: 'Statistics' }).click()

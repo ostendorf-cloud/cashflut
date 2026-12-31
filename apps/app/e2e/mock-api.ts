@@ -518,6 +518,22 @@ function act(action: string) {
     reports = true
     translateNames()
     reportExamples(state, Date.now())
+    layouts = {
+      revision: 1,
+      sort: 'manual',
+      selected: id(800),
+      arrangements: [
+        {
+          id: id(800),
+          name: 'Meine Konten',
+          unsorted: [],
+          groups: [
+            { id: id(801), name: 'Sparen und Anlegen', accounts: [107, 102, 105, 108].map(id) },
+            { id: id(802), name: 'Alltag und Kredit', accounts: [101, 103, 104, 106].map(id) },
+          ],
+        },
+      ],
+    }
   }
   if (action === 'overview-demo') {
     for (const entry of state.transactions) {

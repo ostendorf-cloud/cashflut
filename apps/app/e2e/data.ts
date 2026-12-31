@@ -969,9 +969,56 @@ export function answeredQuestion(n: number, question: string): Schemas['Conversa
 export function reportExamples(state: State, now: number) {
   const space_id = personalSpace.id
   const category = (n: number) => categoryId(space_id, n)
+  const shared = (manager: Schemas['Person'], my_balance: string) => ({
+    space: { ...householdSpace, name: 'Zuhause' },
+    managed_by: manager,
+    my_balance,
+    my_share_percent: '50.00',
+    shares: [alex, sam].map((member) => ({ ...member, percent: '50.00' })),
+  })
+  const bank = { name: 'Demo Bank', country: 'DE' }
+  const savings = { name: 'Sample Sparkasse', country: 'DE' }
+  state.accounts = [
+    account(now, { id: id(101), name: 'Girokonto', kind: 'current', institution: bank }, '1234.56'),
+    account(now, { id: id(102), name: 'Tagesgeld', kind: 'savings', institution: savings }, '5000.00'),
+    account(
+      now,
+      {
+        id: id(103),
+        name: 'Haushaltskonto',
+        kind: 'current',
+        institution: { name: 'Gemeinschaftsbank', country: 'DE' },
+        ...shared(alex, '446.40'),
+      },
+      '892.80',
+    ),
+    account(
+      now,
+      { id: id(104), name: 'Rücklage', kind: 'savings', institution: savings, ...shared(sam, '730.00') },
+      '1460.00',
+    ),
+    account(now, { id: id(105), name: 'Urlaub', kind: 'savings', institution: bank }, '3120.00'),
+    account(now, { id: id(106), name: 'Autokredit', kind: 'loan', institution: savings }, '4300.00'),
+    account(
+      now,
+      {
+        id: id(107),
+        name: 'Depot Altersvorsorge',
+        kind: 'depot',
+        institution: { name: 'Parqet', country: 'DE' },
+      },
+      '11402.10',
+    ),
+    account(
+      now,
+      { id: id(108), name: 'Depot Spielgeld', kind: 'depot', institution: { name: 'Parqet', country: 'DE' } },
+      '415.32',
+    ),
+  ]
   const [trip, fund, bike] = state.goals
   Object.assign(trip!, {
     name: 'Sommerurlaub',
+    account_id: id(105),
     amount: '5000.00',
     saved: '3120.00',
     missing: '1880.00',
