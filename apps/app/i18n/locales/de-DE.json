@@ -66,7 +66,7 @@
     "orange": "Orange",
     "picture": "Wähle eine PNG- oder JPEG-Datei bis 1 MB. Sie ersetzt das bisherige Bild sofort.",
     "deletePicture": "Das Bild wird für den ganzen Haushalt gelöscht.",
-    "comparison": "Beiträge und Kosten",
+    "comparison": "Wer hat im {month} was getragen?",
     "month": "Buchungsmonat",
     "empty": "Teile ein Konto mit dem Haushalt, um Zahlungen zu vergleichen.",
     "figures": "{paid} von {cost}",
@@ -721,6 +721,11 @@
     }
   },
   "counting": {
+    "percentage": "Dein Anteil {percent}",
+    "original": "von {amount}",
+    "income": "Einnahmen pro Monat",
+    "monthlyReceipts": "Beiträge pro Monat",
+    "rest": "Bleibt für den Rest",
     "budgets": "Du zählst deine Beiträge. Ausgaben auf Haushaltskonten bleiben außerhalb deiner persönlichen Budgets. Deine Kategorien bleiben erhalten.",
     "goals": "Du zählst deine Beiträge. Guthaben auf Haushaltskonten zählen erst wieder, wenn du deinen Anteil wählst. Die Verknüpfungen bleiben erhalten.",
     "transfers": "Dein Beitrag zum Haushalt",
@@ -744,8 +749,8 @@
     "with": "mit deinem Anteil an den Haushaltskonten",
     "without": "ohne die Haushaltskonten",
     "fixed": "Deine Fixkosten pro Monat",
-    "sharedCosts": "eigene Verträge und dein Anteil an gemeinsamen Verträgen",
-    "ownCosts": "eigene Verträge und regelmäßige Beiträge",
+    "sharedCosts": "{amount} Anteil und {own} eigene Verträge",
+    "ownCosts": "{amount} Beiträge und {own} eigene Verträge",
     "remaining": "Bleibt dir pro Monat",
     "after": "nach {amount} Sparen",
     "missing": "Kontostand fehlt",
@@ -2429,7 +2434,7 @@
     "csv": "CSV herunterladen",
     "none": "Keine passenden Zahlungen",
     "cost": "Ausgaben",
-    "average": "{amount} pro Monat",
+    "average": "{amount} / Monat",
     "dismiss": "Ausblenden",
     "remove": "Einnahme löschen",
     "restore": "Vorschlag wieder anzeigen",
@@ -2442,9 +2447,9 @@
     },
     "total": {
       "income": "Einnahmen",
-      "fixed": "Fixkosten",
-      "savings": "Sparen",
-      "remaining": "Übrig"
+      "fixed": "Fixkosten pro Monat",
+      "savings": "Sparen pro Monat",
+      "remaining": "Bleibt pro Monat"
     },
     "addEntry": "Hinzufügen",
     "starts": "Frühestens ab",

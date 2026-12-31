@@ -2,7 +2,7 @@
 import type { Contract, Schemas } from '@cashflut/api-client'
 import type { RecurringFilter } from '~/composables/useQueries'
 
-export type PaymentRow = Schemas['RecurringRow'] & { contract?: Contract }
+export type PaymentRow = Schemas['RecurringRow'] & { contract?: Contract; parts?: PaymentRow[] }
 
 export function matchesRecurring(
   item: { account_id: string; category_id?: string },

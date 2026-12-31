@@ -5,7 +5,7 @@ import type { Household, Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ household: Household }>()
 type Entry = Schemas['HouseholdPerson']
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const entryPrefix = 'person:'
 const { money, percent, signedMoney } = useFormat()
 const notify = useNotify()
@@ -23,6 +23,11 @@ const month = computed({
     if (isMonth(value)) void router.replace({ query: { ...route.query, month: value } })
   },
 })
+const selectedMonth = computed(() =>
+  new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(
+    new Date(month.value + '-01T00:00:00Z'),
+  ),
+)
 const comparison = useComparison(
   () => props.household.id,
   () => month.value,
@@ -207,9 +212,10 @@ async function changePicture(id: string, file?: File) {
             <slot name="management" />
           </div></details
       ></Teleport>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="font-semibold max-md:text-sm">{{ t('people.comparison', { month: selectedMonth }) }}</h2>
         <MonthPicker
+          class="shrink-0 border-0 text-muted-foreground max-md:w-32 max-md:text-xs max-md:[&_button]:size-7"
           :aria-label="t('people.month')"
           :month="month"
           :running="new Date().toISOString().slice(0, 7)"
@@ -241,7 +247,9 @@ async function changePicture(id: string, file?: File) {
                 t('people.figures', { paid: money(line.paid, currency), cost: money(line.cost, currency) })
               }}</span>
             </dt>
-            <dd><StatisticsBar v-if="line.length > 0" :tone="line.tone" :length="line.length" /></dd>
+            <dd class="ml-12">
+              <StatisticsBar v-if="line.length > 0" :tone="line.tone" :length="line.length" />
+            </dd>
           </div>
           <div v-if="settlement" class="mt-2 flex justify-between gap-2 border-t pt-3">
             <dt>{{ t('counting.settle', { from: settlement.from, to: settlement.to }) }}</dt>

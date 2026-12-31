@@ -66,7 +66,7 @@
     "orange": "Orange",
     "picture": "Choose a PNG or JPEG up to 1 MB. The upload replaces the current picture immediately.",
     "deletePicture": "The household loses this picture.",
-    "comparison": "Contributions and costs",
+    "comparison": "Who paid what in {month}?",
     "month": "Booking month",
     "empty": "Share an account with the household to compare payments.",
     "figures": "{paid} of {cost}",
@@ -721,6 +721,11 @@
     }
   },
   "counting": {
+    "percentage": "Your share {percent}",
+    "original": "of {amount}",
+    "income": "Monthly income",
+    "monthlyReceipts": "Monthly contributions",
+    "rest": "Left for other costs",
     "budgets": "You count contributions. Spending on household accounts stays outside your personal budgets. Your categories stay in place.",
     "goals": "You count contributions. Linked household balances count again when you switch back to your share. Your account links stay in place.",
     "transfers": "Your household contribution",
@@ -744,8 +749,8 @@
     "with": "including your share of household accounts",
     "without": "excluding household accounts",
     "fixed": "Your monthly fixed costs",
-    "sharedCosts": "your contracts and your share of shared contracts",
-    "ownCosts": "your contracts and regular contributions",
+    "sharedCosts": "{amount} share and {own} personal contracts",
+    "ownCosts": "{amount} contributions and {own} personal contracts",
     "remaining": "Left each month",
     "after": "after saving {amount}",
     "missing": "Balance missing",
@@ -2442,9 +2447,9 @@
     },
     "total": {
       "income": "Income",
-      "fixed": "Fixed costs",
-      "savings": "Savings",
-      "remaining": "Left"
+      "fixed": "Monthly fixed costs",
+      "savings": "Monthly savings",
+      "remaining": "Left per month"
     },
     "addEntry": "Add",
     "starts": "First eligible date",

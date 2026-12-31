@@ -12,13 +12,13 @@ import type { PaymentRow } from '~/utils/recurring'
 import type { RecurringFilter } from '~/composables/useQueries'
 import type { Schemas, Contract, ContractRejection, ContractSuggestion } from '@cashflut/api-client'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
 const session = useSessionStore()
-const { schedule, money, day } = useFormat()
+const { schedule, money, day, percent } = useFormat()
 const { deleteContract, rejectSuggestion, restoreSuggestion } = useMutations()
 useHead({ title: () => t('contracts.title') })
 
@@ -118,6 +118,40 @@ watchEffect(() => {
   if (endedList.value && ended.value.some((row) => row.id === route.query.payment))
     endedList.value.open = true
 })
+const householdInfo = useHouseholdQuery()
+const optionsOpen = ref<boolean>()
+const showOptions = computed(
+  () => optionsOpen.value ?? (!!route.query.suggestions || !!route.query.sort || filtered.value),
+)
+function visibleRows(items: PaymentRow[], key: string) {
+  if (key !== 'receipts' && key !== 'payments') return items
+  const byParty = new Map<string, PaymentRow[]>()
+  for (const row of items) {
+    const id =
+      row.interval !== 'monthly'
+        ? row.id
+        : (row.household_destination_id ?? row.user_id ?? row.person_id ?? row.id) + row.currency
+    const list = byParty.get(id) ?? []
+    list.push(row)
+    byParty.set(id, list)
+  }
+  return [...byParty.values()].map((parts) => {
+    if (key === 'payments' && parts.length === 1) return parts[0]!
+    const first = parts.find((r) => r.id === route.query.payment) ?? parts[0]!
+    const data = householdInfo.data.value
+    const participant = first.user_id
+      ? data?.members.find((m) => m.user_id === first.user_id)
+      : data?.people?.find((p) => p.id === first.person_id)
+    return {
+      ...first,
+      parts,
+      name: key === 'payments' ? first.name : participant?.name || first.name,
+      account: new Intl.ListFormat(locale.value).format([...new Set(parts.map((r) => r.account))]),
+      amount: reportSum(...parts.map((r) => r.amount)),
+      monthly: reportSum(...parts.map((r) => r.monthly)),
+    }
+  })
+}
 const sections = computed(() => {
   const household = view.value === 'household'
   const groups = [
@@ -144,7 +178,7 @@ const sections = computed(() => {
       currency,
       amount: reportSum(...items.filter((r) => r.currency === currency && r.monthly).map((r) => r.monthly)),
     }))
-    return [{ key, title, items, totals }]
+    return [{ key, title, items: visibleRows(items, key), totals }]
   })
 })
 const offered = computed(() => {
@@ -197,10 +231,18 @@ async function change(action: 'delete' | 'dismiss' | 'restore', id: string) {
 }
 const totals = computed(() => summary.data.value?.totals ?? [])
 
-const queries = [contracts, suggestions, rejections, summary, recurring, accountsQuery]
+const queries = computed(() => [
+  contracts,
+  suggestions,
+  rejections,
+  summary,
+  recurring,
+  accountsQuery,
+  ...(session.household ? [view.value === 'person' ? counting : householdInfo] : []),
+])
 const status = computed(() => {
-  if (queries.some((query) => query.status.value === 'pending')) return 'loading'
-  const failed = queries.some((query) => query.status.value === 'error')
+  if (queries.value.some((query) => query.status.value === 'pending')) return 'loading'
+  const failed = queries.value.some((query) => query.status.value === 'error')
   return pickViewStatus(
     failed ? 'error' : 'success',
     (recurring.data.value?.groups.length ?? 0) +
@@ -211,15 +253,15 @@ const status = computed(() => {
       rejected.value.length,
   )
 })
-const error = computed(() => queries.map((query) => query.error.value).find(Boolean))
+const error = computed(() => queries.value.map((query) => query.error.value).find(Boolean))
 function retry() {
-  for (const query of queries) void query.refetch()
+  for (const query of queries.value) void query.refetch()
 }
 
 watchEffect(() => {
   if (
     route.query.payment &&
-    !queries.some((q) => q.status.value !== 'success') &&
+    !queries.value.some((q) => q.status.value !== 'success') &&
     !rows.value.some((row) => row.id === route.query.payment)
   )
     select('payment', '')
@@ -319,6 +361,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <DropdownMenuContent align="end">
           <DropdownMenuItem @select="editIncome(null)">{{ t('recurring.add') }}</DropdownMenuItem>
           <DropdownMenuItem @select="edit(null)">{{ t('contracts.add') }}</DropdownMenuItem>
+          <DropdownMenuItem @select="optionsOpen = !showOptions">{{
+            t('counting.options')
+          }}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </template>
@@ -346,15 +391,21 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       <CustomFigureStrip
         :figures="
           fields.map((key) => ({
-            label: t(`recurring.total.${key}`),
+            label: t(
+              {
+                income: view === 'household' ? 'counting.monthlyReceipts' : 'counting.income',
+                fixed: 'recurring.total.fixed',
+                savings: 'recurring.total.savings',
+                remaining: view === 'household' ? 'counting.rest' : 'recurring.total.remaining',
+              }[key],
+            ),
             value: money(total[key], total.currency),
             tone: key === 'income' ? ('income' as const) : undefined,
           }))
         "
       />
     </section>
-    <details :open="!!route.query.suggestions || !!route.query.sort || filtered">
-      <summary class="cursor-pointer text-sm text-muted-foreground">{{ t('counting.options') }}</summary>
+    <div v-show="showOptions">
       <div class="grid gap-4 py-4">
         <details v-if="totals.length">
           <summary>{{ t('contracts.sums.title') }} · {{ t('recurring.wholeView') }}</summary>
@@ -562,29 +613,37 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           />
         </div>
       </div>
-    </details>
+    </div>
     <p v-if="filtered && !rows.length && !offered.length">{{ t('recurring.none') }}</p>
     <section
       v-for="section in sections"
       :key="section.key"
       :aria-label="section.key === 'cost' ? t('contracts.list.title') : section.title"
     >
-      <div class="flex flex-wrap justify-between gap-2">
+      <div class="mb-2 flex items-center justify-between gap-2 max-md:text-sm">
         <h2 class="font-semibold">{{ section.title }}</h2>
-        <span v-for="total in section.totals" :key="total.currency">{{
-          t('recurring.average', { amount: money(total.amount, total.currency) })
-        }}</span>
+        <span
+          v-for="total in section.totals"
+          :key="total.currency"
+          class="shrink-0 font-semibold max-md:max-w-28"
+          >{{ t('recurring.average', { amount: money(total.amount, total.currency) }) }}</span
+        >
       </div>
       <CustomDetailList
         ><RecurringRow
           v-for="item in section.items"
           :key="item.id"
           :item="item"
+          :share="
+            section.key === 'shared'
+              ? percent(accounts.find((a) => a.id === item.account_id)?.my_share_percent ?? '0')
+              : undefined
+          "
           :compact="compact"
           :documents="keepsFiles"
-          @edit="item.contract ? edit(item.contract) : editIncome(item)"
-          @files="item.contract && showDocuments(item.contract)"
-          @remove="removeRow(item)"
+          @edit="$event.contract ? edit($event.contract) : editIncome($event)"
+          @files="$event.contract && showDocuments($event.contract)"
+          @remove="removeRow($event)"
       /></CustomDetailList>
     </section>
     <details v-if="ended.length" ref="endedList">
@@ -597,9 +656,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             :item="item"
             :compact="compact"
             :documents="keepsFiles"
-            @edit="item.contract ? edit(item.contract) : editIncome(item)"
-            @files="item.contract && showDocuments(item.contract)"
-            @remove="removeRow(item)"
+            @edit="$event.contract ? edit($event.contract) : editIncome($event)"
+            @files="$event.contract && showDocuments($event.contract)"
+            @remove="removeRow($event)"
         /></CustomDetailList>
       </section>
     </details>
