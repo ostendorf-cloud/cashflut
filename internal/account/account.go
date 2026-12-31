@@ -540,6 +540,59 @@ func takeBack(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sql
 	return category.SortPerson(ctx, q, userID)
 }
 
+// Split replaces all allocations for an account already in the household.
+type Split struct {
+	AccountID       uuid.UUID
+	Members, People []ShareInput
+}
+
+func (s *Service) UpdateShares(ctx context.Context, userID, householdID uuid.UUID, splits []Split) error {
+	if len(splits) == 0 {
+		return fault.SharesInvalid
+	}
+	splits = slices.Clone(splits)
+	slices.SortFunc(splits, func(a, b Split) int { return slices.Compare(a.AccountID[:], b.AccountID[:]) })
+	return db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		own, err := lockHousehold(ctx, q, userID)
+		if err != nil {
+			return err
+		}
+		if own == uuid.Nil || own != householdID {
+			return fault.NotFound
+		}
+		members, err := q.ListMembers(ctx, own)
+		if err != nil {
+			return fmt.Errorf("list members: %w", err)
+		}
+		if !slices.ContainsFunc(members, func(m sqlcgen.ListMembersRow) bool { return m.UserID == userID }) {
+			return fault.NotFound
+		}
+		entries, err := q.ListHouseholdPeople(ctx, own)
+		if err != nil {
+			return fmt.Errorf("list household entries: %w", err)
+		}
+		for i, split := range splits {
+			if i > 0 && splits[i-1].AccountID == split.AccountID {
+				return fault.SharesInvalid
+			}
+			row, err := lock(ctx, q, userID, split.AccountID)
+			if err != nil {
+				return err
+			}
+			if row.SpaceID != own {
+				return fault.NotFound
+			}
+			if len(split.Members) != len(members) || len(split.People) != len(entries) {
+				return fault.SharesInvalid
+			}
+			if err := writeShares(ctx, q, row, own, members, entries, split.Members, split.People, true); err != nil {
+				return err
+			}
+		}
+		return events.Announce(ctx, q, userID)
+	})
+}
+
 func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcgen.LockAccountRow, householdID uuid.UUID, shares, people []ShareInput) error {
 	members, err := q.ListMembers(ctx, householdID)
 	if err != nil {
@@ -576,6 +629,11 @@ func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcge
 			}
 		}
 	}
+	return writeShares(ctx, q, row, householdID, members, entries, shares, people, false)
+}
+
+func writeShares(ctx context.Context, q *sqlcgen.Queries, row sqlcgen.LockAccountRow, householdID uuid.UUID, members []sqlcgen.ListMembersRow, entries []sqlcgen.ListHouseholdPeopleRow, shares, people []ShareInput, complete bool) error {
+	var err error
 	if people != nil {
 		if err = q.DeletePersonShares(ctx, row.ID); err != nil {
 			return fmt.Errorf("clear household allocations: %w", err)
@@ -600,8 +658,12 @@ func share(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sqlcge
 	if err != nil {
 		return fmt.Errorf("sum household allocations: %w", err)
 	}
-	if _, err = hundredths(assigned); err != nil {
+	total, err := hundredths(assigned)
+	if err != nil {
 		return fault.SharesExceed
+	}
+	if complete && total != hundred {
+		return fault.SharesInvalid
 	}
 	return nil
 }

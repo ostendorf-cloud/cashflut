@@ -125,6 +125,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/households/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace shares on shared accounts
+         * @description Any member can replace allocations together. Include every member and household person once per account, including zero shares. Totals must equal 100 percent. No account moves.
+         */
+        patch: operations["updateHouseholdShares"];
+        trace?: never;
+    };
     "/v1/households/{id}/people/{person_id}/remove": {
         parameters: {
             query?: never;
@@ -5494,6 +5514,24 @@ export interface components {
              * @example 50.00
              */
             percent: string;
+        };
+        /** @description One atomic change to shared accounts. */
+        HouseholdSharesInput: {
+            /** @description Distinct accounts of this household. */
+            accounts: components["schemas"]["AccountSplit"][];
+        };
+        /** @description Complete split for one account. */
+        AccountSplit: {
+            /**
+             * Format: uuid
+             * @description Shared account.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            account_id: string;
+            /** @description Every signed-in member. */
+            shares: components["schemas"]["ShareInput"][];
+            /** @description Every person without sign-in. */
+            person_shares: components["schemas"]["PersonShare"][];
         };
         /** @description Where an account belongs. */
         AssignmentInput: {
@@ -12507,6 +12545,39 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    updateHouseholdShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The id.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HouseholdSharesInput"];
+            };
+        };
+        responses: {
+            /** @description All allocations were saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     removeHouseholdPerson: {

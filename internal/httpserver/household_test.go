@@ -674,3 +674,74 @@ func TestDisabledAccountPlacement(t *testing.T) {
 		t.Fatal(diff)
 	}
 }
+
+func TestHouseholdSharesBatch(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member, other := f.signIn(t, ada), f.signIn(t, grace), f.signIn(t, eve)
+	h := makeHousehold(t, owner, member)
+	base := "/v1/households/" + h.Id.String()
+	owner.do("POST", base+"/people", map[string]string{"name": "Guest"}, 201, &h)
+	guest := (*h.People)[0].Id
+	path := base + "/shares"
+	first := owner.manualAccount("First", "current", "0").Id
+	second := owner.manualAccount("Second", "current", "0").Id
+	if bytes.Compare(first[:], second[:]) > 0 {
+		first, second = second, first
+	}
+	owner.share(first, h.Id, nil)
+	owner.share(second, h.Id, nil)
+	split := func(id uuid.UUID, a, b, c string) gen.AccountSplit {
+		return gen.AccountSplit{AccountId: id, Shares: []gen.ShareInput{{UserId: owner.me.Id, Percent: a}, {UserId: member.me.Id, Percent: b}}, PersonShares: []gen.PersonShare{{PersonId: guest, Percent: c}}}
+	}
+	batch := func(rows ...gen.AccountSplit) gen.HouseholdSharesInput {
+		return gen.HouseholdSharesInput{Accounts: rows}
+	}
+	read := func(id uuid.UUID) gen.Account {
+		t.Helper()
+		var result gen.Account
+		owner.get("/v1/accounts/"+id.String(), &result)
+		return result
+	}
+	a, b := split(first, "40", "40", "20"), split(second, "40", "40", "20")
+	member.do("PATCH", path, batch(b, a), 204, nil)
+	if read(first).MySharePercent != "40.00" || read(second).MySharePercent != "40.00" {
+		t.Fatal("common allocation missing")
+	}
+	b = split(second, "0", "66.67", "33.33")
+	member.do("PATCH", path, batch(a, b), 204, nil)
+	before := []gen.Account{read(first), read(second)}
+	if before[1].MySharePercent != "0.00" || (*before[1].PersonShares)[0].Percent != "33.33" {
+		t.Fatal("individual allocation missing")
+	}
+	changed := split(first, "100", "0", "0")
+	duplicate := split(second, "20", "30", "50")
+	duplicate.Shares[1].UserId = owner.me.Id
+	unknown := split(second, "20", "30", "50")
+	unknown.PersonShares[0].PersonId = uuid.New()
+	missing := split(second, "50", "50", "0")
+	missing.PersonShares = []gen.PersonShare{}
+	for _, invalid := range []gen.AccountSplit{changed, duplicate, unknown, missing, split(second, "20", "30", "49.99")} {
+		member.refused("PATCH", path, batch(invalid, changed), 422, "invalid_request")
+	}
+	member.refused("PATCH", path, batch(changed, split(second, "20", "30", "50.01")), 422, "shares_exceed")
+	for _, bad := range []string{"-1", "1.111"} {
+		member.refused("PATCH", path, batch(split(second, bad, "30", "50")), 422, "invalid_request")
+	}
+	member.refused("PATCH", path, gen.HouseholdSharesInput{Accounts: []gen.AccountSplit{}}, 422, "invalid_request")
+	other.refused("PATCH", path, batch(a), 404, "not_found")
+	private := member.manualAccount("Private", "current", "0")
+	var foreign gen.Household
+	other.do("POST", "/v1/households", map[string]string{"name": "Other"}, 201, &foreign)
+	outside := other.manualAccount("Outside", "current", "0")
+	other.share(outside.Id, foreign.Id, nil)
+	for _, id := range []uuid.UUID{private.Id, outside.Id} {
+		member.refused("PATCH", path, batch(changed, split(id, "50", "50", "0")), 404, "not_found")
+	}
+	for i, id := range []uuid.UUID{first, second} {
+		after := read(id)
+		if !cmp.Equal(before[i].Shares, after.Shares) || !cmp.Equal(before[i].PersonShares, after.PersonShares) {
+			t.Fatal("failed batch changed allocations")
+		}
+	}
+}

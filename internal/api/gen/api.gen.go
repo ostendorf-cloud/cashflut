@@ -2959,6 +2959,20 @@ type AccountPictureInput struct {
 // AccountPlacements defines model for AccountPlacements.
 type AccountPlacements = []openapi_types.UUID
 
+// AccountSplit Complete split for one account.
+type AccountSplit struct {
+	// AccountId Shared account.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	AccountId openapi_types.UUID `json:"account_id"`
+
+	// PersonShares Every person without sign-in.
+	PersonShares []PersonShare `json:"person_shares"`
+
+	// Shares Every signed-in member.
+	Shares []ShareInput `json:"shares"`
+}
+
 // AiConfirmation The disclosure you saw.
 type AiConfirmation struct {
 	// AcknowledgeAutomation Set true after reading that Cashflut can apply categories automatically. Omitting this leaves any acknowledgment unchanged.
@@ -6922,6 +6936,12 @@ type HouseholdRef struct {
 	//
 	// Examples: Home
 	Name string `json:"name"`
+}
+
+// HouseholdSharesInput One atomic change to shared accounts.
+type HouseholdSharesInput struct {
+	// Accounts Distinct accounts of this household.
+	Accounts []AccountSplit `json:"accounts"`
 }
 
 // Import One import of a file.
@@ -11892,6 +11912,9 @@ type UpdateHouseholdPersonJSONRequestBody = HouseholdPersonInput
 // RemoveHouseholdPersonJSONRequestBody defines body for RemoveHouseholdPerson for application/json ContentType.
 type RemoveHouseholdPersonJSONRequestBody = RemoveHouseholdPersonInput
 
+// UpdateHouseholdSharesJSONRequestBody defines body for UpdateHouseholdShares for application/json ContentType.
+type UpdateHouseholdSharesJSONRequestBody = HouseholdSharesInput
+
 // SetOverviewSettingsJSONRequestBody defines body for SetOverviewSettings for application/json ContentType.
 type SetOverviewSettingsJSONRequestBody = OverviewSettings
 
@@ -12307,6 +12330,9 @@ type ServerInterface interface {
 	// RemoveHouseholdPerson Remove a household entry
 	// (POST /v1/households/{id}/people/{person_id}/remove)
 	RemoveHouseholdPerson(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, personId openapi_types.UUID)
+	// UpdateHouseholdShares Replace shares on shared accounts
+	// (PATCH /v1/households/{id}/shares)
+	UpdateHouseholdShares(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// RestoreIncome Allow a dismissed series to appear again
 	// (DELETE /v1/income-rejections/{id})
 	RestoreIncome(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -16041,6 +16067,32 @@ func (siw *ServerInterfaceWrapper) RemoveHouseholdPerson(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// UpdateHouseholdShares operation middleware
+func (siw *ServerInterfaceWrapper) UpdateHouseholdShares(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateHouseholdShares(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreIncome operation middleware
 func (siw *ServerInterfaceWrapper) RestoreIncome(w http.ResponseWriter, r *http.Request) {
 
@@ -19341,6 +19393,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/households/{id}", wrapper.UpdateHousehold)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households/{id}/people", wrapper.AddHouseholdPerson)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/households/{id}/people/{person_id}", wrapper.UpdateHouseholdPerson)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/households/{id}/shares", wrapper.UpdateHouseholdShares)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households/{id}/people/{person_id}/remove", wrapper.RemoveHouseholdPerson)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/households/{id}/leave", wrapper.LeaveHousehold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/households/{id}/invitations", wrapper.ListInvitations)
@@ -28115,6 +28168,95 @@ func (response RemoveHouseholdPerson404ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type UpdateHouseholdSharesRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *UpdateHouseholdSharesJSONRequestBody
+}
+
+type UpdateHouseholdSharesResponseObject interface {
+	VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error
+}
+
+type UpdateHouseholdShares204Response struct {
+}
+
+func (response UpdateHouseholdShares204Response) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateHouseholdShares400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateHouseholdShares400ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateHouseholdShares401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateHouseholdShares401ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateHouseholdShares403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateHouseholdShares403ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateHouseholdShares404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateHouseholdShares404ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateHouseholdShares422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateHouseholdShares422ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreIncomeRequestObject struct {
 	Id openapi_types.UUID `json:"id"`
 }
@@ -35576,6 +35718,9 @@ type StrictServerInterface interface {
 	// RemoveHouseholdPerson Remove a household entry
 	// (POST /v1/households/{id}/people/{person_id}/remove)
 	RemoveHouseholdPerson(ctx context.Context, request RemoveHouseholdPersonRequestObject) (RemoveHouseholdPersonResponseObject, error)
+	// UpdateHouseholdShares Replace shares on shared accounts
+	// (PATCH /v1/households/{id}/shares)
+	UpdateHouseholdShares(ctx context.Context, request UpdateHouseholdSharesRequestObject) (UpdateHouseholdSharesResponseObject, error)
 	// RestoreIncome Allow a dismissed series to appear again
 	// (DELETE /v1/income-rejections/{id})
 	RestoreIncome(ctx context.Context, request RestoreIncomeRequestObject) (RestoreIncomeResponseObject, error)
@@ -38834,6 +38979,39 @@ func (sh *strictHandler) RemoveHouseholdPerson(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveHouseholdPersonResponseObject); ok {
 		if err := validResponse.VisitRemoveHouseholdPersonResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateHouseholdShares operation middleware
+func (sh *strictHandler) UpdateHouseholdShares(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request UpdateHouseholdSharesRequestObject
+
+	request.Id = id
+
+	var body UpdateHouseholdSharesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateHouseholdShares(ctx, request.(UpdateHouseholdSharesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateHouseholdShares")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateHouseholdSharesResponseObject); ok {
+		if err := validResponse.VisitUpdateHouseholdSharesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
