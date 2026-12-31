@@ -809,7 +809,7 @@ test.describe('signed in', () => {
         const first = (await daily.boundingBox())!
         const last = (await page.getByRole('region', { name: 'Savings' }).boundingBox())!
         expect(last.y).toBe(first.y)
-        expect(last.x + last.width - first.x).toBeGreaterThan(width * 0.75)
+        expect(last.x + last.width - first.x).toBe(1280)
         await expectNoSidewaysScroll(page)
       }
     })
@@ -3028,7 +3028,8 @@ test.describe('signed in', () => {
 
     await page.getByRole('link', { name: 'Net worth' }).click()
     const row = page.getByRole('region', { name: 'Accounts in this month' }).getByRole('listitem')
-    await expect(row).toContainText('Depot')
+    await expect(row).toContainText('Demo Bank')
+    await expect(row).not.toContainText('Depot')
     await expect(row).toContainText('€5,000.00')
   })
 

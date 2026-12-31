@@ -23,7 +23,7 @@ const broken = computed(
 
 <template>
   <li
-    :class="compact && 'flex-nowrap! items-center! gap-x-2! px-0!'"
+    :class="compact ? 'flex-nowrap! items-center! gap-x-2! px-0!' : 'min-h-20'"
     class="relative flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4 hover:bg-accent/50"
   >
     <div class="flex min-w-0 gap-3" :class="compact ? 'items-center' : 'items-start'">
