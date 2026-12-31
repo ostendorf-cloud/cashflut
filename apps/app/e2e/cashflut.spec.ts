@@ -1048,14 +1048,38 @@ test.describe('signed in', () => {
     await expect(dialog.getByRole('status')).toContainText('at most')
     await expectAccessible(page)
     await dialog.getByLabel('Share of Alex in percent').fill('33.34')
-    await expect(dialog.getByRole('status')).toContainText('unassigned 36.66%')
-    await dialog.getByRole('button', { name: 'Save shares' }).click()
+    const save = dialog.getByRole('button', { name: 'Save shares' })
+    await expect(save).toBeDisabled()
+    await dialog.getByLabel('Share of Sam in percent').fill('66.66')
+    await save.click()
     await expect(dialog).toBeHidden()
-    expect((await sent(request)).shares).toEqual([
-      { user_id: '01970000-0000-7000-8000-000000000001', percent: '33.34' },
-      { user_id: '01970000-0000-7000-8000-000000000002', percent: '30' },
-    ])
-    await expect(page.getByText('36.66%')).toBeVisible()
+    expect(await sent(request)).toMatchObject({
+      accounts: [
+        { account_id: joint, shares: [{ user_id: alex.user_id, percent: '33.34' }, { percent: '66.66' }] },
+      ],
+    })
+    await page.reload()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await expect(dialog.getByLabel('Share of Alex in percent')).toHaveValue('33.34')
+  })
+
+  test('shows only contact details for members and saves one split for all accounts', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: /Sam.*sam@example/ }).press('Enter')
+    const panel = page.getByRole('dialog')
+    await expect(panel).toContainText('sam@example.com')
+    await expect(panel.locator('input')).toHaveCount(0)
+    await expect(panel).not.toContainText('IBAN')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await panel.getByRole('button', { name: 'Same for all accounts' }).click()
+    await panel.getByRole('button', { name: 'Split equally' }).click()
+    await panel.getByRole('button', { name: 'Save shares' }).click()
+    await expect(panel).toBeHidden()
+    expect((await sent(request)).accounts).toHaveLength(2)
   })
 
   test('names a member without a name by the address', async ({ page }) => {
@@ -1957,13 +1981,14 @@ test.describe('signed in', () => {
 
   test('adds and removes a household entry without signing in another user', async ({ page }) => {
     await page.goto('/en-US/household')
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('term').filter({ hasText: 'Robin (without sign-in)' })).toBeVisible()
     await expectAccessible(page)
+    await page.getByRole('button', { name: /Robin.*without sign-in/i }).click()
     await page.getByRole('button', { name: 'Remove person' }).click()
     await dialog.getByRole('button', { name: 'Remove person' }).click()
     await expect(page.getByRole('button', { name: 'Remove person' })).toHaveCount(0)
@@ -1977,21 +2002,15 @@ test.describe('signed in', () => {
         request,
       }) => {
         await page.goto('/' + locale + '/household')
-        await page
-          .locator('summary')
-          .filter({ hasText: german ? 'Mehr' : 'More' })
-          .click()
-        await page.getByRole('button', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
+        await page.getByRole('button', { name: german ? 'Mehr' : 'More', exact: true }).click()
+        await page.getByRole('menuitem', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
         const dialog = page.getByRole('dialog')
         await dialog.getByLabel('Name', { exact: true }).fill('Robin')
         await dialog.getByRole('button', { name: german ? 'Speichern' : 'Save' }).click()
         await expect(dialog).toBeHidden()
         await mock(request, 'allocated-entry')
         await page.reload()
-        await page
-          .locator('summary')
-          .filter({ hasText: german ? 'Mehr' : 'More' })
-          .click()
+        await page.getByRole('button', { name: /Robin/ }).click()
         const remove = german ? 'Person entfernen' : 'Remove person'
         await page.getByRole('button', { name: remove }).click()
         const share = dialog.getByRole('combobox', { name: /Joint account.*20/ })
@@ -2011,8 +2030,8 @@ test.describe('signed in', () => {
     request,
   }) => {
     await page.goto('/en-US/household')
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
@@ -2060,7 +2079,7 @@ test.describe('signed in', () => {
       .getByRole('listitem')
       .filter({ hasText: 'robin@example.com' })
     await expect(member).toBeVisible()
-    await expect(member.getByRole('paragraph').first()).toContainText('Robin')
+    await expect(member.getByRole('button')).toContainText('Robin')
     await expect(page.getByText('Robin (ohne Anmeldung)')).toHaveCount(0)
   })
 
@@ -2075,8 +2094,8 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Withdraw robin@example.com' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
     await expect(page.getByRole('button', { name: 'Withdraw robin@example.com' })).toHaveCount(0)
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Leave household' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Leave household' }).click()
     await expect(page.getByRole('alertdialog')).toContainText('the others no longer see them')
     await page.getByRole('alertdialog').getByRole('button', { name: 'Leave household' }).click()
     await expect(page.getByText('You are in no household')).toBeVisible()

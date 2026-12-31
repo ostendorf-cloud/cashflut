@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { ChevronDown } from '@lucide/vue'
 import type { Household, Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ household: Household }>()
@@ -11,6 +10,10 @@ const { money, percent, signedMoney } = useFormat()
 const notify = useNotify()
 const { add, edit, remove, picture, choices } = useHouseholdEntries()
 const accounts = useAccountsQuery()
+const sharedAccounts = computed(
+  () => accounts.data.value?.items.filter((a) => a.space.id === props.household.id) ?? [],
+)
+const sharesOpen = ref(false)
 const storage = useFileStorageQuery(() => !!props.household.people?.length)
 const route = useRoute()
 const router = useRouter()
@@ -74,6 +77,12 @@ const comparisons = computed(() => {
 })
 const selected = ref<Entry>()
 const open = ref(false)
+const showNumbers = ref(false)
+const errorText = useErrorText()
+const busy = computed(
+  () => add.isLoading.value || edit.isLoading.value || remove.isLoading.value || picture.isLoading.value,
+)
+defineExpose({ start })
 const removing = ref(false)
 const failure = ref<unknown>(null)
 const name = ref('')
@@ -95,6 +104,7 @@ const allocations = computed(() =>
 )
 function start(p?: Entry, drop = false) {
   selected.value = p
+  showNumbers.value = !!p?.ibans.length
   removing.value = drop
   name.value = p?.name ?? ''
   numbers.value = p?.ibans.join(', ') ?? ''
@@ -104,6 +114,7 @@ function start(p?: Entry, drop = false) {
   open.value = true
 }
 async function save() {
+  if (busy.value) return
   const id = props.household.id
   const p = selected.value
   try {
@@ -151,6 +162,8 @@ function askPicture(p: Entry) {
 async function changePicture(id: string, file?: File) {
   try {
     await picture.mutateAsync({ id, file })
+    if (selected.value?.id === id)
+      selected.value = props.household.people?.find((person) => person.id === id) ?? selected.value
     notify.success(t('people.saved'))
     confirm.value = false
   } catch (error) {
@@ -160,58 +173,7 @@ async function changePicture(id: string, file?: File) {
 </script>
 <template>
   <UiCard class="min-w-0 wrap-anywhere">
-    <UiCardContent class="flex flex-col gap-4"
-      ><Teleport to="#household-management"
-        ><details class="relative">
-          <summary
-            class="flex justify-between gap-2 items-center h-9 cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium max-md:h-11"
-          >
-            {{ t('reports.more') }}<ChevronDown class="size-4" />
-          </summary>
-          <div
-            class="absolute top-full left-0 z-20 mt-2 grid max-h-[65vh] w-72 gap-4 overflow-auto rounded-xl border bg-card p-4 shadow-lg md:right-0 md:left-auto"
-          >
-            <h2 class="font-semibold">{{ t('people.title') }}</h2>
-            <p>{{ t('people.hint') }}</p>
-            <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
-              <div class="flex flex-wrap items-center gap-2">
-                <img
-                  v-if="p.picture_id"
-                  class="size-10 rounded-full object-cover"
-                  alt=""
-                  :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
-                />
-                <span
-                  v-if="p.color"
-                  :class="
-                    { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
-                      p.color
-                    ]
-                  "
-                  class="size-3 rounded-full"
-                  :title="colorNames[p.color]"
-                />
-                <strong class="break-all">{{ p.name }}</strong>
-                <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
-                <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
-              </div>
-              <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
-              <FileField
-                v-if="storage.data.value?.state === 'ready'"
-                :label="t('account.logo.picture.add')"
-                :hint="t('people.picture')"
-                :accept="pictureTypes"
-                :required="false"
-                @select="(file) => file && changePicture(p.id, file)"
-              />
-              <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
-                t('account.logo.picture.remove')
-              }}</UiButton>
-            </div>
-            <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
-            <slot name="management" />
-          </div></details
-      ></Teleport>
+    <UiCardContent class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2 [@media(max-width:500px)]:flex-wrap">
         <h2 class="basis-28 grow font-semibold max-md:text-sm">
           {{ t('people.comparison', { month: selectedMonth }) }}
@@ -224,6 +186,10 @@ async function changePicture(id: string, file?: File) {
           @change="month = $event"
         />
       </div>
+      <UiButton v-if="sharedAccounts.length" variant="outline" class="self-end" @click="sharesOpen = true">{{
+        t('account.shares.action')
+      }}</UiButton>
+      <SharesDialog v-model:open="sharesOpen" :household="household" :accounts="sharedAccounts" />
       <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
       <UiButton v-else-if="comparison.error.value" @click="comparison.refetch()">{{
         t('states.error.retry')
@@ -296,53 +262,96 @@ async function changePicture(id: string, file?: File) {
         </template>
       </details>
     </UiCardContent>
-    <FormDialog
+    <CustomDetailPanel
       v-model:open="open"
-      :title="removing ? t('people.removeName', { name }) : selected ? t('people.edit') : t('people.add')"
+      :title="removing ? t('people.removeName', { name }) : selected?.name || t('people.add')"
       :description="removing ? t('people.loss') : t('people.hint')"
-      :submit-label="removing ? t('people.remove') : t('form.save')"
-      :destructive="removing"
-      :busy="
-        add.isLoading.value ||
-        edit.isLoading.value ||
-        remove.isLoading.value ||
-        (removing && !accounts.data.value)
-      "
-      :failure="failure"
-      @submit="save"
+      :close-label="t('dialog.close')"
     >
-      <template v-if="removing">
-        <UiButton v-if="accounts.error.value" type="button" @click="accounts.refetch()">{{
-          t('states.error.retry')
-        }}</UiButton>
-        <SelectField
-          v-for="a in allocations"
-          :key="a.id"
-          :model-value="replacements[a.id] ?? ''"
-          :label="a.name + ' · ' + percent(a.percent)"
-          :options="[
-            { value: '', label: t('account.household.unassigned') },
-            ...choices.filter((c) => c.value !== 'person:' + selected?.id),
-          ]"
-          @update:model-value="replacements[a.id] = $event"
-        />
-      </template>
-      <template v-else>
-        <TextField v-model="name" :label="t('people.name')" :maxlength="100" required />
-        <template v-if="selected">
-          <TextField v-model="numbers" :label="t('people.numbers')" :hint="t('people.numberHint')" />
+      <form class="grid gap-4" @submit.prevent="save">
+        <p v-if="failure" role="alert">{{ errorText(failure) }}</p>
+        <template v-if="removing">
+          <UiButton v-if="accounts.error.value" type="button" @click="accounts.refetch()">{{
+            t('states.error.retry')
+          }}</UiButton>
           <SelectField
-            v-model="color"
-            :label="t('people.color')"
+            v-for="a in allocations"
+            :key="a.id"
+            :model-value="replacements[a.id] ?? ''"
+            :label="a.name + ' · ' + percent(a.percent)"
             :options="[
-              { value: '', label: t('people.none') },
-              ...colors.map((c) => ({ value: c, label: colorNames[c] })),
+              { value: '', label: t('account.household.unassigned') },
+              ...choices.filter((c) => c.value !== 'person:' + selected?.id),
             ]"
+            @update:model-value="replacements[a.id] = $event"
           />
         </template>
-      </template>
-      <p v-if="selected" class="text-sm">{{ t('people.privacy') }}</p>
-    </FormDialog>
+        <template v-else>
+          <template v-if="selected">
+            <img
+              v-if="selected.picture_id"
+              class="size-14 rounded-full object-cover"
+              alt=""
+              :src="'/v1/household-person-pictures/' + selected.picture_id + '/content'"
+            />
+            <CustomMark
+              v-else
+              class="rounded-full!"
+              :initials="selected.name.slice(0, 1)"
+              :color-key="selected.id"
+            />
+            <FileField
+              v-if="storage.data.value?.state === 'ready'"
+              :label="t('account.logo.picture.add')"
+              :hint="t('people.picture')"
+              :accept="pictureTypes"
+              :required="false"
+              @select="(file) => file && selected && changePicture(selected.id, file)"
+            />
+            <UiButton
+              v-if="selected.picture_id"
+              type="button"
+              variant="outline"
+              @click="askPicture(selected)"
+              >{{ t('account.logo.picture.remove') }}</UiButton
+            >
+          </template>
+          <TextField v-model="name" :label="t('people.name')" :maxlength="100" required />
+          <template v-if="selected">
+            <UiButton v-if="!showNumbers" type="button" variant="outline" @click="showNumbers = true">{{
+              t('people.addNumber')
+            }}</UiButton>
+            <TextField v-else v-model="numbers" :label="t('people.numbers')" :hint="t('people.numberHint')" />
+            <SelectField
+              v-model="color"
+              :label="t('people.color')"
+              :options="[
+                { value: '', label: t('people.none') },
+                ...colors.map((c) => ({ value: c, label: colorNames[c] })),
+              ]"
+            />
+          </template>
+        </template>
+        <p v-if="selected" class="text-sm">{{ t('people.privacy') }}</p>
+        <div class="flex flex-wrap justify-end gap-2">
+          <UiButton type="button" variant="outline" @click="open = false">{{ t('dialog.cancel') }}</UiButton>
+          <UiButton
+            type="submit"
+            :variant="removing ? 'destructive' : 'default'"
+            :disabled="busy || (removing && (!accounts.data.value || !!accounts.error.value))"
+            >{{ removing ? t('people.remove') : t('form.save') }}</UiButton
+          >
+        </div>
+        <UiButton
+          v-if="selected && !removing"
+          type="button"
+          variant="ghost"
+          class="text-destructive"
+          @click="start(selected, true)"
+          >{{ t('people.remove') }}</UiButton
+        >
+      </form></CustomDetailPanel
+    >
     <ConfirmDialog
       v-model:open="confirm"
       :title="t('account.logo.picture.confirmTitle')"

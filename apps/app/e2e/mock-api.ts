@@ -927,6 +927,19 @@ createServer(async (request, response) => {
       return send(response, 201, state.household)
     }
     if (!state.household || item !== state.household.id) return problem(response, 404, 'not_found')
+    if (action === 'shares') {
+      for (const row of body.accounts as Schemas['AccountSplit'][]) {
+        const account = state.accounts.find((a) => a.id === row.account_id)!
+        account.shares = state.household.members.map((m) => ({
+          ...m,
+          percent: row.shares.find((s) => s.user_id === m.user_id)!.percent,
+        }))
+        account.person_shares = row.person_shares
+        account.my_share_percent = account.shares.find((s) => s.user_id === alex.user_id)!.percent
+        account.unassigned_percent = '0'
+      }
+      return send(response, 204)
+    }
     if (action === 'comparison')
       return send(
         response,

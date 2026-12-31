@@ -16,6 +16,10 @@ const shared = computed(() => props.account.space.kind === 'household')
 const manager = computed(() => props.account.managed_by.user_id === session.me?.id)
 const members = computed(() => household.data.value?.members ?? [])
 
+const accounts = useAccountsQuery()
+const sharedAccounts = computed(
+  () => accounts.data.value?.items.filter((a) => a.space.id === props.account.space.id) ?? [],
+)
 const sharesOpen = ref(false)
 const assignOpen = ref(false)
 const takeBackOpen = ref(false)
@@ -78,7 +82,7 @@ const euro = 'EUR'
           <UiButton
             v-if="session.household"
             class="max-md:h-11"
-            :disabled="members.length === 0"
+            :disabled="members.length === 0 || !sharedAccounts.length"
             @click="sharesOpen = true"
           >
             {{ t('account.shares.action') }}
@@ -104,10 +108,10 @@ const euro = 'EUR'
       <template v-if="session.household">
         <SharesDialog
           v-model:open="sharesOpen"
-          :account="account"
-          :household-id="session.household.id"
-          :members="members"
-          :people="household.data.value?.people ?? []"
+          v-if="household.data.value && shared"
+          :account-id="account.id"
+          :accounts="sharedAccounts"
+          :household="household.data.value"
         />
         <ConfirmDialog
           v-model:open="assignOpen"

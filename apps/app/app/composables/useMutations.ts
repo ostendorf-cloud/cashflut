@@ -156,6 +156,13 @@ export function useMutations(onSorted?: () => Promise<void>) {
       refresh('transactions', 'pending', 'statistics', 'contracts', 'tax')
     },
   })
+  const updateShares = useMutation({
+    mutation: async ({ id, accounts }: { id: string; accounts: Schemas['AccountSplit'][] }) => {
+      await $api.PATCH('/v1/households/{id}/shares', { params: { path: { id } }, body: { accounts } })
+    },
+    onSuccess: () =>
+      reread('accounts', 'household', 'statistics', 'contracts', 'transactions', 'net-worth', 'overview'),
+  })
   const assignAccount = useMutation({
     mutation: async (input: { id: string; assignment: Schemas['AssignmentInput'] }) =>
       body(
@@ -831,6 +838,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     uploadPicture,
     removePicture,
     deleteAccount,
+    updateShares,
     assignAccount,
     createAccount,
     setBalance,

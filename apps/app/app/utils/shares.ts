@@ -74,3 +74,26 @@ export function contributionTarget(value: string) {
   if (!value) return {}
   return value.startsWith('person:') ? { person_id: value.slice(7) } : { user_id: value }
 }
+
+export function equalShares(ids: string[]) {
+  return Object.fromEntries(
+    ids.map((id, i) => [
+      id,
+      percentString(Math.floor(whole / ids.length) + (i < whole % ids.length ? 1 : 0)),
+    ]),
+  )
+}
+
+export function completeSplit(inputs: Record<string, string>) {
+  const { shares, total } = checkShares(inputs)
+  return total === whole && shares ? splitShares(shares) : null
+}
+
+export function sameSplit(left: Record<string, string>, right: Record<string, string>) {
+  return (
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.entries(left).every(
+      ([id, value]) => right[id] !== undefined && parsePercent(value) === parsePercent(right[id]!),
+    )
+  )
+}

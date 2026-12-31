@@ -47,6 +47,8 @@
     "limit": "You can save up to ten arrangements."
   },
   "people": {
+    "offline": "Without sign-in",
+    "addNumber": "Add IBAN",
     "title": "People without sign-in",
     "hint": "An entry can have shares and payments. It gives no access to the household.",
     "name": "Name",
@@ -576,13 +578,17 @@
     "shares": {
       "action": "Change shares",
       "title": "Shares of {name}",
-      "description": "Enter which percentage of the balance counts for each member. An empty field counts as 0, and whatever no member holds stays unassigned.",
+      "description": "Who covers the shared costs? Shares must add up to 100%.",
       "field": "Share of {name} in percent",
       "invalid": "Enter a number from 0 to 100 with at most two decimals.",
-      "total": "Together {total}, unassigned {rest}.",
+      "total": "Together {total}",
       "exceeds": "Together {total}. The shares can be 100 percent at most.",
       "save": "Save shares",
-      "saved": "The shares are saved."
+      "saved": "The shares are saved.",
+      "common": "Same for all accounts",
+      "individual": "Per account",
+      "equal": "Split equally",
+      "affects": "Applies to"
     },
     "import": "Import file",
     "defaultCurrency": "EUR is for display only. Import a booked transaction with a currency before adding transactions or setting a balance by hand.",

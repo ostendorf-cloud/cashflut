@@ -47,6 +47,8 @@
     "limit": "Du kannst bis zu zehn Anordnungen speichern."
   },
   "people": {
+    "offline": "Ohne Anmeldung",
+    "addNumber": "IBAN hinzufügen",
     "title": "Personen ohne Anmeldung",
     "hint": "Du kannst der Person Anteile und Zahlungen zuordnen. Sie erhält keinen Zugang zum Haushalt.",
     "name": "Name",
@@ -576,13 +578,17 @@
     "shares": {
       "action": "Anteile ändern",
       "title": "Anteile an {name}",
-      "description": "Gib ein, wie viel Prozent des Kontostands für jedes Mitglied zählen. Ein leeres Feld zählt als 0, und was niemand hält, bleibt nicht zugeordnet.",
+      "description": "Wer trägt wie viel der gemeinsamen Kosten? Die Anteile müssen zusammen 100 % ergeben.",
       "field": "Anteil von {name} in Prozent",
       "invalid": "Gib eine Zahl von 0 bis 100 mit höchstens zwei Nachkommastellen ein.",
-      "total": "Zusammen {total}, nicht zugeordnet {rest}.",
+      "total": "Zusammen {total}",
       "exceeds": "Zusammen {total}. Die Anteile dürfen höchstens 100 Prozent ergeben.",
       "save": "Anteile speichern",
-      "saved": "Die Anteile sind gespeichert."
+      "saved": "Die Anteile sind gespeichert.",
+      "common": "Für alle Konten gleich",
+      "individual": "Je Konto",
+      "equal": "Gleich aufteilen",
+      "affects": "Gilt für"
     },
     "import": "Datei importieren",
     "defaultCurrency": "EUR dient hier nur zur Anzeige. Importiere einen gebuchten Umsatz mit Währung, bevor du Umsätze oder Kontostände von Hand einträgst.",

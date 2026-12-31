@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { splitShares, checkShares, parsePercent, percentString } from '../app/utils/shares'
+import {
+  sameSplit,
+  completeSplit,
+  equalShares,
+  splitShares,
+  checkShares,
+  parsePercent,
+  percentString,
+} from '../app/utils/shares'
 
 describe('parsePercent', () => {
   it.each([
@@ -56,4 +64,15 @@ it('checks the combined percentages before separating household entries', () => 
     person_shares: [{ person_id: 'other', percent: '40' }],
   })
   expect(checkShares({ member: '60.01', 'person:other': '40' }).shares).toBeNull()
+})
+
+it('distributes hundredths and requires complete allocations only in the batch editor', () => {
+  const thirds = equalShares(['a', 'b', 'person:c'])
+  expect(thirds).toEqual({ a: '33.34', b: '33.33', 'person:c': '33.33' })
+  expect(completeSplit(thirds)?.person_shares).toEqual([{ person_id: 'c', percent: '33.33' }])
+  expect(completeSplit({ a: '100', b: '0' })?.shares).toHaveLength(2)
+  expect(completeSplit({ a: '99.99' })).toBeNull()
+  expect(completeSplit({ a: '100', b: '0.01' })).toBeNull()
+  expect(sameSplit({ a: '60', b: '40' }, { a: '40', b: '60' })).toBe(false)
+  expect(sameSplit({ a: '60.00' }, { a: '60' })).toBe(true)
 })
