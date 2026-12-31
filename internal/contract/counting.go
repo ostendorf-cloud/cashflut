@@ -130,14 +130,16 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 			remaining.Add(remaining, available)
 			left.Sub(left, available)
 		}
-		if c.PersonID != nil && remaining.Sign() > 0 && c.Outstanding.Sign() == 0 {
-			c.steps--
-		}
-		if c.PersonID != nil {
+		switch {
+		case c.PersonID != nil:
+			// Reopen this month if its credit paid the matched transfer instead.
+			if remaining.Sign() > 0 && c.Outstanding.Sign() == 0 {
+				c.steps--
+			}
 			c.Outstanding = remaining
-		} else if remaining.Sign() == 0 {
+		case remaining.Sign() == 0:
 			c.steps++
-		} else {
+		default:
 			c.contributionDue = remaining
 		}
 	}
