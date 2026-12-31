@@ -168,6 +168,18 @@ func (s *Service) Link(ctx context.Context, userID, id, accountID uuid.UUID, t T
 	return Connection{}, fault.NotFound
 }
 
+func portfolioInstitution(brokers []string) (*string, *string) {
+	if len(brokers) == 1 {
+		switch strings.ToLower(strings.ReplaceAll(brokers[0], " ", "")) {
+		case "traderepublic":
+			return new("Trade Republic"), new("DE")
+		case "scalablecapital":
+			return new("Scalable Capital"), new("DE")
+		}
+	}
+	return nil, nil
+}
+
 // discover runs under the lease and space locks in the same transaction as the first values.
 func (c *session) discover(ctx context.Context, q *sqlcgen.Queries, links []sqlcgen.ListDepotMappingsRow, read map[string][]Part) error {
 	space, err := q.GetSpaceOfUser(ctx, sqlcgen.GetSpaceOfUserParams{UserID: c.userID, Kind: "personal"})
@@ -175,21 +187,27 @@ func (c *session) discover(ctx context.Context, q *sqlcgen.Queries, links []sqlc
 		return fmt.Errorf("locate personal space: %w", err)
 	}
 	type identity struct{ portfolio, part string }
-	seen := map[identity]bool{}
+	seen := map[identity]sqlcgen.ListDepotMappingsRow{}
 	for _, l := range links {
-		seen[identity{l.PortfolioID, l.PartID}] = true
+		seen[identity{l.PortfolioID, l.PartID}] = l
 	}
 	for _, p := range c.catalog {
 		parts, ok := read[p.ID]
 		if !ok {
 			continue
 		}
+		broker, country := portfolioInstitution(p.Brokers)
 		for _, part := range parts {
 			k := identity{p.ID, part.ID}
-			if seen[k] {
+			if mapped, exists := seen[k]; exists {
+				if mapped.Enabled && broker != nil {
+					if err := q.FillPortfolioInstitution(ctx, sqlcgen.FillPortfolioInstitutionParams{AccountID: mapped.AccountID, LinkID: mapped.LinkID, InstitutionName: broker, InstitutionCountry: country}); err != nil {
+						return fmt.Errorf("fill portfolio institution: %w", err)
+					}
+				}
 				continue
 			}
-			seen[k] = true
+			seen[k] = sqlcgen.ListDepotMappingsRow{}
 			kind, source := "current", account.PartClearing
 			name := part.Name
 			if part.ID == PartSecurities {
@@ -203,15 +221,6 @@ func (c *session) discover(ctx context.Context, q *sqlcgen.Queries, links []sqlc
 				name = "Parqet"
 			}
 			id, link := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-			var broker, country *string
-			if len(p.Brokers) == 1 {
-				switch strings.ToLower(strings.ReplaceAll(p.Brokers[0], " ", "")) {
-				case "traderepublic":
-					broker, country = new("Trade Republic"), new("DE")
-				case "scalablecapital":
-					broker, country = new("Scalable Capital"), new("DE")
-				}
-			}
 			if err := q.CreatePortfolioAccount(ctx, sqlcgen.CreatePortfolioAccountParams{InstitutionName: broker, InstitutionCountry: country, ID: id, SpaceID: space.ID, ManagedBy: c.userID, Name: name, Kind: kind, Currency: part.Currency}); err != nil {
 				return fmt.Errorf("create portfolio account: %w", err)
 			}

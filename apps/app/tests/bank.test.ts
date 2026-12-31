@@ -3,6 +3,7 @@
 import type { Account, BankConnection, DepotConnection, DepotPart } from '@cashflut/api-client'
 import { describe, expect, it } from 'vitest'
 import {
+  accountSubtitle,
   consentNotice,
   bankCatalog,
   countryOptions,
@@ -178,4 +179,16 @@ describe.each(['de-DE', 'en-US'])('bank search in %s', (locale) => {
       locale === 'de-DE' ? ['Deutschland', 'Frankreich', 'Österreich'] : ['Germany', 'Austria', 'France'],
     )
   })
+})
+
+it('separates only present account details', () => {
+  const empty = { institution: null }
+  expect(accountSubtitle(empty)).toBe('')
+  expect(accountSubtitle(empty, 'Household')).toBe('Household')
+  expect(accountSubtitle(empty, '', 'Managed by Demo')).toBe('Managed by Demo')
+  for (const name of ['Demo Bank', 'Scalable Capital']) {
+    const account = { institution: { name, country: 'DE' } }
+    expect(accountSubtitle(account)).toBe(name)
+    expect(accountSubtitle(account, 'Household')).toBe(name + ' · Household')
+  }
 })

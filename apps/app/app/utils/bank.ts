@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { Bank, BankConnection } from '@cashflut/api-client'
+import type { Account, Bank, BankConnection } from '@cashflut/api-client'
 
 /** Only a manual refusal blocks the button, even if a scheduled run finished later. */
 export function syncBlockedUntil(
@@ -95,4 +95,8 @@ export function countryOptions(codes: string[], locale: string) {
   return codes
     .map((value) => ({ value, label: names.of(value) ?? value }))
     .sort((a, b) => (a.value === 'DE' ? -1 : b.value === 'DE' ? 1 : collator.compare(a.label, b.label)))
+}
+
+export function accountSubtitle(account: Pick<Account, 'institution'>, household?: string, manager?: string) {
+  return [account.institution?.name, household, manager].filter(Boolean).join(' · ')
 }

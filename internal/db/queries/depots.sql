@@ -183,3 +183,9 @@ LIMIT 2000;
 -- name: CreatePortfolioAccount :exec
 INSERT INTO accounts (id, space_id, managed_by, name, kind, currency, institution_name, institution_country)
 VALUES (@id, @space_id, @managed_by, @name, @kind, @currency, @institution_name, @institution_country);
+
+-- name: FillPortfolioInstitution :exec
+UPDATE accounts a
+SET institution_name = @institution_name, institution_country = @institution_country
+WHERE a.id = @account_id AND a.enabled AND a.institution_name IS NULL AND a.institution_country IS NULL
+  AND EXISTS (SELECT 1 FROM depot_links l WHERE l.id = @link_id AND l.account_id = a.id AND l.ended_at IS NULL);

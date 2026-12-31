@@ -63,10 +63,8 @@ const heading = useId()
                   >{{ account.name }}</NuxtLink
                 >
               </h3>
-              <p class="text-sm text-muted-foreground">
-                <template v-if="byId.get(account.id)?.institution"
-                  >{{ byId.get(account.id)?.institution?.name }} · </template
-                >{{ t(`accountKind.${account.kind}`) }}
+              <p v-if="byId.get(account.id)?.institution?.name" class="text-sm text-muted-foreground">
+                {{ byId.get(account.id)?.institution?.name }}
               </p>
             </div>
             <div v-if="account.amount !== null" class="flex flex-col items-end gap-1 text-right tabular-nums">

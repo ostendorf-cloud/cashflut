@@ -1136,7 +1136,7 @@
       "depotPartLinked": "Dieser Teil des Portfolios gehört bereits zu einem Konto.",
       "depotPartUnavailable": "Parqet liefert für diesen Teil gerade keinen vollständigen Wert. Prüfe das Portfolio in Parqet und versuche es dann erneut.",
       "depotCurrencyMismatch": "Das Konto und dieser Teil des Portfolios haben verschiedene Währungen. Wähle ein Konto in derselben Währung.",
-      "depotKindMismatch": "Die Kontoart passt nicht zu diesem Teil des Portfolios. Wertpapiere brauchen ein Depot, ein Verrechnungskonto ein Girokonto und Erspartes ein Sparkonto.",
+      "depotKindMismatch": "Wertpapiere brauchen ein Depot. Wähle für Guthaben Girokonto, Sparkonto, Festgeld, Bargeld oder Sonstiges.",
       "depotAccountUnavailable": "Dein Konto bei Parqet ist nicht verfügbar. Prüfe es in Parqet. Die Verbindung bleibt bestehen.",
       "depotUnavailable": "Parqet antwortet nicht. Versuche es später erneut.",
       "depotRateLimited": "Parqet nimmt gerade keine weiteren Anfragen an. Versuche es ab {time} erneut.",

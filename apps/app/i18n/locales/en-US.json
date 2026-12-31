@@ -1136,7 +1136,7 @@
       "depotPartLinked": "This portfolio part already belongs to an account.",
       "depotPartUnavailable": "Parqet gives no complete value for this part right now. Check the portfolio in Parqet, then try again.",
       "depotCurrencyMismatch": "The account and this part of the portfolio have different currencies. Choose an account in the same currency.",
-      "depotKindMismatch": "The kind of the account does not fit this part of the portfolio. Securities need a depot, a clearing account a current account and savings a savings account.",
+      "depotKindMismatch": "Securities require a depot. For cash, choose current, savings, fixed-term, cash or other.",
       "depotAccountUnavailable": "Your Parqet account is not available. Check it in Parqet. The connection stays.",
       "depotUnavailable": "Parqet does not answer. Try again later.",
       "depotRateLimited": "Parqet refuses more requests for now. Try again on {time}.",
