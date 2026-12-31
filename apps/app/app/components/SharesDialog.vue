@@ -87,7 +87,7 @@ async function save() {
             :aria-pressed="common === mode"
             :variant="common === mode ? 'secondary' : 'ghost'"
             @click="common = mode"
-            >{{ t(mode ? 'account.shares.common' : 'account.shares.individual') }}</UiButton
+            >{{ mode ? t('account.shares.common') : t('account.shares.individual') }}</UiButton
           >
         </div>
         <SelectField
@@ -99,6 +99,17 @@ async function save() {
         <div v-for="p in people" :key="p.id" class="flex items-center gap-3">
           <CustomMark class="rounded-full!" :initials="p.name.slice(0, 1)" :color-key="p.id" />
           <label class="min-w-0 flex-1 wrap-anywhere" :for="'split-' + p.id">{{ p.name }}</label>
+          <input
+            type="range"
+            min="0"
+            max="10000"
+            step="1"
+            class="w-1/4 min-w-0 accent-primary"
+            :aria-label="p.name"
+            :aria-valuetext="percent(percentString(parsePercent(inputs[p.id] ?? '') ?? 0))"
+            :value="parsePercent(inputs[p.id] ?? '') ?? 0"
+            @input="inputs[p.id] = percentString(($event.target as HTMLInputElement).valueAsNumber)"
+          />
           <UiInput
             :id="'split-' + p.id"
             v-model="inputs[p.id]"
@@ -113,7 +124,9 @@ async function save() {
         <p v-if="check.invalid.length" role="alert">{{ t('account.shares.invalid') }}</p>
         <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
           <p role="status" :class="check.total !== whole ? 'text-destructive' : ''">
-            {{ t(check.exceeds ? 'account.shares.exceeds' : 'account.shares.total', { total }) }}
+            {{
+              check.exceeds ? t('account.shares.exceeds', { total }) : t('account.shares.total', { total })
+            }}
           </p>
           <UiButton
             type="button"
@@ -139,8 +152,9 @@ async function save() {
       </fieldset>
       <p v-if="failure" role="alert">{{ errorText(failure) }}</p>
       <div class="flex flex-wrap justify-end gap-2">
-        <UiButton type="button" variant="outline" @click="open = false">{{ t('dialog.cancel') }}</UiButton
-        ><UiButton type="submit" :disabled="!changes || updateShares.isLoading.value">{{
+        <UiButton type="button" variant="outline" @click="open = false">{{
+          t('dialog.cancel')
+        }}</UiButton><UiButton type="submit" :disabled="!changes || updateShares.isLoading.value">{{
           t('account.shares.save')
         }}</UiButton>
       </div>

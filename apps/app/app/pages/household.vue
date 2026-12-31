@@ -156,7 +156,7 @@ async function leave() {
           {{ t('household.invitations.empty') }}
         </p>
         <p v-for="row in invitationRows.filter((row) => row.state !== 'open')" :key="row.id">
-          {{ row.email }} · {{ t('invitationState.' + row.state) }}
+          {{ row.email }} · {{ t(`invitationState.${row.state}`) }}
         </p>
       </CustomDetailPanel>
       <CustomDetailPanel
@@ -218,11 +218,14 @@ async function leave() {
           </UiButton>
         </UiAlertDescription>
       </UiAlert>
-      <ul class="divide-y rounded-xl border bg-card" :aria-label="t('household.members.label')">
+      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" :aria-label="t('household.members.label')">
         <li v-for="member in data.members" :key="member.user_id">
           <CustomDetailPanel :title="member.name || member.email" :close-label="t('dialog.close')">
             <template #trigger
-              ><button type="button" class="flex w-full items-center gap-3 p-4 text-left hover:bg-muted">
+              ><button
+                type="button"
+                class="flex h-full w-full items-center gap-3 rounded-xl border bg-card p-4 text-left hover:bg-muted"
+              >
                 <CustomMark
                   class="rounded-full!"
                   :color-key="member.user_id"
@@ -248,7 +251,7 @@ async function leave() {
         <li v-for="person in data.people" :key="person.id">
           <button
             type="button"
-            class="flex w-full items-center gap-3 p-4 text-left hover:bg-muted"
+            class="flex h-full w-full items-center gap-3 rounded-xl border bg-card p-4 text-left hover:bg-muted"
             @click="entries?.start(person)"
           >
             <img

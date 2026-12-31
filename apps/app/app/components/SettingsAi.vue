@@ -32,6 +32,20 @@ const switches = computed(() => {
   }))
 })
 
+const route = useRoute()
+const router = useRouter()
+const selected = computed(
+  () =>
+    switches.value.find((s) => route.query.scope === 'household' && s.id === session.household?.id) ??
+    switches.value[0],
+)
+function choose(id: string) {
+  void router.replace({
+    query: { ...route.query, scope: id === session.household?.id ? 'household' : undefined },
+    hash: route.hash,
+  })
+}
+
 const used = computed(() => {
   const status = ai.value
   if (!status?.daily_tokens) return null
@@ -51,59 +65,68 @@ async function set(spaceId: string, enabled: boolean) {
 </script>
 
 <template>
-  <UiCard class="min-w-0 p-5"
-    ><h2 class="text-lg font-semibold">{{ t('settings.ai.title') }}</h2>
-    <div class="flex flex-col gap-3">
-      <details
-        v-if="!switches.every((entry) => entry.space?.revision)"
-        open
-        class="text-sm text-muted-foreground"
+  <div class="grid gap-4">
+    <div
+      v-if="switches.length > 1"
+      class="flex w-fit gap-1 rounded-lg bg-muted p-1"
+      role="group"
+      :aria-label="t('contracts.view.label')"
+    >
+      <UiButton
+        v-for="entry in switches"
+        :key="entry.id"
+        :aria-pressed="selected?.id === entry.id"
+        :variant="selected?.id === entry.id ? 'secondary' : 'ghost'"
+        @click="choose(entry.id)"
+        >{{ entry.note ? t('counting.home') : t('contracts.view.person') }}</UiButton
       >
-        <summary class="cursor-pointer py-2">{{ t('settings.ai.disclosure') }}</summary>
-        {{ t('settings.ai.text') }}
-      </details>
-      <div v-if="!ai && query.status.value !== 'error'" role="status">
-        <span class="sr-only">{{ t('states.loading') }}</span>
-        <UiSkeleton class="h-16" />
-      </div>
-      <UiAlert v-else-if="!ai" variant="destructive" role="alert">
-        <UiAlertDescription>
-          <p>{{ t('settings.ai.failed') }}</p>
-          <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
-            {{ t('states.error.retry') }}
-          </UiButton>
-        </UiAlertDescription>
-      </UiAlert>
-      <template v-else>
-        <p class="text-sm break-words">
-          {{ ai.model ? t('settings.ai.model', { model: ai.model }) : t('settings.ai.unconfigured') }}
-        </p>
-        <div v-for="entry in switches" :key="entry.id" class="flex flex-col gap-1">
-          <SpaceModel
-            v-if="entry.space?.revision"
-            :key="entry.space.revision"
-            :active="active"
-            :space="entry.space"
-            :label="entry.label"
+    </div>
+    <details v-if="!selected?.space?.revision" open class="text-sm text-muted-foreground">
+      <summary class="cursor-pointer py-2">{{ t('settings.ai.disclosure') }}</summary>
+      {{ t('settings.ai.text') }}
+    </details>
+    <div v-if="!ai && query.status.value !== 'error'" role="status">
+      <span class="sr-only">{{ t('states.loading') }}</span>
+      <UiSkeleton class="h-16" />
+    </div>
+    <UiAlert v-else-if="!ai" variant="destructive" role="alert">
+      <UiAlertDescription>
+        <p>{{ t('settings.ai.failed') }}</p>
+        <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
+          {{ t('states.error.retry') }}
+        </UiButton>
+      </UiAlertDescription>
+    </UiAlert>
+    <template v-else>
+      <p v-if="!selected?.space?.revision" class="text-sm break-words">
+        {{ ai.model ? t('settings.ai.model', { model: ai.model }) : t('settings.ai.unconfigured') }}
+      </p>
+      <div v-for="entry in selected ? [selected] : []" :key="entry.id" class="flex flex-col gap-1">
+        <SpaceModel
+          v-if="entry.space?.revision"
+          :key="entry.space.revision"
+          :active="active"
+          :space="entry.space"
+          :label="entry.label"
+        />
+        <div v-else class="flex min-h-11 items-center gap-3">
+          <UiSwitch
+            :id="`ai-${entry.id}`"
+            :model-value="entry.enabled"
+            :disabled="setAiEnabled.isLoading.value || (!ai.available && !entry.enabled)"
+            :aria-describedby="entry.note ? `ai-${entry.id}-note` : undefined"
+            @update:model-value="(value: boolean) => set(entry.id, value)"
           />
-          <div v-else class="flex min-h-11 items-center gap-3">
-            <UiSwitch
-              :id="`ai-${entry.id}`"
-              :model-value="entry.enabled"
-              :disabled="setAiEnabled.isLoading.value || (!ai.available && !entry.enabled)"
-              :aria-describedby="entry.note ? `ai-${entry.id}-note` : undefined"
-              @update:model-value="(value: boolean) => set(entry.id, value)"
-            />
-            <UiLabel :for="`ai-${entry.id}`" class="font-normal">{{ entry.label }}</UiLabel>
-          </div>
-          <p v-if="entry.note" :id="`ai-${entry.id}-note`" class="text-sm text-muted-foreground">
-            {{ entry.note }}
-          </p>
+          <UiLabel :for="`ai-${entry.id}`" class="font-normal">{{ entry.label }}</UiLabel>
         </div>
-        <div v-if="used" class="flex flex-col gap-1">
-          <p class="text-sm tabular-nums">{{ used.text }}</p>
-          <StatisticsBar :length="used.length" />
-        </div>
-      </template></div
-  ></UiCard>
+        <p v-if="entry.note" :id="`ai-${entry.id}-note`" class="text-sm text-muted-foreground">
+          {{ entry.note }}
+        </p>
+      </div>
+      <div v-if="used && !selected?.space?.revision" class="flex flex-col gap-1">
+        <p class="text-sm tabular-nums">{{ used.text }}</p>
+        <StatisticsBar :length="used.length" />
+      </div>
+    </template>
+  </div>
 </template>

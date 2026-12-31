@@ -356,23 +356,32 @@ async function standardPictures(browser: Browser) {
 }
 
 async function designPictures(browser: Browser, drafts: string) {
-  await fetch(api + '/__mock/reset', { method: 'POST' })
   for (const colorScheme of ['light', 'dark'] as const) {
+    await fetch(api + '/__mock/reset', { method: 'POST' })
     const context = await browser.newContext({ colorScheme, reducedMotion: 'reduce', locale: 'de-DE' })
     await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
     const page = await context.newPage()
     const capture = async (name: string) => {
       for (const width of [1440, 360, 390, 1920, 2560]) {
         await page.setViewportSize({ width, height: width < 400 ? 844 : 1100 })
-        await page.waitForTimeout(140)
+        await page.waitForTimeout(180)
         await page.screenshot({
           path: folder + '/' + name + '-' + width + '-' + colorScheme + '.png',
           animations: 'disabled',
-          fullPage: true,
+          fullPage: !(await page.locator('[role=dialog],[role=alertdialog]').count()),
         })
       }
     }
-    for (const draft of ['recurring', 'recurring-open']) {
+    for (const draft of [
+      'recurring',
+      'recurring-open',
+      'household',
+      'household-person',
+      'household-shares',
+      'settings',
+      'ai-settings',
+      'ai-settings-household',
+    ]) {
       await page.goto('file://' + drafts + '/' + draft + '.html', { waitUntil: 'domcontentloaded' })
       await capture('draft-' + draft)
     }
@@ -385,6 +394,67 @@ async function designPictures(browser: Browser, drafts: string) {
       await page.getByRole('dialog').waitFor()
       await capture('contracts-' + view + '-open')
     }
+    const visit = async (path: string) => {
+      await page.goto(app + '/de-DE/' + path, { waitUntil: 'networkidle' })
+    }
+    const button = (name: string | RegExp) =>
+      page.getByRole('button', { name, exact: typeof name === 'string' })
+    await context.request.post(api + '/v1/households/' + id(11) + '/people', {
+      headers: { 'X-CSRF-Token': csrfValue },
+      data: { name: 'Mia' },
+      failOnStatusCode: true,
+    })
+    await visit('household')
+    await capture('household')
+    for (const [name, label] of [
+      ['member', /Sam.*sam@example/],
+      ['person', /Mia.*Ohne/],
+      ['invite', 'Person einladen'],
+      ['individual', 'Anteile ändern'],
+    ] as const) {
+      await button(label).click()
+      await page.getByRole('dialog').waitFor()
+      await capture('household-' + name)
+      if (name === 'person') {
+        await button('Person entfernen').click()
+        await capture('household-remove')
+      }
+      if (name === 'individual') {
+        await button('Für alle Konten gleich').click()
+        await button('Gleich aufteilen').click()
+        await capture('household-shares')
+      }
+      await page.keyboard.press('Escape')
+    }
+    for (const [name, label] of [
+      ['rename', 'Haushalt umbenennen'],
+      ['add', 'Person hinzufügen'],
+      ['history', 'Verschickte Einladungen'],
+      ['leave', 'Haushalt verlassen'],
+    ] as const) {
+      await button('Mehr').click()
+      if (name === 'rename') await capture('household-menu')
+      await page.getByRole('menuitem', { name: label }).click()
+      await page.getByRole(name === 'leave' ? 'alertdialog' : 'dialog').waitFor()
+      await capture('household-' + name)
+      await page.keyboard.press('Escape')
+    }
+    await visit('accounts/' + id(103))
+    await button('Anteile ändern').click()
+    await page.getByRole('dialog').waitFor()
+    await capture('account-shares')
+    await visit('settings')
+    await capture('settings')
+    await page.getByText('Steuer auf Zinsen schätzen', { exact: true }).click()
+    await capture('settings-tax')
+    await fetch(api + '/__mock/operator-model', { method: 'POST' })
+    await visit('settings?tab=ai')
+    await capture('ai-settings')
+    await button('Haushalt').click()
+    await capture('ai-settings-household')
+    await fetch(api + '/__mock/own-models', { method: 'POST' })
+    await visit('settings?tab=ai&scope=household')
+    await capture('ai-settings-pending')
     await context.close()
   }
 }

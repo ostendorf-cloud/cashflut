@@ -2,6 +2,7 @@
 import { personalSpace, householdSpace } from './data'
 import { test, expect, signIn, expectAccessible, expectNoSidewaysScroll } from './fixtures'
 
+test.use({ allowStatuses: [401, 503] })
 for (const locale of ['en-US', 'de-DE']) {
   test('confirms and undoes a private repayment in ' + locale, async ({ page, context }) => {
     await signIn(context)
@@ -49,9 +50,29 @@ for (const locale of ['en-US', 'de-DE']) {
         },
       }),
     )
+    let enabled = false
+    let retry = false
     await page.route('**/v1/repayment-settings*', (route) =>
-      route.fulfill({ json: { items: [], next_cursor: null } }),
+      route.fulfill({
+        json: {
+          items: [{ id: link, space_id: personalSpace.id, payer: 'Work', confirmations: 3, enabled }],
+          next_cursor: null,
+        },
+      }),
     )
+    await page.route('**/v1/repayment-payers', (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        space_id: personalSpace.id,
+        payer: 'Work',
+        enabled: true,
+      })
+      if (!retry) {
+        retry = true
+        return route.fulfill({ status: 503, json: { code: 'unavailable' } })
+      }
+      enabled = true
+      return route.fulfill({ status: 204 })
+    })
     await page.route('**/v1/repayment-suggestions**', (route) => {
       if (route.request().method() === 'POST') {
         expect(route.request().postDataJSON()).toEqual(proposal)
@@ -114,6 +135,12 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(confirm).toBeVisible()
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
+    const automatic = page.getByRole('switch', { name: /Work/ })
+    await automatic.press('Space')
+    await expect(page.getByRole('alert').filter({ hasText: /./ }).first()).toBeVisible()
+    await expect(automatic).not.toBeChecked()
+    await automatic.press('Space')
+    await expect(automatic).toBeChecked()
     await confirm.press('Enter')
     await expect(confirm).toBeHidden()
     await page.getByRole('button', { name: /Rail ·/ }).press('Enter')

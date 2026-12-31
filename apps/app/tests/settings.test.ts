@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
+import { notificationWriter } from '../app/utils/notifications'
+import { parseEnteredAmount } from '../app/utils/amount'
 import { modelInput } from '../app/utils/model'
 import { loadSettings, parseSettings } from '../app/utils/runtime-settings'
 
@@ -62,4 +64,20 @@ it('includes a model key only for replacement', () => {
     action: 'replace',
     key: 'example',
   })
+})
+
+it('keeps an adjacent switch change after a failed amount save and accepts a retry', async () => {
+  const calls: unknown[] = []
+  const write = notificationWriter(async (change) => {
+    calls.push(change)
+    if (calls.length === 1) throw new Error('offline')
+  })
+  const amount = { low_leftover_below: parseEnteredAmount('de-DE', '250,50')! }
+  const first = write(amount)
+  const next = write({ low_leftover: true })
+  await expect(first).rejects.toThrow('offline')
+  await next
+  await write(amount)
+  expect(calls).toEqual([{ low_leftover_below: '250.50' }, { low_leftover: true }, amount])
+  expect(parseEnteredAmount('de-DE', '-1')).toBeNull()
 })

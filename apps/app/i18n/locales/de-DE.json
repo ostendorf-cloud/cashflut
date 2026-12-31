@@ -49,12 +49,10 @@
   "people": {
     "offline": "Ohne Anmeldung",
     "addNumber": "IBAN hinzufügen",
-    "title": "Personen ohne Anmeldung",
     "hint": "Du kannst der Person Anteile und Zahlungen zuordnen. Sie erhält keinen Zugang zum Haushalt.",
     "name": "Name",
     "entry": "{name} (ohne Anmeldung)",
     "add": "Person hinzufügen",
-    "edit": "Person bearbeiten",
     "remove": "Person entfernen",
     "removeName": "{name} entfernen?",
     "loss": "Die Buchungen bleiben erhalten. Bild, IBANs, Regeln und geplante Beiträge dieser Person werden gelöscht. Wähle für jedes Konto, wer den Anteil übernimmt.",
@@ -577,7 +575,6 @@
     },
     "shares": {
       "action": "Anteile ändern",
-      "title": "Anteile an {name}",
       "description": "Wer trägt wie viel der gemeinsamen Kosten? Die Anteile müssen zusammen 100 % ergeben.",
       "field": "Anteil von {name} in Prozent",
       "invalid": "Gib eine Zahl von 0 bis 100 mit höchstens zwei Nachkommastellen ein.",
@@ -633,7 +630,7 @@
     "matches": "Passende Käufe ohne manuelle Auswahl · {count}",
     "saveRule": "Erstattungsregel speichern",
     "retry": "Prüfe die aktuellen Beträge und versuche es erneut.",
-    "automatic": "Automatisch",
+    "automatic": "Automatische Zuordnung für {payer} in {area}",
     "undo": "Zuordnung aufheben",
     "undoHint": "Beide Beträge werden wieder verfügbar. Eine erwartete Erstattung wird wieder offen.",
     "expectHint": "Trage einen Namen ein, um diesen Kauf in {area} zu verfolgen. Leere das Feld, wenn du auch bei einer passenden Regel keine Erstattung erwartest.",
@@ -662,8 +659,6 @@
     "delete": "Regel entfernen",
     "deleteHint": "Durch diese Regel markierte Käufe verschwinden aus der Liste offener Käufe. Bestehende Zuordnungen bleiben erhalten.",
     "history": "Bestätigte Eingänge · {count}",
-    "enable": "Automatisch zuordnen",
-    "disable": "Automatische Zuordnung ausschalten",
     "tax": "Dein Anteil {personal} · Erstattet {repaid} · Verbleibend {remaining}",
     "settled": "Vollständig erstattet"
   },
@@ -767,9 +762,7 @@
     "none": "Für diese Auswahl gibt es noch keine Beträge.",
     "history": "Fehlt der Anteil vom Buchungstag, gilt der heutige Anteil. Der Vergleich im Haushalt verwendet immer die heutigen Anteile.",
     "settle": "{from} gleicht an {to} aus",
-    "home": "Haushalt",
-    "part": "Verträge des Haushalts, dein Anteil",
-    "options": "Filtern und sortieren"
+    "home": "Haushalt"
   },
   "household": {
     "title": "Haushalt",
@@ -789,7 +782,6 @@
       "saved": "Der Haushalt ist umbenannt."
     },
     "members": {
-      "text": "Alle Mitglieder haben die gleichen Rechte.",
       "label": "Mitglieder",
       "you": "(du)"
     },
@@ -821,7 +813,6 @@
       "failed": "Die Einladungen an dich wurden nicht geladen."
     },
     "leave": {
-      "title": "Haushalt verlassen",
       "text": "Die Konten, die du verwaltest, werden wieder persönlich, und deine Anteile werden entfernt.",
       "action": "Haushalt verlassen",
       "confirmTitle": "{name} verlassen?",
@@ -1013,19 +1004,20 @@
         "deposit_ending": "Ein Festgeld läuft bald aus",
         "offer_ending": "Ein Aktionszins läuft bald aus",
         "amount": "Warnen, wenn weniger als dieser Betrag bleibt",
-        "amountHint": "Zum Beispiel 100. Bei 0 hörst du erst, wenn dein Geld für das noch Fällige nicht reicht.",
         "amountError": "Gib einen Betrag ab 0 ein, etwa 100.",
-        "save": "Betrag speichern",
         "saved": "Der Betrag ist gespeichert.",
         "failed": "Deine Auswahl für die Mitteilungen wurde nicht geladen."
-      }
+      },
+      "tab": "Mitteilungen",
+      "device": "Dieses Gerät",
+      "bank": "Konten und Bank",
+      "charges": "Abbuchungen",
+      "deadlines": "Fristen"
     },
     "ai": {
-      "title": "Vorschläge und Fragen mit KI",
       "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Wenn alle zustimmen, kann Cashflut ähnliche Umsätze beim selben Empfänger ohne weiteren Klick einer vorhandenen Kategorie zuordnen.",
       "automatic": "Kategorien automatisch zuordnen",
       "threshold": "Mindestwert nach Korrektur (0 bis 100)",
-      "range": "Gib eine ganze Zahl von 0 bis 100 ein.",
       "automationPending": "Die automatische Zuordnung wartet auf die Zustimmung aller Mitglieder.",
       "acknowledge": "Automatische Zuordnung erlauben",
       "model": "Modell: {model}",
@@ -2425,7 +2417,6 @@
     "latest": "Letzte Zahlungen",
     "full": "Gesamtbetrag",
     "missing": "Für den {date} fehlt eine passende Buchung. Prüfe, ob alle Buchungen importiert sind.",
-    "wholeView": "Gesamte Ansicht",
     "options": "Listenoptionen",
     "export": "Export",
     "account": "Konto",

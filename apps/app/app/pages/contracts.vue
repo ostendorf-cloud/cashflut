@@ -230,7 +230,7 @@ const status = computed(() => {
   const failed = queries.value.some((query) => query.status.value === 'error')
   return pickViewStatus(
     failed ? 'error' : 'success',
-    (recurring.data.value?.groups.length ?? 0) +
+    (recurring.data.value?.confirmed?.length ?? 0) +
       (recurring.data.value?.dismissed.length ?? 0) +
       (filtered.value ? 1 : 0) +
       rows.value.length +
@@ -492,9 +492,9 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       /></CustomDetailList>
     </section>
     <section
+      v-if="offered.length > 0"
       id="suggestions"
       tabindex="-1"
-      v-if="offered.length > 0"
       :aria-label="t('contracts.suggestions.title')"
       class="flex flex-col gap-3"
     >

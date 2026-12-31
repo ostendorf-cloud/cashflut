@@ -355,10 +355,9 @@ test.describe('signed in', () => {
   test('keeps the payment link until the counting choice loads', async ({ page, request, allowStatuses }) => {
     await mock(request, 'counting-demo')
     await page.goto('/de-DE/contracts')
-    const share = page.getByRole('region', { name: /dein Anteil/ })
-    await expect(share.getByRole('button').first()).toHaveAccessibleName(/Dein Anteil 50\s*%/)
-    await expect(share).toContainText('von 40,00')
-    await expect(share).toContainText('10,00')
+    await expect(page.getByRole('button', { name: 'Phone plan' })).toBeVisible()
+    await expect(page.getByText('Rundfunkbeitrag')).toHaveCount(0)
+    await expect(page.getByText('Home internet')).toHaveCount(0)
     await page.goto('/en-US/household')
     await page.getByRole('radio', { name: /Count my contributions/ }).click()
     await expect(page.getByText(/24,310.00/)).toBeVisible()
@@ -462,8 +461,8 @@ test.describe('signed in', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
   for (const [language, groups] of [
-    ['en-US', ['General', 'AI']],
-    ['de-DE', ['Allgemein', 'KI']],
+    ['en-US', ['Notifications', 'AI']],
+    ['de-DE', ['Mitteilungen', 'KI']],
   ] as const) {
     test('settings groups in ' + language, async ({ page }) => {
       await page.goto('/' + language + '/settings?tab=unknown')
@@ -751,7 +750,7 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Confirm New salary' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
     await expect(figures).toContainText('€1,000.00')
-    await expect(figures).toContainText('€987.01')
+    await expect(figures).toContainText('€967.01')
     await expect(page.getByText('New salary', { exact: true })).toHaveCount(1)
     const cost = page.getByRole('button', { name: 'Phone plan', exact: true })
     const income = page.getByRole('button', { name: 'New salary', exact: true })
@@ -1735,6 +1734,9 @@ test.describe('signed in', () => {
       async ({ page, request }) => {
         await mock(request, 'own-models')
         await page.goto('/' + language + '/settings?tab=ai')
+        await page
+          .getByRole('button', { name: language === 'de-DE' ? 'Haushalt' : 'Household', exact: true })
+          .click()
         await expect(page.getByText(waiting).first()).toBeVisible()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
@@ -1752,6 +1754,7 @@ test.describe('signed in', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove model' }).click()
     await expect(page.getByText('Settings updated.').first()).toBeVisible()
     await expect(warning).toHaveCount(0)
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page.getByText('You confirmed. Waiting for the other members.')).toBeVisible()
   })
   test('requires a choice when both areas can answer', async ({ page, request }) => {
@@ -1773,11 +1776,12 @@ test.describe('signed in', () => {
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
     await expect(page.getByText('Model: example-model')).toBeVisible()
     await expect(page.getByText('50,000 of 200,000 tokens used today')).toBeVisible()
+    await personal.click()
+    await expect(personal).toBeChecked()
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(home).toHaveAccessibleDescription(
       'This applies to all members. Questions read the household accounts only while this is on.',
     )
-    await personal.click()
-    await expect(personal).toBeChecked()
     await home.click()
     await expect(home).toBeChecked()
     expect(await sent(request)).toEqual({ enabled: true })
@@ -1790,7 +1794,9 @@ test.describe('signed in', () => {
     await expect(page.getByText('The operator of this installation has set up no model.')).toBeVisible()
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(home).toBeDisabled()
+    await page.getByRole('button', { name: 'Personal', exact: true }).click()
     await expect(page.getByText('tokens used today')).toHaveCount(0)
     await expectAccessible(page)
     await personal.click()
@@ -4447,6 +4453,34 @@ test.describe('notifications', () => {
     expect(await device(page)).toBeNull()
   })
 
+  test('keeps a German amount for retry when a blur save fails', async ({ page, allowStatuses }) => {
+    allowStatuses.push(503)
+    await page.goto('/de-DE/settings')
+    const amount = page.locator('#threshold')
+    await expect(amount).toHaveValue('0,00')
+    await page.route(
+      '**/v1/push/settings',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { code: 'unavailable', status: 503 },
+        }),
+      { times: 1 },
+    )
+    await amount.fill('19,25')
+    const failed = page.waitForResponse((r) => r.status() === 503)
+    await amount.blur()
+    await failed
+    await expect(amount).toHaveValue('19,25')
+    await amount.focus()
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    await amount.blur()
+    expect((await saved).request().postDataJSON()).toEqual({ low_leftover_below: '19.25' })
+    await page.reload()
+    await expect(amount).toHaveValue('19,25')
+  })
+
   test('keeps what the person hears about', async ({ page }) => {
     await page.goto('/en-US/settings')
     const group = page.getByRole('group', { name: 'What you hear about' })
@@ -4463,18 +4497,19 @@ test.describe('notifications', () => {
     await depositEnding.click()
     await expect(depositEnding).not.toBeChecked()
     await amount.fill('-1')
-    await group.getByRole('button', { name: 'Save amount' }).click()
+    await amount.blur()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
+    await offerEnding.click()
+    await expect(offerEnding).not.toBeChecked()
     await page.getByRole('link', { name: 'AI', exact: true }).click()
-    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await page.getByRole('link', { name: 'Notifications', exact: true }).click()
     await expect(amount).toHaveValue('250.50')
-    await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(page.getByText('The amount is saved.')).toBeVisible()
     await page.reload()
     await expect(double).not.toBeChecked()
     await expect(depositEnding).not.toBeChecked()
-    await expect(offerEnding).toBeChecked()
+    await expect(offerEnding).not.toBeChecked()
     await expect(amount).toHaveValue('250.50')
     await expectAccessible(page)
   })
@@ -4684,6 +4719,7 @@ test.describe('interest rates', () => {
 
   test('keeps the tax estimate for personal forecasts', async ({ page }) => {
     await page.goto('/en-US/settings')
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByRole('switch', { name: 'My share' }) })
     await form.getByRole('switch').click()
     await form.getByLabel(/Combined tax rate/).fill('25')
@@ -4692,17 +4728,20 @@ test.describe('interest rates', () => {
     await form.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
     await page.reload()
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
     await page.goto('/en-US/forecast')
     await page.getByText('How the monthly surplus works').click()
     await expect(page.getByRole('definition').filter({ hasText: /After estimated tax of/ })).toBeVisible()
 
     await page.goto('/en-US/settings')
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await form.getByLabel(/Combined tax rate/).clear()
     await form.getByRole('switch').click()
     await form.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
     await page.reload()
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await expect(form.getByRole('switch')).not.toBeChecked()
     await form.getByRole('switch').click()
     await expect(form.getByLabel(/Combined tax rate/)).toHaveValue('25')

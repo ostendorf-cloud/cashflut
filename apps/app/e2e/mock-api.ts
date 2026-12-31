@@ -807,6 +807,9 @@ function act(action: string) {
     state.ai.spaces.forEach((space, index) =>
       Object.assign(space, {
         source: 'operator',
+        auto_apply: true,
+        auto_apply_threshold: 95,
+        destination: 'https://ai.example.com/v1',
         revision: id(810 + index),
         provider: 'openai',
         model: state.ai.model,
@@ -1148,8 +1151,7 @@ createServer(async (request, response) => {
           (c.id !== id(813) || counting === 'contributions') &&
           (household
             ? c.space_id === householdSpace.id
-            : (q.get('layout') !== 'page' && counting !== 'contributions') ||
-              c.space_id !== householdSpace.id),
+            : counting !== 'contributions' || c.space_id !== householdSpace.id),
       )
       .map((c) => ({
         ...c,
@@ -1221,7 +1223,7 @@ createServer(async (request, response) => {
       ...receipts
         .filter(
           (r) =>
-            (!household && q.get('layout') !== 'page') ||
+            (!household && counting !== 'contributions') ||
             state.accounts.some(
               (a) => a.id === r.account_id && (a.space.id === householdSpace.id) === household,
             ),
@@ -1238,6 +1240,13 @@ createServer(async (request, response) => {
         (!q.get('category') || (row.category_id ?? 'unsorted') === q.get('category')),
     )
     const rows = entries
+      .filter(
+        (row) =>
+          household ||
+          q.get('layout') !== 'page' ||
+          ('household_destination_id' in row && row.household_destination_id) ||
+          !state.accounts.some((a) => a.id === row.account_id && a.space.id === householdSpace.id),
+      )
       .filter((row) => !q.get('direction') || row.direction === q.get('direction'))
       .sort((a, b) => a.direction.localeCompare(b.direction) || a.next_due_on.localeCompare(b.next_due_on))
     const sum = (direction: string) =>

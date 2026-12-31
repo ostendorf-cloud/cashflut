@@ -178,10 +178,10 @@ async function send(
 }
 </script>
 <template>
-  <div class="space-y-3 border-t py-4">
-    <h3 class="font-semibold">{{ label }}</h3>
-    <p v-if="space.confirmed && space.pending" role="status">{{ t('settings.ai.pending') }}</p>
-    <p v-if="space.destination" class="break-all">{{ labels.current }} · {{ space.destination }}</p>
+  <div class="space-y-3">
+    <p v-if="space.source === 'own' && space.destination" class="break-all">
+      {{ labels.current }} · {{ space.destination }}
+    </p>
     <CustomAiSettings
       :settings="settings"
       :presentation="{
@@ -215,7 +215,11 @@ async function send(
       @test="send('test', $event)"
       @remove="send('remove', $event)"
       @save="send('save', $event)"
-    />
+    >
+      <template v-if="space.confirmed && space.pending" #consent-status
+        ><p role="status">{{ t('settings.ai.pending') }}</p></template
+      >
+    </CustomAiSettings>
     <details class="text-sm text-muted-foreground">
       <summary class="cursor-pointer py-2">{{ t('settings.ai.more') }}</summary>
       <p :id="disclosureId" tabindex="-1">{{ t('settings.ai.text') }}</p>
@@ -246,26 +250,32 @@ async function send(
         >{{ t('settings.ai.acknowledge') }}</UiButton
       >
     </div>
-    <form
+    <CustomSettingsCard
       v-if="space.enabled && space.auto_apply !== undefined"
-      class="space-y-3"
-      @submit.prevent="saveAutomation"
+      :title="t('settings.ai.automatic')"
+      ><template #action><UiSwitch v-model="automatic" :aria-label="t('settings.ai.automatic')" /></template>
+      <form class="space-y-3" @submit.prevent="saveAutomation">
+        <CustomSettingsRow>
+          <UiLabel :for="automationId">{{ t('settings.ai.threshold') }}</UiLabel>
+          <template #control
+            ><input
+              :id="automationId"
+              v-model="threshold"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              class="min-w-0 max-w-full accent-primary"
+            /><span>{{ threshold }} %</span></template
+          >
+        </CustomSettingsRow>
+        <UiButton
+          class="min-h-11"
+          type="submit"
+          :disabled="!validThreshold || setAiEnabled.isLoading.value"
+          >{{ t('form.save') }}</UiButton
+        >
+      </form></CustomSettingsCard
     >
-      <div class="flex min-h-11 items-center gap-3">
-        <UiSwitch :id="automationId" v-model="automatic" />
-        <UiLabel :for="automationId">{{ t('settings.ai.automatic') }}</UiLabel>
-      </div>
-      <TextField
-        v-model="threshold"
-        :label="t('settings.ai.threshold')"
-        inputmode="numeric"
-        :maxlength="3"
-        required
-        :error="validThreshold ? undefined : 'settings.ai.range'"
-      />
-      <UiButton class="min-h-11" type="submit" :disabled="!validThreshold || setAiEnabled.isLoading.value">{{
-        t('form.save')
-      }}</UiButton>
-    </form>
   </div>
 </template>

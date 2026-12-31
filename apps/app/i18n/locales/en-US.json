@@ -49,12 +49,10 @@
   "people": {
     "offline": "Without sign-in",
     "addNumber": "Add IBAN",
-    "title": "People without sign-in",
     "hint": "An entry can have shares and payments. It gives no access to the household.",
     "name": "Name",
     "entry": "{name} (without sign-in)",
     "add": "Add person",
-    "edit": "Edit person",
     "remove": "Remove person",
     "removeName": "Remove {name}?",
     "loss": "Bookings stay. The picture, registered IBANs, rules and schedules for this person are deleted. Choose who takes each share.",
@@ -577,7 +575,6 @@
     },
     "shares": {
       "action": "Change shares",
-      "title": "Shares of {name}",
       "description": "Who covers the shared costs? Shares must add up to 100%.",
       "field": "Share of {name} in percent",
       "invalid": "Enter a number from 0 to 100 with at most two decimals.",
@@ -633,7 +630,7 @@
     "matches": "Matching purchases without a manual choice · {count}",
     "saveRule": "Save repayment rule",
     "retry": "Check the current amounts and try again.",
-    "automatic": "Automatic",
+    "automatic": "Automatic links for {payer} in {area}",
     "undo": "Undo link",
     "undoHint": "Both amounts become available again. An expected repayment reopens.",
     "expectHint": "Enter a name to track this purchase in {area}. Clear the field to stop expecting a repayment, even when a rule matches.",
@@ -662,8 +659,6 @@
     "delete": "Remove rule",
     "deleteHint": "Purchases marked by this rule will leave the open list. Existing links stay in place.",
     "history": "Confirmed payments · {count}",
-    "enable": "Enable automatic links",
-    "disable": "Disable automatic links",
     "tax": "Your share {personal} · Repaid {repaid} · Remaining {remaining}",
     "settled": "Fully repaid"
   },
@@ -767,9 +762,7 @@
     "none": "There are no amounts for this choice yet.",
     "history": "If a booking has no recorded share, your current share applies. The household comparison always uses current shares.",
     "settle": "{from} pays {to}",
-    "home": "Household",
-    "part": "Household contracts, your share",
-    "options": "Filter and sort"
+    "home": "Household"
   },
   "household": {
     "title": "Household",
@@ -789,7 +782,6 @@
       "saved": "The household is renamed."
     },
     "members": {
-      "text": "All members have the same rights.",
       "label": "Members",
       "you": "(you)"
     },
@@ -821,7 +813,6 @@
       "failed": "The invitations to you did not load."
     },
     "leave": {
-      "title": "Leave the household",
       "text": "The accounts you manage become personal again, and your shares are removed.",
       "action": "Leave household",
       "confirmTitle": "Leave {name}?",
@@ -1013,19 +1004,20 @@
         "deposit_ending": "A fixed-term deposit ends soon",
         "offer_ending": "An offer interest rate ends soon",
         "amount": "Warn when less than this amount is left",
-        "amountHint": "For example 100. With 0 you hear only when your money does not cover what is still due.",
         "amountError": "Enter an amount of 0 or more, such as 100.",
-        "save": "Save amount",
         "saved": "The amount is saved.",
         "failed": "Your choices for the messages did not load."
-      }
+      },
+      "tab": "Notifications",
+      "device": "This device",
+      "bank": "Accounts and bank",
+      "charges": "Charges",
+      "deadlines": "Deadlines"
     },
     "ai": {
-      "title": "AI suggestions and questions",
       "text": "Suggestions send one payment with counterparty and purpose or else its title, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. Once all members agree, Cashflut can apply an existing category to similar payments to the same recipient without another click.",
       "automatic": "Apply categories automatically",
       "threshold": "Minimum adjusted score (0 to 100)",
-      "range": "Enter a whole number from 0 to 100.",
       "automationPending": "Automatic sorting waits for every member to confirm.",
       "acknowledge": "Allow automatic sorting",
       "model": "Model: {model}",
@@ -2425,7 +2417,6 @@
     "latest": "Recent payments",
     "full": "Full amount",
     "missing": "No matching booking for {date}. Check whether all bookings were imported.",
-    "wholeView": "Entire view",
     "options": "List options",
     "export": "Export",
     "account": "Account",

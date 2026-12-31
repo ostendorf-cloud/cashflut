@@ -107,8 +107,8 @@ const euro = 'EUR'
 
       <template v-if="session.household">
         <SharesDialog
-          v-model:open="sharesOpen"
           v-if="household.data.value && shared"
+          v-model:open="sharesOpen"
           :account-id="account.id"
           :accounts="sharedAccounts"
           :household="household.data.value"
