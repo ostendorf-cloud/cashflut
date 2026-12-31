@@ -104,6 +104,12 @@ async function overviewPictures(browser: Browser, directory: string) {
       if (name === 'ai-operator') await fetch(api + '/__mock/operator-model', { method: 'POST' })
       if (name === 'ai-settings') await fetch(api + '/__mock/both-models', { method: 'POST' })
       const page = await context.newPage()
+      if (path === '/transactions') {
+        await page.route('**/v1/spaces/*/sorting*', async (route) => {
+          const response = await route.fetch()
+          await route.fulfill({ response, json: { ...(await response.json()), unsorted: 2 } })
+        })
+      }
       await page.goto(app + '/en-US' + path)
       await page.getByRole('main').getByRole('heading').first().waitFor()
       if (name === 'transaction-open') await page.getByRole('link', { name: 'Green Grocer' }).first().click()

@@ -27,7 +27,7 @@ watchEffect(() => {
     /></NuxtLink>
     <UiButton v-else as-child
       ><NuxtLink :to="localePath('/sorting')"
-        >{{ t('nav.sorting') }} <span v-if="ready && badge">{{ badge }}</span><UiSkeleton
+        >{{ t('nav.sorting') }} <span v-if="ready">{{ badge }}</span><UiSkeleton
           v-else-if="!ready && !failed.length"
           class="size-4" /></NuxtLink
     ></UiButton>

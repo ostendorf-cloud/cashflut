@@ -22,7 +22,7 @@ const { t } = useI18n()
         <span
           class="size-8 rounded-full"
           :class="color === key && 'ring-2 ring-offset-2 ring-offset-background'"
-          :style="{ backgroundColor: 'var(--category-' + key + ')' }"
+          :style="{ backgroundColor: 'var(--category-' + key + '-fill)' }"
         />
       </UiButton>
     </div>

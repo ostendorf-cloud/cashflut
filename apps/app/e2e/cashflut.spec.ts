@@ -1044,6 +1044,37 @@ test.describe('signed in', () => {
     expect(persisted).not.toMatch(/Corner Bakery|Daily errands|v1\/(transactions|recipients)/)
   })
 
+  for (const [locale, searchLabel, filtersLabel, selectionLabel, bookedLabel] of [
+    ['en-US', 'Search name or purpose', 'Filters', 'Select transactions', 'Booked'],
+    ['de-DE', 'Name oder Verwendungszweck', 'Filter', 'Umsätze auswählen', 'Gebucht'],
+  ]) {
+    test(`keeps booking filters and selection usable at 360px in ${locale}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto(`/${locale}/transactions`)
+      const filters = page.getByRole('button', { name: filtersLabel, exact: true })
+      const search = page.getByRole('searchbox', { name: searchLabel })
+      const searchBounds = (await search.boundingBox())!
+      const filterBounds = (await filters.boundingBox())!
+      expect(searchBounds.width).toBeGreaterThan(300)
+      expect(searchBounds.y + searchBounds.height).toBeLessThan(filterBounds.y)
+
+      const row = page
+        .getByRole('list', { name: bookedLabel })
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('link', { name: 'Corner Bakery', exact: true }) })
+        .first()
+      const link = row.getByRole('link', { name: 'Corner Bakery', exact: true })
+      await expect(link).toBeVisible()
+      await expect(row.getByText('Bread and rolls', { exact: true })).toBeHidden()
+
+      await filters.click()
+      await page.getByRole('button', { name: selectionLabel, exact: true }).click()
+      await row.getByRole('checkbox').check()
+      await expect(page.getByRole('dialog')).toBeHidden()
+      await expectNoSidewaysScroll(page)
+    })
+  }
+
   test('returns from a booking to the second page on a phone', async ({ page, context }) => {
     await page.setViewportSize({ width: 360, height: 800 })
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])

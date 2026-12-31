@@ -101,6 +101,12 @@ describe.each([
     ).toBeGreaterThanOrEqual(4.5)
   })
 
+  it.each(categoryColors)('keeps the %s category fill distinct from its surfaces', (color) => {
+    for (const surface of surfaces) {
+      expect(contrast(theme[`category-${color}-fill`]!, theme[surface]!), surface).toBeGreaterThanOrEqual(3)
+    }
+  })
+
   it('defines every token it checks', () => {
     for (const name of [...textPairs, ...controlPairs].flat()) expect(theme[name], name).toBeDefined()
   })

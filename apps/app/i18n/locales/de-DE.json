@@ -664,7 +664,7 @@
     "failed": "Die Umsätze wurden nicht geladen.",
     "filter": {
       "label": "Umsätze filtern",
-      "search": "Name oder Verwendungszweck suchen",
+      "search": "Name oder Verwendungszweck",
       "account": "Konto",
       "space": "Bereich",
       "from": "Von",

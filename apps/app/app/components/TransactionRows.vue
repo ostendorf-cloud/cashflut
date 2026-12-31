@@ -219,7 +219,8 @@ onUnmounted(cancelPress)
       >
         <h3
           v-if="grouped && items[index - 1]?.booking_date !== item.booking_date"
-          class="flex flex-wrap justify-between gap-2 pt-5 pb-2 text-sm font-semibold"
+          class="flex flex-wrap justify-between gap-2 pb-2 text-sm font-semibold"
+          :class="{ 'pt-5': index > 0 }"
         >
           <time class="first-letter:uppercase" :datetime="item.booking_date">{{
             nearby(item.booking_date)
@@ -232,7 +233,7 @@ onUnmounted(cancelPress)
           class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
           :class="
             grouped && [
-              'border-x border-b bg-card',
+              'border-x border-b bg-card max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
               items[index - 1]?.booking_date !== item.booking_date && 'rounded-t-xl border-t',
               items[index + 1]?.booking_date !== item.booking_date && 'rounded-b-xl',
             ]
@@ -241,6 +242,7 @@ onUnmounted(cancelPress)
           <div
             v-if="selectable || grouped || pending"
             data-testid="booking-mark"
+            :class="grouped && 'max-lg:row-span-2'"
             class="relative z-10 flex size-8 shrink-0 items-center justify-center"
           >
             <div
@@ -280,10 +282,10 @@ onUnmounted(cancelPress)
             class="min-w-0 grow basis-24"
             :class="
               grouped &&
-              'lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
+              'max-lg:contents lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center lg:gap-3'
             "
           >
-            <div class="min-w-0">
+            <div class="min-w-0" :class="grouped && 'max-lg:col-start-2 max-lg:row-start-1'">
               <NuxtLink
                 :to="localePath(pending ? '/transactions/pending/' + item.id : '/transactions/' + item.id)"
                 :data-booking="item.id"
@@ -292,7 +294,11 @@ onUnmounted(cancelPress)
               >
                 {{ titleOf(item) }}
               </NuxtLink>
-              <p v-if="purposeOf(item)" class="text-sm break-words text-muted-foreground">
+              <p
+                v-if="purposeOf(item)"
+                class="text-sm break-words text-muted-foreground"
+                :class="grouped && 'max-lg:hidden'"
+              >
                 {{ purposeOf(item) }}
               </p>
               <p v-if="!grouped" class="text-xs break-words text-muted-foreground">
@@ -316,7 +322,10 @@ onUnmounted(cancelPress)
               data-category
               variant="ghost"
               size="sm"
-              :class="grouped && 'relative w-fit rounded-full border px-2 text-xs'"
+              :class="
+                grouped &&
+                'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2'
+              "
               class="h-auto min-w-0 justify-start wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
               @click="emit('categorize', item.id)"
             >
@@ -326,19 +335,24 @@ onUnmounted(cancelPress)
                 v-if="grouped && item.category_id"
                 class="size-2 shrink-0 rounded-full"
                 :style="{
-                  backgroundColor: 'var(--category-' + (mark(item.category_id)?.color ?? 'slate') + ')',
+                  backgroundColor: 'var(--category-' + (mark(item.category_id)?.color ?? 'slate') + '-fill)',
                 }"
               />
-              {{ grouped && !item.category_id ? t('transactions.filter.choose') : name(item.category_id) }}
+              <span :class="grouped && 'max-lg:truncate'">
+                {{ grouped && !item.category_id ? t('transactions.filter.choose') : name(item.category_id) }}
+              </span>
               <span v-if="item.category_source === 'ai'">{{ t('categorySource.ai') }}</span>
               <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
             </UiButton>
-            <span v-if="grouped && showAccount" class="block text-sm break-words text-muted-foreground">{{
-              item.account_name
-            }}</span>
+            <span
+              v-if="grouped && showAccount"
+              class="block text-sm break-words text-muted-foreground max-lg:col-start-3 max-lg:row-start-2 max-lg:truncate max-lg:text-right max-lg:text-xs"
+              :title="item.account_name"
+              >{{ item.account_name }}</span
+            >
             <div
               class="flex flex-wrap items-center gap-1"
-              :class="grouped && 'relative lg:col-span-full empty:hidden'"
+              :class="grouped && 'relative max-lg:col-start-2 max-lg:col-end-4 lg:col-span-full empty:hidden'"
             >
               <UiButton
                 v-if="
@@ -426,7 +440,10 @@ onUnmounted(cancelPress)
               </div>
             </div>
           </div>
-          <div class="ml-auto flex min-w-0 max-w-full items-center gap-2 wrap-anywhere">
+          <div
+            class="ml-auto flex min-w-0 max-w-full items-center gap-2 wrap-anywhere"
+            :class="grouped && 'max-lg:col-start-3 max-lg:row-start-1'"
+          >
             <div class="flex min-w-0 flex-col items-end gap-0.5" :class="grouped && 'lg:w-32'">
               <UiBadge v-if="fullyRepaid(item.amount, item.counted_amount)" variant="secondary">{{
                 t('repayment.settled')

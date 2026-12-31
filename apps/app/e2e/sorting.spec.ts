@@ -276,5 +276,5 @@ test('reviews a proposal and refreshes the open payment badge', async ({ page, c
   await expect.poll(() => pending).toBe(false)
   await expect(approve).toBeHidden()
   await page.goto('/en-US/transactions')
-  await expect(link).toHaveText('Sort transactions')
+  await expect(link).toHaveText('Sort transactions 0')
 })

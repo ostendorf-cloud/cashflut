@@ -14,7 +14,7 @@ const localePath = useLocalePath()
 
 const banks = ref(0)
 const sorting = ref(0)
-const colors = ['var(--category-amber)', 'var(--category-blue)', 'var(--category-green)']
+const colors = ['var(--category-amber-fill)', 'var(--category-blue-fill)', 'var(--category-green-fill)']
 const categories = useStatisticsCategoryName(() => props.report.view)
 const { mark, name } = useCategories()
 const scope = computed(() => ({ view: props.report.view, account_id: props.report.account_id }))

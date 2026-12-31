@@ -11,7 +11,7 @@ defineProps<{ length: number; color?: string }>()
     <rect
       :width="`${length}%`"
       height="100%"
-      :fill="color ? 'var(--category-' + color + ')' : 'var(--chart-1)'"
+      :fill="color ? 'var(--category-' + color + '-fill)' : 'var(--chart-1)'"
     />
   </svg>
 </template>

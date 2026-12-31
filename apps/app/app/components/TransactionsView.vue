@@ -329,10 +329,10 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-2 items-end gap-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,14rem)_12rem_auto]"
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(9rem,14rem)_12rem_auto]"
         @submit.prevent="change({ q: search })"
       >
-        <label class="relative min-w-0"
+        <label class="relative min-w-0 max-lg:col-span-full"
           ><Search
             aria-hidden="true"
             class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><UiInput
@@ -357,11 +357,11 @@ onMounted(async () => {
         />
         <UiButton
           type="button"
-          class="max-md:h-11"
+          class="max-md:h-11 max-lg:px-2"
           variant="outline"
           :aria-expanded="expanded"
           @click="expanded = !expanded"
-          ><ListFilter aria-hidden="true" />{{ t('nav.filters') }}</UiButton
+          ><ListFilter aria-hidden="true" class="max-lg:hidden" />{{ t('nav.filters') }}</UiButton
         >
         <template v-if="expanded">
           <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -376,6 +376,7 @@ onMounted(async () => {
           </div>
           <UiButton
             v-if="selectable"
+            class="col-span-full justify-self-start max-md:h-11"
             type="button"
             variant="outline"
             :aria-pressed="selecting"
@@ -402,7 +403,7 @@ onMounted(async () => {
     <PendingRows :items="pendingRows" :failed="pendingFailed" show-account @retry="pending.refetch()" />
     <section v-if="rows.length > 0" class="flex flex-col gap-3">
       <h2 v-if="hasPending" class="font-semibold">{{ t('transactions.booked') }}</h2>
-      <div role="status">
+      <div role="status" :class="{ 'sr-only': !reports.length }">
         <UiAlert v-if="reports.length > 0">
           <UiAlertDescription>
             <template v-for="(report, index) in reports" :key="index">
