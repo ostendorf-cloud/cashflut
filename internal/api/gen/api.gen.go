@@ -827,6 +827,42 @@ func (e GoalsState) Valid() bool {
 	}
 }
 
+// Defines values for HouseholdCountingMode.
+const (
+	HouseholdCountingModeContributions HouseholdCountingMode = "contributions"
+	HouseholdCountingModeShare         HouseholdCountingMode = "share"
+)
+
+// Valid indicates whether the value is a known member of the HouseholdCountingMode enum.
+func (e HouseholdCountingMode) Valid() bool {
+	switch e {
+	case HouseholdCountingModeContributions:
+		return true
+	case HouseholdCountingModeShare:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HouseholdCountingPreviewMode.
+const (
+	HouseholdCountingPreviewModeContributions HouseholdCountingPreviewMode = "contributions"
+	HouseholdCountingPreviewModeShare         HouseholdCountingPreviewMode = "share"
+)
+
+// Valid indicates whether the value is a known member of the HouseholdCountingPreviewMode enum.
+func (e HouseholdCountingPreviewMode) Valid() bool {
+	switch e {
+	case HouseholdCountingPreviewModeContributions:
+		return true
+	case HouseholdCountingPreviewModeShare:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HouseholdPersonColor.
 const (
 	HouseholdPersonColorBlue   HouseholdPersonColor = "blue"
@@ -6208,6 +6244,54 @@ type HouseholdComparison struct {
 	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
+// HouseholdCounting How the signed-in person counts household activity.
+type HouseholdCounting struct {
+	// Mode Count shares of household bookings or the person's own contributions.
+	//
+	// Examples: share
+	Mode HouseholdCountingMode `json:"mode"`
+}
+
+// HouseholdCountingMode Count shares of household bookings or the person's own contributions.
+//
+// Examples: share
+type HouseholdCountingMode string
+
+// HouseholdCountingPreview The saved choice and both personal calculations for the signed-in member.
+type HouseholdCountingPreview struct {
+	// Contributions Personal figures counting payments to the household.
+	Contributions []HouseholdFigures `json:"contributions"`
+
+	// Mode The effective personal choice.
+	//
+	// Examples: share
+	Mode HouseholdCountingPreviewMode `json:"mode"`
+
+	// Share Personal figures including shares of household accounts.
+	Share []HouseholdFigures `json:"share"`
+}
+
+// HouseholdCountingPreviewMode The effective personal choice.
+//
+// Examples: share
+type HouseholdCountingPreviewMode string
+
+// HouseholdFigures Current balances and recurring totals in one currency.
+type HouseholdFigures struct {
+	// HouseholdFixed Monthly fixed costs from contributions or shared contracts in this currency.
+	//
+	// Examples: 800.00
+	HouseholdFixed *string `json:"household_fixed,omitempty"`
+
+	// Monthly Monthly averages rounded half away from zero before summing. Weekly schedules use 52 weeks per year.
+	Monthly RecurringTotal `json:"monthly"`
+
+	// NetWorth Assets less debts, absent when a balance is missing.
+	//
+	// Examples: 123.45
+	NetWorth *string `json:"net_worth"`
+}
+
 // HouseholdInput The name of a household.
 type HouseholdInput struct {
 	// Name A name of 1 to 100 characters.
@@ -8522,6 +8606,9 @@ type RecurringReport struct {
 	// Groups Only populated groups.
 	Groups []RecurringGroup `json:"groups"`
 
+	// PaidUpContractIds Contracts in this page scope that have no remaining installments before expiry.
+	PaidUpContractIds *[]openapi_types.UUID `json:"paid_up_contract_ids,omitempty"`
+
 	// Rows Rows in page order when requested.
 	Rows *[]RecurringRow `json:"rows,omitempty"`
 
@@ -8608,6 +8695,11 @@ type RecurringRow struct {
 	//
 	// Examples: 120.00
 	FullAmount string `json:"full_amount"`
+
+	// HouseholdDestinationId Receiving household account for a contribution in the personal report.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000003
+	HouseholdDestinationId *openapi_types.UUID `json:"household_destination_id,omitempty"`
 
 	// Id Contract, saved income or last receipt.
 	//
@@ -10891,6 +10983,9 @@ type CreateGoalJSONRequestBody = GoalInput
 // UpdateGoalJSONRequestBody defines body for UpdateGoal for application/json ContentType.
 type UpdateGoalJSONRequestBody = GoalUpdate
 
+// SetHouseholdCountingJSONRequestBody defines body for SetHouseholdCounting for application/json ContentType.
+type SetHouseholdCountingJSONRequestBody = HouseholdCounting
+
 // UploadHouseholdPersonPictureMultipartRequestBody defines body for UploadHouseholdPersonPicture for multipart/form-data ContentType.
 type UploadHouseholdPersonPictureMultipartRequestBody = AccountPictureInput
 
@@ -11279,6 +11374,12 @@ type ServerInterface interface {
 	// UpdateGoal Change a savings goal
 	// (PUT /v1/goals/{id})
 	UpdateGoal(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// GetHouseholdCounting Read how the household counts in personal reports
+	// (GET /v1/household-counting)
+	GetHouseholdCounting(w http.ResponseWriter, r *http.Request)
+	// SetHouseholdCounting Set how the household counts in personal reports
+	// (PUT /v1/household-counting)
+	SetHouseholdCounting(w http.ResponseWriter, r *http.Request)
 	// DeleteHouseholdPersonPicture Remove the picture of a household entry
 	// (DELETE /v1/household-people/{id}/picture)
 	DeleteHouseholdPersonPicture(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -14360,6 +14461,34 @@ func (siw *ServerInterfaceWrapper) UpdateGoal(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateGoal(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHouseholdCounting operation middleware
+func (siw *ServerInterfaceWrapper) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHouseholdCounting(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetHouseholdCounting operation middleware
+func (siw *ServerInterfaceWrapper) SetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetHouseholdCounting(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18003,6 +18132,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/transactions/{id}/category-suggestion", wrapper.DismissCategorySuggestion)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/account-arrangements", wrapper.GetAccountArrangements)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/account-arrangements", wrapper.SetAccountArrangements)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/household-counting", wrapper.GetHouseholdCounting)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/household-counting", wrapper.SetHouseholdCounting)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/overview-settings", wrapper.GetOverviewSettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/overview-settings", wrapper.SetOverviewSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/recurring", wrapper.GetRecurring)
@@ -25341,6 +25472,215 @@ func (response UpdateGoal409ApplicationProblemPlusJSONResponse) VisitUpdateGoalR
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCountingRequestObject struct {
+}
+
+type GetHouseholdCountingResponseObject interface {
+	VisitGetHouseholdCountingResponse(w http.ResponseWriter) error
+}
+
+type GetHouseholdCounting200JSONResponse HouseholdCountingPreview
+
+func (response GetHouseholdCounting200JSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetHouseholdCounting400ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdCounting401ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdCounting403ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdCounting404ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdCounting409ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCounting429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetHouseholdCounting429ApplicationProblemPlusJSONResponse) VisitGetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCountingRequestObject struct {
+	Body *SetHouseholdCountingJSONRequestBody
+}
+
+type SetHouseholdCountingResponseObject interface {
+	VisitSetHouseholdCountingResponse(w http.ResponseWriter) error
+}
+
+type SetHouseholdCounting204Response struct {
+}
+
+func (response SetHouseholdCounting204Response) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetHouseholdCounting400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetHouseholdCounting400ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCounting401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetHouseholdCounting401ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCounting403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetHouseholdCounting403ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCounting404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetHouseholdCounting404ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCounting409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetHouseholdCounting409ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetHouseholdCounting429ApplicationProblemPlusJSONResponse Problem
+
+func (response SetHouseholdCounting429ApplicationProblemPlusJSONResponse) VisitSetHouseholdCountingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -33871,6 +34211,12 @@ type StrictServerInterface interface {
 	// UpdateGoal Change a savings goal
 	// (PUT /v1/goals/{id})
 	UpdateGoal(ctx context.Context, request UpdateGoalRequestObject) (UpdateGoalResponseObject, error)
+	// GetHouseholdCounting Read how the household counts in personal reports
+	// (GET /v1/household-counting)
+	GetHouseholdCounting(ctx context.Context, request GetHouseholdCountingRequestObject) (GetHouseholdCountingResponseObject, error)
+	// SetHouseholdCounting Set how the household counts in personal reports
+	// (PUT /v1/household-counting)
+	SetHouseholdCounting(ctx context.Context, request SetHouseholdCountingRequestObject) (SetHouseholdCountingResponseObject, error)
 	// DeleteHouseholdPersonPicture Remove the picture of a household entry
 	// (DELETE /v1/household-people/{id}/picture)
 	DeleteHouseholdPersonPicture(ctx context.Context, request DeleteHouseholdPersonPictureRequestObject) (DeleteHouseholdPersonPictureResponseObject, error)
@@ -36687,6 +37033,61 @@ func (sh *strictHandler) UpdateGoal(w http.ResponseWriter, r *http.Request, id o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateGoalResponseObject); ok {
 		if err := validResponse.VisitUpdateGoalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHouseholdCounting operation middleware
+func (sh *strictHandler) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+	var request GetHouseholdCountingRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHouseholdCounting(ctx, request.(GetHouseholdCountingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHouseholdCounting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHouseholdCountingResponseObject); ok {
+		if err := validResponse.VisitGetHouseholdCountingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetHouseholdCounting operation middleware
+func (sh *strictHandler) SetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+	var request SetHouseholdCountingRequestObject
+
+	var body SetHouseholdCountingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetHouseholdCounting(ctx, request.(SetHouseholdCountingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetHouseholdCounting")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetHouseholdCountingResponseObject); ok {
+		if err := validResponse.VisitSetHouseholdCountingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

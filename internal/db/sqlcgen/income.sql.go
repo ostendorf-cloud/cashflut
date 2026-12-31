@@ -48,51 +48,6 @@ func (q *Queries) ClearOverviewChoices(ctx context.Context, userID uuid.UUID) er
 	return err
 }
 
-const contributionReceipts = `-- name: ContributionReceipts :many
-SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
-       sum(v.adjusted)::text AS received
-FROM counted_transactions v
-JOIN contribution_matches m ON m.transaction_id=v.transaction_id
-JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)
-WHERE v.user_id = $1 AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
-GROUP BY p.id,v.account_id,v.currency,to_char(v.booking_date,'YYYY-MM')
-ORDER BY 4,1,2,3 LIMIT 100001
-`
-
-type ContributionReceiptsRow struct {
-	PersonID  uuid.UUID
-	AccountID uuid.UUID
-	Currency  string
-	Month     string
-	Received  string
-}
-
-func (q *Queries) ContributionReceipts(ctx context.Context, userID uuid.UUID) ([]ContributionReceiptsRow, error) {
-	rows, err := q.db.Query(ctx, contributionReceipts, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ContributionReceiptsRow{}
-	for rows.Next() {
-		var i ContributionReceiptsRow
-		if err := rows.Scan(
-			&i.PersonID,
-			&i.AccountID,
-			&i.Currency,
-			&i.Month,
-			&i.Received,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const countRecurringIncomes = `-- name: CountRecurringIncomes :one
 SELECT count(*) FROM recurring_incomes WHERE space_id = $1
 `
@@ -135,6 +90,17 @@ func (q *Queries) DeleteRecurringIncome(ctx context.Context, id uuid.UUID) (int6
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getHouseholdMode = `-- name: GetHouseholdMode :one
+SELECT COALESCE((SELECT household_mode FROM overview_settings WHERE user_id = cashflut_current_user()), 'share')::text AS mode
+`
+
+func (q *Queries) GetHouseholdMode(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getHouseholdMode)
+	var mode string
+	err := row.Scan(&mode)
+	return mode, err
 }
 
 const getOverviewSettings = `-- name: GetOverviewSettings :one
@@ -491,6 +457,18 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, arg ListRecurringInc
 		return nil, err
 	}
 	return items, nil
+}
+
+const setHouseholdMode = `-- name: SetHouseholdMode :exec
+INSERT INTO overview_settings (id, user_id, household_mode)
+VALUES (uuidv7(), cashflut_current_user(), $1)
+ON CONFLICT (user_id) DO UPDATE SET household_mode = excluded.household_mode, updated_at = now()
+WHERE overview_settings.household_mode <> excluded.household_mode
+`
+
+func (q *Queries) SetHouseholdMode(ctx context.Context, householdMode string) error {
+	_, err := q.db.Exec(ctx, setHouseholdMode, householdMode)
+	return err
 }
 
 const setIncomeBounds = `-- name: SetIncomeBounds :exec

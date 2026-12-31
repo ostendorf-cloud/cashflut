@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -184,11 +185,14 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 			rows := in.Signals.Accounts
 			if !needSignals {
-				rows, err = db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
+				rows, err = db.ReportAccounts(ctx, q, userID)
 				if err != nil {
 					return fmt.Errorf("list the accounts: %w", err)
 				}
 			}
+			rows = slices.DeleteFunc(slices.Clone(rows), func(a sqlcgen.ListAccountsRow) bool {
+				return a.SpaceKind == "household" && a.MySharePercent == "0"
+			})
 			in.Interest, err = interest.LoadTerms(ctx, q, userID, rows, in.Today)
 			return err
 		})

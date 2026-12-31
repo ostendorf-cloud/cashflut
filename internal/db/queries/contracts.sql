@@ -73,7 +73,13 @@ WITH page AS MATERIALIZED (
     WHERE ((c.booking_date, c.currency, c.amount) IN (SELECT booking_date, currency, amount FROM transfer_keys)) IS TRUE
     GROUP BY c.booking_date, c.currency, c.amount
 )
-SELECT (COALESCE(t.category_kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
+SELECT EXISTS (
+           SELECT FROM accounts target JOIN spaces h ON h.id = target.space_id AND h.kind = 'household'
+           JOIN overview_settings pref ON pref.user_id = @user_id AND pref.household_mode = 'contributions'
+           WHERE target.enabled AND target.space_id <> t.space_id AND cashflut_iban(target.iban) <> ''
+             AND cashflut_iban(target.iban) = cashflut_iban(t.counterparty_iban)
+       ) AS household_transfer,
+       (COALESCE(t.category_kind, '') IN ('transfer', 'contribution'))::boolean AS restricted,
        -- A match fails only when the source owns every counterpart for this key.
        CASE WHEN t.category_kind = 'transfer' THEN
            (t.booking_date, t.currency, -t.amount) IN (SELECT booking_date, currency, amount FROM pairs)

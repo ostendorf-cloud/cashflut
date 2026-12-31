@@ -6,6 +6,7 @@ import { periods } from '~/utils/budget'
 
 const { t } = useI18n()
 const notify = useNotify()
+const counting = useHouseholdCounting()
 const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
 const query = useBudgetsQuery()
@@ -75,7 +76,11 @@ async function remove() {
   <ViewFrame
     report-actions
     :title="t('budgets.title')"
-    :description="t('budgets.description')"
+    :description="
+      spaceId === spaces[0]?.value && counting.data.value?.mode === 'contributions'
+        ? t('counting.budgets')
+        : t('budgets.description')
+    "
     :status="status"
     :error="query.error.value"
     :empty-title="t('budgets.empty.title')"

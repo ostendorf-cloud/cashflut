@@ -2,7 +2,7 @@
 import type { Contract, Schemas } from '@cashflut/api-client'
 import type { RecurringFilter } from '~/composables/useQueries'
 
-export type PaymentRow = Schemas['RecurringRow'] & { contract?: Contract }
+export type PaymentRow = Schemas['RecurringRow'] & { contract?: Contract; parts?: PaymentRow[] }
 
 export function matchesRecurring(
   item: { account_id: string; category_id?: string },
@@ -25,7 +25,7 @@ export function paymentRows(
   const rows: PaymentRow[] = []
   for (const row of report.rows ?? []) {
     if (row.estimate) continue
-    if (row.direction === 'income') {
+    if (row.direction === 'income' || row.user_id || row.person_id) {
       rows.push(row)
       continue
     }
@@ -34,10 +34,11 @@ export function paymentRows(
     byId.delete(row.id)
   }
   if (filter.direction === 'income') return rows
+  const paidUp = new Set(report.paid_up_contract_ids)
   for (const c of byId.values()) {
+    if (!c.ended && !paidUp.has(c.id)) continue
     const category_id = c.effective_category_id ?? c.category_id
     if (!matchesRecurring({ account_id: c.account_id, category_id }, filter)) continue
-    const final = c.ended || (c.ends_on && !c.renewal_months && c.next_due_on > c.ends_on)
     rows.push({
       ...c,
       contract: c,
@@ -50,7 +51,7 @@ export function paymentRows(
       full_amount: c.amount,
       monthly: '',
       ends_on: c.ends_on ?? undefined,
-      next_due_on: final ? '' : c.next_due_on,
+      next_due_on: '',
     })
   }
   rows.sort((a, b) => {

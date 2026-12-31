@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	ai "github.com/ostendorf-cloud/ai-go"
 
@@ -329,6 +330,10 @@ func TestPolicies(t *testing.T) {
 	seed(t, owner, anna, household)
 	seed(t, owner, ben, household)
 	seed(t, owner, stranger, uuid.Nil)
+	// A move can leave a fact in a visible reporting space after its source becomes private.
+	exec(t, owner, `INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+		VALUES ($1,$2,current_date,'household',100,'receipt',true), ($1,$3,current_date,'household',50,'ordinary',true)`,
+		anna.transaction, household, ben.personal)
 	inTx(t, app, stranger.id, func(tx pgx.Tx) {
 		result, err := tx.Exec(t.Context(), "UPDATE categories SET color='green' WHERE id=$1", anna.category)
 		if err != nil || result.RowsAffected() != 0 {
@@ -438,6 +443,7 @@ func TestPolicies(t *testing.T) {
 		"deletion_confirmations":       {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"account_arrangement_settings": {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"overview_settings":            {anna.id: 1, ben.id: 1, stranger.id: 1},
+		"booking_attributions":         {anna.id: 10, ben.id: 8, stranger.id: 2},
 		"overview_account_choices":     {anna.id: 1, ben.id: 1, stranger.id: 1},
 		"recurring_incomes":            {anna.id: 3, ben.id: 3, stranger.id: 1},
 		"income_rejections":            {anna.id: 3, ben.id: 3, stranger.id: 1},
@@ -533,6 +539,8 @@ func TestPolicies(t *testing.T) {
 		statements[`INSERT INTO ai_subject_totals(subject_id,source,day) VALUES ('foreign','own',current_date)`] = nil
 		statements[`INSERT INTO ai_reservations(subject_id,source,day,estimate) VALUES ('foreign','own',current_date,1)`] = nil
 		statements[`INSERT INTO payment_assignments(space_id,transaction_id) VALUES($1,$2)`] = []any{anna.personal, anna.transaction}
+		statements[`INSERT INTO booking_attributions(transaction_id,space_id,booking_date,account_kind,percent,flow,verified)
+			VALUES ($1,$2,current_date,'personal',100,'ordinary',true)`] = []any{anna.transaction, stranger.personal}
 		statements[`INSERT INTO recurring_pattern_history(space_id,account_id,contract_id,until_on,amount,currency,counterparty_name,counterparty_iban,due_on,billing_interval) VALUES($1,$2,$3,current_date+1,1,'EUR','','',current_date,'monthly')`] = []any{anna.personal, anna.account, anna.contract}
 		statements[`INSERT INTO contract_documents (id, space_id, contract_id, object_key, key_id, name, content_type, size_bytes)
 			VALUES (gen_random_uuid(), $1, $2, 'files/c', 'k', 'x', 'image/png', 1)`] = []any{anna.personal, anna.contract}
@@ -860,6 +868,21 @@ func TestPolicies(t *testing.T) {
 		}
 	})
 
+	t.Run("only booking changes write attribution", func(t *testing.T) {
+		signIn := connect(t, dbtest.AccountsURL(t, url))
+		if _, err := as(t, signIn, anna.id, "SELECT 1 FROM booking_attributions"); !denied(err) {
+			t.Fatal("sign-in role can read attribution", err)
+		}
+		for _, sql := range []string{
+			"UPDATE booking_attributions SET percent=0 WHERE transaction_id=$1",
+			"DELETE FROM booking_attributions WHERE transaction_id=$1",
+		} {
+			if _, err := as(t, app, anna.id, sql, anna.transaction); !denied(err) {
+				t.Fatal("direct change of attribution allowed", err)
+			}
+		}
+	})
+
 	t.Run("enabled transactions respect both roles", func(t *testing.T) {
 		signIn := connect(t, dbtest.AccountsURL(t, url))
 		if _, err := as(t, signIn, anna.id, "SELECT 1 FROM enabled_transactions"); !denied(err) {
@@ -945,12 +968,14 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 	t.Parallel()
 	app := connect(t, dbtest.AppURL(t, dbtest.NewMigrated(t)))
 	for _, view := range []string{"person", "household"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		var plan string
-		err := app.QueryRow(t.Context(), "EXPLAIN (FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		cancel()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n := strings.Count(plan, `"Relation Name": "transactions"`); n != 1 {
+		if n := strings.Count(plan, `"Relation Name": "transactions"`) - strings.Count(plan, `"Alias": "attribution_source"`); n != 1 {
 			t.Errorf("view %s reads transactions %d times, want 1:\n%s", view, n, plan)
 		}
 	}

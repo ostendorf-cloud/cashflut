@@ -21,6 +21,7 @@ import {
 } from './mock-accounts.ts'
 import {
   alex,
+  sam,
   brokenLogo,
   answeredQuestion,
   categoryId,
@@ -110,6 +111,7 @@ const defaults = (): Schemas['AccountArrangements'] => ({
   arrangements: [],
 })
 let layouts = defaults()
+let counting: Schemas['HouseholdCounting']['mode'] = 'share'
 let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] }
 let personalGroups: Schemas['RecipientGroup'][] = []
 let dismissedIncome: Schemas['RecurringRow'][] = []
@@ -541,10 +543,34 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
-  if (action === 'report-demo' || action === 'report-carry') {
+  if (action === 'report-demo' || action === 'report-carry' || action === 'counting-demo') {
     reports = true
     translateNames()
     reportExamples(state, Date.now(), action === 'report-carry')
+    if (action === 'counting-demo') {
+      const joint = state.accounts.find((a) => a.id === id(103))!
+      joint.iban = 'DE02120300000000202051'
+      const shared = state.contracts.find((c) => c.id === id(401))!
+      state.contracts.push({
+        ...shared,
+        id: id(812),
+        name: 'Rundfunkbeitrag',
+        interval: 'quarterly',
+        amount: '60.00',
+        my_amount: '30.00',
+      })
+      state.contracts.push({
+        ...shared,
+        id: id(813),
+        name: joint.name,
+        space_id: personalSpace.id,
+        account_id: id(101),
+        // The recurring report recognizes the destination from the assigned booking.
+        counterparty_iban: '',
+        amount: '800.00',
+        my_amount: '800.00',
+      })
+    }
     layouts = {
       revision: 1,
       sort: 'manual',
@@ -577,6 +603,7 @@ function act(action: string) {
     }
   }
   if (action === 'reset') {
+    counting = 'share'
     claim = undefined
     resetAccount()
     layouts = defaults()
@@ -591,6 +618,15 @@ function act(action: string) {
     short = false
     sent = null
     answers = 'sentence'
+  }
+  if (action === 'paid-up' || action === 'expired') {
+    Object.assign(state.contracts[0]!, {
+      last_charge_on: '2026-12-15',
+      ends_on: '2026-12-31',
+      next_due_on: '2027-01-15',
+      renewal_months: null,
+      ended: action === 'expired',
+    })
   }
   if (action === 'recurring-order') {
     const base = state.contracts[0]!
@@ -985,6 +1021,42 @@ createServer(async (request, response) => {
     }
     return send(response, 200, layouts)
   }
+  if (resource === 'household-counting') {
+    if (method === 'PUT') {
+      counting = (body as Schemas['HouseholdCounting']).mode
+      return send(response, 204)
+    }
+    const demo = state.contracts.some((c) => c.id === id(813))
+    return send(response, 200, {
+      mode: counting,
+      share: [
+        {
+          net_worth: '24845.68',
+          household_fixed: demo ? '30' : '20',
+          monthly: {
+            currency: 'EUR',
+            income: '0',
+            fixed: demo ? '42.99' : '32.99',
+            savings: '0',
+            remaining: demo ? '-42.99' : '-32.99',
+          },
+        },
+      ],
+      contributions: [
+        {
+          net_worth: '24310',
+          household_fixed: demo ? '1000' : '800',
+          monthly: {
+            currency: 'EUR',
+            income: '0',
+            fixed: demo ? '1012.99' : '812.99',
+            savings: '0',
+            remaining: demo ? '-1012.99' : '-812.99',
+          },
+        },
+      ],
+    })
+  }
   if (resource === 'overview-settings') {
     settings = body as Schemas['OverviewSettings']
     return send(response, 204)
@@ -1030,8 +1102,20 @@ createServer(async (request, response) => {
   if (resource === 'recurring') {
     const q = url.searchParams
     const household = q.get('view') === 'household'
+    const demo = state.contracts.some((c) => c.id === id(813))
+    const paidUp = state.contracts.filter(
+      (c) => !c.ended && c.ends_on && !c.renewal_months && c.next_due_on > c.ends_on,
+    )
     const costs = state.contracts
-      .filter((c) => !c.ended && (!household || c.space_id === householdSpace.id))
+      .filter(
+        (c) =>
+          !c.ended &&
+          !paidUp.includes(c) &&
+          (c.id !== id(813) || counting === 'contributions') &&
+          (household
+            ? c.space_id === householdSpace.id
+            : counting !== 'contributions' || c.space_id !== householdSpace.id),
+      )
       .map((c) => ({
         ...c,
         direction: 'cost',
@@ -1040,9 +1124,64 @@ createServer(async (request, response) => {
         estimate: false,
         full_amount: c.amount,
         amount: household ? c.amount : c.my_amount,
-        monthly: household ? c.amount : c.my_amount,
+        household_destination_id: c.id === id(813) ? id(103) : undefined,
+        monthly: c.id === id(812) ? (household ? '20.00' : '10.00') : household ? c.amount : c.my_amount,
       }))
+    const joint = state.accounts.find((a) => a.space.id === householdSpace.id)
+    const dues =
+      reports && joint && (household || counting === 'contributions')
+        ? [
+            {
+              id: id(811),
+              household_destination_id: household ? undefined : joint.id,
+              account_id: joint.id,
+              account: joint.name,
+              name: household ? 'Rent' : joint.name,
+              user_id: alex.user_id,
+              direction: household ? 'income' : 'cost',
+              amount: '800.00',
+              monthly: '800.00',
+              full_amount: '800.00',
+              category_id: undefined,
+              category: '',
+              currency: 'EUR',
+              saving: false,
+              estimate: false,
+              interval: 'monthly',
+              next_due_on: '2027-01-01',
+              counterparty_name: '',
+              counterparty_iban: '',
+            },
+          ]
+        : []
+    if (demo && dues.length) {
+      const base = dues[0]!
+      const second = state.accounts.find((a) => a.id === id(104))!
+      if (!household) dues.pop()
+      dues.push({
+        ...base,
+        id: id(814),
+        account_id: second.id,
+        account: second.name,
+        household_destination_id: household ? undefined : second.id,
+        name: household ? 'Food' : second.name,
+        amount: '200.00',
+        monthly: '200.00',
+        full_amount: '200.00',
+      })
+      if (household)
+        dues.push({
+          ...base,
+          id: id(815),
+          name: 'Rent',
+          user_id: sam.user_id,
+          amount: '600.00',
+          monthly: '600.00',
+          full_amount: '600.00',
+        })
+    }
     const entries = [
+      ...dues,
       ...costs,
       ...receipts
         .filter(
@@ -1081,6 +1220,7 @@ createServer(async (request, response) => {
     const first = receipts[0]
     return send(response, 200, {
       rows,
+      paid_up_contract_ids: paidUp.map((c) => c.id),
       confirmed: entries.length
         ? [
             {

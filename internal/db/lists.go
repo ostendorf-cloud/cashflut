@@ -102,3 +102,26 @@ func ListAccounts(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.ListAc
 		params.AfterID = &previous
 	}
 }
+
+// ReportAccounts keeps the full balances for household reports and the saved links for goals.
+func ReportAccounts(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID) ([]sqlcgen.ListAccountsRow, error) {
+	mode, err := q.GetHouseholdMode(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: user})
+	if mode == "contributions" {
+		ExcludeHouseholdBalances(rows)
+	}
+	return rows, err
+}
+
+// ExcludeHouseholdBalances removes only the personal projection.
+func ExcludeHouseholdBalances(rows []sqlcgen.ListAccountsRow) {
+	for i, a := range rows {
+		if a.SpaceKind == "household" {
+			rows[i].MySharePercent = "0"
+			rows[i].MyBalance = ""
+		}
+	}
+}

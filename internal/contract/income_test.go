@@ -70,12 +70,17 @@ func TestContributionArrears(t *testing.T) {
 		}
 	}
 	states := []State{schedule(), schedule()}
-	followContributions(states, []sqlcgen.ContributionReceiptsRow{
+	today := time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC)
+	dues := contributionDues(states, today)
+	for _, row := range []sqlcgen.ContributionReceiptsRow{
 		{AccountID: account, PersonID: person, Currency: "EUR", Month: "2026-01", Received: "125"},
 		{AccountID: account, PersonID: person, Currency: "USD", Month: "2026-02", Received: "200"},
 		{AccountID: uuid.New(), PersonID: person, Currency: "EUR", Month: "2026-02", Received: "200"},
 		{AccountID: account, PersonID: person, Currency: "EUR", Month: "2026-02", Received: "50"},
-	}, time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC))
+	} {
+		dues.apply(row, "2026-02")
+	}
+	dues.finish(states, today)
 	if states[0].Late || !states[1].Late || states[0].Arrears.Sign() != 0 || states[1].Arrears.Cmp(rat("25")) != 0 {
 		t.Fatal("past dues settled twice or outside their account and currency")
 	}

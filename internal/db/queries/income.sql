@@ -88,16 +88,6 @@ FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@account_ids::uuid[]) AS account
              unnest(@included::boolean[]) AS included) AS input
 JOIN accounts a ON a.id = input.account_id;
 
--- name: ContributionReceipts :many
-SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
-       sum(v.adjusted)::text AS received
-FROM counted_transactions v
-JOIN contribution_matches m ON m.transaction_id=v.transaction_id
-JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)
-WHERE v.user_id = @user_id AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
-GROUP BY p.id,v.account_id,v.currency,to_char(v.booking_date,'YYYY-MM')
-ORDER BY 4,1,2,3 LIMIT 100001;
-
 -- name: DeleteContributionSchedules :exec
 DELETE FROM recurring_incomes WHERE account_id = @account_id AND person_id IS NOT NULL;
 
@@ -134,3 +124,12 @@ INSERT INTO recurring_pattern_history(space_id, recurring_income_id, until_on, a
 SELECT space_id, @target::uuid, CAST(@boundary::text AS date), account_id, amount, currency,
     counterparty_name, counterparty_iban, due_on, billing_interval, interval_count, interval_unit
 FROM recurring_pattern_history WHERE recurring_pattern_history.id = @id;
+
+-- name: GetHouseholdMode :one
+SELECT COALESCE((SELECT household_mode FROM overview_settings WHERE user_id = cashflut_current_user()), 'share')::text AS mode;
+
+-- name: SetHouseholdMode :exec
+INSERT INTO overview_settings (id, user_id, household_mode)
+VALUES (uuidv7(), cashflut_current_user(), @household_mode)
+ON CONFLICT (user_id) DO UPDATE SET household_mode = excluded.household_mode, updated_at = now()
+WHERE overview_settings.household_mode <> excluded.household_mode;

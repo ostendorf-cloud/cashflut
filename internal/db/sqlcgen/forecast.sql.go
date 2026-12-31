@@ -39,16 +39,33 @@ WITH chosen AS (
     GROUP BY a.currency, a.id
 ), spans AS (
     SELECT currency, min(covered)::int AS full_months FROM coverage GROUP BY currency
-), booked AS (
-    SELECT o.currency, date_trunc('month', t.booking_date)::date AS month,
-           sum(CASE WHEN o.percent = 100 THEN t.amount ELSE round(t.amount * o.percent / 100, 2) END) AS net,
-           sum(CASE WHEN o.percent = 100 THEN t.amount ELSE round(t.amount * o.percent / 100, 2) END)
-               FILTER (WHERE NOT chosen.last_day AND extract(day FROM t.booking_date) > extract(day FROM chosen.today)) AS rest
+), selected AS MATERIALIZED (
+    SELECT v.transaction_id, v.booking_date, v.currency, v.amount, v.side,
+           o.id IS NULL AS receipt
+    FROM counted_transactions v
+    LEFT JOIN own o ON o.id = v.account_id AND o.currency = v.currency
+    CROSS JOIN chosen
+    WHERE v.user_id = $3 AND v.view = $2 AND v.transaction_id <> ALL($5::uuid[])
+      AND v.booking_date >= chosen.month - interval '12 months' AND v.booking_date < chosen.month
+      AND (o.id IS NOT NULL OR ($2 = 'person' AND EXISTS (
+          SELECT FROM spaces s JOIN overview_settings pref ON pref.user_id = $3
+          WHERE s.id = v.space_id AND s.kind = 'household' AND pref.household_mode = 'contributions'
+      )))
+), flows AS (
+    SELECT t.currency, t.booking_date,
+           CASE WHEN $2 = 'household' THEN t.amount ELSE sign(t.amount) * t.personal END AS amount
     FROM own o CROSS JOIN chosen
-    JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency
+    JOIN report_balances t ON t.account_id = o.id AND t.currency = o.currency
         AND t.booking_date >= chosen.month - interval '12 months' AND t.booking_date < chosen.month
-    WHERE t.id <> ALL($5::uuid[])
-    GROUP BY o.currency, date_trunc('month', t.booking_date)::date
+    WHERE t.user_id = $3 AND t.id <> ALL($5::uuid[])
+    UNION ALL
+    SELECT currency, booking_date, amount FROM selected WHERE receipt
+), booked AS (
+    SELECT t.currency, date_trunc('month', t.booking_date)::date AS month,
+           sum(t.amount) AS net, sum(t.amount)
+               FILTER (WHERE NOT chosen.last_day AND extract(day FROM t.booking_date) > extract(day FROM chosen.today)) AS rest
+    FROM flows t CROSS JOIN chosen
+    GROUP BY t.currency, date_trunc('month', t.booking_date)::date
 ), months AS (
     -- Also the months without a booking.
     SELECT p.currency, p.full_months, COALESCE(b.net, 0) AS net, COALESCE(b.rest, 0) AS rest
@@ -61,10 +78,9 @@ WITH chosen AS (
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'spending'), 0) / p.full_months AS spending,
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0) / p.full_months AS saved
     FROM spans p CROSS JOIN chosen
-    JOIN own o ON o.currency = p.currency
-    JOIN counted_transactions v ON v.account_id = o.id AND v.currency = o.currency
-        AND v.booking_date >= chosen.month - make_interval(months => p.full_months) AND v.booking_date < chosen.month
-    WHERE p.full_months > 0 AND v.user_id = $3 AND v.view = $2 AND v.transaction_id <> ALL($5::uuid[])
+    JOIN selected v ON v.currency = p.currency
+        AND v.booking_date >= chosen.month - make_interval(months => p.full_months)
+    WHERE p.full_months > 0
     GROUP BY p.currency, p.full_months
 ), sums AS (
     SELECT currency, full_months, avg(net) AS net, avg(rest) AS rest, COALESCE(var_samp(net), 0) AS variance

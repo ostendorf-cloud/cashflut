@@ -153,3 +153,33 @@ func TestAFirstSyncAnnouncesNoOldBooking(t *testing.T) {
 		}
 	}
 }
+
+func TestHouseholdExpiryAlerts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	for kind, payout := range map[string]string{"fixed_term": "at_end", "savings": "monthly"} {
+		account := a.manualAccount(kind, kind, "1000")
+		var created gen.AccountInterest
+		a.do(http.MethodPost, "/v1/accounts/"+account.Id.String()+"/interest-terms", map[string]any{"valid_from": today(), "rate": "2", "payout": payout, "ends_on": ago(-5)}, http.StatusCreated, &created)
+		a.share(account.Id, h.Id, nil)
+	}
+	service := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	now := f.clock.Now()
+	for _, mode := range []gen.HouseholdCountingMode{"contributions", "share"} {
+		a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: mode}, 204, nil)
+		for _, p := range []*person{a, b} {
+			want := 2
+			if mode == "contributions" && p == a {
+				want = 0
+			}
+			for _, charge := range []*time.Time{nil, &now} {
+				got, err := service.Due(t.Context(), p.me.Id, alert.Wanted{Double: charge, DepositEnding: true, OfferEnding: true})
+				if err != nil || len(got) != want {
+					t.Fatalf("expiry alerts %d, want %d: %v", len(got), want, err)
+				}
+			}
+		}
+	}
+}

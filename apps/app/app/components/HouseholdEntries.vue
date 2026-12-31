@@ -5,7 +5,7 @@ import type { Household, Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ household: Household }>()
 type Entry = Schemas['HouseholdPerson']
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const entryPrefix = 'person:'
 const { money, percent, signedMoney } = useFormat()
 const notify = useNotify()
@@ -23,6 +23,11 @@ const month = computed({
     if (isMonth(value)) void router.replace({ query: { ...route.query, month: value } })
   },
 })
+const selectedMonth = computed(() =>
+  new Intl.DateTimeFormat(locale.value, { month: 'long', timeZone: 'UTC' }).format(
+    new Date(month.value + '-01T00:00:00Z'),
+  ),
+)
 const comparison = useComparison(
   () => props.household.id,
   () => month.value,
@@ -41,6 +46,31 @@ const comparisonRows = computed(() => {
     name: choices.value.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label,
     length: lengths[index]!,
   }))
+})
+const comparisons = computed(() => {
+  const rows = comparisonRows.value
+  return [...new Set(rows.map((r) => r.currency))].map((currency) => {
+    const lines = rows.filter((r) => r.currency === currency)
+    const first = lines[0]!
+    const from = lines.find((r) => r.difference && isNegative(r.difference))
+    const to = lines.find((r) => r.difference && !isNegative(r.difference))
+    const settlement =
+      lines.length === 2 &&
+      from?.name &&
+      to?.name &&
+      from.difference &&
+      to.difference &&
+      sameAmount(opposite(from.difference), to.difference)
+        ? { from: from.name, to: to.name, amount: to.difference }
+        : undefined
+    return {
+      currency,
+      lines,
+      first,
+      settlement,
+      split: lines.every((r) => r.share) ? lines.map((r) => percent(r.share!)).join(' / ') : '',
+    }
+  })
 })
 const selected = ref<Entry>()
 const open = ref(false)
@@ -182,85 +212,88 @@ async function changePicture(id: string, file?: File) {
             <slot name="management" />
           </div></details
       ></Teleport>
-      <div class="flex items-center justify-between gap-2 [&_h2]:min-w-0">
-        <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
-        <TextField
-          v-model="month"
-          class="min-w-0 max-w-[55%] basis-44 [&_label]:sr-only [&_input]:text-xs"
-          type="month"
-          :label="t('people.month')"
+      <div class="flex items-center justify-between gap-2 [@media(max-width:500px)]:flex-wrap">
+        <h2 class="basis-28 grow font-semibold max-md:text-sm">
+          {{ t('people.comparison', { month: selectedMonth }) }}
+        </h2>
+        <MonthPicker
+          class="max-w-full shrink-0 border-0 text-muted-foreground max-md:w-32 max-md:text-xs max-md:[&_button]:size-7"
+          :aria-label="t('people.month')"
+          :month="month"
+          :running="new Date().toISOString().slice(0, 7)"
+          @change="month = $event"
         />
       </div>
       <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
       <UiButton v-else-if="comparison.error.value" @click="comparison.refetch()">{{
         t('states.error.retry')
       }}</UiButton>
-      <p v-else-if="!comparison.data.value?.length">{{ t('people.empty') }}</p>
-      <dl v-else class="flex flex-col gap-2 tabular-nums">
-        <template
-          v-for="(line, index) in comparisonRows"
-          :key="line.currency + (line.user_id ?? line.person_id)"
-        >
-          <template
-            v-if="
-              line.shared_cost && line.balance && comparison.data.value[index - 1]?.currency !== line.currency
-            "
+      <p v-else-if="!comparisons.length">{{ t('people.empty') }}</p>
+      <template v-for="{ currency, lines, first, settlement, split } in comparisons" :key="currency">
+        <dl class="flex flex-col gap-2 tabular-nums">
+          <div v-if="first.shared_cost" class="flex flex-col-reverse">
+            <dt class="text-sm text-muted-foreground">{{ t('reports.sharedCosts') }} {{ split }}</dt>
+            <dd class="text-3xl font-semibold">{{ money(first.shared_cost, currency) }}</dd>
+          </div>
+          <div
+            v-for="line in lines"
+            :key="line.user_id ?? line.person_id"
+            class="relative grid gap-1 pt-2"
+            :class="{ 'pl-12': line.name }"
           >
-            <dt class="text-sm text-muted-foreground">{{ t('reports.sharedCosts') }}</dt>
-            <dd class="text-[26px] font-semibold">{{ money(line.shared_cost, line.currency) }}</dd>
-            <dd class="text-sm text-muted-foreground">
-              {{ t('reports.overallDifference', { balance: signedMoney(line.balance, line.currency) }) }}
+            <dt class="flex min-h-6 items-center gap-2 font-medium">
+              <CustomMark
+                v-if="line.name"
+                class="absolute top-[calc(50%+0.25rem)] left-0 -translate-y-1/2 rounded-full!"
+                :tone="line.tone"
+                :color-key="line.user_id ?? entryPrefix + line.person_id"
+                :initials="line.name.slice(0, 1)"
+              />
+              {{ line.name }}
+              <span class="ml-auto text-right text-sm text-muted-foreground">
+                <strong class="font-semibold text-foreground">{{ money(line.paid, currency) }}</strong>
+                {{ t('people.comparisonCost', { cost: money(line.cost, currency) }) }}
+              </span>
+            </dt>
+            <dd>
+              <StatisticsBar v-if="line.length > 0" :tone="line.tone" :length="line.length" />
             </dd>
-            <dd v-if="line.total_shared_cost && line.total_balance" class="text-sm text-muted-foreground">
-              <details>
-                <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>
-                {{
-                  t('reports.total', {
-                    cost: money(line.total_shared_cost, line.currency),
-                    balance: signedMoney(line.total_balance, line.currency),
-                  })
-                }}
-              </details>
-            </dd></template
-          >
-          <dt class="flex flex-wrap items-center gap-2 border-t pt-3 font-medium">
-            <CustomMark
-              v-if="line.name"
-              class="rounded-full!"
-              :tone="line.tone"
-              :color-key="line.user_id ?? entryPrefix + line.person_id"
-              :initials="line.name.slice(0, 1)"
-            />
-            {{ line.name }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
-            <span class="ml-auto text-right text-sm max-md:basis-full">
-              {{
-                t('people.figures', {
-                  paid: money(line.paid, line.currency),
-                  cost: money(line.cost, line.currency),
-                })
-              }}
-              <strong v-if="line.difference">
-                · {{ t('reports.difference') }} {{ signedMoney(line.difference, line.currency) }}</strong
-              >
-            </span>
-          </dt>
-          <dd v-if="line.length > 0"><StatisticsBar :tone="line.tone" :length="line.length" /></dd>
-          <dd class="text-sm text-muted-foreground">
-            <details>
-              <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>
-              {{
-                t('people.all', {
-                  paid: money(line.total_paid, line.currency),
-                  cost: money(line.total_cost, line.currency),
-                })
-              }}
-              <span v-if="line.total_difference">
-                · {{ t('reports.difference') }} {{ signedMoney(line.total_difference, line.currency) }}</span
-              >
-            </details>
-          </dd></template
-        >
-      </dl>
+          </div>
+          <div v-if="settlement" class="mt-2 flex justify-between gap-2 border-t pt-3">
+            <dt>{{ t('counting.settle', { from: settlement.from, to: settlement.to }) }}</dt>
+            <dd class="font-semibold">{{ money(settlement.amount, currency) }}</dd>
+          </div>
+          <div v-else-if="first.balance" class="mt-2 border-t pt-3">
+            <dt>{{ t('reports.overallDifference', { balance: signedMoney(first.balance, currency) }) }}</dt>
+            <dd />
+          </div>
+        </dl>
+      </template>
+      <details v-if="comparisons.length" class="text-sm text-muted-foreground">
+        <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>
+        <template v-for="{ currency, first, lines } in comparisons" :key="currency">
+          <p v-if="first.total_shared_cost && first.total_balance">
+            {{
+              t('reports.total', {
+                cost: money(first.total_shared_cost, currency),
+                balance: signedMoney(first.total_balance, currency),
+              })
+            }}
+          </p>
+          <p v-for="line in lines" :key="line.user_id ?? line.person_id">
+            {{ line.name }} ·
+            {{
+              t('people.all', {
+                paid: money(line.total_paid, currency),
+                cost: money(line.total_cost, currency),
+              })
+            }}
+            <span v-if="line.total_difference">
+              · {{ t('reports.difference') }} {{ signedMoney(line.total_difference, currency) }}</span
+            >
+          </p>
+        </template>
+      </details>
     </UiCardContent>
     <FormDialog
       v-model:open="open"

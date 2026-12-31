@@ -18,13 +18,15 @@ import (
 
 // Payment is one payment of a contract that is still expected.
 type Payment struct {
-	Target    uuid.UUID
-	Late      bool
-	Estimate  bool
-	Name      string
-	AccountID uuid.UUID
-	Currency  string
-	Due       time.Time
+	// ReceiptOnly is a household contribution without a known private funding account.
+	ReceiptOnly bool
+	Target      uuid.UUID
+	Late        bool
+	Estimate    bool
+	Name        string
+	AccountID   uuid.UUID
+	Currency    string
+	Due         time.Time
 	// Amount is the part that the scope counts.
 	Amount     *big.Rat
 	Saving     bool
@@ -47,15 +49,16 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	if scope != Person && scope != Household {
 		return out, fault.Invalid
 	}
-	v, err := s.recurring(ctx, userID, scope, time.Time{}, until)
+	v, err := s.loadRecurring(ctx, userID, scope, time.Time{}, until, since, false)
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
 	out.Targets = v.targets
 	out.Payments = expectedPayments(v.States, scope, until)
-	for _, r := range v.Receipts {
-		if r.PersonID == nil {
-			out.Receipts = append(out.Receipts, expectedPayments([]State{r}, scope, until)...)
+	out.Receipts = expectedPayments(v.Receipts, scope, until)
+	for _, states := range [][]State{v.States, v.Receipts} {
+		for _, s := range states {
+			out.Paid = append(out.Paid, s.settledReceipts...)
 		}
 	}
 	out.Suggestions = expectedPayments(v.Estimates, scope, until)
@@ -80,8 +83,10 @@ func expectedPayments(states []State, scope Scope, until time.Time) (out []Payme
 		}
 		amount, dues := state.expected(scope, until)
 		for _, due := range dues {
+			part := state.dueAmount(due, amount)
 			out = append(out, Payment{
-				Infrequent: state.infrequent(), Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: amount, Saving: state.Saving,
+				ReceiptOnly: state.HouseholdDestination != nil && state.PersonID != nil,
+				Infrequent:  state.infrequent(), Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: part, Saving: state.Saving,
 			})
 		}
 	}
@@ -181,4 +186,15 @@ func (s *State) expected(scope Scope, until time.Time) (amount *big.Rat, dues []
 			dues = append(dues, due)
 		}
 	}
+}
+
+// A receipt may settle part of this month while later months still use the full schedule.
+func (s State) dueAmount(due time.Time, full *big.Rat) *big.Rat {
+	if s.contributionDue != nil && due.Equal(s.NextDue()) {
+		return round2(s.contributionDue)
+	}
+	if s.PersonID != nil && s.Outstanding.Sign() > 0 && due.Equal(s.NextDue()) {
+		return round2(s.Outstanding)
+	}
+	return full
 }

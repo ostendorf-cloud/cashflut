@@ -44,7 +44,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
 - A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
 - After all members confirm automatic sorting, the server can apply an existing category at or above the area’s adjusted score threshold. Other suggestions wait for a person. Each conversation uses one area. The server runs the queries and links the answers to transactions.
-- Monthly statistics show income, spending, categories, balances and counterparties for the household and the person including their shares.
+- Monthly statistics show income, spending, categories, balances and counterparties for the household and each member. Members choose their share of household activity or their own contributions.
 - A person can group names and IBANs across visible accounts for their own statistics. A recipient page shows the counted payments, monthly totals and an average over complete months.
 - People link repayments to purchases. Each purchase costs less in its original month. Links across spaces stay private. A payer can match automatically within one space after three confirmations and explicit consent.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.

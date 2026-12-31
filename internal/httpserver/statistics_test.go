@@ -17,6 +17,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 const (
@@ -730,4 +732,189 @@ func TestRecipientCategory(t *testing.T) {
 	if r.CategoryId == nil || *r.CategoryId != health || r.Count == nil || *r.Count != 3 || fixed(t, r.Total) != "-102.00" {
 		t.Fatal("expected most frequent category and all counted payments")
 	}
+}
+
+func TestDatedHouseholdShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "cash", "100")
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "60", b.me.Id: "40"})
+	rent := a.pay(joint.Id, "-980", "Rent", today())
+	late := a.pay(joint.Id, "-100", "Old", ago(60))
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "25", b.me.Id: "75"})
+	for _, tc := range []struct {
+		id       uuid.UUID
+		verified bool
+	}{{rent.Id, true}, {late.Id, false}} {
+		if n := f.count(t, `SELECT count(*) FROM booking_attributions
+			WHERE transaction_id=$1 AND account_kind='household' AND verified=$2
+			  AND ((space_id=$3 AND percent=60) OR (space_id=$4 AND percent=40) OR (space_id=$5 AND percent=100))`,
+			tc.id, tc.verified, a.me.PersonalSpaceId, b.me.PersonalSpaceId, h.Id); n != 3 {
+			t.Fatalf("found %d original projections, want 3", n)
+		}
+	}
+	month := today()[:7]
+	query := "currency=EUR&figure=spending&from=" + month + "&to=" + month
+	for _, tc := range []struct {
+		who        *person
+		view, want string
+	}{{a, "person", "-588.00"}, {b, "person", "-392.00"}, {a, "household", "-980.00"}} {
+		if sum, n := tc.who.counted(tc.view, query); sum != tc.want || n != 1 {
+			t.Errorf("%s: got %s on %d rows, want %s on one row", tc.view, sum, n, tc.want)
+		}
+	}
+	month = ago(60)[:7]
+	if sum, n := a.counted("person", "currency=EUR&figure=spending&from="+month+"&to="+month); sum != "-25.00" || n != 1 {
+		t.Errorf("unverified booking: got %s on %d rows, want current share", sum, n)
+	}
+}
+
+func TestContributionSpending(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "60", b.me.Id: "40"})
+	a.book(joint.Id, "2025-06-02", "-980", "Rent")
+	add := func(id uuid.UUID, amount, iban string) {
+		t.Helper()
+		x := a.book(id, "2025-06-01", amount, "Transfer")
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", iban, x.Id)
+	}
+	add(own.Id, "-800", jointIBAN)
+	add(joint.Id, "800", giroIBAN)
+	add(own.Id, "50", jointIBAN)
+	a.resort(a.me.PersonalSpaceId)
+	a.resort(h.Id)
+	check := func(p *person, view, want string, rows int) {
+		t.Helper()
+		got, n := p.counted(view, "currency=EUR&figure=spending&from=2025-06&to=2025-06")
+		if got != want || n != rows {
+			t.Fatalf("%s: got %s on %d rows, want %s on %d", view, got, n, want, rows)
+		}
+	}
+	check(a, "person", "-588.00", 1)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	check(a, "person", "-750.00", 2)
+	check(b, "person", "-392.00", 1)
+	check(a, "household", "-980.00", 1)
+	add(joint.Id, "800", giroIBAN)
+	a.resort(h.Id)
+	check(a, "person", "-1550.00", 3)
+	add(own.Id, "-800", jointIBAN)
+	a.resort(a.me.PersonalSpaceId)
+	check(a, "person", "-1550.00", 3)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	check(a, "person", "-588.00", 1)
+}
+
+func TestReceiptOwner(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	for _, p := range []*person{a, b} {
+		p.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	}
+	cat := a.category(h.Id, "contributions").Id
+	tx := a.book(joint.Id, "2025-06-02", "800", "Transfer", cat)
+	f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", giroIBAN, tx.Id)
+	check := func(p *person, want int) {
+		t.Helper()
+		_, n := p.counted("person", "currency=EUR&figure=spending&from=2025-06&to=2025-06")
+		if n != want {
+			t.Fatalf("counted %d receipts, want %d", n, want)
+		}
+	}
+	check(a, 1)
+	check(b, 0)
+	comparison := func() []gen.HouseholdComparison {
+		t.Helper()
+		var lines []gen.HouseholdComparison
+		b.get("/v1/households/"+h.Id.String()+"/comparison?month=2025-06", &lines)
+		return lines
+	}
+	before, lines := b.transaction(tx.Id), comparison()
+	if before.MatchedUserId == nil || *before.MatchedUserId != a.me.Id || len(lines) == 0 {
+		t.Fatal("missing shared attribution")
+	}
+	for _, enabled := range []bool{false, true} {
+		f.exec(t, "UPDATE accounts SET enabled=$1 WHERE id=$2", enabled, own.Id)
+		if !cmp.Equal(before, b.transaction(tx.Id)) || !cmp.Equal(lines, comparison()) {
+			t.Fatal("shared attribution changed")
+		}
+		if enabled {
+			check(a, 1)
+		} else {
+			check(a, 0)
+		}
+		check(b, 0)
+	}
+	other := b.newAccount("Other", "EUR", giroIBAN)
+	check(a, 0)
+	check(b, 0)
+	f.exec(t, "UPDATE accounts SET enabled=false WHERE id=$1", other.Id)
+	check(a, 0)
+	check(b, 0)
+	f.exec(t, "UPDATE accounts SET iban=NULL WHERE id=$1", other.Id)
+	a.commit(joint.Id.String(), csvFile([3]string{"2025-06-04", "900", "Home"}), 1)
+	f.exec(t, "UPDATE transactions SET category_source='manual',category_id=$1,counterparty_iban=$2 WHERE source='import'", cat, giroIBAN)
+	check(a, 1)
+}
+
+func TestHouseholdUsualFlows(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "25", b.me.Id: "75"})
+	for _, id := range []uuid.UUID{own.Id, joint.Id} {
+		a.book(id, "2025-05-01", "1", "Start")
+	}
+	rent := a.book(joint.Id, "2025-06-22", "-980", "Rent")
+	f.exec(t, "UPDATE booking_attributions SET verified=true,percent=60 WHERE transaction_id=$1 AND space_id=$2", rent.Id, a.me.PersonalSpaceId)
+	check := func(view string, id uuid.UUID, want int64) {
+		t.Helper()
+		err := db.InUserTx(t.Context(), f.pool, a.me.Id, func(q *sqlcgen.Queries) error {
+			rows, err := q.ListUsualFlows(t.Context(), sqlcgen.ListUsualFlowsParams{Today: "2025-07-10", UserID: a.me.Id, View: view, AccountUnits: []string{id.String() + "/EUR"}, ExcludedIds: []uuid.UUID{}})
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 || rows[0].FullMonths != 1 {
+				t.Errorf("coverage %+v", rows)
+				return nil
+			}
+			r := rows[0]
+			for _, field := range []struct {
+				value string
+				n     int64
+			}{{r.Net, -want}, {r.Rest, -want}, {r.Spending, want}, {r.Moved, 0}} {
+				v, ok := new(big.Rat).SetString(field.value)
+				if !ok || v.Cmp(big.NewRat(field.n, 1)) != 0 {
+					t.Errorf("flows %+v, want %d", r, want)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("person", joint.Id, 588)
+	check("household", joint.Id, 980)
+	a.book(own.Id, "2025-06-22", "-1", "Out")
+
+	x := a.book(joint.Id, "2025-06-23", "800", "Transfer", a.category(h.Id, "contributions").Id)
+	f.exec(t, "UPDATE transactions SET source='bank',counterparty_iban=$1 WHERE id=$2", giroIBAN, x.Id)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	check("person", own.Id, 801)
 }

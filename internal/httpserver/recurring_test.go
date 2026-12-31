@@ -3,15 +3,19 @@
 package httpserver_test
 
 import (
+	"context"
 	"encoding/csv"
 	"math/big"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -145,6 +149,22 @@ func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
 	if personal.Totals[0].Income != "6.50" || household.Totals[0].Income != "12.99" {
 		t.Fatal("incorrect income share")
 	}
+	var preview gen.HouseholdCountingPreview
+	member.get("/v1/household-counting", &preview)
+	if len(preview.Share) != 1 || preview.Share[0].Monthly.Income != "6.50" || text(preview.Share[0].NetWorth) != "50.00" || len(preview.Contributions) != 0 {
+		t.Fatal("incorrect household preview")
+	}
+	member.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	var switched gen.RecurringReport
+	member.get("/v1/recurring", &switched)
+	if len(switched.Totals) != 0 {
+		t.Fatal("household income still counted")
+	}
+	member.get("/v1/recurring?view=household", &switched)
+	if len(switched.Totals) != 1 || switched.Totals[0].Income != "12.99" {
+		t.Fatal("lost household income")
+	}
+	member.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	id := personal.Groups[0].Items[0].Id
 	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
 	member.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
@@ -259,7 +279,7 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	check(550)
 	deposit.NextDueOn = payday.AddDate(0, 0, -1).Format(time.DateOnly)
 	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
-	check(610)
+	check(550)
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: joint.Id, Included: false}}}, 204, nil)
 	check(550)
 }
@@ -362,7 +382,7 @@ func TestContributionSchedule(t *testing.T) {
 		t.Fatal("missing rule target")
 	}
 	var report gen.RecurringReport
-	owner.get("/v1/recurring", &report)
+	owner.get("/v1/recurring?view=household", &report)
 	if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
 		t.Fatal("wrong number of schedules")
 	}
@@ -373,17 +393,16 @@ func TestContributionSchedule(t *testing.T) {
 	equalAmounts(t, *item.Outstanding, "100")
 	var result gen.MoneyOverview
 	owner.get("/v1/overview", &result)
-	if len(result.Upcoming) != 1 {
-		t.Fatal("wrong number of receipts")
+	if len(result.Upcoming) != 0 {
+		t.Fatal("participant receipt in personal income")
 	}
-	equalAmounts(t, *result.Upcoming[0].Amount, "60")
 	rent := owner.book(a.Id, today(), "-1000", "Rent")
 	check := func(paid, cost, due string) {
 		t.Helper()
 		var lines []gen.HouseholdComparison
 		owner.get("/v1/households/"+h.Id.String()+"/comparison?month="+today()[:7], &lines)
 		var r gen.RecurringReport
-		owner.get("/v1/recurring", &r)
+		owner.get("/v1/recurring?view=household", &r)
 		equalAmounts(t, *r.Groups[0].Items[0].Outstanding, due)
 		for _, line := range lines {
 			if line.PersonId != nil && *line.PersonId == person.Id {
@@ -412,7 +431,7 @@ func TestContributionSchedule(t *testing.T) {
 	if len(result.Upcoming) != 0 {
 		t.Fatal("settled contribution is still expected")
 	}
-	owner.get("/v1/recurring", &report)
+	owner.get("/v1/recurring?view=household", &report)
 	item = report.Groups[0].Items[0]
 	if item.FirstDueOn == nil || *item.FirstDueOn != input.NextDueOn || item.NextDueOn <= input.NextDueOn {
 		t.Fatal("settlement changed the start of the schedule or left the next due date behind")
@@ -1166,5 +1185,366 @@ func TestOverviewSkipsSettledReceipt(t *testing.T) {
 	if before.Due == nil || *before.Due != today() || after.Due == nil || *after.Due <= today() ||
 		before.TargetId == nil || after.TargetId == nil || *after.TargetId != *before.TargetId {
 		t.Fatal("settlement did not advance to the next occurrence")
+	}
+}
+
+func TestHouseholdCounting(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	makeHousehold(t, a, b)
+	const path = "/v1/household-counting"
+	if rec := f.send(t, call{method: http.MethodPut, path: path, cookie: a.cookies, origin: appURL, body: gen.HouseholdCounting{Mode: "contributions"}}); rec.Code != http.StatusForbidden {
+		t.Fatal("missing CSRF accepted", rec.Code)
+	}
+	check := func(p *person, want gen.HouseholdCountingMode) {
+		t.Helper()
+		var got gen.HouseholdCounting
+		p.get(path, &got)
+		if got.Mode != want {
+			t.Fatalf("got mode %q, want %q", got.Mode, want)
+		}
+	}
+	check(a, "share")
+	box := a.manualAccount("Box", "cash", "100")
+	a.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(box.Id, "12.99", ago(-5)), 204, nil)
+	var report gen.RecurringReport
+	a.get("/v1/recurring", &report)
+	id := report.Groups[0].Items[0].Id
+	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
+	a.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
+	for range 2 {
+		a.do(http.MethodPut, path, gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	}
+	a.refused(http.MethodPut, path, gen.HouseholdCounting{Mode: "both"}, 400, "invalid_request")
+	check(a, "contributions")
+	check(b, "share")
+	var kept gen.OverviewSettings
+	a.get("/v1/overview-settings", &kept)
+	if kept.Horizon != "salary" || kept.SalaryIncomeId == nil || *kept.SalaryIncomeId != id || len(kept.Choices) != 1 || kept.Choices[0] != settings.Choices[0] {
+		t.Fatal("counting change replaced overview settings")
+	}
+	settings.Horizon = "month_end"
+	settings.SalaryIncomeId = nil
+	a.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
+	check(a, "contributions")
+	a.do(http.MethodPut, path, gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	check(a, "share")
+}
+
+func TestMemberContributionSchedule(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "current", "100")
+	a.share(joint.Id, h.Id, nil)
+	input := incomeBody(joint.Id, "800", today()[:8]+"01")
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	for _, p := range []*person{a, b} {
+		p.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	}
+	var own, other, shared gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &own)
+	b.get("/v1/recurring?layout=page", &other)
+	b.get("/v1/recurring?view=household&layout=page", &shared)
+	if len(own.Totals) != 1 || own.Totals[0].Fixed != "800.00" || own.Totals[0].Income != "0.00" || len(*own.Rows) != 1 || (*own.Rows)[0].Name != "Joint" {
+		t.Fatal("missing contribution by destination")
+	}
+	if len(other.Totals) != 0 || len(shared.Totals) != 1 || shared.Totals[0].Income != "800.00" {
+		t.Fatal("wrong member or household totals")
+	}
+	if s := a.summary("person"); len(s.Totals) != 1 || s.Totals[0].FixedPerMonth != "800.00" {
+		t.Fatal("summary differs from contribution row")
+	}
+	a.manualAccount("Own", "cash", "1000")
+	var overview gen.MoneyOverview
+	a.get("/v1/overview", &overview)
+	if len(overview.Currencies) != 1 || text(overview.Currencies[0].Remaining) != "200.00" {
+		t.Fatal("receipt-only schedule was not deducted from personal cash")
+	}
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	a.enter(joint.Id, "300", "Home", "Deposit")
+	a.get("/v1/overview", &overview)
+	if len(overview.Currencies) != 1 || text(overview.Currencies[0].Remaining) != "500.00" {
+		t.Fatal("expected only the outstanding contribution")
+	}
+	if summary := a.summary("person"); len(summary.Totals) != 1 || summary.Totals[0].Expected != "500.00" {
+		t.Fatal("summary included settled amount")
+	}
+	a.book(joint.Id, today(), "-50", "Shared charge")
+	signals, err := contract.New(f.pool, f.clock.Now).SignalsAt(t.Context(), a.me.Id, f.clock.Now())
+	if len(signals.Charges) != 0 {
+		t.Fatal("household charge reached personal alerts")
+	}
+	if err != nil || len(signals.Payments) != 1 || signals.Payments[0].Amount.Cmp(big.NewRat(500, 1)) != 0 {
+		t.Fatal("alert and overview disagree", err)
+	}
+	outlook := func(scope contract.Scope, want int64) {
+		t.Helper()
+		now := f.clock.Now()
+		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, scope, until.AddDate(0, -12, 0), until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := got.Payments
+		if scope == contract.Household {
+			items = got.Receipts
+		}
+		if want == 0 && len(items) != 0 || want != 0 && (len(items) != 1 || items[0].Amount.Cmp(big.NewRat(want, 1)) != 0) {
+			t.Fatalf("wrong open dues for %s", scope)
+		}
+		if len(got.Paid) == 0 {
+			t.Fatal("settled receipt left in averages")
+		}
+	}
+	outlook(contract.Person, 500)
+	outlook(contract.Household, 500)
+	a.enter(joint.Id, "500", "Home", "Deposit")
+	outlook(contract.Person, 0)
+	outlook(contract.Household, 0)
+}
+
+func TestRecurringHouseholdTransfers(t *testing.T) {
+	t.Parallel()
+	for _, amounts := range [][]string{{"800", "200"}, {"200", "800"}} {
+		t.Run(strings.Join(amounts, "-"), func(t *testing.T) {
+			t.Run("paired", func(t *testing.T) { testHouseholdTransfers(t, amounts, giroIBAN, "800") })
+			t.Run("distinct", func(t *testing.T) { testHouseholdTransfers(t, amounts, giroIBAN, "200") })
+			t.Run("second account", func(t *testing.T) { testHouseholdTransfers(t, amounts, "DE75512108001245126199", "800") })
+		})
+	}
+}
+
+func testHouseholdTransfers(t *testing.T, amounts []string, source, first string) {
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	var paid uuid.UUID
+	for _, days := range []int{62, 31, 0} {
+		x := a.book(own.Id, ago(days), "-800", "Home")
+		paid = x.Id
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", jointIBAN, x.Id)
+	}
+	a.resort(a.me.PersonalSpaceId)
+	if len(a.suggestions()) != 0 {
+		t.Fatal("transfer suggested in share mode")
+	}
+	signals, err := contract.New(f.pool, f.clock.Now).SignalsAt(t.Context(), a.me.Id, f.clock.Now())
+	if err != nil || len(signals.Charges) != 0 {
+		t.Fatal("transfer reached charge alerts", err)
+	}
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	offered := a.suggestions()
+	if len(offered) != 1 || len(b.suggestions()) != 0 {
+		t.Fatal("expected one private contribution suggestion")
+	}
+	a.confirm(offered[0])
+	var r gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &r)
+	if len(r.Totals) != 1 || r.Totals[0].Fixed != "800.00" || (*r.Rows)[0].Name != "Joint" {
+		t.Fatal("expected a single contribution to Joint")
+	}
+	for _, amount := range amounts {
+		input := incomeBody(joint.Id, amount, today()[:8]+"01")
+		input.UserId = &a.me.Id
+		a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	}
+	input := incomeBody(joint.Id, "500", today()[:8]+"01")
+	input.UserId = &b.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	refund := incomeBody(own.Id, "50", today())
+	refund.CounterpartyIban = jointIBAN
+	refund.Name = "Household return"
+	a.do(http.MethodPost, "/v1/recurring-incomes", refund, 204, nil)
+	var preview gen.HouseholdCountingPreview
+	a.get("/v1/household-counting", &preview)
+	if len(preview.Contributions) != 1 || text(preview.Contributions[0].HouseholdFixed) != "1000.00" || preview.Share[0].Monthly.Income != "0.00" {
+		t.Fatal("wrong preview")
+	}
+	a.get("/v1/recurring?layout=page", &r)
+	if len(*r.Rows) != 2 || r.Totals[0].Fixed != "1000.00" {
+		t.Fatal("unmatched due was lost")
+	}
+	a.get("/v1/recurring?view=household&layout=page", &r)
+	if r.Totals[0].Income != "1500.00" {
+		t.Fatal("missing household income")
+	}
+	csv := a.send(http.MethodGet, "/v1/exports/recurring", nil)
+	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "800.00") || !strings.Contains(csv.Body.String(), "200.00") || strings.Contains(csv.Body.String(), refund.Name) {
+		t.Fatal("wrong personal export")
+	}
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	type step struct {
+		credit string
+		want   int64
+	}
+	cases := []step{{"800", 200}, {"100", 100}, {"100", 0}}
+	if source != giroIBAN {
+		a.newAccount("Second", "EUR", source)
+	}
+	if source != giroIBAN || first != "800" {
+		cases = []step{{first, 0}}
+	}
+	for _, tc := range cases {
+		receipt := a.enter(joint.Id, tc.credit, "Home", "Deposit")
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", source, receipt.Id)
+		a.resort(h.Id)
+		now := f.clock.Now()
+		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Person, until.AddDate(0, -12, 0), until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(got.Paid, receipt.Id) || !slices.Contains(got.Paid, paid) {
+			t.Error("settled booking left in the average")
+		}
+		if tc.want == 0 && len(got.Payments) != 0 || tc.want != 0 && (len(got.Payments) != 1 || got.Payments[0].Amount.Cmp(big.NewRat(tc.want, 1)) != 0) || len(got.Receipts) != 0 {
+			t.Fatalf("expected only %d outstanding after %s", tc.want, tc.credit)
+		}
+	}
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
+	a.get("/v1/recurring?layout=page", &r)
+	if len(r.Totals) != 0 || len(a.contracts("")) != 1 {
+		t.Fatal("mode switch must hide but retain the contribution")
+	}
+}
+
+func TestSharedReceiptSettlesPrivateSchedule(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	joint := a.newAccount("Joint", "EUR", jointIBAN)
+	a.share(joint.Id, h.Id, nil)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	body := contractBody(own.Id, "Home", "800", "monthly", today())
+	body["counterparty_iban"] = jointIBAN
+	a.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	input := incomeBody(joint.Id, "800", today())
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	now := f.clock.Now()
+	service := contract.New(f.pool, f.clock.Now)
+	before, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+	if err != nil || len(before.Payments) != 1 {
+		t.Fatal("expected one open payment", err)
+	}
+	receipt := a.enter(joint.Id, "800", "Home", "Deposit")
+	after, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+	if err != nil || len(after.Payments) != 0 || !slices.Contains(after.Paid, receipt.Id) {
+		t.Fatal("receipt did not settle the private schedule", err)
+	}
+	f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", giroIBAN, receipt.Id)
+	for _, enabled := range []bool{false, true} {
+		f.exec(t, "UPDATE accounts SET enabled=$1 WHERE id=$2", enabled, own.Id)
+		personal, err := service.Outlook(t.Context(), a.me.Id, contract.Person, now.AddDate(0, 0, -1), now)
+		if err != nil || slices.Contains(personal.Paid, receipt.Id) != enabled {
+			t.Fatal("wrong private settlement", err)
+		}
+		shared, err := service.Outlook(t.Context(), b.me.Id, contract.Household, now.AddDate(0, 0, -1), now)
+		if err != nil || !slices.Contains(shared.Paid, receipt.Id) {
+			t.Fatal("missing shared settlement", err)
+		}
+	}
+}
+
+func TestPaidUpContractPage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a := f.signIn(t, ada)
+	own := a.newAccount("Own", "EUR", giroIBAN)
+	body := contractBody(own.Id, "Phone", "20", "monthly", today())
+	body["counterparty_name"], body["ends_on"] = "Phone", today()
+	a.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	a.book(own.Id, today(), "-20", "Phone")
+	c := a.contracts("")[0]
+	var page gen.RecurringReport
+	a.get("/v1/recurring?layout=page", &page)
+	if c.Ended || page.PaidUpContractIds == nil || !slices.Equal(*page.PaidUpContractIds, []uuid.UUID{c.Id}) || len(*page.Rows) != 0 || len(page.Totals) != 0 {
+		t.Fatal("expected a paid-up contract without a recurring cost")
+	}
+}
+
+type receiptTrace struct {
+	matches, batches int
+}
+
+func (r *receiptTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "FROM contribution_matches m") && strings.Contains(data.SQL, "WITH schedules AS") {
+		r.matches++
+	}
+	if data.SQL == "FETCH FORWARD 10000 FROM contribution_receipts" {
+		r.batches++
+	}
+	return ctx
+}
+
+func (*receiptTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestContributionHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "current", "100")
+	a.share(joint.Id, h.Id, nil)
+	now := f.clock.Now().UTC()
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	previous := month.AddDate(0, -1, 0)
+	input := incomeBody(joint.Id, "800", previous.Format(time.DateOnly))
+	input.UserId = &a.me.Id
+	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
+	cat := a.category(h.Id, "contributions").Id
+	a.addRule(cat, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	a.enter(joint.Id, "300", "Home", "Deposit")
+	// Exercise monthly aggregation and several pages of forecast evidence, including unmatched credits.
+	f.exec(t, `INSERT INTO transactions (id, space_id, account_id, source, source_key,
+        booking_date, amount, currency, raw_payload, key_id, category_id, category_source, purpose)
+        SELECT uuidv7(), space_id, id, 'bank', uuidv7()::text, batch.day, batch.amount, 'EUR', '', '', $2, 'manual', batch.purpose
+        FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 1, 'Deposit'),
+            ($3::date, 0.01, 60000, 'Deposit'), ($3::date, 100, 2, 'Deposit'), ($4::date, 1, 2001, 'Other'), ($4::date, 0.01, 40000, 'Deposit'))
+            AS batch(day, amount, entries, purpose)
+        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, month)
+	for _, scope := range []string{"person", "household"} {
+		var report gen.RecurringReport
+		a.get("/v1/recurring?view="+scope, &report)
+		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
+			t.Fatal("missing contribution schedule", scope)
+		}
+		equalAmounts(t, text(report.Groups[0].Items[0].Outstanding), "100")
+	}
+	trace := &receiptTrace{}
+	config := f.pool.Config()
+	config.ConnConfig.Tracer = trace
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	outlook, err := contract.New(pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Household, month, month.AddDate(0, 1, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if trace.matches != 1 || trace.batches < 5 {
+		t.Fatalf("forecast ran %d matches and %d fetches, want one match and at least five fetches", trace.matches, trace.batches)
+	}
+	seen := make(map[uuid.UUID]bool, len(outlook.Paid))
+	for _, id := range outlook.Paid {
+		if id == uuid.Nil || seen[id] {
+			t.Fatal("missing or repeated forecast receipt")
+		}
+		seen[id] = true
+	}
+	if len(outlook.Paid) != 40001 {
+		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
 	}
 }

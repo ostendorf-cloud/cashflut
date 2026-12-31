@@ -150,6 +150,17 @@ func TestBudgetsCountWhatTheListShows(t *testing.T) {
 	if len(rows) != 1 || rows[0].ID != common.ID || rows[0].Spent != "6.0100" {
 		t.Errorf("budgets of the other member: %+v", rows)
 	}
+	for _, tc := range []struct {
+		mode  gen.HouseholdCountingMode
+		spent string
+	}{{"contributions", "10.0100"}, {"share", "13.0200"}} {
+		anna.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: tc.mode}, 204, nil)
+		for id, want := range map[uuid.UUID]string{personal.ID: tc.spent, common.ID: "6.0100", usd.ID: "7.0000"} {
+			if got := anna.readBudget("2025-06-15", id); got.Spent != want {
+				t.Errorf("%s budget spent %s, want %s", tc.mode, got.Spent, want)
+			}
+		}
+	}
 }
 
 type booking struct{ date, amount string }

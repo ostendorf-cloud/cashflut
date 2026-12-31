@@ -147,13 +147,22 @@ it('keeps the booking amount exact and leaves an unknown interval open', () => {
 })
 
 describe('recurring rows', () => {
-  it('keeps a zero share and an ended contract without adding a date or monthly cost', () => {
+  it('keeps paid-up contracts in scope without adding another installment', () => {
+    const paid = { ...contract, renewal_months: null, next_due_on: '2027-01-15' }
+    const report = { groups: [], totals: [], dismissed: [], rows: [], paid_up_contract_ids: [paid.id] }
+    expect(paymentRows(report, [paid], {}, () => 'Cash')).toMatchObject([
+      { contract: paid, monthly: '', next_due_on: '' },
+    ])
+    expect(paymentRows(report, [paid], { direction: 'income' }, () => 'Cash')).toEqual([])
+  })
+
+  it('keeps ended contracts but never restores an active cost omitted by the report', () => {
     const ended = { ...contract, id: 'ended', ended: true }
-    const omitted = { ...contract, my_amount: '0.00', effective_category_id: 'food' }
+    const omitted = { ...contract, counterparty_iban: '', effective_category_id: 'food' }
     const report = { groups: [], totals: [], dismissed: [], rows: [] }
     const items = [ended, omitted]
-    expect(paymentRows(report, items, {}, () => 'Cash').map((row) => row.monthly)).toEqual(['', ''])
-    expect(paymentRows(report, items, { category: 'food' }, () => 'Cash')).toMatchObject([{ amount: '0.00' }])
+    expect(paymentRows(report, items, {}, () => 'Cash').map((row) => row.monthly)).toEqual([''])
+    expect(paymentRows(report, items, { category: 'food' }, () => 'Cash')).toEqual([])
     expect(paymentRows(report, items, { category: 'unsorted' }, () => 'Cash')).toMatchObject([
       { next_due_on: '' },
     ])
@@ -162,12 +171,13 @@ describe('recurring rows', () => {
   })
 })
 
-it('merges omitted costs with reported costs for each sort and scope', () => {
+it('merges ended costs with reported costs for each sort and scope', () => {
   const zebra = { ...contract, id: 'b', name: 'Zebra' }
   const alpha = {
     ...contract,
     id: 'a',
     name: 'Alpha',
+    ended: true,
     my_amount: '0.00',
     amount: '100.00',
     effective_category_id: 'food',
@@ -205,7 +215,7 @@ it('merges omitted costs with reported costs for each sort and scope', () => {
         name: ['abc', 'bca'],
         amount: ['abc', 'bca'],
         category: ['cba', 'abc'],
-        next: ['abc', 'bac'],
+        next: ['bac', 'bac'],
       }
       expect(rows.map((row) => row.id).join('')).toBe(expected[sort][order === 'asc' ? 0 : 1])
     }
@@ -219,4 +229,23 @@ it('merges omitted costs with reported costs for each sort and scope', () => {
       () => 'Food',
     ).map((row) => row.id),
   ).toEqual(['b', 'a'])
+})
+
+it('keeps scheduled contributions without a private contract read-only', () => {
+  const entry = {
+    ...contract,
+    ends_on: undefined,
+    direction: 'cost' as const,
+    user_id: 'member',
+    full_amount: '800',
+    amount: '800',
+    monthly: '800',
+    estimate: false,
+    category: '',
+    account: 'Joint',
+  }
+  const report = { groups: [], totals: [], dismissed: [], rows: [entry] }
+  const rows = paymentRows(report, [], {}, () => 'Joint')
+  expect(rows).toEqual([entry])
+  expect(rows[0]?.contract).toBeUndefined()
 })

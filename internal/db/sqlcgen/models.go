@@ -176,6 +176,20 @@ type BankLogo struct {
 	UpdatedAt   time.Time
 }
 
+type BookingAttribution struct {
+	ID                uuid.UUID
+	TransactionID     uuid.UUID
+	SpaceID           uuid.UUID
+	BookingDate       string
+	AccountKind       string
+	Percent           pgtype.Numeric
+	Flow              string
+	Verified          bool
+	HouseholdPersonID *uuid.UUID
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type Budget struct {
 	ID             uuid.UUID
 	SpaceID        uuid.UUID
@@ -338,7 +352,7 @@ type CountedTransaction struct {
 	TransactionID    uuid.UUID
 	BookingDate      string
 	Currency         string
-	Amount           int32
+	Amount           pgtype.Numeric
 	Side             string
 	MainID           uuid.UUID
 	MainKey          *string
@@ -347,7 +361,7 @@ type CountedTransaction struct {
 	CounterpartyName string
 	SpaceID          uuid.UUID
 	AccountID        uuid.UUID
-	Adjusted         int32
+	Adjusted         pgtype.Numeric
 	Scoped           int32
 	CounterpartyIban string
 }
@@ -455,6 +469,10 @@ type DepotValuation struct {
 	QuotedAt     *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+}
+
+type DisabledPersonalIban struct {
+	Iban string
 }
 
 type EnabledTransaction struct {
@@ -692,6 +710,7 @@ type OverviewSetting struct {
 	SalaryIncomeID *uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	HouseholdMode  string
 }
 
 type PaymentAssignment struct {
@@ -959,6 +978,49 @@ type RepaymentTotal struct {
 	SpaceID       uuid.UUID
 	Mixed         bool
 	Allocated     int64
+}
+
+type ReportBalance struct {
+	ID                   uuid.UUID
+	SpaceID              uuid.UUID
+	AccountID            uuid.UUID
+	Currency             string
+	BookingDate          string
+	Amount               pgtype.Numeric
+	CategoryID           *uuid.UUID
+	CounterpartyName     string
+	UserID               uuid.UUID
+	Kind                 string
+	PersonID             *uuid.UUID
+	Available            int32
+	Personal             pgtype.Numeric
+	PersonalAvailable    int32
+	PrivateAmount        int64
+	CounterpartyIban     string
+	Purpose              string
+	TitleFallback        *string
+	TitleKind            *string
+	MerchantCategoryCode string
+}
+
+type ReportTransaction struct {
+	UserID           uuid.UUID
+	View             string
+	TransactionID    uuid.UUID
+	BookingDate      string
+	Currency         string
+	Amount           pgtype.Numeric
+	Side             string
+	MainID           uuid.UUID
+	MainKey          *string
+	SubID            interface{}
+	SubKey           interface{}
+	CounterpartyName string
+	SpaceID          uuid.UUID
+	AccountID        uuid.UUID
+	Adjusted         pgtype.Numeric
+	Scoped           int32
+	CounterpartyIban string
 }
 
 type SortingVisit struct {

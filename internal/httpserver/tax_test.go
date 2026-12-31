@@ -266,8 +266,8 @@ func TestMarksStayAfterLosingSight(t *testing.T) {
 			anna.do(http.MethodPut, "/v1/accounts/"+cash.Id.String()+"/assignment", map[string]any{
 				"household_id": h.Id, "shares": []map[string]any{{"user_id": anna.me.Id, "percent": "75"}, {"user_id": ben.me.Id, "percent": "25"}},
 			}, http.StatusOK, nil)
-			if live := ben.marks(thisYear()); len(live) != 1 || live[0].Personal == nil || *live[0].Personal != "7.50" {
-				t.Fatal("expected current quarter share")
+			if live := ben.marks(thisYear()); len(live) != 1 || live[0].Personal == nil || *live[0].Personal != "15.00" {
+				t.Fatal("expected the verified half share to survive a new split")
 			}
 			lose(t, anna, ben, h, cash.Id)
 
@@ -282,7 +282,7 @@ func TestMarksStayAfterLosingSight(t *testing.T) {
 			}
 			entries := ben.archive(thisYear())
 			row := rows(t, entries, thisYear())
-			if len(row) != 1 || row[0]["personal"] != "7.5000" || row[0]["remaining"] != "7.5000" || row[0]["counterparty"] != "Plumber" || row[0]["account"] != "" || row[0]["purpose"] != "" || len(entries) != 2 {
+			if len(row) != 1 || row[0]["personal"] != "15.0000" || row[0]["remaining"] != "15.0000" || row[0]["counterparty"] != "Plumber" || row[0]["account"] != "" || row[0]["purpose"] != "" || len(entries) != 2 {
 				t.Errorf("export = %v", row)
 			}
 			// The mark still changes.

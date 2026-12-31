@@ -96,19 +96,22 @@ func TestPrivateRepayment(t *testing.T) {
 			t.Errorf("%s: got %s on %d rows", tc.view, sum, n)
 		}
 	}
-	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "100", b.me.Id: "0"})
-	if d := b.repayment(salary); len(d.Links) != 0 || d.Available != "100.0000" {
-		t.Fatal("zero share did not release receipt")
+	link := b.repayment(salary).Links[0].Id
+	for _, tc := range []struct{ first, second, available string }{
+		{"100", "0", "100.00"}, {"75", "25", "75.00"}, {"50", "50", "50.00"},
+	} {
+		a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: tc.first, b.me.Id: tc.second})
+		if d := b.repayment(salary); len(d.Links) != 1 || d.Links[0].Id != link || fixed(t, d.Available) != tc.available {
+			t.Fatalf("receipt after share change to %s: %+v", tc.second, d)
+		}
+		if d := b.repayment(ticket); len(d.Links) != 1 || fixed(t, d.PersonalAvailable) != "0.00" || d.Available != "100.0000" {
+			t.Fatal("share edit changed shared capacity or lost the private link")
+		}
+		if sum, n := b.counted("household", "currency=EUR&figure=spending&from=2026-01&to=2026-01"); sum != "-100.00" || n != 1 {
+			t.Fatal("share edit changed household spending")
+		}
+		b.refused(http.MethodPost, "/v1/repayments", in, 409, "preview_changed")
 	}
-	if d := b.repayment(ticket); len(d.Links) != 0 || fixed(t, d.PersonalAvailable) != "0.00" || d.Available != "100.0000" {
-		t.Fatal("zero share changed shared capacity")
-	}
-	if sum, n := b.counted("household", "currency=EUR&figure=spending&from=2026-01&to=2026-01"); sum != "-100.00" || n != 1 {
-		t.Fatal("share edit changed household spending")
-	}
-	b.refused(http.MethodPost, "/v1/repayments", in, 409, "preview_changed")
-	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "50", b.me.Id: "50"})
-	b.do(http.MethodPost, "/v1/repayments", in, 204, nil)
 	in.PaymentId = shared.Id
 	in.SpaceId = h.Id
 	a.do(http.MethodPost, "/v1/repayments", in, 204, nil)
@@ -649,4 +652,33 @@ func TestRepaymentVisibility(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPrivateRepaymentAfterShareReduction(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	a, b := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, a, b)
+	joint := a.manualAccount("Joint", "cash", "100")
+	own := b.manualAccount("Own", "cash", "100")
+	a.share(joint.Id, h.Id, nil)
+	ticket := a.pay(joint.Id, "-100", "Train", "2026-01-11")
+	salary := b.pay(own.Id, "100", "Work", "2026-03-01")
+	b.mark(ticket.Id, nil)
+	b.do(http.MethodPost, "/v1/repayments", gen.RepaymentInput{
+		SpaceId: salary.SpaceId, PaymentId: salary.Id,
+		Parts: []gen.RepaymentPart{{PurchaseId: ticket.Id, Amount: "50"}},
+	}, 204, nil)
+	a.share(joint.Id, h.Id, map[uuid.UUID]string{a.me.Id: "75", b.me.Id: "25"})
+	check := func() {
+		t.Helper()
+		var data gen.DataExport
+		b.get("/v1/exports/data", &data)
+		if len(data.TaxMarks) != 1 || fixed(t, text(data.TaxMarks[0].Repaid)) != "25.00" || fixed(t, text(data.TaxMarks[0].Remaining)) != "0.00" {
+			t.Fatal("export counted more than the covered share")
+		}
+	}
+	check()
+	b.do(http.MethodPost, "/v1/households/"+h.Id.String()+"/leave", nil, 204, nil)
+	check()
 }

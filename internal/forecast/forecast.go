@@ -184,7 +184,7 @@ func accounts(view string, all map[goal.AccountKey]sqlcgen.ListAccountsRow, elig
 func (s *Service) read(ctx context.Context, userID uuid.UUID, view string, today time.Time, paidIDs []uuid.UUID) (out data, err error) {
 	until := firstOfMonth(today).AddDate(0, horizon+1, -1)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		accountRows, err := db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID})
+		accountRows, err := db.ReportAccounts(ctx, q, userID)
 		if err != nil {
 			return fmt.Errorf("list the accounts: %w", err)
 		}
@@ -428,7 +428,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 	eligible := func(items []contract.Payment) map[string][]contract.Payment {
 		payments := map[string][]contract.Payment{}
 		for _, p := range items {
-			if !interestTargets[p.Target] && got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
+			if !interestTargets[p.Target] && (p.ReceiptOnly || got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}]) {
 				payments[p.Currency] = append(payments[p.Currency], p)
 			}
 		}

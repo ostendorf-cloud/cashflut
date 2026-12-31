@@ -3634,6 +3634,58 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/Problem"
+  "/v1/household-counting":
+    get:
+      operationId: "getHouseholdCounting"
+      tags: ["households"]
+      summary: "Read how the household counts in personal reports"
+      description: "The choice belongs to the signed-in person. Without a choice, personal reports use shares."
+      responses:
+        "200":
+          description: "The result."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/HouseholdCountingPreview"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: "setHouseholdCounting"
+      tags: ["households"]
+      summary: "Set how the household counts in personal reports"
+      description: "Only the signed-in person’s reports use this choice."
+      security: [{"session": [], "csrf": []}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdCounting"
+      responses:
+        "204":
+          description: "The result."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
   "/v1/overview-settings":
     get:
       operationId: "getOverviewSettings"
@@ -12230,6 +12282,52 @@ components:
       type: array
       maxItems: 10000
       items: {type: string, format: uuid}
+    HouseholdCountingPreview:
+      type: "object"
+      description: "The saved choice and both personal calculations for the signed-in member."
+      required: ["mode", "share", "contributions"]
+      properties:
+        mode:
+          type: "string"
+          description: "The effective personal choice."
+          enum: ["share", "contributions"]
+          examples: ["share"]
+        share:
+          type: "array"
+          description: "Personal figures including shares of household accounts."
+          items:
+            $ref: "#/components/schemas/HouseholdFigures"
+        contributions:
+          type: "array"
+          description: "Personal figures counting payments to the household."
+          items:
+            $ref: "#/components/schemas/HouseholdFigures"
+    HouseholdFigures:
+      type: "object"
+      description: "Current balances and recurring totals in one currency."
+      required: ["monthly", "net_worth"]
+      properties:
+        household_fixed:
+          type: "string"
+          description: "Monthly fixed costs from contributions or shared contracts in this currency."
+          examples: ["800.00"]
+        monthly:
+          $ref: "#/components/schemas/RecurringTotal"
+        net_worth:
+          type: ["string", "null"]
+          description: "Assets less debts, absent when a balance is missing."
+          examples: ["123.45"]
+    HouseholdCounting:
+      type: "object"
+      description: "How the signed-in person counts household activity."
+      additionalProperties: false
+      required: ["mode"]
+      properties:
+        mode:
+          type: "string"
+          description: "Count shares of household bookings or the person's own contributions."
+          enum: ["share", "contributions"]
+          examples: ["share"]
     OverviewSettings:
       type: "object"
       description: "Personal horizon and overrides. New liquid accounts count unless linked to a goal."
@@ -12255,6 +12353,11 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        household_destination_id:
+          type: "string"
+          format: "uuid"
+          description: "Receiving household account for a contribution in the personal report."
+          examples: ["01970000-0000-7000-8000-000000000003"]
         my_amount: { type: "string", description: "Personal part of the payment.", examples: ["50.00"] }
         charges: { type: "integer", description: "Matching bookings behind a suggestion.", examples: [3] }
         direction: { type: "string", description: "Cost or receipt.", enum: ["cost", "income"], examples: ["cost"] }
@@ -12453,6 +12556,12 @@ components:
           description: "Monthly totals excluding estimates across both directions."
           items:
             $ref: "#/components/schemas/RecurringTotal"
+        paid_up_contract_ids:
+          type: "array"
+          description: "Contracts in this page scope that have no remaining installments before expiry."
+          items:
+            type: "string"
+            format: "uuid"
         rows:
           type: "array"
           description: "Rows in page order when requested."

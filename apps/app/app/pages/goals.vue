@@ -6,6 +6,7 @@ import { goalCurrencies } from '~/utils/goal'
 
 const { t } = useI18n()
 const notify = useNotify()
+const counting = useHouseholdCounting()
 const localePath = useLocalePath()
 const session = useSessionStore()
 const { money } = useFormat()
@@ -86,7 +87,11 @@ async function remove() {
   <ViewFrame
     report-actions
     :title="t('goals.title')"
-    :description="t('goals.description')"
+    :description="
+      !household && counting.data.value?.mode === 'contributions'
+        ? t('counting.goals')
+        : t('goals.description')
+    "
     :status="status"
     :error="query.error.value"
     :empty-title="t('goals.empty.title')"

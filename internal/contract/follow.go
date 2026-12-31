@@ -74,6 +74,10 @@ type Contract struct {
 
 // State is a contract as the charges have left it. Its Amount is the current one.
 type State struct {
+	settledReceipts      []uuid.UUID
+	currentReceipts      []receiptBooking
+	contributionDue      *big.Rat
+	HouseholdDestination *uuid.UUID
 	Renews               time.Time
 	Evidence             int
 	schedule             []State

@@ -180,6 +180,9 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 			rows = append(rows, recurringGroup(g).Items[0])
 		}
 		out.Rows = &rows
+		if len(report.PaidUpContractIDs) > 0 {
+			out.PaidUpContractIds = &report.PaidUpContractIDs
+		}
 	}
 	for _, g := range report.Groups {
 		out.Groups = append(out.Groups, recurringGroup(g))
@@ -231,7 +234,7 @@ func recurringGroup(g *contract.Group) gen.RecurringGroup {
 			changes = &list
 		}
 		x.Items = append(x.Items, gen.RecurringRow{
-			MyAmount: optional(e.MyAmount()), Charges: optionalNumber(e.Evidence), LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
+			HouseholdDestinationId: e.HouseholdDestination, MyAmount: optional(e.MyAmount()), Charges: optionalNumber(e.Evidence), LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
 			FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 			SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
 			CategoryId: e.CategoryID, Category: e.Category, Name: e.Name, CounterpartyName: e.Party.Name,
@@ -264,4 +267,42 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 		Body: bytes.NewReader(data), ContentLength: int64(len(data)),
 		Headers: gen.ExportRecurring200ResponseHeaders{ContentDisposition: attachment("recurring.csv")},
 	}, nil
+}
+
+func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCountingRequestObject) (gen.GetHouseholdCountingResponseObject, error) {
+	mode, err := a.Households.Counting(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	share, payments, err := a.Contracts.CompareCounting(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	convert := func(rows []contract.Figures) []gen.HouseholdFigures {
+		out := make([]gen.HouseholdFigures, 0, len(rows))
+		for _, r := range rows {
+			x := gen.HouseholdFigures{Monthly: recurringTotal(r.Monthly)}
+			if r.HouseholdFixed != nil {
+				x.HouseholdFixed = optional(r.HouseholdFixed.FloatString(2))
+			}
+			if r.NetWorth != nil {
+				x.NetWorth = optional(r.NetWorth.FloatString(2))
+			}
+			out = append(out, x)
+		}
+		return out
+	}
+	return gen.GetHouseholdCounting200JSONResponse{Mode: gen.HouseholdCountingPreviewMode(mode), Share: convert(share), Contributions: convert(payments)}, nil
+}
+
+func (a *api) SetHouseholdCounting(ctx context.Context, r gen.SetHouseholdCountingRequestObject) (gen.SetHouseholdCountingResponseObject, error) {
+	if r.Body == nil {
+		return nil, fault.Invalid
+	}
+	return gen.SetHouseholdCounting204Response{}, a.Households.SetCounting(ctx, userFrom(ctx).ID, string(r.Body.Mode))
 }

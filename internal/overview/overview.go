@@ -108,7 +108,7 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 	}
 	add := func(p contract.Payment, kind string, amount *big.Rat) {
 		name, ok := counted[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}]
-		if !ok {
+		if !ok && (!p.ReceiptOnly || totals[p.Currency] == nil) {
 			return
 		}
 		totals[p.Currency].add(Line{AccountID: p.AccountID, Name: cmp.Or(p.Name, name), Kind: kind, Due: p.Due, Late: p.Late}, amount)
