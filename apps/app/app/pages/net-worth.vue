@@ -1,5 +1,25 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import {
+  WalletCards,
+  PiggyBank,
+  CalendarClock,
+  CreditCard,
+  HandCoins,
+  Banknote,
+  ChartLine,
+  Landmark,
+} from '@lucide/vue'
+const icons = {
+  current: WalletCards,
+  savings: PiggyBank,
+  fixed_term: CalendarClock,
+  card: CreditCard,
+  loan: HandCoins,
+  cash: Banknote,
+  depot: ChartLine,
+  other: Landmark,
+}
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -42,6 +62,26 @@ const currency = computed({
   get: () => shown.value?.currency ?? '',
   set: (value: string) => change({ currency: value }),
 })
+const kinds = computed(() => {
+  const parts = shown.value?.composition ?? []
+  const accounts = shown.value?.accounts ?? []
+  const sizes = barLengths(parts.map((k) => k.amount?.replace('-', '') ?? '0'))
+  const sum = sizes.reduce((a, b) => a + b, 0)
+  let start = 0
+  return parts.map((k, i) => {
+    const changes = accounts.filter((a) => a.kind === k.kind).flatMap((a) => (a.change ? [a.change] : []))
+    const width = sum ? (sizes[i]! * 100) / sum : 0
+    const x = start
+    start += width
+    return {
+      ...k,
+      width,
+      x,
+      tone: reportTone(Object.keys(icons).indexOf(k.kind).toString(16)),
+      change: changes.length === k.count ? reportSum(...changes) : null,
+    }
+  })
+})
 const figures = computed(() => {
   const month = shown.value?.months.find((item) => item.month === choice.value.month)
   if (!month) return []
@@ -77,6 +117,7 @@ const currencyOptions = computed(() =>
 <template>
   <ViewFrame
     :title="t('netWorth.title')"
+    :description="t('reports.worthIntro')"
     :status="status"
     :error="error"
     :empty-title="t('netWorth.empty.title')"
@@ -84,11 +125,10 @@ const currencyOptions = computed(() =>
     @retry="retry"
   >
     <template #actions>
-      <div role="group" :aria-label="t('netWorth.filter')" class="flex flex-wrap items-end gap-3">
-        <SelectField
+      <div role="group" :aria-label="t('netWorth.filter')" class="flex flex-wrap items-center gap-3">
+        <ReportSwitch
           v-if="session.me?.household"
           v-model="view"
-          class="w-40"
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
@@ -96,7 +136,7 @@ const currencyOptions = computed(() =>
         <SelectField
           v-if="currencyOptions.length > 1"
           v-model="currency"
-          class="w-28"
+          class="w-28 [&_label]:sr-only"
           :label="t('statistics.filter.currency')"
           :options="currencyOptions"
         />
@@ -109,25 +149,6 @@ const currencyOptions = computed(() =>
     </template>
 
     <template v-if="shown">
-      <p v-if="choice.month === running" class="text-sm text-muted-foreground">
-        {{ t('statistics.running') }}
-      </p>
-      <dl
-        v-if="figures.length > 0"
-        class="grid grid-cols-2 rounded-xl border bg-card sm:grid-cols-3 xl:grid-cols-5"
-      >
-        <div v-for="item in figures" :key="item.name" class="flex min-w-0 flex-col gap-1 p-4">
-          <dt class="text-sm text-muted-foreground">{{ item.name }}</dt>
-          <dd class="text-lg font-semibold break-words tabular-nums">
-            {{
-              item.name === t('reports.change') || item.name === t('reports.annual')
-                ? signedMoney(item.value, currency)
-                : money(item.value, currency)
-            }}
-          </dd>
-        </div>
-      </dl>
-      <p v-else class="text-sm text-muted-foreground">{{ t('netWorth.noMonth') }}</p>
       <ul
         v-if="shown.accounts_missing || shown.accounts_stale"
         class="flex flex-col gap-1 text-sm text-muted-foreground"
@@ -135,44 +156,80 @@ const currencyOptions = computed(() =>
         <li v-if="shown.accounts_missing">{{ t('netWorth.missing', shown.accounts_missing) }}</li>
         <li v-if="shown.accounts_stale">{{ t('netWorth.stale', shown.accounts_stale) }}</li>
       </ul>
-      <div class="grid min-w-0 items-start gap-5 xl:grid-cols-[3fr_2fr]">
-        <div class="grid min-w-0 gap-3">
-          <SelectField
-            v-model="range"
-            class="max-w-48"
-            :label="t('reports.period')"
-            :options="['six', 'year', 'all'].map((value) => ({ value, label: t(`reports.${value}`) }))"
-          />
-          <StatisticsBalances
-            :key="currency"
-            :balances="history"
-            :view="choice.view"
-            :range="range"
-            :currency="currency"
-            :title="t('netWorth.course.title')"
-            :chart-label="t('netWorth.course.chart')"
-            :series-name="t('netWorth.figure.total')"
-          />
-        </div>
-        <section v-if="shown.composition?.length" class="rounded-xl border bg-card p-5">
+      <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <StatisticsBalances
+          :key="currency"
+          :balances="history"
+          :view="choice.view"
+          :range="range"
+          :currency="currency"
+          :title="t('netWorth.course.title')"
+          :chart-label="t('netWorth.course.chart')"
+          :series-name="t('netWorth.figure.total')"
+        >
+          <template #summary>
+            <div class="flex flex-wrap justify-between gap-3 pr-9">
+              <dl v-if="figures[0]" class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                <div class="w-full">
+                  <dt>{{ figures[0].name }}</dt>
+                  <dd class="text-3xl font-semibold text-foreground">
+                    {{ money(figures[0].value, currency) }}
+                  </dd>
+                </div>
+                <div v-for="item in figures.slice(3)" :key="item.name" class="flex gap-1">
+                  <dt>{{ item.name }}</dt>
+                  <dd>{{ signedMoney(item.value, currency) }}</dd>
+                </div>
+              </dl>
+              <p v-else>{{ t('netWorth.noMonth') }}</p>
+              <ReportSwitch
+                v-model="range"
+                class="self-start"
+                :label="t('reports.period')"
+                :options="['six', 'year', 'all'].map((value) => ({ value, label: t(`reports.${value}`) }))"
+              />
+            </div> </template
+        ></StatisticsBalances>
+        <section class="min-w-0 rounded-xl border bg-card p-5">
           <h2 class="font-semibold">{{ t('reports.kinds') }}</h2>
-          <dl class="divide-y">
-            <div
-              v-for="k in shown.composition"
+          <svg aria-hidden="true" class="my-4 h-3 w-full rounded">
+            <rect
+              v-for="k in kinds"
               :key="k.kind"
-              class="flex flex-wrap items-center justify-between gap-2 py-4"
-            >
-              <dt class="flex items-center gap-2">
-                <CustomMark :color-key="k.kind" :initials="t(`accountKind.${k.kind}`).slice(0, 1)" />{{
-                  t(`accountKind.${k.kind}`)
-                }}
-                ({{ k.count }})
+              :x="k.x + '%'"
+              :width="k.width + '%'"
+              height="100%"
+              :fill="'var(--mark-' + k.tone + ')'"
+            />
+          </svg>
+          <dl class="divide-y">
+            <div v-for="k in kinds" :key="k.kind" class="flex items-center justify-between gap-2 py-3">
+              <dt class="flex items-center gap-3 font-semibold">
+                <CustomMark :tone="k.tone" :color-key="k.kind"
+                  ><component :is="icons[k.kind]" class="size-4" /></CustomMark
+                ><span
+                  >{{ t(`accountKind.${k.kind}`)
+                  }}<span class="block text-sm font-normal text-muted-foreground">{{
+                    t('reports.accounts', k.count)
+                  }}</span></span
+                >
               </dt>
-              <dd class="font-semibold">
-                {{ k.amount ? money(k.amount, currency) : t('netWorth.noBalance') }}
+              <dd class="text-right font-semibold">
+                {{ k.amount ? money(k.amount, currency) : t('netWorth.noBalance')
+                }}<span v-if="k.change" class="block text-sm font-normal text-muted-foreground">{{
+                  signedMoney(k.change, currency)
+                }}</span>
               </dd>
             </div>
           </dl>
+          <details v-if="figures[0]" class="border-t py-3">
+            <summary class="cursor-pointer font-semibold">
+              <span class="float-right">{{ money(figures[0].value, currency) }}</span>{{ figures[0].name }}
+            </summary>
+            <p v-for="item in figures.slice(1, 3)" :key="item.name">
+              {{ item.name }} · {{ money(item.value, currency) }}
+            </p>
+          </details>
         </section>
       </div>
       <NetWorthAccounts :groups="groups" :accounts="shown.accounts" :currency="currency" />

@@ -8,6 +8,7 @@ const session = useSessionStore()
 useHead({ title: () => t('statistics.title') })
 
 // The choice lives in the address, so a reload and the way back from a list show the same figures.
+const { monthName } = useFormat()
 const running = today().slice(0, 7)
 const choice = computed(() => parseChoice(route.query, running, !!session.me?.household))
 function change(part: Partial<StatisticsChoice>) {
@@ -44,6 +45,7 @@ const currencyOptions = computed(() =>
 <template>
   <ViewFrame
     :title="t('statistics.title')"
+    :description="choice.month === running ? t('statistics.running') : monthName(choice.month)"
     :status="status"
     :error="statistics.error.value"
     :empty-title="t('statistics.empty.title')"
@@ -51,11 +53,10 @@ const currencyOptions = computed(() =>
     @retry="statistics.refetch()"
   >
     <template #actions>
-      <div role="group" :aria-label="t('statistics.filter.label')" class="flex flex-wrap items-end gap-3">
-        <SelectField
+      <div role="group" :aria-label="t('statistics.filter.label')" class="flex flex-wrap items-center gap-3">
+        <ReportSwitch
           v-if="session.me?.household"
           v-model="view"
-          class="w-40"
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
@@ -63,7 +64,7 @@ const currencyOptions = computed(() =>
         <SelectField
           v-if="currencyOptions.length > 1"
           v-model="currency"
-          class="w-28"
+          class="w-28 [&_label]:sr-only"
           :label="t('statistics.filter.currency')"
           :options="currencyOptions"
         />
@@ -76,11 +77,14 @@ const currencyOptions = computed(() =>
     </template>
 
     <template v-if="shown">
-      <p v-if="choice.month === running" class="text-sm text-muted-foreground">
-        {{ t('statistics.running') }}
-      </p>
-      <StatisticsFigures v-if="figures" :figures="figures" :currency="currency" :choice="linked" />
-      <div class="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+      <StatisticsFigures
+        v-if="figures"
+        :figures="figures"
+        :previous="shown.months.find((m) => m.month === addMonths(choice.month, -1))"
+        :currency="currency"
+        :choice="linked"
+      />
+      <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <StatisticsMonths
           v-if="shown.months.length > 0"
           :key="currency"

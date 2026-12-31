@@ -964,3 +964,76 @@ export function answeredQuestion(n: number, question: string): Schemas['Conversa
     ],
   }
 }
+
+/** German examples for the report captures. Keep the default fixtures for the browser tests. */
+export function reportExamples(state: State, now: number) {
+  const space_id = personalSpace.id
+  const category = (n: number) => categoryId(space_id, n)
+  const [trip, fund, bike] = state.goals
+  Object.assign(trip!, {
+    name: 'Sommerurlaub',
+    amount: '5000.00',
+    saved: '3120.00',
+    missing: '1880.00',
+    per_month: '275.00',
+    due_on: '2027-07-08',
+  })
+  Object.assign(fund!, { name: 'Notgroschen', saved: '5000.00' })
+  Object.assign(bike!, { name: 'Neues Fahrrad' })
+  for (const space of [personalSpace, householdSpace]) {
+    for (const [n, name, icon, color] of [
+      [10, 'Wohnen', 'house', 'blue'],
+      [11, 'Freizeit', 'sun', 'amber'],
+      [12, 'Energie', 'zap', 'violet'],
+      [13, 'Lebensmittel', 'cart', 'orange'],
+    ] as const) {
+      state.categories.push({
+        id: categoryId(space.id, n),
+        space_id: space.id,
+        key: null,
+        name,
+        kind: 'spending',
+        parent_id: null,
+        icon,
+        color,
+      })
+    }
+  }
+  state.budgets = [
+    ...(
+      [
+        [13, '450.00', '412.30', '37.70', '445.00', 'tight'],
+        [4, '200.00', '217.30', '-17.30', '217.30', 'over'],
+        [11, '170.00', '162.40', '7.60', '168.00', 'tight'],
+        [5, '80.00', '62.00', '18.00', '62.00', 'ok'],
+        [10, '1200.00', '640.00', '560.00', '640.00', 'ok'],
+      ] as const
+    ).map(([n, amount, spent, left, expected, status], i) =>
+      budget(now, {
+        id: id(610 + i),
+        category_id: category(n),
+        space_id,
+        period: n === 10 ? 'yearly' : 'monthly',
+        carry_over: n === 13,
+        amount,
+        available: amount,
+        spent,
+        left,
+        expected,
+        state: status,
+      }),
+    ),
+    ...state.budgets.filter((b) => b.space_id !== space_id),
+  ]
+}
+export function reportCategories(view: 'person' | 'household') {
+  return [
+    [10, 98000],
+    [13, 41230],
+    [4, 21730],
+    [11, 16240],
+    [12, 8400],
+    [5, 6200],
+    [8, 3040],
+  ].map(([n, v]) => ({ ...categorySums(view, [[n!], v!]), subcategories: [] }))
+}

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Target, CircleCheck, Link2Off } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { goalStateKey, savedPercent, savedLength } from '~/utils/goal'
 
@@ -20,7 +21,7 @@ const nameId = useId()
     class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 hover:border-primary"
     :aria-labelledby="nameId"
   >
-    <div class="flex flex-wrap items-baseline justify-between gap-x-4">
+    <div class="flex items-center justify-between gap-2">
       <h2 :id="nameId" class="min-w-0 font-semibold wrap-anywhere">
         <CustomDetailPanel
           :title="goal.name"
@@ -30,27 +31,56 @@ const nameId = useId()
           <template #trigger
             ><button
               type="button"
-              class="text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              class="flex items-center gap-3 text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
               :aria-label="t('reports.details', { name: goal.name })"
             >
-              <CustomMark
-                :tone="reportTone(goal.id)"
-                :color-key="goal.id"
-                :initials="goal.name.slice(0, 1)"
-              />
-              {{ goal.name }}
+              <CustomMark :tone="reportTone(goal.id)" :color-key="goal.id"
+                ><component
+                  :is="goal.state === 'reached' ? CircleCheck : goal.state === 'unlinked' ? Link2Off : Target"
+                  class="size-5"
+              /></CustomMark>
+              <span
+                >{{ goal.name
+                }}<span class="block text-sm font-normal text-muted-foreground"
+                  >{{
+                    linked?.name ??
+                    (goal.state === 'unlinked' ? t('goals.state.unlinked') : t('reports.manual'))
+                  }}<template v-if="goal.due_on">
+                    · {{ t('goals.dueOn', { date: day(goal.due_on) }) }}</template
+                  ></span
+                ></span
+              >
             </button></template
           >
           <template #default="{ close }"
-            ><p>{{ t('goals.target', { amount: amount(goal.amount) }) }}</p>
-            <p v-if="linked">{{ linked.name }}</p>
-            <p v-else-if="goal.state === 'unlinked'">{{ t('goals.accountGone') }}</p>
-            <p v-else-if="!goal.account_id">{{ t('reports.manual') }}</p>
-            <p v-if="goal.saved">
-              {{ amount(goal.saved) }} {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}
+            ><dl class="divide-y">
+              <div
+                v-for="row in [
+                  [t('goals.title'), goal.name],
+                  [
+                    t('reports.linked'),
+                    linked?.name ??
+                      (goal.state === 'unlinked' ? t('goals.accountGone') : t('reports.manual')),
+                  ],
+                  [t('reports.target'), amount(goal.amount)],
+                  [t('statistics.figure.saved'), goal.saved ? amount(goal.saved) : t('goals.balanceUnknown')],
+                  [t('reports.date'), goal.due_on ? day(goal.due_on) : null],
+                  [t('reports.monthly'), goal.per_month ? amount(goal.per_month) : null],
+                ].filter((v) => v[1])"
+                :key="row[0] ?? ''"
+                class="flex justify-between gap-3 py-3"
+              >
+                <dt>{{ row[0] }}</dt>
+                <dd class="text-right font-semibold">{{ row[1] }}</dd>
+              </div>
+            </dl>
+            <p v-if="goal.interest !== null" class="text-sm text-muted-foreground">
+              {{
+                goal.after_tax
+                  ? t('interestTax.goal', { amount: amount(goal.interest), tax: amount(goal.estimated_tax) })
+                  : t('goals.interest', { amount: amount(goal.interest) })
+              }}
             </p>
-            <p v-if="goal.due_on">{{ t('goals.dueOn', { date: day(goal.due_on) }) }}</p>
-            <p v-if="goal.per_month">{{ t('goals.perMonth', { amount: amount(goal.per_month) }) }}</p>
             <div class="flex flex-wrap gap-2">
               <UiButton
                 variant="outline"
@@ -84,44 +114,25 @@ const nameId = useId()
           </template>
         </CustomDetailPanel>
       </h2>
-      <UiBadge :variant="goal.state === 'overdue' || goal.state === 'unlinked' ? 'destructive' : 'secondary'">
-        {{ t(goalStateKey(goal.state)) }}
-      </UiBadge>
+      <strong v-if="goal.saved !== null" class="shrink-0">{{ percent(savedPercent(goal)) }}</strong>
     </div>
-    <p v-if="linked" class="text-sm text-muted-foreground">{{ linked.name }}</p>
-    <p v-else-if="!goal.account_id && goal.state !== 'unlinked'" class="text-sm text-muted-foreground">
-      {{ t('reports.manual') }}
-    </p>
-    <template v-if="goal.saved !== null">
-      <p>
-        <span class="font-semibold">{{ amount(goal.saved) }}</span>
-        {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}
-      </p>
-      <div class="flex items-center gap-2">
-        <StatisticsBar :tone="reportTone(goal.id)" :length="savedLength(goal)" /><span
-          class="shrink-0 text-sm whitespace-nowrap tabular-nums"
-          >{{ percent(savedPercent(goal)) }}</span
-        >
-      </div>
-    </template>
-    <template v-else>
-      <p>{{ t('goals.target', { amount: amount(goal.amount) }) }}</p>
-      <p class="text-sm">
-        {{ goal.state === 'unlinked' ? t('goals.accountGone') : t('goals.balanceUnknown') }}
-      </p>
-    </template>
-    <p v-if="goal.due_on" class="text-sm text-muted-foreground">
-      {{ t('goals.dueOn', { date: day(goal.due_on) }) }}
-    </p>
-    <p v-if="goal.per_month !== null" class="font-medium">
-      {{ t('goals.perMonth', { amount: amount(goal.per_month) }) }}
-    </p>
-    <p v-if="goal.interest !== null" class="text-sm text-muted-foreground">
-      {{
-        goal.after_tax
-          ? t('interestTax.goal', { amount: amount(goal.interest), tax: amount(goal.estimated_tax) })
-          : t('goals.interest', { amount: amount(goal.interest) })
-      }}
-    </p>
+    <StatisticsBar :tone="reportTone(goal.id)" :length="savedLength(goal)" />
+    <div class="flex justify-between gap-2 text-xs text-muted-foreground">
+      <span v-if="goal.saved !== null"
+        ><strong class="text-foreground">{{ amount(goal.saved) }}</strong>
+        {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}</span
+      ><span v-else>{{ t('goals.target', { amount: amount(goal.amount) }) }}</span>
+      <span
+        class="text-right"
+        :class="(goal.state === 'overdue' || goal.state === 'unlinked') && 'text-destructive'"
+        >{{
+          goal.state === 'open' && goal.per_month
+            ? t('goals.perMonth', { amount: amount(goal.per_month) })
+            : goal.state === 'unlinked'
+              ? t('goals.chooseAgain')
+              : t(goalStateKey(goal.state))
+        }}</span
+      >
+    </div>
   </li>
 </template>

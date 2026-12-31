@@ -36,6 +36,8 @@ import {
   positions,
   seed,
   statisticsOf,
+  reportExamples,
+  reportCategories,
   type State,
 } from './data.ts'
 
@@ -111,6 +113,7 @@ let settings: Schemas['OverviewSettings'] = { horizon: 'month_end', choices: [] 
 let personalGroups: Schemas['RecipientGroup'][] = []
 let dismissedIncome: Schemas['RecurringRow'][] = []
 let receipts: Schemas['RecurringRow'][] = []
+let reports = false
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
 let counter = 5000
@@ -511,6 +514,11 @@ function act(action: string) {
     const holidayGoal = state.goals.find((entry) => entry.id === id(700))
     if (holidayGoal) holidayGoal.interest = '99.59'
   }
+  if (action === 'report-demo') {
+    reports = true
+    translateNames()
+    reportExamples(state, Date.now())
+  }
   if (action === 'overview-demo') {
     for (const entry of state.transactions) {
       const category =
@@ -533,6 +541,7 @@ function act(action: string) {
     personalGroups = []
     dismissedIncome = []
     receipts = []
+    reports = false
     state = seed(Date.now())
     limited = null
     failing = false
@@ -1453,6 +1462,31 @@ createServer(async (request, response) => {
         currency.recipients = [
           { name, transaction_id: first.transaction.id, count: items.length, side: 'spending', total },
         ]
+      if (reports) {
+        currency.categories = reportCategories(view)
+        Object.assign(currency.months.at(-1)!, {
+          income: '2965.00',
+          spending: '1948.40',
+          remaining: '1016.60',
+          saved: '300.00',
+          savings_rate: '34.3',
+        })
+        currency.recipients = ['City Utilities', 'Green Grocer', 'Corner Bakery'].flatMap((name, i) => {
+          const group = recipientPayments(name, view, month)
+          const first = group.items[0]
+          return first
+            ? [
+                {
+                  name: ['Stadtwerke', 'Green Grocer', 'Bäckerei'][i]!,
+                  side: 'spending' as const,
+                  transaction_id: first.transaction.id,
+                  total: group.total,
+                  count: group.items.length,
+                },
+              ]
+            : []
+        })
+      }
       return send(response, 200, state.accounts.length ? figures : { ...figures, currencies: [] })
     }
     const name = query.get('counterparty')
@@ -1648,6 +1682,20 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     const forecast = forecastOf(view, today(), state.accounts, state.goals, state.forecastInterest)
+    if (reports)
+      for (const currency of forecast.currencies)
+        for (const payment of currency.schedule ?? []) {
+          payment.name =
+            (
+              {
+                'Annual insurance': 'Haftpflicht',
+                'Annual bonus': 'Jahresbonus',
+                Rent: 'Miete',
+                'Savings plan': 'Sparplan',
+                'Monthly salary': 'Gehalt',
+              } as Record<string, string>
+            )[payment.name] ?? payment.name
+        }
     if (state.interestTax[view === 'person' ? personalSpace.id : householdSpace.id]?.enabled) {
       for (const c of forecast.currencies) {
         if (c.currency === 'EUR') {

@@ -144,6 +144,7 @@ async function reportPictures(browser: Browser, directory: string) {
   const widths = [1440, 360, 1920, 2560]
   const pages = ['statistics', 'net-worth', 'forecast', 'budgets', 'goals', 'household']
   await fetch(api + '/__mock/reset', { method: 'POST' })
+  await fetch(api + '/__mock/report-demo', { method: 'POST' })
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const width of widths) {
       const context = await browser.newContext({
@@ -175,9 +176,9 @@ async function reportPictures(browser: Browser, directory: string) {
           if (name === 'statistics') {
             const categories = page.locator('section[aria-labelledby="statistics-categories"]')
             for (const [label, icon, color] of [
-              ['Leben', 'cart', 'orange'],
+              ['Lebensmittel', 'cart', 'orange'],
               ['Mobilität', 'bike', 'teal'],
-              ['Gesundheit', 'heart', 'pink'],
+              ['Freizeit', 'sun', 'amber'],
             ] as const) {
               const row = categories.getByRole('listitem').filter({ hasText: label }).first()
               await row
@@ -188,11 +189,7 @@ async function reportPictures(browser: Browser, directory: string) {
                 .locator('rect[fill="var(--category-' + color + '-fill)"]')
                 .waitFor({ state: 'attached' })
             }
-            const toggle = categories.getByText('Unterkategorien von Leben', { exact: true })
-            await toggle.click()
-            await categories.locator('details li [data-category-icon="cart"]').waitFor()
-            await toggle.click()
-            await page.evaluate(() => window.scrollTo(0, 0))
+            await categories.getByRole('button', { name: '2 weitere anzeigen' }).waitFor()
           }
           if (name === 'household') await page.locator('main dl').first().waitFor()
           if (['statistics', 'forecast', 'net-worth'].includes(name))

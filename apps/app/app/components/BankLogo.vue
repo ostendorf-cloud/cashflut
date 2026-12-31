@@ -15,7 +15,7 @@ import type { Account, AccountKind } from '@cashflut/api-client'
 
 // The logo of an account, or of the bank of a connection or a list. The field has one size in every
 // state, so that nothing moves while a logo loads. The name always stands next to it.
-const props = defineProps<{ account?: Account; bank?: { logo_id?: string | null } }>()
+const props = defineProps<{ compact?: boolean; account?: Account; bank?: { logo_id?: string | null } }>()
 const { $settings } = useNuxtApp()
 
 const icons = {
@@ -47,7 +47,7 @@ watch(address, () => {
   <span
     data-slot="bank-logo"
     class="relative inline-flex h-[40px] w-[80px] shrink-0 items-center justify-center overflow-hidden rounded-md border"
-    :class="loaded ? 'bg-(--logo)' : 'bg-muted'"
+    :class="[loaded ? 'bg-(--logo)' : 'bg-muted', compact && 'w-10! border-0 bg-transparent!']"
   >
     <CustomMark v-if="!loaded && account" :color-key="account.institution?.name ?? account.id"
       ><component :is="icon" class="size-5"

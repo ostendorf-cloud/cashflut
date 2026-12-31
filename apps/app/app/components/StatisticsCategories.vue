@@ -64,30 +64,43 @@ const rows = computed(() => {
 })
 
 const compareLabel = computed(() => options.value.find((item) => item.value === compare.value)!.label)
+const expanded = ref(false)
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" aria-labelledby="statistics-categories">
-    <h2 id="statistics-categories" class="font-semibold">{{ t('statistics.categories.title') }}</h2>
-    <SelectField
-      v-model="compare"
-      class="sm:max-w-xs"
-      :label="t('statistics.filter.compare')"
-      :options="options"
-    />
-    <p v-if="choice.compare === 'average'" class="text-sm text-muted-foreground">
+  <section
+    class="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4"
+    aria-labelledby="statistics-categories"
+  >
+    <div class="flex items-center justify-between gap-2">
+      <h2 id="statistics-categories" class="font-semibold">{{ t('statistics.categories.title') }}</h2>
+      <SelectField
+        v-model="compare"
+        class="max-w-[46%] [&_label]:sr-only [&_select]:border-0 [&_select]:text-xs"
+        :label="t('statistics.filter.compare')"
+        :options="options"
+      />
+    </div>
+    <p v-if="choice.compare === 'average'" class="text-xs text-muted-foreground">
       {{ t('statistics.categories.averageOver', averageMonths) }}
     </p>
-    <p v-if="rows.length === 0" class="text-sm text-muted-foreground">
+    <p v-if="rows.length === 0" class="text-xs text-muted-foreground">
       {{ t('statistics.categories.empty') }}
     </p>
-    <ul v-else class="divide-y rounded-lg border bg-card" :aria-label="t('statistics.categories.title')">
-      <li v-for="item in rows" :key="item.key" class="flex flex-col gap-2 p-4">
+    <ul v-else class="divide-y" :aria-label="t('statistics.categories.title')">
+      <li
+        v-for="item in expanded ? rows : rows.slice(0, 5)"
+        :key="item.key"
+        class="relative flex flex-col gap-1 py-3 pl-12"
+      >
         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-          <p class="min-w-0 font-medium break-words"><CategoryMark :mark="item.mark" />{{ item.name }}</p>
+          <p class="min-w-0 font-medium break-words">
+            <CategoryMark class="absolute left-0 top-4" :mark="item.mark" />{{ item.name }}
+          </p>
           <p class="font-semibold">
             <span v-if="item.spent.zero">{{ item.spent.text }}</span><StatisticsAmount
               v-else
+              class="max-md:min-h-6! after:absolute after:inset-0"
               :to="item.spent.to"
               :label="item.spent.label"
               >{{ item.spent.text }}</StatisticsAmount
@@ -95,11 +108,12 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
           </p>
         </div>
         <StatisticsBar :color="item.mark?.color" :length="item.length" />
-        <p class="text-sm text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{ compareLabel }}:
           <span v-if="item.change !== null">{{ percent(item.change) }} · </span>
           <span v-if="item.before?.zero">{{ item.before.text }}</span><StatisticsAmount
             v-else-if="item.before"
+            class="relative max-md:min-h-6!"
             :to="item.before.to"
             :label="item.before.label"
           >
@@ -107,7 +121,7 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
           </StatisticsAmount>
           <template v-else>{{ t('statistics.categories.noValue') }}</template>
         </p>
-        <details v-if="item.subcategories.length">
+        <details v-if="item.subcategories.length" class="relative">
           <summary class="min-h-6 cursor-pointer max-md:min-h-11 text-sm">
             {{ t('statistics.categories.subcategoriesOf', { name: item.name }) }}
           </summary>
@@ -117,7 +131,9 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
           >
             <li v-for="sub in item.subcategories" :key="sub.key" class="flex flex-col">
               <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                <p class="min-w-0 break-words"><CategoryMark :mark="sub.mark" />{{ sub.name }}</p>
+                <p class="flex items-center gap-2 min-w-0 break-words">
+                  <CategoryMark :mark="sub.mark" />{{ sub.name }}
+                </p>
                 <p>
                   <span v-if="sub.spent.zero">{{ sub.spent.text }}</span><StatisticsAmount
                     v-else
@@ -144,5 +160,13 @@ const compareLabel = computed(() => options.value.find((item) => item.value === 
         </details>
       </li>
     </ul>
+    <UiButton
+      v-if="rows.length > 5"
+      variant="ghost"
+      class="self-start"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+      >{{ expanded ? t('reports.less') : t('reports.extra', rows.length - 5) }}</UiButton
+    >
   </section>
 </template>

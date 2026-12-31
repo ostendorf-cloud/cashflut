@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Table2, ChartLine } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
 import {
@@ -100,7 +101,10 @@ const tableOpen = ref(false)
     class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
     :aria-labelledby="heading"
   >
-    <h2 :id="heading" :class="compact && 'sr-only'" class="font-semibold">{{ title }}</h2>
+    <slot name="summary" />
+    <h2 :id="heading" :class="(compact || $slots.summary) && 'sr-only'" class="pr-10 font-semibold">
+      {{ title }}
+    </h2>
     <p v-if="balances.length === 0" class="text-sm text-muted-foreground">
       {{ t('statistics.balances.empty') }}
     </p>
@@ -131,7 +135,7 @@ const tableOpen = ref(false)
         v-if="!tableOpen"
         :config="config"
         class="aspect-auto"
-        :class="compact ? 'h-32' : 'h-56'"
+        :class="compact ? 'h-32' : 'min-h-48 flex-1'"
         role="img"
         :aria-label="chartLabel"
       >
@@ -194,12 +198,17 @@ const tableOpen = ref(false)
         <p v-if="hasStale">{{ t('reports.stale') }}</p>
       </details>
       <details
-        class="order-first self-end"
+        class="order-last self-end"
         :class="tableOpen && 'w-full'"
         @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
       >
-        <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">
-          {{ tableOpen ? t('reports.chart') : t('statistics.data') }}
+        <summary
+          class="absolute top-2 right-2 flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted max-md:size-11"
+          :title="tableOpen ? t('reports.chart') : t('statistics.data')"
+        >
+          <component :is="tableOpen ? ChartLine : Table2" class="size-4" /><span class="sr-only">
+            {{ tableOpen ? t('reports.chart') : t('statistics.data') }}</span
+          >
         </summary>
         <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="title">
           <table class="w-full text-sm">

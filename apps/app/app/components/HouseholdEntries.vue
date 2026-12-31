@@ -130,52 +130,64 @@ async function changePicture(id: string, file?: File) {
 <template>
   <UiCard class="min-w-0 wrap-anywhere">
     <UiCardContent class="flex flex-col gap-4"
-      ><details class="order-last">
-        <summary class="cursor-pointer py-3 font-semibold">{{ t('reports.more') }}</summary>
-        <div class="grid gap-4">
-          <h2 class="font-semibold">{{ t('people.title') }}</h2>
-          <p>{{ t('people.hint') }}</p>
-          <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <img
-                v-if="p.picture_id"
-                class="size-10 rounded-full object-cover"
-                alt=""
-                :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
+      ><Teleport to="#household-management"
+        ><details class="relative">
+          <summary class="h-9 cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium max-md:h-11">
+            {{ t('reports.more') }}
+          </summary>
+          <div
+            class="absolute top-full left-0 z-20 mt-2 grid max-h-[65vh] w-72 gap-4 overflow-auto rounded-xl border bg-card p-4 shadow-lg md:right-0 md:left-auto"
+          >
+            <h2 class="font-semibold">{{ t('people.title') }}</h2>
+            <p>{{ t('people.hint') }}</p>
+            <div v-for="p in household.people" :key="p.id" class="flex flex-col gap-2 border-b pb-3">
+              <div class="flex flex-wrap items-center gap-2">
+                <img
+                  v-if="p.picture_id"
+                  class="size-10 rounded-full object-cover"
+                  alt=""
+                  :src="'/v1/household-person-pictures/' + p.picture_id + '/content'"
+                />
+                <span
+                  v-if="p.color"
+                  :class="
+                    { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
+                      p.color
+                    ]
+                  "
+                  class="size-3 rounded-full"
+                  :title="colorNames[p.color]"
+                />
+                <strong class="break-all">{{ p.name }}</strong>
+                <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
+                <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
+              </div>
+              <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
+              <FileField
+                v-if="storage.data.value?.state === 'ready'"
+                :label="t('account.logo.picture.add')"
+                :hint="t('people.picture')"
+                :accept="pictureTypes"
+                :required="false"
+                @select="(file) => file && changePicture(p.id, file)"
               />
-              <span
-                v-if="p.color"
-                :class="
-                  { green: 'bg-primary', red: 'bg-destructive', blue: 'bg-chart-2', orange: 'bg-chart-3' }[
-                    p.color
-                  ]
-                "
-                class="size-3 rounded-full"
-                :title="colorNames[p.color]"
-              />
-              <strong class="break-all">{{ p.name }}</strong>
-              <UiButton variant="outline" @click="start(p)">{{ t('people.edit') }}</UiButton>
-              <UiButton variant="outline" @click="start(p, true)">{{ t('people.remove') }}</UiButton>
+              <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
+                t('account.logo.picture.remove')
+              }}</UiButton>
             </div>
-            <p v-if="p.ibans.length" class="break-all">{{ p.ibans.join(', ') }}</p>
-            <FileField
-              v-if="storage.data.value?.state === 'ready'"
-              :label="t('account.logo.picture.add')"
-              :hint="t('people.picture')"
-              :accept="pictureTypes"
-              :required="false"
-              @select="(file) => file && changePicture(p.id, file)"
-            />
-            <UiButton v-if="p.picture_id" variant="outline" @click="askPicture(p)">{{
-              t('account.logo.picture.remove')
-            }}</UiButton>
-          </div>
-          <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
-          <slot name="management" />
-        </div>
-      </details>
-      <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
-      <TextField v-model="month" type="month" :label="t('people.month')" />
+            <UiButton class="self-start" @click="start()">{{ t('people.add') }}</UiButton>
+            <slot name="management" />
+          </div></details
+      ></Teleport>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">{{ t('people.comparison') }}</h2>
+        <TextField
+          v-model="month"
+          class="max-w-44 [&_label]:sr-only [&_input]:text-xs"
+          type="month"
+          :label="t('people.month')"
+        />
+      </div>
       <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
       <UiButton v-else-if="comparison.error.value" @click="comparison.refetch()">{{
         t('states.error.retry')
@@ -200,48 +212,54 @@ async function changePicture(id: string, file?: File) {
               }}
             </dt>
             <dd v-if="line.total_shared_cost && line.total_balance" class="text-sm text-muted-foreground">
-              {{ t('reports.lifetime') }} ·
-              {{
-                t('reports.total', {
-                  cost: money(line.total_shared_cost, line.currency),
-                  balance: signedMoney(line.total_balance, line.currency),
-                })
-              }}
+              <details>
+                <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>
+                {{
+                  t('reports.total', {
+                    cost: money(line.total_shared_cost, line.currency),
+                    balance: signedMoney(line.total_balance, line.currency),
+                  })
+                }}
+              </details>
             </dd></template
           >
-          <dt class="border-t pt-3 font-medium">
+          <dt class="flex flex-wrap items-center gap-2 border-t pt-3 font-medium">
             <CustomMark
               v-if="line.name"
+              class="rounded-full!"
               :tone="line.tone"
               :color-key="line.user_id ?? entryPrefix + line.person_id"
               :initials="line.name.slice(0, 1)"
             />
-            {{ line.name }} · {{ line.currency }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
+            {{ line.name }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
+            <span class="ml-auto text-right text-sm max-md:basis-full">
+              {{
+                t('people.figures', {
+                  paid: money(line.paid, line.currency),
+                  cost: money(line.cost, line.currency),
+                })
+              }}
+              <strong v-if="line.difference">
+                · {{ t('reports.difference') }} {{ signedMoney(line.difference, line.currency) }}</strong
+              >
+            </span>
           </dt>
-          <dd>
-            {{
-              t('people.figures', {
-                paid: money(line.paid, line.currency),
-                cost: money(line.cost, line.currency),
-              })
-            }}
-            <strong v-if="line.difference">
-              · {{ t('reports.difference') }} {{ signedMoney(line.difference, line.currency) }}</strong
-            >
-          </dd>
           <dd v-if="line.length > 0"><StatisticsBar :tone="line.tone" :length="line.length" /></dd>
           <dd class="text-sm text-muted-foreground">
-            {{
-              t('people.all', {
-                paid: money(line.total_paid, line.currency),
-                cost: money(line.total_cost, line.currency),
-              })
-            }}
-            <span v-if="line.total_difference">
-              · {{ t('reports.difference') }} {{ signedMoney(line.total_difference, line.currency) }}</span
-            >
-          </dd>
-        </template>
+            <details>
+              <summary class="cursor-pointer">{{ t('reports.lifetime') }}</summary>
+              {{
+                t('people.all', {
+                  paid: money(line.total_paid, line.currency),
+                  cost: money(line.total_cost, line.currency),
+                })
+              }}
+              <span v-if="line.total_difference">
+                · {{ t('reports.difference') }} {{ signedMoney(line.total_difference, line.currency) }}</span
+              >
+            </details>
+          </dd></template
+        >
       </dl>
     </UiCardContent>
     <FormDialog

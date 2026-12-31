@@ -6,7 +6,7 @@ defineProps<{ tone?: ReportTone; length: number; color?: string }>()
 </script>
 
 <template>
-  <svg class="h-2 w-full overflow-hidden rounded-xs" aria-hidden="true">
+  <svg class="h-2 w-full overflow-hidden rounded-full" aria-hidden="true">
     <rect width="100%" height="100%" class="fill-muted" />
     <rect
       :width="`${length}%`"

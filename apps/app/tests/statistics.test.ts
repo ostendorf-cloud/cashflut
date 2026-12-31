@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { contributionLengths } from '../app/utils/report'
+import { contributionLengths, reportSum } from '../app/utils/report'
 import { describe, expect, it } from 'vitest'
 import { sameAmount } from '../app/utils/amount'
 import {
@@ -140,4 +140,8 @@ it('compares contributions within a currency even without costs', () => {
     { paid: '900', cost: '0', currency: 'USD' },
   ]
   expect(contributionLengths(rows)).toEqual([50, 100, 25, 100])
+})
+
+it('keeps fractional cents and signs when aggregating account changes', () => {
+  expect(reportSum('9007199254740993.0001', '-9007199254740993.01', '0.001')).toBe('-0.0089')
 })

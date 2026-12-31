@@ -1817,7 +1817,7 @@ test.describe('signed in', () => {
     await mock(request, 'claim-recipient')
     await page.goto('/de-DE/household')
     await page.getByRole('button', { name: 'Annehmen Home' }).click()
-    await expect(page.getByRole('heading', { level: 2, name: 'Home' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
     const member = page
       .getByRole('list', { name: 'Mitglieder', exact: true })
       .getByRole('listitem')
@@ -2720,7 +2720,7 @@ test.describe('signed in', () => {
     await expect(page.getByText('This month is not over yet.')).toBeVisible()
     const income = page.getByRole('link', { name: /^Income, / }).first()
     const own = await income.textContent()
-    await page.getByLabel('Figures of').selectOption('household')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page).toHaveURL(/view=household/)
     await expect(income).not.toHaveText(own!)
     await expect(page.getByRole('img', { name: /Bar chart of income and spending/ })).toBeVisible()
@@ -2737,7 +2737,7 @@ test.describe('signed in', () => {
       const box = (await chart.boundingBox())!
       // The chart answers a moving pointer, and only once it has wired its events: move until it does.
       const label = chart.locator('svg text').filter({ hasText: amounts[1] })
-      const end = name.test('Line chart') ? (await label.boundingBox())!.x - box.x : box.width
+      const end = name.test('Line chart') ? (await label.boundingBox())!.x - box.x : box.width - 10
       let x = end - 16
       await expect(async () => {
         x = x === end - 12 ? end - 16 : end - 12
@@ -2776,7 +2776,10 @@ test.describe('signed in', () => {
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(5)
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Back to statistics' }).click()
-    await expect(page.getByLabel('Figures of')).toHaveValue('household')
+    await expect(page.getByRole('button', { name: 'Household', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(page.getByLabel('Compare with')).toHaveValue('last_year')
   })
 
@@ -2791,7 +2794,7 @@ test.describe('signed in', () => {
   test('has the data of a chart in a table below it', async ({ page }) => {
     await page.goto('/en-US/statistics')
     const months = page.getByRole('region', { name: 'Income and spending per month' })
-    await months.getByText('Show as table').click()
+    await months.getByTitle('Show as table').click()
     await expect(months.getByRole('row')).toHaveCount(14)
     await months
       .getByRole('link', { name: /^Spending, / })
@@ -2826,18 +2829,18 @@ test.describe('signed in', () => {
     await page.getByRole('link', { name: 'Net worth' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Net worth' })).toBeVisible()
     const figures = page.getByRole('main').locator('dl').first().getByRole('definition')
-    await expect(figures).toHaveCount(4)
+    await expect(figures).toHaveCount(2)
     const own = await figures.first().textContent()
     const rows = page.getByRole('region', { name: 'Accounts in this month' }).getByRole('listitem')
     await expect(rows.filter({ hasText: 'Joint account' })).toContainText('€1,728.39')
     await expect(page.getByRole('img', { name: /Line chart of the net worth/ })).toBeVisible()
     const course = page.getByRole('region', { name: 'Course' })
-    await course.getByText('Show as table').click()
+    await course.getByTitle('Show as table').click()
     await expect(course.getByRole('row')).toHaveCount(14)
     await expect(course.getByRole('link').first()).toHaveAttribute('href', /net-worth.*view=person/)
     await expectAccessible(page)
 
-    await page.getByLabel('Figures of').selectOption('household')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page).toHaveURL(/view=household/)
     await expect(page).not.toHaveURL(/compare=/)
     await expect(figures.first()).not.toHaveText(own!)
@@ -2845,11 +2848,14 @@ test.describe('signed in', () => {
     await expect(rows.filter({ hasText: 'Everyday account' })).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Previous month' }).click()
-    await expect(page.getByText('This month is not over yet.')).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Next month' })).toBeEnabled()
     const address = page.url()
     await page.reload()
     expect(page.url()).toBe(address)
-    await expect(page.getByLabel('Figures of')).toHaveValue('household')
+    await expect(page.getByRole('button', { name: 'Household', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await expect(page.getByRole('button', { name: 'Next month' })).toBeEnabled()
 
     await rows.getByRole('link', { name: 'Joint account' }).click()
@@ -3097,7 +3103,7 @@ test.describe('signed in', () => {
 
   test('returns focus from the budget panel and restores the selected range', async ({ page }) => {
     await page.goto('/en-US/budgets')
-    await expect(page.getByText('€420.00', { exact: true })).toBeVisible()
+    await expect(page.getByText('Including carryover · €420.00')).toBeVisible()
     const tile = page.getByRole('button', { name: /Details for .*Groceries/ }).first()
     await tile.press('Enter')
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -3113,13 +3119,13 @@ test.describe('signed in', () => {
     await expect(page.getByRole('alertdialog')).toBeHidden()
     await expect(tile).toBeVisible()
     await page.goto('/en-US/net-worth')
-    await page.getByLabel('Time range').selectOption('six')
-    await page.getByText('Show as table').click()
+    await page.getByRole('button', { name: 'Six months' }).click()
+    await page.getByTitle('Show as table').click()
     await expect(page.getByRole('row')).toHaveCount(7)
-    await page.getByLabel('Time range').selectOption('all')
+    await page.getByRole('button', { name: 'All', exact: true }).click()
     await expect(page).toHaveURL(/range=all/)
     await page.reload()
-    await page.getByText('Show as table').click()
+    await page.getByTitle('Show as table').click()
     await expect(page.getByRole('row')).toHaveCount(26)
   })
   test('shows the budgets and opens the list behind what is spent', async ({ page }) => {
@@ -3129,13 +3135,22 @@ test.describe('signed in', () => {
     const groceries = month.getByRole('listitem').filter({ hasText: 'Groceries' })
     await expect(groceries).toContainText('On track')
     await expect(groceries).toContainText('€200.00 left')
-    await expect(groceries).toContainText('Includes €20.00 carried over')
-    await expect(groceries).toContainText('Expected by the end of the month: €250.00')
+    await groceries.getByRole('button').click()
+    const panel = page.getByRole('dialog')
+    await expect(panel).toContainText('Includes €20.00 carried over')
+    await expect(panel).toContainText('Expected by the end of the month: €250.00')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(page).not.toHaveURL(/budget=/)
     await expect(month).toContainText('Tight')
     const year = page.getByRole('region', { name: 'This year' })
     await expect(year).toContainText('Over budget')
     await expect(year).toContainText('€12.50 over')
-    await expect(year).toContainText('No expected end yet')
+    await year.getByRole('button', { name: /Details for/ }).click()
+    await expect(panel).toContainText('No expected end yet')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    await expect(page).not.toHaveURL(/budget=/)
     await expectAccessible(page)
 
     await groceries.getByRole('link', { name: /€120.00 spent/ }).click()
@@ -3155,7 +3170,7 @@ test.describe('signed in', () => {
 
   test('adds, changes and deletes a budget', async ({ page, request }) => {
     await page.goto('/en-US/budgets')
-    await page.getByRole('button', { name: 'Create budget' }).click()
+    await page.getByRole('button', { name: 'Create budget' }).first().click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Create budget' }).click()
     await expect(dialog.getByText('Choose a category.')).toBeVisible()
@@ -3212,14 +3227,14 @@ test.describe('signed in', () => {
   test('shows the goals with the verdict of the forecast', async ({ page }) => {
     await page.goto('/en-US/goals')
     await expect(
-      page.getByText(
-        'Your goals need €150.00 a month. The forecast expects €520.00 to be left. That is enough.',
-      ),
+      page.getByText('Your goals need €150.00 a month. The forecast expects €520.00 to be left.'),
     ).toBeVisible()
     const list = page.getByRole('main').getByRole('listitem')
     await expect(list.filter({ hasText: 'Summer holiday' })).toContainText('Save €150.00 a month')
     await expect(list.filter({ hasText: 'Emergency fund' })).toContainText('Reached')
-    await expect(list.filter({ hasText: 'New bike' })).toContainText('The account is no longer available.')
+    await list.filter({ hasText: 'New bike' }).getByRole('button').click()
+    await expect(page.getByRole('dialog')).toContainText('The account is no longer available.')
+    await page.keyboard.press('Escape')
     await expectAccessible(page)
     await page.getByLabel('Goals of').selectOption({ label: 'Home' })
     await expect(page.getByText('That is not enough.')).toBeVisible()
@@ -3299,8 +3314,10 @@ test.describe('signed in', () => {
   test('shows the forecast with its range and what it is based on', async ({ page }) => {
     await page.goto('/en-US/forecast')
     const main = page.getByRole('main')
+    await page.getByText('How the monthly surplus works').click()
     await expect(main.getByText('Balance today')).toBeVisible()
     await expect(main.getByText('Left per month')).toBeVisible()
+    await expect(main.getByText('Left after saving').locator('..')).toContainText('€220.00')
     await expect(main.getByRole('img', { name: 'Line of the expected balance with its range' })).toBeVisible()
     await expect(
       main.getByText('Averages of 12 full months and scheduled payments over the next 12 months.'),
@@ -3309,7 +3326,7 @@ test.describe('signed in', () => {
     await expect(highlights.getByRole('listitem')).toHaveCount(2)
     await expect(highlights.getByRole('listitem').first()).toContainText('Annual insurance')
     await expect(highlights.getByRole('listitem').last()).toContainText('Annual bonus')
-    await main.getByText('Show as table').click()
+    await main.getByTitle('Show as table').click()
     await expect(main.getByRole('row')).toHaveCount(14)
     await main
       .getByText(/Payments due/)
@@ -3322,7 +3339,7 @@ test.describe('signed in', () => {
     await expect(main.getByText(/· Annual insurance/)).toBeVisible()
     await expect(main.getByText(/· Annual bonus/)).toBeVisible()
     await expectAccessible(page)
-    await page.getByLabel('Figures of').selectOption('household')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page).toHaveURL(/view=household/)
   })
 
@@ -4126,7 +4143,8 @@ test.describe('interest rates', () => {
     await page.reload()
     await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
     await page.goto('/en-US/forecast')
-    await expect(page.getByText(/After estimated tax of/).first()).toBeVisible()
+    await page.getByText('How the monthly surplus works').click()
+    await expect(page.getByRole('definition').filter({ hasText: /After estimated tax of/ })).toBeVisible()
 
     await page.goto('/en-US/settings')
     await form.getByLabel(/Combined tax rate/).clear()
@@ -4201,15 +4219,17 @@ test.describe('interest rates', () => {
     await page.setViewportSize({ width: 360, height: 780 })
 
     await page.goto('/en-US/forecast')
+    await page.getByText('How the monthly surplus works').click()
     await expect(page.getByText('Expected interest')).toBeVisible()
     await expect(page.getByText('Estimate before tax', { exact: true })).toBeVisible()
-    await page.getByText('Show as table').click()
+    await page.getByTitle('Show as table').click()
     await expect(page.getByRole('columnheader', { name: 'Interest' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Returning deposits' })).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
 
     await page.goto('/en-US/goals')
+    await page.locator('main button[data-ui-detail-trigger]').first().click()
     await expect(page.getByText(/Includes .* expected interest \(estimate before tax\)/)).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
@@ -4224,14 +4244,16 @@ test.describe('interest rates', () => {
     await expectAccessible(page)
 
     await page.goto('/de-DE/forecast')
+    await page.getByText('So wird gerechnet').click()
     await expect(page.getByText('Erwartete Zinsen')).toBeVisible()
-    await page.getByText('Als Tabelle zeigen').click()
+    await page.getByTitle('Als Tabelle zeigen').click()
     await expect(page.getByRole('columnheader', { name: 'Zinsen' })).toBeVisible()
     await expect(page.getByRole('columnheader', { name: 'Fälliges Festgeld' })).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
 
     await page.goto('/de-DE/goals')
+    await page.locator('main button[data-ui-detail-trigger]').first().click()
     await expect(page.getByText(/Enthält .* erwartete Zinsen \(Schätzung vor Steuern\)/)).toBeVisible()
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)

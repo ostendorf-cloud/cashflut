@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Table2, ChartLine } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { VisAxis, VisGroupedBar, VisXYContainer } from '@unovis/vue'
 import {
@@ -11,8 +12,7 @@ import {
   type ChartConfig,
 } from '#ui/components/ui/chart'
 
-// Income and spending per month as grouped bars, with the same data as a table below. Spending has
-// stripes, so the two differ without their colors.
+// Income and spending per month as grouped bars, with the same data in a table.
 const props = defineProps<{
   months: Schemas['StatisticsMonth'][]
   currency: string
@@ -50,7 +50,6 @@ const points = computed<Point[]>(() =>
 const x = (point: Point) => point.index
 const y = [(point: Point) => point.income, (point: Point) => point.spending]
 const color = (_: Point, series: number) => ['var(--chart-1)', 'var(--chart-4)'][series]!
-const pattern = (_: Point, series: number) => (series === 1 ? 'stripes-diagonal' : undefined)
 const monthTick = (index: number | Date) => {
   const item = props.months[Number(index)]
   return item ? monthName(item.month, 'short') : ''
@@ -86,7 +85,7 @@ const tableOpen = ref(false)
     class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
     aria-labelledby="statistics-months"
   >
-    <h2 id="statistics-months" class="font-semibold">{{ t('statistics.months.title') }}</h2>
+    <h2 id="statistics-months" class="pr-10 font-semibold">{{ t('statistics.months.title') }}</h2>
     <ul class="flex flex-wrap gap-4 text-sm">
       <li class="flex items-center gap-1.5">
         <svg class="size-3" aria-hidden="true"><rect width="100%" height="100%" fill="var(--chart-1)" /></svg>
@@ -94,12 +93,7 @@ const tableOpen = ref(false)
       </li>
       <li class="flex items-center gap-1.5">
         <svg class="size-3" aria-hidden="true">
-          <rect
-            width="100%"
-            height="100%"
-            fill="var(--chart-4)"
-            mask="url(#vis-pattern-fill-stripes-diagonal)"
-          />
+          <rect width="100%" height="100%" fill="var(--chart-4)" />
         </svg>
         {{ t('statistics.figure.spending') }}
       </li>
@@ -107,7 +101,7 @@ const tableOpen = ref(false)
     <ChartContainer
       v-if="!tableOpen"
       :config="config"
-      class="aspect-auto h-64"
+      class="aspect-auto min-h-56 flex-1"
       role="img"
       :aria-label="t('statistics.months.chart')"
     >
@@ -116,7 +110,6 @@ const tableOpen = ref(false)
           :x="x"
           :y="y"
           :color="color"
-          :pattern="pattern"
           :rounded-corners="4"
           :bar-padding="0.15"
           :group-max-width="48"
@@ -134,12 +127,17 @@ const tableOpen = ref(false)
       </VisXYContainer>
     </ChartContainer>
     <details
-      class="order-first self-end"
+      class="order-last self-end"
       :class="tableOpen && 'w-full'"
       @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
     >
-      <summary class="min-h-6 cursor-pointer text-sm max-md:min-h-11">
-        {{ tableOpen ? t('reports.chart') : t('statistics.data') }}
+      <summary
+        class="absolute top-2 right-2 flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted max-md:size-11"
+        :title="tableOpen ? t('reports.chart') : t('statistics.data')"
+      >
+        <component :is="tableOpen ? ChartLine : Table2" class="size-4" /><span class="sr-only">
+          {{ tableOpen ? t('reports.chart') : t('statistics.data') }}</span
+        >
       </summary>
       <div class="overflow-x-auto" tabindex="0" role="group" :aria-label="t('statistics.months.title')">
         <table class="w-full text-sm">

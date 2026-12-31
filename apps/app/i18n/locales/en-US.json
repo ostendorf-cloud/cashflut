@@ -1697,7 +1697,7 @@
   },
   "budgets": {
     "title": "Budgets",
-    "description": "Set a limit per spending category and see what of it is spent. A tight budget is expected to end above what is available.",
+    "description": "Your limit for each category.",
     "create": "Create budget",
     "space": "Budgets of",
     "empty": {
@@ -1836,7 +1836,7 @@
   },
   "goals": {
     "title": "Savings goals",
-    "description": "Set what you save for and see how much to set aside each month.",
+    "description": "What you’re saving for and when you’ll reach it.",
     "create": "Create goal",
     "space": "Goals of",
     "empty": {
@@ -2446,6 +2446,22 @@
     "total": "Shared costs {cost} · contributions less costs {balance}",
     "lifetime": "Since the beginning",
     "manual": "Manual savings",
-    "details": "Details for {name}"
+    "details": "Details for {name}",
+    "extra": "Show {count} more",
+    "less": "Show less",
+    "worthIntro": "What you own minus what you owe.",
+    "accounts": "{count} account | {count} accounts",
+    "other": "Other spending and transfers",
+    "afterSavings": "Left after saving",
+    "members": "Household of {count} person | Household of {count} people",
+    "limit": "Limit",
+    "projection": "Expected",
+    "estimate": "Expected {amount}",
+    "count": "{count} budget | {count} budgets",
+    "attention": "Needs attention",
+    "linked": "Account",
+    "target": "Target",
+    "date": "Due date",
+    "monthly": "Per month"
   }
 }

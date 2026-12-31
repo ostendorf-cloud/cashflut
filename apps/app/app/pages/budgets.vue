@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Plus } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
 import { periods } from '~/utils/budget'
 
@@ -23,6 +24,12 @@ const sections = computed(() =>
     .map((period) => ({ period, items: shown.value.filter((item) => item.period === period) }))
     .filter((section) => section.items.length > 0),
 )
+function attention(currency: string) {
+  const over = shown.value.filter(
+    (b) => b.currency === currency && b.period === 'monthly' && b.state === 'over',
+  )
+  return over.length === 1 ? name(over[0]!.category_id) : null
+}
 const status = computed(() => pickViewStatus(query.status.value, shown.value.length))
 
 const dialogOpen = ref(false)
@@ -66,7 +73,7 @@ async function remove() {
       <SelectField
         v-if="spaces.length > 1"
         v-model="spaceId"
-        class="max-w-44"
+        class="w-32 [&_label]:sr-only"
         :label="t('budgets.space')"
         :options="spaces"
       />
@@ -80,15 +87,34 @@ async function remove() {
     <div v-for="summary in totals" :key="summary.currency" class="grid gap-2">
       <dl class="grid grid-cols-2 rounded-xl border bg-card xl:grid-cols-4">
         <div
-          v-for="field in ['limits', 'available', 'spent', 'remaining'] as const"
+          v-for="field in ['limits', 'spent', 'remaining'] as const"
           :key="field"
           class="min-w-0 p-4 wrap-anywhere"
         >
           <dt class="text-sm text-muted-foreground">{{ t(`reports.${field}`) }}</dt>
           <dd class="text-xl font-semibold">{{ money(summary[field], summary.currency) }}</dd>
+          <dd class="text-sm text-muted-foreground">
+            {{
+              field === 'limits'
+                ? t('reports.count', summary.count)
+                : field === 'spent'
+                  ? t('reports.available') + ' · ' + money(summary.available, summary.currency)
+                  : t('budgets.section.monthly')
+            }}
+          </dd>
+        </div>
+        <div class="p-4">
+          <dt class="text-sm text-muted-foreground">{{ t('reports.attention') }}</dt>
+          <dd class="text-xl font-semibold">{{ summary.over }}</dd>
+          <dd class="text-sm text-muted-foreground">
+            {{
+              summary.over === 1 && attention(summary.currency)
+                ? attention(summary.currency) + ' · ' + t('budgets.state.over')
+                : t('reports.over', { over: summary.over, count: summary.count })
+            }}
+          </dd>
         </div>
       </dl>
-      <p>{{ t('reports.over', { over: summary.over, count: summary.count }) }}</p>
     </div>
     <section
       v-for="section in sections"
@@ -107,6 +133,14 @@ async function remove() {
           @change="start(budget)"
           @remove="startDelete(budget)"
         />
+        <li v-if="section === sections.at(-1)">
+          <UiButton
+            variant="outline"
+            class="h-full min-h-32 w-full rounded-xl border-dashed text-muted-foreground"
+            @click="start(null)"
+            ><Plus />{{ t('budgets.create') }}</UiButton
+          >
+        </li>
       </ul>
     </section>
 

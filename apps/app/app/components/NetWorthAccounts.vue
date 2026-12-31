@@ -39,16 +39,21 @@ const heading = useId()
   <section v-if="accounts.length > 0" class="flex min-w-0 flex-col gap-3" :aria-labelledby="heading">
     <h2 :id="heading" class="font-semibold">{{ title ?? t('netWorth.accounts') }}</h2>
     <p v-if="text" class="text-sm text-muted-foreground">{{ text }}</p>
-    <div class="grid min-w-0 items-start gap-4 xl:grid-cols-2">
-      <div v-for="group in sections" :key="group.id" class="min-w-0 rounded-xl border bg-card">
+    <div class="grid min-w-0 gap-4 xl:grid-cols-2">
+      <div
+        v-for="group in sections"
+        :key="group.id"
+        :class="sections.length === 1 && 'xl:col-span-2'"
+        class="min-w-0 rounded-xl border bg-card"
+      >
         <h3 class="p-4 font-medium wrap-anywhere">{{ group.name }}</h3>
-        <ul class="divide-y border-t">
+        <ul class="divide-y border-t" :class="sections.length === 1 && 'xl:columns-2'">
           <li
             v-for="account in group.items"
             :key="account.id"
-            class="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-4 hover:bg-accent/50"
+            class="relative flex break-inside-avoid flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 hover:bg-accent/50"
           >
-            <BankLogo :account="byId.get(account.id)" />
+            <BankLogo compact :account="byId.get(account.id)" />
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <h3 class="font-medium break-words">
                 <!-- The link covers the row. -->
@@ -58,7 +63,9 @@ const heading = useId()
                   >{{ account.name }}</NuxtLink
                 >
               </h3>
-              <p class="text-sm text-muted-foreground">{{ t(`accountKind.${account.kind}`) }}</p>
+              <p class="text-sm text-muted-foreground">
+                {{ byId.get(account.id)?.institution?.name ?? t(`accountKind.${account.kind}`) }}
+              </p>
             </div>
             <div v-if="account.amount !== null" class="flex flex-col items-end gap-1 text-right tabular-nums">
               <p class="font-semibold">{{ money(account.amount, currency) }}</p>
