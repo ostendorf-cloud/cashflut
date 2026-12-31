@@ -1845,7 +1845,7 @@ test.describe('signed in', () => {
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByText('Robin (without sign-in)', { exact: false })).toBeVisible()
+    await expect(page.getByRole('term').filter({ hasText: 'Robin (without sign-in)' })).toBeVisible()
     await expectAccessible(page)
     await page.getByRole('button', { name: 'Remove person' }).click()
     await dialog.getByRole('button', { name: 'Remove person' }).click()

@@ -721,6 +721,8 @@
     }
   },
   "counting": {
+    "budgets": "You count contributions. Spending on household accounts stays outside your personal budgets. Your categories stay in place.",
+    "goals": "You count contributions. Linked household balances count again when you switch back to your share. Your account links stay in place.",
     "transfers": "Your household contribution",
     "own": "Your contracts",
     "contracts": "Household contracts",

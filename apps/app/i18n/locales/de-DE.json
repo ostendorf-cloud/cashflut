@@ -721,6 +721,8 @@
     }
   },
   "counting": {
+    "budgets": "Du zählst deine Beiträge. Ausgaben auf Haushaltskonten bleiben außerhalb deiner persönlichen Budgets. Deine Kategorien bleiben erhalten.",
+    "goals": "Du zählst deine Beiträge. Guthaben auf Haushaltskonten zählen erst wieder, wenn du deinen Anteil wählst. Die Verknüpfungen bleiben erhalten.",
     "transfers": "Dein Beitrag zum Haushalt",
     "own": "Deine Verträge",
     "contracts": "Verträge des Haushalts",
