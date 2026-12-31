@@ -378,7 +378,7 @@ func TestContributionSchedule(t *testing.T) {
 		t.Fatal("missing rule target")
 	}
 	var report gen.RecurringReport
-	owner.get("/v1/recurring", &report)
+	owner.get("/v1/recurring?view=household", &report)
 	if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
 		t.Fatal("wrong number of schedules")
 	}
@@ -389,17 +389,16 @@ func TestContributionSchedule(t *testing.T) {
 	equalAmounts(t, *item.Outstanding, "100")
 	var result gen.MoneyOverview
 	owner.get("/v1/overview", &result)
-	if len(result.Upcoming) != 1 {
-		t.Fatal("wrong number of receipts")
+	if len(result.Upcoming) != 0 {
+		t.Fatal("participant receipt in personal income")
 	}
-	equalAmounts(t, *result.Upcoming[0].Amount, "60")
 	rent := owner.book(a.Id, today(), "-1000", "Rent")
 	check := func(paid, cost, due string) {
 		t.Helper()
 		var lines []gen.HouseholdComparison
 		owner.get("/v1/households/"+h.Id.String()+"/comparison?month="+today()[:7], &lines)
 		var r gen.RecurringReport
-		owner.get("/v1/recurring", &r)
+		owner.get("/v1/recurring?view=household", &r)
 		equalAmounts(t, *r.Groups[0].Items[0].Outstanding, due)
 		for _, line := range lines {
 			if line.PersonId != nil && *line.PersonId == person.Id {
@@ -428,7 +427,7 @@ func TestContributionSchedule(t *testing.T) {
 	if len(result.Upcoming) != 0 {
 		t.Fatal("settled contribution is still expected")
 	}
-	owner.get("/v1/recurring", &report)
+	owner.get("/v1/recurring?view=household", &report)
 	item = report.Groups[0].Items[0]
 	if item.FirstDueOn == nil || *item.FirstDueOn != input.NextDueOn || item.NextDueOn <= input.NextDueOn {
 		t.Fatal("settlement changed the start of the schedule or left the next due date behind")
@@ -1278,6 +1277,30 @@ func TestMemberContributionSchedule(t *testing.T) {
 	if err != nil || len(signals.Payments) != 1 || signals.Payments[0].Amount.Cmp(big.NewRat(500, 1)) != 0 {
 		t.Fatal("alert and overview disagree", err)
 	}
+	outlook := func(scope contract.Scope, want int64) {
+		t.Helper()
+		now := f.clock.Now()
+		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, scope, until.AddDate(0, -12, 0), until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := got.Payments
+		if scope == contract.Household {
+			items = got.Receipts
+		}
+		if want == 0 && len(items) != 0 || want != 0 && (len(items) != 1 || items[0].Amount.Cmp(big.NewRat(want, 1)) != 0) {
+			t.Fatalf("wrong open dues for %s", scope)
+		}
+		if len(got.Paid) == 0 {
+			t.Fatal("settled receipt left in averages")
+		}
+	}
+	outlook(contract.Person, 500)
+	outlook(contract.Household, 500)
+	a.enter(joint.Id, "500", "Home", "Deposit")
+	outlook(contract.Person, 0)
+	outlook(contract.Household, 0)
 }
 
 func TestRecurringHouseholdTransfers(t *testing.T) {

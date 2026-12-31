@@ -90,13 +90,12 @@ JOIN accounts a ON a.id = input.account_id;
 
 -- name: ContributionReceipts :many
 SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
-       sum(v.adjusted)::text AS received
+       v.adjusted::text AS received, v.transaction_id
 FROM counted_transactions v
 JOIN contribution_matches m ON m.transaction_id=v.transaction_id
 JOIN household_people p ON p.space_id=v.space_id AND (p.id=m.person_id OR p.user_id=m.user_id)
 WHERE v.user_id = @user_id AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
-GROUP BY p.id,v.account_id,v.currency,to_char(v.booking_date,'YYYY-MM')
-ORDER BY 4,1,2,3 LIMIT 100001;
+ORDER BY v.booking_date, v.transaction_id LIMIT 100001;
 
 -- name: DeleteContributionSchedules :exec
 DELETE FROM recurring_incomes WHERE account_id = @account_id AND person_id IS NOT NULL;

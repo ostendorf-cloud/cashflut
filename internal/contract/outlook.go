@@ -55,9 +55,10 @@ func (s *Service) Outlook(ctx context.Context, userID uuid.UUID, scope Scope, si
 	}
 	out.Targets = v.targets
 	out.Payments = expectedPayments(v.States, scope, until)
-	for _, r := range v.Receipts {
-		if r.PersonID == nil {
-			out.Receipts = append(out.Receipts, expectedPayments([]State{r}, scope, until)...)
+	out.Receipts = expectedPayments(v.Receipts, scope, until)
+	for _, states := range [][]State{v.States, v.Receipts} {
+		for _, s := range states {
+			out.Paid = append(out.Paid, s.settledReceipts...)
 		}
 	}
 	out.Suggestions = expectedPayments(v.Estimates, scope, until)
@@ -189,7 +190,7 @@ func (s *State) expected(scope Scope, until time.Time) (amount *big.Rat, dues []
 
 // A receipt may settle part of this month while later months still use the full schedule.
 func (s State) dueAmount(due time.Time, full *big.Rat) *big.Rat {
-	if s.HouseholdDestination != nil && s.PersonID != nil && s.Outstanding.Sign() > 0 && due.Equal(s.NextDue()) {
+	if s.PersonID != nil && s.Outstanding.Sign() > 0 && due.Equal(s.NextDue()) {
 		return round2(s.Outstanding)
 	}
 	return full

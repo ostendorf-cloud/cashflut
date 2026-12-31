@@ -354,6 +354,10 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 		k := key{r.PersonID, r.AccountID, r.Currency}
 		left := rat(r.Received)
 		items := groups[k]
+		if len(items) > 0 && items[0].date.Format("2006-01") <= r.Month {
+			s := items[0].state
+			s.settledReceipts = append(s.settledReceipts, r.TransactionID)
+		}
 		for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {
 			d := items[0]
 			if left.Cmp(d.remaining) < 0 {
