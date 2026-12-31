@@ -328,21 +328,18 @@ func settleContributions(ctx context.Context, q *sqlcgen.Queries, states []State
 	}
 	params := sqlcgen.ContributionReceiptsParams{
 		UserID: user, Household: scope == Household,
-		CurrentMonth: month.Format(time.DateOnly), DetailFrom: detail.Format(time.DateOnly), MaxRows: pageRows,
+		CurrentMonth: month.Format(time.DateOnly), DetailFrom: detail.Format(time.DateOnly),
 	}
 	dues := contributionDues(states, today)
-	for {
-		page, err := q.ContributionReceipts(ctx, params)
+	if len(dues) > 0 {
+		current := month.Format("2006-01")
+		err := q.StreamContributionReceipts(ctx, params, func(row sqlcgen.ContributionReceiptsRow) bool {
+			dues.apply(row, current)
+			return len(dues) > 0
+		})
 		if err != nil {
 			return fmt.Errorf("read contribution receipts: %w", err)
 		}
-		dues.apply(page, month.Format("2006-01"))
-		if len(page) < pageRows {
-			break
-		}
-		last := page[len(page)-1]
-		params.AfterDate, params.AfterPerson, params.AfterAccount = &last.BookingDate, last.PersonID, last.AccountID
-		params.AfterCurrency, params.AfterID = last.Currency, last.TransactionID
 	}
 	dues.finish(states, today)
 	return nil
@@ -383,32 +380,34 @@ func contributionDues(states []State, today time.Time) openContributions {
 }
 
 // Apply each month's credits to the oldest open dues. A surplus does not pay a future month.
-func (groups openContributions) apply(credits []sqlcgen.ContributionReceiptsRow, current string) {
-	for _, r := range credits {
-		if r.Month > current {
+func (groups openContributions) apply(r sqlcgen.ContributionReceiptsRow, current string) {
+	if r.Month > current {
+		return
+	}
+	k := receiptKey{r.PersonID, r.AccountID, r.Currency}
+	left := rat(r.Received)
+	items := groups[k]
+	if len(items) > 0 && items[0].date.Format("2006-01") <= r.Month {
+		s := items[0].state
+		if r.TransactionID != uuid.Nil {
+			s.settledReceipts = append(s.settledReceipts, r.TransactionID)
+		}
+		if r.Month == current && r.TransactionID != uuid.Nil {
+			s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString(), r.SourceIban})
+		}
+	}
+	for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {
+		d := items[0]
+		if left.Cmp(d.remaining) < 0 {
+			d.remaining.Sub(d.remaining, left)
 			break
 		}
-		k := receiptKey{r.PersonID, r.AccountID, r.Currency}
-		left := rat(r.Received)
-		items := groups[k]
-		if len(items) > 0 && items[0].date.Format("2006-01") <= r.Month {
-			s := items[0].state
-			if r.TransactionID != uuid.Nil {
-				s.settledReceipts = append(s.settledReceipts, r.TransactionID)
-			}
-			if r.Month == current && r.TransactionID != uuid.Nil {
-				s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString(), r.SourceIban})
-			}
-		}
-		for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {
-			d := items[0]
-			if left.Cmp(d.remaining) < 0 {
-				d.remaining.Sub(d.remaining, left)
-				break
-			}
-			left.Sub(left, d.remaining)
-			items = items[1:]
-		}
+		left.Sub(left, d.remaining)
+		items = items[1:]
+	}
+	if len(items) == 0 {
+		delete(groups, k)
+	} else {
 		groups[k] = items
 	}
 }

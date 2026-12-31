@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"context"
 	"encoding/csv"
 	"math/big"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ostendorf-cloud/cashflut/internal/alert"
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
@@ -1470,6 +1473,19 @@ func TestPaidUpContractPage(t *testing.T) {
 	}
 }
 
+type receiptTrace struct {
+	reads int
+}
+
+func (r *receiptTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "-- name: ContributionReceipts ") {
+		r.reads++
+	}
+	return ctx
+}
+
+func (*receiptTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
 func TestContributionHistory(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -1487,12 +1503,13 @@ func TestContributionHistory(t *testing.T) {
 	cat := a.category(h.Id, "contributions").Id
 	a.addRule(cat, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
 	a.enter(joint.Id, "300", "Home", "Deposit")
-	// Keep pre-schedule history, a settled prior month and more than a page of current credits.
+	// Exercise monthly aggregation and several pages of forecast evidence, including unmatched credits.
 	f.exec(t, `INSERT INTO transactions (id, space_id, account_id, source, source_key,
         booking_date, amount, currency, raw_payload, key_id, category_id, category_source, purpose)
-        SELECT uuidv7(), space_id, id, 'bank', uuidv7()::text, batch.day, batch.amount, 'EUR', '', '', $2, 'manual', 'Deposit'
-        FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 100001), ($3::date, 400, 2), ($4::date, 0.01, 2000))
-            AS batch(day, amount, entries)
+        SELECT uuidv7(), space_id, id, 'bank', uuidv7()::text, batch.day, batch.amount, 'EUR', '', '', $2, 'manual', batch.purpose
+        FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 1, 'Deposit'),
+            ($3::date, 0.01, 60000, 'Deposit'), ($3::date, 100, 2, 'Deposit'), ($4::date, 1, 2001, 'Other'), ($4::date, 0.01, 40000, 'Deposit'))
+            AS batch(day, amount, entries, purpose)
         CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, month)
 	for _, scope := range []string{"person", "household"} {
 		var report gen.RecurringReport
@@ -1500,13 +1517,24 @@ func TestContributionHistory(t *testing.T) {
 		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 1 {
 			t.Fatal("missing contribution schedule", scope)
 		}
-		equalAmounts(t, text(report.Groups[0].Items[0].Outstanding), "480")
+		equalAmounts(t, text(report.Groups[0].Items[0].Outstanding), "100")
 	}
-	outlook, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Household, month, month.AddDate(0, 1, -1))
+	trace := &receiptTrace{}
+	config := f.pool.Config()
+	config.ConnConfig.Tracer = trace
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outlook.Paid) != 2001 || slices.Contains(outlook.Paid, uuid.Nil) {
+	t.Cleanup(pool.Close)
+	outlook, err := contract.New(pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Household, month, month.AddDate(0, 1, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if trace.reads != 1 {
+		t.Fatalf("forecast read contribution history %d times, want once", trace.reads)
+	}
+	if len(outlook.Paid) != 40001 || slices.Contains(outlook.Paid, uuid.Nil) {
 		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
 	}
 }

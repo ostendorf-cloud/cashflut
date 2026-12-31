@@ -56,44 +56,35 @@ WITH schedules AS (
     GROUP BY r.person_id, r.account_id, r.currency
 ), credits AS (
     SELECT p.id AS person_id, v.account_id, v.currency, v.adjusted,
-           CASE WHEN v.booking_date >= CAST($7::text AS date) THEN v.booking_date
+           CASE WHEN v.booking_date >= CAST($1::text AS date) THEN v.booking_date
                 ELSE date_trunc('month', v.booking_date)::date END AS day,
-           CASE WHEN v.booking_date >= CAST($7::text AS date) THEN v.transaction_id END AS booking,
-           CASE WHEN NOT $8::boolean AND v.booking_date >= CAST($9::text AS date) THEN cashflut_iban(v.counterparty_iban) ELSE '' END AS source_iban
+           CASE WHEN v.booking_date >= CAST($1::text AS date) THEN v.transaction_id END AS booking,
+           CASE WHEN NOT $2::boolean AND v.booking_date >= CAST($3::text AS date) THEN cashflut_iban(v.counterparty_iban) ELSE '' END AS source_iban
     FROM counted_transactions v
     JOIN schedules s ON s.account_id=v.account_id AND s.currency=v.currency
     JOIN household_people p ON p.id=s.person_id AND p.space_id=v.space_id
-    WHERE v.user_id = $10 AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
-      AND v.booking_date >= s.first_month AND v.booking_date < CAST($9::text AS date) + interval '1 month'
+    WHERE v.user_id = $4 AND v.view='household' AND v.main_key='contributions' AND v.adjusted>0
+      AND v.booking_date >= s.first_month AND v.booking_date < CAST($3::text AS date) + interval '1 month'
       -- Keep the membership lookup hashable even when RLS underestimates the receipt count.
       AND ((v.transaction_id, p.id) IN (
           SELECT m.transaction_id, hp.id FROM contribution_matches m
           JOIN household_people hp ON hp.id=m.person_id OR hp.user_id=m.user_id
       )) IS TRUE
-      AND ($8::boolean OR (p.user_id = $10 AND cashflut_iban(v.counterparty_iban) NOT IN (SELECT iban FROM disabled_personal_ibans)))
+      AND ($2::boolean OR (p.user_id = $4 AND cashflut_iban(v.counterparty_iban) NOT IN (SELECT iban FROM disabled_personal_ibans)))
 )
 SELECT person_id::uuid AS person_id, account_id, currency, day::text AS booking_date,
        to_char(day,'YYYY-MM')::text AS month, sum(adjusted)::text AS received,
        COALESCE(booking, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS transaction_id, source_iban::text AS source_iban
 FROM credits
-WHERE $1::text IS NULL OR
-      (day, person_id, account_id, currency, booking) >
-      (CAST($1::text AS date), $2::uuid, $3::uuid, $4::text, $5::uuid)
 GROUP BY day, person_id, account_id, currency, booking, source_iban
-ORDER BY day, person_id, account_id, currency, booking LIMIT $6
+ORDER BY day, person_id, account_id, currency, booking
 `
 
 type ContributionReceiptsParams struct {
-	AfterDate     *string
-	AfterPerson   uuid.UUID
-	AfterAccount  uuid.UUID
-	AfterCurrency string
-	AfterID       uuid.UUID
-	MaxRows       int32
-	DetailFrom    string
-	Household     bool
-	CurrentMonth  string
-	UserID        uuid.UUID
+	DetailFrom   string
+	Household    bool
+	CurrentMonth string
+	UserID       uuid.UUID
 }
 
 type ContributionReceiptsRow struct {
@@ -110,12 +101,6 @@ type ContributionReceiptsRow struct {
 // Older dues need a monthly sum. Keep individual bookings for pairing and forecast exclusions.
 func (q *Queries) ContributionReceipts(ctx context.Context, arg ContributionReceiptsParams) ([]ContributionReceiptsRow, error) {
 	rows, err := q.db.Query(ctx, contributionReceipts,
-		arg.AfterDate,
-		arg.AfterPerson,
-		arg.AfterAccount,
-		arg.AfterCurrency,
-		arg.AfterID,
-		arg.MaxRows,
 		arg.DetailFrom,
 		arg.Household,
 		arg.CurrentMonth,

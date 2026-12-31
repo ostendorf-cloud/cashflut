@@ -117,11 +117,8 @@ SELECT person_id::uuid AS person_id, account_id, currency, day::text AS booking_
        to_char(day,'YYYY-MM')::text AS month, sum(adjusted)::text AS received,
        COALESCE(booking, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS transaction_id, source_iban::text AS source_iban
 FROM credits
-WHERE sqlc.narg(after_date)::text IS NULL OR
-      (day, person_id, account_id, currency, booking) >
-      (CAST(sqlc.narg(after_date)::text AS date), @after_person::uuid, @after_account::uuid, @after_currency::text, @after_id::uuid)
 GROUP BY day, person_id, account_id, currency, booking, source_iban
-ORDER BY day, person_id, account_id, currency, booking LIMIT @max_rows;
+ORDER BY day, person_id, account_id, currency, booking;
 
 -- name: DeleteContributionSchedules :exec
 DELETE FROM recurring_incomes WHERE account_id = @account_id AND person_id IS NOT NULL;
