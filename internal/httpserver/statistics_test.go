@@ -713,3 +713,21 @@ func TestRecipientGroupLimits(t *testing.T) {
 	extra.Remove = nil
 	p.do(http.MethodPost, path, extra, 201, &group)
 }
+
+func TestRecipientCategory(t *testing.T) {
+	t.Parallel()
+	p := newFixture(t).signIn(t, ada)
+	a := p.manualAccount("Cash", "cash", "100")
+	health := p.category(p.me.PersonalSpaceId, "health").Id
+	p.book(a.Id, "2025-02-01", "-1", "Market", health)
+	p.book(a.Id, "2025-02-02", "-1", "Market", health)
+	p.book(a.Id, "2025-02-03", "-100", "Market", p.category(p.me.PersonalSpaceId, "housing").Id)
+	c := p.currency("person", "2025-02", "EUR")
+	if c.Recipients == nil || len(*c.Recipients) != 1 {
+		t.Fatal("missing recipient")
+	}
+	r := (*c.Recipients)[0]
+	if r.CategoryId == nil || *r.CategoryId != health || r.Count == nil || *r.Count != 3 || fixed(t, r.Total) != "-102.00" {
+		t.Fatal("expected most frequent category and all counted payments")
+	}
+}

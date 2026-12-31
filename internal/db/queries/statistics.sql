@@ -387,16 +387,18 @@ DELETE FROM recipient_aliases WHERE user_id = @user_id AND group_id = @group_id 
 -- name: TopRecipients :many
 WITH totals AS (
     SELECT v.currency,v.side,v.identity_key,count(*)::int AS payments,sum(v.adjusted) AS total,
+      COALESCE(mode() WITHIN GROUP (ORDER BY t.category_id),'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS category_id,
       (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
       (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
     FROM recipient_payments v
+    JOIN transactions t ON t.id=v.transaction_id
     WHERE v.user_id = @user_id AND v.view = @view AND v.side IN ('income','spending') AND v.label<>''
       AND v.booking_date>=CAST(@month::text AS date) AND v.booking_date<CAST(@month::text AS date)+interval '1 month'
     GROUP BY v.currency,v.side,v.identity_key
 ), ranked AS (
     SELECT *,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
 )
-SELECT currency,side,payments,total::text AS total,label::text AS name,seed::uuid AS transaction_id
+SELECT currency,side,payments,category_id,total::text AS total,label::text AS name,seed::uuid AS transaction_id
 FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000;
 
 -- name: RecipientCourse :many

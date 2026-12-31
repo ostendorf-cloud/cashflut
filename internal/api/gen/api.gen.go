@@ -9434,6 +9434,11 @@ type StatisticsMonth struct {
 
 // StatisticsRecipient One of the largest recipients on either side.
 type StatisticsRecipient struct {
+	// CategoryId Most frequent assigned category among the payments, with ties in UUID order.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
 	// Count Payments in this group and month.
 	//
 	// Examples: 2

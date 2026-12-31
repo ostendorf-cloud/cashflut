@@ -1156,16 +1156,18 @@ func (q *Queries) SumFoundTransactions(ctx context.Context, arg SumFoundTransact
 const topRecipients = `-- name: TopRecipients :many
 WITH totals AS (
     SELECT v.currency,v.side,v.identity_key,count(*)::int AS payments,sum(v.adjusted) AS total,
+      COALESCE(mode() WITHIN GROUP (ORDER BY t.category_id),'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS category_id,
       (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
       (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
     FROM recipient_payments v
+    JOIN transactions t ON t.id=v.transaction_id
     WHERE v.user_id = $1 AND v.view = $2 AND v.side IN ('income','spending') AND v.label<>''
       AND v.booking_date>=CAST($3::text AS date) AND v.booking_date<CAST($3::text AS date)+interval '1 month'
     GROUP BY v.currency,v.side,v.identity_key
 ), ranked AS (
-    SELECT currency, side, identity_key, payments, total, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
+    SELECT currency, side, identity_key, payments, total, category_id, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
 )
-SELECT currency,side,payments,total::text AS total,label::text AS name,seed::uuid AS transaction_id
+SELECT currency,side,payments,category_id,total::text AS total,label::text AS name,seed::uuid AS transaction_id
 FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000
 `
 
@@ -1179,6 +1181,7 @@ type TopRecipientsRow struct {
 	Currency      string
 	Side          string
 	Payments      int32
+	CategoryID    uuid.UUID
 	Total         string
 	Name          string
 	TransactionID uuid.UUID
@@ -1197,6 +1200,7 @@ func (q *Queries) TopRecipients(ctx context.Context, arg TopRecipientsParams) ([
 			&i.Currency,
 			&i.Side,
 			&i.Payments,
+			&i.CategoryID,
 			&i.Total,
 			&i.Name,
 			&i.TransactionID,

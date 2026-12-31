@@ -15875,6 +15875,7 @@ components:
       description: "One of the largest recipients on either side."
       required: ["transaction_id", "side", "name", "total"]
       properties:
+        category_id: { description: "Most frequent assigned category among the payments, with ties in UUID order.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         count: { type: "integer", description: "Payments in this group and month.", examples: [2] }
         transaction_id: { description: "Visible booking.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         side: { description: "Side of the statistics.", type: "string", enum: ["income", "spending", "saved"], examples: ["spending"] }

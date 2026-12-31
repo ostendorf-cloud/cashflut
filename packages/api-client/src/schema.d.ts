@@ -11052,6 +11052,12 @@ export interface components {
         /** @description One of the largest recipients on either side. */
         StatisticsRecipient: {
             /**
+             * Format: uuid
+             * @description Most frequent assigned category among the payments, with ties in UUID order.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
+            /**
              * @description Payments in this group and month.
              * @example 2
              */
