@@ -111,20 +111,6 @@ func TestBudgetsCountWhatTheListShows(t *testing.T) {
 	yearly := anna.budgetOn("2025-06-15", groceries, "yearly", "EUR", "1000", false)
 	common := anna.budgetOn("2025-06-15", commonGroceries, "monthly", "EUR", "100", false)
 
-	var first, second gen.BudgetList
-	anna.get("/v1/budgets?limit=1", &first)
-	anna.get("/v1/budgets?limit=1&cursor="+*first.NextCursor, &second)
-	if first.Monthly == nil || len(*first.Monthly) != 3 || !cmp.Equal(first.Monthly, second.Monthly) {
-		t.Fatal("monthly summaries differ between pages")
-	}
-	for _, s := range *first.Monthly {
-		if s.SpaceId == personal.SpaceID && s.Currency == "EUR" {
-			if s.Count != 2 {
-				t.Fatal("wrong monthly count")
-			}
-			equalAmounts(t, s.Limits, "200")
-		}
-	}
 	for _, tc := range []struct {
 		name, view string
 		id         uuid.UUID
@@ -468,5 +454,59 @@ func TestBudgetRequestsOfAPersonDoNotAllRunAtOnce(t *testing.T) {
 		if code := next(); code == http.StatusTooManyRequests || code >= http.StatusInternalServerError {
 			t.Errorf("a waiting request: %d", code)
 		}
+	}
+}
+
+func TestBudgetSummariesAcrossPages(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, anna, ben)
+	own := anna.me.PersonalSpaceId
+	food := anna.category(own, "living.groceries").Id
+	account := anna.newAccount("Current", "EUR", giroIBAN)
+	anna.book(account.Id, monthStart(-1), "-60", "Shop", food)
+	anna.book(account.Id, monthStart(0), "-150", "Shop", food)
+	anna.budgetOn(monthStart(-1), food, "monthly", "EUR", "100", true)
+	anna.budgetOn(monthStart(0), food, "yearly", "EUR", "900", false)
+	anna.budgetOn(monthStart(0), anna.category(own, "mobility").Id, "monthly", "EUR", "50", false)
+	anna.budgetOn(monthStart(0), food, "monthly", "USD", "60", false)
+	anna.budgetOn(monthStart(0), anna.category(h.Id, "living").Id, "monthly", "EUR", "70", false)
+	var first, second gen.BudgetList
+	anna.get("/v1/budgets?limit=1", &first)
+	if first.NextCursor == nil {
+		t.Fatal("missing second page")
+	}
+	anna.get("/v1/budgets?limit=1&cursor="+*first.NextCursor, &second)
+	if first.Monthly == nil || !cmp.Equal(first.Monthly, second.Monthly) {
+		t.Fatal("monthly summaries differ between pages")
+	}
+	type key struct {
+		space    uuid.UUID
+		currency string
+	}
+	type totals struct {
+		count, over                         int
+		limits, available, spent, remaining string
+	}
+	want := map[key]totals{
+		{own, "EUR"}:  {2, 1, "150", "190", "150", "40"},
+		{own, "USD"}:  {1, 0, "60", "60", "0", "60"},
+		{h.Id, "EUR"}: {1, 0, "70", "70", "0", "70"},
+	}
+	for _, s := range *first.Monthly {
+		k := key{s.SpaceId, s.Currency}
+		v, ok := want[k]
+		if !ok || s.Count != v.count || s.Over != v.over {
+			t.Fatalf("unexpected summary %+v", s)
+		}
+		equalAmounts(t, s.Limits, v.limits)
+		equalAmounts(t, s.Available, v.available)
+		equalAmounts(t, s.Spent, v.spent)
+		equalAmounts(t, s.Remaining, v.remaining)
+		delete(want, k)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing summaries %v", want)
 	}
 }
