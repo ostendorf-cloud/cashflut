@@ -5,6 +5,14 @@ import { barLengths } from './statistics'
 const tones = ['blue', 'violet', 'amber', 'teal', 'indigo', 'slate'] as const
 export type ReportTone = (typeof tones)[number]
 
+export type ReportColor = ReportTone | 'green' | 'red'
+
+export function reportColor(tone: ReportColor, fill = false) {
+  if (tone === 'red') return 'var(--destructive)'
+  if (tone === 'indigo') return 'color-mix(in oklab, var(--mark-indigo) 60%, var(--foreground))'
+  return 'var(--category-' + tone + (fill ? '-fill)' : ')')
+}
+
 export function reportTone(id: string): ReportTone {
   return tones[parseInt(id.slice(-6), 16) % tones.length]!
 }

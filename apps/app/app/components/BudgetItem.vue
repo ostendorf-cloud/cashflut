@@ -17,6 +17,12 @@ const { list } = useStatisticsLinks(() => spending.value.choice)
 const title = computed(() => name(props.budget.category_id))
 const amount = (value: string) => money(value, props.budget.currency)
 const nameId = useId()
+const barColor = computed(() =>
+  reportColor(
+    props.budget.state === 'over' ? 'red' : props.budget.state === 'tight' ? 'amber' : 'green',
+    true,
+  ),
+)
 const facts = computed(() => {
   const b = props.budget
   return [
@@ -67,10 +73,7 @@ const facts = computed(() => {
                 <dd class="text-right font-semibold">{{ row.value }}</dd>
               </div>
             </dl>
-            <StatisticsBar
-              :tone="budget.state === 'over' ? 'red' : budget.state === 'tight' ? 'amber' : 'green'"
-              :length="spentLength(budget)"
-            /><StatisticsAmount
+            <StatisticsBar :fill="barColor" :length="spentLength(budget)" /><StatisticsAmount
               v-if="isSomething(budget.spent)"
               :to="list(spending.filter)"
               :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
@@ -130,11 +133,7 @@ const facts = computed(() => {
           : t('budgets.left', { amount: amount(budget.left) })
       }}
     </p>
-    <StatisticsBar
-      class="order-2"
-      :tone="budget.state === 'over' ? 'red' : budget.state === 'tight' ? 'amber' : 'green'"
-      :length="spentLength(budget)"
-    />
+    <StatisticsBar class="order-2" :fill="barColor" :length="spentLength(budget)" />
     <div class="order-3 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
       <span
         ><StatisticsAmount

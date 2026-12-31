@@ -119,7 +119,7 @@ const nameId = useId()
     </div>
     <StatisticsBar
       v-if="goal.saved !== null || goal.state === 'unlinked'"
-      :tone="reportTone(goal.id)"
+      :fill="reportColor(reportTone(goal.id), true)"
       :length="goal.state === 'unlinked' ? 0 : savedLength(goal)"
     />
     <div class="flex justify-between gap-2 text-xs text-muted-foreground">

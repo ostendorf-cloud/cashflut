@@ -217,7 +217,7 @@ const currencyOptions = computed(() =>
               :x="k.x + '%'"
               :width="k.width + '%'"
               height="100%"
-              :fill="'var(--mark-' + k.tone + ')'"
+              :fill="reportColor(k.tone, true)"
             />
           </svg>
           <dl class="divide-y">
