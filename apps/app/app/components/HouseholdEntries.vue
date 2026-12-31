@@ -127,7 +127,7 @@ async function changePicture(id: string, file?: File) {
 }
 </script>
 <template>
-  <UiCard>
+  <UiCard class="min-w-0 wrap-anywhere">
     <UiCardContent class="flex flex-col gap-4"
       ><details class="order-last">
         <summary class="cursor-pointer py-3 font-semibold">{{ t('reports.more') }}</summary>
