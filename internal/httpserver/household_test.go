@@ -307,6 +307,13 @@ func TestOnlyOneHouseholdClaim(t *testing.T) {
 		t.Helper()
 		var r gen.RecurringReport
 		owner.get("/v1/recurring", &r)
+		if len(r.Groups) != 0 {
+			t.Fatal("participant schedule in personal income")
+		}
+		owner.get("/v1/recurring?view=household", &r)
+		if len(r.Groups) != 1 || len(r.Groups[0].Items) != 1 {
+			t.Fatal("missing household schedule")
+		}
 		schedule := r.Groups[0].Items[0]
 		equalAmounts(t, *schedule.Outstanding, "100")
 		var lines []gen.HouseholdComparison

@@ -275,7 +275,7 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	check(550)
 	deposit.NextDueOn = payday.AddDate(0, 0, -1).Format(time.DateOnly)
 	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
-	check(610)
+	check(550)
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: joint.Id, Included: false}}}, 204, nil)
 	check(550)
 }
@@ -1362,6 +1362,22 @@ func TestRecurringHouseholdTransfers(t *testing.T) {
 	csv := a.send(http.MethodGet, "/v1/exports/recurring", nil)
 	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "800.00") || !strings.Contains(csv.Body.String(), "200.00") || strings.Contains(csv.Body.String(), refund.Name) {
 		t.Fatal("wrong personal export")
+	}
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	for _, tc := range []struct {
+		credit string
+		want   int64
+	}{{"800", 200}, {"100", 100}, {"100", 0}} {
+		a.enter(joint.Id, tc.credit, "Home", "Deposit")
+		now := f.clock.Now()
+		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)
+		got, err := contract.New(f.pool, f.clock.Now).Outlook(t.Context(), a.me.Id, contract.Person, until.AddDate(0, -12, 0), until)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.want == 0 && len(got.Payments) != 0 || tc.want != 0 && (len(got.Payments) != 1 || got.Payments[0].Amount.Cmp(big.NewRat(tc.want, 1)) != 0) || len(got.Receipts) != 0 {
+			t.Fatalf("expected only %d outstanding after %s", tc.want, tc.credit)
+		}
 	}
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	a.get("/v1/recurring?layout=page", &r)

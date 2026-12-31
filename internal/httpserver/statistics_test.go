@@ -874,9 +874,12 @@ func TestHouseholdUsualFlows(t *testing.T) {
 				return nil
 			}
 			r := rows[0]
-			for value, n := range map[string]int64{r.Net: -want, r.Rest: -want, r.Spending: want, r.Moved: 0} {
-				v, ok := new(big.Rat).SetString(value)
-				if !ok || v.Cmp(big.NewRat(n, 1)) != 0 {
+			for _, field := range []struct {
+				value string
+				n     int64
+			}{{r.Net, -want}, {r.Rest, -want}, {r.Spending, want}, {r.Moved, 0}} {
+				v, ok := new(big.Rat).SetString(field.value)
+				if !ok || v.Cmp(big.NewRat(field.n, 1)) != 0 {
 					t.Errorf("flows %+v, want %d", r, want)
 				}
 			}
