@@ -308,3 +308,25 @@ func TestInfrequentTerms(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiptCadenceAtTheDueDate(t *testing.T) {
+	t.Parallel()
+	c := monthlyContract(t, 1, "1000", "2026-01-15")
+	old := pattern{until: date(t, "2026-03-01"), terms: c.Terms, share: c.Share}
+	c.Interval, c.Due = Quarterly, date(t, "2026-03-15")
+	in := input{
+		income: true, contracts: []Contract{c}, through: date(t, "2026-06-30"),
+		patterns: map[uuid.UUID][]pattern{c.ID: {old}},
+	}
+	v := in.resolve(t.Context(), date(t, "2026-01-10"))
+	got := expectedPayments(v.states, Person, in.through)
+	want := []string{"2026-01-15", "2026-02-15", "2026-03-15", "2026-06-15"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d receipts, want %d", len(got), len(want))
+	}
+	for i, due := range want {
+		if got[i].Due != date(t, due) || got[i].Infrequent != (i >= 2) {
+			t.Errorf("wrong due date or cadence for receipt %d", i)
+		}
+	}
+}
