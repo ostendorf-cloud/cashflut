@@ -368,7 +368,8 @@ func (d data) currency(code string, today time.Time, payments, receipts []contra
 	out.Receipts, out.Payments = receipts, payments
 	out.ReceiptsPerMonth = average.FloatString(2)
 	costs := perMonth(payments, today, false)
-	out.Usual = &Usual{Costs: costs.FloatString(2),
+	out.Usual = &Usual{
+		Costs:  costs.FloatString(2),
 		Income: income.FloatString(2), Spending: spending.FloatString(2), Saved: saved.FloatString(2),
 		Moved: moved.FloatString(2), Contracts: perMonth(payments, today, true).FloatString(2),
 	}
