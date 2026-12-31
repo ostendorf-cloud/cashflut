@@ -89,7 +89,7 @@ FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@account_ids::uuid[]) AS account
 JOIN accounts a ON a.id = input.account_id;
 
 -- name: ContributionReceipts :many
-SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
+SELECT p.id AS person_id, v.account_id, v.currency, v.booking_date::text AS booking_date, to_char(v.booking_date,'YYYY-MM')::text AS month,
        v.adjusted::text AS received, v.transaction_id
 FROM counted_transactions v
 JOIN contribution_matches m ON m.transaction_id=v.transaction_id

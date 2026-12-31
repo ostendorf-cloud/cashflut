@@ -74,13 +74,19 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 	}
 	db.ExcludeHouseholdBalances(in.Accounts)
 	in.Charges = slices.DeleteFunc(in.Charges, func(c *Charge) bool { _, shared := names[c.AccountID]; return shared })
-	// A private payment can cover a due whose receipt was allocated to a
-	// different schedule. Reserve that credit before counting the open dues.
+	// Household credits settle the oldest dues first. For personal dues,
+	// offset only receipts that also appear as a paid private installment.
 	type account struct {
 		id       uuid.UUID
 		currency string
 	}
-	reserved := map[account]*big.Rat{}
+	type payment struct {
+		account
+		receiptBooking
+	}
+	credits := map[account]*big.Rat{}
+	bookings := map[payment]int{}
+	var paid []payment
 	type openDue struct {
 		index   int
 		receipt State
@@ -92,6 +98,16 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 		if r.MemberID == nil || *r.MemberID != user || r.PersonID == nil {
 			continue
 		}
+		k := account{r.AccountID, r.Currency}
+		if credits[k] == nil {
+			credits[k] = new(big.Rat)
+		}
+		for _, booking := range r.currentReceipts {
+			bookings[payment{k, booking}]++
+		}
+		if r.Due.Format("2006-01") <= month {
+			credits[k].Add(credits[k], new(big.Rat).Sub(rat(r.Amount), r.Outstanding))
+		}
 		key := schedule{r.AccountID, r.Currency, rat(r.Amount).RatString()}
 		if matches := confirmed[key]; len(matches) > 0 {
 			index := matches[0]
@@ -100,11 +116,9 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 			c.settledReceipts = r.settledReceipts
 			if r.Due.Format("2006-01") <= month {
 				if c.LastCharge.Format("2006-01") == month && c.NextDue().Format("2006-01") > month {
-					k := account{r.AccountID, r.Currency}
-					if reserved[k] == nil {
-						reserved[k] = new(big.Rat)
+					if c.Latest != nil {
+						paid = append(paid, payment{k, receiptBooking{c.LastCharge.Format(time.DateOnly), c.Latest.Amount.RatString()}})
 					}
-					reserved[k].Add(reserved[k], r.Outstanding)
 				} else if c.NextDue().Format("2006-01") == month {
 					open = append(open, openDue{index, r})
 				}
@@ -119,22 +133,30 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool, today time.Time
 		r.Name = names[r.AccountID]
 		in.States = append(in.States, r)
 	}
+	for _, p := range paid {
+		if bookings[p] > 0 {
+			bookings[p]--
+			credits[p.account].Sub(credits[p.account], rat(p.amount))
+		}
+	}
 	for _, d := range open {
 		c, r := &in.States[d.index], d.receipt
-		remaining := new(big.Rat).Set(r.Outstanding)
-		if left := reserved[account{r.AccountID, r.Currency}]; left != nil && left.Sign() > 0 {
-			available := new(big.Rat).Sub(rat(r.Amount), remaining)
-			if available.Cmp(left) > 0 {
-				available.Set(left)
+		remaining := rat(r.Amount)
+		if left := credits[account{r.AccountID, r.Currency}]; left.Sign() > 0 {
+			applied := new(big.Rat).Set(left)
+			if applied.Cmp(remaining) > 0 {
+				applied.Set(remaining)
 			}
-			remaining.Add(remaining, available)
-			left.Sub(left, available)
+			remaining.Sub(remaining, applied)
+			left.Sub(left, applied)
 		}
 		switch {
 		case c.PersonID != nil:
 			// Reopen this month if its credit paid the matched transfer instead.
 			if remaining.Sign() > 0 && c.Outstanding.Sign() == 0 {
 				c.steps--
+			} else if remaining.Sign() == 0 && c.Outstanding.Sign() > 0 {
+				c.steps++
 			}
 			c.Outstanding = remaining
 		case remaining.Sign() == 0:

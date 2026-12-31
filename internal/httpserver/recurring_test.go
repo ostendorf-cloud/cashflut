@@ -1307,11 +1307,14 @@ func TestMemberContributionSchedule(t *testing.T) {
 func TestRecurringHouseholdTransfers(t *testing.T) {
 	t.Parallel()
 	for _, amounts := range [][]string{{"800", "200"}, {"200", "800"}} {
-		t.Run(strings.Join(amounts, "-"), func(t *testing.T) { testHouseholdTransfers(t, amounts) })
+		t.Run(strings.Join(amounts, "-"), func(t *testing.T) {
+			t.Run("paired", func(t *testing.T) { testHouseholdTransfers(t, amounts, false) })
+			t.Run("distinct", func(t *testing.T) { testHouseholdTransfers(t, amounts, true) })
+		})
 	}
 }
 
-func testHouseholdTransfers(t *testing.T, amounts []string) {
+func testHouseholdTransfers(t *testing.T, amounts []string, distinct bool) {
 	f := newFixture(t)
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, a, b)
@@ -1371,10 +1374,15 @@ func testHouseholdTransfers(t *testing.T, amounts []string) {
 		t.Fatal("wrong personal export")
 	}
 	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
-	for _, tc := range []struct {
+	type step struct {
 		credit string
 		want   int64
-	}{{"800", 200}, {"100", 100}, {"100", 0}} {
+	}
+	cases := []step{{"800", 200}, {"100", 100}, {"100", 0}}
+	if distinct {
+		cases = []step{{"200", 0}}
+	}
+	for _, tc := range cases {
 		receipt := a.enter(joint.Id, tc.credit, "Home", "Deposit")
 		now := f.clock.Now()
 		until := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, time.UTC)

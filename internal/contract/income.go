@@ -318,6 +318,10 @@ func (s *Service) RestoreIncome(ctx context.Context, user, id uuid.UUID) error {
 	return s.write(ctx, user, func(q *sqlcgen.Queries) error { return changed(q.DeleteIncomeRejection(ctx, id)) })
 }
 
+type receiptBooking struct {
+	date, amount string
+}
+
 // followContributions applies each month's credits to the oldest open dues in
 // that currency and account. A surplus does not pay a future month.
 func followContributions(states []State, credits []sqlcgen.ContributionReceiptsRow, today time.Time) {
@@ -357,6 +361,9 @@ func followContributions(states []State, credits []sqlcgen.ContributionReceiptsR
 		if len(items) > 0 && items[0].date.Format("2006-01") <= r.Month {
 			s := items[0].state
 			s.settledReceipts = append(s.settledReceipts, r.TransactionID)
+			if r.Month == current {
+				s.currentReceipts = append(s.currentReceipts, receiptBooking{r.BookingDate, left.RatString()})
+			}
 		}
 		for len(items) > 0 && left.Sign() > 0 && items[0].date.Format("2006-01") <= r.Month {
 			d := items[0]

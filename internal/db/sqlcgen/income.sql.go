@@ -49,7 +49,7 @@ func (q *Queries) ClearOverviewChoices(ctx context.Context, userID uuid.UUID) er
 }
 
 const contributionReceipts = `-- name: ContributionReceipts :many
-SELECT p.id AS person_id, v.account_id, v.currency, to_char(v.booking_date,'YYYY-MM')::text AS month,
+SELECT p.id AS person_id, v.account_id, v.currency, v.booking_date::text AS booking_date, to_char(v.booking_date,'YYYY-MM')::text AS month,
        v.adjusted::text AS received, v.transaction_id
 FROM counted_transactions v
 JOIN contribution_matches m ON m.transaction_id=v.transaction_id
@@ -62,6 +62,7 @@ type ContributionReceiptsRow struct {
 	PersonID      uuid.UUID
 	AccountID     uuid.UUID
 	Currency      string
+	BookingDate   string
 	Month         string
 	Received      string
 	TransactionID uuid.UUID
@@ -80,6 +81,7 @@ func (q *Queries) ContributionReceipts(ctx context.Context, userID uuid.UUID) ([
 			&i.PersonID,
 			&i.AccountID,
 			&i.Currency,
+			&i.BookingDate,
 			&i.Month,
 			&i.Received,
 			&i.TransactionID,
