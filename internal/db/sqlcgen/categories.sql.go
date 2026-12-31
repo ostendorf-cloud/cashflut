@@ -20,6 +20,45 @@ func (q *Queries) AcknowledgeCategoryReview(ctx context.Context, userID uuid.UUI
 	return err
 }
 
+const categoryMonthCounts = `-- name: CategoryMonthCounts :many
+SELECT c.id, count(*)::bigint AS month_count
+FROM categories c
+JOIN categories k ON k.space_id = c.space_id AND (k.id = c.id OR k.parent_id = c.id)
+JOIN transactions t ON t.space_id = k.space_id AND t.category_id = k.id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
+WHERE c.id = ANY($1::uuid[])
+  AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
+  AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
+GROUP BY c.id
+ORDER BY c.id
+LIMIT 200
+`
+
+type CategoryMonthCountsRow struct {
+	ID         uuid.UUID
+	MonthCount int64
+}
+
+func (q *Queries) CategoryMonthCounts(ctx context.Context, ids []uuid.UUID) ([]CategoryMonthCountsRow, error) {
+	rows, err := q.db.Query(ctx, categoryMonthCounts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CategoryMonthCountsRow{}
+	for rows.Next() {
+		var i CategoryMonthCountsRow
+		if err := rows.Scan(&i.ID, &i.MonthCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const categoryReview = `-- name: CategoryReview :many
 SELECT c.id FROM spaces s
 JOIN space_members own ON own.space_id = s.id
@@ -272,26 +311,10 @@ func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRule
 }
 
 const listCategories = `-- name: ListCategories :many
-WITH booked AS (
-    SELECT t.space_id, t.category_id, count(*) AS n
-    FROM transactions t
-    JOIN accounts a ON a.id = t.account_id AND a.enabled
-    WHERE t.category_id IS NOT NULL
-      AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
-      AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
-      AND ($2::uuid IS NULL OR t.space_id = $2)
-    GROUP BY t.space_id, t.category_id
-), totals AS (
-    SELECT b.space_id, coalesce(k.parent_id,k.id) AS main_id, sum(b.n)::bigint AS n
-    FROM booked b JOIN categories k ON k.id=b.category_id AND k.space_id=b.space_id
-    GROUP BY b.space_id, coalesce(k.parent_id,k.id)
-)
 SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind,
-       main.key AS main_key, main.icon, main.color, coalesce(total.n, direct.n, 0)::bigint AS month_count
+       main.key AS main_key, main.icon, main.color
 FROM categories c
 JOIN categories main ON main.id=coalesce(c.parent_id,c.id) AND main.space_id=c.space_id
-LEFT JOIN totals total ON total.main_id=c.id AND total.space_id=c.space_id
-LEFT JOIN booked direct ON direct.category_id=c.id AND direct.space_id=c.space_id
 JOIN spaces s ON s.id = c.space_id
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
   AND ($2::uuid IS NULL OR c.space_id = $2)
@@ -307,16 +330,15 @@ type ListCategoriesParams struct {
 }
 
 type ListCategoriesRow struct {
-	ID         uuid.UUID
-	SpaceID    uuid.UUID
-	ParentID   *uuid.UUID
-	Key        *string
-	Name       *string
-	Kind       string
-	MainKey    *string
-	Icon       *string
-	Color      *string
-	MonthCount int64
+	ID       uuid.UUID
+	SpaceID  uuid.UUID
+	ParentID *uuid.UUID
+	Key      *string
+	Name     *string
+	Kind     string
+	MainKey  *string
+	Icon     *string
+	Color    *string
 }
 
 // The categories of the spaces of a person, or one of them.
@@ -339,7 +361,6 @@ func (q *Queries) ListCategories(ctx context.Context, arg ListCategoriesParams) 
 			&i.MainKey,
 			&i.Icon,
 			&i.Color,
-			&i.MonthCount,
 		); err != nil {
 			return nil, err
 		}

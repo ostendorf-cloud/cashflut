@@ -17,22 +17,28 @@ import (
 
 func toCategory(c sqlcgen.ListCategoriesRow) gen.Category {
 	icon, color := category.Mark(c)
-	i, k, n := gen.CategoryIcon(icon), gen.CategoryColor(color), int(c.MonthCount)
-	return gen.Category{Icon: &i, Color: &k, MonthCount: &n, Id: c.ID, SpaceId: c.SpaceID, ParentId: c.ParentID, Key: c.Key, Name: c.Name, Kind: gen.CategoryKind(c.Kind)}
+	i, k := gen.CategoryIcon(icon), gen.CategoryColor(color)
+	return gen.Category{Icon: &i, Color: &k, Id: c.ID, SpaceId: c.SpaceID, ParentId: c.ParentID, Key: c.Key, Name: c.Name, Kind: gen.CategoryKind(c.Kind)}
 }
 
 func (a *api) ListCategories(ctx context.Context, r gen.ListCategoriesRequestObject) (gen.ListCategoriesResponseObject, error) {
-	rows, err := a.Categories.List(ctx, userFrom(ctx).ID, r.Params.SpaceId)
+	if _, _, err := page.Bounds(r.Params.Limit, r.Params.Cursor); err != nil {
+		return nil, err
+	}
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
-	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(c sqlcgen.ListCategoriesRow) uuid.UUID { return c.ID })
+	defer leave()
+	result, err := a.Categories.List(ctx, userFrom(ctx).ID, r.Params.SpaceId, r.Params.Limit, r.Params.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListCategories200JSONResponse{Items: []gen.Category{}, NextCursor: next}
-	for _, c := range rows {
-		out.Items = append(out.Items, toCategory(c))
+	out := gen.ListCategories200JSONResponse{Items: []gen.Category{}, NextCursor: result.Next}
+	for _, c := range result.Rows {
+		item := toCategory(c)
+		item.MonthCount = new(int(result.Counts[c.ID]))
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -47,7 +53,9 @@ func (a *api) CreateCategory(ctx context.Context, r gen.CreateCategoryRequestObj
 	if err != nil {
 		return nil, err
 	}
-	return gen.CreateCategory201JSONResponse(toCategory(c)), nil
+	item := toCategory(c)
+	item.MonthCount = new(int)
+	return gen.CreateCategory201JSONResponse(item), nil
 }
 
 func (a *api) UpdateCategory(ctx context.Context, r gen.UpdateCategoryRequestObject) (gen.UpdateCategoryResponseObject, error) {

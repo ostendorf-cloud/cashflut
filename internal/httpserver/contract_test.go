@@ -392,6 +392,7 @@ func TestContractRequestsAreLimitedPerPerson(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	p.refused(http.MethodGet, "/v1/categories?cursor=bad", nil, 400, "invalid_request")
 	for range 120 {
 		p.summary("person")
 	}
@@ -400,6 +401,8 @@ func TestContractRequestsAreLimitedPerPerson(t *testing.T) {
 		method, path string
 		body         any
 	}{
+		{http.MethodGet, "/v1/categories", nil},
+		{http.MethodGet, "/v1/transactions", nil},
 		{http.MethodGet, "/v1/contracts", nil},
 		{http.MethodGet, "/v1/contract-suggestions", nil},
 		{http.MethodGet, "/v1/contract-summary?scope=person", nil},
@@ -454,6 +457,9 @@ func TestContractRequestsOfAPersonDoNotAllRunAtOnce(t *testing.T) {
 	until(t, f.waitingForLocks(t, 2))
 	if n := f.count(t, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"); n != 2 {
 		t.Errorf("%d requests hold a connection, want 2", n)
+	}
+	for _, path := range []string{"/v1/categories", "/v1/transactions"} {
+		p.refused(http.MethodGet, path, nil, http.StatusTooManyRequests, "rate_limited")
 	}
 	other.accounts()
 

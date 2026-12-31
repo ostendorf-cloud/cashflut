@@ -65,32 +65,29 @@ WHERE s.id = @id AND m.user_id = @user_id;
 
 -- name: ListCategories :many
 -- The categories of the spaces of a person, or one of them.
-WITH booked AS (
-    SELECT t.space_id, t.category_id, count(*) AS n
-    FROM transactions t
-    JOIN accounts a ON a.id = t.account_id AND a.enabled
-    WHERE t.category_id IS NOT NULL
-      AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
-      AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
-      AND (sqlc.narg('space_id')::uuid IS NULL OR t.space_id = sqlc.narg('space_id'))
-    GROUP BY t.space_id, t.category_id
-), totals AS (
-    SELECT b.space_id, coalesce(k.parent_id,k.id) AS main_id, sum(b.n)::bigint AS n
-    FROM booked b JOIN categories k ON k.id=b.category_id AND k.space_id=b.space_id
-    GROUP BY b.space_id, coalesce(k.parent_id,k.id)
-)
 SELECT c.id, c.space_id, c.parent_id, c.key, c.name, c.kind,
-       main.key AS main_key, main.icon, main.color, coalesce(total.n, direct.n, 0)::bigint AS month_count
+       main.key AS main_key, main.icon, main.color
 FROM categories c
 JOIN categories main ON main.id=coalesce(c.parent_id,c.id) AND main.space_id=c.space_id
-LEFT JOIN totals total ON total.main_id=c.id AND total.space_id=c.space_id
-LEFT JOIN booked direct ON direct.category_id=c.id AND direct.space_id=c.space_id
 JOIN spaces s ON s.id = c.space_id
 WHERE c.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id))
   AND (sqlc.narg('space_id')::uuid IS NULL OR c.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('id')::uuid IS NULL OR c.id = sqlc.narg('id'))
 ORDER BY s.kind DESC, c.position, c.name, c.id
 LIMIT 2000;
+
+-- name: CategoryMonthCounts :many
+SELECT c.id, count(*)::bigint AS month_count
+FROM categories c
+JOIN categories k ON k.space_id = c.space_id AND (k.id = c.id OR k.parent_id = c.id)
+JOIN transactions t ON t.space_id = k.space_id AND t.category_id = k.id
+JOIN accounts a ON a.id = t.account_id AND a.enabled
+WHERE c.id = ANY(sqlc.arg(ids)::uuid[])
+  AND t.booking_date >= date_trunc('month', now() AT TIME ZONE 'UTC')::date
+  AND t.booking_date < (date_trunc('month', now() AT TIME ZONE 'UTC') + interval '1 month')::date
+GROUP BY c.id
+ORDER BY c.id
+LIMIT 200;
 
 -- name: ListCategoriesOfSpace :many
 -- Oldest first. A space holds at most 200, unless an upgrade or an account move added more.

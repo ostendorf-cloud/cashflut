@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
+	"github.com/ostendorf-cloud/cashflut/internal/page"
 	"github.com/ostendorf-cloud/cashflut/internal/repayment"
 )
 
@@ -156,16 +157,46 @@ func SortPerson(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) error
 	return nil
 }
 
-// List returns the categories of the own spaces, or of one of them.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) (rows []sqlcgen.ListCategoriesRow, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err = q.ListCategories(ctx, sqlcgen.ListCategoriesParams{UserID: userID, SpaceID: spaceID})
-		return err
+// Page holds the requested categories and their current month's booking counts.
+type Page struct {
+	Rows   []sqlcgen.ListCategoriesRow
+	Counts map[uuid.UUID]int64
+	Next   *string
+}
+
+// List counts bookings only for categories on the requested page.
+func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, limit *int, cursor *string) (Page, error) {
+	var out Page
+	err := db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		if err := q.LimitBookingRead(ctx); err != nil {
+			return err
+		}
+		rows, err := q.ListCategories(ctx, sqlcgen.ListCategoriesParams{UserID: userID, SpaceID: spaceID})
+		if err != nil {
+			return err
+		}
+		out.Rows, out.Next, err = page.Cut(limit, cursor, rows, func(c sqlcgen.ListCategoriesRow) uuid.UUID { return c.ID })
+		if err != nil || len(out.Rows) == 0 {
+			return err
+		}
+		ids := make([]uuid.UUID, len(out.Rows))
+		for i, c := range out.Rows {
+			ids[i] = c.ID
+		}
+		counts, err := q.CategoryMonthCounts(ctx, ids)
+		if err != nil {
+			return err
+		}
+		out.Counts = make(map[uuid.UUID]int64, len(counts))
+		for _, c := range counts {
+			out.Counts[c.ID] = c.MonthCount
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list the categories: %w", err)
+		return Page{}, fmt.Errorf("list the categories: %w", err)
 	}
-	return rows, nil
+	return out, nil
 }
 
 // Create adds a category.

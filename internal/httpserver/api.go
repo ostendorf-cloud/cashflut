@@ -589,6 +589,11 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		to := p.To.Format(time.DateOnly)
 		f.To = &to
 	}
+	leave, err := a.compute(ctx, userFrom(ctx).ID)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	rows, next, err := a.Accounts.Transactions(ctx, userFrom(ctx).ID, f)
 	if err != nil {
 		return nil, err

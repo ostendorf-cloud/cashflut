@@ -384,6 +384,12 @@ func TestDayTotalBeforeCursor(t *testing.T) {
 	if second.NextCursor != nil || first.Items[0].Id == second.Items[0].Id {
 		t.Fatal("unstable cursor")
 	}
+	f.exec(t, "UPDATE transactions SET purpose='splitday',booking_date='2026-11-30' WHERE id=$1", rows[2].Id)
+	var changed gen.TransactionList
+	p.get(path+"&cursor="+*first.NextCursor, &changed)
+	if len(changed.Items) != 1 || changed.Items[0].FilteredCount == nil || *changed.Items[0].FilteredCount != 3 || changed.NextCursor == nil {
+		t.Fatal("count did not include a new match on a later day")
+	}
 }
 
 func TestAccountServiceDayCurrencies(t *testing.T) {

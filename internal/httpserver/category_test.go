@@ -1045,11 +1045,11 @@ func TestCategoryServiceInheritsStarterMark(t *testing.T) {
 	service := category.New(f.pool)
 	check := func(icon, color string) {
 		t.Helper()
-		rows, err := service.List(t.Context(), p.me.Id, &space)
+		result, err := service.List(t.Context(), p.me.Id, &space, new(200), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, row := range rows {
+		for _, row := range result.Rows {
 			if row.ID == child.Id {
 				i, c := category.Mark(row)
 				if i != icon || c != color {
