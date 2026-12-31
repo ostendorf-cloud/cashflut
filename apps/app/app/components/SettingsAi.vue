@@ -68,7 +68,7 @@ async function set(spaceId: string, enabled: boolean) {
   <div class="grid gap-4">
     <div
       v-if="switches.length > 1"
-      class="flex w-fit gap-1 rounded-lg bg-muted p-1"
+      class="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
       role="group"
       :aria-label="t('contracts.view.label')"
     >

@@ -361,7 +361,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       <div
         role="group"
         :aria-label="t('contracts.view.label')"
-        class="inline-flex w-fit gap-1 rounded-lg bg-muted p-1"
+        class="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
       >
         <UiButton
           v-for="option in views"
