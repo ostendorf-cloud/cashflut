@@ -25,11 +25,10 @@ watchEffect(() => {
         :title="t('nav.sorting')"
         :detail="t('transactions.matching', badge)"
     /></NuxtLink>
-    <UiButton v-else as-child
+    <UiButton v-else variant="outline" as-child
       ><NuxtLink :to="localePath('/sorting')"
-        >{{ t('nav.sorting') }} <span v-if="ready">{{ badge }}</span><UiSkeleton
-          v-else-if="!ready && !failed.length"
-          class="size-4" /></NuxtLink
+        ><span v-if="ready">{{ badge }}</span> {{ t('nav.sorting')
+        }}<UiSkeleton v-if="!ready && !failed.length" class="size-4" /></NuxtLink
     ></UiButton>
     <UiButton v-if="failed.length" variant="outline" @click="failed.forEach((q) => q.refetch())">{{
       t('states.error.retry')

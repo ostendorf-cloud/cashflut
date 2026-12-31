@@ -233,6 +233,8 @@ onUnmounted(cancelPress)
           class="relative flex flex-wrap items-center justify-between gap-2 p-3 md:gap-4"
           :class="
             grouped && [
+              pending &&
+                '[&_[data-booking]]:opacity-65 [&_[data-category-icon]]:opacity-65 [&_.text-foreground]:opacity-65',
               'border-x border-b bg-card lg:grid lg:grid-cols-[36px_minmax(0,1fr)_152px] lg:gap-3.5 lg:px-4 lg:py-2.5 max-lg:grid max-lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)] max-lg:gap-y-0',
               (pending ? index === 0 : items[index - 1]?.booking_date !== item.booking_date) &&
                 'rounded-t-xl border-t',
@@ -244,8 +246,8 @@ onUnmounted(cancelPress)
           <div
             v-if="selectable || grouped || pending"
             data-testid="booking-mark"
-            :class="grouped && 'max-lg:row-span-2'"
-            class="relative z-10 flex size-8 shrink-0 items-center justify-center"
+            :class="grouped ? 'size-9 max-lg:row-span-2' : 'size-8'"
+            class="relative z-10 flex shrink-0 items-center justify-center"
           >
             <div
               :class="
@@ -255,7 +257,7 @@ onUnmounted(cancelPress)
                   : 'group-has-[label:focus-within]:invisible md:group-hover:invisible')
               "
             >
-              <CategoryMark :mark="mark(item.category_id) ?? {}" />
+              <CategoryMark :mark="mark(item.category_id) ?? {}" :large="grouped" />
             </div>
             <label
               v-if="selectable"
@@ -325,8 +327,10 @@ onUnmounted(cancelPress)
               variant="ghost"
               size="sm"
               :class="
-                grouped &&
-                'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2'
+                grouped && [
+                  'relative w-fit rounded-full border px-2 text-xs max-lg:col-start-2 max-lg:row-start-2',
+                  !item.category_id && 'border-dashed border-(--category-amber) text-(--category-amber)',
+                ]
               "
               class="h-auto min-w-0 justify-start wrap-anywhere max-w-full py-1 text-left whitespace-normal max-md:min-h-11"
               @click="emit('categorize', item.id)"

@@ -267,7 +267,6 @@ onMounted(async () => {
   >
     <template #actions>
       <SortingLink />
-      <UiButton variant="outline" @click="showRepayment('list')">{{ t('repayment.title') }}</UiButton>
     </template>
     <template #banner>
       <section v-if="repayment" class="grid min-w-0 gap-4 rounded-lg border p-4">
@@ -364,7 +363,7 @@ onMounted(async () => {
           ><ListFilter aria-hidden="true" class="max-lg:hidden" />{{ t('nav.filters') }}</UiButton
         >
         <template v-if="expanded">
-          <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="col-span-full grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4 [contain:inline-size]">
             <TextField v-model="from" type="date" :label="t('transactions.filter.from')" />
             <TextField v-model="to" type="date" :label="t('transactions.filter.to')" />
             <SelectField v-model="space" :label="t('transactions.filter.space')" :options="spaceOptions" />
@@ -374,6 +373,13 @@ onMounted(async () => {
               :options="categoryChoices"
             />
           </div>
+          <UiButton
+            type="button"
+            class="col-span-full justify-self-start max-md:h-11"
+            variant="outline"
+            @click="showRepayment('list')"
+            >{{ t('repayment.title') }}</UiButton
+          >
           <UiButton
             v-if="selectable"
             class="col-span-full justify-self-start max-md:h-11"

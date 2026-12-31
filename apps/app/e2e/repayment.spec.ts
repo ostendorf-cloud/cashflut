@@ -104,6 +104,8 @@ for (const locale of ['en-US', 'de-DE']) {
     })
     await page.goto('/' + locale + '/transactions')
     const button = page.getByRole('button', { name: en ? 'Repayments' : 'Erstattungen', exact: true })
+    await expect(button).toBeHidden()
+    await page.getByRole('button', { name: en ? 'Filters' : 'Filter', exact: true }).click()
     await button.focus()
     await page.keyboard.press('Enter')
     const confirm = page.getByRole('button', { name: en ? /Confirm in / : /^In .* bestätigen/ })

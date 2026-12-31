@@ -232,11 +232,22 @@ test.describe('signed in', () => {
     await expect(shared.locator('p')).not.toHaveText(/^ ·/)
   })
 
-  for (const width of [390, 2560]) {
-    test(`keeps booking actions separate at ${width}px`, async ({ page }) => {
+  for (const [width, colorScheme] of [
+    [390, 'light'],
+    [390, 'dark'],
+    [2560, 'dark'],
+  ] as const) {
+    test(`keeps booking actions separate at ${width}px in ${colorScheme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
       await page.setViewportSize({ width, height: 900 })
       await page.goto('/en-US/transactions')
       const first = page.getByRole('list', { name: 'Booked' }).getByRole('listitem').first()
+      await expect(page.locator('a[href*="/transactions/pending/"][data-booking]').first()).toHaveCSS(
+        'opacity',
+        '0.65',
+      )
+      await expect(first.locator('[data-category-icon]')).toHaveCSS('width', '36px')
+      await expect(first.locator('[data-category]')).toHaveCSS('border-top-style', 'dashed')
       await first.locator('[data-category]').click()
       const dialog = page.getByRole('dialog')
       await dialog.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Living › Groceries' })
