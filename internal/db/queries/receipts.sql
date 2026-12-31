@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
-DECLARE contribution_receipts NO SCROLL CURSOR FOR
+-- name: ContributionReceipts :many
 -- Older dues need a monthly sum. Keep individual bookings for pairing and forecast exclusions.
 WITH schedules AS (
     SELECT r.person_id, r.account_id, r.currency, date_trunc('month', min(r.due_on))::date AS first_month

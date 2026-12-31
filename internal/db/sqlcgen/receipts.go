@@ -5,41 +5,17 @@ package sqlcgen
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
-
-// sqlc cannot resolve the CTEs inside DECLARE. FETCH limits each batch
-// without rerunning the matching query or truncating a long history.
-//
-//go:embed receipts.sql
-var openReceipts string
-
-// ContributionReceiptsParams selects the viewer, scope and first date needing individual bookings.
-type ContributionReceiptsParams struct {
-	DetailFrom, CurrentMonth string
-	Household                bool
-	UserID                   uuid.UUID
-}
-
-// ContributionReceiptsRow represents one booking or a monthly sum with a nil booking ID.
-type ContributionReceiptsRow struct {
-	PersonID, AccountID                    uuid.UUID
-	Currency, BookingDate, Month, Received string
-	TransactionID                          uuid.UUID
-	SourceIban                             string
-}
 
 // StreamContributionReceipts runs inside the report's user transaction.
 // Rollback releases the cursor on error.
 func (q *Queries) StreamContributionReceipts(ctx context.Context, arg ContributionReceiptsParams, apply func(ContributionReceiptsRow) bool) error {
-	_, err := q.db.Exec(ctx, openReceipts, pgx.NamedArgs{
-		"detail_from": arg.DetailFrom, "current_month": arg.CurrentMonth,
-		"household": arg.Household, "user_id": arg.UserID,
-	})
+	// sqlc resolves the CTEs in the SELECT only. Declare it once and fetch bounded batches.
+	const openReceipts = "DECLARE contribution_receipts NO SCROLL CURSOR FOR " + contributionReceipts
+	_, err := q.db.Exec(ctx, openReceipts, arg.DetailFrom, arg.Household, arg.CurrentMonth, arg.UserID)
 	if err != nil {
 		return fmt.Errorf("open receipt cursor: %w", err)
 	}
