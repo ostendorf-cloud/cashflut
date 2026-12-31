@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { contributionLengths } from '../app/utils/report'
 import { describe, expect, it } from 'vitest'
 import { sameAmount } from '../app/utils/amount'
 import {
@@ -129,4 +130,14 @@ it('compares exact decimal spending without dividing by zero', () => {
   expect(spendingChange('1', '0.0000')).toBeNull()
   expect(spendingChange('1.125', '1')).toBe('13')
   expect(spendingChange('0.875', '1.00')).toBe('-13')
+})
+
+it('compares contributions within a currency even without costs', () => {
+  const rows = [
+    { paid: '150', cost: '50', currency: 'EUR' },
+    { paid: '300', cost: '50', currency: 'EUR' },
+    { paid: '75', cost: '0', currency: 'EUR' },
+    { paid: '900', cost: '0', currency: 'USD' },
+  ]
+  expect(contributionLengths(rows)).toEqual([50, 100, 25, 100])
 })

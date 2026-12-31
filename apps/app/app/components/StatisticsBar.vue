@@ -2,7 +2,7 @@
 <script setup lang="ts">
 // The bar of a list, as long as its percentage of the longest one. The amount beside it says the
 // value, so the bar is decoration.
-defineProps<{ length: number; color?: string }>()
+defineProps<{ tone?: ReportTone; length: number; color?: string }>()
 </script>
 
 <template>
@@ -11,7 +11,9 @@ defineProps<{ length: number; color?: string }>()
     <rect
       :width="`${length}%`"
       height="100%"
-      :fill="color ? 'var(--category-' + color + '-fill)' : 'var(--chart-1)'"
+      :fill="
+        tone ? 'var(--mark-' + tone + ')' : color ? 'var(--category-' + color + '-fill)' : 'var(--chart-1)'
+      "
     />
   </svg>
 </template>

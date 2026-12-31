@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { units } from './overview'
 import type { Schemas } from '@cashflut/api-client'
 import { amountInput, parseEnteredAmount } from './amount'
 import { messageKey } from './message-key'
@@ -108,4 +109,12 @@ export function savedLength(goal: Pick<Goal, 'saved' | 'amount'>): number {
 /** The currencies that need an amount per month, sorted. */
 export function goalCurrencies(goals: Pick<Goal, 'currency' | 'per_month'>[]): string[] {
   return [...new Set(goals.filter((goal) => goal.per_month !== null).map((goal) => goal.currency))].sort()
+}
+
+export function savedPercent(goal: Pick<Goal, 'saved' | 'amount'>): string {
+  const { amounts } = units([goal.saved ?? '0', goal.amount])
+  const saved = amounts[0]!
+  const target = amounts[1]!
+  if (saved <= 0n) return '0'
+  return saved >= target ? '100' : String((saved * 100n) / target)
 }

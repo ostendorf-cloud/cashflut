@@ -180,6 +180,7 @@ async function leave() {
             <li v-for="member in data.members" :key="member.user_id" class="rounded-xl border p-4">
               <p class="font-medium break-words">
                 <CustomMark
+                  :tone="reportTone(member.user_id)"
                   :color-key="member.user_id"
                   :initials="(member.name || member.email).slice(0, 1)"
                 />

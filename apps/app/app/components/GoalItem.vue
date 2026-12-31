@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import type { Schemas } from '@cashflut/api-client'
-import { goalStateKey, savedLength } from '~/utils/goal'
+import { goalStateKey, savedPercent, savedLength } from '~/utils/goal'
 
 // One goal with what of it is saved.
 const props = defineProps<{ goal: Schemas['Goal'] }>()
@@ -33,7 +33,12 @@ const nameId = useId()
               class="text-left after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
               :aria-label="t('reports.details', { name: goal.name })"
             >
-              <CustomMark :color-key="goal.id" :initials="goal.name.slice(0, 1)" /> {{ goal.name }}
+              <CustomMark
+                :tone="reportTone(goal.id)"
+                :color-key="goal.id"
+                :initials="goal.name.slice(0, 1)"
+              />
+              {{ goal.name }}
             </button></template
           >
           <template #default="{ close }"
@@ -93,9 +98,9 @@ const nameId = useId()
         {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}
       </p>
       <div class="flex items-center gap-2">
-        <StatisticsBar :length="savedLength(goal)" /><span
+        <StatisticsBar :tone="reportTone(goal.id)" :length="savedLength(goal)" /><span
           class="shrink-0 text-sm whitespace-nowrap tabular-nums"
-          >{{ percent(String(Math.round(savedLength(goal)))) }}</span
+          >{{ percent(savedPercent(goal)) }}</span
         >
       </div>
     </template>

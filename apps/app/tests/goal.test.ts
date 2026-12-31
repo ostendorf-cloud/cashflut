@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { emptyGoal, goalAccounts, goalCurrencies, goalForm, goalInput, savedLength } from '../app/utils/goal'
+import {
+  emptyGoal,
+  goalAccounts,
+  goalCurrencies,
+  goalForm,
+  goalInput,
+  savedPercent,
+  savedLength,
+} from '../app/utils/goal'
 
 const goal = {
   id: 'g',
@@ -101,4 +109,13 @@ describe('figures', () => {
       goalCurrencies([goal, { currency: 'USD', per_month: null }, { currency: 'CHF', per_month: '1.00' }]),
     ).toEqual(['CHF', 'EUR'])
   })
+})
+
+it.each([
+  ['999', '99'],
+  ['999.9999', '99'],
+  ['1000', '100'],
+  ['1001', '100'],
+])('reports progress at %s of 1000', (saved, result) => {
+  expect(savedPercent({ saved, amount: '1000.00' })).toBe(result)
 })
