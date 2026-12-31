@@ -64,7 +64,9 @@ const heading = useId()
                 >
               </h3>
               <p class="text-sm text-muted-foreground">
-                {{ byId.get(account.id)?.institution?.name ?? t(`accountKind.${account.kind}`) }}
+                <template v-if="byId.get(account.id)?.institution"
+                  >{{ byId.get(account.id)?.institution?.name }} · </template
+                >{{ t(`accountKind.${account.kind}`) }}
               </p>
             </div>
             <div v-if="account.amount !== null" class="flex flex-col items-end gap-1 text-right tabular-nums">
