@@ -35,9 +35,9 @@ export function paymentRows(
   }
   if (filter.direction === 'income') return rows
   for (const c of byId.values()) {
+    if (!c.ended) continue
     const category_id = c.effective_category_id ?? c.category_id
     if (!matchesRecurring({ account_id: c.account_id, category_id }, filter)) continue
-    const final = c.ended || (c.ends_on && !c.renewal_months && c.next_due_on > c.ends_on)
     rows.push({
       ...c,
       contract: c,
@@ -50,7 +50,7 @@ export function paymentRows(
       full_amount: c.amount,
       monthly: '',
       ends_on: c.ends_on ?? undefined,
-      next_due_on: final ? '' : c.next_due_on,
+      next_due_on: '',
     })
   }
   rows.sort((a, b) => {

@@ -565,7 +565,8 @@ function act(action: string) {
         name: joint.name,
         space_id: personalSpace.id,
         account_id: id(101),
-        counterparty_iban: joint.iban,
+        // The recurring report recognizes the destination from the assigned booking.
+        counterparty_iban: '',
         amount: '800.00',
         my_amount: '800.00',
       })

@@ -105,7 +105,7 @@ const rows = computed(() =>
   recurring.data.value
     ? paymentRows(
         recurring.data.value,
-        inView(contracts.data.value?.items),
+        (contracts.data.value?.items ?? []).filter((c) => !c.ended || inView([c]).length > 0),
         filter.value,
         accountName,
         categoryName,
@@ -245,6 +245,7 @@ const queries = computed(() => [
 ])
 const status = computed(() => {
   if (queries.value.some((query) => query.status.value === 'pending')) return 'loading'
+  if (session.household && view.value === 'person' && counting.status.value === 'error') return 'error'
   const failed = queries.value.some((query) => query.status.value === 'error')
   return pickViewStatus(
     failed ? 'error' : 'success',

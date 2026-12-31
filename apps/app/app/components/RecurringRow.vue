@@ -20,20 +20,18 @@ const monthly = computed(() =>
       : undefined,
 )
 const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.sort.next')))
+const badge = computed(() => {
+  const { contract } = props.item
+  const share = props.share ? t('counting.percentage', { percent: props.share }) : ''
+  const cancel =
+    contract?.cancel_by && !contract.ended ? t('contracts.cancelBy', { date: day(contract.cancel_by) }) : ''
+  return [share, cancel].filter(Boolean).join(' · ') || undefined
+})
 const subtitle = computed(() => {
   const item = props.item
   if (item.household_destination_id) return t('counting.transfers')
   if (item.user_id || item.person_id) return item.account
-  return [
-    item.account,
-    category.value,
-    item.saving ? t('contracts.saving') : '',
-    item.contract?.cancel_by && !item.contract.ended
-      ? t('contracts.cancelBy', { date: day(item.contract.cancel_by) })
-      : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  return [item.account, category.value, item.saving ? t('contracts.saving') : ''].filter(Boolean).join(' · ')
 })
 </script>
 <template>
@@ -46,7 +44,7 @@ const subtitle = computed(() => {
     <template #trigger>
       <CustomDetailRow
         :title="item.name"
-        :data-share="share ? t('counting.percentage', { percent: share }) : undefined"
+        :data-badge="badge"
         class="max-md:px-3 max-md:[&>svg]:hidden max-md:[&>div.text-right]:max-w-24"
         :subtitle="subtitle"
         :tone="income ? 'income' : undefined"
@@ -114,14 +112,15 @@ const subtitle = computed(() => {
 </template>
 
 <style scoped>
-:deep(button[data-share]) {
+:deep(button[data-badge]) {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
 }
-:deep(button[data-share])::before {
-  content: attr(data-share);
+:deep(button[data-badge])::before {
+  content: attr(data-badge);
+  font-weight: 400;
   order: 1;
   border: 1px solid var(--border);
   border-radius: 9999px;
