@@ -20,6 +20,7 @@ const rows = computed(() => {
     const text = money(item.spent, props.currency)
     return {
       name: item.name,
+      zero: sameAmount(item.spent, '0'),
       text,
       length: lengths[index]!,
       to: list(figureFilter('spending', props.choice.month, { counterparty: item.name })),
@@ -38,9 +39,16 @@ const rows = computed(() => {
     <ul v-else class="divide-y rounded-lg border bg-card" :aria-label="t('statistics.counterparties.title')">
       <li v-for="item in rows" :key="item.name" class="flex flex-col gap-2 p-4">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-          <p class="min-w-0 font-medium break-words">{{ item.name }}</p>
+          <p class="min-w-0 font-medium break-words">
+            <CustomMark :color-key="item.name" :initials="item.name.slice(0, 1)" /> {{ item.name }}
+          </p>
           <p class="font-semibold">
-            <StatisticsAmount :to="item.to" :label="item.label">{{ item.text }}</StatisticsAmount>
+            <span v-if="item.zero">{{ item.text }}</span><StatisticsAmount
+              v-else
+              :to="item.to"
+              :label="item.label"
+              >{{ item.text }}</StatisticsAmount
+            >
           </p>
         </div>
         <StatisticsBar :length="item.length" />

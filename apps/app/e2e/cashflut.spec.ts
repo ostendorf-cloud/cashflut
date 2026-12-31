@@ -2766,6 +2766,7 @@ test.describe('signed in', () => {
     const course = page.getByRole('region', { name: 'Course' })
     await course.getByText('Show as table').click()
     await expect(course.getByRole('row')).toHaveCount(14)
+    await expect(course.getByRole('link').first()).toHaveAttribute('href', /net-worth.*view=person/)
     await expectAccessible(page)
 
     await page.getByLabel('Figures of').selectOption('household')
@@ -3236,6 +3237,10 @@ test.describe('signed in', () => {
     await expect(
       main.getByText('Averages of 12 full months and scheduled payments over the next 12 months.'),
     ).toBeVisible()
+    const highlights = main.getByRole('region', { name: 'Payments due less often than monthly' })
+    await expect(highlights.getByRole('listitem')).toHaveCount(2)
+    await expect(highlights.getByRole('listitem').first()).toContainText('Annual insurance')
+    await expect(highlights.getByRole('listitem').last()).toContainText('Annual bonus')
     await main.getByText('Show as table').click()
     await expect(main.getByRole('row')).toHaveCount(14)
     await main
@@ -3243,6 +3248,11 @@ test.describe('signed in', () => {
       .first()
       .click()
     await expect(main.getByText(/Monthly salary/).first()).toBeVisible()
+    const months = main.getByText(/Payments due/)
+    await months.nth(1).click()
+    await months.nth(3).click()
+    await expect(main.getByText(/· Annual insurance/)).toBeVisible()
+    await expect(main.getByText(/· Annual bonus/)).toBeVisible()
     await expectAccessible(page)
     await page.getByLabel('Figures of').selectOption('household')
     await expect(page).toHaveURL(/view=household/)

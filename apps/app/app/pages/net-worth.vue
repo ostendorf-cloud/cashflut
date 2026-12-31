@@ -146,6 +146,8 @@ const currencyOptions = computed(() =>
           <StatisticsBalances
             :key="currency"
             :balances="history"
+            :view="choice.view"
+            :range="range"
             :currency="currency"
             :title="t('netWorth.course.title')"
             :chart-label="t('netWorth.course.chart')"

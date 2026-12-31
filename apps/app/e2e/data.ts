@@ -691,8 +691,7 @@ export function statisticsOf(view: 'person' | 'household', month: string): Schem
 const liquid = ['current', 'savings', 'cash', 'card']
 
 /**
- * The forecast of the accounts as they are now. The usual figures are invented: the balance grows by
- * the same amount each month, and the range widens with it.
+ * The two annual payments offset each other over the year but fall in different months.
  */
 export function forecastOf(
   view: 'person' | 'household',
@@ -719,46 +718,55 @@ export function forecastOf(
       const need = goals
         .filter((entry) => entry.space_id === space && entry.currency === currency)
         .reduce((total, entry) => total + Math.round(Number(entry.per_month ?? 0) * 100), 0)
-      const left = view === 'person' ? 52_000 : 40_000
+      const spending = view === 'person' ? 188_000 : 200_000
+      const usual = 185_000 - spending - 10_000
+      const left = usual + 100_000 - 35_000
+      const schedule: Schemas['ForecastPayment'][] = []
+      let amount = balance
       return {
         currency,
         balance: known.length ? cents(balance) : null,
         accounts_missing: balances.length - known.length,
         full_months: 12,
         receipts_per_month: '1000.00',
-        schedule: [
-          {
-            name: 'Annual insurance',
-            amount: '120.00',
-            income: false,
-            infrequent: true,
-            due_on: monthBefore(today.slice(0, 7), -2) + '-15',
-          },
-          ...Array.from({ length: 12 }, (_, i) => ({
-            name: 'Monthly salary',
-            amount: '1000.00',
-            income: true,
-            due_on: monthBefore(today.slice(0, 7), -i - 1) + '-25',
-          })),
-        ],
+        schedule,
         usual: {
           costs: '350.00',
           income: '1850.00',
-          spending: '1880.00',
+          spending: cents(spending),
           saved: '200.00',
           moved: '-100.00',
           contracts: '450.00',
         },
         months: Array.from({ length: 13 }, (_, n) => {
-          const amount = balance + n * 32_000
+          const month = monthBefore(today.slice(0, 7), -n)
+          const receipts = n ? 99_000 + (n === 4 ? 12_000 : 0) : 0
+          const contracts = n ? 44_000 + (n === 2 ? 12_000 : 0) : 0
+          if (n) {
+            schedule.push(
+              { name: 'Rent', amount: '340.00', income: false, due_on: month + '-01' },
+              { name: 'Savings plan', amount: '100.00', income: false, due_on: month + '-03' },
+              { name: 'Monthly salary', amount: '990.00', income: true, due_on: month + '-25' },
+            )
+            if (n === 2 || n === 4)
+              schedule.push({
+                name: n === 2 ? 'Annual insurance' : 'Annual bonus',
+                amount: '120.00',
+                income: n === 4,
+                infrequent: true,
+                due_on: month + '-15',
+              })
+            amount += usual - 20_000 + receipts - contracts
+          }
+          if (withInterest) amount += 1699 + (n === 3 ? 500_000 : 0)
           const range = Math.round(Math.sqrt(n + 0.5) * 15_000)
           return {
-            month: monthBefore(today.slice(0, 7), -n),
+            month,
             amount: cents(amount),
             low: cents(amount - range),
             high: cents(amount + range),
-            receipts: n ? '1000.00' : '0.00',
-            contracts: n % 3 === 0 ? '690.00' : '450.00',
+            receipts: cents(receipts),
+            contracts: cents(contracts),
             after_tax: false,
             estimated_tax: '0.00',
             interest: withInterest ? '16.99' : '0.00',

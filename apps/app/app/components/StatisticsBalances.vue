@@ -16,6 +16,8 @@ import {
 // course with it too, under its own names.
 const props = defineProps<{
   compact?: boolean
+  view?: StatisticsView
+  range?: string
   balances: Schemas['StatisticsBalance'][]
   currency: string
   title?: string
@@ -23,6 +25,7 @@ const props = defineProps<{
   seriesName?: string
 }>()
 const { t } = useI18n()
+const localePath = useLocalePath()
 const { money, monthName, tick } = useFormat()
 const heading = useId()
 const title = computed(() => props.title ?? t('statistics.balances.title'))
@@ -191,7 +194,15 @@ const tableOpen = ref(false)
             <tbody>
               <tr v-for="item in balances" :key="item.month" class="border-b">
                 <th scope="row" class="p-2 text-left font-normal whitespace-nowrap">
-                  {{ monthName(item.month) }}
+                  <NuxtLink
+                    v-if="view"
+                    class="underline"
+                    :to="
+                      localePath({ path: '/net-worth', query: { month: item.month, currency, view, range } })
+                    "
+                    >{{ monthName(item.month) }}</NuxtLink
+                  >
+                  <span v-else>{{ monthName(item.month) }}</span>
                 </th>
                 <td class="p-2 text-right whitespace-nowrap tabular-nums">
                   {{ money(item.amount, currency) }}

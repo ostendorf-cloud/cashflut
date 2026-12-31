@@ -215,7 +215,9 @@ async function leave() {
             class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
           >
             <div class="min-w-0">
-              <p class="font-medium break-all">{{ item.email }}</p>
+              <p class="font-medium break-all">
+                <CustomMark :color-key="item.id" :initials="item.email.slice(0, 1)" /> {{ item.email }}
+              </p>
               <p class="text-sm text-muted-foreground">
                 {{ t(`invitationState.${item.state}`) }}
                 <template v-if="item.state === 'open'">

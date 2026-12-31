@@ -178,11 +178,13 @@ const currencyOptions = computed(() =>
             }}</NuxtLink>
           </section>
         </div>
-        <section v-if="highlights.length" class="grid gap-3">
-          <h2 class="font-semibold">{{ t('reports.highlights') }}</h2>
+        <section v-if="highlights.length" aria-labelledby="highlights" class="grid gap-3">
+          <h2 id="highlights" class="font-semibold">{{ t('reports.highlights') }}</h2>
           <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             <li v-for="(p, i) in highlights" :key="i" class="grid gap-1 rounded-xl border bg-card p-4">
-              <strong>{{ p.name }}</strong>{{ day(p.due_on)
+              <strong class="flex items-center gap-2 wrap-anywhere"
+                ><CustomMark :color-key="p.name" :initials="p.name.slice(0, 1)" />{{ p.name }}</strong
+              >{{ day(p.due_on)
               }}<SignedAmount :amount="p.amount" :currency="currency" :expense="!p.income" />
             </li>
           </ul>

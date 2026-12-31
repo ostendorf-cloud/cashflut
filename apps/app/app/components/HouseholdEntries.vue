@@ -31,7 +31,14 @@ const comparisonRows = computed(() => {
     accounts.data.value?.items.filter(
       (account) => account.space.id === props.household.id && account.enabled !== false,
     ) ?? []
-  return comparison.data.value?.map((line) => ({ ...line, share: commonShare(shared, line) })) ?? []
+  return (
+    comparison.data.value?.map((line) => ({
+      ...line,
+      share: commonShare(shared, line),
+      name: choices.value.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label,
+      length: barLengths([line.paid, line.cost])[0]!,
+    })) ?? []
+  )
 })
 const selected = ref<Entry>()
 const open = ref(false)
@@ -202,8 +209,12 @@ async function changePicture(id: string, file?: File) {
             </dd></template
           >
           <dt class="border-t pt-3 font-medium">
-            {{ choices.find((c) => c.value === (line.user_id ?? entryPrefix + line.person_id))?.label }} ·
-            {{ line.currency }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
+            <CustomMark
+              v-if="line.name"
+              :color-key="line.user_id ?? entryPrefix + line.person_id"
+              :initials="line.name.slice(0, 1)"
+            />
+            {{ line.name }} · {{ line.currency }} <span v-if="line.share"> · {{ percent(line.share) }}</span>
           </dt>
           <dd>
             {{
@@ -216,6 +227,7 @@ async function changePicture(id: string, file?: File) {
               · {{ t('reports.difference') }} {{ signedMoney(line.difference, line.currency) }}</strong
             >
           </dd>
+          <dd v-if="isSomething(line.cost)"><StatisticsBar :length="line.length" /></dd>
           <dd class="text-sm text-muted-foreground">
             {{
               t('people.all', {

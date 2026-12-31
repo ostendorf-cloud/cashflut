@@ -95,7 +95,12 @@ const currencyOptions = computed(() =>
           :choice="linked"
           @compare="change({ compare: $event as Comparison })"
         />
-        <StatisticsBalances :key="currency" :balances="shown.balances" :currency="currency" />
+        <StatisticsBalances
+          :key="currency"
+          :view="choice.view"
+          :balances="shown.balances"
+          :currency="currency"
+        />
         <div class="grid min-w-0 gap-4">
           <StatisticsCounterparties
             :recipients="shown.recipients"
