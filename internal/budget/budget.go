@@ -58,7 +58,7 @@ func Summaries(rows []sqlcgen.ListBudgetsRow) []Summary {
 	indices := map[group]int{}
 	var result []Summary
 	for _, b := range rows {
-		if b.Period != Monthly {
+		if b.Period != Monthly || b.MissingLimit {
 			continue
 		}
 		key := group{b.SpaceID, b.Currency}
@@ -137,9 +137,9 @@ func check(period, amount string, carryOver bool) error {
 	return nil
 }
 
-func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, spaceID, id *uuid.UUID) ([]sqlcgen.ListBudgetsRow, error) {
+func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, spaceID, id *uuid.UUID, reportEUR bool) ([]sqlcgen.ListBudgetsRow, error) {
 	rows, err := q.ListBudgets(ctx, sqlcgen.ListBudgetsParams{
-		UserID: userID, Today: today.text(), SpaceID: spaceID, ID: id, MaxRows: maxRows,
+		UserID: userID, Today: today.text(), ReportEur: reportEUR, SpaceID: spaceID, ID: id, MaxRows: maxRows,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the budgets: %w", err)
@@ -148,7 +148,7 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, 
 }
 
 func find(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, id uuid.UUID) (sqlcgen.ListBudgetsRow, error) {
-	rows, err := list(ctx, q, userID, today, nil, &id)
+	rows, err := list(ctx, q, userID, today, nil, &id, false)
 	if err != nil {
 		return sqlcgen.ListBudgetsRow{}, err
 	}
@@ -214,9 +214,41 @@ func setLimit(ctx context.Context, q *sqlcgen.Queries, spaceID, budgetID uuid.UU
 }
 
 // List returns the budgets of the own spaces, or of one of them.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) (rows []sqlcgen.ListBudgetsRow, err error) {
+func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]sqlcgen.ListBudgetsRow, error) {
+	return s.Report(ctx, userID, spaceID, false)
+}
+
+// Report keeps a budget in its entered currency if its current or historical limit lacks a quote.
+func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, reportEUR bool) (rows []sqlcgen.ListBudgetsRow, err error) {
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err = list(ctx, q, userID, s.today(), spaceID, nil)
+		today := s.today()
+		rows, err = list(ctx, q, userID, today, spaceID, nil, reportEUR)
+		if err != nil || !reportEUR {
+			return err
+		}
+		var fallback map[uuid.UUID]sqlcgen.ListBudgetsRow
+		for i, b := range rows {
+			if !b.MissingLimit {
+				continue
+			}
+			if fallback == nil {
+				native, err := list(ctx, q, userID, today, spaceID, nil, false)
+				if err != nil {
+					return err
+				}
+				fallback = make(map[uuid.UUID]sqlcgen.ListBudgetsRow, len(native))
+				for _, entry := range native {
+					fallback[entry.ID] = entry
+				}
+			}
+			original, ok := fallback[b.ID]
+			if !ok {
+				return fault.NotFound
+			}
+			original.MissingLimit = true
+			original.ExcludedBookings, original.TotalExcluded = b.ExcludedBookings, b.TotalExcluded
+			rows[i] = original
+		}
 		return err
 	})
 	if err != nil {

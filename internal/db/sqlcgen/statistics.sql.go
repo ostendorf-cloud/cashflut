@@ -386,29 +386,48 @@ func (q *Queries) ListCategorySums(ctx context.Context, arg ListCategorySumsPara
 }
 
 const listCountedTransactions = `-- name: ListCountedTransactions :many
+WITH eligible AS NOT MATERIALIZED (
 SELECT v.transaction_id,
        COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(
-           CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END,
+           CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END,
            v.currency, v.booking_date)::text END, '')::text AS counted_eur,
-       (CASE WHEN $2::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
+       (CASE WHEN $5::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date AS booked
 FROM report_transactions v
-WHERE v.user_id = $3 AND v.view = CASE WHEN $2::uuid IS NOT NULL AND $4::text = 'person' THEN 'scoped' ELSE $4::text END AND ($5::text = '' OR v.currency = $5) AND v.side = ANY($6::text[])
-  AND ($7::uuid IS NULL OR v.account_id = $7)
-  AND v.booking_date >= CAST(CAST($8 AS text) AS date)
-  AND v.booking_date < CAST(CAST($9 AS text) AS date) + interval '1 month'
-  AND ($10::uuid[] IS NULL
-       OR v.main_id = ANY($10::uuid[]) OR v.sub_id = ANY($10::uuid[]))
-  AND (NOT $11::boolean OR v.main_id IS NULL)
-  AND ($2::uuid IS NULL OR v.space_id = $2)
-  AND ($12::text IS NULL OR lower(v.counterparty_name) = lower(btrim($12::text)))
-  AND ($13::text IS NULL
-       OR (v.booking_date, v.transaction_id) < (CAST(CAST($13 AS text) AS date), $14::uuid))
-ORDER BY v.booking_date DESC, v.transaction_id DESC
-LIMIT $15
+WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END AND ($1::boolean OR $8::text = '' OR v.currency = $8) AND v.side = ANY($9::text[])
+  AND ($10::uuid IS NULL OR v.account_id = $10)
+  AND v.booking_date >= CAST(CAST($11 AS text) AS date)
+  AND v.booking_date < CAST(CAST($12 AS text) AS date) + interval '1 month'
+  AND ($13::uuid[] IS NULL
+       OR v.main_id = ANY($13::uuid[]) OR v.sub_id = ANY($13::uuid[]))
+  AND (NOT $14::boolean OR v.main_id IS NULL)
+  AND ($5::uuid IS NULL OR v.space_id = $5)
+  AND ($15::text IS NULL OR lower(v.counterparty_name) = lower(btrim($15::text)))
+  AND ($16::uuid IS NULL OR EXISTS (
+      SELECT FROM budgets b JOIN spaces s ON s.id = b.space_id JOIN categories c ON c.id = b.category_id
+      WHERE b.id = $16 AND v.side = 'spending'
+        AND v.view = CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END
+        AND (b.category_id IN (v.main_id,v.sub_id) OR (s.kind = 'personal' AND EXISTS (
+            SELECT FROM categories h JOIN space_members m ON m.space_id = h.space_id
+            WHERE m.user_id = $6 AND m.kind = 'household' AND h.key = c.key AND h.id IN (v.main_id,v.sub_id))))
+        AND (b.currency = v.currency OR (b.currency = 'EUR' AND NOT EXISTS (
+            SELECT FROM budgets other WHERE other.space_id = b.space_id AND other.category_id = b.category_id
+            AND other.period = b.period AND other.currency = v.currency)))
+  ))
+)
+SELECT v.transaction_id, v.counted_eur, v.counted_amount, v.booked::text AS booking_date,
+       CASE WHEN $1::boolean THEN (SELECT count(DISTINCT e.transaction_id) FROM eligible e WHERE e.counted_eur = '') ELSE 0 END::bigint AS excluded_bookings
+FROM eligible v
+WHERE ($2::text IS NULL
+       OR (v.booked, v.transaction_id) < (CAST(CAST($2 AS text) AS date), $3::uuid))
+ORDER BY v.booked DESC, v.transaction_id DESC
+LIMIT $4
 `
 
 type ListCountedTransactionsParams struct {
 	ReportEur    bool
+	AfterDate    *string
+	AfterID      *uuid.UUID
+	MaxRows      int32
 	SpaceID      *uuid.UUID
 	UserID       uuid.UUID
 	View         string
@@ -420,22 +439,24 @@ type ListCountedTransactionsParams struct {
 	CategoryIds  []uuid.UUID
 	Unsorted     bool
 	Counterparty *string
-	AfterDate    *string
-	AfterID      *uuid.UUID
-	MaxRows      int32
+	BudgetID     *uuid.UUID
 }
 
 type ListCountedTransactionsRow struct {
-	TransactionID uuid.UUID
-	CountedEur    string
-	CountedAmount string
-	BookingDate   string
+	TransactionID    uuid.UUID
+	CountedEur       string
+	CountedAmount    string
+	BookingDate      string
+	ExcludedBookings int64
 }
 
 // The transactions behind a figure, newest first, each with what it counts.
 func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTransactionsParams) ([]ListCountedTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listCountedTransactions,
 		arg.ReportEur,
+		arg.AfterDate,
+		arg.AfterID,
+		arg.MaxRows,
 		arg.SpaceID,
 		arg.UserID,
 		arg.View,
@@ -447,9 +468,7 @@ func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTr
 		arg.CategoryIds,
 		arg.Unsorted,
 		arg.Counterparty,
-		arg.AfterDate,
-		arg.AfterID,
-		arg.MaxRows,
+		arg.BudgetID,
 	)
 	if err != nil {
 		return nil, err
@@ -463,6 +482,7 @@ func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTr
 			&i.CountedEur,
 			&i.CountedAmount,
 			&i.BookingDate,
+			&i.ExcludedBookings,
 		); err != nil {
 			return nil, err
 		}

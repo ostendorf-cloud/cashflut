@@ -1979,6 +1979,21 @@ func (e Reporting) Valid() bool {
 	}
 }
 
+// Defines values for ListBudgetsParamsReporting.
+const (
+	ListBudgetsParamsReportingEUR ListBudgetsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListBudgetsParamsReporting enum.
+func (e ListBudgetsParamsReporting) Valid() bool {
+	switch e {
+	case ListBudgetsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportRecurringParamsView.
 const (
 	ExportRecurringParamsViewHousehold ExportRecurringParamsView = "household"
@@ -2228,6 +2243,21 @@ func (e GetSortingParamsSection) Valid() bool {
 	case Suggested:
 		return true
 	case Unsorted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListStatisticsTransactionsParamsReporting.
+const (
+	ListStatisticsTransactionsParamsReportingEUR ListStatisticsTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListStatisticsTransactionsParamsReporting enum.
+func (e ListStatisticsTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ListStatisticsTransactionsParamsReportingEUR:
 		return true
 	default:
 		return false
@@ -3212,6 +3242,21 @@ type Budget struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// EnteredAmount The editable decimal limit before conversion, in EUR reporting.
+	//
+	// Examples: 125.00
+	EnteredAmount *string `json:"entered_amount,omitempty"`
+
+	// EnteredCurrency Currency of the editable limit in EUR reporting.
+	//
+	// Examples: USD
+	EnteredCurrency *string `json:"entered_currency,omitempty"`
+
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Expected What the period is expected to end at: spent plus the usual rest. Null without enough history.
 	//
 	// Examples: 280.00
@@ -3231,6 +3276,11 @@ type Budget struct {
 	//
 	// Examples: 199.50
 	Left string `json:"left"`
+
+	// MissingLimit No rate covers the limit. The limit and dependent figures remain native and are excluded from summaries.
+	//
+	// Examples: true
+	MissingLimit *bool `json:"missing_limit,omitempty"`
 
 	// Period The calendar month or the calendar year.
 	Period BudgetPeriod `json:"period"`
@@ -3282,6 +3332,11 @@ type BudgetInput struct {
 
 // BudgetList A page of Budget entries.
 type BudgetList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries.
 	Items []Budget `json:"items"`
 
@@ -9686,6 +9741,11 @@ type StatisticsTransaction struct {
 
 // StatisticsTransactionList A page of StatisticsTransaction entries.
 type StatisticsTransactionList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries of this page.
 	Items []StatisticsTransaction `json:"items"`
 
@@ -10451,6 +10511,9 @@ type ListBanksParams struct {
 
 // ListBudgetsParams defines parameters for ListBudgets.
 type ListBudgetsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListBudgetsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// SpaceId Only the budgets of this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
@@ -10460,6 +10523,9 @@ type ListBudgetsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListBudgetsParamsReporting defines parameters for ListBudgets.
+type ListBudgetsParamsReporting string
 
 // ListCategoriesParams defines parameters for ListCategories.
 type ListCategoriesParams struct {
@@ -10895,6 +10961,12 @@ type GetStatisticsParams struct {
 
 // ListStatisticsTransactionsParams defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParams struct {
+	// BudgetId In EUR reporting, restrict spending to the selected budget. A matching currency takes precedence over the EUR budget for the same space, category and period.
+	BudgetId *openapi_types.UUID `form:"budget_id,omitempty" json:"budget_id,omitempty"`
+
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListStatisticsTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 
@@ -10931,6 +11003,9 @@ type ListStatisticsTransactionsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListStatisticsTransactionsParamsReporting defines parameters for ListStatisticsTransactions.
+type ListStatisticsTransactionsParamsReporting string
 
 // ListTaxKindsParams defines parameters for ListTaxKinds.
 type ListTaxKindsParams struct {
@@ -12929,6 +13004,19 @@ func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBudgetsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "space_id" -------------
 
@@ -17055,6 +17143,32 @@ func (siw *ServerInterfaceWrapper) ListStatisticsTransactions(w http.ResponseWri
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListStatisticsTransactionsParams
+
+	// ------------- Optional query parameter "budget_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "budget_id", r.URL.Query(), &params.BudgetId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "budget_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "budget_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "account_id" -------------
 

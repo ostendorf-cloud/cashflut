@@ -29,7 +29,11 @@ func (a *api) ListBudgets(ctx context.Context, r gen.ListBudgetsRequestObject) (
 		return nil, err
 	}
 	defer leave()
-	rows, err := a.Budgets.List(ctx, userFrom(ctx).ID, r.Params.SpaceId)
+	reportEUR := r.Params.Reporting != nil
+	if reportEUR && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	rows, err := a.Budgets.Report(ctx, userFrom(ctx).ID, r.Params.SpaceId, reportEUR)
 	if err != nil {
 		return nil, err
 	}
@@ -37,13 +41,27 @@ func (a *api) ListBudgets(ctx context.Context, r gen.ListBudgetsRequestObject) (
 	for _, s := range budget.Summaries(rows) {
 		monthly = append(monthly, gen.BudgetSummary{SpaceId: s.SpaceID, Currency: s.Currency, Count: s.Count, Over: s.Over, Limits: s.Limits.FloatString(4), Available: s.Available.FloatString(4), Spent: s.Spent.FloatString(4), Remaining: s.Remaining.FloatString(4)})
 	}
+	excluded := 0
+	if len(rows) > 0 {
+		excluded = int(rows[0].TotalExcluded)
+	}
 	rows, next, err := page.Cut(r.Params.Limit, r.Params.Cursor, rows, func(b sqlcgen.ListBudgetsRow) uuid.UUID { return b.ID })
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListBudgets200JSONResponse{Monthly: &monthly, Items: []gen.Budget{}, NextCursor: next}
+	if reportEUR {
+		out.ExcludedBookings = &excluded
+	}
 	for _, b := range rows {
-		out.Items = append(out.Items, toBudget(b))
+		item := toBudget(b)
+		if reportEUR {
+			item.EnteredAmount, item.EnteredCurrency = &b.EnteredAmount, &b.EnteredCurrency
+			item.MissingLimit = &b.MissingLimit
+			n := int(b.ExcludedBookings)
+			item.ExcludedBookings = &n
+		}
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }

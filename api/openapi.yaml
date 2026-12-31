@@ -7689,6 +7689,14 @@ paths:
       summary: "The transactions behind a figure"
       description: "Newest first, each with what it counts in the view."
       parameters:
+        - name: "budget_id"
+          in: "query"
+          description: "In EUR reporting, restrict spending to the selected budget. A matching currency takes precedence over the EUR budget for the same space, category and period."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - $ref: "#/components/parameters/Reporting"
         - name: "account_id"
           in: "query"
           description: "Only bookings on this visible account. Omit for all accounts in the view."
@@ -7792,6 +7800,7 @@ paths:
       summary: "List budgets"
       description: "The budgets of the own spaces, or of one of them, with what is spent in the running month or year. Those of the person come first."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "space_id"
           in: "query"
           required: false
@@ -13924,6 +13933,23 @@ components:
       description: "A limit for a spending category and what of it is spent in the running period."
       required: ["id", "space_id", "category_id", "category_ids", "period", "currency", "amount", "carry_over", "carried", "available", "spent", "left", "expected", "state", "from", "to"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
+        entered_amount:
+          type: "string"
+          description: "The editable decimal limit before conversion, in EUR reporting."
+          examples: ["125.00"]
+        entered_currency:
+          type: "string"
+          description: "Currency of the editable limit in EUR reporting."
+          examples: ["USD"]
+        missing_limit:
+          type: "boolean"
+          description: "No rate covers the limit. The limit and dependent figures remain native and are excluded from summaries."
+          examples: [true]
         id:
           type: "string"
           description: "The id."
@@ -14016,6 +14042,11 @@ components:
       description: "A page of Budget entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
         monthly:
           type: "array"
           description: "Monthly budgets across all pages by space and currency."
@@ -16423,6 +16454,11 @@ components:
       description: "A page of StatisticsTransaction entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
         items:
           type: "array"
           description: "The entries of this page."

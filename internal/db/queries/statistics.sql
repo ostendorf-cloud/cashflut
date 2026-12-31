@@ -237,13 +237,14 @@ LIMIT CASE WHEN @all_history::boolean THEN NULL ELSE 5000 END;
 
 -- name: ListCountedTransactions :many
 -- The transactions behind a figure, newest first, each with what it counts.
+WITH eligible AS NOT MATERIALIZED (
 SELECT v.transaction_id,
        COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(
            CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END,
            v.currency, v.booking_date)::text END, '')::text AS counted_eur,
-       (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
+       (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date AS booked
 FROM report_transactions v
-WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END AND (@currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
+WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END AND (@report_eur::boolean OR @currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
   AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
   AND v.booking_date >= CAST(CAST(@from_month AS text) AS date)
   AND v.booking_date < CAST(CAST(@to_month AS text) AS date) + interval '1 month'
@@ -252,9 +253,24 @@ WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS
   AND (NOT @unsorted::boolean OR v.main_id IS NULL)
   AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('counterparty')::text IS NULL OR lower(v.counterparty_name) = lower(btrim(sqlc.narg('counterparty')::text)))
-  AND (sqlc.narg('after_date')::text IS NULL
-       OR (v.booking_date, v.transaction_id) < (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
-ORDER BY v.booking_date DESC, v.transaction_id DESC
+  AND (sqlc.narg('budget_id')::uuid IS NULL OR EXISTS (
+      SELECT FROM budgets b JOIN spaces s ON s.id = b.space_id JOIN categories c ON c.id = b.category_id
+      WHERE b.id = sqlc.narg('budget_id') AND v.side = 'spending'
+        AND v.view = CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END
+        AND (b.category_id IN (v.main_id,v.sub_id) OR (s.kind = 'personal' AND EXISTS (
+            SELECT FROM categories h JOIN space_members m ON m.space_id = h.space_id
+            WHERE m.user_id = @user_id AND m.kind = 'household' AND h.key = c.key AND h.id IN (v.main_id,v.sub_id))))
+        AND (b.currency = v.currency OR (b.currency = 'EUR' AND NOT EXISTS (
+            SELECT FROM budgets other WHERE other.space_id = b.space_id AND other.category_id = b.category_id
+            AND other.period = b.period AND other.currency = v.currency)))
+  ))
+)
+SELECT v.transaction_id, v.counted_eur, v.counted_amount, v.booked::text AS booking_date,
+       CASE WHEN @report_eur::boolean THEN (SELECT count(DISTINCT e.transaction_id) FROM eligible e WHERE e.counted_eur = '') ELSE 0 END::bigint AS excluded_bookings
+FROM eligible v
+WHERE (sqlc.narg('after_date')::text IS NULL
+       OR (v.booked, v.transaction_id) < (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
+ORDER BY v.booked DESC, v.transaction_id DESC
 LIMIT @max_rows;
 
 -- name: ListPeriodCategorySums :many

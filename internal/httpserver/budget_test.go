@@ -521,3 +521,40 @@ func TestBudgetSummariesAcrossPages(t *testing.T) {
 		t.Fatalf("missing summaries %v", want)
 	}
 }
+
+func TestEuroBudgetPrecedence(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	usd := p.newAccount("Dollars", "USD", "")
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	p.book(usd.Id, "2025-06-02", "-45", "Shop", category)
+	const day = "2025-06-15"
+	euro := p.budgetOn(day, category, "monthly", "EUR", "100", false)
+	p.budgetOn(day, category, "monthly", "GBP", "100", false)
+	service := f.budgetsOn(t, day)
+	check := func(id uuid.UUID, spent string, excluded int64) {
+		t.Helper()
+		rows, err := service.Report(t.Context(), p.me.Id, nil, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			if row.ID == id {
+				if row.Currency != "EUR" || fixed(t, row.Spent) != spent || row.ExcludedBookings != excluded {
+					t.Fatal("incorrect spending assignment")
+				}
+				return
+			}
+		}
+		t.Fatal("missing budget")
+	}
+	check(euro.ID, "0.00", 1)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25)")
+	check(euro.ID, "36.00", 0)
+	p.budgetOn(day, category, "yearly", "USD", "125", false)
+	check(euro.ID, "36.00", 0)
+	native := p.budgetOn(day, category, "monthly", "USD", "125", false)
+	check(euro.ID, "0.00", 0)
+	check(native.ID, "36.00", 0)
+}

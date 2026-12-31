@@ -10,6 +10,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
@@ -91,7 +92,10 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 	}
 	defer leave()
 	p := r.Params
-	f := statistics.Filter{
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	f := statistics.Filter{ReportEUR: p.Reporting != nil, BudgetID: p.BudgetId,
 		View: string(p.View), Currency: p.Currency, Figure: string(p.Figure), From: p.From, To: p.To,
 		Unsorted: p.Unsorted != nil && *p.Unsorted, Counterparty: p.Counterparty, SpaceID: p.SpaceId, AccountID: p.AccountId, Limit: p.Limit, Cursor: p.Cursor,
 	}
@@ -103,8 +107,15 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 		return nil, err
 	}
 	out := gen.ListStatisticsTransactions200JSONResponse{Items: []gen.StatisticsTransaction{}, NextCursor: next}
+	if f.ReportEUR {
+		n := 0
+		if len(items) > 0 {
+			n = int(items[0].Excluded)
+		}
+		out.ExcludedBookings = &n
+	}
 	for _, item := range items {
-		out.Items = append(out.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted})
+		out.Items = append(out.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted, CountedEur: optional(item.CountedEUR)})
 	}
 	return out, nil
 }

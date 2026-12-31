@@ -69,6 +69,7 @@ type Currency struct {
 
 // Item is a transaction behind a figure.
 type Item struct {
+	Excluded    int64
 	Transaction sqlcgen.ListTransactionsRow
 	// Counted is what it counts in the view.
 	Counted    string
@@ -77,6 +78,8 @@ type Item struct {
 
 // Filter says which transactions make up a figure. The months are YYYY-MM, both included.
 type Filter struct {
+	ReportEUR                        bool
+	BudgetID                         *uuid.UUID
 	View, Currency, Figure, From, To string
 	// CategoryIDs takes the subcategories of a main category with it.
 	CategoryIDs []uuid.UUID
@@ -249,6 +252,14 @@ func (f Filter) params(userID uuid.UUID) (p sqlcgen.ListCountedTransactionsParam
 		UserID: userID, View: f.View, Currency: f.Currency, Sides: sides[f.Figure], Unsorted: f.Unsorted, SpaceID: f.SpaceID, AccountID: f.AccountID,
 		MaxRows: int32(limit + 1), //nolint:gosec // At most 201.
 	}
+	if f.BudgetID != nil && !f.ReportEUR {
+		return p, 0, fault.Invalid
+	}
+	if f.ReportEUR {
+		p.ReportEur = true
+		p.Currency = ""
+		p.BudgetID = f.BudgetID
+	}
 	if p.FromMonth, err = firstDay(f.From); err != nil {
 		return p, 0, err
 	}
@@ -324,7 +335,7 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 	}
 	// Both lists are ordered by booking date and ID.
 	for _, t := range rows {
-		items = append(items, Item{Transaction: t, Counted: amounts[t.ID].CountedAmount, CountedEUR: amounts[t.ID].CountedEur})
+		items = append(items, Item{Excluded: amounts[t.ID].ExcludedBookings, Transaction: t, Counted: amounts[t.ID].CountedAmount, CountedEUR: amounts[t.ID].CountedEur})
 	}
 	return items, next, nil
 }

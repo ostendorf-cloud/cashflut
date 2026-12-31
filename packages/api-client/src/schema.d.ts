@@ -9136,6 +9136,26 @@ export interface components {
         /** @description A limit for a spending category and what of it is spent in the running period. */
         Budget: {
             /**
+             * @description Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+             * @example 1
+             */
+            excluded_bookings?: number;
+            /**
+             * @description The editable decimal limit before conversion, in EUR reporting.
+             * @example 125.00
+             */
+            entered_amount?: string;
+            /**
+             * @description Currency of the editable limit in EUR reporting.
+             * @example USD
+             */
+            entered_currency?: string;
+            /**
+             * @description No rate covers the limit. The limit and dependent figures remain native and are excluded from summaries.
+             * @example true
+             */
+            missing_limit?: boolean;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01970000-0000-7000-8000-000000000001
@@ -9254,6 +9274,11 @@ export interface components {
         };
         /** @description A page of Budget entries. */
         BudgetList: {
+            /**
+             * @description Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+             * @example 1
+             */
+            excluded_bookings?: number;
             /** @description Monthly budgets across all pages by space and currency. */
             monthly?: components["schemas"]["BudgetSummary"][];
             /** @description The entries. */
@@ -11602,6 +11627,11 @@ export interface components {
         };
         /** @description A page of StatisticsTransaction entries. */
         StatisticsTransactionList: {
+            /**
+             * @description Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+             * @example 1
+             */
+            excluded_bookings?: number;
             /** @description The entries of this page. */
             items: components["schemas"]["StatisticsTransaction"][];
             /**
@@ -19514,6 +19544,13 @@ export interface operations {
         parameters: {
             query: {
                 /**
+                 * @description In EUR reporting, restrict spending to the selected budget. A matching currency takes precedence over the EUR budget for the same space, category and period.
+                 * @example 01970000-0000-7000-8000-000000000001
+                 */
+                budget_id?: string;
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+                /**
                  * @description Only bookings on this visible account. Omit for all accounts in the view.
                  * @example 01970000-0000-7000-8000-000000000001
                  */
@@ -19600,6 +19637,8 @@ export interface operations {
     listBudgets: {
         parameters: {
             query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
                 /**
                  * @description Only the budgets of this space.
                  * @example 01970000-0000-7000-8000-000000000001
