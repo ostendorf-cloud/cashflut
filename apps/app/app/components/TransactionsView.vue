@@ -329,7 +329,7 @@ onMounted(async () => {
       <form
         role="search"
         :aria-label="t('transactions.filter.label')"
-        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:justify-start lg:grid-cols-[minmax(12rem,520px)_minmax(9rem,12rem)_12rem_max-content]"
+        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 lg:justify-start lg:grid-cols-[minmax(12rem,520px)_minmax(8rem,10rem)_10rem_max-content]"
         @submit.prevent="change({ q: search })"
       >
         <label class="relative min-w-0 max-lg:col-span-full"
@@ -402,7 +402,7 @@ onMounted(async () => {
 
     <PendingRows :items="pendingRows" :failed="pendingFailed" show-account @retry="pending.refetch()" />
     <section v-if="rows.length > 0" class="flex flex-col gap-3">
-      <h2 v-if="hasPending" class="font-semibold">{{ t('transactions.booked') }}</h2>
+      <h2 v-if="hasPending" class="sr-only">{{ t('transactions.booked') }}</h2>
       <div role="status" :class="{ 'sr-only': !reports.length }">
         <UiAlert v-if="reports.length > 0">
           <UiAlertDescription>
