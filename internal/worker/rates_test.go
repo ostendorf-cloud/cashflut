@@ -52,7 +52,7 @@ func TestRateRefresh(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		amounts, err := sqlcgen.New(pool).ValueAmounts(ctx, sqlcgen.ValueAmountsParams{Amounts: []string{"-45", "100"}, Currencies: []string{"USD", "EUR"}, Days: []string{"2025-01-04", "2025-01-04"}})
-		if err != nil || len(amounts) != 2 || amounts[0].Eur != want || amounts[1].Eur != "100.00" {
+		if err != nil || len(amounts) != 2 || amounts[0] != want || amounts[1] != "100.00" {
 			t.Fatal("unexpected valuation", err)
 		}
 	}

@@ -38,7 +38,7 @@ func (b *Batch) Value(ctx context.Context, q *sqlcgen.Queries) error {
 		return fmt.Errorf("incomplete valuation result")
 	}
 	for i, row := range values {
-		b.apply[i](row.Eur)
+		b.apply[i](row)
 	}
 	return nil
 }

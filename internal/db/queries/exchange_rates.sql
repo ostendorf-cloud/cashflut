@@ -16,6 +16,9 @@ UPDATE exchange_rates SET updated_at = now()
 WHERE id = (SELECT e.id FROM exchange_rates e ORDER BY e.rate_date DESC, e.currency LIMIT 1);
 
 -- name: ValueAmounts :many
-SELECT r.n::bigint AS position, COALESCE(cashflut_eur((@amounts::text[])[n]::numeric, (@currencies::text[])[n], (@days::text[])[n]::date)::text, '')::text AS eur
-FROM generate_subscripts(@amounts::text[], 1) AS r(n)
-ORDER BY r.n;
+WITH inputs AS (
+    SELECT unnest(@amounts::text[]) AS amount, unnest(@currencies::text[]) AS currency,
+           unnest(@days::text[]) AS day, generate_series(1,cardinality(@amounts::text[])) AS n
+)
+SELECT COALESCE(cashflut_eur(i.amount::numeric,i.currency,i.day::date)::text,'')::text AS eur
+FROM inputs i ORDER BY i.n;

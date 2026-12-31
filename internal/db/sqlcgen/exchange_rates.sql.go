@@ -60,9 +60,12 @@ func (q *Queries) MarkRateImport(ctx context.Context) error {
 }
 
 const valueAmounts = `-- name: ValueAmounts :many
-SELECT r.n::bigint AS position, COALESCE(cashflut_eur(($1::text[])[n]::numeric, ($2::text[])[n], ($3::text[])[n]::date)::text, '')::text AS eur
-FROM generate_subscripts($1::text[], 1) AS r(n)
-ORDER BY r.n
+WITH inputs AS (
+    SELECT unnest($1::text[]) AS amount, unnest($2::text[]) AS currency,
+           unnest($3::text[]) AS day, generate_series(1,cardinality($1::text[])) AS n
+)
+SELECT COALESCE(cashflut_eur(i.amount::numeric,i.currency,i.day::date)::text,'')::text AS eur
+FROM inputs i ORDER BY i.n
 `
 
 type ValueAmountsParams struct {
@@ -71,24 +74,19 @@ type ValueAmountsParams struct {
 	Days       []string
 }
 
-type ValueAmountsRow struct {
-	Position int64
-	Eur      string
-}
-
-func (q *Queries) ValueAmounts(ctx context.Context, arg ValueAmountsParams) ([]ValueAmountsRow, error) {
+func (q *Queries) ValueAmounts(ctx context.Context, arg ValueAmountsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, valueAmounts, arg.Amounts, arg.Currencies, arg.Days)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ValueAmountsRow{}
+	items := []string{}
 	for rows.Next() {
-		var i ValueAmountsRow
-		if err := rows.Scan(&i.Position, &i.Eur); err != nil {
+		var eur string
+		if err := rows.Scan(&eur); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, eur)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

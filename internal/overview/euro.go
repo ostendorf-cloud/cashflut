@@ -47,13 +47,13 @@ func Euro(ctx context.Context, pool *pgxpool.Pool, today time.Time, native []Cur
 	sum := new(big.Rat)
 	for i, v := range values {
 		line := &total.Lines[positions[i]]
-		line.Amount = v.Eur
-		if v.Eur == "" {
+		line.Amount = v
+		if v == "" {
 			line.MissingRate = true
 			total.unavailable = true
 			continue
 		}
-		amount, ok := new(big.Rat).SetString(v.Eur)
+		amount, ok := new(big.Rat).SetString(v)
 		if !ok {
 			return nil, errNumber
 		}
