@@ -1744,6 +1744,9 @@ func TestRecurringPageSeparatesHousehold(t *testing.T) {
 			a.get("/v1/recurring"+query, &result)
 			csv := a.send(http.MethodGet, "/v1/exports/recurring"+query, nil)
 			want := view == "household"
+			if !want && mode == "share" && (result.Confirmed == nil || len(*result.Confirmed) != 1 || (*result.Confirmed)[0].Fixed != "10.00") {
+				t.Fatal("personal figures lost the shared cost")
+			}
 			if (len(*result.Rows) > 0) != want || csv.Code != 200 || strings.Contains(csv.Body.String(), "Shared bill") != want {
 				t.Fatalf("unexpected %s rows in %s mode", view, mode)
 			}

@@ -177,9 +177,8 @@ func group(in Signals, f Filter) Report {
 		}
 	}
 	add := func(state State, income, estimate bool) {
-		if f.Layout == "page" && f.Scope == Person && state.Household && state.HouseholdDestination == nil {
-			return
-		}
+		// Shared payments still contribute to the personal figures in share mode.
+		sharedOnly := f.Layout == "page" && f.Scope == Person && state.Household && state.HouseholdDestination == nil
 		if state.Ended || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
 			return
 		}
@@ -208,7 +207,7 @@ func group(in Signals, f Filter) Report {
 			return
 		}
 		if state.final(state.NextDue()) {
-			if f.Layout == "page" && !income && !estimate && f.Direction != "income" {
+			if !sharedOnly && f.Layout == "page" && !income && !estimate && f.Direction != "income" {
 				out.PaidUpContractIDs = append(out.PaidUpContractIDs, state.ID)
 			}
 			return
@@ -219,7 +218,7 @@ func group(in Signals, f Filter) Report {
 		} else if confirmed[state.Currency] == nil {
 			confirmed[state.Currency] = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
 		}
-		if income && f.Direction == "cost" || !income && f.Direction == "income" {
+		if sharedOnly || income && f.Direction == "cost" || !income && f.Direction == "income" {
 			return
 		}
 		key := Cadence{income, state.Currency, state.Interval, state.IntervalUnit, state.IntervalCount}

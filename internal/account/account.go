@@ -546,6 +546,7 @@ type Split struct {
 	Members, People []ShareInput
 }
 
+// UpdateShares replaces complete allocations together without moving any accounts.
 func (s *Service) UpdateShares(ctx context.Context, userID, householdID uuid.UUID, splits []Split) error {
 	if len(splits) == 0 {
 		return fault.SharesInvalid
