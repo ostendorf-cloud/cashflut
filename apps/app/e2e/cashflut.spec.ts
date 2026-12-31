@@ -4546,7 +4546,7 @@ test.describe('when a budget change fails', () => {
     await expect(dialog.getByRole('alert')).toBeVisible()
     await expect(limit).toHaveValue('875')
     await save.click()
-    await expect(dialog).toBeHidden()
+    await expect(dialog).toHaveCount(0)
     expect(await sent(request)).toMatchObject({ amount: '875' })
   })
 })
