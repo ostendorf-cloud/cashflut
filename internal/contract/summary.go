@@ -83,9 +83,10 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 		}
 		once, dues := s.expected(scope, out.Until)
 		for _, due := range dues {
-			total.expected.Add(total.expected, once)
+			dueAmount := s.dueAmount(due, once)
+			total.expected.Add(total.expected, dueAmount)
 			out.Expected = append(out.Expected, Expected{
-				ContractID: s.ID, Name: s.Name, Amount: once.FloatString(2), Currency: s.Currency, Due: due, Saving: s.Saving,
+				ContractID: s.ID, Name: s.Name, Amount: dueAmount.FloatString(2), Currency: s.Currency, Due: due, Saving: s.Saving,
 			})
 		}
 	}

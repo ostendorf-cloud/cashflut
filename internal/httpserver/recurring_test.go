@@ -1252,6 +1252,29 @@ func TestMemberContributionSchedule(t *testing.T) {
 	if s := a.summary("person"); len(s.Totals) != 1 || s.Totals[0].FixedPerMonth != "800.00" {
 		t.Fatal("summary differs from contribution row")
 	}
+	a.manualAccount("Own", "cash", "1000")
+	var overview gen.MoneyOverview
+	a.get("/v1/overview", &overview)
+	if len(overview.Currencies) != 1 || text(overview.Currencies[0].Remaining) != "200.00" {
+		t.Fatal("receipt-only schedule was not deducted from personal cash")
+	}
+	a.addRule(a.category(h.Id, "contributions").Id, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
+	a.enter(joint.Id, "300", "Home", "Deposit")
+	a.get("/v1/overview", &overview)
+	if len(overview.Currencies) != 1 || text(overview.Currencies[0].Remaining) != "500.00" {
+		t.Fatal("expected only the outstanding contribution")
+	}
+	if summary := a.summary("person"); len(summary.Totals) != 1 || summary.Totals[0].Expected != "500.00" {
+		t.Fatal("summary included settled amount")
+	}
+	a.book(joint.Id, today(), "-50", "Shared charge")
+	signals, err := contract.New(f.pool, f.clock.Now).SignalsAt(t.Context(), a.me.Id, f.clock.Now())
+	if len(signals.Charges) != 0 {
+		t.Fatal("household charge reached personal alerts")
+	}
+	if err != nil || len(signals.Payments) != 1 || signals.Payments[0].Amount.Cmp(big.NewRat(500, 1)) != 0 {
+		t.Fatal("alert and overview disagree", err)
+	}
 }
 
 func TestRecurringHouseholdTransfers(t *testing.T) {

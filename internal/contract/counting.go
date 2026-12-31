@@ -52,6 +52,7 @@ func (in *Signals) countHousehold(user uuid.UUID, payments bool) {
 		return
 	}
 	db.ExcludeHouseholdBalances(in.Accounts)
+	in.Charges = slices.DeleteFunc(in.Charges, func(c *Charge) bool { _, shared := names[c.AccountID]; return shared })
 	shared := func(s State) bool { return s.Household }
 	in.States = slices.DeleteFunc(in.States, shared)
 	in.Estimates = slices.DeleteFunc(in.Estimates, shared)

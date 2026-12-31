@@ -428,7 +428,7 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view string) (out F
 	eligible := func(items []contract.Payment) map[string][]contract.Payment {
 		payments := map[string][]contract.Payment{}
 		for _, p := range items {
-			if !interestTargets[p.Target] && got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}] {
+			if !interestTargets[p.Target] && (p.ReceiptOnly || got.eligible[goal.AccountKey{ID: p.AccountID, Currency: p.Currency}]) {
 				payments[p.Currency] = append(payments[p.Currency], p)
 			}
 		}
