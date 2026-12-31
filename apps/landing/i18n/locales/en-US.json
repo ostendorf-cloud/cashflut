@@ -54,7 +54,7 @@
     },
     "household": {
       "title": "Household with shares",
-      "text": "Include people without giving them access. Compare contributions with each person’s share of costs and see which payments are overdue. Private accounts stay private."
+      "text": "Choose whether your personal figures include your share of household costs and balances or your own contributions. Compare costs with payments, including those of people without access."
     },
     "categories": {
       "title": "Categories and statistics",
