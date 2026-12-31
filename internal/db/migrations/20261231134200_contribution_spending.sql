@@ -1,30 +1,14 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- +goose Up
--- +goose StatementBegin
-CREATE OR REPLACE FUNCTION cashflut_private_matches(p_space_id uuid)
-RETURNS TABLE(transaction_id uuid, user_id uuid)
-LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, public
-AS $$
-    WITH owners AS (
-        SELECT public.cashflut_iban(a.iban) AS iban, CASE WHEN count(DISTINCT h.user_id) = 1
-            THEN min(h.user_id::text)::uuid END AS member_id
-        FROM public.space_members h
-        JOIN public.space_members p ON p.user_id = h.user_id AND p.kind = 'personal'
-        JOIN public.accounts a ON a.space_id = p.space_id AND a.enabled
-        WHERE h.space_id = p_space_id AND h.kind = 'household'
-          AND public.cashflut_iban(a.iban) <> ''
-        GROUP BY public.cashflut_iban(a.iban)
-    )
-    SELECT t.id, o.member_id
-    FROM public.transactions t JOIN owners o ON public.cashflut_iban(t.counterparty_iban) = o.iban
-    WHERE t.space_id = p_space_id
-      AND (t.source = 'bank' OR (t.source = 'import' AND t.matched_key IS NOT NULL))
-      AND NOT EXISTS (
-          SELECT 1 FROM public.accounts a
-          WHERE a.space_id = p_space_id AND public.cashflut_iban(a.iban) = o.iban)
-$$;
--- +goose StatementEnd
+-- A private switch affects only this viewer. Shared attribution still checks all owners.
+CREATE VIEW disabled_personal_ibans WITH (security_invoker = true) AS
+SELECT cashflut_iban(a.iban) AS iban
+FROM accounts a JOIN spaces s ON s.id = a.space_id
+WHERE s.kind = 'personal' AND cashflut_iban(a.iban) <> ''
+GROUP BY cashflut_iban(a.iban)
+HAVING NOT bool_or(a.enabled);
+GRANT SELECT ON disabled_personal_ibans TO cashflut_app;
 
 CREATE VIEW report_transactions WITH (security_invoker = true) AS
 WITH destinations AS (
@@ -41,6 +25,7 @@ WITH destinations AS (
            CASE WHEN b.kind = 'personal' THEN d.account_id
                 WHEN c.kind = 'contribution' AND b.user_id = cashflut_current_user()
                   AND (m.user_id = b.user_id OR hp.user_id = b.user_id)
+                  AND cashflut_iban(b.counterparty_iban) NOT IN (SELECT iban FROM disabled_personal_ibans)
                   AND (m.transaction_id IS NULL OR m.user_id IS NOT DISTINCT FROM b.user_id)
                   AND (hp.id IS NULL OR hp.user_id IS NOT DISTINCT FROM b.user_id) THEN b.account_id END AS destination,
            CASE WHEN b.kind = 'personal' THEN b.amount ELSE -b.amount END AS flow
@@ -119,31 +104,6 @@ SELECT user_id, view, transaction_id, booking_date, currency, amount, side, main
 FROM report_transactions WHERE view <> 'scoped';
 
 -- +goose Down
--- +goose StatementBegin
-CREATE OR REPLACE FUNCTION cashflut_private_matches(p_space_id uuid)
-RETURNS TABLE(transaction_id uuid, user_id uuid)
-LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, public
-AS $$
-    WITH owners AS (
-        SELECT public.cashflut_iban(a.iban) AS iban, CASE WHEN count(DISTINCT h.user_id) = 1
-            THEN min(h.user_id::text)::uuid END AS member_id
-        FROM public.space_members h
-        JOIN public.space_members p ON p.user_id = h.user_id AND p.kind = 'personal'
-        JOIN public.accounts a ON a.space_id = p.space_id
-        WHERE h.space_id = p_space_id AND h.kind = 'household'
-          AND public.cashflut_iban(a.iban) <> ''
-        GROUP BY public.cashflut_iban(a.iban)
-    )
-    SELECT t.id, o.member_id
-    FROM public.transactions t JOIN owners o ON public.cashflut_iban(t.counterparty_iban) = o.iban
-    WHERE t.space_id = p_space_id
-      AND (t.source = 'bank' OR (t.source = 'import' AND t.matched_key IS NOT NULL))
-      AND NOT EXISTS (
-          SELECT 1 FROM public.accounts a
-          WHERE a.space_id = p_space_id AND public.cashflut_iban(a.iban) = o.iban)
-$$;
--- +goose StatementEnd
-
 CREATE OR REPLACE VIEW counted_transactions WITH (security_invoker = true) AS
 WITH parts AS (
     SELECT b.user_id, 'person'::text AS view, b.id AS transaction_id, b.booking_date, b.currency,
@@ -174,3 +134,4 @@ LEFT JOIN categories parent ON parent.id = c.parent_id
 WHERE p.amount <> 0 AND c.kind IS DISTINCT FROM 'transfer'
   AND (p.view = 'household' OR c.kind IS DISTINCT FROM 'contribution');
 DROP VIEW report_transactions;
+DROP VIEW disabled_personal_ibans;

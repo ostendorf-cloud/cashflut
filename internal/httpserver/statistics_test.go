@@ -835,15 +835,35 @@ func TestReceiptOwner(t *testing.T) {
 	}
 	check(a, 1)
 	check(b, 0)
+	comparison := func() []gen.HouseholdComparison {
+		t.Helper()
+		var lines []gen.HouseholdComparison
+		b.get("/v1/households/"+h.Id.String()+"/comparison?month=2025-06", &lines)
+		return lines
+	}
+	before, lines := b.transaction(tx.Id), comparison()
+	if before.MatchedUserId == nil || *before.MatchedUserId != a.me.Id || len(lines) == 0 {
+		t.Fatal("missing shared attribution")
+	}
+	for _, enabled := range []bool{false, true} {
+		f.exec(t, "UPDATE accounts SET enabled=$1 WHERE id=$2", enabled, own.Id)
+		if !cmp.Equal(before, b.transaction(tx.Id)) || !cmp.Equal(lines, comparison()) {
+			t.Fatal("shared attribution changed")
+		}
+		if enabled {
+			check(a, 1)
+		} else {
+			check(a, 0)
+		}
+		check(b, 0)
+	}
 	other := b.newAccount("Other", "EUR", giroIBAN)
 	check(a, 0)
 	check(b, 0)
 	f.exec(t, "UPDATE accounts SET enabled=false WHERE id=$1", other.Id)
-	check(a, 1)
-	check(b, 0)
-	f.exec(t, "UPDATE accounts SET enabled=false WHERE id=$1", own.Id)
 	check(a, 0)
-	f.exec(t, "UPDATE accounts SET enabled=true WHERE id=$1", own.Id)
+	check(b, 0)
+	f.exec(t, "UPDATE accounts SET iban=NULL WHERE id=$1", other.Id)
 	a.commit(joint.Id.String(), csvFile([3]string{"2025-06-04", "900", "Home"}), 1)
 	f.exec(t, "UPDATE transactions SET category_source='manual',category_id=$1,counterparty_iban=$2 WHERE source='import'", cat, giroIBAN)
 	check(a, 1)
