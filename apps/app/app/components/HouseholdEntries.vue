@@ -247,7 +247,7 @@ async function changePicture(id: string, file?: File) {
               class="mt-2 flex justify-between gap-2 border-t pt-3"
             >
               <dt>{{ t('counting.settle', { from, to }) }}</dt>
-              <dd class="font-semibold">{{ money(amount, currency) }}</dd>
+              <dd class="font-semibold whitespace-nowrap">{{ money(amount, currency) }}</dd>
             </div>
           </template>
           <div v-else-if="first.balance" class="mt-2 flex justify-between gap-2 border-t pt-3">
