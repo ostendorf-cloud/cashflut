@@ -680,6 +680,17 @@ function act(action: string) {
       },
     ]
   }
+  if (action === 'joint-only' || action === 'mixed-income') {
+    const joint = {
+      ...receipts[0]!,
+      id: id(counter++),
+      name: 'Joint rent',
+      account_id: id(103),
+      account: 'Joint account',
+    }
+    receipts = action === 'joint-only' ? [joint] : [...receipts, joint]
+  }
+  if (action === 'contributions') counting = 'contributions'
   if (action === 'shared-income') {
     const account = state.accounts.find((a) => a.id === id(103))!
     const income: Schemas['RecurringRow'] = {
@@ -1136,7 +1147,7 @@ createServer(async (request, response) => {
     }
     return send(response, 204)
   }
-  if (resource === 'recurring') {
+  if (resource === 'recurring' || (resource === 'exports' && item === 'recurring')) {
     const q = url.searchParams
     const household = q.get('view') === 'household'
     const demo = state.contracts.some((c) => c.id === id(813))
@@ -1249,6 +1260,12 @@ createServer(async (request, response) => {
       )
       .filter((row) => !q.get('direction') || row.direction === q.get('direction'))
       .sort((a, b) => a.direction.localeCompare(b.direction) || a.next_due_on.localeCompare(b.next_due_on))
+    if (resource === 'exports') {
+      response.writeHead(200, { 'Content-Type': 'text/csv' })
+      return response.end(
+        ['direction,name', ...rows.map((row) => [row.direction, row.name].join(','))].join('\n'),
+      )
+    }
     const sum = (direction: string) =>
       entries
         .filter((r) => !r.estimate && r.direction === direction)
@@ -1286,7 +1303,7 @@ createServer(async (request, response) => {
               interval: first.interval,
               amount: first.amount,
               monthly: first.monthly,
-              items: receipts,
+              items: rows.filter((row) => row.direction === 'income'),
             },
           ]
         : [],
@@ -1301,12 +1318,10 @@ createServer(async (request, response) => {
             },
           ]
         : [],
-      dismissed: dismissedIncome,
+      dismissed: dismissedIncome.filter((r) =>
+        state.accounts.some((a) => a.id === r.account_id && (a.space.id === householdSpace.id) === household),
+      ),
     })
-  }
-  if (resource === 'exports' && item === 'recurring') {
-    response.writeHead(200, { 'Content-Type': 'text/csv' })
-    return response.end('direction,name\nincome,Salary')
   }
   if (resource === 'overview') {
     const month = url.searchParams.get('month')!
@@ -1940,7 +1955,14 @@ createServer(async (request, response) => {
     if (short) {
       for (const entry of forecast.currencies) {
         Object.assign(entry, {
-          suggest_income: receipts.some((r) => r.estimate && r.currency === entry.currency),
+          suggest_income: receipts.some(
+            (r) =>
+              r.estimate &&
+              r.currency === entry.currency &&
+              (view === 'household'
+                ? r.account_id === id(103)
+                : counting === 'share' || r.account_id !== id(103)),
+          ),
           schedule: [],
           receipts_per_month: undefined,
           full_months: 1,

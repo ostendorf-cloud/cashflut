@@ -215,7 +215,7 @@ func group(in Signals, f Filter) Report {
 		e.Monthly = round2(new(big.Rat).Quo(new(big.Rat).Mul(part, state.perYear()), big.NewRat(12, 1)))
 		if !estimate {
 			sumEntry(confirmed, e, income)
-		} else if confirmed[state.Currency] == nil {
+		} else if !sharedOnly && confirmed[state.Currency] == nil {
 			confirmed[state.Currency] = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
 		}
 		if sharedOnly || income && f.Direction == "cost" || !income && f.Direction == "income" {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFile } from 'node:fs/promises'
 import { alex, id as sampleId, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
@@ -738,6 +739,49 @@ test.describe('signed in', () => {
       await checkOrder()
     }
   })
+
+  for (const mode of ['share', 'contributions']) {
+    test('reviews estimates and exports each scope in ' + mode, async ({ page, request }) => {
+      if (mode === 'contributions') await mock(request, mode)
+      for (const fixture of ['personal-only', 'joint-only', 'mixed-income']) {
+        await mock(request, 'short-history')
+        if (fixture !== 'personal-only') await mock(request, fixture)
+        await page.goto('/en-US/forecast')
+        await expect(page.getByText('No forecast yet.')).toBeVisible()
+        const links = page.getByRole('link', { name: /Review income suggestions/ })
+        const personal = fixture !== 'joint-only'
+        const shared = mode === 'share' && fixture !== 'personal-only'
+        await expect(links).toHaveCount(Number(personal) + Number(shared))
+        if (personal || shared) {
+          await links.last().click()
+          await expect(
+            page.getByRole('button', { name: shared ? 'Confirm Joint rent' : 'Confirm New salary' }),
+          ).toBeVisible()
+        }
+      }
+      await page.goto('/en-US/contracts')
+      await expect(page.getByRole('heading', { name: '3 suggestions' })).toBeVisible()
+      await page.getByRole('button', { name: 'Dismiss New salary' }).click()
+      await page.getByRole('button', { name: 'Dismiss Bike Insurance' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Reject' }).click()
+      await expect(page.getByText('Rejected suggestions (2)')).toBeVisible()
+      await expect(page.getByText('Ended contracts (1)')).toBeVisible()
+      for (const scope of ['Household', 'Personal']) {
+        await page.getByRole('button', { name: scope, exact: true }).click()
+        const home = scope === 'Household'
+        const name = home ? 'Home internet' : 'Phone plan'
+        await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+        await expect(page.getByText(/Rejected suggestions/)).toHaveCount(home ? 0 : 1)
+        await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+        await expect(page).toHaveURL(/direction=cost/)
+        const download = page.waitForEvent('download')
+        await page.getByRole('button', { name: 'List options' }).click()
+        await page.getByRole('menuitemradio', { name: 'Download CSV' }).click()
+        expect(await readFile(await (await download).path(), 'utf8')).toBe('direction,name\ncost,' + name)
+        await page.getByRole('button', { name: 'All', exact: true }).click()
+      }
+    })
+  }
 
   test('uses the same row and panel for both directions', async ({ page, request }) => {
     await mock(request, 'short-history')
