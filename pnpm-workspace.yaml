@@ -17,9 +17,7 @@ allowBuilds:
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
   # and pnpm refuses the install when a build script is not allowed.
   vue-demi: true
-# Inline sign-in and page frames ship in this release.
 minimumReleaseAgeExclude:
-  - '@ostendorf-cloud/ui@0.16.0'
   # Shared account pages and grouped navigation.
   - '@ostendorf-cloud/ui@0.18.0'
   - '@ostendorf-cloud/ui@0.19.0'

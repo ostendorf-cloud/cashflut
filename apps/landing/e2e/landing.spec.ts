@@ -73,6 +73,7 @@ const languages = [
     composeNote: 'Try Compose on your own machine. It uses stubs for sign-in and banking.',
     heading: 'The accounts of your household, on your own server',
     imprint: 'Imprint',
+    disputes: 'dispute resolution proceedings',
     privacy: 'Privacy',
     missing: 'No details about the operator are set for this website.',
     docs: 'Read the documentation',
@@ -92,6 +93,7 @@ const languages = [
       'Probiere Compose auf deinem Rechner aus. Dabei ersetzen Attrappen die Anmeldung und die Bank.',
     heading: 'Die Konten deines Haushalts, auf deinem eigenen Server',
     imprint: 'Impressum',
+    disputes: 'Streitbeilegungsverfahren',
     privacy: 'Datenschutz',
     missing: 'Für diese Website sind keine Angaben zum Betreiber hinterlegt.',
     docs: 'Dokumentation lesen',
@@ -259,6 +261,11 @@ for (const language of languages) {
         await expect(page.getByRole('main')).toContainText('Erika Beispiel')
         await expect(page.getByRole('main')).not.toContainText(language.missing)
       }
+    })
+
+    test('shows the note on consumer dispute resolution in the imprint', async ({ page }) => {
+      await page.goto(`/${locale}/imprint/`)
+      await expect(page.getByRole('main')).toContainText(language.disputes)
     })
 
     test('names the copies at Hetzner with their days', async ({ page }) => {
