@@ -55,22 +55,11 @@ const comparisons = computed(() => {
   return [...new Set(rows.map((r) => r.currency))].map((currency) => {
     const lines = rows.filter((r) => r.currency === currency)
     const first = lines[0]!
-    const from = lines.find((r) => r.difference && isNegative(r.difference))
-    const to = lines.find((r) => r.difference && !isNegative(r.difference))
-    const settlement =
-      lines.length === 2 &&
-      from?.name &&
-      to?.name &&
-      from.difference &&
-      to.difference &&
-      sameAmount(opposite(from.difference), to.difference)
-        ? { from: from.name, to: to.name, amount: to.difference }
-        : undefined
     return {
       currency,
       lines,
       first,
-      settlement,
+      settlements: householdSettlements(lines),
       split:
         lines.every((r) => r.share) && sameAmount(reportSum(...lines.map((r) => r.share!)), '100')
           ? lines
@@ -212,7 +201,7 @@ async function changePicture(id: string, file?: File) {
       }}</UiButton>
       <p v-else-if="!comparisons.length">{{ t('people.empty') }}</p>
       <ExcludedBookings :count="comparison.data.value?.[0]?.excluded_bookings" />
-      <template v-for="{ currency, lines, first, settlement, split } in comparisons" :key="currency">
+      <template v-for="{ currency, lines, first, settlements, split } in comparisons" :key="currency">
         <dl class="flex flex-col gap-2 tabular-nums">
           <div v-if="first.shared_cost" class="flex flex-col-reverse">
             <dt class="text-sm text-muted-foreground">
@@ -251,10 +240,16 @@ async function changePicture(id: string, file?: File) {
               <StatisticsBar v-if="line.length > 0" :tone="line.tone" :length="line.length" />
             </dd>
           </div>
-          <div v-if="settlement" class="mt-2 flex justify-between gap-2 border-t pt-3">
-            <dt>{{ t('counting.settle', { from: settlement.from, to: settlement.to }) }}</dt>
-            <dd class="font-semibold">{{ money(settlement.amount, currency) }}</dd>
-          </div>
+          <template v-if="settlements.length">
+            <div
+              v-for="({ from, to, amount }, index) in settlements"
+              :key="index"
+              class="mt-2 flex justify-between gap-2 border-t pt-3"
+            >
+              <dt>{{ t('counting.settle', { from, to }) }}</dt>
+              <dd class="font-semibold whitespace-nowrap">{{ money(amount, currency) }}</dd>
+            </div>
+          </template>
           <div v-else-if="first.balance" class="mt-2 flex justify-between gap-2 border-t pt-3">
             <dt>{{ t('reports.overallDifference') }}</dt>
             <dd class="font-semibold">{{ signedMoney(first.balance, currency) }}</dd>

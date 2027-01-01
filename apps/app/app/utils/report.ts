@@ -2,6 +2,7 @@
 
 import { amountChange } from './overview'
 import { barLengths } from './statistics'
+import { isNegative, sameAmount } from './amount'
 const tones = ['blue', 'violet', 'amber', 'teal', 'indigo', 'slate'] as const
 export type ReportTone = (typeof tones)[number]
 
@@ -33,4 +34,27 @@ export function reportSum(...values: string[]) {
 }
 export function opposite(amount: string) {
   return amount.startsWith('-') ? amount.slice(1) : '-' + amount
+}
+
+export function householdSettlements(rows: { name?: string; difference?: string }[]) {
+  const payers: { name: string; amount: string }[] = []
+  let recipient: { name: string; amount: string } | undefined
+
+  for (const { name, difference } of rows) {
+    if (!difference) return []
+    if (sameAmount(difference, '0') || sameAmount(difference, '-0')) continue
+    if (!name) return []
+
+    if (isNegative(difference)) {
+      payers.push({ name, amount: opposite(difference) })
+    } else {
+      if (recipient) return []
+      recipient = { name, amount: difference }
+    }
+  }
+
+  if (!recipient || !sameAmount(reportSum(...payers.map(({ amount }) => amount)), recipient.amount)) return []
+
+  const to = recipient.name
+  return payers.map(({ name, amount }) => ({ from: name, to, amount }))
 }
