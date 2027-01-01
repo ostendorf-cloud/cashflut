@@ -1207,3 +1207,37 @@ func TestRecurringForeignKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestReportRateSnapshot(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	ctx := t.Context()
+	user := newPerson()
+	seed(t, owner, user, uuid.Nil)
+	const insert = "INSERT INTO exchange_rates(currency, rate_date, units_per_eur) VALUES ('USD', $1, $2)"
+	exec(t, owner, insert, "2025-01-02", "1.25")
+	value := func(q *sqlcgen.Queries, want string) {
+		t.Helper()
+		got, err := q.ValueAmounts(ctx, sqlcgen.ValueAmountsParams{
+			Amounts: []string{"-45"}, Currencies: []string{"USD"}, Days: []string{"2025-01-03"},
+		})
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Error("unexpected report rate", err)
+		}
+	}
+	if err := db.InUserReport(ctx, app, user.id, func(q *sqlcgen.Queries) error {
+		value(q, "-36.00")
+		exec(t, owner, insert, "2025-01-03", "1.50")
+		value(q, "-36.00")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InUserReport(ctx, app, user.id, func(q *sqlcgen.Queries) error {
+		value(q, "-30.00")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

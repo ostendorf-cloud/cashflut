@@ -8,13 +8,11 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 )
 
 // Euro values all selected lines in one statement so a concurrent import cannot split a projection.
-func Euro(ctx context.Context, pool *pgxpool.Pool, today time.Time, native []Currency) ([]Currency, error) {
+func Euro(ctx context.Context, q *sqlcgen.Queries, today time.Time, native []Currency) ([]Currency, error) {
 	if len(native) == 0 {
 		return nil, nil
 	}
@@ -42,7 +40,7 @@ func Euro(ctx context.Context, pool *pgxpool.Pool, today time.Time, native []Cur
 			total.Lines = append(total.Lines, line)
 		}
 	}
-	values, err := sqlcgen.New(pool).ValueAmounts(ctx, batch)
+	values, err := q.ValueAmounts(ctx, batch)
 	if err != nil {
 		return nil, fmt.Errorf("value overview: %w", err)
 	}

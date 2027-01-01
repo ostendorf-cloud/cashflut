@@ -47,7 +47,7 @@ func (s *Service) WorthReport(ctx context.Context, userID uuid.UUID, view, month
 		return nil, nil, err
 	}
 	var rows []sqlcgen.ListBalanceCourseRow
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}

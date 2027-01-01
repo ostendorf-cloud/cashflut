@@ -75,7 +75,7 @@ func (s *Service) Sums(ctx context.Context, userID uuid.UUID, f SumsFilter) (out
 	if err != nil {
 		return out, err
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, f.View); err != nil {
 			return err
 		}

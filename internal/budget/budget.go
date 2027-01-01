@@ -220,7 +220,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID
 
 // Report keeps a budget in its entered currency if its current or historical limit lacks a quote.
 func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, reportEUR bool) (rows []sqlcgen.ListBudgetsRow, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		today := s.today()
 		rows, err = list(ctx, q, userID, today, spaceID, nil, reportEUR)
 		if err != nil || !reportEUR {

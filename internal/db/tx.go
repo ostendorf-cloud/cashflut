@@ -18,14 +18,23 @@ import (
 // InTx runs fn in one transaction without a person: for the global tables only. A query on a table
 // with row-level security finds no row in it.
 func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlcgen.Queries) error) error {
-	return inTx(ctx, pool, func(tx pgx.Tx) error { return fn(sqlcgen.New(tx)) })
+	return inTx(ctx, pool, pgx.TxOptions{}, func(tx pgx.Tx) error { return fn(sqlcgen.New(tx)) })
 }
 
-// InUserTx runs fn in one transaction that sees and writes only what the person may. This is the
-// only place that sets the person. The setting is local to the transaction, so a pooled connection
-// does not keep it.
+// InUserTx runs fn in one transaction that sees and writes only what the person may.
+// The setting is local to the transaction, so a pooled connection does not keep it.
 func InUserTx(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
-	return inTx(ctx, pool, func(tx pgx.Tx) error {
+	return inUserTx(ctx, pool, userID, pgx.TxOptions{}, fn)
+}
+
+// InUserReport pins the same snapshot for totals, rows and dated conversions,
+// even when the importer publishes a new quote between statements.
+func InUserReport(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
+	return inUserTx(ctx, pool, userID, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+}
+
+func inUserTx(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, opts pgx.TxOptions, fn func(q *sqlcgen.Queries) error) error {
+	return inTx(ctx, pool, opts, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
 			return fmt.Errorf("set the person of the transaction: %w", err)
 		}
@@ -33,8 +42,8 @@ func InUserTx(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func
 	})
 }
 
-func inTx(ctx context.Context, pool *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
-	tx, err := pool.Begin(ctx)
+func inTx(ctx context.Context, pool *pgxpool.Pool, opts pgx.TxOptions, fn func(tx pgx.Tx) error) error {
+	tx, err := pool.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

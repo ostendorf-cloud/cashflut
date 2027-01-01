@@ -156,7 +156,7 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 	if p.ToMonth >= from.AddDate(0, 120, 0).Format(time.DateOnly) {
 		return out, fault.Invalid
 	}
-	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
 		if e := checkView(ctx, q, user, f.View); e != nil {
 			return e
 		}

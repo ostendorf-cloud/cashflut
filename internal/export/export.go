@@ -209,7 +209,7 @@ func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		rows, err := managed(ctx, q, userID)
 		if err != nil {
 			return err
@@ -258,7 +258,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		return transactions(ctx, q, userID, s.reportEUR, func(t sqlcgen.ExportTransactionsRow) error {
 			return w.Write(s.columns([]string{
 				Cell(t.AccountName), t.BookingDate, t.ValueDate, t.Amount, t.Currency, Cell(t.CounterpartyName),
@@ -275,7 +275,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 
 // Data is everything of a person.
 func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if out.RecipientGroups, err = q.RecipientGroups(ctx, sqlcgen.RecipientGroupsParams{UserID: userID}); err != nil {
 			return err
 		}

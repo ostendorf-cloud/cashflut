@@ -312,7 +312,7 @@ func (s *Service) write(ctx context.Context, userID uuid.UUID, change func(*sqlc
 
 // List returns the projects of the own spaces, or of one of them.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) (out []Project, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		rows, err := list(ctx, q, userID, spaceID, nil, s.reportingDay)
 		if err != nil {
 			return err
@@ -332,7 +332,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID
 
 // Get returns a project with its spending per currency and category.
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (out Detail, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		rows, err := list(ctx, q, userID, nil, &id, s.reportingDay)
 		if err != nil {
 			return err

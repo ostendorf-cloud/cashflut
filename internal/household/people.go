@@ -188,7 +188,7 @@ func (s *Service) Compare(ctx context.Context, user, space uuid.UUID, month *str
 			return nil, fault.Invalid
 		}
 	}
-	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
 		if _, err := load(ctx, q, user, space); err != nil {
 			return err
 		}

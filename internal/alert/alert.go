@@ -185,7 +185,7 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 		if err != nil {
 			return nil, err
 		}
-		in.projected, err = overview.Euro(ctx, s.pool, in.Today, native)
+		in.projected, err = overview.Euro(ctx, sqlcgen.New(s.pool), in.Today, native)
 		if err != nil {
 			return nil, err
 		}
