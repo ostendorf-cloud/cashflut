@@ -15,6 +15,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/budget"
+	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
@@ -532,22 +533,25 @@ func TestEuroBudgetPrecedence(t *testing.T) {
 	const day = "2025-06-15"
 	euro := p.budgetOn(day, category, "monthly", "EUR", "100", false)
 	p.budgetOn(day, category, "monthly", "GBP", "100", false)
-	service := f.budgetsOn(t, day)
+
 	check := func(id uuid.UUID, spent string, excluded int64) {
 		t.Helper()
-		rows, err := service.Report(t.Context(), p.me.Id, nil, true)
+		var rows []sqlcgen.ListBudgetsRow
+		err := db.InUserReport(t.Context(), f.pool, p.me.Id, func(q *sqlcgen.Queries) error {
+			var err error
+			rows, err = q.ListBudgets(t.Context(), sqlcgen.ListBudgetsParams{UserID: p.me.Id, Today: day, ID: &id, ReportEur: true, MaxRows: 2})
+			return err
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, row := range rows {
-			if row.ID == id {
-				if row.Currency != "EUR" || fixed(t, row.Spent) != spent || row.ExcludedBookings != excluded {
-					t.Fatal("incorrect spending assignment")
-				}
-				return
-			}
+		if len(rows) != 1 {
+			t.Fatal("expected a single budget")
 		}
-		t.Fatal("missing budget")
+		row := rows[0]
+		if row.ID != id || row.Currency != "EUR" || fixed(t, row.Spent) != spent || row.ExcludedBookings != excluded {
+			t.Fatal("incorrect spending assignment")
+		}
 	}
 	check(euro.ID, "0.00", 1)
 	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25)")
@@ -557,4 +561,53 @@ func TestEuroBudgetPrecedence(t *testing.T) {
 	native := p.budgetOn(day, category, "monthly", "USD", "125", false)
 	check(euro.ID, "0.00", 0)
 	check(native.ID, "36.00", 0)
+}
+
+func TestEuroBudgetDrillDownAndCarry(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	usd := p.newAccount("Dollar", "USD", "")
+	eur := p.newAccount("Euro", "EUR", "")
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	const day = "2025-06-15"
+	a := p.budgetOn(day, category, "monthly", "EUR", "100", true)
+	b := p.budgetOn(day, category, "monthly", "USD", "125", true)
+	p.book(usd.Id, "2025-06-02", "-45", "Shop", category)
+	p.book(eur.Id, "2025-06-02", "-10", "Shop", category)
+	const path = "/v1/statistics/transactions?view=person&figure=spending&from=2025-06&to=2025-06&currency="
+	var native gen.StatisticsTransactionList
+	p.get(path+"USD&category_id="+category.String(), &native)
+	if len(native.Items) != 1 || native.Items[0].Transaction.AccountId != usd.Id {
+		t.Fatal("native fallback mixes purchases")
+	}
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25), ('USD','2025-07-01',2.5)")
+	report := func(date string) []sqlcgen.ListBudgetsRow {
+		t.Helper()
+		rows, err := f.budgetsOn(t, date).Report(t.Context(), p.me.Id, nil, true)
+		if err != nil || len(rows) != 2 {
+			t.Fatal("budget report", err)
+		}
+		return rows
+	}
+	rows := report(day)
+	for _, row := range rows {
+		var list gen.StatisticsTransactionList
+		p.get(path+"EUR&reporting=EUR&budget_id="+row.ID.String(), &list)
+		if len(list.Items) != 1 || fixed(t, text(list.Items[0].CountedEur)) != negated(t, row.Spent) {
+			t.Fatal("budget drill-down disagrees with spending")
+		}
+	}
+	if totals := budget.Summaries(rows); len(totals) != 1 || totals[0].Spent.FloatString(2) != "46.00" {
+		t.Fatal("incorrect combined spending")
+	}
+	july := report("2025-07-15")
+	for _, row := range july {
+		if fixed(t, row.Carried) != map[uuid.UUID]string{a.ID: "90.00", b.ID: "64.00"}[row.ID] {
+			t.Fatal("carry differs from June remainder")
+		}
+	}
+	if budget.Summaries(july)[0].Available.FloatString(2) != "304.00" {
+		t.Fatal("wrong July availability")
+	}
 }

@@ -926,14 +926,51 @@ func TestRecipientWithoutQuote(t *testing.T) {
 	a := p.newAccount("Dollar", "USD", "")
 	p.book(a.Id, "2025-01-03", "15", "Other")
 	x := p.book(a.Id, "2025-02-05", "-10", "Market")
+	body := projectBody(p.me.PersonalSpaceId, "Trip", "")
+	body["budget"] = map[string]string{"currency": "USD", "amount": "125"}
+	project := p.addProject(body)
+	p.addTo(project.Id, x)
+	detail := func() gen.Project {
+		t.Helper()
+		var result gen.ProjectDetail
+		p.get("/v1/projects/"+project.Id.String()+"?reporting=EUR", &result)
+		return result.Project
+	}
+	if before := detail(); before.ExcludedBookings == nil || *before.ExcludedBookings != 1 || len(before.Spent) != 0 || before.BudgetLeft != nil || before.Budget == nil || before.Budget.Currency != "USD" {
+		t.Fatal("missing original project budget or exclusion")
+	}
 	const query = "view=person&currency=EUR&side=spending&from=2025-02&to=2025-02&reporting=EUR"
 	r := p.recipient(x.Id, query)
 	if r.ExcludedBookings == nil || *r.ExcludedBookings != 1 || r.Total != "" || len(r.Months) != 0 || r.Average != nil || len(r.Payments.Items) != 1 {
 		t.Fatal("unvalued payment shown as inactivity")
 	}
 	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-02-05',1.25)")
+	if after := detail(); *after.ExcludedBookings != 0 || len(after.Spent) != 1 || fixed(t, after.Spent[0].Amount) != "8.00" || fixed(t, text(after.BudgetLeft)) != "92.00" {
+		t.Fatal("project did not apply the new rate")
+	}
 	r = p.recipient(x.Id, query)
 	if *r.ExcludedBookings != 0 || fixed(t, r.Total) != "-8.00" || len(r.Months) != 1 || rounded(t, r.Average) != "-8.00" {
 		t.Fatal("dated quote missing from recipient history")
+	}
+}
+
+type offlineTransport struct{ t *testing.T }
+
+func (o offlineTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	o.t.Error("a report attempted an outbound request")
+	return nil, http.ErrNotSupported
+}
+
+func TestOfflineEuroReports(t *testing.T) {
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.newAccount("Dollar", "USD", "")
+	x := p.book(a.Id, "2025-06-05", "-10", "Market")
+	// Keep this test sequential while replacing the process-wide transport.
+	previous := http.DefaultTransport
+	http.DefaultTransport = offlineTransport{t}
+	t.Cleanup(func() { http.DefaultTransport = previous })
+	for _, path := range []string{"accounts?", "transactions?", "transactions/" + x.Id.String() + "?", "overview?", "recurring?", "budgets?", "projects?", "statistics?view=person&month=2025-06&", "statistics/transactions?view=person&currency=EUR&figure=spending&from=2025-06&to=2025-06&", "net-worth?view=person&month=2025-06&", "forecast?view=person&", "exports/transactions?"} {
+		p.get("/v1/"+path+"reporting=EUR", nil)
 	}
 }

@@ -1647,6 +1647,10 @@ func TestRecurringEuroCents(t *testing.T) {
 		t.Helper()
 		var report gen.RecurringReport
 		p.get("/v1/recurring?reporting=EUR", &report)
+		download := p.send(http.MethodGet, "/v1/exports/recurring?reporting=EUR", nil)
+		if download.Code != 200 || strings.Count(download.Body.String(), ","+item+","+item+",false") != 2 {
+			t.Fatal("recurring CSV differs from monthly rows")
+		}
 		var summary gen.ContractSummary
 		p.get("/v1/contract-summary?scope=person&reporting=EUR", &summary)
 		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 2 || text(report.Groups[0].Items[0].MonthlyEur) != item || report.Totals[0].Fixed != total || len(summary.Totals) != 1 || summary.Totals[0].FixedPerMonth != total {
@@ -1660,4 +1664,9 @@ func TestRecurringEuroCents(t *testing.T) {
 	h := makeHousehold(t, p, f.signIn(t, grace))
 	p.share(a.Id, h.Id, nil)
 	check("4.01", "8.02")
+	var preview gen.HouseholdCountingPreview
+	p.get("/v1/household-counting?reporting=EUR", &preview)
+	if len(preview.Share) != 1 || preview.Share[0].Monthly.Fixed != "8.02" {
+		t.Fatal("household preview uses rounded native shares")
+	}
 }
