@@ -57,7 +57,11 @@ func worth(month, amount, assets, debts string, missing int) gen.NetWorthMonth {
 
 func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	// PostgreSQL checks invitation expiry against its own clock. Start in the
+	// next month so the invitations stay open and opening balances stay in that month.
+	year, currentMonth, _ := time.Now().UTC().Date()
+	f := newFixtureAt(t, time.Date(year, currentMonth+1, 10, 12, 0, 0, 0, time.UTC))
+	month := f.clock.Now().Format("2006-01")
 	anna, ben := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, anna, ben)
 	anna.manualAccount("Current", "current", "1000")
@@ -73,7 +77,7 @@ func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {
 
 	only := func(p *person, view string) gen.NetWorthCurrency {
 		t.Helper()
-		got := p.netWorth(view, thisMonth())
+		got := p.netWorth(view, month)
 		if len(got) != 1 || got[0].Currency != "EUR" || len(got[0].Months) == 0 {
 			t.Fatalf("%s: %+v", view, got)
 		}
@@ -88,22 +92,22 @@ func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {
 	}{
 		{
 			// Each half is rounded before it is added: 50.01 and 25.01.
-			"person", anna, "person", worth(thisMonth(), "5525.00", "6050.01", "-525.01", 0),
+			"person", anna, "person", worth(month, "5525.00", "6050.01", "-525.01", 0),
 			map[string]string{
 				"Current": "1000.00", "Loan entered as owed": "-200.00", "Loan entered as a figure": "-300.00",
 				"Depot": "5000.00", "Joint": "50.01", "Joint loan": "-25.01",
 			},
 		},
 		{
-			"household", anna, "household", worth(thisMonth(), "50.00", "100.01", "-50.01", 0),
+			"household", anna, "household", worth(month, "50.00", "100.01", "-50.01", 0),
 			map[string]string{"Joint": "100.01", "Joint loan": "-50.01"},
 		},
 		{
-			"person of the other member", ben, "person", worth(thisMonth(), "1024.00", "1049.01", "-25.01", 0),
+			"person of the other member", ben, "person", worth(month, "1024.00", "1049.01", "-25.01", 0),
 			map[string]string{"Private of Ben": "999.00", "Joint": "50.01", "Joint loan": "-25.01"},
 		},
 		{
-			"household of the other member", ben, "household", worth(thisMonth(), "50.00", "100.01", "-50.01", 0),
+			"household of the other member", ben, "household", worth(month, "50.00", "100.01", "-50.01", 0),
 			map[string]string{"Joint": "100.01", "Joint loan": "-50.01"},
 		},
 	} {

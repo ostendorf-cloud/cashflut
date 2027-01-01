@@ -96,13 +96,18 @@ func (b *lockedBuffer) String() string {
 
 type clock struct {
 	mu     sync.Mutex
+	start  time.Time
 	offset time.Duration
 }
 
 func (c *clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return time.Now().Add(c.offset).UTC()
+	start := c.start
+	if start.IsZero() {
+		start = time.Now()
+	}
+	return start.Add(c.offset).UTC()
 }
 
 func (c *clock) Advance(d time.Duration) {
@@ -172,6 +177,11 @@ func TestFixtureConnectionLimits(t *testing.T) {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureAt(t, time.Time{})
+}
+
+func newFixtureAt(t *testing.T, now time.Time) *fixture {
+	t.Helper()
 	url := dbtest.NewMigrated(t)
 	// Parallel fixtures share one PostgreSQL server. The default pool limit grows with CPU count.
 	connect := func(u string, maxConns int32) *pgxpool.Pool {
@@ -193,7 +203,7 @@ func newFixture(t *testing.T) *fixture {
 		owner:       connect(url, 2),
 		pool:        connect(dbtest.AppURL(t, url), 4),
 		accountPool: connect(dbtest.AccountsURL(t, url), 1),
-		clock:       &clock{},
+		clock:       &clock{start: now},
 		log:         &lockedBuffer{},
 	}
 

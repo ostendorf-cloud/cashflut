@@ -90,12 +90,13 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 
 func TestRecurringAveragesAndCSV(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	day := f.clock.Now().Format(time.DateOnly)
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
-	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(cash.Id, "2000", today()), 204, nil)
+	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(cash.Id, "2000", day), 204, nil)
 	for name, amount := range map[string]string{"Rent": "600", "=Unsafe": "120", "Savings": "100"} {
-		b := contractBody(cash.Id, name, amount, "monthly", today())
+		b := contractBody(cash.Id, name, amount, "monthly", day)
 		if name == "=Unsafe" {
 			b["interval"], b["interval_count"], b["interval_unit"] = "custom", 6, "month"
 		}
@@ -108,7 +109,7 @@ func TestRecurringAveragesAndCSV(t *testing.T) {
 		t.Fatal("wrong grouped totals")
 	}
 	csv := p.send(http.MethodGet, "/v1/exports/recurring?sort=name&order=desc", nil)
-	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+time.Now().UTC().Format(time.DateOnly)+",20.00") {
+	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+day+",20.00") {
 		t.Fatal("CSV differs from the screen")
 	}
 	const query = "?layout=page&direction=cost&sort=name"
@@ -223,19 +224,16 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
 	joint := p.manualAccount("Joint", "current", "0")
 	y, m, _ := f.clock.Now().Date()
 	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
-	// Anchor the receipts and due dates relative to the fixture month. Move the
-	// clock back within the month before checking a future payday.
 	for n := 3; n >= 1; n-- {
 		p.pay(cash.Id, "300", "Employer", payday.AddDate(0, -n, 0).Format(time.DateOnly))
 	}
 	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", payday.AddDate(0, 0, -1).Format(time.DateOnly)), 201, nil)
-	f.clock.Advance(time.Date(y, m, 10, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	check := func(want int64) {
 		t.Helper()
@@ -1164,10 +1162,11 @@ func TestOverviewReportDoesNotMoveCutoff(t *testing.T) {
 
 func TestOverviewSkipsSettledReceipt(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	day := f.clock.Now().Format(time.DateOnly)
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
-	in := incomeBody(cash.Id, "2000", today())
+	in := incomeBody(cash.Id, "2000", day)
 	in.CounterpartyName = "Employer"
 	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
 	first := func() gen.OverviewLine {
@@ -1180,9 +1179,9 @@ func TestOverviewSkipsSettledReceipt(t *testing.T) {
 		return (*result.Next)[0]
 	}
 	before := first()
-	p.pay(cash.Id, "2000", "Employer", today())
+	p.pay(cash.Id, "2000", "Employer", day)
 	after := first()
-	if before.Due == nil || *before.Due != today() || after.Due == nil || *after.Due <= today() ||
+	if before.Due == nil || *before.Due != day || after.Due == nil || *after.Due <= day ||
 		before.TargetId == nil || after.TargetId == nil || *after.TargetId != *before.TargetId {
 		t.Fatal("settlement did not advance to the next occurrence")
 	}
@@ -1491,21 +1490,28 @@ func (*receiptTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 
 func TestContributionHistory(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Now())
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, a, b)
 	joint := a.manualAccount("Joint", "current", "100")
 	a.share(joint.Id, h.Id, nil)
-	now := f.clock.Now().UTC()
+	now := f.clock.Now()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	previous := month.AddDate(0, -1, 0)
+	// Keep the bulk receipts in the current month and off today's verified share attribution path.
+	bulkDay := month
+	if now.Day() == 1 {
+		bulkDay = month.AddDate(0, 0, 9)
+	}
 	input := incomeBody(joint.Id, "800", previous.Format(time.DateOnly))
 	input.UserId = &a.me.Id
 	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
 	cat := a.category(h.Id, "contributions").Id
 	a.addRule(cat, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
-	a.enter(joint.Id, "300", "Home", "Deposit")
+	deposit := entry(joint.Id, "300", "Deposit")
+	deposit["booking_date"], deposit["counterparty_name"] = now.Format(time.DateOnly), "Home"
+	a.do(http.MethodPost, "/v1/transactions", deposit, http.StatusCreated, nil)
 	// Exercise monthly aggregation and several pages of forecast evidence, including unmatched credits.
 	f.exec(t, `INSERT INTO transactions (id, space_id, account_id, source, source_key,
         booking_date, amount, currency, raw_payload, key_id, category_id, category_source, purpose)
@@ -1513,7 +1519,7 @@ func TestContributionHistory(t *testing.T) {
         FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 1, 'Deposit'),
             ($3::date, 0.01, 60000, 'Deposit'), ($3::date, 100, 2, 'Deposit'), ($4::date, 1, 2001, 'Other'), ($4::date, 0.01, 40000, 'Deposit'))
             AS batch(day, amount, entries, purpose)
-        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, month)
+        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, bulkDay)
 	for _, scope := range []string{"person", "household"} {
 		var report gen.RecurringReport
 		a.get("/v1/recurring?view="+scope, &report)
