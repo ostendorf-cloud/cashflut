@@ -50,6 +50,9 @@ export async function expectAccessible(page: Page) {
       .count()
   )
     await checkAccountPlacement(page)
+  // Reduced motion removes the closing animation. When that happens before the animation starts, no
+  // end event follows and the dialog stays over the page.
+  await expect(page.locator(':is([role=dialog], [role=alertdialog])[data-state=closed]')).toHaveCount(0)
   for (const mode of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: mode, reducedMotion: 'reduce' })
     await expect(page.locator('html')).toHaveClass(mode === 'dark' ? /dark/ : /^((?!dark).)*$/)
