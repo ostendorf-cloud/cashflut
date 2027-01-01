@@ -181,7 +181,7 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	if wanted.LeftoverBelow != nil {
 		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
 		in.Availability = overview.Status(in.Signals)
-		native, err := overview.Calculate(in.Accounts, in.Availability, in.Signals)
+		native, err := overview.Calculate(in.Accounts, in.Availability, in.Signals.EuroPayments())
 		if err != nil {
 			return nil, err
 		}

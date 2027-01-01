@@ -181,7 +181,7 @@ func group(in Signals, f Filter) Report {
 		if f.Scope == Person {
 			part.Mul(part, state.Share)
 		}
-		part = round2(part)
+		part = paymentMode(f.ReportEUR).amount(part)
 		if part.Sign() == 0 {
 			return
 		}

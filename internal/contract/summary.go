@@ -56,6 +56,10 @@ func round2(r *big.Rat) *big.Rat { return rat(r.FloatString(2)) }
 // Summarize adds up the contracts that have not ended. Each contract is rounded on its own, the
 // sum per month once.
 func Summarize(states []State, scope Scope, today time.Time) Summary {
+	return summarize(states, scope, today, nativePayments)
+}
+
+func summarize(states []State, scope Scope, today time.Time, mode paymentMode) Summary {
 	out := Summary{
 		Until:  time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC),
 		Totals: []Total{}, Expected: []Expected{},
@@ -86,9 +90,9 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 		} else {
 			total.fixed.Add(total.fixed, year)
 		}
-		once, dues := s.expected(scope, out.Until)
+		once, dues := s.expected(scope, out.Until, mode)
 		for _, due := range dues {
-			dueAmount := s.dueAmount(due, once)
+			dueAmount := s.dueAmount(due, once, mode)
 			total.expected.Add(total.expected, dueAmount)
 			out.Expected = append(out.Expected, Expected{
 				ContractID: s.ID, Name: s.Name, Amount: dueAmount.FloatString(2), Currency: s.Currency, Due: due, Saving: s.Saving,
@@ -114,7 +118,7 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 // EuroSummary values each contract's attributed cost before adding it to the report.
 func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) (Summary, error) {
 	today := s.today()
-	out := Summarize(states, scope, today)
+	out := summarize(states, scope, today, euroPayments)
 	out.Totals = []Total{}
 	var batch euro.Batch
 	var fixed, saving, fixedMonth, savingMonth, expected big.Rat
@@ -135,7 +139,7 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 			continue
 		}
 		part, monthly, annual, day := state.valuation(scope, today)
-		if round2(part).Sign() == 0 {
+		if part.Sign() == 0 {
 			continue
 		}
 		amounts[state.ID] = state
@@ -155,7 +159,7 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 		amount := row.Amount
 		if state, ok := amounts[row.ContractID]; ok {
 			part, _, _, _ := state.valuation(scope, today)
-			amount = state.dueAmount(row.Due, part).FloatString(18)
+			amount = state.dueAmount(row.Due, part, euroPayments).FloatString(18)
 		}
 		batch.Add(amount, row.Currency, day, func(value string) {
 			add(&expected)(value)

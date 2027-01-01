@@ -40,7 +40,7 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		return nil, fault.Invalid
 	}
 	today := now.Truncate(24 * time.Hour)
-	outlook, err := a.Contracts.Outlook(ctx, id, contract.Scope(view), today, today.AddDate(1, 0, 0))
+	outlook, err := a.Contracts.ReportOutlook(ctx, id, contract.Scope(view), today, today.AddDate(1, 0, 0), reportEUR)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +49,9 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	signals, err := a.Contracts.SignalsAt(ctx, id, now)
 	if err != nil {
 		return nil, err
+	}
+	if reportEUR {
+		signals = signals.EuroPayments()
 	}
 	totals, err := overview.Calculate(goal.IndexAccounts(signals.Accounts), overview.Status(signals), signals)
 	if err != nil {
@@ -63,13 +66,19 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	if reportEUR {
 		out.ExcludedBookings = new(int)
 	}
-	next := []gen.OverviewLine{}
-	for _, p := range overview.Next(outlook, today, r.Params.AccountId) {
-		next = append(next, overviewLine(p))
+	var batch euro.Batch
+	lines := func(payments []contract.Payment) []gen.OverviewLine {
+		out := make([]gen.OverviewLine, len(payments))
+		for i, p := range payments {
+			out[i] = overviewLine(p)
+			if reportEUR && p.Currency != "EUR" {
+				valueOverviewLine(&batch, &out[i], p, today)
+			}
+		}
+		return out
 	}
-	for _, p := range signals.Upcoming(until) {
-		out.Upcoming = append(out.Upcoming, overviewLine(p))
-	}
+	next := lines(overview.Next(outlook, today, r.Params.AccountId))
+	out.Upcoming = lines(signals.Upcoming(until))
 	var booked []statistics.Currency
 	var recent []statistics.Item
 	err = db.InUserReport(ctx, a.Pool, id, func(q *sqlcgen.Queries) error {
@@ -82,7 +91,7 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		if err != nil {
 			return err
 		}
-		return valueOverviewLines(ctx, q, today, next, out.Upcoming)
+		return batch.Value(ctx, q)
 	})
 	if err != nil {
 		return nil, err
@@ -164,33 +173,17 @@ func missingRate(missing bool) *bool {
 	return nil
 }
 
-func valueOverviewLines(ctx context.Context, q *sqlcgen.Queries, today time.Time, groups ...[]gen.OverviewLine) error {
-	var batch euro.Batch
-	for _, lines := range groups {
-		for i := range lines {
-			line := &lines[i]
-			if line.Currency == "EUR" || line.Amount == nil {
-				continue
-			}
-			day := today
-			if line.Due != nil {
-				due, err := time.Parse(time.DateOnly, *line.Due)
-				if err != nil {
-					return err
-				}
-				if due.Before(day) {
-					day = due
-				}
-			}
-			batch.Add(*line.Amount, line.Currency, day, func(v string) {
-				if v == "" {
-					line.MissingRate = missingRate(true)
-					return
-				}
-				line.OriginalAmount, line.OriginalCurrency = line.Amount, optional(line.Currency)
-				line.Amount, line.Currency = optional(v), "EUR"
-			})
-		}
+func valueOverviewLine(batch *euro.Batch, line *gen.OverviewLine, p contract.Payment, today time.Time) {
+	day := today
+	if !p.Due.IsZero() && p.Due.Before(day) {
+		day = p.Due
 	}
-	return batch.Value(ctx, q)
+	batch.Add(p.Amount.FloatString(18), p.Currency, day, func(v string) {
+		if v == "" {
+			line.MissingRate = missingRate(true)
+			return
+		}
+		line.OriginalAmount, line.OriginalCurrency = line.Amount, optional(line.Currency)
+		line.Amount, line.Currency = optional(v), "EUR"
+	})
 }

@@ -421,8 +421,8 @@ func (s *Service) Report(ctx context.Context, userID uuid.UUID, view string, rep
 	y, m, d := s.now().UTC().Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	month := firstOfMonth(today)
-	outlook, err := s.contracts.Outlook(ctx, userID, contract.Scope(view),
-		month.AddDate(0, -history, 0), month.AddDate(0, horizon+1, -1))
+	outlook, err := s.contracts.ReportOutlook(ctx, userID, contract.Scope(view),
+		month.AddDate(0, -history, 0), month.AddDate(0, horizon+1, -1), reportEUR)
 	if err != nil {
 		return out, err
 	}

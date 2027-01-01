@@ -140,7 +140,7 @@ func TestExpected(t *testing.T) {
 				tc.change(&c)
 			}
 			states, _, _ := follow(t, today, nil, c)
-			amount, dues := states[0].expected(tc.scope, date(t, until))
+			amount, dues := states[0].expected(tc.scope, date(t, until), nativePayments)
 			first, last := "", ""
 			if len(dues) > 0 {
 				first, last = dayText(dues[0]), dayText(dues[len(dues)-1])
@@ -329,4 +329,9 @@ func TestReceiptCadenceAtTheDueDate(t *testing.T) {
 			t.Errorf("wrong due date or cadence for receipt %d", i)
 		}
 	}
+}
+
+// expectedPayments lists what the contracts still expect until a day, as the scope counts it.
+func expectedPayments(states []State, scope Scope, until time.Time) (out []Payment) {
+	return nativePayments.payments(states, scope, until)
 }
