@@ -1,5 +1,26 @@
 # Changelog
 
+## [v0.8.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.7.0...v0.8.0) (2027-01-01)
+
+### Features
+
+- **rules:** restrict a rule to expenses or income ([#100](https://github.com/ostendorf-cloud/cashflut/pull/100))
+- **app:** update contracts, household, and settings ([#97](https://github.com/ostendorf-cloud/cashflut/pull/97))
+- show combined totals in euros ([#99](https://github.com/ostendorf-cloud/cashflut/pull/99))
+- **household:** let members choose how to count household activity ([#95](https://github.com/ostendorf-cloud/cashflut/pull/95))
+
+### Bug Fixes
+
+- **app:** measure the layout of every page and repair the faults ([#103](https://github.com/ostendorf-cloud/cashflut/pull/103))
+- **household:** show unambiguous settlement payments ([#102](https://github.com/ostendorf-cloud/cashflut/pull/102))
+- **landing:** show the note on consumer dispute resolution ([#101](https://github.com/ostendorf-cloud/cashflut/pull/101))
+- **projects:** keep the household selected when returning ([#98](https://github.com/ostendorf-cloud/cashflut/pull/98))
+- widen app pages and correct linked accounts and bank payments ([#92](https://github.com/ostendorf-cloud/cashflut/pull/92))
+
+### Performance
+
+- **db:** match recurring transfers once per page ([#94](https://github.com/ostendorf-cloud/cashflut/pull/94))
+
 ## [v0.7.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.6.0...v0.7.0) (2026-12-31)
 
 ### Breaking Changes
