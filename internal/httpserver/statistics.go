@@ -67,6 +67,14 @@ func toCurrency(c statistics.Currency) gen.StatisticsCurrency {
 	return out
 }
 
+// month is the requested month, or the running one.
+func (a *api) month(chosen *string) string {
+	if chosen != nil {
+		return *chosen
+	}
+	return a.Now().UTC().Format("2006-01")
+}
+
 func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObject) (gen.GetStatisticsResponseObject, error) {
 	leave, err := a.turn(ctx, a.limits.statistics, userFrom(ctx).ID)
 	if err != nil {
@@ -77,11 +85,12 @@ func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObjec
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.Reporting != nil)
+	month := a.month(p.Month)
+	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), month, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetStatistics200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.StatisticsCurrency{}}
+	out := gen.GetStatistics200JSONResponse{View: p.View, Month: month, Currencies: []gen.StatisticsCurrency{}}
 	if p.Reporting != nil {
 		out.ExcludedBookings = new(int)
 	}
@@ -201,11 +210,12 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All, p.Reporting != nil)
+	month := a.month(p.Month)
+	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), month, p.All != nil && *p.All, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetNetWorth200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.NetWorthCurrency{}}
+	out := gen.GetNetWorth200JSONResponse{View: p.View, Month: month, Currencies: []gen.NetWorthCurrency{}}
 	for _, c := range currencies {
 		out.Currencies = append(out.Currencies, toNetWorthCurrency(c))
 	}

@@ -1871,7 +1871,7 @@ export interface paths {
         };
         /**
          * Monthly bookings and available money
-         * @description Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged.
+         * @description monthly holds the bookings of the month and, with period, what is left until the end of the period. currencies holds the available money: personal balances by currency through the inclusive UTC cutoff. There an unknown source excludes the account and its payments, and other unavailable balances withhold the currency total. Report filters leave the available money, its cutoff and the alerts unchanged.
          */
         get: operations["getOverview"];
         put?: never;
@@ -3519,7 +3519,7 @@ export interface paths {
         };
         /**
          * The statistics of a month
-         * @description Income, spending, categories, counterparties and balances of the chosen month and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full.
+         * @description Income, spending, categories, counterparties and balances of the chosen month or period and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full.
          */
         get: operations["getStatistics"];
         put?: never;
@@ -7721,10 +7721,10 @@ export interface components {
              */
             mode: "share" | "contributions";
         };
-        /** @description Personal horizon and overrides. New liquid accounts count unless linked to a goal. */
+        /** @description How a person counts, and the accounts of the available money. New liquid accounts count unless linked to a goal. */
         OverviewSettings: {
             /**
-             * @description Salary stops before the next future receipt, falling back to month end.
+             * @description salary counts the overview, statistics and budgets from one salary to the next and ends the available money before the next receipt. month_end counts calendar months. Without a usable salary, calendar months apply.
              * @example month_end
              * @enum {string}
              */
@@ -7735,6 +7735,11 @@ export interface components {
              * @example 01970000-0000-7000-8000-000000000001
              */
             salary_income_id?: string;
+            /**
+             * @description Count income, contracts and savings still to come. On when never set. A change without it keeps the stored value.
+             * @example true
+             */
+            include_open?: boolean;
             /** @description Only overrides. */
             choices: components["schemas"]["AccountChoice"][];
         };
@@ -8038,13 +8043,160 @@ export interface components {
              * @example 716.60
              */
             remainder: string;
+            /**
+             * @description Income still to come until the end of the period, estimates included. Absent when nothing open counts.
+             * @example 65.00
+             */
+            income_open?: string;
+            /**
+             * @description How many payments income_open holds.
+             * @example 1
+             */
+            income_open_count?: number;
+            /**
+             * @description Contracts still to come until the end of the period, overdue ones included. Absent when nothing open counts.
+             * @example 1018.50
+             */
+            costs_open?: string;
+            /**
+             * @description How many payments costs_open holds.
+             * @example 6
+             */
+            costs_open_count?: number;
+            /**
+             * @description Planned savings until the end of the period. Absent when nothing open counts.
+             * @example 100.00
+             */
+            saving_open?: string;
+            /**
+             * @description saved plus saving_open.
+             * @example 300.00
+             */
+            saving_total?: string;
+            /**
+             * @description Income and income_open minus spending, costs_open and saving_total, each rounded to cents. Absent when a payment has no rate.
+             * @example 842.10
+             */
+            left?: string;
+            /**
+             * @description left per remaining day, cut to cents. Absent in a past or late period and when nothing is left.
+             * @example 42.10
+             */
+            per_day?: string;
+            /**
+             * @description A payment or every booking lacks a rate, so left is absent.
+             * @example true
+             */
+            missing_rate?: boolean;
             /** @description Spending by main category for the same month and accounts. */
             categories: components["schemas"]["StatisticsSubcategory"][];
         };
-        /** @description Money left through month end or the day before the next selected salary. */
-        MoneyOverview: {
+        /** @description The days that a report covers, and the month name that stands for them. */
+        ReportPeriod: {
             /**
-             * @description Number of distinct counted bookings in the selected month without a valuation in EUR reporting.
+             * @description salary counts from one salary to the next. Calendar months before the first known salary are part of it.
+             * @example salary
+             * @enum {string}
+             */
+            kind: "month" | "salary";
+            /**
+             * @description The name of this period.
+             * @example 2027-01
+             */
+            month: string;
+            /**
+             * @description The name of the running period. It can be one month ahead of the calendar.
+             * @example 2027-01
+             */
+            running_month: string;
+            /**
+             * @description First day, included.
+             * @example 2026-12-28
+             */
+            from: string;
+            /**
+             * @description Last day, included. The day before the next salary for the running period, today when that salary is late.
+             * @example 2027-01-27
+             */
+            to: string;
+            /**
+             * @description The person counts by salary, but no usable salary is known, so calendar months apply.
+             * @example false
+             */
+            fallback: boolean;
+            /**
+             * @description This is the running period, and its next salary is due but not booked.
+             * @example false
+             */
+            late: boolean;
+            /**
+             * @description Days until the end with today. Absent in a past or late period.
+             * @example 20
+             */
+            days_left?: number;
+        };
+        /** @description The periods a person can choose between. */
+        PeriodChoices: {
+            /**
+             * @description First day of the running calendar month.
+             * @example 2027-01-01
+             */
+            from: string;
+            /**
+             * @description Last day of the running calendar month.
+             * @example 2027-01-31
+             */
+            to: string;
+            /** @description Monthly income with a share above zero, largest amount in euros first, income without a rate last. The first one is the suggestion. */
+            salaries: components["schemas"]["SalaryChoice"][];
+        };
+        /** @description Income that can start a period. */
+        SalaryChoice: {
+            /**
+             * Format: uuid
+             * @description The recurring income.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            id: string;
+            /**
+             * @description Its name.
+             * @example Example Ltd
+             */
+            name: string;
+            /**
+             * @description ISO 4217.
+             * @example EUR
+             */
+            currency: string;
+            /**
+             * @description Amount of the last booking. Absent without one.
+             * @example 2900.00
+             */
+            amount?: string;
+            /**
+             * @description Day of the last booking. Absent without one.
+             * @example 2026-12-28
+             */
+            received_on?: string;
+            /**
+             * @description First day of the running period with this income. Absent when it starts no period.
+             * @example 2026-12-28
+             */
+            from?: string;
+            /**
+             * @description Last day of the running period with this income. Absent when it starts no period.
+             * @example 2027-01-27
+             */
+            to?: string;
+        };
+        /** @description Booked figures of a month or period with what is left of it, and the available money of the chosen accounts through the cutoff. */
+        MoneyOverview: {
+            period?: components["schemas"]["ReportPeriod"];
+            /** @description The payments behind income_open, costs_open and saving_open, by due date. Only with period. */
+            open?: components["schemas"]["OverviewLine"][];
+            period_choices?: components["schemas"]["PeriodChoices"];
+            /**
+             * @description Number of distinct counted bookings in the selected month or period without a valuation in EUR reporting.
              * @example 1
              */
             excluded_bookings?: number;
@@ -9242,6 +9394,16 @@ export interface components {
         /** @description A limit for a spending category and what of it is spent in the running period. */
         Budget: {
             /**
+             * @description First day of the period. Only with period.
+             * @example 2026-12-28
+             */
+            from_day?: string;
+            /**
+             * @description Last day of the period, included. Only with period.
+             * @example 2027-01-27
+             */
+            to_day?: string;
+            /**
              * @description Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
              * @example 1
              */
@@ -9324,7 +9486,7 @@ export interface components {
             expected: string | null;
             state: components["schemas"]["BudgetState"];
             /**
-             * @description The first month of the running period.
+             * @description The first month of the running period, or the month name of the running one with period.
              * @example 2026-01
              */
             from: string;
@@ -9380,6 +9542,7 @@ export interface components {
         };
         /** @description A page of Budget entries. */
         BudgetList: {
+            period?: components["schemas"]["ReportPeriod"];
             /**
              * @description Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
              * @example 1
@@ -11262,6 +11425,7 @@ export interface components {
         StatisticsFigure: "income" | "spending" | "remaining" | "saved" | "after_saving";
         /** @description The figures of a month, per currency. */
         Statistics: {
+            period?: components["schemas"]["ReportPeriod"];
             /**
              * @description Number of bookings without a quote in the monthly EUR series.
              * @example 1
@@ -11555,6 +11719,16 @@ export interface components {
         /** @description The figures of one month. */
         StatisticsMonth: {
             /**
+             * @description First day of the period. Only with period.
+             * @example 2026-12-28
+             */
+            from?: string;
+            /**
+             * @description Last day of the period, included. Only with period.
+             * @example 2027-01-27
+             */
+            to?: string;
+            /**
              * @description The month.
              * @example 2026-01
              */
@@ -11653,6 +11827,16 @@ export interface components {
         /** @description The balance at the end of a month, or today for the running one. */
         StatisticsBalance: {
             /**
+             * @description First day of the period. Only with period.
+             * @example 2026-12-28
+             */
+            from?: string;
+            /**
+             * @description Last day of the period, included. Only with period.
+             * @example 2027-01-27
+             */
+            to?: string;
+            /**
              * @description The month.
              * @example 2026-01
              */
@@ -11680,6 +11864,7 @@ export interface components {
         };
         /** @description What is owned and owed, per currency. */
         NetWorth: {
+            period?: components["schemas"]["ReportPeriod"];
             view: components["schemas"]["StatisticsView"];
             /**
              * @description The chosen month.
@@ -12331,6 +12516,8 @@ export interface components {
     parameters: {
         /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
         Reporting: "EUR";
+        /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+        Period: "own";
         /** @description Exact trusted HTTPS origin without a trailing slash. */
         AuthOrigin: string;
         /**
@@ -16364,8 +16551,10 @@ export interface operations {
             query?: {
                 /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
                 reporting?: components["parameters"]["Reporting"];
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
                 /**
-                 * @description UTC calendar month for booked figures, including the first and last day. Defaults to this month.
+                 * @description Month of the booked figures, including the first and last day. Defaults to the running period.
                  * @example 2026-12
                  */
                 month?: string;
@@ -19770,16 +19959,18 @@ export interface operations {
             query: {
                 /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
                 reporting?: components["parameters"]["Reporting"];
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
                 /**
                  * @description Whose figures.
                  * @example person
                  */
                 view: components["schemas"]["StatisticsView"];
                 /**
-                 * @description The chosen month.
+                 * @description The chosen month. Defaults to the running period.
                  * @example 2026-01
                  */
-                month: string;
+                month?: string;
             };
             header?: never;
             path?: never;
@@ -19807,8 +19998,10 @@ export interface operations {
             query: {
                 /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
                 reporting?: components["parameters"]["Reporting"];
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
                 /**
-                 * @description Include history from the first record instead of the last thirteen months.
+                 * @description Include history from the first record instead of the last thirteen months. Not together with period.
                  * @example true
                  */
                 all?: boolean;
@@ -19818,10 +20011,10 @@ export interface operations {
                  */
                 view: components["schemas"]["StatisticsView"];
                 /**
-                 * @description The chosen month.
+                 * @description The chosen month. Defaults to the running period.
                  * @example 2026-01
                  */
-                month: string;
+                month?: string;
             };
             header?: never;
             path?: never;
@@ -19854,6 +20047,8 @@ export interface operations {
                 budget_id?: string;
                 /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
                 reporting?: components["parameters"]["Reporting"];
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
                 /**
                  * @description Only bookings on this visible account. Omit for all accounts in the view.
                  * @example 01970000-0000-7000-8000-000000000001
@@ -19943,6 +20138,8 @@ export interface operations {
             query?: {
                 /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
                 reporting?: components["parameters"]["Reporting"];
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
                 /**
                  * @description Only the budgets of this space.
                  * @example 01970000-0000-7000-8000-000000000001
@@ -19981,7 +20178,10 @@ export interface operations {
     };
     createBudget: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -20011,7 +20211,10 @@ export interface operations {
     };
     updateBudget: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months. */
+                period?: components["parameters"]["Period"];
+            };
             header?: never;
             path: {
                 /**
