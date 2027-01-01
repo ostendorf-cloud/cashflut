@@ -245,9 +245,9 @@ function count(s: (typeof sections)[number]) {
         <div
           v-for="item in page?.items"
           :key="item.id"
-          class="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+          class="flex flex-wrap items-center gap-2 border-t pt-3"
         >
-          <div class="min-w-0 break-words">
+          <div class="max-w-[45rem] min-w-0 flex-1 basis-60 break-words">
             <p>{{ titleOf(item) }} · {{ day(item.booking_date) }}</p>
             <p>
               <SignedAmount :amount="item.amount" :currency="item.currency" :transfer="item.own_transfer" /> ·

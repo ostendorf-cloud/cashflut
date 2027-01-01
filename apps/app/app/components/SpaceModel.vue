@@ -276,7 +276,7 @@ async function send(
                     :disabled="setAiEnabled.isLoading.value"
                     class="w-full min-w-0 accent-primary"
                   />
-                  <span class="font-semibold tabular-nums">{{ threshold }} %</span>
+                  <output :for="automationId" class="font-semibold tabular-nums">{{ threshold }} %</output>
                   <div class="flex justify-between gap-2 text-xs text-muted-foreground">
                     <span>{{ t('settings.ai.moreAutomatic') }}</span><span class="text-right">{{
                       t('settings.ai.certain')

@@ -188,7 +188,7 @@ watch(spaceId, () => {
         </UiCollapsibleTrigger>
         <UiCollapsibleContent class="grid gap-3 pt-3">
           <p class="max-w-2xl text-sm text-muted-foreground">{{ t('starter.description') }}</p>
-          <ul class="divide-y rounded-xl border bg-card px-4">
+          <ul class="max-w-[45rem] divide-y rounded-xl border bg-card px-4">
             <li
               v-for="example in examples"
               :key="example.category_id"

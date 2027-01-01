@@ -60,25 +60,21 @@ async function connect() {
               <CopyBlock :label="t('depots.setup.redirect')" :value="redirectUrl" />
             </div>
           </li>
-          <li>
-            <div class="flex flex-col gap-3">
-              <p class="text-sm">{{ t('depots.setup.enter') }}</p>
-              <form ref="form" novalidate class="flex flex-col items-start gap-4" @submit.prevent="connect">
-                <UiAlert v-if="failure" variant="destructive" role="alert">
-                  <UiAlertDescription>{{ textOf(failure) }}</UiAlertDescription>
-                </UiAlert>
-                <TextField v-model="clientId" :label="t('depots.setup.clientId')" :error="idError" required />
-                <UiButton
-                  type="submit"
-                  class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
-                  :disabled="addDepot.isLoading.value || access.busy.value"
-                >
-                  {{ t('depots.setup.connect') }}
-                </UiButton>
-              </form>
-            </div>
-          </li>
+          <li class="text-sm">{{ t('depots.setup.enter') }}</li>
         </ol>
+        <form ref="form" novalidate class="flex flex-col items-start gap-4 pl-5" @submit.prevent="connect">
+          <UiAlert v-if="failure" variant="destructive" role="alert">
+            <UiAlertDescription>{{ textOf(failure) }}</UiAlertDescription>
+          </UiAlert>
+          <TextField v-model="clientId" :label="t('depots.setup.clientId')" :error="idError" required />
+          <UiButton
+            type="submit"
+            class="max-w-full whitespace-normal wrap-anywhere max-md:h-auto max-md:min-h-11"
+            :disabled="addDepot.isLoading.value || access.busy.value"
+          >
+            {{ t('depots.setup.connect') }}
+          </UiButton>
+        </form>
       </component>
     </UiCardContent>
   </UiCard>

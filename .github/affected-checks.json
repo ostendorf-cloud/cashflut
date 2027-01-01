@@ -321,14 +321,13 @@
   ],
   "web-e2e": [
     "apps/app/**",
-    "packages/api-client/**",
+    "packages/**",
+    "api/openapi.yaml",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
     ".npmrc",
-    "build/app/**",
-    "packages/theme/**",
-    "packages/version.ts"
+    "build/app/**"
   ],
   "web-format": [
     "apps/**",

@@ -174,23 +174,24 @@ async function remove() {
       <h2 :id="`budgets-${section.period}`" class="font-semibold">
         {{ t(`budgets.section.${section.period}`) }}
       </h2>
-      <ul class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        <BudgetItem
-          v-for="budget in section.items"
-          :key="budget.id"
-          :budget="budget"
-          @change="start(budget)"
-          @remove="startDelete(budget)"
-        />
-        <li v-if="section === sections.at(-1)">
-          <UiButton
-            variant="outline"
-            class="bg-transparent! h-full min-h-32 w-full rounded-xl border-dashed text-muted-foreground"
-            @click="start(null)"
-            ><Plus />{{ t('budgets.create') }}</UiButton
-          >
-        </li>
-      </ul>
+      <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        <ul class="contents">
+          <BudgetItem
+            v-for="budget in section.items"
+            :key="budget.id"
+            :budget="budget"
+            @change="start(budget)"
+            @remove="startDelete(budget)"
+          />
+        </ul>
+        <UiButton
+          v-if="section === sections.at(-1)"
+          variant="outline"
+          class="bg-transparent! h-full min-h-32 w-full rounded-xl border-dashed text-muted-foreground"
+          @click="start(null)"
+          ><Plus />{{ t('budgets.create') }}</UiButton
+        >
+      </div>
     </section>
 
     <template #dialogs>

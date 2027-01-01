@@ -117,27 +117,31 @@ async function remove() {
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
 
-    <ul v-if="verdicts.length > 0" class="flex flex-col gap-2">
-      <li
-        v-for="item in verdicts"
-        :key="item.currency"
-        class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5"
-      >
-        <ReportMark :tone="item.enough ? 'green' : 'amber'"
-          ><component :is="item.enough ? CircleCheck : CircleAlert" class="size-5"
-        /></ReportMark>
-        <div class="grow basis-24">
-          <strong>{{ item.title }}</strong>
-          <p class="text-sm text-muted-foreground">{{ item.text }}</p>
-        </div>
-        <UiButton as-child class="max-w-full whitespace-normal max-md:w-full" variant="outline"
-          ><NuxtLink :to="item.link">
-            {{ t('goals.verdict.open') }}
-            <span class="sr-only">{{ item.currency }}</span>
-          </NuxtLink></UiButton
+    <!-- The wrapper keeps the verdicts apart from the goals. The layout check compares the rows of
+         two lists that follow each other. -->
+    <div v-if="verdicts.length > 0">
+      <ul class="flex flex-col gap-2">
+        <li
+          v-for="item in verdicts"
+          :key="item.currency"
+          class="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-5"
         >
-      </li>
-    </ul>
+          <ReportMark :tone="item.enough ? 'green' : 'amber'"
+            ><component :is="item.enough ? CircleCheck : CircleAlert" class="size-5"
+          /></ReportMark>
+          <div class="grow basis-24">
+            <strong>{{ item.title }}</strong>
+            <p class="text-sm text-muted-foreground">{{ item.text }}</p>
+          </div>
+          <UiButton as-child class="max-w-full whitespace-normal max-md:w-full" variant="outline"
+            ><NuxtLink :to="item.link">
+              {{ t('goals.verdict.open') }}
+              <span class="sr-only">{{ item.currency }}</span>
+            </NuxtLink></UiButton
+          >
+        </li>
+      </ul>
+    </div>
     <ul class="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       <GoalItem
         v-for="goal in shown"

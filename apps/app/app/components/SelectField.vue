@@ -15,6 +15,7 @@ const { t } = useI18n()
 <template>
   <CustomSelect
     v-model="model"
+    class="max-w-[45rem]"
     :label="label"
     :options="options"
     :hint="hint"

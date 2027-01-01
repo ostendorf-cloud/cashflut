@@ -38,7 +38,7 @@ function submit() {
       class="max-h-dvh overflow-y-auto sm:max-w-lg"
       @close-auto-focus="emit('closeAutoFocus', $event)"
     >
-      <UiDialogHeader>
+      <UiDialogHeader class="px-6 sm:pl-0">
         <UiDialogTitle>{{ title }}</UiDialogTitle>
         <UiDialogDescription>{{ description }}</UiDialogDescription>
       </UiDialogHeader>

@@ -62,7 +62,7 @@ async function ask(question: string) {
     <template #filters>
       <label v-if="spaces.length > 1" class="flex flex-col gap-2 text-sm font-medium">
         {{ t('questions.area') }}
-        <select v-model="selected" class="min-h-11 rounded-md border bg-background px-3">
+        <select v-model="selected" class="min-h-11 w-full max-w-[45rem] rounded-md border bg-background px-3">
           <option disabled value="">{{ t('questions.choose') }}</option>
           <option v-for="space in spaces" :key="space.space_id" :value="space.space_id">
             {{

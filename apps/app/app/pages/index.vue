@@ -114,7 +114,7 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
       </div>
     </template>
     <section v-if="overview.data.value" class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 class="text-xl font-semibold">{{ t('overview.available') }}</h2>
         <UiButton v-if="overview.data.value.defaults.length" variant="outline" @click="options = true">{{
           t('overview.options')
@@ -147,6 +147,7 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
             <li
               v-for="(line, index) in group.lines.filter((item) => item.amount || item.original_amount)"
               :key="index"
+              :data-layout-record="[line.kind, line.account_id, line.name, line.due].join(' ')"
               class="flex flex-wrap justify-between gap-2 py-3"
             >
               <div class="min-w-0 wrap-anywhere">

@@ -22,10 +22,11 @@ const rows = computed(() => {
     const text = money(item.spent, props.currency)
     return {
       name: item.name,
-      zero: sameAmount(item.spent, '0'),
       text,
       length: lengths[index]!,
-      to: list(figureFilter('spending', props.choice.month, { counterparty: item.name })),
+      to: sameAmount(item.spent, '0')
+        ? null
+        : list(figureFilter('spending', props.choice.month, { counterparty: item.name })),
       label: t('statistics.open', { name: item.name, month: monthName(props.choice.month), amount: text }),
     }
   })
@@ -110,13 +111,9 @@ const rows = computed(() => {
               <ReportMark tone="slate"><Store class="size-4" /></ReportMark> {{ item.name }}
             </p>
             <p class="font-semibold">
-              <span v-if="item.zero">{{ item.text }}</span><StatisticsAmount
-                v-else
-                class="after:absolute after:inset-0"
-                :to="item.to"
-                :label="item.label"
-                >{{ item.text }}</StatisticsAmount
-              >
+              <StatisticsAmount class="after:absolute after:inset-0" :to="item.to" :label="item.label">{{
+                item.text
+              }}</StatisticsAmount>
             </p>
           </div>
           <StatisticsBar :length="item.length" />

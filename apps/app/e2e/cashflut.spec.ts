@@ -2997,13 +2997,18 @@ test.describe('signed in', () => {
     const row = page.getByRole('listitem').filter({ hasText: 'Ice cream' })
     await expect(row).toContainText('Entered by hand')
 
-    await row.getByRole('button', { name: /^Change Ice cream/ }).click()
+    await row.getByRole('link', { name: 'Ice cream' }).click()
+    const panel = page.getByRole('dialog', { name: 'Ice cream' })
+    await panel.getByRole('button', { name: 'Change', exact: true }).click()
     await expect(dialog.getByLabel('Amount')).toHaveValue('3.50')
     await dialog.getByRole('combobox', { name: 'Money' }).selectOption('received')
     await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(panel).toContainText('+€3.50')
+    await panel.getByRole('button', { name: 'Close', exact: true }).click()
     await expect(row).toContainText('+€3.50')
     await expectAccessible(page)
-    await row.getByRole('button', { name: /^Delete Ice cream/ }).click()
+    await row.getByRole('link', { name: 'Ice cream' }).click()
+    await panel.getByRole('button', { name: 'Delete', exact: true }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
     await expect(row).toHaveCount(0)
   })
@@ -3157,11 +3162,13 @@ test.describe('signed in', () => {
     }
 
     await page.goto(`/en-US/accounts/${savings}`)
+    await page.getByRole('link', { name: 'Desk Shop' }).click()
     await counted(
-      () => page.getByRole('button', { name: /^Delete Desk Shop/ }).click(),
+      () => page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click(),
       /^\?transaction_id=[\w-]+$/,
       'Also deleted: 1 tax mark and 1 receipt.',
     )
+    await page.goto(`/en-US/accounts/${savings}`)
     await counted(
       () => page.getByRole('button', { name: /^Undo import of/ }).click(),
       /^\?import_id=[\w-]+$/,
@@ -3929,6 +3936,19 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL(/\/statistics\/transactions\?.*view=person/)
     await expect(page).toHaveURL(/category_id=.+&category_id=/)
     await expect(page).toHaveURL(/figure=spending/)
+  })
+
+  test('offers no list for a budget without spending', async ({ page }) => {
+    await page.route('**/v1/budgets?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.items[0].spent = '0.00'
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US/budgets')
+    const amount = page.getByRole('listitem').filter({ hasText: 'Groceries' }).getByRole('link')
+    await expect(amount).toBeDisabled()
+    await expect(amount).toHaveAccessibleName('€0.00')
   })
 
   test('switches to the budgets of the household', async ({ page }) => {
@@ -4883,8 +4903,8 @@ test.describe('logos', () => {
       await expectLogo(page.getByRole('main'), 'picture')
       await expectNoSidewaysScroll(page)
       await page.goto(`/${locale}/connections`)
-      await expectLogo(page.getByRole('listitem').filter({ hasText: 'Demo Bank' }), 'picture')
-      await expectLogo(page.getByRole('listitem').filter({ hasText: 'Sample Savings Bank' }), 'icon')
+      await expectLogo(page.getByRole('article').filter({ hasText: 'Demo Bank' }), 'picture')
+      await expectLogo(page.getByRole('article').filter({ hasText: 'Sample Savings Bank' }), 'icon')
       await expectNoSidewaysScroll(page)
       expect([...origins]).toEqual([appOrigin])
     })

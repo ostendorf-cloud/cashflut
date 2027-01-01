@@ -10,14 +10,16 @@ const { name, mark } = useCategories()
 const localePath = useLocalePath()
 const router = useRouter()
 const session = useSessionStore()
-const query = useTransactionDetail(props.id, !!props.pending)
+// A deletion refreshes every list, and the booking of this panel is gone by then.
+const deleted = ref(false)
+const query = useTransactionDetail(props.id, !!props.pending, () => !deleted.value)
 const row = query.data
 const booked = computed(() => (row.value && 'booking_date' in row.value ? row.value : null))
 const recipient = useRecipient(
   () => props.id,
   () => {
     const item = booked.value
-    return item && (item.counterparty_name || item.counterparty_iban)
+    return !deleted.value && item && (item.counterparty_name || item.counterparty_iban)
       ? recipientFilter({}, item.booking_date, item.amount, item.currency, !!session.household)
       : null
   },
@@ -44,11 +46,13 @@ const notify = useNotify()
 const errorText = useErrorText()
 async function remove() {
   if (!editable.value) return
+  deleted.value = true
   try {
     await removeTransaction.mutateAsync(props.id)
     notify.success(t('transactions.removed'))
     back()
   } catch (error) {
+    deleted.value = false
     notify.failure(error)
   }
 }

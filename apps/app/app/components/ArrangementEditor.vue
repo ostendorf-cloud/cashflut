@@ -128,7 +128,7 @@ defineExpose({ add })
           <UiInput
             :id="'name-' + group.id"
             v-model="group.name"
-            class="min-w-24 flex-1 max-md:h-11"
+            class="max-w-[45rem] min-w-24 flex-1 max-md:h-11"
             :aria-label="t('arrange.groupName')"
             maxlength="200"
           />

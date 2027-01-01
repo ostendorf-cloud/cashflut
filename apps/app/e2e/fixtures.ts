@@ -18,13 +18,15 @@ export function signIn(context: BrowserContext, url = appOrigin) {
 
 // Every test starts from the same data, and fails on a console error or an error of the page. A
 // violation of the Content-Security-Policy is a console error too.
-export const test = base.extend<{ allowStatuses: number[]; allowErrors: string[] }>({
+export const test = base.extend<{ mockOrigin: string; allowStatuses: number[]; allowErrors: string[] }>({
+  // The mock API that the test resets. A project with servers of its own overrides it.
+  mockOrigin: [apiOrigin, { option: true }],
   // The session call of a person who is not signed in answers 401. That is the normal case.
   allowStatuses: [[401], { option: true }],
   // Console errors that a test expects, by a part of their text.
   allowErrors: [[], { option: true }],
-  page: async ({ page, request, allowStatuses, allowErrors }, use) => {
-    await request.post(`${apiOrigin}/__mock/reset`)
+  page: async ({ page, request, mockOrigin, allowStatuses, allowErrors }, use) => {
+    await request.post(`${mockOrigin}/__mock/reset`)
     const problems: string[] = []
     page.on('console', (message) => {
       if (message.type() !== 'error') return

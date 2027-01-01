@@ -18,6 +18,7 @@ function submit() {
     <UiLabel :for="id">{{ label }}</UiLabel>
     <UiTextarea
       :id="id"
+      class="max-w-[45rem]"
       :model-value="text"
       :maxlength="maxQuestion"
       :disabled="disabled"

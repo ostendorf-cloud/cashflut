@@ -115,7 +115,7 @@ async function signOut() {
         <span class="text-base font-semibold">{{ product }}</span>
       </div>
     </UiSidebarHeader>
-    <UiSidebarContent class="md:[&_[data-sidebar=menu-button]]:h-8">
+    <UiSidebarContent class="md:[&_[data-sidebar=menu-button]]:h-8 md:[&_[data-sidebar=menu-button]]:py-1">
       <CustomSidebarNavigation :label="t('nav.label')" :groups="groups" />
     </UiSidebarContent>
     <UiSidebarFooter>
