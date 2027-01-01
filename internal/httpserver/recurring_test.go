@@ -90,12 +90,13 @@ func TestRecurringIncomeLifecycle(t *testing.T) {
 
 func TestRecurringAveragesAndCSV(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	day := f.clock.Now().Format(time.DateOnly)
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
-	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(cash.Id, "2000", today()), 204, nil)
+	p.do(http.MethodPost, "/v1/recurring-incomes", incomeBody(cash.Id, "2000", day), 204, nil)
 	for name, amount := range map[string]string{"Rent": "600", "=Unsafe": "120", "Savings": "100"} {
-		b := contractBody(cash.Id, name, amount, "monthly", today())
+		b := contractBody(cash.Id, name, amount, "monthly", day)
 		if name == "=Unsafe" {
 			b["interval"], b["interval_count"], b["interval_unit"] = "custom", 6, "month"
 		}
@@ -108,7 +109,7 @@ func TestRecurringAveragesAndCSV(t *testing.T) {
 		t.Fatal("wrong grouped totals")
 	}
 	csv := p.send(http.MethodGet, "/v1/exports/recurring?sort=name&order=desc", nil)
-	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+time.Now().UTC().Format(time.DateOnly)+",20.00") {
+	if csv.Code != 200 || !strings.Contains(csv.Body.String(), "'=Unsafe,120.00,"+day+",20.00") {
 		t.Fatal("CSV differs from the screen")
 	}
 	const query = "?layout=page&direction=cost&sort=name"
