@@ -585,6 +585,7 @@
       "common": "Same for all accounts",
       "individual": "Per account",
       "equal": "Split equally",
+      "reviewed": "I reviewed the shares",
       "affects": "Applies to"
     },
     "import": "Import file",
@@ -1144,6 +1145,7 @@
       "accountAlreadyInHousehold": "This account already belongs to a household.",
       "accountConnected": "A bank connection still reads this account. Remove the connection first.",
       "notManager": "Only the person who manages the account can do this.",
+      "sharesChanged": "The shares changed. Review the current shares before saving again.",
       "sharesExceed": "The shares are more than 100 percent together. Lower one of them.",
       "applicationExists": "This application ID is already registered.",
       "applicationInUse": "A connection still uses the application. Remove the connections first.",

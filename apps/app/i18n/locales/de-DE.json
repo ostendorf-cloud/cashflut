@@ -585,6 +585,7 @@
       "common": "Für alle Konten gleich",
       "individual": "Je Konto",
       "equal": "Gleich aufteilen",
+      "reviewed": "Anteile geprüft",
       "affects": "Gilt für"
     },
     "import": "Datei importieren",
@@ -1144,6 +1145,7 @@
       "accountAlreadyInHousehold": "Dieses Konto gehört schon zu einem Haushalt.",
       "accountConnected": "Eine Bankverbindung ruft dieses Konto noch ab. Entferne zuerst die Verbindung.",
       "notManager": "Das kann nur die Person, die das Konto verwaltet.",
+      "sharesChanged": "Die Anteile haben sich geändert. Prüfe die aktuellen Anteile, bevor du erneut speicherst.",
       "sharesExceed": "Die Anteile ergeben zusammen mehr als 100 Prozent. Verringere einen davon.",
       "applicationExists": "Diese Anwendung ist bereits registriert.",
       "applicationInUse": "Eine Verbindung nutzt die Anwendung noch. Entferne zuerst die Verbindungen.",

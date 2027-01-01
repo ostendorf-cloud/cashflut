@@ -1215,6 +1215,7 @@ const (
 	ProjectClosed             ProblemCode = "project_closed"
 	QuestionRunning           ProblemCode = "question_running"
 	RateLimited               ProblemCode = "rate_limited"
+	SharesChanged             ProblemCode = "shares_changed"
 	SharesExceed              ProblemCode = "shares_exceed"
 	SyncLimitReached          ProblemCode = "sync_limit_reached"
 	TaxKindExists             ProblemCode = "tax_kind_exists"
@@ -1334,6 +1335,8 @@ func (e ProblemCode) Valid() bool {
 	case QuestionRunning:
 		return true
 	case RateLimited:
+		return true
+	case SharesChanged:
 		return true
 	case SharesExceed:
 		return true
@@ -2965,6 +2968,9 @@ type AccountSplit struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	AccountId openapi_types.UUID `json:"account_id"`
+
+	// Original Shares when editing began. Include zero shares. The total may be less than 100 percent.
+	Original OriginalSplit `json:"original"`
 
 	// PersonShares Every person without sign-in.
 	PersonShares []PersonShare `json:"person_shares"`
@@ -7970,6 +7976,15 @@ type OpenPurchaseList struct {
 	//
 	// Examples: []
 	Totals []RepaymentTotal `json:"totals"`
+}
+
+// OriginalSplit Shares when editing began. Include zero shares. The total may be less than 100 percent.
+type OriginalSplit struct {
+	// PersonShares Every person without sign-in.
+	PersonShares []PersonShare `json:"person_shares"`
+
+	// Shares Every signed-in member.
+	Shares []ShareInput `json:"shares"`
 }
 
 // OverviewCurrency Balances plus income less costs and savings.
@@ -28239,6 +28254,20 @@ func (response UpdateHouseholdShares404ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateHouseholdShares409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateHouseholdShares409ApplicationProblemPlusJSONResponse) VisitUpdateHouseholdSharesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

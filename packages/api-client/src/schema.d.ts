@@ -140,7 +140,7 @@ export interface paths {
         head?: never;
         /**
          * Replace shares on shared accounts
-         * @description Any member can replace allocations together. Include every member and household person once per account, including zero shares. Totals must equal 100 percent. No account moves.
+         * @description Any member can replace allocations together. Include every member and household person once per account, including zero shares. Totals must equal 100 percent. Include the original shares for each account. If any split has changed, the server returns shares_changed and saves nothing. No account moves.
          */
         patch: operations["updateHouseholdShares"];
         trace?: never;
@@ -4141,7 +4141,7 @@ export interface components {
          * @description The stable name of an error.
          * @enum {string}
          */
-        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "document_manager_required" | "confirm_document_transfer" | "documents_changed" | "balance_conflict" | "arrangement_conflict" | "not_manager" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
+        ProblemCode: "invalid_request" | "unauthenticated" | "forbidden" | "not_found" | "method_not_allowed" | "too_large" | "rate_limited" | "internal" | "unavailable" | "household_exists" | "account_already_in_household" | "account_connected" | "document_manager_required" | "confirm_document_transfer" | "documents_changed" | "balance_conflict" | "arrangement_conflict" | "not_manager" | "shares_changed" | "shares_exceed" | "application_exists" | "application_in_use" | "application_missing" | "application_rejected" | "connection_not_active" | "sync_limit_reached" | "bank_unavailable" | "bank_rate_limited" | "account_depot_linked" | "depot_busy" | "depot_part_linked" | "depot_part_unavailable" | "depot_currency_mismatch" | "depot_kind_mismatch" | "depot_account_unavailable" | "depot_unavailable" | "depot_rate_limited" | "account_exists" | "transaction_not_manual" | "preview_changed" | "import_balance_conflict" | "import_unreadable" | "import_wrong_account" | "import_too_many_rows" | "category_in_use" | "category_fixed" | "limit_reached" | "budget_exists" | "goal_account_used" | "project_closed" | "ai_unavailable" | "ai_switched_off" | "ai_changed" | "ai_forbidden" | "ai_limit" | "ai_unconfirmed" | "question_running" | "tax_mark_exists" | "tax_kind_exists" | "tax_kind_in_use" | "file_type_unsupported" | "file_storage_unavailable" | "interest_term_overlaps";
         /** @description An error, as application/problem+json. */
         Problem: {
             /**
@@ -5520,8 +5520,16 @@ export interface components {
             /** @description Distinct accounts of this household. */
             accounts: components["schemas"]["AccountSplit"][];
         };
+        /** @description Shares when editing began. Include zero shares. The total may be less than 100 percent. */
+        OriginalSplit: {
+            /** @description Every signed-in member. */
+            shares: components["schemas"]["ShareInput"][];
+            /** @description Every person without sign-in. */
+            person_shares: components["schemas"]["PersonShare"][];
+        };
         /** @description Complete split for one account. */
         AccountSplit: {
+            original: components["schemas"]["OriginalSplit"];
             /**
              * Format: uuid
              * @description Shared account.
@@ -12577,6 +12585,7 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
         };
     };

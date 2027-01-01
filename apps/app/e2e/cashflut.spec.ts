@@ -1106,6 +1106,49 @@ test.describe('signed in', () => {
     await expect(dialog.getByLabel('Share of Alex in percent')).toHaveValue('33.34')
   })
 
+  test('keeps the draft until the member reviews a newer split', async ({ page, request, allowStatuses }) => {
+    allowStatuses.push(409)
+    await page.goto('/en-US/accounts')
+    await page.getByRole('link', { name: 'Joint account' }).click()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    const panel = page.getByRole('dialog')
+    const alexInput = panel.getByLabel('Share of Alex in percent')
+    await alexInput.fill('60')
+    await panel.getByLabel('Share of Sam in percent').fill('40')
+    await page.route(
+      '**/v1/households/*/shares',
+      async (route) => {
+        const body = route.request().postDataJSON()
+        expect(body.accounts[0].original.shares.map((s: { percent: string }) => s.percent)).toEqual([
+          '50',
+          '30',
+        ])
+        body.accounts[0].shares[0].percent = '70'
+        body.accounts[0].shares[1].percent = '30'
+        expect((await route.fetch({ postData: body })).status()).toBe(204)
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { title: 'Conflict', code: 'shares_changed', status: 409 },
+        })
+      },
+      { times: 1 },
+    )
+    const save = panel.getByRole('button', { name: 'Save shares' })
+    await save.click()
+    await expect(panel.getByRole('alert')).toContainText('The shares changed')
+    await expect(panel.getByText(/Alex · 70/)).toBeVisible()
+    await expect(alexInput).toHaveValue('60')
+    await expect(save).toBeDisabled()
+    await panel.getByRole('button', { name: 'I reviewed the shares' }).click()
+    await save.click()
+    await expect(panel).toBeHidden()
+    expect((await sent(request)).accounts[0]).toMatchObject({
+      original: { shares: [{ percent: '70' }, { percent: '30' }] },
+      shares: [{ percent: '60' }, { percent: '40' }],
+    })
+  })
+
   test('shows only contact details for members and saves one split for all accounts', async ({
     page,
     request,
@@ -1123,6 +1166,13 @@ test.describe('signed in', () => {
     await panel.getByRole('button', { name: 'Save shares' }).click()
     await expect(panel).toBeHidden()
     expect((await sent(request)).accounts).toHaveLength(2)
+    await page.reload()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await expect(panel.getByRole('button', { name: 'Same for all accounts' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(panel.getByRole('button', { name: 'Save shares' })).toBeDisabled()
   })
 
   test('names a member without a name by the address', async ({ page }) => {

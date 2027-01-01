@@ -542,8 +542,27 @@ func takeBack(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, row sql
 
 // Split replaces all allocations for an account already in the household.
 type Split struct {
-	AccountID       uuid.UUID
-	Members, People []ShareInput
+	AccountID                       uuid.UUID
+	Members, People                 []ShareInput
+	OriginalMembers, OriginalPeople []ShareInput
+}
+
+type allocations map[uuid.UUID]map[uuid.UUID]string
+
+func (a allocations) matches(id uuid.UUID, original []ShareInput) bool {
+	current := a[id]
+	if len(current) != len(original) {
+		return false
+	}
+	seen := make(map[uuid.UUID]bool, len(original))
+	for _, share := range original {
+		n, err := hundredths(share.Percent)
+		if err != nil || seen[share.UserID] || current[share.UserID] != format(n) {
+			return false
+		}
+		seen[share.UserID] = true
+	}
+	return true
 }
 
 // UpdateShares replaces complete allocations together without moving any accounts.
@@ -572,6 +591,8 @@ func (s *Service) UpdateShares(ctx context.Context, userID, householdID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("list household entries: %w", err)
 		}
+		rows := make([]sqlcgen.LockAccountRow, len(splits))
+		ids := make([]uuid.UUID, len(splits))
 		for i, split := range splits {
 			if i > 0 && splits[i-1].AccountID == split.AccountID {
 				return fault.SharesInvalid
@@ -582,6 +603,35 @@ func (s *Service) UpdateShares(ctx context.Context, userID, householdID uuid.UUI
 			}
 			if row.SpaceID != own {
 				return fault.NotFound
+			}
+			rows[i], ids[i] = row, row.ID
+		}
+		current, err := db.ListSharesOfSpaces(ctx, q, userID, ids)
+		if err != nil {
+			return fmt.Errorf("read current member shares: %w", err)
+		}
+		people, err := db.ListPersonShares(ctx, q, userID, ids)
+		if err != nil {
+			return fmt.Errorf("read current household allocations: %w", err)
+		}
+		memberShares, personShares := make(allocations), make(allocations)
+		for _, id := range ids {
+			memberShares[id] = make(map[uuid.UUID]string)
+			personShares[id] = make(map[uuid.UUID]string)
+			for _, m := range members {
+				memberShares[id][m.UserID] = "0.00"
+			}
+		}
+		for _, m := range current {
+			memberShares[m.AccountID][m.UserID] = m.Percent
+		}
+		for _, p := range people {
+			personShares[p.AccountID][p.PersonID] = p.Percent
+		}
+		for i, split := range splits {
+			row := rows[i]
+			if !memberShares.matches(row.ID, split.OriginalMembers) || !personShares.matches(row.ID, split.OriginalPeople) {
+				return fault.SharesChanged
 			}
 			if len(split.Members) != len(members) || len(split.People) != len(entries) {
 				return fault.SharesInvalid

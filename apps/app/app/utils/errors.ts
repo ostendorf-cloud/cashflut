@@ -18,6 +18,7 @@ const byCode: Record<ErrorCode, string> = {
   account_already_in_household: messageKey('errors.code.accountAlreadyInHousehold'),
   account_connected: messageKey('errors.code.accountConnected'),
   not_manager: messageKey('errors.code.notManager'),
+  shares_changed: messageKey('errors.code.sharesChanged'),
   shares_exceed: messageKey('errors.code.sharesExceed'),
   application_exists: messageKey('errors.code.applicationExists'),
   application_in_use: messageKey('errors.code.applicationInUse'),

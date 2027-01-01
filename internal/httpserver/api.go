@@ -530,7 +530,7 @@ func (a *api) UpdateHouseholdShares(ctx context.Context, r gen.UpdateHouseholdSh
 	}
 	splits := make([]account.Split, 0, len(r.Body.Accounts))
 	for _, input := range r.Body.Accounts {
-		if input.Shares == nil || input.PersonShares == nil {
+		if input.Shares == nil || input.PersonShares == nil || input.Original.Shares == nil || input.Original.PersonShares == nil {
 			return nil, fault.SharesInvalid
 		}
 		split := account.Split{AccountID: input.AccountId, Members: []account.ShareInput{}, People: []account.ShareInput{}}
@@ -539,6 +539,12 @@ func (a *api) UpdateHouseholdShares(ctx context.Context, r gen.UpdateHouseholdSh
 		}
 		for _, p := range input.PersonShares {
 			split.People = append(split.People, account.ShareInput{UserID: p.PersonId, Percent: p.Percent})
+		}
+		for _, m := range input.Original.Shares {
+			split.OriginalMembers = append(split.OriginalMembers, account.ShareInput{UserID: m.UserId, Percent: m.Percent})
+		}
+		for _, p := range input.Original.PersonShares {
+			split.OriginalPeople = append(split.OriginalPeople, account.ShareInput{UserID: p.PersonId, Percent: p.Percent})
 		}
 		splits = append(splits, split)
 	}

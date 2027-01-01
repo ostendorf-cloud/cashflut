@@ -36,6 +36,7 @@ var (
 	AccountConnected          = &Error{Status: 409, Code: "account_connected", Detail: "Remove the bank connection first."}
 	BalanceFromBank           = &Error{Status: 409, Code: "account_connected", Detail: "The bank gives this balance, or its last read did not end. Sync the bank again."}
 	NotManager                = &Error{Status: 403, Code: "not_manager", Detail: "Only the person who manages the account may do this."}
+	SharesChanged             = &Error{Status: 409, Code: "shares_changed", Detail: "The shares changed. Review the current shares before saving again."}
 	SharesExceed              = &Error{Status: 422, Code: "shares_exceed", Detail: "The shares add up to more than 100 percent."}
 	SharesInvalid             = &Error{Status: 422, Code: "invalid_request", Detail: "Each share is for one member of the household, from 0 to 100 percent."}
 	ApplicationExists         = &Error{Status: 409, Code: "application_exists"}

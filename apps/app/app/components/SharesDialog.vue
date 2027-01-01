@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import type { Account, Household, Schemas } from '@cashflut/api-client'
+import { ApiError, type Account, type Household, type Schemas } from '@cashflut/api-client'
 
 const props = defineProps<{ household: Household; accounts: Account[]; accountId?: string }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -13,6 +13,7 @@ const failure = ref<unknown>()
 const common = ref(false)
 const selected = ref('')
 type Inputs = Record<string, string>
+const review = ref<{ id: string; name: string; current: Inputs }[]>([])
 const originals = ref<Record<string, Inputs>>({})
 const individual = ref<Record<string, Inputs>>({})
 const together = ref<Inputs>({})
@@ -32,6 +33,7 @@ function initial(a: Account): Inputs {
 watch(open, (value) => {
   if (!value) return
   failure.value = undefined
+  review.value = []
   selected.value = props.accountId ?? props.accounts[0]?.id ?? ''
   const entries = props.accounts.map((a) => [a.id, initial(a)] as const)
   originals.value = Object.fromEntries(entries)
@@ -48,25 +50,47 @@ const affected = computed(() =>
   ),
 )
 const changes = computed(() => {
+  if (review.value.length) return null
+  if (common.value && affected.value.every((a) => sameSplit(together.value, originals.value[a.id] ?? {})))
+    return null
   const accounts: Schemas['AccountSplit'][] = []
   for (const a of affected.value) {
     const values = common.value ? together.value : individual.value[a.id]
     if (!values || people.value.some((p) => !(p.id in values)) || !originals.value[a.id]) return null
     const split = completeSplit(values)
     if (!split) return null
-    accounts.push({ account_id: a.id, ...split })
+    const original = checkShares(originals.value[a.id]!).shares
+    if (!original) return null
+    accounts.push({ account_id: a.id, original: splitShares(original), ...split })
   }
   return accounts.length ? accounts : null
 })
+function reviewed() {
+  for (const { id, current } of review.value) {
+    if (sameSplit(individual.value[id] ?? {}, originals.value[id] ?? {}))
+      individual.value[id] = { ...current }
+    originals.value[id] = current
+  }
+  review.value = []
+  failure.value = undefined
+}
 async function save() {
   if (!changes.value || updateShares.isLoading.value) return
+  const submitted = changes.value
   failure.value = undefined
   try {
-    await updateShares.mutateAsync({ id: props.household.id, accounts: changes.value })
+    await updateShares.mutateAsync({ id: props.household.id, accounts: submitted })
     open.value = false
     notify.success(t('account.shares.saved'))
   } catch (error) {
     failure.value = error
+    if (error instanceof ApiError && error.code === 'shares_changed') {
+      review.value = props.accounts.flatMap((a) => {
+        if (!submitted.some((s) => s.account_id === a.id)) return []
+        const current = initial(a)
+        return sameSplit(current, originals.value[a.id] ?? {}) ? [] : [{ id: a.id, name: a.name, current }]
+      })
+    }
   }
 }
 </script>
@@ -160,6 +184,15 @@ async function save() {
         </section>
       </fieldset>
       <p v-if="failure" role="alert">{{ errorText(failure) }}</p>
+      <section v-if="review.length" class="grid gap-2">
+        <div v-for="a in review" :key="a.id" class="wrap-anywhere">
+          <h3 class="font-semibold">{{ a.name }}</h3>
+          <p v-for="p in people" :key="p.id">{{ p.name }} · {{ percent(a.current[p.id] ?? '0') }}</p>
+        </div>
+        <UiButton type="button" variant="outline" @click="reviewed">{{
+          t('account.shares.reviewed')
+        }}</UiButton>
+      </section>
       <div class="grid grid-cols-2 gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal">
         <UiButton type="button" variant="outline" @click="open = false">{{
           t('dialog.cancel')
