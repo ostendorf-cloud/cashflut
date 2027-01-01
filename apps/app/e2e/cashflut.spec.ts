@@ -1789,6 +1789,28 @@ test.describe('signed in', () => {
       },
     )
   }
+  test('keeps both model choices side by side on phones', async ({ page, request }) => {
+    await mock(request, 'operator-model')
+    await page.goto('/en-US/settings?tab=ai')
+    for (const scope of ['Personal', 'Household']) {
+      await page.getByRole('button', { name: scope, exact: true }).click()
+      const title = scope === 'Personal' ? 'Use AI for my personal area' : 'Use AI for the household Home'
+      await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        const operator = page.getByRole('heading', { name: 'Operator model' })
+        const own = page.getByRole('heading', { name: 'Your own model' })
+        await expect(operator).toBeVisible()
+        await expect(own).toBeVisible()
+        const left = await operator.boundingBox()
+        const right = await own.boundingBox()
+        expect(right!.x).toBeGreaterThan(left!.x + left!.width)
+        expect(Math.abs(right!.y - left!.y)).toBeLessThan(12)
+        await expectNoSidewaysScroll(page)
+      }
+    }
+  })
+
   test('keeps a refused threshold through refetch and renews household consent', async ({
     page,
     request,
@@ -1836,6 +1858,32 @@ test.describe('signed in', () => {
     await slider.press('ArrowRight')
     await save.click()
     await approve('96')
+    await slider.press('Home')
+    const automatic = page.getByRole('switch', { name: 'Apply categories automatically' })
+    await automatic.click()
+    await expect(slider).toBeHidden()
+    await save.click()
+    await expect(automatic).toBeHidden()
+    for (const member of [1, 2]) {
+      await page.getByRole('switch', { name: 'Recipient' }).click()
+      const consent = page.getByRole('dialog')
+      await expect(consent).toContainText('assign categories automatically at a score of 0% or higher')
+      await consent.getByRole('button', { name: 'Confirm recipient and enable' }).click()
+      if (member === 1) {
+        await expect(page.getByText('You confirmed. Waiting for the other members.').first()).toBeVisible()
+        await expect(automatic).toBeHidden()
+        await mock(request, 'other-member')
+        await page.reload()
+      }
+    }
+    await expect(automatic).toBeVisible()
+    await expect(automatic).not.toBeChecked()
+    await automatic.click()
+    await expect(slider).toHaveValue('0')
+    await save.click()
+    await expect(save).toBeHidden()
+    await page.reload()
+    await expect(slider).toHaveValue('0')
     await page.getByRole('button', { name: 'Personal', exact: true }).click()
     await expect(slider).toHaveValue('94')
     await expectAccessible(page)

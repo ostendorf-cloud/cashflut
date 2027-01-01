@@ -119,6 +119,7 @@ let receipts: Schemas['RecurringRow'][] = []
 let reports = false
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
+let otherApproval: string | undefined
 let counter = 5000
 let sent: unknown = null
 /** While set, the next syncs answer that the limit is reached. */
@@ -632,6 +633,7 @@ function act(action: string) {
     dismissedIncome = []
     receipts = []
     reports = false
+    otherApproval = undefined
     state = seed(Date.now())
     limited = null
     failing = false
@@ -821,6 +823,11 @@ function act(action: string) {
     for (const entry of open.slice(0, 2)) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
+  }
+  if (action === 'other-member') {
+    const home = state.ai.spaces.find((s) => s.space_id === householdSpace.id)!
+    if (home.confirmed && home.automation_confirmed) otherApproval = home.revision
+    Object.assign(home, { confirmed: false, automation_confirmed: false })
   }
   if (action === 'member-approves') {
     const home = state.ai.spaces.find((s) => s.space_id === householdSpace.id)!
@@ -2271,7 +2278,14 @@ createServer(async (request, response) => {
     if (sub === 'model' && method === 'DELETE') {
       return send(response, 200, Object.assign(space, { revision: id(900), has_key: false, source: 'none' }))
     }
-    if (sub === 'confirmation')
+    if (sub === 'confirmation') {
+      if (
+        item === householdSpace.id &&
+        otherApproval &&
+        body.revision === otherApproval &&
+        body.acknowledge_automation
+      )
+        Object.assign(space, { pending: false, automation_pending: false })
       return send(
         response,
         200,
@@ -2281,6 +2295,7 @@ createServer(async (request, response) => {
           enabled: !space.pending,
         }),
       )
+    }
     if (body.enabled && !state.ai.available) return problem(response, 409, 'ai_unavailable')
     if (typeof body.auto_apply === 'boolean') space.auto_apply = body.auto_apply
     if (

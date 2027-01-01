@@ -36,11 +36,8 @@ watch(
   },
 )
 const personal = computed(() => props.space.space_id === session.me?.personal_space_id)
-const consent = computed(
-  () =>
-    t('settings.ai.text') +
-    (props.space.auto_apply ? ' ' + t('settings.ai.consentThreshold', { score: storedThreshold.value }) : ''),
-)
+const automationConsent = computed(() => t('settings.ai.consentThreshold', { score: storedThreshold.value }))
+const consent = computed(() => t('settings.ai.text') + ' ' + automationConsent.value)
 const validThreshold = computed(() => /^(?:100|[1-9]?[0-9])$/.test(threshold.value))
 async function saveAutomation() {
   if (!dirty.value || !validThreshold.value || !props.space.enabled || setAiEnabled.isLoading.value) return
@@ -198,6 +195,7 @@ async function send(
       {{ labels.current }} · {{ space.destination }}
     </p>
     <CustomAiSettings
+      class="max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_h3+div_dl]:grid-cols-1 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
       :settings="settings"
       :presentation="{
         purpose: personal
@@ -307,6 +305,7 @@ async function send(
     </template>
     <div v-if="space.confirmed && space.automation_pending" class="space-y-2">
       <p>{{ t('settings.ai.automationPending') }}</p>
+      <p v-if="!space.automation_confirmed">{{ automationConsent }}</p>
       <UiButton
         v-if="!space.automation_confirmed"
         class="min-h-11"
