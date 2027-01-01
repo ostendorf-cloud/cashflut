@@ -768,6 +768,19 @@ test.describe('signed in', () => {
       await expect(page.getByText('Ended contracts (1)')).toBeVisible()
       for (const scope of ['Household', 'Personal']) {
         await page.getByRole('button', { name: scope, exact: true }).click()
+        const active = page.getByRole('button', { name: scope, exact: true, pressed: true })
+        await expect(active).toBeVisible()
+        await page.mouse.move(0, 0)
+        await expect
+          .poll(() =>
+            active.evaluate(
+              (el) =>
+                getComputedStyle(el).backgroundColor !==
+                  getComputedStyle(el.parentElement!).backgroundColor &&
+                getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)',
+            ),
+          )
+          .toBe(true)
         const home = scope === 'Household'
         const name = home ? 'Home internet' : 'Phone plan'
         await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
@@ -775,8 +788,7 @@ test.describe('signed in', () => {
         await page.getByRole('button', { name: 'Expenses', exact: true }).click()
         await expect(page).toHaveURL(/direction=cost/)
         const download = page.waitForEvent('download')
-        await page.getByRole('button', { name: 'List options' }).click()
-        await page.getByRole('menuitemradio', { name: 'Download CSV' }).click()
+        await page.getByRole('button', { name: 'Download CSV' }).click()
         expect(await readFile(await (await download).path(), 'utf8')).toBe('direction,name\ncost,' + name)
         await page.getByRole('button', { name: 'All', exact: true }).click()
       }
@@ -854,8 +866,7 @@ test.describe('signed in', () => {
         .first(),
     ).toBeVisible()
     const download = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'List options' }).click()
-    await page.getByRole('menuitemradio', { name: 'Download CSV' }).click()
+    await page.getByRole('button', { name: 'Download CSV' }).click()
     expect((await download).suggestedFilename()).toBe('recurring.csv')
     await page.goto('/en-US')
     await page.getByRole('button', { name: 'Dates and accounts' }).click()

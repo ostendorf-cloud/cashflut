@@ -136,29 +136,18 @@ function visibleRows(items: PaymentRow[], key: string) {
   })
 }
 const sections = computed(() => {
-  const household = view.value === 'household'
-  const groups = [
-    { key: 'payments', title: t('counting.transfers') },
-    {
-      key: 'cost',
-      title: household ? t('counting.contracts') : t('counting.own'),
-    },
-    { key: 'receipts', title: t('counting.receipts') },
-    { key: 'income', title: t('recurring.total.income') },
-  ]
-  return groups.flatMap(({ key, title }) => {
-    const items = rows.value.filter((row) => {
-      if (row.contract?.ended) return false
-      if (row.household_destination_id || row.user_id || row.person_id)
-        return key === (row.direction === 'cost' ? 'payments' : 'receipts')
-      return row.direction === key
-    })
+  return (['cost', 'income'] as const).flatMap((key) => {
+    const title = key === 'cost' ? t('recurring.cost') : t('recurring.total.income')
+    const items = rows.value.filter((row) => !row.contract?.ended && row.direction === key)
     if (!items.length) return []
     const valued = items.flatMap((r) =>
       r.monthly_eur ? [r.monthly_eur] : r.currency === 'EUR' && r.monthly ? [r.monthly] : [],
     )
     const totals = valued.length ? [{ currency: 'EUR', amount: reportSum(...valued) }] : []
-    return [{ key, title, items: visibleRows(items, key), totals }]
+    const special = (row: PaymentRow) => !!(row.household_destination_id || row.user_id || row.person_id)
+    const group = key === 'cost' ? 'payments' : 'receipts'
+    const contributions = visibleRows(items.filter(special), group)
+    return [{ key, title, items: items.filter((row) => !special(row)), contributions, group, totals }]
   })
 })
 const offered = computed(() => {
@@ -360,20 +349,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       </DropdownMenu>
     </template>
     <template v-if="session.household" #filters>
-      <div
-        role="group"
-        :aria-label="t('contracts.view.label')"
-        class="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
-      >
-        <UiButton
-          v-for="option in views"
-          :key="option.value"
-          :variant="view === option.value ? 'secondary' : 'ghost'"
-          :aria-pressed="view === option.value"
-          @click="view = option.value"
-          >{{ option.label }}</UiButton
-        >
-      </div>
+      <ChoiceGroup v-model="view" :label="t('contracts.view.label')" :options="views" />
     </template>
     <p
       v-if="recurring.data.value?.missing_rate"
@@ -406,24 +382,19 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     <div>
       <div class="grid gap-2">
         <div
-          class="grid min-w-0 grid-cols-2 items-center gap-2 lg:grid-cols-[auto_repeat(3,minmax(0,1fr))_auto] [&_label]:sr-only [&_select]:min-w-0"
+          class="grid min-w-0 grid-cols-2 items-center gap-2 lg:grid-cols-[auto_repeat(3,minmax(0,1fr))] [&_select]:bg-background! [&_select]:text-sm! [&_input]:text-sm! [&_label]:sr-only [&_select]:min-w-0"
         >
-          <div class="col-span-2 flex flex-wrap gap-1 lg:col-span-1">
-            <UiButton
-              v-for="value in ['', 'cost', 'income']"
-              :key="value"
-              :aria-pressed="(filter.direction ?? '') === value"
-              :variant="(filter.direction ?? '') === value ? 'default' : 'outline'"
-              @click="select('direction', value)"
-              >{{
-                value === 'cost'
-                  ? t('recurring.cost')
-                  : value
-                    ? t('recurring.total.income')
-                    : t('recurring.all')
-              }}</UiButton
-            >
-          </div>
+          <ChoiceGroup
+            class="col-span-2 lg:col-span-1"
+            :label="t('contracts.title')"
+            :model-value="filter.direction ?? ''"
+            :options="[
+              { value: '', label: t('recurring.all') },
+              { value: 'cost', label: t('recurring.cost') },
+              { value: 'income', label: t('recurring.total.income') },
+            ]"
+            @update:model-value="select('direction', $event)"
+          />
           <SelectField
             :model-value="filter.account_id ?? ''"
             :label="t('recurring.account')"
@@ -442,29 +413,6 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
             :options="sortOptions"
             @update:model-value="select('sort', $event)"
           />
-
-          <div class="justify-self-start">
-            <CustomListMenu
-              :label="t('recurring.options')"
-              :selection="{ order: filter.order ?? 'asc' }"
-              :groups="[
-                {
-                  key: 'order',
-                  label: t('recurring.order'),
-                  options: [
-                    { value: 'asc', label: t('recurring.asc') },
-                    { value: 'desc', label: t('recurring.desc') },
-                  ],
-                },
-                {
-                  key: 'export',
-                  label: t('recurring.export'),
-                  options: [{ value: 'csv', label: t('recurring.csv') }],
-                },
-              ]"
-              @select="(key, value) => (key === 'export' ? csv() : select(key, value))"
-            />
-          </div>
         </div>
       </div>
     </div>
@@ -483,7 +431,24 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           >{{ t('recurring.average', { amount: money(total.amount, total.currency) }) }}</span
         >
       </div>
-      <CustomDetailList
+      <section
+        v-if="section.contributions.length"
+        :aria-label="t(section.group === 'payments' ? 'counting.transfers' : 'counting.receipts')"
+        class="mb-2"
+      >
+        <CustomDetailList
+          ><RecurringRow
+            v-for="item in section.contributions"
+            :key="item.id"
+            :item="item"
+            :compact="compact"
+            :documents="keepsFiles"
+            @edit="$event.contract ? edit($event.contract) : editIncome($event)"
+            @files="$event.contract && showDocuments($event.contract)"
+            @remove="removeRow($event)"
+        /></CustomDetailList>
+      </section>
+      <CustomDetailList v-if="section.items.length"
         ><RecurringRow
           v-for="item in section.items"
           :key="item.id"
@@ -627,6 +592,13 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           /></CustomDetailList>
         </section>
       </details>
+    </div>
+    <div class="flex flex-wrap justify-end gap-3 text-sm text-muted-foreground">
+      <UiButton variant="ghost" @click="select('order', filter.order === 'desc' ? 'asc' : 'desc')"
+        >{{ t('recurring.order') }} ·
+        {{ t(filter.order === 'desc' ? 'recurring.desc' : 'recurring.asc') }}</UiButton
+      >
+      <UiButton variant="ghost" @click="csv">{{ t('recurring.csv') }}</UiButton>
     </div>
     <template #dialogs>
       <ConfirmDialog

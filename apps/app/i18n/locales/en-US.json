@@ -2425,6 +2425,8 @@
     "matches": "{count} matching bookings",
     "renewal": "Next renewal",
     "expected": "Expected",
+    "since": "Since",
+    "lastPayment": "Last payment",
     "latest": "Recent payments",
     "full": "Full amount",
     "missing": "No matching booking for {date}. Check whether all bookings were imported.",

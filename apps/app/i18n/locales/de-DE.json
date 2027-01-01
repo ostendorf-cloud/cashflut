@@ -2425,6 +2425,8 @@
     "matches": "{count} passende Buchungen",
     "renewal": "Nächste Verlängerung",
     "expected": "Erwartet",
+    "since": "Seit",
+    "lastPayment": "Zuletzt",
     "latest": "Letzte Zahlungen",
     "full": "Gesamtbetrag",
     "missing": "Für den {date} fehlt eine passende Buchung. Prüfe, ob alle Buchungen importiert sind.",

@@ -684,6 +684,34 @@ function act(action: string) {
   }
   if (action === 'contracts-picture') {
     act('short-history')
+    act('mixed-income')
+    const now = new Date()
+    for (const contract of state.contracts.filter((c) => !c.ended)) {
+      for (let month = 1; month <= 3; month++) {
+        const booking_date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - month, 1))
+          .toISOString()
+          .slice(0, 10)
+        if (month === 1) contract.last_charge_on = booking_date
+        if (month === 3) contract.starts_on = booking_date
+        state.transactions.push({
+          ...state.transactions[0]!,
+          id: id(counter++),
+          account_id: contract.account_id,
+          space_id: contract.space_id,
+          booking_date,
+          amount: '-' + contract.amount,
+          recurring_link: {
+            income: false,
+            target_id: contract.id,
+            name: contract.name,
+            explicit: true,
+            active: true,
+            due_on: booking_date,
+          },
+        })
+      }
+    }
+    receipts.push(...receipts.map((row) => ({ ...row, id: id(counter++), estimate: false, name: 'Salary' })))
     const cost = state.suggestions.pop()!
     state.rejections.push({ ...cost, suggestion: cost })
     dismissedIncome = [
