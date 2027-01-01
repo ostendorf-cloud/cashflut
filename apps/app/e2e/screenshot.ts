@@ -5,9 +5,8 @@
 // `E2E_APP_PORT=<port> E2E_API_PORT=<port> node e2e/screenshot.ts <folder>`.
 import { id } from './data.ts'
 import { csrfValue } from './mock-accounts.ts'
-import { spawn } from 'node:child_process'
+import { startServers } from './servers.ts'
 import { mkdir } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { chromium, type Browser } from '@playwright/test'
 
 const folder = process.argv[2]
@@ -18,26 +17,6 @@ if (!folder || !appPort || !apiPort) {
 }
 const app = `http://127.0.0.1:${appPort}`
 const api = `http://127.0.0.1:${apiPort}`
-process.env.E2E_APP_ORIGIN = app
-process.env.E2E_API_URL = api
-
-const servers = ['mock-api.ts', 'static-server.ts'].map((file) =>
-  spawn(process.execPath, [fileURLToPath(new URL(file, import.meta.url))], {
-    stdio: ['ignore', 'ignore', 'inherit'],
-  }),
-)
-
-async function ready(url: string) {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    try {
-      if ((await fetch(url)).ok) return
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-  }
-  throw new Error(`${url} does not answer`)
-}
-
 const shots = [
   ...['general', 'ai', 'data'].flatMap((tab) =>
     [360, 1280].map((width) => ({
@@ -515,9 +494,8 @@ async function designPictures(browser: Browser, drafts: string) {
     await context.close()
   }
 }
+const servers = await startServers({ app: appPort, api: apiPort })
 try {
-  await ready(`${api}/health`)
-  await ready(`${app}/config.json`)
   await mkdir(folder, { recursive: true })
   const browser = await chromium.launch()
   if (process.env.DESIGN_DRAFTS) await designPictures(browser, process.env.DESIGN_DRAFTS)
@@ -527,5 +505,5 @@ try {
   else await standardPictures(browser)
   await browser.close()
 } finally {
-  for (const server of servers) server.kill()
+  await servers.close()
 }
