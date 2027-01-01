@@ -36,7 +36,7 @@ func entry(account uuid.UUID, amount, purpose string) map[string]any {
 func (p *person) manualAccount(name, kind, balance string) gen.Account {
 	p.t.Helper()
 	var a gen.Account
-	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": name, "kind": kind, "currency": "EUR", "balance": balance, "date": today()}, http.StatusCreated, &a)
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": name, "kind": kind, "currency": "EUR", "balance": balance, "date": p.f.clock.Now().Format(time.DateOnly)}, http.StatusCreated, &a)
 	return a
 }
 

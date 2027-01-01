@@ -223,19 +223,16 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
 	joint := p.manualAccount("Joint", "current", "0")
 	y, m, _ := f.clock.Now().Date()
 	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
-	// Anchor the receipts and due dates relative to the fixture month. Move the
-	// clock back within the month before checking a future payday.
 	for n := 3; n >= 1; n-- {
 		p.pay(cash.Id, "300", "Employer", payday.AddDate(0, -n, 0).Format(time.DateOnly))
 	}
 	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", payday.AddDate(0, 0, -1).Format(time.DateOnly)), 201, nil)
-	f.clock.Advance(time.Date(y, m, 10, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	check := func(want int64) {
 		t.Helper()

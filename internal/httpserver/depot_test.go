@@ -151,11 +151,11 @@ func (p *person) worthOf(id uuid.UUID, amount string, availability gen.Valuation
 // new day, a failure and an unlink change.
 func TestDepotsReconcile(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
 	p := f.signIn(t, ada)
 	p.manualAccount("Trade Republic", "current", "50")
-	month := f.clock.Now().AddDate(0, 0, -f.clock.Now().Day()).Format("2006-01-02")
-	before := p.netWorth("person", month[:7])
+	previousMonth := f.clock.Now().AddDate(0, -1, 0).Format("2006-01")
+	before := p.netWorth("person", previousMonth)
 	tr := parqetstub.Portfolio{ID: "tr", Name: "TR", Currency: "EUR", Broker: "traderepublic", Holdings: []parqetstub.Holding{
 		stock("a", "60.25", f.clock.quote()), stock("b", "39.75", f.clock.quote()), cash("c", "Reference account", "50"),
 		{ID: "sold", Type: "security", Name: "Sold", Value: "999", Sold: true},
@@ -195,7 +195,7 @@ func TestDepotsReconcile(t *testing.T) {
 			t.Errorf("total %s, want %s", got, amount)
 		}
 		// The past stays, and so do the accounts.
-		if diff := cmp.Diff(before, p.netWorth("person", month[:7])); diff != "" {
+		if diff := cmp.Diff(before, p.netWorth("person", previousMonth)); diff != "" {
 			t.Errorf("the month before the link changed:\n%s", diff)
 		}
 		if len(p.accounts()) != 6 {
