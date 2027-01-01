@@ -60,11 +60,23 @@ test('the list check names each kind of gap', () => {
   expect(gaps([])).toThrow(first!.file)
 })
 
+/** The content of a case, in the topmost overlay when the steps open one. */
+const contentOf = (page: Page, { shows, overlay }: Pick<LayoutCase, 'shows' | 'overlay'>) =>
+  shows(overlay ? page.getByRole(overlay).last() : page)
+
+test('a panel does not count content of the page behind it', async ({ page }) => {
+  const shows: LayoutCase['shows'] = (scope) => scope.getByText('Two tickets')
+  await page.setContent('<p>Two tickets</p><div role="dialog">Loading</div>')
+  await expect(contentOf(page, { shows })).toHaveCount(1)
+  await expect(contentOf(page, { shows, overlay: 'dialog' })).toHaveCount(0)
+})
+
 /** Nothing loads or moves any more, and what the steps opened is still open. */
 async function settle(page: Page, state: LayoutCase) {
-  await expect(state.shows(page)).toBeVisible()
-  if (state.overlay) await expect(page.getByRole(state.overlay).last()).toBeVisible()
+  await expect(contentOf(page, state)).toBeVisible()
   await expect(page.locator('[data-slot=skeleton]').filter({ visible: true })).toHaveCount(0)
+  // A message of a step covers the content for a few seconds.
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 10_000 })
   // The skip link and the links of the cards show only on focus or below the pointer.
   await page.mouse.move(0, 0)
   await page.evaluate(() => window.scrollTo(0, 0))

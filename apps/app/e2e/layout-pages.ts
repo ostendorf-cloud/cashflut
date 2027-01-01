@@ -3,12 +3,22 @@
 // The pages and states that layout.spec.ts measures. Every file below app/pages has one entry, with
 // its cases or with the reason why it has nothing to measure. Add a case for each new panel or
 // dialog that a main action opens.
+//
+// These open without a case of their own:
+// - The navigation of a phone and the menu at the name. Each exists on only some of the widths, so it
+//   cannot stay open from 390 to 2560 px. Both are parts of the shared UI, which measures them.
+// - The lists of a select, a combobox, the language and the theme. They belong to a field.
+// - A second way into a dialog that has a case, such as the category of a payment on the page of an
+//   account. The component and its content are the same.
+// - Connecting or disconnecting a provider, adding or removing a passkey and turning off the
+//   authenticator app. They use the dialog of `account proof` with the same proof and no other field.
 import type { Locator, Page } from '@playwright/test'
-import { categoryId, id, personalSpace } from './data'
+import { categoryId, householdSpace, id, personalSpace } from './data'
+import { mockCode, mockPassword } from './mock-accounts'
 
 /** A button by its name, or any other action. */
 type Step = string | RegExp | ((page: Page) => Promise<unknown>)
-type Shown = (page: Page) => Locator
+type Shown = (scope: Page | Locator) => Locator
 
 export interface LayoutCase {
   name: string
@@ -25,7 +35,10 @@ export interface LayoutCase {
   steps?: readonly Step[]
   /** What the steps open. It must stay open at every width. */
   overlay?: 'dialog' | 'alertdialog' | 'menu'
-  /** Content that is there only when the page or its overlay holds data. */
+  /**
+   * Content that is there only when the page holds data. With an overlay it is looked for in there,
+   * because the page behind can show the same.
+   */
   shows: Shown
 }
 
@@ -38,32 +51,32 @@ const fragment = '#' + 'A'.repeat(43)
 
 const text =
   (value: string | RegExp): Shown =>
-  (page) =>
-    page.getByText(value).filter({ visible: true }).first()
+  (scope) =>
+    scope.getByText(value).filter({ visible: true }).first()
 const heading =
   (name: string | RegExp): Shown =>
-  (page) =>
-    page.getByRole('heading', { name }).first()
+  (scope) =>
+    scope.getByRole('heading', { name }).first()
 const button =
   (name: string | RegExp): Shown =>
-  (page) =>
-    page.getByRole('button', { name }).first()
+  (scope) =>
+    scope.getByRole('button', { name }).first()
 const link =
   (name: string | RegExp): Shown =>
-  (page) =>
-    page.getByRole('link', { name }).first()
+  (scope) =>
+    scope.getByRole('link', { name }).first()
 const field =
   (name: string | RegExp): Shown =>
-  (page) =>
-    page.getByLabel(name).first()
+  (scope) =>
+    scope.getByLabel(name).first()
 const summary =
   (name: string | RegExp): Shown =>
-  (page) =>
-    page.locator('summary').filter({ hasText: name }).first()
+  (scope) =>
+    scope.locator('summary').filter({ hasText: name }).first()
 const item =
   (name: string): Shown =>
-  (page) =>
-    page.getByRole('menuitem', { name, exact: true })
+  (scope) =>
+    scope.getByRole('menuitem', { name, exact: true })
 
 const click = (target: Shown) => (page: Page) => target(page).click()
 
@@ -148,10 +161,245 @@ async function preview(page: Page) {
   await page.getByRole('button', { name: 'Update preview' }).click()
 }
 
+const dialog = (page: Page) => page.getByRole('dialog').last()
+
+/** Opens the household after a person without sign-in was added to it. */
+async function addPerson(page: Page) {
+  await page.goto('/en-US/household')
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Add person' }).click()
+  await dialog(page).getByLabel('Name', { exact: true }).fill('Robin')
+  await dialog(page).getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+}
+const person = /^Robin/
+
+/** Uploads a picture in the open dialog, which then offers to remove it. */
+async function addPicture(page: Page) {
+  await dialog(page)
+    .getByLabel('Upload a picture')
+    .setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: await dialog(page).screenshot() })
+  await dialog(page).getByRole('button', { name: 'Remove picture' }).waitFor()
+}
+
+async function connectDepot(page: Page) {
+  await page.goto('/en-US/connections')
+  await page.getByRole('button', { name: 'Depot Parqet' }).click()
+  await page.getByLabel('Client ID').fill('client-tr')
+  await page.getByRole('button', { name: 'Connect Parqet' }).click()
+  await page.getByRole('button', { name: 'Trade Republic' }).waitFor()
+}
+
+async function addRecipientGroup(page: Page) {
+  await page.goto('/en-US/recipients/' + id(1000))
+  await page.getByRole('button', { name: 'Manage groups' }).click()
+  await page.getByLabel('Group name', { exact: true }).fill('Daily errands')
+  await page.getByRole('button', { name: 'Include name' }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('heading', { name: 'Daily errands' }).waitFor()
+}
+
+async function saveArrangement(page: Page) {
+  await page.goto('/en-US/accounts')
+  await page.getByRole('button', { name: 'Account type', exact: true }).click()
+  await page.getByRole('menuitemradio', { name: 'New arrangement' }).click()
+  await page.getByLabel('Arrangement name').fill('Travel')
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Travel', exact: true }).waitFor()
+}
+const arrange = ['Account type', click(text('New arrangement'))]
+
+/** Chooses a category that the first payment does not have yet, so that each visit changes it. */
+async function changeCategory(page: Page) {
+  await page
+    .getByRole('button', { name: /^Category:/ })
+    .first()
+    .click()
+  const choice = dialog(page).getByRole('combobox', { name: 'Category' })
+  const before = await choice.inputValue()
+  const values = await choice.locator('option').evaluateAll((all) => all.map((o) => o.getAttribute('value')))
+  await choice.selectOption(values.find((value) => value && value !== before)!)
+  await dialog(page).getByRole('button', { name: 'Save category' }).click()
+  await dialog(page).getByText('Create a rule too?').waitFor()
+}
+
+/** A missing balance on the overview, which the mock never has. */
+const missingBalance = (page: Page) =>
+  page.route('**/v1/overview*', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.currencies[0] = {
+      currency: 'EUR',
+      lines: [{ account_id: savings, kind: 'unknown_source', name: 'Holiday savings', currency: 'EUR' }],
+    }
+    await route.fulfill({ response, json })
+  })
+
+/** A proposed rule, which the mock does not have. */
+const proposedRule = (page: Page) =>
+  page.route('**/v1/spaces/*/sorting**', (route) =>
+    route.fulfill({
+      json: {
+        since: '1970-01-01T00:00:00Z',
+        through: '2026-01-02T00:00:00Z',
+        unsorted: 0,
+        suggested: 0,
+        recent: 0,
+        proposals: 1,
+        items: [],
+        groups: [
+          {
+            id: categoryId(personalSpace.id, 4),
+            kind: 'rule',
+            label: 'Corner Bakery',
+            rule: {
+              category_id: categoryId(personalSpace.id, 3),
+              priority: 100,
+              counterparty: 'Corner Bakery',
+              direction: 'cost',
+            },
+            count: 2,
+            version: 'a'.repeat(64),
+          },
+        ],
+      },
+    }),
+  )
+
+const purchase = id(781)
+/** A purchase with a linked payment, a suggested link and a rule. The mock has no repayments. */
+async function repayments(page: Page) {
+  const incoming = id(782)
+  const booking_date = '2026-01-01'
+  const currency = 'EUR'
+  const items = (json: object[], more = {}) => ({ json: { items: json, next_cursor: null, ...more } })
+  const open = {
+    id: purchase,
+    space_id: householdSpace.id,
+    booking_date,
+    age_days: 20,
+    recipient: 'Rail',
+    payer: 'Work',
+    currency,
+    booked: '100',
+    remaining: '50',
+  }
+  const parts = [{ purchase_id: purchase, booking_date, recipient: 'Rail', amount: '50' }]
+  const proposal = {
+    id: incoming,
+    booking_date,
+    payer: 'Work',
+    payer_reference: 'a'.repeat(64),
+    currency,
+    amount: '50',
+    allocation: { space_id: personalSpace.id, payment_id: incoming, parts },
+  }
+  const setting = { space_id: personalSpace.id, payer: 'Work', confirmations: 3, enabled: true }
+  await page.route('**/v1/open-purchases*', (route) =>
+    route.fulfill(items([open], { totals: [{ currency, amount: '50' }] })),
+  )
+  await page.route('**/v1/repayment-suggestions**', (route) => route.fulfill(items([proposal])))
+  await page.route('**/v1/repayment-settings*', (route) =>
+    route.fulfill(
+      items([
+        { ...setting, id: id(783) },
+        { ...setting, id: id(784), recipient: 'Rail' },
+      ]),
+    ),
+  )
+  const link = {
+    id: id(785),
+    transaction_id: incoming,
+    space_id: personalSpace.id,
+    amount: '50',
+    booking_date,
+    source: 'automatic',
+  }
+  await page.route(
+    (url) => url.pathname === '/v1/transactions/' + purchase,
+    (route) =>
+      route.fulfill({
+        json: {
+          id: purchase,
+          space_id: householdSpace.id,
+          account_name: 'Joint account',
+          booking_date,
+          amount: '-100',
+          counterparty_name: 'Rail',
+          currency,
+          purpose: '',
+          repayment: {
+            booked: '100',
+            allocated: '50',
+            available: '50',
+            personal_available: '25',
+            payer: 'Work',
+            links: [link],
+          },
+        },
+      }),
+  )
+}
+
+const security = '/en-US/account?panel=second-factor'
+/** Sets a password, with which the later changes are proven. */
+async function setPassword(page: Page) {
+  await page.goto('/en-US/account?panel=password')
+  await page.getByRole('button', { name: 'Set password', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Example ID' }).click()
+  await dialog(page).getByLabel('New password').fill(mockPassword)
+  await dialog(page).getByRole('button', { name: 'Set password' }).click()
+  await page.getByLabel('Email').fill('alex@example.com')
+  await page.getByLabel('Password').fill(mockPassword)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('heading', { level: 1 }).waitFor()
+}
+async function typeCode(page: Page) {
+  await dialog(page).getByRole('textbox', { name: 'Code from the app' }).first().click()
+  await page.keyboard.type(mockCode)
+}
+/** Opens the dialog of an action and proves it with the password. */
+const proven = (action: string) => async (page: Page) => {
+  await page.getByRole('button', { name: action, exact: true }).click()
+  await dialog(page).getByLabel('Confirm that it is you').selectOption({ label: 'Current password' })
+  await dialog(page).getByLabel('Current password', { exact: true }).last().fill(mockPassword)
+}
+async function setUpAuthenticator(page: Page) {
+  await proven('Set up authenticator app')(page)
+  await dialog(page).getByRole('button', { name: 'Set up authenticator app' }).click()
+}
+async function enableAuthenticator(page: Page) {
+  await setPassword(page)
+  await page.goto(security)
+  await setUpAuthenticator(page)
+  await typeCode(page)
+  await page.getByRole('button', { name: 'Confirm the app', exact: true }).click()
+  await dialog(page).getByText('mocka-00001').waitFor()
+}
+async function replaceCodes(page: Page) {
+  await proven('Replace recovery codes')(page)
+  await typeCode(page)
+  await dialog(page).getByRole('button', { name: 'Replace recovery codes' }).click()
+}
+
 const withProvider = { url: '/en-US/sign-in', lands: '/account/return', signedOut: true }
 const atProvider = 'Sign in with Example ID'
 const payment = '/transactions/' + id(1000)
 const own = { mock: ['tax-marks'] }
+/** Takes over the suggested interest rate of the account. */
+async function addRate(page: Page) {
+  await page.goto('/en-US/accounts/' + savings)
+  await page.getByRole('button', { name: 'Use suggestion' }).click()
+  await dialog(page).getByRole('checkbox').click()
+  await dialog(page).getByRole('button', { name: 'Add rate' }).click()
+  await page.getByRole('dialog').waitFor({ state: 'hidden' })
+}
+const interest = { mock: ['interest-demo'], prepare: addRate }
+const aiSwitch = (page: Page) => page.getByRole('switch').first().click()
+const income = { mock: ['contracts-picture'] }
+/** Opens the payment that the person entered by hand. */
+const byHand = { ...own, lands: /^\/en-US\/transactions\/[^/]+$/ }
+const openByHand = click(link('Desk Shop'))
 
 export const entries: LayoutEntry[] = [
   {
@@ -164,6 +412,8 @@ export const entries: LayoutEntry[] = [
       }),
       panel('overview report', '', [/^Month and account/], field('Account')),
       panel('overview accounts', '', ['Dates and accounts'], text('Everyday account')),
+      shown('overview missing balance', '', button('Set balance'), { prepare: missingBalance }),
+      panel('overview set balance', '', ['Set balance'], button('Save'), { prepare: missingBalance }),
     ],
   },
   {
@@ -200,6 +450,17 @@ export const entries: LayoutEntry[] = [
       question('contract delete', '/contracts', ['Phone plan', /^Delete/], button('Delete')),
       panel('contract confirm suggestion', '/contracts', ['Confirm Streaming Box'], field('Name')),
       question('contract reject suggestion', '/contracts', ['Dismiss Streaming Box'], button('Reject')),
+      shown('contracts rejected', '/contracts', button(/^Bring back/), {
+        mock: ['contracts-picture'],
+        steps: [click(summary('Rejected suggestions'))],
+      }),
+      shown('contracts add', '/contracts', item('Add contract'), { steps: ['Add'], overlay: 'menu' }),
+      panel('contract create', '/contracts', ['Add', click(item('Add contract'))], field('Name')),
+      panel('income create', '/contracts', ['Add', click(item('Add income'))], field('Next due date')),
+      panel('income details', '/contracts', ['Salary'], button(/^Edit income/), income),
+      panel('income change', '/contracts', ['Salary', /^Edit income/], button('Save'), income),
+      panel('income confirm suggestion', '/contracts', ['Confirm New salary'], field('Name'), income),
+      question('income delete', '/contracts', ['Salary', /^Delete income/], button('Delete income'), income),
     ],
   },
   {
@@ -242,6 +503,27 @@ export const entries: LayoutEntry[] = [
       shown('statistics table', '/statistics', (page) => page.getByRole('table').first(), {
         steps: ['Show as table'],
       }),
+      shown(
+        'statistics counterparties',
+        '/statistics',
+        (page) => page.getByRole('list', { name: 'Largest counterparties' }).getByRole('listitem').first(),
+        { steps: [click(summary('More'))] },
+      ),
+      shown(
+        'statistics recipients',
+        '/statistics',
+        (page) => page.locator('a[href*="/recipients/"]').last(),
+        {
+          mock: ['report-demo'],
+          steps: [click(summary('More'))],
+        },
+      ),
+      shown(
+        'statistics subcategories',
+        '/statistics',
+        (page) => page.getByRole('list', { name: 'Subcategories of Living' }).getByRole('listitem').first(),
+        { steps: [click(summary('Subcategories of Living'))] },
+      ),
     ],
   },
   {
@@ -291,6 +573,9 @@ export const entries: LayoutEntry[] = [
         button('Save category'),
         { prepare: sorting(false) },
       ),
+      panel('sorting rule', '/sorting?section=proposals', ['Show preview'], text('Corner Bakery'), {
+        prepare: proposedRule,
+      }),
       question('sorting undo run', '/sorting?section=runs', ['Undo run'], button('Undo'), {
         prepare: sorting(true),
       }),
@@ -310,11 +595,15 @@ export const entries: LayoutEntry[] = [
     file: 'connections.vue',
     cases: [
       shown('connections', '/connections', button(/^Demo Bank/)),
-      shown('connections depots', '/connections', button(/^Demo Bank/), { mock: ['depots', 'accesses'] }),
+      shown('connections depots', '/connections', button(/^Trade Republic/), {
+        mock: ['depots', 'accesses'],
+        prepare: connectDepot,
+      }),
       shown('connections bank', '/connections', text('Choose an Enable Banking access'), {
         mock: ['accesses'],
         steps: [/^Bank account/],
       }),
+      shown('connections choose bank', '/connections', field('Country'), { steps: [/^Bank account/] }),
       shown('connections depot', '/connections', text('Redirect address for Parqet'), {
         steps: [/^Depot/],
       }),
@@ -323,6 +612,23 @@ export const entries: LayoutEntry[] = [
         steps: ['Add another access'],
       }),
       panel('connection details', '/connections', [/^Demo Bank/], text('Everyday account')),
+      question(
+        'connection remove',
+        '/connections',
+        [/^Demo Bank/, /^Remove connection/],
+        button('Remove connection'),
+      ),
+      panel('depot details', '/connections', [/^Trade Republic/], text('Trade Republic Depot'), {
+        mock: ['depots'],
+        prepare: connectDepot,
+      }),
+      question(
+        'depot remove',
+        '/connections',
+        [/^Trade Republic/, /^Remove connection/],
+        button('Remove connection'),
+        { mock: ['depots'], prepare: connectDepot },
+      ),
       panel('connections add account', '/connections', [/^Add account/], field('Balance today')),
       question(
         'connections delete access',
@@ -354,6 +660,23 @@ export const entries: LayoutEntry[] = [
         ['More', click(item('Leave household'))],
         button('Leave household'),
       ),
+      shown('household none', '/household', button('Create household'), { mock: ['no-household'] }),
+      panel('household create', '/household', ['Create household'], field('Name of the household'), {
+        mock: ['no-household'],
+      }),
+      panel('household person', '/household', [person], button('Remove person'), { prepare: addPerson }),
+      panel('household person remove', '/household', [person, 'Remove person'], heading('Remove Robin?'), {
+        mock: ['allocated-entry'],
+        prepare: addPerson,
+      }),
+      question(
+        'household person picture remove',
+        '/household',
+        [person, addPicture, 'Remove picture'],
+        button('Remove picture'),
+        { prepare: addPerson },
+      ),
+      panel('household shares per account', '/household', ['Change shares', 'Per account'], field('Account')),
       panel('household invite', '/household', ['Invite person'], field('Email')),
       panel('household member', '/household', [/Sam/], heading('Sam')),
       panel('household shares', '/household', ['Change shares'], button('Save')),
@@ -365,7 +688,17 @@ export const entries: LayoutEntry[] = [
     cases: [
       shown('taxes', '/taxes', text('Desk Shop'), own),
       panel('tax kind add', '/taxes', ['Add kind'], field('Name'), own),
-      panel('tax mark change', '/taxes', [/^Tax mark/], button('Save'), own),
+      panel('tax kind rename', '/taxes', [/^Rename the kind/], button('Save'), { mock: ['tax-kind'] }),
+      question('tax kind delete', '/taxes', [/^Delete the kind/], button('Delete'), { mock: ['tax-kind'] }),
+      panel('tax mark change', '/taxes', [/^Tax mark/], button(/^Delete the receipt/), own),
+      question('tax mark remove', '/taxes', [/^Tax mark/, 'Remove mark'], button('Remove mark'), own),
+      question(
+        'tax receipt delete',
+        '/taxes',
+        [/^Tax mark/, /^Delete the receipt/],
+        button('Delete receipt'),
+        own,
+      ),
     ],
   },
   {
@@ -388,6 +721,28 @@ export const entries: LayoutEntry[] = [
       shown('settings ai own model', '/settings?tab=ai', text('https://ai.example.com/v1'), {
         mock: ['both-models'],
       }),
+      panel(
+        'settings ai consent',
+        '/settings?tab=ai',
+        ['Household', aiSwitch],
+        text(/^Suggestions send one payment/),
+        {
+          mock: ['operator-model'],
+        },
+      ),
+      panel('settings ai connect', '/settings?tab=ai', ['Connect a model'], field('API key'), {
+        mock: ['operator-model'],
+      }),
+      panel(
+        'settings ai remove model',
+        '/settings?tab=ai',
+        ['Connect a model', 'Remove model'],
+        text('Remove the saved model and key?'),
+        { mock: ['both-models'] },
+      ),
+      question('settings ai remove key', '/settings?tab=ai', ['Remove model'], button('Remove model'), {
+        mock: ['unreadable-key'],
+      }),
       shown('settings ai own model household', '/settings?tab=ai', text('https://ai.example.com/v1'), {
         mock: ['both-models'],
         steps: ['Household'],
@@ -405,6 +760,24 @@ export const entries: LayoutEntry[] = [
       panel('account provider', '/account', ['Sign-in provider'], text('alex@example.com')),
       panel('account export', '/account', ['Export data'], button(/Download|Export/)),
       panel('account delete', '/account', ['Review account deletion'], button('Delete account')),
+      panel(
+        'account delete confirm',
+        '/account',
+        ['Review account deletion', 'Delete account'],
+        button('Example ID'),
+      ),
+      panel(
+        'account authenticator setup',
+        '/account?panel=second-factor',
+        [setUpAuthenticator],
+        text(/JBSW/),
+        {
+          prepare: setPassword,
+        },
+      ),
+      panel('account recovery codes', '/account?panel=second-factor', [replaceCodes], text(/mocka-00001/), {
+        prepare: enableAuthenticator,
+      }),
       panel('account proof', '/account', ['Password', 'Set password'], button(/Example ID/)),
     ],
   },
@@ -508,6 +881,17 @@ export const entries: LayoutEntry[] = [
     cases: [
       shown('recipient', '/recipients/' + id(1000), heading('Corner Bakery')),
       shown('recipient groups', '/recipients/' + id(1000), field('Group name'), { steps: ['Manage groups'] }),
+      shown('recipient group', '/recipients/' + id(1000), button('Dissolve group'), {
+        prepare: addRecipientGroup,
+        steps: ['Manage groups'],
+      }),
+      question(
+        'recipient group dissolve',
+        '/recipients/' + id(1000),
+        ['Manage groups', 'Dissolve group'],
+        button('Dissolve group'),
+        { prepare: addRecipientGroup },
+      ),
     ],
   },
   {
@@ -546,6 +930,27 @@ export const entries: LayoutEntry[] = [
         ],
         field('Project'),
       ),
+      panel('transactions rule offer', '/transactions', [changeCategory], button('Create rule')),
+      panel('transactions rule', '/transactions', [changeCategory, 'Create rule'], field('Name contains')),
+      panel('transactions register IBAN', '/transactions', ['Register IBAN'], field('Name'), {
+        prepare: addPerson,
+      }),
+      shown('repayments', '/transactions?repayment=list', button('Remove rule'), { prepare: repayments }),
+      question(
+        'repayment rule remove',
+        '/transactions?repayment=list',
+        ['Remove rule'],
+        button('Remove rule'),
+        {
+          prepare: repayments,
+        },
+      ),
+      shown('repayment booking', '/transactions?repayment=' + purchase, button('Undo link'), {
+        prepare: repayments,
+      }),
+      question('repayment undo', '/transactions?repayment=' + purchase, ['Undo link'], button('Undo link'), {
+        prepare: repayments,
+      }),
     ],
   },
   {
@@ -556,6 +961,21 @@ export const entries: LayoutEntry[] = [
       panel('transaction projects', payment, ['Projects'], field('Project')),
       panel('transaction taxes', payment, ['Mark for taxes'], field('Tax year')),
       panel('transaction assign payment', payment, ['Assign payment'], button('Create contract')),
+      panel(
+        'transaction create contract',
+        payment,
+        ['Assign payment', 'Create contract'],
+        field('Next due date'),
+      ),
+      panel('transaction by hand', '/transactions', [openByHand], button('Delete'), byHand),
+      panel('transaction by hand change', '/transactions', [openByHand, 'Change'], button('Save'), byHand),
+      question(
+        'transaction by hand delete',
+        '/transactions',
+        [openByHand, 'Delete'],
+        button('Delete'),
+        byHand,
+      ),
     ],
   },
   {
@@ -570,9 +990,21 @@ export const entries: LayoutEntry[] = [
         steps: ['Account type'],
         overlay: 'menu',
       }),
-      shown('accounts arrangement', '/accounts', button('Add group'), {
-        steps: ['Account type', click(text('New arrangement'))],
+      shown('accounts arrangement', '/accounts', button('Add group'), { steps: arrange }),
+      panel('accounts move account', '/accounts', [...arrange, 'Move'], field('Position')),
+      panel('accounts move group', '/accounts', [...arrange, 'Move Savings'], field('Position')),
+      question('accounts group delete', '/accounts', [...arrange, 'Delete group'], button('Delete')),
+      shown('accounts arrangement rename', '/accounts', field('Arrangement name'), {
+        prepare: saveArrangement,
+        steps: ['Travel', click(text('Rename'))],
       }),
+      question(
+        'accounts arrangement delete',
+        '/accounts',
+        ['Travel', click(text('Delete'))],
+        button('Delete'),
+        { prepare: saveArrangement },
+      ),
       panel('accounts add', '/accounts', ['Add account'], field('Balance today')),
     ],
   },
@@ -589,6 +1021,23 @@ export const entries: LayoutEntry[] = [
       panel('account edit', '/accounts/' + savings, ['Edit account'], field('Kind')),
       panel('account logo', '/accounts/' + savings, ['Choose logo'], text('Own picture')),
       panel('account interest', '/accounts/' + savings, ['Add rate'], field(/^Interest rate/)),
+      panel('account interest change', '/accounts/' + savings, [/^Change \w+ \d/], button('Save'), interest),
+      question(
+        'account interest delete',
+        '/accounts/' + savings,
+        [/^Delete \w+ \d/],
+        button('Delete rate'),
+        interest,
+      ),
+      question(
+        'account logo remove',
+        '/accounts/' + savings,
+        ['Choose logo', addPicture, 'Remove picture'],
+        button('Remove picture'),
+      ),
+      panel('account connected logo', '/accounts/' + everyday, ['Choose logo'], button('Remove picture'), {
+        mock: ['connected-picture'],
+      }),
       panel('account project', '/accounts/' + everyday, [/^Add to project/], field('Project')),
       panel('account tax mark', '/accounts/' + everyday, [/^Mark for taxes/], field('Tax year')),
       panel('account shares', '/accounts/' + joint, ['Change shares'], button('Save')),

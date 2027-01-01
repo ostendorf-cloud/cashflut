@@ -4,7 +4,7 @@
 // and keeps the changes in memory. It is not a server.
 // `POST /__mock/<action>` changes the data: reset, german, empty, no-household, invitation, limit, ending,
 // fail, new-transaction, suggest, no-model, sparse, balance-waiting, balance-failed,
-// ask-on, depots, depot-old, no-application, connected-picture, broken-logo, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
+// ask-on, depots, depot-old, no-application, connected-picture, broken-logo, tax-kind, no-sentence, limited and failed. `GET /__mock/sent` returns the body of the last writing request.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
@@ -459,6 +459,9 @@ function act(action: string) {
     })
   }
   if (action === 'tax-marks') seedTaxMarks()
+  if (action === 'tax-kind') {
+    state.taxKinds.push({ id: id(counter++), name: 'Further training', created_at: new Date().toISOString() })
+  }
   if (action === 'empty-unit' || action === 'booking-unit') {
     const account = state.accounts[2]!
     account.connected = false

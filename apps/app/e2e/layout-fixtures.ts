@@ -27,7 +27,8 @@ export const test = base.extend<object, { servers: Servers }>({
  * one has a finding or a step fails.
  */
 export function watched(page: Page, info: TestInfo, settled: () => Promise<void>, fullPage: boolean) {
-  let theme: string | null | undefined
+  // The steps before the first visit run in the theme of the browser.
+  let theme: string | null | undefined = 'light'
   let measured = 0
   async function kept<T>(step: () => Promise<T>, failed: (result: T) => boolean = () => false) {
     const capture = async (kind: string) => {
