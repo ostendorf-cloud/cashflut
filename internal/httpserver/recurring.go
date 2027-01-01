@@ -158,8 +158,9 @@ func (a *api) GetRecurring(ctx context.Context, r gen.GetRecurringRequestObject)
 		return nil, fault.Invalid
 	}
 	p := r.Params
-	report, err := a.report(ctx, contract.Filter{ReportEUR: p.Reporting != nil,
-		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+	report, err := a.report(ctx, contract.Filter{
+		ReportEUR: p.Reporting != nil,
+		Scope:     contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
 		Direction: queryText(p.Direction), Layout: queryText(p.Layout), Sort: queryText(p.Sort), Order: queryText(p.Order),
 	})
 	if err != nil {
@@ -239,7 +240,8 @@ func recurringGroup(g *contract.Group) gen.RecurringGroup {
 			}
 			changes = &list
 		}
-		x.Items = append(x.Items, gen.RecurringRow{AmountEur: optional(e.AmountEUR), MonthlyEur: optional(e.MonthlyEUR),
+		x.Items = append(x.Items, gen.RecurringRow{
+			AmountEur: optional(e.AmountEUR), MonthlyEur: optional(e.MonthlyEUR),
 			HouseholdDestinationId: e.HouseholdDestination, MyAmount: optional(e.MyAmount()), Charges: optionalNumber(e.Evidence), LastBookingOn: last, Direction: &direction, MissingOn: contractDay(e.Missing), StartsOn: contractDay(e.Starts), EndsOn: contractDay(e.Ends), AmountChanges: changes,
 			FirstDueOn: first, PersonId: e.PersonID, UserId: e.MemberID, Late: &e.Late, Outstanding: due, Arrears: arrears,
 			SavedCategoryId: e.SavedCategory, FullAmount: e.Amount, Id: e.ID, AccountId: e.AccountID, Account: e.Account,
@@ -261,8 +263,9 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 		return nil, err
 	}
 	p := r.Params
-	report, err := a.report(ctx, contract.Filter{ReportEUR: p.Reporting != nil,
-		Scope: contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
+	report, err := a.report(ctx, contract.Filter{
+		ReportEUR: p.Reporting != nil,
+		Scope:     contract.Scope(queryText(p.View)), Account: p.AccountId, Category: queryText(p.Category),
 		Direction: queryText(p.Direction), Layout: queryText(p.Layout), Sort: queryText(p.Sort), Order: queryText(p.Order),
 	})
 	if err != nil {
@@ -278,7 +281,10 @@ func (a *api) ExportRecurring(ctx context.Context, r gen.ExportRecurringRequestO
 	}, nil
 }
 
-func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCountingRequestObject) (gen.GetHouseholdCountingResponseObject, error) {
+func (a *api) GetHouseholdCounting(ctx context.Context, req gen.GetHouseholdCountingRequestObject) (gen.GetHouseholdCountingResponseObject, error) {
+	if req.Params.Reporting != nil && !req.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	mode, err := a.Households.Counting(ctx, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
@@ -288,7 +294,7 @@ func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCounti
 		return nil, err
 	}
 	defer leave()
-	share, payments, err := a.Contracts.CompareCounting(ctx, userFrom(ctx).ID)
+	share, payments, missing, err := a.Contracts.CompareCounting(ctx, userFrom(ctx).ID, req.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +312,7 @@ func (a *api) GetHouseholdCounting(ctx context.Context, _ gen.GetHouseholdCounti
 		}
 		return out
 	}
-	return gen.GetHouseholdCounting200JSONResponse{Mode: gen.HouseholdCountingPreviewMode(mode), Share: convert(share), Contributions: convert(payments)}, nil
+	return gen.GetHouseholdCounting200JSONResponse{MissingRate: missing, Mode: gen.HouseholdCountingPreviewMode(mode), Share: convert(share), Contributions: convert(payments)}, nil
 }
 
 func (a *api) SetHouseholdCounting(ctx context.Context, r gen.SetHouseholdCountingRequestObject) (gen.SetHouseholdCountingResponseObject, error) {

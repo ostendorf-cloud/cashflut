@@ -42,3 +42,12 @@ func (b *Batch) Value(ctx context.Context, q *sqlcgen.Queries) error {
 	}
 	return nil
 }
+
+// AddBalance keeps the balance date even when a newer quote is available today.
+func (b *Batch) AddBalance(amount, unit, asOf string, today time.Time, apply func(string)) {
+	day, err := time.Parse(time.DateOnly, asOf)
+	if err != nil || day.After(today) {
+		day = today
+	}
+	b.Add(amount, unit, day, apply)
+}

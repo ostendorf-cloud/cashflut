@@ -2270,6 +2270,21 @@ func (e ListGoalsParamsReporting) Valid() bool {
 	}
 }
 
+// Defines values for GetHouseholdCountingParamsReporting.
+const (
+	GetHouseholdCountingParamsReportingEUR GetHouseholdCountingParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetHouseholdCountingParamsReporting enum.
+func (e GetHouseholdCountingParamsReporting) Valid() bool {
+	switch e {
+	case GetHouseholdCountingParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CompareHouseholdParamsReporting.
 const (
 	CompareHouseholdParamsReportingEUR CompareHouseholdParamsReporting = "EUR"
@@ -6796,6 +6811,9 @@ type HouseholdCountingPreview struct {
 	// Contributions Personal figures counting payments to the household.
 	Contributions []HouseholdFigures `json:"contributions"`
 
+	// MissingRate At least one balance or monthly amount lacks a rate in the EUR comparison.
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// Mode The effective personal choice.
 	//
 	// Examples: share
@@ -11287,6 +11305,15 @@ type ListGoalsParams struct {
 // ListGoalsParamsReporting defines parameters for ListGoals.
 type ListGoalsParamsReporting string
 
+// GetHouseholdCountingParams defines parameters for GetHouseholdCounting.
+type GetHouseholdCountingParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetHouseholdCountingParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetHouseholdCountingParamsReporting defines parameters for GetHouseholdCounting.
+type GetHouseholdCountingParamsReporting string
+
 // CompareHouseholdParams defines parameters for CompareHousehold.
 type CompareHouseholdParams struct {
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
@@ -12234,7 +12261,7 @@ type ServerInterface interface {
 	UpdateGoal(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetHouseholdCounting Read how the household counts in personal reports
 	// (GET /v1/household-counting)
-	GetHouseholdCounting(w http.ResponseWriter, r *http.Request)
+	GetHouseholdCounting(w http.ResponseWriter, r *http.Request, params GetHouseholdCountingParams)
 	// SetHouseholdCounting Set how the household counts in personal reports
 	// (PUT /v1/household-counting)
 	SetHouseholdCounting(w http.ResponseWriter, r *http.Request)
@@ -15533,8 +15560,27 @@ func (siw *ServerInterfaceWrapper) UpdateGoal(w http.ResponseWriter, r *http.Req
 // GetHouseholdCounting operation middleware
 func (siw *ServerInterfaceWrapper) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHouseholdCountingParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetHouseholdCounting(w, r)
+		siw.Handler.GetHouseholdCounting(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -26745,6 +26791,7 @@ func (response UpdateGoal409ApplicationProblemPlusJSONResponse) VisitUpdateGoalR
 }
 
 type GetHouseholdCountingRequestObject struct {
+	Params GetHouseholdCountingParams
 }
 
 type GetHouseholdCountingResponseObject interface {
@@ -38322,8 +38369,10 @@ func (sh *strictHandler) UpdateGoal(w http.ResponseWriter, r *http.Request, id o
 }
 
 // GetHouseholdCounting operation middleware
-func (sh *strictHandler) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetHouseholdCounting(w http.ResponseWriter, r *http.Request, params GetHouseholdCountingParams) {
 	var request GetHouseholdCountingRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetHouseholdCounting(ctx, request.(GetHouseholdCountingRequestObject))

@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/db"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 )
 
 // Project schedules after matching so a mode switch never changes assignments.
@@ -227,20 +229,109 @@ func figures(in Signals) []Figures {
 	return out
 }
 
+// preview collects both alternatives in the same valuation batch.
+type preview struct {
+	monthly         *Average
+	worth, fixed    *big.Rat
+	missing, active bool
+}
+
+func (p *preview) collect(batch *euro.Batch, in Signals, today time.Time) {
+	p.monthly = &Average{"EUR", new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
+	p.fixed = new(big.Rat)
+	p.worth = new(big.Rat)
+	report := group(in, Filter{Scope: Person})
+	for _, g := range report.Groups {
+		for _, e := range g.Items {
+			if e.Estimate {
+				continue
+			}
+			day := e.NextDue()
+			if day.IsZero() || day.After(today) {
+				day = today
+			}
+			batch.Add(e.Monthly.FloatString(2), e.Currency, day, func(v string) {
+				if v == "" {
+					p.missing = true
+					return
+				}
+				p.active = true
+				n := rat(v)
+				switch {
+				case g.Income:
+					p.monthly.Income.Add(p.monthly.Income, n)
+				case e.Saving:
+					p.monthly.Savings.Add(p.monthly.Savings, n)
+				default:
+					p.monthly.Fixed.Add(p.monthly.Fixed, n)
+					if e.Household || e.HouseholdDestination != nil {
+						p.fixed.Add(p.fixed, n)
+					}
+				}
+			})
+		}
+	}
+	for _, a := range in.Accounts {
+		if rat(a.MySharePercent).Sign() == 0 {
+			continue
+		}
+		if a.MyBalance == "" {
+			p.worth = nil
+			continue
+		}
+		batch.AddBalance(a.MyBalance, a.Currency, a.BalanceAsOf, today, func(v string) {
+			if v == "" {
+				p.worth = nil
+				p.missing = true
+				return
+			}
+			p.active = true
+			if p.worth == nil {
+				return
+			}
+			n := rat(v)
+			if a.Kind == "loan" {
+				n.Neg(n.Abs(n))
+			}
+			p.worth.Add(p.worth, n)
+		})
+	}
+}
+
+func (p preview) figures() []Figures {
+	if !p.active {
+		return nil
+	}
+	m := p.monthly
+	m.Remaining.Sub(m.Income, m.Fixed).Sub(m.Remaining, m.Savings)
+	return []Figures{{m, p.worth, p.fixed}}
+}
+
 // CompareCounting computes both choices from the same matched bookings.
-func (s *Service) CompareCounting(ctx context.Context, user uuid.UUID) ([]Figures, []Figures, error) {
+func (s *Service) CompareCounting(ctx context.Context, user uuid.UUID, reportEUR bool) ([]Figures, []Figures, *bool, error) {
 	in, err := s.loadRecurring(ctx, user, Person, time.Time{}, time.Time{}, time.Time{}, true)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	split := in
+	split.Accounts = slices.Clone(in.Accounts)
 	split.States = slices.Clone(in.States)
 	split.Estimates = slices.Clone(in.Estimates)
 	split.Charges = slices.Clone(in.Charges)
 	split.Receipts = slices.Clone(in.Receipts)
 	today := s.today()
 	split.countHousehold(user, false, today)
-	share := figures(split)
 	in.countHousehold(user, true, today)
-	return share, figures(in), nil
+	if !reportEUR {
+		return figures(split), figures(in), nil, nil
+	}
+	var batch euro.Batch
+	var share, payments preview
+	share.collect(&batch, split, today)
+	payments.collect(&batch, in, today)
+	if err := batch.Value(ctx, sqlcgen.New(s.pool)); err != nil {
+		return nil, nil, nil, err
+	}
+	missing := share.missing || payments.missing
+	return share.figures(), payments.figures(), &missing, nil
 }

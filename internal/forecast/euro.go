@@ -29,7 +29,7 @@ func (d *data) combine(ctx context.Context, q *sqlcgen.Queries, today time.Time,
 		if view == Person {
 			amount = a.MyBalance
 		}
-		batch.Add(amount, key.Currency, today, func(value string) {
+		batch.AddBalance(amount, key.Currency, a.BalanceAsOf, today, func(value string) {
 			if value == "" {
 				c.missing++
 				d.incomplete = true
@@ -92,7 +92,6 @@ func (d *data) combine(ctx context.Context, q *sqlcgen.Queries, today time.Time,
 func (d *data) schedule(ctx context.Context, q *sqlcgen.Queries, today time.Time, groups ...map[string][]contract.Payment) error {
 	var batch euro.Batch
 	for _, group := range groups {
-
 		for code, payments := range group {
 			delete(group, code)
 			for _, p := range payments {
@@ -111,7 +110,6 @@ func (d *data) schedule(ctx context.Context, q *sqlcgen.Queries, today time.Time
 				})
 			}
 		}
-
 	}
 	return batch.Value(ctx, q)
 }

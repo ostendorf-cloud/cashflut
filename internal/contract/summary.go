@@ -5,13 +5,13 @@ package contract
 import (
 	"cmp"
 	"context"
-
-	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"maps"
 	"math/big"
 	"slices"
 	"time"
+
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 
 	"github.com/google/uuid"
 )

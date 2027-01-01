@@ -855,6 +855,7 @@ export function useHouseholdCounting() {
   return useQuery({
     key: () => ['household', session.household?.id ?? '', 'counting', session.me?.id ?? ''],
     enabled: () => !!session.household,
-    query: async ({ signal }) => body(await $api.GET('/v1/household-counting', { signal })),
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/household-counting', { params: { query: { reporting: 'EUR' } }, signal })),
   })
 }

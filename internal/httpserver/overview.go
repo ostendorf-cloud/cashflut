@@ -11,6 +11,8 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
@@ -113,6 +115,38 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	}
 	for _, p := range signals.Upcoming(until) {
 		out.Upcoming = append(out.Upcoming, overviewLine(p))
+	}
+	if reportEUR {
+		var batch euro.Batch
+		for _, lines := range [][]gen.OverviewLine{next, out.Upcoming} {
+			for i := range lines {
+				line := &lines[i]
+				if line.Currency == "EUR" || line.Amount == nil {
+					continue
+				}
+				day := today
+				if line.Due != nil {
+					due, err := time.Parse(time.DateOnly, *line.Due)
+					if err != nil {
+						return nil, err
+					}
+					if due.Before(day) {
+						day = due
+					}
+				}
+				batch.Add(*line.Amount, line.Currency, day, func(v string) {
+					if v == "" {
+						line.MissingRate = missingRate(true)
+						return
+					}
+					line.OriginalAmount, line.OriginalCurrency = line.Amount, optional(line.Currency)
+					line.Amount, line.Currency = optional(v), "EUR"
+				})
+			}
+		}
+		if err := batch.Value(ctx, sqlcgen.New(a.Pool)); err != nil {
+			return nil, err
+		}
 	}
 	for _, c := range totals {
 		x := gen.OverviewCurrency{Currency: c.Code}

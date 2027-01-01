@@ -183,8 +183,10 @@ func text(value *string) string {
 }
 
 func (a *Archive) csv(included, lost [][]string) ([]byte, error) {
-	header := []string{"booking_date", "amount", "currency", "counterparty", "account", "purpose", "kind_key",
-		"kind_name", "note", "receipts", "receipts_missing", "personal", "repaid", "remaining"}
+	header := []string{
+		"booking_date", "amount", "currency", "counterparty", "account", "purpose", "kind_key",
+		"kind_name", "note", "receipts", "receipts_missing", "personal", "repaid", "remaining",
+	}
 	if a.reportEUR {
 		header = append(header, "amount_eur", "personal_eur", "repaid_eur", "remaining_eur", "missing_rate")
 	}
@@ -196,7 +198,8 @@ func (a *Archive) csv(included, lost [][]string) ([]byte, error) {
 		row := []string{
 			m.BookingDate, m.Amount, m.Currency, export.Cell(m.CounterpartyName), export.Cell(text(m.AccountName)),
 			export.Cell(text(m.Purpose)), text(m.KindKey), export.Cell(text(m.KindName)), export.Cell(m.Note),
-			strings.Join(included[i], "; "), strings.Join(lost[i], "; "), m.Personal, m.Repaid, m.Remaining}
+			strings.Join(included[i], "; "), strings.Join(lost[i], "; "), m.Personal, m.Repaid, m.Remaining,
+		}
 		if a.reportEUR {
 			row = append(row, m.AmountEUR, m.PersonalEUR, m.RepaidEUR, m.RemainingEUR, strconv.FormatBool(m.AmountEUR == ""))
 		}

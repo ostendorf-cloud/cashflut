@@ -7639,6 +7639,8 @@ export interface components {
         AccountPlacements: string[];
         /** @description The saved choice and both personal calculations for the signed-in member. */
         HouseholdCountingPreview: {
+            /** @description At least one balance or monthly amount lacks a rate in the EUR comparison. */
+            missing_rate?: boolean;
             /**
              * @description The effective personal choice.
              * @example share
@@ -15829,7 +15831,10 @@ export interface operations {
     };
     getHouseholdCounting: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Request EUR valuations across all matching currencies. Omit for native amounts only. */
+                reporting?: components["parameters"]["Reporting"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

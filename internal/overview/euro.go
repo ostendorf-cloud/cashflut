@@ -29,7 +29,9 @@ func Euro(ctx context.Context, pool *pgxpool.Pool, today time.Time, native []Cur
 					line.OriginalAmount, line.OriginalCurrency = line.Amount, c.Code
 				}
 				day := today.Format(time.DateOnly)
-				if !line.Due.IsZero() && line.Due.Before(today) {
+				if line.balanceDate != "" && line.balanceDate < day {
+					day = line.balanceDate
+				} else if !line.Due.IsZero() && line.Due.Before(today) {
 					day = line.Due.Format(time.DateOnly)
 				}
 				positions = append(positions, len(total.Lines))

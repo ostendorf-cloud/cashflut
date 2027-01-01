@@ -440,8 +440,9 @@ func (r *run) sums(ctx context.Context, on switches, c ai.ToolCall) (query Query
 	if len(ids) > maxIDs {
 		return query, nil, false, errCall
 	}
-	filter := statistics.SumsFilter{ReportEUR: r.question.reportEUR,
-		View: in.View, From: in.From, To: in.To, CompareFrom: in.CompareFrom, CompareTo: in.CompareTo, CategoryIDs: ids,
+	filter := statistics.SumsFilter{
+		ReportEUR: r.question.reportEUR,
+		View:      in.View, From: in.From, To: in.To, CompareFrom: in.CompareFrom, CompareTo: in.CompareTo, CategoryIDs: ids,
 	}
 	filter.SpaceID = limitTo(on)
 	sums, err := r.s.o.Statistics.Sums(ctx, r.userID, filter)
@@ -714,9 +715,10 @@ func (r *run) search(ctx context.Context, on switches, c ai.ToolCall) (query Que
 		if err != nil {
 			return fmt.Errorf("search the transactions: %w", err)
 		}
-		totals, err = q.SumFoundTransactions(ctx, sqlcgen.SumFoundTransactionsParams{ReportEur: r.question.reportEUR,
-			View:   view,
-			UserID: r.userID, SpaceID: spaceID, FromDate: from, ToDate: to, Search: *pattern,
+		totals, err = q.SumFoundTransactions(ctx, sqlcgen.SumFoundTransactionsParams{
+			ReportEur: r.question.reportEUR,
+			View:      view,
+			UserID:    r.userID, SpaceID: spaceID, FromDate: from, ToDate: to, Search: *pattern,
 		})
 		if err != nil {
 			return fmt.Errorf("add up the found transactions: %w", err)

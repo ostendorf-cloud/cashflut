@@ -1648,10 +1648,14 @@ createServer(async (request, response) => {
     if (!transaction) return problem(response, 404, 'not_found')
     const group = personalGroups[0]
     const month = url.searchParams.get('to')!
-    const { items, total } =
+    const { items, total: native } =
       url.searchParams.get('from') === month && url.searchParams.get('side') === 'spending'
         ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, month)
         : { items: [{ transaction, counted_amount: transaction.amount }], total: transaction.amount }
+    const total =
+      url.searchParams.get('reporting') === 'EUR' && 'amount_eur' in transaction
+        ? transaction.amount_eur
+        : native
     return send(response, 200, {
       name: group?.name ?? transaction.counterparty_name,
       group_id: group?.id,

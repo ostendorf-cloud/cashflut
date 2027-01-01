@@ -111,7 +111,8 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	f := statistics.Filter{ReportEUR: p.Reporting != nil, BudgetID: p.BudgetId,
+	f := statistics.Filter{
+		ReportEUR: p.Reporting != nil, BudgetID: p.BudgetId,
 		View: string(p.View), Currency: p.Currency, Figure: string(p.Figure), From: p.From, To: p.To,
 		Unsorted: p.Unsorted != nil && *p.Unsorted, Counterparty: p.Counterparty, SpaceID: p.SpaceId, AccountID: p.AccountId, Limit: p.Limit, Cursor: p.Cursor,
 	}

@@ -27,6 +27,7 @@ type Line struct {
 	OriginalAmount, OriginalCurrency string
 	MissingRate                      bool
 	raw                              string
+	balanceDate                      string
 	Late                             bool
 	AccountID                        uuid.UUID
 	Name, Kind, Amount               string
@@ -107,6 +108,7 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 			return nil, errNumber
 		}
 		line.Kind = "balance"
+		line.balanceDate = a.BalanceAsOf
 		c.add(line, balance)
 		counted[key] = a.Name
 	}

@@ -1610,3 +1610,22 @@ func TestOverviewEuroMonthlyShares(t *testing.T) {
 	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25)")
 	check(0, "32.00", "68.00")
 }
+
+func TestEuroHouseholdPreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	box := owner.manualAccount("Box", "cash", "100")
+	input := incomeBody(box.Id, "12.99", ago(-5))
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	owner.do(http.MethodPut, "/v1/accounts/"+box.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+	var preview gen.HouseholdCountingPreview
+	var foreign gen.Account
+	member.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": today()}, 201, &foreign)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	member.get("/v1/household-counting?reporting=EUR", &preview)
+	if len(preview.Share) != 1 || len(preview.Contributions) != 1 || text(preview.Share[0].NetWorth) != "150.00" || text(preview.Contributions[0].NetWorth) != "100.00" || preview.Share[0].Monthly.Income != "6.50" {
+		t.Fatal("incorrect combined household preview")
+	}
+}

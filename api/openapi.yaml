@@ -3643,6 +3643,8 @@ paths:
   "/v1/household-counting":
     get:
       operationId: "getHouseholdCounting"
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       tags: ["households"]
       summary: "Read how the household counts in personal reports"
       description: "The choice belongs to the signed-in person. Without a choice, personal reports use shares."
@@ -12391,6 +12393,9 @@ components:
       description: "The saved choice and both personal calculations for the signed-in member."
       required: ["mode", "share", "contributions"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "At least one balance or monthly amount lacks a rate in the EUR comparison."
         mode:
           type: "string"
           description: "The effective personal choice."

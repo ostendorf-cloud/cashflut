@@ -199,11 +199,17 @@ const months = computed(() =>
               : line.kind === 'saving'
                 ? { icon: 'landmark', color: 'blue' }
                 : { icon: 'file', color: 'violet' }
-          " /><span class="min-w-0 flex-1"
+          "
+        /><span class="min-w-0 flex-1"
           >{{ line.name
           }}<small class="block text-muted-foreground">{{ line.due && nearby(line.due) }}</small></span
-        ><SignedAmount v-if="line.amount" :amount="line.amount" :currency="line.currency"
-      /></NuxtLink>
+        ><span class="text-right"
+          ><SignedAmount v-if="line.amount" :amount="line.amount" :currency="line.currency" />
+          <small v-if="line.original_amount && line.original_currency" class="block text-muted-foreground">{{
+            signedMoney(line.original_amount, line.original_currency)
+          }}</small></span
+        ></NuxtLink
+      >
       <UiSkeleton v-if="recurring.status.value === 'pending'" class="h-10" />
       <UiButton v-else-if="recurring.error.value" @click="recurring.refetch()"
         >{{ t('contracts.sums.fixedPerMonth') }} · {{ t('states.error.retry') }}</UiButton
@@ -260,6 +266,9 @@ const months = computed(() =>
       class="block py-2 wrap-anywhere"
       >{{ line.due && day(line.due) }} · {{ line.name }} ·
       {{ line.amount && money(line.amount, line.currency) }}
+      <small v-if="line.original_amount && line.original_currency" class="text-muted-foreground">{{
+        money(line.original_amount, line.original_currency)
+      }}</small>
       <span v-if="line.kind === 'estimate'">{{ t('overview.kind.estimate') }}</span></NuxtLink
     >
   </details>
