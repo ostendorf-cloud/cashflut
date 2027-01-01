@@ -1490,21 +1490,28 @@ func (*receiptTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEnd
 
 func TestContributionHistory(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Now())
 	a, b := f.signIn(t, ada), f.signIn(t, grace)
 	h := makeHousehold(t, a, b)
 	joint := a.manualAccount("Joint", "current", "100")
 	a.share(joint.Id, h.Id, nil)
-	now := f.clock.Now().UTC()
+	now := f.clock.Now()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	previous := month.AddDate(0, -1, 0)
+	// Keep the bulk receipts in the current month and off today's verified share attribution path.
+	bulkDay := month
+	if now.Day() == 1 {
+		bulkDay = month.AddDate(0, 0, 9)
+	}
 	input := incomeBody(joint.Id, "800", previous.Format(time.DateOnly))
 	input.UserId = &a.me.Id
 	a.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
 	cat := a.category(h.Id, "contributions").Id
 	a.addRule(cat, 10, map[string]any{"user_id": a.me.Id, "purpose": "Deposit"})
-	a.enter(joint.Id, "300", "Home", "Deposit")
+	deposit := entry(joint.Id, "300", "Deposit")
+	deposit["booking_date"], deposit["counterparty_name"] = now.Format(time.DateOnly), "Home"
+	a.do(http.MethodPost, "/v1/transactions", deposit, http.StatusCreated, nil)
 	// Exercise monthly aggregation and several pages of forecast evidence, including unmatched credits.
 	f.exec(t, `INSERT INTO transactions (id, space_id, account_id, source, source_key,
         booking_date, amount, currency, raw_payload, key_id, category_id, category_source, purpose)
@@ -1512,7 +1519,7 @@ func TestContributionHistory(t *testing.T) {
         FROM accounts CROSS JOIN (VALUES ('2010-01-02'::date, 1, 1, 'Deposit'),
             ($3::date, 0.01, 60000, 'Deposit'), ($3::date, 100, 2, 'Deposit'), ($4::date, 1, 2001, 'Other'), ($4::date, 0.01, 40000, 'Deposit'))
             AS batch(day, amount, entries, purpose)
-        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, month)
+        CROSS JOIN LATERAL generate_series(1, batch.entries) WHERE id=$1`, joint.Id, cat, previous, bulkDay)
 	for _, scope := range []string{"person", "household"} {
 		var report gen.RecurringReport
 		a.get("/v1/recurring?view="+scope, &report)
