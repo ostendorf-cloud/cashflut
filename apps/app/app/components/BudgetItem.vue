@@ -75,7 +75,7 @@ const facts = computed(() => {
             </dl>
             <StatisticsBar :fill="barColor" :length="spentLength(budget)" /><StatisticsAmount
               v-if="isSomething(budget.spent)"
-              :to="list(spending.filter)"
+              :to="list(spending.filter, budget.missing_limit)"
               :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
               >{{ t('reports.showBookings') }}</StatisticsAmount
             >
@@ -139,7 +139,7 @@ const facts = computed(() => {
         ><StatisticsAmount
           v-if="isSomething(budget.spent)"
           class="relative"
-          :to="list(spending.filter)"
+          :to="list(spending.filter, budget.missing_limit)"
           :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
           >{{ amount(budget.spent) }}</StatisticsAmount
         ><span v-else>{{ amount(budget.spent) }}</span>

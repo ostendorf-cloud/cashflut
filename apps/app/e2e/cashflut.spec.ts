@@ -3490,6 +3490,97 @@ test.describe('signed in', () => {
     })
   })
 
+  test('keeps an unvalued budget native and scopes warnings to its space', async ({ page }) => {
+    await page.route('**/v1/budgets?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      const space = new URL(route.request().url()).searchParams.get('space_id')
+      if (space === personalSpace.id) {
+        data.excluded_bookings = 1
+        for (const row of data.items)
+          if (row.space_id === space)
+            Object.assign(row, { currency: 'USD', entered_currency: 'USD', missing_limit: true })
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US/budgets')
+    const warning = page.getByText(/One booking has no exchange rate/)
+    await expect(warning).toBeVisible()
+    const link = page.getByRole('link', { name: /\$120.00 spent/ })
+    await expect(link).toHaveAttribute('href', /currency=USD/)
+    await expect(link).not.toHaveAttribute('href', /reporting=/)
+    await page.getByLabel('Budgets of').selectOption({ label: 'Home' })
+    await expect(page.getByRole('listitem').filter({ hasText: '€490.00 left' })).toBeVisible()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByText(/Some amounts have no exchange rate/)).toHaveCount(0)
+  })
+
+  for (const locale of ['en-US', 'de-DE']) {
+    test('reloads unvalued recipient and project figures in ' + locale, async ({ page }) => {
+      const id = sampleId(1003)
+      const projectId = sampleId(800)
+      let quoted = false
+      await page.route('**/v1/transactions/' + id + '?*', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          json: {
+            ...(await response.json()),
+            amount: '-10.00',
+            currency: 'USD',
+            amount_eur: quoted ? '-8.00' : undefined,
+          },
+        })
+      })
+      await page.route('**/v1/recipients/' + id + '?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const transaction = { ...data.payments.items[0].transaction, amount: '-10.00', currency: 'USD' }
+        await route.fulfill({
+          response,
+          json: {
+            ...data,
+            count: 1,
+            total: quoted ? '-8.00' : '',
+            excluded_bookings: quoted ? 0 : 1,
+            months: [],
+            payments: {
+              items: [{ transaction, counted_amount: '-10.00', counted_eur: quoted ? '-8.00' : undefined }],
+              next_cursor: null,
+            },
+          },
+        })
+      })
+      await page.route('**/v1/projects/' + projectId + '?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        Object.assign(data.project, {
+          budget: { amount: '125.00', currency: 'USD' },
+          budget_eur: quoted ? '100.00' : undefined,
+          budget_left: quoted ? '92.00' : null,
+          spent: quoted ? [{ amount: '8.00', currency: 'EUR' }] : [],
+          excluded_bookings: quoted ? 0 : 1,
+        })
+        await route.fulfill({ response, json: data })
+      })
+      const warning = page.getByText(
+        /One booking has no exchange rate|Für einen Umsatz fehlt der Wechselkurs/,
+      )
+      for (const path of ['transactions/' + id, 'recipients/' + id, 'projects/' + projectId]) {
+        quoted = false
+        await page.goto('/' + locale + '/' + path)
+        await expect(warning).toBeVisible()
+        const main = page.getByRole(path.startsWith('transactions') ? 'dialog' : 'main')
+        await expect(main).toContainText(path.startsWith('projects') ? /125[.,]00/ : /10[.,]00/)
+        await expect(main).not.toContainText(/Nothing spent yet|Noch nichts ausgegeben/)
+        quoted = true
+        await page.reload()
+        await expect(main).toContainText(/8[.,]00/)
+        await expect(warning).toHaveCount(0)
+      }
+    })
+  }
+
   test('shows the budgets and opens the list behind what is spent', async ({ page }) => {
     await page.goto('/en-US/budgets')
     const month = page.getByRole('region', { name: 'This month' })

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
+import { reportSum } from './report'
 import type { Contract, Schemas } from '@cashflut/api-client'
 import type { RecurringFilter } from '~/composables/useQueries'
 
@@ -88,4 +89,30 @@ export function expenseTotal(total: Schemas['RecurringTotal']) {
   }
   const amount = cents(total.fixed) + cents(total.savings)
   return String(amount / 100n) + '.' + String(amount % 100n).padStart(2, '0')
+}
+
+export function groupedPayments(items: PaymentRow[], selected: unknown): PaymentRow[] {
+  const groups = new Map<string, PaymentRow[]>()
+  for (const row of items) {
+    const id =
+      row.interval === 'monthly'
+        ? (row.household_destination_id ?? row.user_id ?? row.person_id ?? row.id)
+        : row.id
+    const parts = groups.get(id) ?? []
+    parts.push(row)
+    groups.set(id, parts)
+  }
+  return [...groups.values()].flatMap((parts) => {
+    const first = parts.find((row) => row.id === selected) ?? parts[0]!
+    const valued = parts.filter((row) => row.amount_eur || row.currency === 'EUR')
+    if (parts.length === 1 || !valued.length) return parts
+    return [
+      {
+        ...first,
+        parts,
+        amount_eur: reportSum(...valued.map((row) => row.amount_eur ?? row.amount)),
+        monthly_eur: reportSum(...valued.map((row) => row.monthly_eur ?? row.monthly)),
+      },
+    ]
+  })
 }

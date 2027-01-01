@@ -100,7 +100,7 @@ useHead({ title: () => t('recipient.title') })
     </template>
     <template v-if="report">
       <ExcludedBookings :count="report.excluded_bookings" />
-      <section class="grid gap-3">
+      <section v-if="report.total" class="grid gap-3">
         <h2 class="text-lg font-semibold">
           {{ t('recipient.total', { count: report.count, amount: signedMoney(report.total, currency) }) }}
         </h2>

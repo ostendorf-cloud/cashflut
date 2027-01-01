@@ -175,7 +175,8 @@ const euro = 'EUR'
             :to="localePath('/recipients/' + booked.id)"
             >{{ t('recipient.open') }}</NuxtLink
           >
-          <p v-if="historySummary && booked" class="text-sm text-muted-foreground">
+          <ExcludedBookings :count="historySummary?.excluded_bookings" />
+          <p v-if="historySummary?.total" class="text-sm text-muted-foreground">
             {{
               t('recipient.total', {
                 count: historySummary.count,

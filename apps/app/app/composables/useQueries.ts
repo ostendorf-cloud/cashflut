@@ -128,16 +128,19 @@ export function useCategoriesQuery() {
 }
 
 /** The budgets of every space of the person with what is spent of them. */
-export function useBudgetsQuery() {
+export function useBudgetsQuery(space?: MaybeRefOrGetter<string>) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['budgets'],
+    key: () => ['budgets', toValue(space) || 'all'],
     query: async ({ signal }) => {
       let monthly: Schemas['BudgetSummary'][] = []
       let excluded_bookings = 0
       const result = await collect(async (cursor) => {
         const page = body(
-          await $api.GET('/v1/budgets', { params: { query: { reporting: 'EUR', limit, cursor } }, signal }),
+          await $api.GET('/v1/budgets', {
+            params: { query: { reporting: 'EUR', space_id: toValue(space) || undefined, limit, cursor } },
+            signal,
+          }),
         )
         if (!cursor) {
           monthly = page.monthly ?? []

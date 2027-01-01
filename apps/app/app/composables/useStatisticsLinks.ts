@@ -5,10 +5,14 @@ export function useStatisticsLinks(choice: MaybeRefOrGetter<StatisticsChoice>) {
   const localePath = useLocalePath()
 
   const page = () => localePath({ path: '/statistics', query: choiceQuery(toValue(choice)) })
-  const list = (filter: FigureFilter) =>
+  const list = (filter: FigureFilter, native = false) =>
     localePath({
       path: '/statistics/transactions',
-      query: { ...choiceQuery(toValue(choice)), ...figureQuery(filter), reporting: 'EUR' },
+      query: {
+        ...choiceQuery(toValue(choice)),
+        ...figureQuery(filter),
+        ...(native ? {} : { reporting: 'EUR' }),
+      },
     })
 
   return { page, list }
