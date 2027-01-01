@@ -139,7 +139,7 @@ async function save() {
             min="0"
             max="10000"
             step="1"
-            class="h-11 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent bg-[length:100%_0.375rem] bg-center bg-no-repeat [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-border [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-sm"
+            class="h-11 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent bg-[length:100%_0.375rem] bg-center bg-no-repeat [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-border [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-sm"
             :style="sliderTrack(p.id)"
             :aria-label="p.name"
             :aria-valuetext="percent(percentString(parsePercent(inputs[p.id] ?? '') ?? 0))"
