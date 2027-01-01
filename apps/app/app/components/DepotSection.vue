@@ -71,9 +71,9 @@ function dismiss() {
       <UiSkeleton class="h-32" />
     </div>
     <template v-if="depots.data.value">
-      <ul v-if="rows.length > 0" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div v-if="rows.length > 0" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <DepotCard v-for="item in rows" :key="item.id" :connection="item" :now="now" />
-      </ul>
+      </div>
     </template>
   </section>
 </template>

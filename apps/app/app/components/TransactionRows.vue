@@ -42,8 +42,8 @@ import { ReceiptText, ChevronRight } from '@lucide/vue'
 import type { Transaction } from '@cashflut/api-client'
 
 // Transactions, newest first, with the button that loads the next page. The label names the list. A
-// row that did not come from a bank says so. With `editable`, a row entered by hand can be changed
-// and deleted. A booked transaction has a category, which is a button, and may have a suggested one.
+// row that did not come from a bank says so. Its panel changes and deletes one entered by hand. A booked
+// transaction has a category, which is a button, and may have a suggested one.
 // A pending row has no source and no category. A row behind a figure of the statistics shows what counts, and what was booked
 // when that differs, or that it does not count. A row with projects has a button for them, when it
 // is in one or an open one can hold it. With `takeOut` a row has the button that takes it out of the
@@ -58,15 +58,12 @@ const props = defineProps<{
   more?: boolean
   busy?: boolean
   showAccount?: boolean
-  editable?: boolean
   takeOut?: boolean
   selectable?: boolean
   taxable?: boolean
 }>()
 const emit = defineEmits<{
   more: []
-  edit: [item: Row]
-  remove: [item: Row]
   categorize: [id: string]
   project: [id: string]
   takeOut: [id: string]
@@ -407,36 +404,6 @@ onUnmounted(cancelPress)
                 <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('takeOut', item.id)">
                   {{ t('projects.takeOut') }}
                   <span class="sr-only"> {{ titleOf(item) }}, {{ day(item.booking_date) }} </span>
-                </UiButton>
-              </div>
-              <div v-if="editable && item.source === 'manual'" class="mt-1 flex flex-wrap gap-2">
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  class="max-md:h-11"
-                  :aria-label="
-                    t('transactions.editName', {
-                      name: titleOf(item),
-                      date: day(item.booking_date),
-                    })
-                  "
-                  @click="emit('edit', item)"
-                >
-                  {{ t('transactions.edit') }}
-                </UiButton>
-                <UiButton
-                  variant="outline"
-                  size="sm"
-                  class="max-md:h-11"
-                  :aria-label="
-                    t('transactions.removeName', {
-                      name: titleOf(item),
-                      date: day(item.booking_date),
-                    })
-                  "
-                  @click="emit('remove', item)"
-                >
-                  {{ t('transactions.remove') }}
                 </UiButton>
               </div>
             </div>

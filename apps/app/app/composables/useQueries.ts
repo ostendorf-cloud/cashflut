@@ -770,10 +770,15 @@ export function useSortingQuery(
   })
 }
 
-export function useTransactionDetail(id: string, pending: boolean) {
+export function useTransactionDetail(
+  id: string,
+  pending: boolean,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const { $api } = useNuxtApp()
   return useQuery({
     key: [pending ? 'pending' : 'transactions', 'detail', id],
+    enabled: () => toValue(enabled),
     query: async ({ signal }) => {
       const options = { params: { path: { id } }, signal }
       if (pending) return body(await $api.GET('/v1/pending-transactions/{id}', options))

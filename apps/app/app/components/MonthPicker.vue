@@ -20,7 +20,7 @@ const { monthName } = useFormat()
     >
       <ChevronLeft aria-hidden="true" />
     </UiButton>
-    <p class="min-w-0 flex-1 text-center font-medium" aria-live="polite">
+    <p class="min-w-0 flex-1 text-center font-medium" role="status">
       <span class="sr-only">{{ t('statistics.filter.month') }}: </span>{{ monthName(month) }}
     </p>
     <UiButton

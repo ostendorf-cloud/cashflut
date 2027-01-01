@@ -57,7 +57,7 @@ async function remove() {
 </script>
 
 <template>
-  <li v-for="group in portfolios" :key="group.ids[0] ?? connection.id" class="grid min-w-0">
+  <article v-for="group in portfolios" :key="group.ids[0] ?? connection.id" class="grid min-w-0">
     <ConnectionTile
       :title="group.title"
       access="Parqet"
@@ -142,5 +142,5 @@ async function remove() {
         @confirm="remove"
       />
     </ConnectionTile>
-  </li>
+  </article>
 </template>

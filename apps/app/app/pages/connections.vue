@@ -104,7 +104,7 @@ function dismiss() {
         <h2 id="unclear-title" class="font-semibold">{{ t('account.kindPrompt.section') }}</h2>
         <KindPrompt v-for="item in unclear" :key="item.id" :account="item" />
       </section>
-      <ul v-if="rows.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div v-if="rows.length" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <ConnectionCard
           v-for="item in rows"
           :key="item.id"
@@ -112,7 +112,7 @@ function dismiss() {
           :access="accesses.find((a) => a.id === item.bank_application_id)?.name ?? 'Enable Banking'"
           :now="now"
         />
-      </ul>
+      </div>
       <DepotSection :now="now" />
       <ConnectedAccounts v-if="detached.length" :rows="detached" />
       <h2 class="font-semibold">{{ t('links.add') }}</h2>

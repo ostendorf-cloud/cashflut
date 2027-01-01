@@ -6,13 +6,12 @@ import { ArrowLeft } from '@lucide/vue'
 import type { AccountKind, AccountInput, Transaction } from '@cashflut/api-client'
 
 const { t } = useI18n()
-const { titleOf } = useTitle()
 const route = useRoute()
 const localePath = useLocalePath()
 const session = useSessionStore()
 const notify = useNotify()
-const { money, signedMoney, day, dateTime } = useFormat()
-const { updateAccount, deleteAccount, removeTransaction } = useMutations()
+const { money, day, dateTime } = useFormat()
+const { updateAccount, deleteAccount } = useMutations()
 
 const id = computed(() => String(route.params.id))
 const query = useAccountQuery(id)
@@ -62,36 +61,9 @@ function startBalance(currency?: string) {
 }
 
 const entryOpen = ref(false)
-const entry = ref<Transaction | null>(null)
-const removeOpen = ref(false)
-const removeTarget = ref<Transaction | null>(null)
-
-function startEntry(item: Transaction | null) {
-  entry.value = item
-  entryOpen.value = true
-}
-
-function askRemove(item: Transaction) {
-  removeTarget.value = item
-  removeOpen.value = true
-}
-
-const entryWarning = useTaxWarning(() =>
-  removeOpen.value && removeTarget.value ? { transaction_id: removeTarget.value.id } : null,
-)
 const accountWarning = useTaxWarning(() => (deleteOpen.value ? { account_id: id.value } : null))
 const documentWarning = useDocumentWarning(() => (deleteOpen.value ? { account_id: id.value } : null))
 const marking = ref<TaxMarkTarget | null>(null)
-
-async function removeEntry() {
-  if (!removeTarget.value) return
-  try {
-    await removeTransaction.mutateAsync(removeTarget.value.id)
-    notify.success(t('transactions.removed'))
-  } catch (error) {
-    notify.failure(error)
-  }
-}
 
 function startEdit() {
   if (!account.value) return
@@ -180,7 +152,7 @@ const euro = 'EUR'
     </template>
     <template #actions>
       <template v-if="account && manager">
-        <UiButton v-if="canEnter" class="max-md:h-11" @click="startEntry(null)">
+        <UiButton v-if="canEnter" class="max-md:h-11" @click="entryOpen = true">
           {{ t('transactions.add') }}
         </UiButton>
         <UiButton v-if="canEnter" variant="outline" class="max-md:h-11" @click="startBalance()">
@@ -211,7 +183,7 @@ const euro = 'EUR'
       <p v-else-if="manager && !account.connected && !canEnter" class="text-sm text-muted-foreground">
         {{ account.currency_defaulted ? t('account.defaultCurrency') : t('account.multipleCurrencies') }}
       </p>
-      <div class="grid items-start gap-4 lg:grid-cols-2">
+      <div class="grid gap-4 lg:grid-cols-2">
         <UiCard>
           <UiCardHeader class="flex items-center justify-between gap-4">
             <h2 class="leading-none font-semibold">{{ t('account.balance.title') }}</h2>
@@ -331,12 +303,9 @@ const euro = 'EUR'
           :label="t('transactions.booked')"
           :more="transactions.hasNextPage.value"
           :busy="transactions.asyncStatus.value === 'loading'"
-          :editable="manager"
           taxable
           @tax="marking = taxTargetOf($event)"
           @more="transactions.loadNextPage()"
-          @edit="startEntry"
-          @remove="askRemove"
           @categorize="correcting = rows.find((row) => row.id === $event) ?? null"
           @project="grouping = rows.find((row) => row.id === $event) ?? null"
         />
@@ -347,23 +316,7 @@ const euro = 'EUR'
       <template v-if="account && manager">
         <BalanceDialog v-model:open="balanceOpen" :account="account" :missing="missing" />
         <AccountLogoDialog v-model:open="logoOpen" :account="account" />
-        <TransactionDialog v-model:open="entryOpen" :account-id="account.id" :transaction="entry" />
-        <ConfirmDialog
-          v-model:open="removeOpen"
-          :title="
-            t('transactions.confirmTitle', { date: removeTarget ? day(removeTarget.booking_date) : '' })
-          "
-          :description="
-            t('transactions.confirmText', {
-              amount: removeTarget ? signedMoney(removeTarget.amount, removeTarget.currency) : '',
-              name: removeTarget ? titleOf(removeTarget) : '',
-            })
-          "
-          :confirm-label="t('transactions.remove')"
-          :note="entryWarning.note.value"
-          :blocked="entryWarning.blocked.value"
-          @confirm="removeEntry"
-        />
+        <TransactionDialog v-model:open="entryOpen" :account-id="account.id" :transaction="null" />
       </template>
       <CategoryFlow v-model:transaction="correcting" />
       <ProjectFlow v-model:transaction="grouping" />

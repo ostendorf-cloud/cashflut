@@ -138,7 +138,7 @@ async function set(spaceId: string, enabled: boolean) {
             </div>
             <details class="mt-2 text-sm">
               <summary class="cursor-pointer">{{ t('settings.ai.more') }}</summary>
-              {{ t('settings.ai.text') }}
+              <p>{{ t('settings.ai.text') }}</p>
             </details>
           </section>
           <CustomSettingsCard class="mt-4" :title="t('settings.ai.choice')">

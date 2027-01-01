@@ -48,7 +48,7 @@ async function remove() {
 </script>
 
 <template>
-  <li class="grid min-w-0">
+  <article class="grid min-w-0">
     <ConnectionTile
       :title="connection.bank_name"
       :access="access"
@@ -145,5 +145,5 @@ async function remove() {
         @confirm="remove"
       />
     </ConnectionTile>
-  </li>
+  </article>
 </template>

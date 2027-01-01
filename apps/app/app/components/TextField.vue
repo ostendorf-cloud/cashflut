@@ -33,7 +33,7 @@ const describedBy = computed(
 </script>
 
 <template>
-  <UiField :data-invalid="!!error">
+  <UiField class="max-w-[45rem]" :data-invalid="!!error">
     <UiFieldLabel :for="id">{{ label }}</UiFieldLabel>
     <UiInput
       :id="id"

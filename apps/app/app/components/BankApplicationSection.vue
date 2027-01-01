@@ -111,52 +111,50 @@ async function remove() {
         </div>
       </template>
 
-      <ol v-else class="flex min-w-0 list-decimal flex-col gap-4 pl-5">
-        <li>
-          <div class="flex min-w-0 flex-col gap-2">
-            <p class="text-sm">
-              {{ t('banks.steps.register') }}
-              <a
-                href="https://enablebanking.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="underline underline-offset-4"
-                >{{ t('banks.steps.site') }}<span class="sr-only"> {{ t('legal.newTab') }}</span></a
-              >
-            </p>
-            <CopyBlock :label="t('banks.application.redirect')" :value="redirectUrl" />
-          </div>
-        </li>
-        <li class="text-sm">{{ t('banks.steps.link') }}</li>
-        <li>
-          <div class="flex flex-col gap-3">
-            <p class="text-sm">{{ t('banks.steps.enter') }}</p>
-            <form ref="form" novalidate class="flex flex-col items-start gap-4" @submit.prevent="save">
-              <UiAlert v-if="failure" variant="destructive" role="alert">
-                <UiAlertDescription>{{ textOf(failure) }}</UiAlertDescription>
-              </UiAlert>
-              <TextField v-model="name" :label="t('banks.application.name')" :maxlength="80" />
-              <TextField
-                v-model="applicationId"
-                :label="t('banks.application.id')"
-                :error="idError"
-                :maxlength="100"
-                required
-              />
-              <FileField
-                :label="t('banks.application.key')"
-                :hint="t('banks.application.keyHint', { product })"
-                :error="keyError"
-                accept=".pem,.key"
-                @select="select"
-              />
-              <UiButton type="submit" class="max-md:h-11" :disabled="addApplication.isLoading.value">
-                {{ t('banks.application.save') }}
-              </UiButton>
-            </form>
-          </div>
-        </li>
-      </ol>
+      <template v-else>
+        <ol class="flex min-w-0 list-decimal flex-col gap-4 pl-5">
+          <li>
+            <div class="flex min-w-0 flex-col gap-2">
+              <p class="text-sm">
+                {{ t('banks.steps.register') }}
+                <a
+                  href="https://enablebanking.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="underline underline-offset-4"
+                  >{{ t('banks.steps.site') }}<span class="sr-only"> {{ t('legal.newTab') }}</span></a
+                >
+              </p>
+              <CopyBlock :label="t('banks.application.redirect')" :value="redirectUrl" />
+            </div>
+          </li>
+          <li class="text-sm">{{ t('banks.steps.link') }}</li>
+          <li class="text-sm">{{ t('banks.steps.enter') }}</li>
+        </ol>
+        <form ref="form" novalidate class="flex flex-col items-start gap-4 pl-5" @submit.prevent="save">
+          <UiAlert v-if="failure" variant="destructive" role="alert">
+            <UiAlertDescription>{{ textOf(failure) }}</UiAlertDescription>
+          </UiAlert>
+          <TextField v-model="name" :label="t('banks.application.name')" :maxlength="80" />
+          <TextField
+            v-model="applicationId"
+            :label="t('banks.application.id')"
+            :error="idError"
+            :maxlength="100"
+            required
+          />
+          <FileField
+            :label="t('banks.application.key')"
+            :hint="t('banks.application.keyHint', { product })"
+            :error="keyError"
+            accept=".pem,.key"
+            @select="select"
+          />
+          <UiButton type="submit" class="max-md:h-11" :disabled="addApplication.isLoading.value">
+            {{ t('banks.application.save') }}
+          </UiButton>
+        </form>
+      </template>
 
       <ConfirmDialog
         v-model:open="deleteOpen"

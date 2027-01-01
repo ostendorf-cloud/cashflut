@@ -154,12 +154,7 @@ const tableOpen = ref(false)
                 {{ monthName(row.month) }}
               </th>
               <td v-for="(entry, series) in row.cells" :key="series" class="p-2 text-right whitespace-nowrap">
-                <span v-if="!entry.to">{{ entry.text }}</span><StatisticsAmount
-                  v-else
-                  :to="entry.to"
-                  :label="entry.label"
-                  >{{ entry.text }}</StatisticsAmount
-                >
+                <StatisticsAmount :to="entry.to" :label="entry.label">{{ entry.text }}</StatisticsAmount>
               </td>
             </tr>
           </tbody>

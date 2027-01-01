@@ -137,12 +137,11 @@ const facts = computed(() => {
     <div class="order-3 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
       <span
         ><StatisticsAmount
-          v-if="isSomething(budget.spent)"
           class="relative"
-          :to="list(spending.filter, budget.missing_limit)"
+          :to="isSomething(budget.spent) ? list(spending.filter, budget.missing_limit) : null"
           :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
           >{{ amount(budget.spent) }}</StatisticsAmount
-        ><span v-else>{{ amount(budget.spent) }}</span>
+        >
         {{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span
       >
       <span v-if="budget.expected" class="self-center">{{

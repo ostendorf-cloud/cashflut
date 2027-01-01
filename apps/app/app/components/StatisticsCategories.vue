@@ -37,8 +37,7 @@ function row(item: Schemas['StatisticsSubcategory']) {
   const title = name(item.category_ids)
   const part = { category_id: item.category_ids, unsorted: item.category_ids.length === 0 }
   const link = (from: string, to: string, when: string, amount: string) => ({
-    to: list(figureFilter('spending', from, { ...part, to })),
-    zero: sameAmount(amount, '0'),
+    to: sameAmount(amount, '0') ? null : list(figureFilter('spending', from, { ...part, to })),
     text: money(amount, props.currency),
     label: t('statistics.open', { name: title, month: when, amount: money(amount, props.currency) }),
   })
@@ -134,10 +133,9 @@ const expanded = ref(false)
           <tr v-for="item in [group, ...group.subcategories]" :key="item.key" class="border-t">
             <th class="text-left" :class="item !== group && 'pl-3 font-normal'">{{ item.name }}</th>
             <td v-for="(entry, index) in [item.spent, item.before]" :key="index" class="py-2 text-right">
-              <StatisticsAmount v-if="entry && !entry.zero" :to="entry.to" :label="entry.label">{{
-                entry.text
+              <StatisticsAmount :to="entry?.to ?? null" :label="entry?.label">{{
+                entry?.text ?? t('statistics.categories.noValue')
               }}</StatisticsAmount>
-              <template v-else>{{ entry?.text ?? t('statistics.categories.noValue') }}</template>
             </td>
           </tr>
         </tbody>
@@ -154,8 +152,7 @@ const expanded = ref(false)
             <CategoryMark class="absolute left-0 top-4" :mark="item.mark" />{{ item.name }}
           </p>
           <p class="font-semibold">
-            <span v-if="item.spent.zero">{{ item.spent.text }}</span><StatisticsAmount
-              v-else
+            <StatisticsAmount
               class="max-md:min-h-6! after:absolute after:inset-0"
               :to="item.spent.to"
               :label="item.spent.label"
@@ -166,14 +163,12 @@ const expanded = ref(false)
         <StatisticsBar :color="item.mark?.color" :length="item.length" />
         <p class="text-xs text-muted-foreground">
           <StatisticsAmount
-            v-if="item.before && !item.before.zero"
             class="relative max-md:min-h-6!"
-            :title="item.before.label"
-            :to="item.before.to"
-            :label="item.before.label"
-            >{{ description(item.change) }}</StatisticsAmount><span v-else :title="item.before?.label">{{
-            description(item.change)
-          }}</span>
+            :title="item.before?.label"
+            :to="item.before?.to ?? null"
+            :label="item.before?.label"
+            >{{ description(item.change) }}</StatisticsAmount
+          >
         </p>
         <details v-if="item.subcategories.length" class="relative">
           <summary class="min-h-6 cursor-pointer max-md:min-h-11 text-sm">
@@ -189,24 +184,19 @@ const expanded = ref(false)
                   <CategoryMark :mark="sub.mark" />{{ sub.name }}
                 </p>
                 <p>
-                  <span v-if="sub.spent.zero">{{ sub.spent.text }}</span><StatisticsAmount
-                    v-else
-                    :to="sub.spent.to"
-                    :label="sub.spent.label"
-                    >{{ sub.spent.text }}</StatisticsAmount
-                  >
+                  <StatisticsAmount :to="sub.spent.to" :label="sub.spent.label">{{
+                    sub.spent.text
+                  }}</StatisticsAmount>
                 </p>
               </div>
               <p class="text-xs text-muted-foreground">
                 <StatisticsAmount
-                  v-if="sub.before && !sub.before.zero"
                   class="relative max-md:min-h-6!"
-                  :title="sub.before.label"
-                  :to="sub.before.to"
-                  :label="sub.before.label"
-                  >{{ description(sub.change) }}</StatisticsAmount><span v-else :title="sub.before?.label">{{
-                  description(sub.change)
-                }}</span>
+                  :title="sub.before?.label"
+                  :to="sub.before?.to ?? null"
+                  :label="sub.before?.label"
+                  >{{ description(sub.change) }}</StatisticsAmount
+                >
               </p>
             </li>
           </ul>
