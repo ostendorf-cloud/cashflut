@@ -20,15 +20,22 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 type rateFeed struct {
-	calls   atomic.Int32
-	history string
+	calls       atomic.Int32
+	history     string
+	interrupted bool
 }
 
 func (f *rateFeed) RoundTrip(req *http.Request) (*http.Response, error) {
 	f.calls.Add(1)
+	if req.Method != http.MethodGet || len(req.Header) != 0 || req.Body != nil {
+		return nil, http.ErrNotSupported
+	}
 	quote := "1.25"
 	switch req.URL.String() {
 	case "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml":
+		if f.interrupted {
+			return nil, io.ErrUnexpectedEOF
+		}
 		quote = f.history
 	case "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml":
 	default:
@@ -41,7 +48,8 @@ func (f *rateFeed) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestRateRefresh(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	pool, err := db.Connect(ctx, dbtest.AppURL(t, dbtest.NewMigrated(t)))
+	url := dbtest.AppURL(t, dbtest.NewMigrated(t))
+	pool, err := db.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,5 +88,32 @@ func TestRateRefresh(t *testing.T) {
 	check("-36.00")
 	if feed.calls.Load() != 2 {
 		t.Fatal("unexpected repeated download")
+	}
+
+	// The latest quote stays on Friday even after a successful weekend refresh.
+	if _, err := pool.Exec(ctx, "UPDATE exchange_rates SET updated_at = $1", now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.AddDate(0, 0, 1)
+	feed.interrupted = true
+	if refresh() == nil {
+		t.Fatal("interrupted history accepted")
+	}
+	check("-36.00")
+	feed.interrupted = false
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := db.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(restarted.Close)
+	if err := worker.RefreshRates(ctx, restarted, feed, now); err != nil {
+		t.Fatal(err)
+	}
+	check("-36.00")
+	if feed.calls.Load() != 6 {
+		t.Fatal("expected one interrupted and one successful retry after the first refresh")
 	}
 }
