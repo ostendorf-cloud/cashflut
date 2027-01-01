@@ -3,6 +3,7 @@
 package db_test
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	ai "github.com/ostendorf-cloud/ai-go"
 
@@ -1171,10 +1173,41 @@ func checkExchangeRates(t *testing.T, conn *sql.DB, provider *goose.Provider, ve
 			t.Fatal("expected invalid rate refusal", err)
 		}
 	}
-	if _, err := conn.ExecContext(ctx, insert, "USD", "2026-03-01", "1.25"); err != nil {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.ApplyVersion(ctx, version, false); err == nil || !strings.Contains(err.Error(), "Cannot remove exchange rate history") {
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, insert, "USD", "2026-03-01", "1.25"); err != nil {
+		t.Fatal(err)
+	}
+	rollback := make(chan error, 1)
+	go func() {
+		_, err := provider.ApplyVersion(ctx, version, false)
+		rollback <- err
+	}()
+	for {
+		var waiting bool
+		if err := tx.QueryRowContext(ctx, `
+ SELECT EXISTS (SELECT FROM pg_locks WHERE relation='exchange_rates'::regclass
+ AND mode='AccessExclusiveLock' AND NOT granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-rollback:
+			t.Fatal("rollback finished before the first import committed", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-rollback; err == nil || !strings.Contains(err.Error(), "Cannot remove exchange rate history") {
 		t.Fatal("expected rollback refusal", err)
 	}
 	var ok bool

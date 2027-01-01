@@ -29,6 +29,7 @@ REVOKE EXECUTE ON FUNCTION cashflut_eur(numeric,text,date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION cashflut_eur(numeric,text,date) TO cashflut_app;
 
 -- +goose Down
+LOCK TABLE exchange_rates IN ACCESS EXCLUSIVE MODE;
 -- +goose StatementBegin
 DO $$
 BEGIN
