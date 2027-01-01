@@ -37,11 +37,12 @@ type Entry struct {
 
 // Cadence separates currency and direction as well as the schedule.
 type Cadence struct {
-	Income   bool
-	Currency string
-	Interval Interval
-	Unit     string
-	Count    int32
+	summaryOnly bool
+	Income      bool
+	Currency    string
+	Interval    Interval
+	Unit        string
+	Count       int32
 }
 
 // Group sums displayed amounts within a cadence.
@@ -218,10 +219,10 @@ func group(in Signals, f Filter) Report {
 		} else if !sharedOnly && confirmed[state.Currency] == nil {
 			confirmed[state.Currency] = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
 		}
-		if sharedOnly || income && f.Direction == "cost" || !income && f.Direction == "income" {
+		if (sharedOnly && (!f.ReportEUR || estimate)) || income && f.Direction == "cost" || !income && f.Direction == "income" {
 			return
 		}
-		key := Cadence{income, state.Currency, state.Interval, state.IntervalUnit, state.IntervalCount}
+		key := Cadence{summaryOnly: sharedOnly, Income: income, Currency: state.Currency, Interval: state.Interval, Unit: state.IntervalUnit, Count: state.IntervalCount}
 		g := groups[key]
 		if g == nil {
 			g = &Group{Cadence: key, Amount: new(big.Rat), Monthly: new(big.Rat)}
@@ -314,7 +315,9 @@ func (r *Report) value(ctx context.Context, q *sqlcgen.Queries, today time.Time,
 	if err := batch.Value(ctx, q); err != nil {
 		return err
 	}
-	hidden := func(g *Group) bool { return g.Income && direction == "cost" || !g.Income && direction == "income" }
+	hidden := func(g *Group) bool {
+		return g.summaryOnly || g.Income && direction == "cost" || !g.Income && direction == "income"
+	}
 	totals, confirmed := map[string]*Average{}, map[string]*Average{}
 	for _, g := range r.Groups {
 		for _, e := range g.Items {

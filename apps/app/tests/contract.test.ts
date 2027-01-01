@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { combinedSuggestions, groupedPayments, matchesSpace, paymentRows, type PaymentRow } from '../app/utils/recurring'
+import {
+  combinedSuggestions,
+  groupedPayments,
+  matchesSpace,
+  paymentRows,
+  type PaymentRow,
+} from '../app/utils/recurring'
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
 import {

@@ -351,10 +351,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     <template v-if="session.household" #filters>
       <ChoiceGroup v-model="view" :label="t('contracts.view.label')" :options="views" />
     </template>
-    <p
-      v-if="recurring.data.value?.missing_rate"
-      class="text-sm text-muted-foreground"
-    >
+    <p v-if="recurring.data.value?.missing_rate" class="text-sm text-muted-foreground">
       {{ t('rates.incomplete') }}
     </p>
     <section
