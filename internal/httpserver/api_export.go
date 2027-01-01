@@ -10,13 +10,11 @@ import (
 	"mime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
@@ -78,7 +76,6 @@ func (a *api) ExportData(ctx context.Context, r gen.ExportDataRequestObject) (ge
 	}
 	out := toDataExport(data)
 	if r.Params.Reporting != nil {
-		var batch euro.Batch
 		for i := range out.Accounts {
 			acc := &out.Accounts[i]
 			for j := range acc.Transactions {
@@ -86,17 +83,6 @@ func (a *api) ExportData(ctx context.Context, r gen.ExportDataRequestObject) (ge
 				missing := t.AmountEur == nil
 				t.MissingRate = &missing
 			}
-			for j := range acc.Balances {
-				b := &acc.Balances[j]
-				day, err := time.Parse(time.DateOnly, b.AsOf)
-				if err != nil {
-					return nil, err
-				}
-				batch.Add(b.Amount, b.Currency, day, func(v string) { b.AmountEur = optional(v) })
-			}
-		}
-		if err := batch.Value(ctx, sqlcgen.New(a.Pool)); err != nil {
-			return nil, err
 		}
 	}
 	for _, c := range data.Conversations {
@@ -316,7 +302,7 @@ func toDataExport(data export.Data) gen.DataExport {
 			})
 		}
 		for _, b := range x.Balances {
-			acc.Balances = append(acc.Balances, gen.ExportBalance{Currency: b.Currency, Amount: b.Amount, AsOf: b.AsOf})
+			acc.Balances = append(acc.Balances, gen.ExportBalance{Currency: b.Currency, Amount: b.Amount, AsOf: b.AsOf, AmountEur: optional(b.AmountEur)})
 		}
 		for _, t := range x.Transactions {
 			acc.Transactions = append(acc.Transactions, gen.ExportTransaction{

@@ -526,7 +526,7 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, reportE
 			a.IncomeRejections = append(a.IncomeRejections, r)
 		}
 	}
-	balances, err := q.ExportBalances(ctx, userID)
+	balances, err := q.ExportBalances(ctx, sqlcgen.ExportBalancesParams{ManagedBy: userID, ReportEur: reportEUR})
 	if err != nil {
 		return nil, fmt.Errorf("list the balances: %w", err)
 	}

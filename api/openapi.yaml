@@ -16210,11 +16210,11 @@ components:
         name: { description: "Display name or IBAN.", type: "string", examples: ["Bakery"] }
         group_id: { description: "Personal group when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         count: { description: "Number of payments.", type: "integer", minimum: 0, examples: [2] }
-        total: { description: "Signed sum of the counted payments.", type: "string", examples: ["-12.40"] }
+        total: { description: "Signed sum of the counted payments. Empty in EUR mode when every payment lacks a rate.", type: "string", examples: ["-12.40"] }
         average: { description: "Signed average over eligible months.", type: "string", examples: ["-12.40"] }
         average_months: { description: "Complete months after the first month of history.", type: "integer", minimum: 0, examples: [2] }
         months:
-          description: "Monthly course including zero months."
+          description: "Monthly course including inactive months. Months with only unvalued payments are omitted in EUR mode."
           type: "array"
           items:
             $ref: "#/components/schemas/RecipientMonth"

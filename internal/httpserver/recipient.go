@@ -103,6 +103,9 @@ func (a *api) GetRecipient(ctx context.Context, r gen.GetRecipientRequestObject)
 			out.ExcludedBookings = &count
 		}
 		out.Total, out.Count, out.Average = m.Overall, int(m.Payments), optional(m.Average)
+		if m.Total == "" {
+			continue
+		}
 		if m.Eligible {
 			out.AverageMonths++
 		}

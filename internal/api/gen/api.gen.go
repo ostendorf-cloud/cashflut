@@ -9064,7 +9064,7 @@ type RecipientReport struct {
 	// Examples: 01970000-0000-7000-8000-000000000001
 	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
 
-	// Months Monthly course including zero months.
+	// Months Monthly course including inactive months. Months with only unvalued payments are omitted in EUR mode.
 	Months []RecipientMonth `json:"months"`
 
 	// Name Display name or IBAN.
@@ -9075,7 +9075,7 @@ type RecipientReport struct {
 	// Payments A page of StatisticsTransaction entries.
 	Payments StatisticsTransactionList `json:"payments"`
 
-	// Total Signed sum of the counted payments.
+	// Total Signed sum of the counted payments. Empty in EUR mode when every payment lacks a rate.
 	//
 	// Examples: -12.40
 	Total string `json:"total"`

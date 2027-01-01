@@ -182,7 +182,7 @@ func (a *api) ListOpenPurchases(ctx context.Context, r gen.ListOpenPurchasesRequ
 		}
 	}
 	out := gen.ListOpenPurchases200JSONResponse{Items: []gen.OpenPurchase{}, Totals: []gen.RepaymentTotal{}}
-	err = db.InUserTx(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
 		rows, err := q.ListOpenPurchases(ctx, args)
 		if err != nil {
 			return fmt.Errorf("list open purchases: %w", err)

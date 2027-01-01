@@ -12,9 +12,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bank"
-	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/cashflut/internal/export"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/file"
 	"github.com/ostendorf-cloud/cashflut/internal/filestore"
@@ -138,26 +136,11 @@ func (a *api) ListTaxMarks(ctx context.Context, r gen.ListTaxMarksRequestObject)
 	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	rows, next, err := a.Taxes.Marks(ctx, userFrom(ctx).ID, r.Params.Year, r.Params.Limit, r.Params.Cursor)
+	rows, next, excluded, err := a.Taxes.Marks(ctx, userFrom(ctx).ID, r.Params.Year, r.Params.Limit, r.Params.Cursor, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListTaxMarks200JSONResponse{Items: []gen.TaxMark{}, NextCursor: next}
-	if r.Params.Reporting != nil {
-		user := userFrom(ctx).ID
-		if err := db.InUserTx(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
-			year := int32(r.Params.Year) //nolint:gosec // Marks validated the year.
-			count, err := q.CountExcludedTaxMarks(ctx, sqlcgen.CountExcludedTaxMarksParams{UserID: user, Year: &year})
-			if err != nil {
-				return err
-			}
-			n := int(count)
-			out.ExcludedBookings = &n
-			return export.ValueTaxMarks(ctx, q, rows)
-		}); err != nil {
-			return nil, err
-		}
-	}
+	out := gen.ListTaxMarks200JSONResponse{Items: []gen.TaxMark{}, NextCursor: next, ExcludedBookings: excluded}
 	for _, m := range rows {
 		item := toTaxMark(m)
 		item.AmountEur, item.PersonalEur, item.RepaidEur, item.RemainingEur = optional(m.AmountEUR), optional(m.PersonalEUR), optional(m.RepaidEUR), optional(m.RemainingEUR)

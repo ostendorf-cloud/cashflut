@@ -11324,7 +11324,7 @@ export interface components {
              */
             count: number;
             /**
-             * @description Signed sum of the counted payments.
+             * @description Signed sum of the counted payments. Empty in EUR mode when every payment lacks a rate.
              * @example -12.40
              */
             total: string;
@@ -11338,7 +11338,7 @@ export interface components {
              * @example 2
              */
             average_months: number;
-            /** @description Monthly course including zero months. */
+            /** @description Monthly course including inactive months. Months with only unvalued payments are omitted in EUR mode. */
             months: components["schemas"]["RecipientMonth"][];
             payments: components["schemas"]["StatisticsTransactionList"];
         };

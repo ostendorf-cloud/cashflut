@@ -918,3 +918,22 @@ func TestHouseholdUsualFlows(t *testing.T) {
 	a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "contributions"}, 204, nil)
 	check("person", own.Id, 801)
 }
+
+func TestRecipientWithoutQuote(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.newAccount("Dollar", "USD", "")
+	p.book(a.Id, "2025-01-03", "15", "Other")
+	x := p.book(a.Id, "2025-02-05", "-10", "Market")
+	const query = "view=person&currency=EUR&side=spending&from=2025-02&to=2025-02&reporting=EUR"
+	r := p.recipient(x.Id, query)
+	if r.ExcludedBookings == nil || *r.ExcludedBookings != 1 || r.Total != "" || len(r.Months) != 0 || r.Average != nil || len(r.Payments.Items) != 1 {
+		t.Fatal("unvalued payment shown as inactivity")
+	}
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-02-05',1.25)")
+	r = p.recipient(x.Id, query)
+	if *r.ExcludedBookings != 0 || fixed(t, r.Total) != "-8.00" || len(r.Months) != 1 || rounded(t, r.Average) != "-8.00" {
+		t.Fatal("dated quote missing from recipient history")
+	}
+}

@@ -24,7 +24,8 @@ ORDER BY t.booking_date, t.id
 LIMIT sqlc.arg(max_rows);
 
 -- name: ExportBalances :many
-SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
+SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(b.amount,b.currency,b.as_of)::text END,'')::text AS amount_eur
 FROM balance_history b
 JOIN accounts a ON a.id = b.account_id
 WHERE a.managed_by = @managed_by

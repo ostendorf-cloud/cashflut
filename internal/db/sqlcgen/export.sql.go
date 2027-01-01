@@ -53,22 +53,29 @@ func (q *Queries) ExportAssignments(ctx context.Context, managedBy uuid.UUID) ([
 }
 
 const exportBalances = `-- name: ExportBalances :many
-SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
+SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(b.amount,b.currency,b.as_of)::text END,'')::text AS amount_eur
 FROM balance_history b
 JOIN accounts a ON a.id = b.account_id
-WHERE a.managed_by = $1
+WHERE a.managed_by = $2
 ORDER BY b.account_id, b.as_of, b.currency
 `
+
+type ExportBalancesParams struct {
+	ReportEur bool
+	ManagedBy uuid.UUID
+}
 
 type ExportBalancesRow struct {
 	AccountID uuid.UUID
 	Currency  string
 	AsOf      string
 	Amount    string
+	AmountEur string
 }
 
-func (q *Queries) ExportBalances(ctx context.Context, managedBy uuid.UUID) ([]ExportBalancesRow, error) {
-	rows, err := q.db.Query(ctx, exportBalances, managedBy)
+func (q *Queries) ExportBalances(ctx context.Context, arg ExportBalancesParams) ([]ExportBalancesRow, error) {
+	rows, err := q.db.Query(ctx, exportBalances, arg.ReportEur, arg.ManagedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +88,7 @@ func (q *Queries) ExportBalances(ctx context.Context, managedBy uuid.UUID) ([]Ex
 			&i.Currency,
 			&i.AsOf,
 			&i.Amount,
+			&i.AmountEur,
 		); err != nil {
 			return nil, err
 		}

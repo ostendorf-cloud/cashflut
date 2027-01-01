@@ -458,12 +458,13 @@ WITH months AS (
       AND v.booking_date>=CAST(@from_month::text AS date) AND v.booking_date<CAST(@to_month::text AS date)+interval '1 month'
     GROUP BY 1
 ), course AS (
-    SELECT m.month,COALESCE(s.excluded,0) AS excluded,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
+    SELECT m.month,COALESCE(s.excluded,0) AS excluded,CASE WHEN s.payments IS NULL THEN 0 ELSE s.total END AS total,COALESCE(s.payments,0) AS payments,
       COALESCE(m.month>h.first_day AND m.month<CAST(@current_month::text AS date),false) AS eligible
     FROM months m CROSS JOIN history h LEFT JOIN sums s ON s.month=m.month
 )
-SELECT to_char(month,'YYYY-MM')::text AS month,total::text AS total,eligible::boolean AS eligible,
-       (sum(excluded) OVER ())::int AS excluded_bookings,(sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
+SELECT to_char(month,'YYYY-MM')::text AS month,COALESCE(total::text,'')::text AS total,eligible::boolean AS eligible,
+       (sum(excluded) OVER ())::int AS excluded_bookings,(sum(payments) OVER ())::int AS payments,CASE WHEN sum(payments) OVER () > 0 AND sum(payments) OVER () = sum(excluded) OVER ()
+         THEN '' ELSE (sum(total) OVER ())::text END::text AS overall,
        COALESCE(round(avg(total) FILTER (WHERE eligible) OVER (),2)::text,'')::text AS average
 FROM course ORDER BY month LIMIT 120;
 
