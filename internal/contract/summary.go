@@ -117,7 +117,7 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 	out := Summarize(states, scope, today)
 	out.Totals = []Total{}
 	var batch euro.Batch
-	var fixed, saving, expected big.Rat
+	var fixed, saving, fixedMonth, savingMonth, expected big.Rat
 	available := false
 	add := func(target *big.Rat) func(string) {
 		return func(amount string) {
@@ -129,14 +129,22 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 			target.Add(target, rat(amount))
 		}
 	}
+	amounts := make(map[uuid.UUID]State)
 	for _, state := range states {
-		for _, t := range Summarize([]State{state}, scope, today).Totals {
-			if state.Saving {
-				batch.Add(t.SavingPerYear, t.Currency, today, add(&saving))
-			} else {
-				batch.Add(t.FixedPerYear, t.Currency, today, add(&fixed))
-			}
+		if state.Ended || scope == Household && !state.Household || state.final(state.NextDue()) {
+			continue
 		}
+		part, monthly, annual, day := state.valuation(scope, today)
+		if round2(part).Sign() == 0 {
+			continue
+		}
+		amounts[state.ID] = state
+		month, year := &fixedMonth, &fixed
+		if state.Saving {
+			month, year = &savingMonth, &saving
+		}
+		batch.Add(monthly.FloatString(18), state.Currency, day, add(month))
+		batch.Add(annual.FloatString(18), state.Currency, day, add(year))
 	}
 	for i := range out.Expected {
 		row := &out.Expected[i]
@@ -144,7 +152,12 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 		if day.After(today) {
 			day = today
 		}
-		batch.Add(row.Amount, row.Currency, day, func(value string) {
+		amount := row.Amount
+		if state, ok := amounts[row.ContractID]; ok {
+			part, _, _, _ := state.valuation(scope, today)
+			amount = state.dueAmount(row.Due, part).FloatString(18)
+		}
+		batch.Add(amount, row.Currency, day, func(value string) {
 			add(&expected)(value)
 			if value != "" {
 				row.Amount = value
@@ -156,8 +169,7 @@ func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) 
 		return Summary{}, err
 	}
 	if available {
-		month := func(year *big.Rat) string { return new(big.Rat).Quo(year, big.NewRat(12, 1)).FloatString(2) }
-		out.Totals = append(out.Totals, Total{Currency: "EUR", FixedPerMonth: month(&fixed), SavingPerMonth: month(&saving), FixedPerYear: fixed.FloatString(2), SavingPerYear: saving.FloatString(2), Expected: expected.FloatString(2)})
+		out.Totals = append(out.Totals, Total{Currency: "EUR", FixedPerMonth: fixedMonth.FloatString(2), SavingPerMonth: savingMonth.FloatString(2), FixedPerYear: fixed.FloatString(2), SavingPerYear: saving.FloatString(2), Expected: expected.FloatString(2)})
 	}
 	return out, nil
 }

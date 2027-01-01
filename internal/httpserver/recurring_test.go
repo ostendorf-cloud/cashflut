@@ -1631,3 +1631,33 @@ func TestEuroHouseholdPreview(t *testing.T) {
 		t.Fatal("incorrect combined household preview")
 	}
 }
+
+func TestRecurringEuroCents(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.newAccount("Dollar", "USD", "")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	for _, name := range []string{"Rent", "Power"} {
+		body := contractBody(a.Id, name, "10.03", "monthly", today())
+		body["currency"] = "USD"
+		p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	}
+	check := func(item, total string) {
+		t.Helper()
+		var report gen.RecurringReport
+		p.get("/v1/recurring?reporting=EUR", &report)
+		var summary gen.ContractSummary
+		p.get("/v1/contract-summary?scope=person&reporting=EUR", &summary)
+		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 2 || text(report.Groups[0].Items[0].MonthlyEur) != item || report.Totals[0].Fixed != total || len(summary.Totals) != 1 || summary.Totals[0].FixedPerMonth != total {
+			t.Fatal("recurring cents disagree")
+		}
+	}
+	check("8.02", "16.04")
+	if p.summary("person").Totals[0].FixedPerMonth != "20.06" {
+		t.Fatal("native total changed")
+	}
+	h := makeHousehold(t, p, f.signIn(t, grace))
+	p.share(a.Id, h.Id, nil)
+	check("4.01", "8.02")
+}

@@ -246,11 +246,8 @@ func (p *preview) collect(batch *euro.Batch, in Signals, today time.Time) {
 			if e.Estimate {
 				continue
 			}
-			day := e.NextDue()
-			if day.IsZero() || day.After(today) {
-				day = today
-			}
-			batch.Add(e.Monthly.FloatString(2), e.Currency, day, func(v string) {
+			_, monthly, _, day := e.valuation(Person, today)
+			batch.Add(monthly.FloatString(18), e.Currency, day, func(v string) {
 				if v == "" {
 					p.missing = true
 					return

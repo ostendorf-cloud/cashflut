@@ -124,7 +124,7 @@ func (s *Service) Report(ctx context.Context, user uuid.UUID, f Filter) (Report,
 	f.Direction = ""
 	out := group(in, f)
 	out.ReportEUR = true
-	err = out.value(ctx, sqlcgen.New(s.pool), s.now().UTC(), direction)
+	err = out.value(ctx, sqlcgen.New(s.pool), s.today(), f.Scope, direction)
 	return out, err
 }
 
@@ -281,17 +281,29 @@ func group(in Signals, f Filter) Report {
 	return out
 }
 
-func (r *Report) value(ctx context.Context, q *sqlcgen.Queries, today time.Time, direction string) error {
+// Keep the attributed amount unrounded until the dated conversion to cents.
+func (s State) valuation(scope Scope, today time.Time) (part, monthly, annual *big.Rat, day time.Time) {
+	part = rat(s.Amount)
+	if scope == Person {
+		part.Mul(part, s.Share)
+	}
+	annual = new(big.Rat).Mul(part, s.perYear())
+	monthly = new(big.Rat).Quo(annual, big.NewRat(12, 1))
+	day = s.NextDue()
+	if day.IsZero() || day.After(today) {
+		day = today
+	}
+	return part, monthly, annual, day
+}
+
+func (r *Report) value(ctx context.Context, q *sqlcgen.Queries, today time.Time, scope Scope, direction string) error {
 	var batch euro.Batch
 	for _, g := range r.Groups {
 		for i := range g.Items {
 			entry := &g.Items[i]
-			day := entry.NextDue()
-			if day.IsZero() || day.After(today) {
-				day = today
-			}
-			batch.Add(entry.Part.FloatString(2), entry.Currency, day, func(v string) { entry.AmountEUR = v })
-			batch.Add(entry.Monthly.FloatString(2), entry.Currency, day, func(v string) { entry.MonthlyEUR = v })
+			part, monthly, _, day := entry.valuation(scope, today)
+			batch.Add(part.FloatString(18), entry.Currency, day, func(v string) { entry.AmountEUR = v })
+			batch.Add(monthly.FloatString(18), entry.Currency, day, func(v string) { entry.MonthlyEUR = v })
 		}
 	}
 	if err := batch.Value(ctx, q); err != nil {
