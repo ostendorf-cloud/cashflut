@@ -55,6 +55,8 @@ type Match struct {
 	Transaction sqlcgen.ListTransactionsRow
 	// Changed says that saving gives it another category or source.
 	Changed bool
+	// NewCategoryID is the category after saving. Another rule can win.
+	NewCategoryID *uuid.UUID
 }
 
 // Preview is what saving a rule does.
@@ -355,8 +357,9 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UU
 		for _, t := range before {
 			now := sorted[t.ID]
 			out.Items = append(out.Items, Match{
-				Transaction: t,
-				Changed:     t.CategorySource != now.CategorySource || !same(t.CategoryID, now.CategoryID),
+				Transaction:   t,
+				NewCategoryID: now.CategoryID,
+				Changed:       t.CategorySource != now.CategorySource || !same(t.CategoryID, now.CategoryID),
 			})
 		}
 		return errPreview

@@ -16167,7 +16167,7 @@ components:
     CategoryRuleMatch:
       type: "object"
       description: "A transaction the conditions hit."
-      required: ["transaction", "changed"]
+      required: ["transaction", "changed", "new_category_id"]
       properties:
         transaction:
           $ref: "#/components/schemas/Transaction"
@@ -16175,6 +16175,11 @@ components:
           type: "boolean"
           description: "Whether saving gives it another category or source."
           examples: [true]
+        new_category_id:
+          type: ["string", "null"]
+          description: "The category after saving, or null for Unsorted. Another rule can win, so it is not always the one of the rule."
+          format: "uuid"
+          examples: ["01970000-0000-7000-8000-000000000001"]
     CategoryRulePreview:
       type: "object"
       description: "What a rule would do."

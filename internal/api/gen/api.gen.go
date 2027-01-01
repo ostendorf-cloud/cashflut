@@ -4069,6 +4069,11 @@ type CategoryRuleMatch struct {
 	// Examples: true
 	Changed bool `json:"changed"`
 
+	// NewCategoryId The category after saving, or null for Unsorted. Another rule can win, so it is not always the one of the rule.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NewCategoryId *openapi_types.UUID `json:"new_category_id"`
+
 	// Transaction A booked transaction.
 	Transaction Transaction `json:"transaction"`
 }

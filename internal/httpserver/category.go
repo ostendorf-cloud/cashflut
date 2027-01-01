@@ -166,7 +166,7 @@ func (a *api) PreviewCategoryRule(ctx context.Context, r gen.PreviewCategoryRule
 	}
 	out := gen.PreviewCategoryRule200JSONResponse{NextCursor: preview.NextCursor, Version: optional(preview.Version), Matched: preview.Matched, Changed: preview.Changed, Items: []gen.CategoryRuleMatch{}}
 	for _, m := range preview.Items {
-		out.Items = append(out.Items, gen.CategoryRuleMatch{Transaction: toTransaction(m.Transaction), Changed: m.Changed})
+		out.Items = append(out.Items, gen.CategoryRuleMatch{Transaction: toTransaction(m.Transaction), Changed: m.Changed, NewCategoryId: m.NewCategoryID})
 	}
 	return out, nil
 }

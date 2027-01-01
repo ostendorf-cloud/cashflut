@@ -11212,6 +11212,12 @@ export interface components {
              * @example true
              */
             changed: boolean;
+            /**
+             * Format: uuid
+             * @description The category after saving, or null for Unsorted. Another rule can win, so it is not always the one of the rule.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            new_category_id: string | null;
         };
         /** @description What a rule would do. */
         CategoryRulePreview: {

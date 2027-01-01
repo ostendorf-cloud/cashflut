@@ -151,6 +151,18 @@ func TestAPurchaseAndItsRefundSortDifferently(t *testing.T) {
 	s.sorted(s.purchase, &refunds, "rule")
 	s.sorted(s.refund, &refunds, "rule")
 	s.sorted(s.zero, &refunds, "rule")
+	// The preview of a rule that loses names the category of the winner.
+	draft := ruleBody(shopping, 1000, conditions("both"))
+	draft["rule_id"] = income.Id
+	for _, m := range s.previewRule(draft).Items {
+		want := &refunds
+		if m.Transaction.Id == s.own {
+			want = m.Transaction.CategoryId
+		}
+		if m.NewCategoryId == nil || *m.NewCategoryId != *want {
+			t.Errorf("preview: %v, want %v", m.NewCategoryId, want)
+		}
+	}
 	wantDirection(t, s.changeRule(income.Id, ruleBody(refunds, 100, map[string]any{"counterparty": "Sample shop"})), "income")
 }
 
