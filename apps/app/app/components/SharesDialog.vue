@@ -17,10 +17,15 @@ const review = ref<{ id: string; name: string; current: Inputs }[]>([])
 const originals = ref<Record<string, Inputs>>({})
 const individual = ref<Record<string, Inputs>>({})
 const together = ref<Inputs>({})
-function sliderColor(id: string) {
+function sliderTrack(id: string) {
   const identity = id.replace('person:', '')
   const color = props.household.people?.find((p) => p.id === identity)?.color
-  return 'var(--mark-' + (color === 'orange' ? 'amber' : (color ?? reportTone(identity))) + ')'
+  const tone = 'var(--mark-' + (color === 'orange' ? 'amber' : (color ?? reportTone(identity))) + ')'
+  const position = percentString(parsePercent(inputs.value[id] ?? '') ?? 0) + '%'
+  return {
+    backgroundImage:
+      'linear-gradient(to right, ' + tone + ' ' + position + ', var(--border) ' + position + ')',
+  }
 }
 const people = computed(() => [
   ...props.household.members.map((m) => ({ id: m.user_id, name: m.name || m.email })),
@@ -134,8 +139,8 @@ async function save() {
             min="0"
             max="10000"
             step="1"
-            class="split-slider h-11 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent"
-            :style="{ color: sliderColor(p.id) }"
+            class="h-11 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent bg-[length:100%_0.375rem] bg-center bg-no-repeat [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border [&::-webkit-slider-thumb]:border-border [&::-webkit-slider-thumb]:bg-card [&::-webkit-slider-thumb]:shadow-sm"
+            :style="sliderTrack(p.id)"
             :aria-label="p.name"
             :aria-valuetext="percent(percentString(parsePercent(inputs[p.id] ?? '') ?? 0))"
             :value="parsePercent(inputs[p.id] ?? '') ?? 0"
@@ -212,31 +217,3 @@ async function save() {
     </form>
   </CustomDetailPanel>
 </template>
-
-<style scoped>
-.split-slider::-webkit-slider-runnable-track {
-  height: 0.375rem;
-  border-radius: 1rem;
-  background: var(--border);
-}
-.split-slider::-moz-range-track {
-  height: 0.375rem;
-  border-radius: 1rem;
-  background: var(--border);
-}
-.split-slider::-webkit-slider-thumb {
-  appearance: none;
-  width: 1rem;
-  height: 1rem;
-  margin-top: -0.3125rem;
-  border-radius: 50%;
-  background: currentColor;
-}
-.split-slider::-moz-range-thumb {
-  width: 1rem;
-  height: 1rem;
-  border: none;
-  border-radius: 50%;
-  background: currentColor;
-}
-</style>

@@ -410,6 +410,21 @@ async function designPictures(browser: Browser, drafts: string) {
       failOnStatusCode: true,
     })
     await fetch(api + '/__mock/household-picture', { method: 'POST' })
+    await page.route('**/comparison?*', async (route) => {
+      const response = await route.fetch()
+      const lines = await response.json()
+      await route.fulfill({
+        response,
+        json: lines.map((line: object, i: number) => ({
+          ...line,
+          paid: ['950', '526.30', '0'][i],
+          cost: ['885.78', '590.52', '0'][i],
+          difference: ['64.22', '-64.22', '0'][i],
+          shared_cost: '1476.30',
+          balance: '0',
+        })),
+      })
+    })
     await visit('household')
     await capture('household')
     for (const [name, label] of [
@@ -428,7 +443,6 @@ async function designPictures(browser: Browser, drafts: string) {
       }
       if (name === 'individual') {
         await button('Für alle Konten gleich').click()
-        await button('Gleich aufteilen').click()
         await capture('household-shares')
       }
       await page.keyboard.press('Escape')
@@ -450,6 +464,26 @@ async function designPictures(browser: Browser, drafts: string) {
     await button('Anteile ändern').click()
     await page.getByRole('dialog').waitFor()
     await capture('account-shares')
+    await page.route(
+      '**/v1/households/*/shares',
+      async (route) => {
+        const body = route.request().postDataJSON()
+        body.accounts[0].shares[0].percent = '70'
+        body.accounts[0].shares[1].percent = '30'
+        await route.fetch({ postData: body })
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { title: 'Conflict', code: 'shares_changed', status: 409 },
+        })
+      },
+      { times: 1 },
+    )
+    await page.getByLabel('Anteil von Alex in Prozent').fill('55')
+    await page.getByLabel('Anteil von Sam in Prozent').fill('45')
+    await button('Anteile speichern').click()
+    await button('Anteile geprüft').waitFor()
+    await capture('shares-conflict')
     await visit('settings')
     await capture('settings')
     await page.getByText('Steuer auf Zinsen schätzen', { exact: true }).click()

@@ -193,7 +193,7 @@ async function send(
 <template>
   <div class="space-y-3">
     <CustomAiSettings
-      class="[&_header]:pt-5! [&_dl]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] [&_dl]:gap-y-2 [&_dd]:text-right max-sm:[&_header_section>div]:grid-cols-1 max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
+      class="[&_header]:pt-5! [&_dl]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] [&_dl]:gap-y-2 [&_dd]:text-right max-sm:[&_header_section>div]:grid-cols-1 max-sm:[&_h3+div_dl]:grid-cols-1 max-sm:[&_h3+div_dl]:gap-y-0 max-sm:[&_h3+div_dd]:mb-2 max-sm:[&_h3+div_dd]:text-left max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
       :class="{
         '[&_header+p]:hidden [&_[data-layout-frame=models]>div:has(>h3)]:mb-0! [&_[data-layout-frame=models]>div:has(>h3)]:rounded-b-none [&_[data-layout-frame=models]>div:has(>h3)]:border-b-0':
           space.source === 'own',
