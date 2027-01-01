@@ -138,7 +138,10 @@ async function saveAmount() {
     <template v-else>
       <CustomSettingsCard v-for="group in groups" :key="group.title" :title="t(group.title)">
         <CustomSettingsRow v-for="entry in group.rows" :key="entry.kind">
-          <label :for="'notify-' + entry.kind">{{ t(entry.label) }}</label>
+          <label class="text-sm font-medium" :for="'notify-' + entry.kind">{{ t(entry.label) }}</label>
+          <p v-if="entry.kind === 'consent_ending'" class="text-sm text-muted-foreground">
+            {{ t('settings.notifications.kinds.advance') }}
+          </p>
           <template v-if="entry.kind === 'low_leftover'">
             <label for="threshold" class="block text-sm text-muted-foreground">{{
               t('settings.notifications.kinds.amount')

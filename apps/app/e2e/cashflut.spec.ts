@@ -4770,9 +4770,9 @@ test.describe('notifications', () => {
   test('keeps what the person hears about', async ({ page }) => {
     await page.goto('/en-US/settings')
     const group = page.getByRole('group', { name: 'What you hear about' })
-    const double = group.getByRole('switch', { name: 'A charge may have been booked twice' })
-    const depositEnding = group.getByRole('switch', { name: 'A fixed-term deposit ends soon' })
-    const offerEnding = group.getByRole('switch', { name: 'An offer interest rate ends soon' })
+    const double = group.getByRole('switch', { name: 'Possible duplicate' })
+    const depositEnding = group.getByRole('switch', { name: 'Fixed-term deposit ends soon' })
+    const offerEnding = group.getByRole('switch', { name: 'Promotional rate ends soon' })
     const amount = group.getByLabel('Warn when less than this amount is left')
     await expect(group.getByRole('switch')).toHaveCount(8)
     await expect(depositEnding).toBeChecked()

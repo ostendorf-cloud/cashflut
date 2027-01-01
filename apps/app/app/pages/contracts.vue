@@ -433,7 +433,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
       </div>
       <section
         v-if="section.contributions.length"
-        :aria-label="t(section.group === 'payments' ? 'counting.transfers' : 'counting.receipts')"
+        :aria-label="section.group === 'payments' ? t('counting.transfers') : t('counting.receipts')"
         class="mb-2"
       >
         <CustomDetailList
@@ -596,7 +596,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
     <div class="flex flex-wrap justify-end gap-3 text-sm text-muted-foreground">
       <UiButton variant="ghost" @click="select('order', filter.order === 'desc' ? 'asc' : 'desc')"
         >{{ t('recurring.order') }} ·
-        {{ t(filter.order === 'desc' ? 'recurring.desc' : 'recurring.asc') }}</UiButton
+        {{ filter.order === 'desc' ? t('recurring.desc') : t('recurring.asc') }}</UiButton
       >
       <UiButton variant="ghost" @click="csv">{{ t('recurring.csv') }}</UiButton>
     </div>

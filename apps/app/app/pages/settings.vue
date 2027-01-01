@@ -16,6 +16,7 @@ useHead({ title: () => t('nav.settings') })
 </script>
 <template>
   <CustomSettingsPage
+    class="[&_a.absolute]:opacity-0 [&_a.absolute:focus-visible]:opacity-100 [&_div[id]:hover>a.absolute]:opacity-100"
     app-only
     :description="t('settings.description')"
     :labels="labels"

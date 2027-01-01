@@ -699,7 +699,6 @@ function act(action: string) {
           .toISOString()
           .slice(0, 10)
         if (month === 1) contract.last_charge_on = booking_date
-        if (month === 3) contract.starts_on = booking_date
         state.transactions.push({
           ...state.transactions[0]!,
           id: id(counter++),
@@ -1228,6 +1227,7 @@ createServer(async (request, response) => {
         category: '',
         estimate: false,
         full_amount: c.amount,
+        starts_on: state.transactions.findLast((t) => t.recurring_link?.target_id === c.id)?.booking_date,
         amount: household ? c.amount : c.my_amount,
         household_destination_id: c.id === id(813) ? id(103) : undefined,
         monthly: c.id === id(812) ? (household ? '20.00' : '10.00') : household ? c.amount : c.my_amount,

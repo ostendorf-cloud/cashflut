@@ -53,6 +53,7 @@ async function saveAutomation() {
     notify.failure(error)
   }
 }
+const disclosure = useModelDisclosure()
 const disclosureId = useId()
 const removeOpen = ref(false)
 watch(
@@ -191,11 +192,12 @@ async function send(
 </script>
 <template>
   <div class="space-y-3">
-    <p v-if="space.source === 'own' && space.destination" class="break-all">
-      {{ labels.current }} · {{ space.destination }}
-    </p>
     <CustomAiSettings
-      class="max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_h3+div_dl]:grid-cols-1 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
+      class="[&_header]:pt-5! [&_dl]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] [&_dl]:gap-y-2 [&_dd]:text-right max-sm:[&_header_section>div]:grid-cols-1 max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
+      :class="{
+        '[&_header+p]:hidden [&_[data-layout-frame=models]>div:has(>h3)]:mb-0! [&_[data-layout-frame=models]>div:has(>h3)]:rounded-b-none [&_[data-layout-frame=models]>div:has(>h3)]:border-b-0':
+          space.source === 'own',
+      }"
       :settings="settings"
       :presentation="{
         purpose: personal
@@ -210,12 +212,7 @@ async function send(
         sharing: {
           heading: t('settings.ai.disclosure'),
           detailsLabel: t('settings.ai.more'),
-          sent: {
-            label: t('settings.ai.sent'),
-            items: [t('settings.ai.payments'), t('settings.ai.queries')],
-          },
-          replaced: { label: t('settings.ai.masked'), items: [t('settings.ai.identifiers')] },
-          never: { label: t('settings.ai.never'), items: [t('settings.ai.credentials')] },
+          ...disclosure,
           documentation: { href: '#' + disclosureId, label: t('settings.ai.details') },
         },
       }"
@@ -241,6 +238,17 @@ async function send(
         <p>{{ t('settings.ai.text') }}</p>
       </template>
       <template #automation>
+        <dl
+          v-if="space.source === 'own' && space.destination"
+          class="grid gap-x-2 rounded-b-xl border border-t-0 bg-card px-5 pb-5 text-sm wrap-anywhere"
+        >
+          <dt class="text-muted-foreground">{{ t('settings.model.name') }}</dt>
+          <dd>{{ space.model }}</dd>
+          <dt class="text-muted-foreground">{{ t('settings.model.endpoint') }}</dt>
+          <dd>{{ space.destination }}</dd>
+          <dt class="text-muted-foreground">{{ labels.location }}</dt>
+          <dd>{{ t('settings.ai.world') }}</dd>
+        </dl>
         <CustomSettingsCard
           v-if="space.enabled && space.auto_apply !== undefined"
           :title="t('settings.ai.automatic')"

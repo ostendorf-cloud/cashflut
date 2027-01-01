@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { Sparkles } from '@lucide/vue'
 defineProps<{ active: boolean }>()
 // The switches of the category suggestions, what the model gets and what it used today.
 const { t } = useI18n()
@@ -11,6 +12,7 @@ const { setAiEnabled } = useMutations()
 const query = useAiQuery()
 const ai = computed(() => query.data.value)
 
+const disclosure = useModelDisclosure()
 const switches = computed(() => {
   const personal = session.me?.personal_space_id
   const household = session.household
@@ -66,25 +68,18 @@ async function set(spaceId: string, enabled: boolean) {
 
 <template>
   <div class="grid gap-4">
-    <div
+    <ChoiceGroup
       v-if="switches.length > 1"
-      class="flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
-      role="group"
-      :aria-label="t('contracts.view.label')"
-    >
-      <UiButton
-        v-for="entry in switches"
-        :key="entry.id"
-        :aria-pressed="selected?.id === entry.id"
-        :variant="selected?.id === entry.id ? 'secondary' : 'ghost'"
-        @click="choose(entry.id)"
-        >{{ entry.note ? t('counting.home') : t('contracts.view.person') }}</UiButton
-      >
-    </div>
-    <details v-if="!selected?.space?.revision" open class="text-sm text-muted-foreground">
-      <summary class="cursor-pointer py-2">{{ t('settings.ai.disclosure') }}</summary>
-      {{ t('settings.ai.text') }}
-    </details>
+      :label="t('contracts.view.label')"
+      :model-value="selected?.id"
+      :options="
+        switches.map((entry) => ({
+          value: entry.id,
+          label: entry.note ? t('counting.home') : t('contracts.view.person'),
+        }))
+      "
+      @update:model-value="choose"
+    />
     <div v-if="!ai && query.status.value !== 'error'" role="status">
       <span class="sr-only">{{ t('states.loading') }}</span>
       <UiSkeleton class="h-16" />
@@ -98,9 +93,6 @@ async function set(spaceId: string, enabled: boolean) {
       </UiAlertDescription>
     </UiAlert>
     <template v-else>
-      <p v-if="!selected?.space?.revision" class="text-sm break-words">
-        {{ ai.model ? t('settings.ai.model', { model: ai.model }) : t('settings.ai.unconfigured') }}
-      </p>
       <div v-for="entry in selected ? [selected] : []" :key="entry.id" class="flex flex-col gap-1">
         <SpaceModel
           v-if="entry.space?.revision"
@@ -109,27 +101,56 @@ async function set(spaceId: string, enabled: boolean) {
           :space="entry.space"
           :label="entry.label"
         />
-        <div v-else class="flex min-h-11 items-center gap-3">
-          <UiSwitch
-            :id="`ai-${entry.id}`"
-            :model-value="entry.enabled"
-            :disabled="setAiEnabled.isLoading.value || (!ai.available && !entry.enabled)"
-            :aria-describedby="entry.note ? `ai-${entry.id}-note` : undefined"
-            @update:model-value="(value: boolean) => set(entry.id, value)"
-          />
-          <UiLabel :for="`ai-${entry.id}`" class="font-normal">{{ entry.label }}</UiLabel>
-        </div>
-        <p
-          v-if="entry.note && !entry.space?.revision"
-          :id="`ai-${entry.id}-note`"
-          class="text-sm text-muted-foreground"
-        >
-          {{ entry.note }}
-        </p>
-      </div>
-      <div v-if="used && !selected?.space?.revision" class="flex flex-col gap-1">
-        <p class="text-sm tabular-nums">{{ used.text }}</p>
-        <StatisticsBar :length="used.length" />
+        <template v-else
+          ><section class="rounded-xl border bg-card p-5">
+            <CustomSettingsRow>
+              <div class="flex items-center gap-3">
+                <CustomMark color-key="ai" tone="violet"><Sparkles class="size-5" /></CustomMark>
+                <div>
+                  <h2 class="font-semibold">
+                    <label :for="'ai-' + entry.id">{{ entry.label }}</label>
+                  </h2>
+                  <p :id="'ai-' + entry.id + '-note'" class="text-sm text-muted-foreground">
+                    {{ entry.note || t('settings.ai.purpose') }}
+                  </p>
+                </div>
+              </div>
+              <template #control>
+                <UiSwitch
+                  :id="`ai-${entry.id}`"
+                  :model-value="entry.enabled"
+                  :disabled="setAiEnabled.isLoading.value || (!ai.available && !entry.enabled)"
+                  :aria-describedby="entry.note ? `ai-${entry.id}-note` : undefined"
+                  @update:model-value="(value: boolean) => set(entry.id, value)"
+                />
+              </template>
+            </CustomSettingsRow>
+            <div class="-mx-5 mt-4 grid gap-3 border-t px-5 pt-4 text-sm sm:grid-cols-3">
+              <div v-for="(group, key) in disclosure" :key="key">
+                <h3
+                  class="font-semibold"
+                  :class="{ 'text-success': key === 'sent', 'text-destructive': key === 'never' }"
+                >
+                  {{ group.label }}
+                </h3>
+                <p v-for="item in group.items" :key="item">{{ item }}</p>
+              </div>
+            </div>
+            <details class="mt-2 text-sm">
+              <summary class="cursor-pointer">{{ t('settings.ai.more') }}</summary>
+              {{ t('settings.ai.text') }}
+            </details>
+          </section>
+          <CustomSettingsCard class="mt-4" :title="t('settings.ai.choice')">
+            <p class="text-sm wrap-anywhere">
+              {{ ai.model ? t('settings.ai.model', { model: ai.model }) : t('settings.ai.unconfigured') }}
+            </p>
+            <div v-if="used" class="grid gap-1">
+              <p class="text-sm tabular-nums">{{ used.text }}</p>
+              <StatisticsBar :length="used.length" />
+            </div>
+          </CustomSettingsCard>
+        </template>
       </div>
     </template>
   </div>
