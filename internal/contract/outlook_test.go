@@ -319,7 +319,7 @@ func TestReceiptCadenceAtTheDueDate(t *testing.T) {
 		patterns: map[uuid.UUID][]pattern{c.ID: {old}},
 	}
 	v := in.resolve(t.Context(), date(t, "2026-01-10"))
-	got := expectedPayments(v.states, Person, in.through)
+	got := nativePayments.payments(v.states, Person, in.through)
 	want := []string{"2026-01-15", "2026-02-15", "2026-03-15", "2026-06-15"}
 	if len(got) != len(want) {
 		t.Fatalf("got %d receipts, want %d", len(got), len(want))
@@ -329,9 +329,4 @@ func TestReceiptCadenceAtTheDueDate(t *testing.T) {
 			t.Errorf("wrong due date or cadence for receipt %d", i)
 		}
 	}
-}
-
-// expectedPayments lists what the contracts still expect until a day, as the scope counts it.
-func expectedPayments(states []State, scope Scope, until time.Time) (out []Payment) {
-	return nativePayments.payments(states, scope, until)
 }
