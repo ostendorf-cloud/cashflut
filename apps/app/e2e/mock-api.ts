@@ -790,6 +790,7 @@ function act(action: string) {
   if (action === 'recover') failing = false
   if (action === 'split-day') {
     state.transactions[50]!.currency = 'USD'
+    Object.assign(state.transactions[50]!, { amount_eur: '-4.00' })
     for (const row of state.transactions.slice(49, 51)) {
       row.booking_date = state.transactions[49]!.booking_date
       row.amount = '-5.00'

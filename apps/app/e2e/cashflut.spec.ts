@@ -1380,14 +1380,16 @@ test.describe('signed in', () => {
     await mock(request, 'split-day')
     await page.goto('/en-US/transactions')
     const list = page.getByRole('list', { name: 'Booked' })
+    await list.waitFor()
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(50)
     const header = list.getByRole('heading', { level: 3 }).nth(49)
-    await expect(header).toContainText('€5.00')
-    await expect(header).toContainText('$5.00')
+    await expect(header).toContainText('€9.00')
+    await expect(header).not.toContainText('$5.00')
     const original = await header.textContent()
     await page.getByRole('button', { name: 'Load more' }).click()
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(59)
     expect(await header.textContent()).toBe(original)
+    await expect(list.getByRole('listitem').nth(50)).toContainText('$5.00')
   })
 
   test('filters the transactions through the address and loads more', async ({ page, request }) => {
