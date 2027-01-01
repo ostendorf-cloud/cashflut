@@ -1178,6 +1178,7 @@ test.describe('signed in', () => {
     await expect(panel).toBeHidden()
     expect((await sent(request)).accounts).toHaveLength(2)
     await page.reload()
+    await expect(page.getByText('Shared costs, split 50 to 50')).toBeVisible()
     await page.getByRole('button', { name: 'Change shares' }).click()
     await expect(panel.getByRole('button', { name: 'Same for all accounts' })).toHaveAttribute(
       'aria-pressed',

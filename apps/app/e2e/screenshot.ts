@@ -409,6 +409,7 @@ async function designPictures(browser: Browser, drafts: string) {
       data: { name: 'Mia' },
       failOnStatusCode: true,
     })
+    await fetch(api + '/__mock/household-picture', { method: 'POST' })
     await visit('household')
     await capture('household')
     for (const [name, label] of [
@@ -419,6 +420,7 @@ async function designPictures(browser: Browser, drafts: string) {
     ] as const) {
       await button(label).click()
       await page.getByRole('dialog').waitFor()
+      if (name === 'individual') await button('Je Konto').click()
       await capture('household-' + name)
       if (name === 'person') {
         await button('Person entfernen').click()

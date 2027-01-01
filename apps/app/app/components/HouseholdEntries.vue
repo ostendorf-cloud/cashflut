@@ -6,7 +6,7 @@ const props = defineProps<{ household: Household }>()
 type Entry = Schemas['HouseholdPerson']
 const { t, locale } = useI18n()
 const entryPrefix = 'person:'
-const { money, percent, signedMoney } = useFormat()
+const { money, percent, decimal, signedMoney } = useFormat()
 const notify = useNotify()
 const { add, edit, remove, picture, choices } = useHouseholdEntries()
 const accounts = useAccountsQuery()
@@ -71,7 +71,13 @@ const comparisons = computed(() => {
       lines,
       first,
       settlement,
-      split: lines.every((r) => r.share) ? lines.map((r) => percent(r.share!)).join(' / ') : '',
+      split:
+        lines.every((r) => r.share) && sameAmount(reportSum(...lines.map((r) => r.share!)), '100')
+          ? lines
+              .filter((r) => !isZeroPercent(r.share!))
+              .map((r) => decimal(r.share!))
+              .join(t('reports.ratioSeparator'))
+          : '',
     }
   })
 })
@@ -210,7 +216,7 @@ async function changePicture(id: string, file?: File) {
         <dl class="flex flex-col gap-2 tabular-nums">
           <div v-if="first.shared_cost" class="flex flex-col-reverse">
             <dt class="text-sm text-muted-foreground">
-              {{ t('reports.sharedCosts') }} {{ split }}
+              {{ split ? t('reports.splitCosts', { split }) : t('reports.sharedCosts') }}
               <UiButton
                 v-if="sharedAccounts.length && currency === comparisons[0]?.currency"
                 variant="link"
@@ -249,9 +255,9 @@ async function changePicture(id: string, file?: File) {
             <dt>{{ t('counting.settle', { from: settlement.from, to: settlement.to }) }}</dt>
             <dd class="font-semibold">{{ money(settlement.amount, currency) }}</dd>
           </div>
-          <div v-else-if="first.balance" class="mt-2 border-t pt-3">
-            <dt>{{ t('reports.overallDifference', { balance: signedMoney(first.balance, currency) }) }}</dt>
-            <dd />
+          <div v-else-if="first.balance" class="mt-2 flex justify-between gap-2 border-t pt-3">
+            <dt>{{ t('reports.overallDifference') }}</dt>
+            <dd class="font-semibold">{{ signedMoney(first.balance, currency) }}</dd>
           </div>
         </dl>
       </template>

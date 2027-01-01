@@ -11,10 +11,12 @@ import { product } from '../../shared/product'
 
 import type { Invitation } from '@cashflut/api-client'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const session = useSessionStore()
 const notify = useNotify()
-const { dateTime } = useFormat()
+const invitationDate = computed(
+  () => new Intl.DateTimeFormat(locale.value, { day: '2-digit', month: '2-digit' }),
+)
 const { createHousehold, renameHousehold, leaveHousehold, invite, withdrawInvitation } = useMutations()
 useHead({ title: () => t('household.title') })
 
@@ -225,9 +227,13 @@ async function leave() {
           </UiButton>
         </UiAlertDescription>
       </UiAlert>
-      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-4" :aria-label="t('household.members.label')">
+      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" :aria-label="t('household.members.label')">
         <li v-for="member in data.members" :key="member.user_id">
-          <CustomDetailPanel :title="member.name || member.email" :close-label="t('dialog.close')">
+          <CustomDetailPanel
+            :title="member.name || member.email"
+            :description="(member.name && member.email) || undefined"
+            :close-label="t('dialog.close')"
+          >
             <template #trigger
               ><button
                 type="button"
@@ -245,7 +251,6 @@ async function leave() {
             <template #mark
               ><HouseholdMark :identity="member.user_id" :name="member.name || member.email"
             /></template>
-            <p v-if="member.name && member.email" class="break-all">{{ member.email }}</p>
           </CustomDetailPanel>
         </li>
         <li v-for="person in data.people" :key="person.id">
@@ -267,13 +272,14 @@ async function leave() {
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
         >
           <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
-          <div class="min-w-0 flex-1 wrap-anywhere">
-            <p class="text-sm font-semibold wrap-anywhere">{{ item.email }}</p>
-            <p class="text-sm text-muted-foreground">
-              {{ t(`invitationState.${item.state}`) }}
-              <template v-if="item.state === 'open'">
-                · {{ t('household.invitations.until', { time: dateTime(item.expires_at) }) }}
-              </template>
+          <div class="min-w-0 flex-1 basis-32">
+            <p class="truncate text-sm font-semibold" :title="item.email">{{ item.email }}</p>
+            <p class="whitespace-nowrap text-sm text-muted-foreground">
+              {{
+                t('household.invitations.invitedUntil', {
+                  date: invitationDate.format(new Date(item.expires_at)),
+                })
+              }}
             </p>
           </div>
           <UiButton

@@ -682,6 +682,13 @@ function act(action: string) {
       },
     ]
   }
+  if (action === 'household-picture') {
+    for (const a of state.accounts.filter((a) => a.space.id === householdSpace.id)) {
+      a.shares.forEach((share, i) => (share.percent = i ? '40.00' : '60.00'))
+      a.my_share_percent = '60.00'
+      a.unassigned_percent = '0'
+    }
+  }
   if (action === 'contracts-picture') {
     act('short-history')
     act('mixed-income')

@@ -17,6 +17,11 @@ const review = ref<{ id: string; name: string; current: Inputs }[]>([])
 const originals = ref<Record<string, Inputs>>({})
 const individual = ref<Record<string, Inputs>>({})
 const together = ref<Inputs>({})
+function sliderColor(id: string) {
+  const identity = id.replace('person:', '')
+  const color = props.household.people?.find((p) => p.id === identity)?.color
+  return 'var(--mark-' + (color === 'orange' ? 'amber' : (color ?? reportTone(identity))) + ')'
+}
 const people = computed(() => [
   ...props.household.members.map((m) => ({ id: m.user_id, name: m.name || m.email })),
   ...(props.household.people ?? []).map((p) => ({ id: 'person:' + p.id, name: p.name })),
@@ -103,17 +108,14 @@ async function save() {
   >
     <form class="grid gap-4" @submit.prevent="save">
       <fieldset :disabled="updateShares.isLoading.value" class="grid min-w-0 gap-4">
-        <div class="flex flex-wrap gap-1">
-          <UiButton
-            v-for="mode in [true, false]"
-            :key="String(mode)"
-            type="button"
-            :aria-pressed="common === mode"
-            :variant="common === mode ? 'secondary' : 'ghost'"
-            @click="common = mode"
-            >{{ mode ? t('account.shares.common') : t('account.shares.individual') }}</UiButton
-          >
-        </div>
+        <ChoiceGroup
+          v-model="common"
+          :label="t('account.shares.action')"
+          :options="[
+            { value: true, label: t('account.shares.common') },
+            { value: false, label: t('account.shares.individual') },
+          ]"
+        />
         <SelectField
           v-if="!common"
           v-model="selected"
@@ -132,22 +134,29 @@ async function save() {
             min="0"
             max="10000"
             step="1"
-            class="min-w-0 flex-1 accent-primary"
+            class="split-slider h-11 min-w-0 flex-1 cursor-pointer appearance-none bg-transparent"
+            :style="{ color: sliderColor(p.id) }"
             :aria-label="p.name"
             :aria-valuetext="percent(percentString(parsePercent(inputs[p.id] ?? '') ?? 0))"
             :value="parsePercent(inputs[p.id] ?? '') ?? 0"
             @input="inputs[p.id] = percentString(($event.target as HTMLInputElement).valueAsNumber)"
           />
-          <UiInput
-            :id="'split-' + p.id"
-            v-model="inputs[p.id]"
-            :aria-label="t('account.shares.field', { name: p.name })"
-            class="w-20 max-w-[25%] text-right"
-            inputmode="decimal"
-            :maxlength="6"
-            :aria-invalid="check.invalid.includes(p.id)"
-          />
-          %
+          <div class="relative w-23 shrink-0">
+            <UiInput
+              :id="'split-' + p.id"
+              v-model="inputs[p.id]"
+              :aria-label="t('account.shares.field', { name: p.name })"
+              class="pr-7 text-right"
+              inputmode="decimal"
+              :maxlength="6"
+              :aria-invalid="check.invalid.includes(p.id)"
+            />
+            <span
+              aria-hidden="true"
+              class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sm text-muted-foreground"
+              >%</span
+            >
+          </div>
         </div>
         <p v-if="check.invalid.length" role="alert">{{ t('account.shares.invalid') }}</p>
         <div class="grid justify-items-start gap-4">
@@ -203,3 +212,31 @@ async function save() {
     </form>
   </CustomDetailPanel>
 </template>
+
+<style scoped>
+.split-slider::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: var(--border);
+}
+.split-slider::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 1rem;
+  background: var(--border);
+}
+.split-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: -0.3125rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.split-slider::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+</style>
