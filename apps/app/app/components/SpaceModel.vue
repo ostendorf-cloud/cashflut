@@ -272,8 +272,9 @@ async function send(
                   />
                   <span class="font-semibold tabular-nums">{{ threshold }} %</span>
                   <div class="flex justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{{ t('settings.ai.moreAutomatic') }}</span
-                    ><span class="text-right">{{ t('settings.ai.certain') }}</span>
+                    <span>{{ t('settings.ai.moreAutomatic') }}</span><span class="text-right">{{
+                      t('settings.ai.certain')
+                    }}</span>
                   </div>
                 </div>
               </template>

@@ -153,8 +153,7 @@ async function leave() {
         :close-label="t('dialog.close')"
       >
         <div v-if="invitations.isLoading.value" role="status">
-          <span class="sr-only">{{ t('states.loading') }}</span
-          ><UiSkeleton class="h-16" />
+          <span class="sr-only">{{ t('states.loading') }}</span><UiSkeleton class="h-16" />
         </div>
         <div v-else-if="invitations.error.value" role="alert">
           <p>{{ t('household.invitations.failed') }}</p>
