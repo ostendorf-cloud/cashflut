@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts" generic="T extends string | boolean">
-defineProps<{ label: string; options: { value: T; label: string }[]; modelValue?: T }>()
+/** `fill` gives every option the same share of the whole width. */
+defineProps<{ label: string; options: { value: T; label: string }[]; modelValue?: T; fill?: boolean }>()
 defineEmits<{ 'update:modelValue': [value: T] }>()
 </script>
 <template>
-  <div role="group" :aria-label="label" class="inline-flex w-fit max-w-full rounded-xl bg-muted p-1">
+  <div
+    role="group"
+    :aria-label="label"
+    class="max-w-full rounded-xl bg-muted p-1"
+    :class="fill ? 'grid auto-cols-fr grid-flow-col' : 'inline-flex w-fit'"
+  >
     <UiButton
       v-for="option in options"
       :key="String(option.value)"

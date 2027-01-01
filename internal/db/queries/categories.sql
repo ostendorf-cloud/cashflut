@@ -25,6 +25,7 @@ WITH own AS (
           AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
           AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
           AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
+          AND (cr.direction = 'both' OR (cr.direction = 'cost' AND t.amount < 0) OR (cr.direction = 'income' AND t.amount > 0))
         ORDER BY cr.priority, cr.id DESC
         LIMIT 1
     ) r ON true
@@ -128,7 +129,7 @@ WHERE space_id = @space_id AND category_id = ANY(@ids::uuid[]);
 -- The rules of the spaces of a person, or one of them, in the order they apply.
 SELECT r.id, r.space_id, r.category_id, r.person_id, hp.user_id AS member_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
        COALESCE(r.amount_min::text, '')::text AS amount_min, COALESCE(r.amount_max::text, '')::text AS amount_max,
-       r.merchant_category_code
+       r.merchant_category_code, r.direction
 FROM category_rules r
 LEFT JOIN household_people hp ON hp.id=r.person_id
 JOIN spaces s ON s.id = r.space_id
@@ -143,10 +144,10 @@ SELECT count(*) FROM category_rules WHERE space_id = @space_id;
 
 -- name: InsertCategoryRule :exec
 INSERT INTO category_rules (person_id,id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
-                            amount_min, amount_max, merchant_category_code)
+                            amount_min, amount_max, merchant_category_code, direction)
 VALUES (sqlc.narg('person_id'),@id, @space_id, @category_id, @priority, @counterparty, @counterparty_iban, @purpose,
         CAST(CAST(sqlc.narg('amount_min') AS text) AS numeric), CAST(CAST(sqlc.narg('amount_max') AS text) AS numeric),
-        @merchant_category_code);
+        @merchant_category_code, @direction);
 
 -- name: UpdateCategoryRule :exec
 UPDATE category_rules
@@ -154,7 +155,7 @@ SET person_id=sqlc.narg('person_id'), category_id = @category_id, priority = @pr
     counterparty_iban = @counterparty_iban, purpose = @purpose,
     amount_min = CAST(CAST(sqlc.narg('amount_min') AS text) AS numeric),
     amount_max = CAST(CAST(sqlc.narg('amount_max') AS text) AS numeric),
-    merchant_category_code = @merchant_category_code, updated_at = now()
+    merchant_category_code = @merchant_category_code, direction = @direction, updated_at = now()
 WHERE id = @id AND space_id = @space_id;
 
 -- name: DeleteCategoryRule :exec
@@ -174,6 +175,7 @@ WHERE t.space_id = @space_id
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
+  AND (cr.direction = 'both' OR (cr.direction = 'cost' AND t.amount < 0) OR (cr.direction = 'income' AND t.amount > 0))
 )
 SELECT m.id, m.matched FROM matches m
 WHERE sqlc.narg('cursor_id')::uuid IS NULL OR (m.booking_date,m.id) <
@@ -217,10 +219,12 @@ WHERE kind = 'personal' AND category_review_before IS NOT NULL
   AND id IN (SELECT space_id FROM space_members WHERE user_id = @user_id);
 
 -- name: EquivalentRule :one
+-- A rule for both directions covers a draft for one of them.
 SELECT EXISTS (SELECT FROM category_rules r WHERE r.space_id = @space_id AND r.category_id = @category_id
     AND lower(r.counterparty) IS NOT DISTINCT FROM lower(sqlc.narg('counterparty')::text)
     AND r.counterparty_iban IS NOT DISTINCT FROM sqlc.narg('counterparty_iban')::text
     AND lower(r.purpose) IS NOT DISTINCT FROM lower(sqlc.narg('purpose')::text)
     AND r.amount_min IS NOT DISTINCT FROM sqlc.narg('amount_min')::text::numeric
     AND r.amount_max IS NOT DISTINCT FROM sqlc.narg('amount_max')::text::numeric
-    AND r.merchant_category_code IS NOT DISTINCT FROM sqlc.narg('merchant_category_code')::text);
+    AND r.merchant_category_code IS NOT DISTINCT FROM sqlc.narg('merchant_category_code')::text
+    AND r.direction IN ('both', @direction::text));

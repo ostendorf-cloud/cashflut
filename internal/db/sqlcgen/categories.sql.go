@@ -166,7 +166,8 @@ SELECT EXISTS (SELECT FROM category_rules r WHERE r.space_id = $1 AND r.category
     AND lower(r.purpose) IS NOT DISTINCT FROM lower($5::text)
     AND r.amount_min IS NOT DISTINCT FROM $6::text::numeric
     AND r.amount_max IS NOT DISTINCT FROM $7::text::numeric
-    AND r.merchant_category_code IS NOT DISTINCT FROM $8::text)
+    AND r.merchant_category_code IS NOT DISTINCT FROM $8::text
+    AND r.direction IN ('both', $9::text))
 `
 
 type EquivalentRuleParams struct {
@@ -178,8 +179,10 @@ type EquivalentRuleParams struct {
 	AmountMin            *string
 	AmountMax            *string
 	MerchantCategoryCode *string
+	Direction            string
 }
 
+// A rule for both directions covers a draft for one of them.
 func (q *Queries) EquivalentRule(ctx context.Context, arg EquivalentRuleParams) (bool, error) {
 	row := q.db.QueryRow(ctx, equivalentRule,
 		arg.SpaceID,
@@ -190,6 +193,7 @@ func (q *Queries) EquivalentRule(ctx context.Context, arg EquivalentRuleParams) 
 		arg.AmountMin,
 		arg.AmountMax,
 		arg.MerchantCategoryCode,
+		arg.Direction,
 	)
 	var exists bool
 	err := row.Scan(&exists)
@@ -273,10 +277,10 @@ func (q *Queries) InsertCategory(ctx context.Context, arg InsertCategoryParams) 
 
 const insertCategoryRule = `-- name: InsertCategoryRule :exec
 INSERT INTO category_rules (person_id,id, space_id, category_id, priority, counterparty, counterparty_iban, purpose,
-                            amount_min, amount_max, merchant_category_code)
+                            amount_min, amount_max, merchant_category_code, direction)
 VALUES ($1,$2, $3, $4, $5, $6, $7, $8,
         CAST(CAST($9 AS text) AS numeric), CAST(CAST($10 AS text) AS numeric),
-        $11)
+        $11, $12)
 `
 
 type InsertCategoryRuleParams struct {
@@ -291,6 +295,7 @@ type InsertCategoryRuleParams struct {
 	AmountMin            *string
 	AmountMax            *string
 	MerchantCategoryCode *string
+	Direction            string
 }
 
 func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRuleParams) error {
@@ -306,6 +311,7 @@ func (q *Queries) InsertCategoryRule(ctx context.Context, arg InsertCategoryRule
 		arg.AmountMin,
 		arg.AmountMax,
 		arg.MerchantCategoryCode,
+		arg.Direction,
 	)
 	return err
 }
@@ -427,7 +433,7 @@ func (q *Queries) ListCategoriesOfSpace(ctx context.Context, spaceID uuid.UUID) 
 const listCategoryRules = `-- name: ListCategoryRules :many
 SELECT r.id, r.space_id, r.category_id, r.person_id, hp.user_id AS member_id, r.priority, r.counterparty, r.counterparty_iban, r.purpose,
        COALESCE(r.amount_min::text, '')::text AS amount_min, COALESCE(r.amount_max::text, '')::text AS amount_max,
-       r.merchant_category_code
+       r.merchant_category_code, r.direction
 FROM category_rules r
 LEFT JOIN household_people hp ON hp.id=r.person_id
 JOIN spaces s ON s.id = r.space_id
@@ -457,6 +463,7 @@ type ListCategoryRulesRow struct {
 	AmountMin            string
 	AmountMax            string
 	MerchantCategoryCode *string
+	Direction            string
 }
 
 // The rules of the spaces of a person, or one of them, in the order they apply.
@@ -482,6 +489,7 @@ func (q *Queries) ListCategoryRules(ctx context.Context, arg ListCategoryRulesPa
 			&i.AmountMin,
 			&i.AmountMax,
 			&i.MerchantCategoryCode,
+			&i.Direction,
 		); err != nil {
 			return nil, err
 		}
@@ -531,6 +539,7 @@ WHERE t.space_id = $4
   AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
   AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
   AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
+  AND (cr.direction = 'both' OR (cr.direction = 'cost' AND t.amount < 0) OR (cr.direction = 'income' AND t.amount > 0))
 )
 SELECT m.id, m.matched FROM matches m
 WHERE $1::uuid IS NULL OR (m.booking_date,m.id) <
@@ -724,6 +733,7 @@ WITH own AS (
           AND (cr.amount_min IS NULL OR abs(t.amount) >= cr.amount_min)
           AND (cr.amount_max IS NULL OR abs(t.amount) <= cr.amount_max)
           AND (cr.merchant_category_code IS NULL OR t.merchant_category_code = cr.merchant_category_code)
+          AND (cr.direction = 'both' OR (cr.direction = 'cost' AND t.amount < 0) OR (cr.direction = 'income' AND t.amount > 0))
         ORDER BY cr.priority, cr.id DESC
         LIMIT 1
     ) r ON true
@@ -763,8 +773,8 @@ SET person_id=$1, category_id = $2, priority = $3, counterparty = $4,
     counterparty_iban = $5, purpose = $6,
     amount_min = CAST(CAST($7 AS text) AS numeric),
     amount_max = CAST(CAST($8 AS text) AS numeric),
-    merchant_category_code = $9, updated_at = now()
-WHERE id = $10 AND space_id = $11
+    merchant_category_code = $9, direction = $10, updated_at = now()
+WHERE id = $11 AND space_id = $12
 `
 
 type UpdateCategoryRuleParams struct {
@@ -777,6 +787,7 @@ type UpdateCategoryRuleParams struct {
 	AmountMin            *string
 	AmountMax            *string
 	MerchantCategoryCode *string
+	Direction            string
 	ID                   uuid.UUID
 	SpaceID              uuid.UUID
 }
@@ -792,6 +803,7 @@ func (q *Queries) UpdateCategoryRule(ctx context.Context, arg UpdateCategoryRule
 		arg.AmountMin,
 		arg.AmountMax,
 		arg.MerchantCategoryCode,
+		arg.Direction,
 		arg.ID,
 		arg.SpaceID,
 	)

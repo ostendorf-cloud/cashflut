@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import type { Category, Transaction } from '@cashflut/api-client'
+import { directionOf, type RuleDirection } from './rule'
 
 type Translate = (key: string) => string
 
@@ -75,19 +76,22 @@ export interface RuleDraft {
   counterparty_iban?: string
   counterparty?: string
   purpose?: string
+  direction?: RuleDirection
 }
 
 /**
  * The first condition of a rule made from a transaction: the IBAN, else the name, else the purpose,
- * else the title the person reads, which a rule compares like a name.
+ * else the title the person reads, which a rule compares like a name. The rule sorts the direction of
+ * the transaction, so that a refund from the same shop keeps its category.
  */
 export function draftRule(transaction: Transaction, title: string): RuleDraft {
-  if (transaction.counterparty_iban) return { counterparty_iban: transaction.counterparty_iban }
+  const direction = directionOf(transaction.amount)
+  if (transaction.counterparty_iban) return { direction, counterparty_iban: transaction.counterparty_iban }
   const name = transaction.counterparty_name.trim()
-  if (name) return { counterparty: name.slice(0, 200) }
+  if (name) return { direction, counterparty: name.slice(0, 200) }
   const purpose = transaction.purpose.trim()
-  if (purpose) return { purpose: purpose.slice(0, 200) }
-  return { counterparty: title.trim().slice(0, 200) }
+  if (purpose) return { direction, purpose: purpose.slice(0, 200) }
+  return { direction, counterparty: title.trim().slice(0, 200) }
 }
 
 function sameName(name: string | null, label: string) {

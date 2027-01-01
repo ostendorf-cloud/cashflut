@@ -6,6 +6,7 @@ const props = withDefaults(
     label: string
     error?: string
     hint?: string
+    placeholder?: string
     type?: string
     inputmode?: 'text' | 'numeric' | 'decimal' | 'email'
     maxlength?: number
@@ -14,6 +15,7 @@ const props = withDefaults(
   {
     error: undefined,
     hint: undefined,
+    placeholder: undefined,
     type: 'text',
     inputmode: 'text',
     maxlength: undefined,
@@ -39,8 +41,9 @@ const describedBy = computed(
       :type="type"
       :inputmode="inputmode"
       :maxlength="maxlength"
+      :placeholder="placeholder"
       autocomplete="off"
-      class="max-md:h-11"
+      class="text-foreground max-md:h-11"
       :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"
       :aria-describedby="describedBy"

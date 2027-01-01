@@ -68,17 +68,38 @@ describe('the names of categories', () => {
 })
 
 describe('a rule', () => {
-  const transaction = { counterparty_iban: 'DE1', counterparty_name: 'Shop', purpose: 'Card' } as Transaction
+  const transaction = {
+    counterparty_iban: 'DE1',
+    counterparty_name: 'Shop',
+    purpose: 'Card',
+    amount: '-1.00',
+  } as Transaction
 
   it('starts from the IBAN, else the name, else the purpose, else the title', () => {
-    expect(draftRule(transaction, 'Shop')).toEqual({ counterparty_iban: 'DE1' })
-    expect(draftRule({ ...transaction, counterparty_iban: '' }, 'Shop')).toEqual({ counterparty: 'Shop' })
+    const direction = 'cost'
+    expect(draftRule(transaction, 'Shop')).toEqual({ direction, counterparty_iban: 'DE1' })
+    expect(draftRule({ ...transaction, counterparty_iban: '' }, 'Shop')).toEqual({
+      direction,
+      counterparty: 'Shop',
+    })
     const unnamed = { ...transaction, counterparty_iban: '', counterparty_name: '' }
     const blank = { ...unnamed, counterparty_name: '  ', purpose: ' Card ' }
-    expect(draftRule(blank, 'Card')).toEqual({ purpose: 'Card' })
-    expect(draftRule({ ...blank, purpose: ' ' }, ' Bank note ')).toEqual({ counterparty: 'Bank note' })
-    expect(draftRule(unnamed, 'Card')).toEqual({ purpose: 'Card' })
-    expect(draftRule({ ...unnamed, purpose: ' ' }, 'Zinsen')).toEqual({ counterparty: 'Zinsen' })
+    expect(draftRule(blank, 'Card')).toEqual({ direction, purpose: 'Card' })
+    expect(draftRule({ ...blank, purpose: ' ' }, ' Bank note ')).toEqual({
+      direction,
+      counterparty: 'Bank note',
+    })
+    expect(draftRule(unnamed, 'Card')).toEqual({ direction, purpose: 'Card' })
+    expect(draftRule({ ...unnamed, purpose: ' ' }, 'Zinsen')).toEqual({ direction, counterparty: 'Zinsen' })
+  })
+
+  it.each([
+    ['-0.01', 'cost'],
+    ['900000000000000.0001', 'income'],
+    ['0.0000', 'both'],
+    ['-0.00', 'both'],
+  ])('takes the direction of a transaction of %s', (amount, direction) => {
+    expect(draftRule({ ...transaction, amount }, 'Shop')).toMatchObject({ direction })
   })
 
   it('reads a comma as a decimal point and cleans the IBAN', () => {
@@ -88,8 +109,14 @@ describe('a rule', () => {
       counterparty_iban: 'de02 1203',
       amount_min: '9,50',
       amount_max: '10',
+      direction: 'income',
     })
-    expect(input).toMatchObject({ counterparty_iban: 'DE021203', amount_min: '9.50', priority: 100 })
+    expect(input).toMatchObject({
+      direction: 'income',
+      counterparty_iban: 'DE021203',
+      amount_min: '9.50',
+      priority: 100,
+    })
     expect(input?.purpose).toBeNull()
   })
 

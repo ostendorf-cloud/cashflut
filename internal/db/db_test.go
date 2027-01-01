@@ -179,7 +179,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		// A validation scan must allow AccessShare and RowExclusive locks on bookings.
 		validation := strings.HasSuffix(source.Path, "_category_scores.sql") || strings.HasSuffix(source.Path, "_sorting_review.sql") ||
-			strings.HasSuffix(source.Path, "_household_claims.sql") || strings.HasSuffix(source.Path, "_contribution_targets.sql")
+			strings.HasSuffix(source.Path, "_household_claims.sql") || strings.HasSuffix(source.Path, "_contribution_targets.sql") ||
+			strings.HasSuffix(source.Path, "_rule_direction.sql")
 		if validation {
 			if _, err := conn.ExecContext(t.Context(), `CREATE FUNCTION check_scan_lock() RETURNS event_trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -565,6 +566,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		if strings.HasSuffix(source.Path, "_exchange_rates.sql") {
 			checkExchangeRates(t, conn, provider, source.Version)
 		}
+		direction := strings.HasSuffix(source.Path, "_rule_direction.sql")
+		if direction {
+			checkRuleDirection(t, conn, provider, source.Version)
+		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
 		}
@@ -680,6 +685,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if review {
 			checkReview(t, conn)
+		}
+		if direction {
+			var kept bool
+			if err := conn.QueryRowContext(t.Context(), "SELECT count(*)>0 AND bool_and(direction='both') AND bool_or(purpose='test') FROM category_rules").Scan(&kept); err != nil || !kept {
+				t.Fatal("lost or narrowed a rule", err)
+			}
 		}
 		if schedules {
 			var kept bool
@@ -1225,4 +1236,54 @@ func checkExchangeRates(t *testing.T, conn *sql.DB, provider *goose.Provider, ve
 	if _, err := conn.ExecContext(ctx, "DELETE FROM exchange_rates"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// checkRuleDirection expects that the rules from before the migration take both directions, and that
+// each view which looks up the person of a rule respects the direction.
+func checkRuleDirection(t *testing.T, conn *sql.DB, provider *goose.Provider, version int64) {
+	t.Helper()
+	ctx := t.Context()
+	var legacy bool
+	if err := conn.QueryRowContext(ctx, "SELECT count(*)>0 AND bool_and(direction='both') FROM category_rules WHERE purpose='test'").Scan(&legacy); err != nil || !legacy {
+		t.Fatal("wrong direction of an earlier rule", err)
+	}
+	// An older server names no direction.
+	if _, err := conn.ExecContext(ctx, `
+ WITH s AS (SELECT id FROM spaces WHERE name='upgrade'), p AS (
+  INSERT INTO household_people(space_id,name) SELECT id,'direction' FROM s RETURNING id,space_id)
+ INSERT INTO category_rules(id,space_id,category_id,person_id,priority,purpose)
+ SELECT uuidv7(),p.space_id,c.id,p.id,1,'direction' FROM p JOIN categories c ON c.space_id=p.space_id AND c.key='contributions';
+ INSERT INTO transactions(id,space_id,account_id,source_key,booking_date,amount,currency,raw_payload,key_id,purpose,category_id,category_source)
+ SELECT uuidv7(),a.space_id,a.id,'direction'||v.amount,current_date,v.amount,'EUR','r','k','direction',c.id,'manual'
+ FROM accounts a JOIN categories c ON c.space_id=a.space_id AND c.key='contributions' CROSS JOIN (VALUES(-5),(0),(5)) v(amount) WHERE a.name='joint';`); err != nil {
+		t.Fatal(err)
+	}
+	matched := func(want string) {
+		t.Helper()
+		var got string
+		if err := conn.QueryRowContext(ctx, `SELECT coalesce(string_agg(t.amount::int::text, ',' ORDER BY t.amount),'')
+ FROM contribution_matches m JOIN transactions t ON t.id=m.transaction_id JOIN household_people p ON p.id=m.person_id WHERE p.name='direction'`).Scan(&got); err != nil || got != want {
+			t.Fatalf("matched %q, want %q: %v", got, want, err)
+		}
+	}
+	matched("-5,0,5")
+	for _, value := range []any{"", "spending", nil} {
+		if _, err := conn.ExecContext(ctx, "UPDATE category_rules SET direction=$1", value); err == nil || !strings.Contains(err.Error(), "constraint") {
+			t.Fatalf("direction %v: %v", value, err)
+		}
+	}
+	for _, step := range []struct{ direction, matched string }{{"cost", "-5"}, {"income", "5"}} {
+		if _, err := conn.ExecContext(ctx, "UPDATE category_rules SET direction=$1 WHERE purpose='direction'", step.direction); err != nil {
+			t.Fatal(err)
+		}
+		matched(step.matched)
+		if _, err := provider.ApplyVersion(ctx, version, false); err == nil || !strings.Contains(err.Error(), "downgrade would widen rules") {
+			t.Fatal("expected protection for a restricted rule", err)
+		}
+		matched(step.matched)
+	}
+	if _, err := conn.ExecContext(ctx, `UPDATE category_rules SET direction='both'`); err != nil {
+		t.Fatal(err)
+	}
+	matched("-5,0,5")
 }

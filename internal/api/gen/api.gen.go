@@ -410,6 +410,27 @@ func (e CategoryKind) Valid() bool {
 	}
 }
 
+// Defines values for CategoryRuleDirection.
+const (
+	CategoryRuleDirectionBoth   CategoryRuleDirection = "both"
+	CategoryRuleDirectionCost   CategoryRuleDirection = "cost"
+	CategoryRuleDirectionIncome CategoryRuleDirection = "income"
+)
+
+// Valid indicates whether the value is a known member of the CategoryRuleDirection enum.
+func (e CategoryRuleDirection) Valid() bool {
+	switch e {
+	case CategoryRuleDirectionBoth:
+		return true
+	case CategoryRuleDirectionCost:
+		return true
+	case CategoryRuleDirectionIncome:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CategorySource.
 const (
 	CategorySourceAi       CategorySource = "ai"
@@ -3926,6 +3947,11 @@ type CategoryRule struct {
 	// Examples: DE02120300000000202051
 	CounterpartyIban *string `json:"counterparty_iban"`
 
+	// Direction Which bookings the rule may sort. Every answer and the export carry it.
+	//
+	// Examples: cost
+	Direction *CategoryRuleDirection `json:"direction,omitempty"`
+
 	// Id The id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -3962,7 +3988,12 @@ type CategoryRule struct {
 	UserId *openapi_types.UUID `json:"user_id,omitempty"`
 }
 
-// CategoryRuleInput A rule with at least one condition. All conditions must hold.
+// CategoryRuleDirection both: every booking, also one of zero. cost: money that leaves the account. income: money that arrives, also a refund. The sign of the booked amount decides, and the amount conditions still compare without it.
+//
+// Examples: cost
+type CategoryRuleDirection string
+
+// CategoryRuleInput A rule with at least one condition besides its direction. All conditions must hold.
 type CategoryRuleInput struct {
 	// AmountMax The most amount, without its sign.
 	//
@@ -3988,6 +4019,11 @@ type CategoryRuleInput struct {
 	//
 	// Examples: DE02120300000000202051
 	CounterpartyIban *string `json:"counterparty_iban"`
+
+	// Direction Which bookings the rule may sort. Without it, a new rule or its preview takes both, and a change or its preview keeps the stored value.
+	//
+	// Examples: cost
+	Direction *CategoryRuleDirection `json:"direction,omitempty"`
 
 	// MerchantCategoryCode The merchant category code.
 	//
@@ -4032,6 +4068,11 @@ type CategoryRuleMatch struct {
 	//
 	// Examples: true
 	Changed bool `json:"changed"`
+
+	// NewCategoryId The category after saving, or null for Unsorted. Another rule can win, so it is not always the one of the rule.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	NewCategoryId *openapi_types.UUID `json:"new_category_id"`
 
 	// Transaction A booked transaction.
 	Transaction Transaction `json:"transaction"`
@@ -4088,6 +4129,11 @@ type CategoryRulePreviewInput struct {
 
 	// Cursor Examples: 01970000-0000-7000-8000-000000000001
 	Cursor *openapi_types.UUID `json:"cursor,omitempty"`
+
+	// Direction Which bookings the rule may sort. Without it, a new rule or its preview takes both, and a change or its preview keeps the stored value.
+	//
+	// Examples: cost
+	Direction *CategoryRuleDirection `json:"direction,omitempty"`
 
 	// Limit Examples: 20
 	Limit *int `json:"limit,omitempty"`
@@ -9932,7 +9978,7 @@ type SortingAction struct {
 	// PreviewVersion Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 	PreviewVersion *string `json:"preview_version,omitempty"`
 
-	// Rule A rule with at least one condition. All conditions must hold.
+	// Rule A rule with at least one condition besides its direction. All conditions must hold.
 	Rule *CategoryRuleInput `json:"rule,omitempty"`
 
 	// Through Examples: 2026-12-29T11:00:00Z
@@ -9968,7 +10014,7 @@ type SortingGroup struct {
 	// Label Examples: Shop
 	Label string `json:"label"`
 
-	// Rule A rule with at least one condition. All conditions must hold.
+	// Rule A rule with at least one condition besides its direction. All conditions must hold.
 	Rule *CategoryRuleInput `json:"rule,omitempty"`
 
 	// Version Examples: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

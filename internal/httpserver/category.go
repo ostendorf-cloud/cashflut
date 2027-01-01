@@ -84,11 +84,13 @@ func toRule(r sqlcgen.ListCategoryRulesRow) gen.CategoryRule {
 	if r.MemberID != nil {
 		r.PersonID = nil
 	}
+	direction := gen.CategoryRuleDirection(r.Direction)
 	return gen.CategoryRule{
 		PersonId: r.PersonID, UserId: r.MemberID,
 		Id: r.ID, SpaceId: r.SpaceID, CategoryId: r.CategoryID, Priority: int(r.Priority),
 		Counterparty: r.Counterparty, CounterpartyIban: r.CounterpartyIban, Purpose: r.Purpose,
 		AmountMin: optional(r.AmountMin), AmountMax: optional(r.AmountMax), MerchantCategoryCode: r.MerchantCategoryCode,
+		Direction: &direction,
 	}
 }
 
@@ -96,7 +98,7 @@ func ruleInput(b gen.CategoryRuleInput) category.RuleInput {
 	return category.RuleInput{
 		PersonID: b.PersonId, UserID: b.UserId, CategoryID: b.CategoryId, Priority: b.Priority,
 		Counterparty: b.Counterparty, CounterpartyIBAN: b.CounterpartyIban, Purpose: b.Purpose,
-		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode,
+		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode, Direction: (*string)(b.Direction),
 	}
 }
 
@@ -157,14 +159,14 @@ func (a *api) PreviewCategoryRule(ctx context.Context, r gen.PreviewCategoryRule
 	preview, err := a.Categories.Preview(ctx, userFrom(ctx).ID, b.RuleId, category.RuleInput{
 		PersonID: b.PersonId, UserID: b.UserId, CategoryID: b.CategoryId, Priority: b.Priority,
 		Counterparty: b.Counterparty, CounterpartyIBAN: b.CounterpartyIban, Purpose: b.Purpose,
-		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode,
+		AmountMin: b.AmountMin, AmountMax: b.AmountMax, MerchantCategoryCode: b.MerchantCategoryCode, Direction: (*string)(b.Direction),
 	}, b.Cursor, limit)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.PreviewCategoryRule200JSONResponse{NextCursor: preview.NextCursor, Version: optional(preview.Version), Matched: preview.Matched, Changed: preview.Changed, Items: []gen.CategoryRuleMatch{}}
 	for _, m := range preview.Items {
-		out.Items = append(out.Items, gen.CategoryRuleMatch{Transaction: toTransaction(m.Transaction), Changed: m.Changed})
+		out.Items = append(out.Items, gen.CategoryRuleMatch{Transaction: toTransaction(m.Transaction), Changed: m.Changed, NewCategoryId: m.NewCategoryID})
 	}
 	return out, nil
 }

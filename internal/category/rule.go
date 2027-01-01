@@ -27,6 +27,13 @@ var (
 	codePattern   = regexp.MustCompile(`^[0-9]{4}$`)
 )
 
+// The bookings a rule may sort, by the sign of their amount.
+const (
+	DirectionBoth   = "both"
+	DirectionCost   = "cost"
+	DirectionIncome = "income"
+)
+
 // RuleInput is a rule to store. A nil condition does not apply. The amounts are decimals.
 type RuleInput struct {
 	PersonID, UserID     *uuid.UUID
@@ -38,6 +45,8 @@ type RuleInput struct {
 	AmountMin            *string
 	AmountMax            *string
 	MerchantCategoryCode *string
+	// Direction is nil when the request or a stored draft does not name one.
+	Direction *string
 }
 
 // Match is a transaction the conditions of a rule hit.
@@ -46,6 +55,8 @@ type Match struct {
 	Transaction sqlcgen.ListTransactionsRow
 	// Changed says that saving gives it another category or source.
 	Changed bool
+	// NewCategoryID is the category after saving. Another rule can win.
+	NewCategoryID *uuid.UUID
 }
 
 // Preview is what saving a rule does.
@@ -61,6 +72,11 @@ type Preview struct {
 // check returns the input in the form it is stored in.
 func (in RuleInput) check() (RuleInput, error) {
 	if in.Priority < 1 || in.Priority > 1000 {
+		return in, fault.Invalid
+	}
+	switch in.direction() {
+	case DirectionBoth, DirectionCost, DirectionIncome:
+	default:
 		return in, fault.Invalid
 	}
 	conditions := 0
@@ -110,6 +126,29 @@ func (in RuleInput) check() (RuleInput, error) {
 	return in, nil
 }
 
+// direction is the one a new rule gets.
+func (in RuleInput) direction() string {
+	if in.Direction == nil {
+		return DirectionBoth
+	}
+	return *in.Direction
+}
+
+// resolve fills in the direction the request leaves out: a changed rule keeps its own. It locks the
+// space of that rule.
+func (in RuleInput) resolve(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uuid.UUID) (RuleInput, error) {
+	direction := in.direction()
+	if in.Direction == nil && ruleID != nil {
+		rule, err := lockRule(ctx, q, userID, *ruleID)
+		if err != nil {
+			return in, err
+		}
+		direction = rule.Direction
+	}
+	in.Direction = &direction
+	return in, nil
+}
+
 func findRule(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sqlcgen.ListCategoryRulesRow, error) {
 	rows, err := q.ListCategoryRules(ctx, sqlcgen.ListCategoryRulesParams{UserID: userID, ID: &id})
 	if err != nil {
@@ -133,7 +172,7 @@ func lockRule(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (sq
 }
 
 // store writes a new rule, or the one with ruleID, and returns its ID and space. It locks the space
-// and does not sort it. The input is checked.
+// and does not sort it. The input is checked and resolved.
 func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uuid.UUID, in RuleInput) (id, spaceID uuid.UUID, err error) {
 	var target *uuid.UUID
 	if in.PersonID != nil || in.UserID != nil {
@@ -166,7 +205,7 @@ func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uu
 			ID: rule.ID, SpaceID: rule.SpaceID, CategoryID: in.CategoryID, PersonID: target,
 			Priority:     int32(in.Priority), //nolint:gosec // At most 1000.
 			Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose,
-			AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode,
+			AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode, Direction: in.direction(),
 		}); err != nil {
 			return id, spaceID, fmt.Errorf("change the rule: %w", err)
 		}
@@ -188,7 +227,7 @@ func store(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, ruleID *uu
 		ID: id, SpaceID: category.SpaceID, CategoryID: in.CategoryID, PersonID: target,
 		Priority:     int32(in.Priority), //nolint:gosec // At most 1000.
 		Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose,
-		AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode,
+		AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode, Direction: in.direction(),
 	}); err != nil {
 		return id, spaceID, fmt.Errorf("store the rule: %w", err)
 	}
@@ -213,6 +252,10 @@ func (s *Service) SaveRule(ctx context.Context, userID uuid.UUID, ruleID *uuid.U
 		return out, err
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		in, err := in.resolve(ctx, q, userID, ruleID)
+		if err != nil {
+			return err
+		}
 		id, spaceID, err := store(ctx, q, userID, ruleID, in)
 		if err != nil {
 			return err
@@ -255,6 +298,10 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UU
 	}
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		target, e := lockCategory(ctx, q, userID, in.CategoryID)
+		if e != nil {
+			return e
+		}
+		in, e := in.resolve(ctx, q, userID, ruleID)
 		if e != nil {
 			return e
 		}
@@ -310,8 +357,9 @@ func (s *Service) Preview(ctx context.Context, userID uuid.UUID, ruleID *uuid.UU
 		for _, t := range before {
 			now := sorted[t.ID]
 			out.Items = append(out.Items, Match{
-				Transaction: t,
-				Changed:     t.CategorySource != now.CategorySource || !same(t.CategoryID, now.CategoryID),
+				Transaction:   t,
+				NewCategoryID: now.CategoryID,
+				Changed:       t.CategorySource != now.CategorySource || !same(t.CategoryID, now.CategoryID),
 			})
 		}
 		return errPreview

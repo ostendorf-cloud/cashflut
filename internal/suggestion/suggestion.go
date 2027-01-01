@@ -502,7 +502,7 @@ func (s *Service) settle(ctx context.Context, userID, spaceID uuid.UUID, asked q
 			}
 		}
 		if answer.Rule && suggested != nil && len(args.Ids) >= 2 && len(rest) == 0 && !asked.intermediary {
-			in := category.RuleInput{CategoryID: *suggested, Priority: 100}
+			in := category.RuleInput{CategoryID: *suggested, Priority: 100, Direction: new(direction(current))}
 			if asked.iban != "" {
 				in.CounterpartyIBAN = &asked.iban
 			} else {
@@ -578,6 +578,23 @@ func (s *Service) skippedNow() []uuid.UUID {
 	}
 	slices.SortFunc(out, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	return out
+}
+
+// direction is the one every booking of the group has. A mixed group and one with a zero amount
+// have none.
+func direction(group []sqlcgen.RecipientPageRow) string {
+	for _, r := range group {
+		if r.Sign != group[0].Sign {
+			return category.DirectionBoth
+		}
+	}
+	switch {
+	case len(group) > 0 && group[0].Sign < 0:
+		return category.DirectionCost
+	case len(group) > 0 && group[0].Sign > 0:
+		return category.DirectionIncome
+	}
+	return category.DirectionBoth
 }
 
 func recipient(ctx context.Context, q *sqlcgen.Queries, p sqlcgen.RecipientPageParams) ([]sqlcgen.RecipientPageRow, error) {

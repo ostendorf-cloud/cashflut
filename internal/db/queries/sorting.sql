@@ -14,7 +14,8 @@ SELECT t.id, t.updated_at,
       AND t.merchant_category_code = r.merchant_category_code
       AND lower(btrim(t.purpose)) = lower(btrim(r.purpose))
       AND t.title_fallback IS NOT DISTINCT FROM r.title_fallback
-      AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible
+      AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible,
+    sign(t.amount)::integer AS sign
 FROM enabled_transactions r JOIN enabled_transactions t ON t.space_id = r.space_id
 WHERE r.space_id = @space_id AND r.id = @representative
   AND r.updated_at = @read_at::timestamptz AND r.category_source IS NULL AND r.suggestion_source IS NULL
@@ -107,7 +108,8 @@ WHERE p.space_id = @space_id AND p.state='pending' AND (@disabled::boolean
     AND r.category_id=p.target_category_id AND r.purpose IS NULL AND r.amount_min IS NULL
     AND r.amount_max IS NULL AND r.merchant_category_code IS NULL
     AND lower(btrim(r.counterparty)) IS NOT DISTINCT FROM lower(btrim(p.draft->'Rule'->>'Counterparty'))
-    AND r.counterparty_iban IS NOT DISTINCT FROM p.draft->'Rule'->>'CounterpartyIBAN')) )
+    AND r.counterparty_iban IS NOT DISTINCT FROM p.draft->'Rule'->>'CounterpartyIBAN'
+    AND r.direction IN ('both', COALESCE(p.draft->'Rule'->>'Direction', 'both')))) )
 RETURNING p.id, p.space_id
 )
 UPDATE transactions t SET proposal_id=NULL, updated_at=now()

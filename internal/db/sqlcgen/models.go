@@ -254,6 +254,7 @@ type CategoryRule struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	PersonID             *uuid.UUID
+	Direction            string
 }
 
 type Contract struct {

@@ -98,6 +98,8 @@ const errorText = computed(() => textOf(props.error))
         </UiAlert>
         <slot />
       </template>
+      <!-- What also stands below an empty list. -->
+      <slot v-if="status === 'content' || status === 'empty'" name="below" />
       <!-- Dialogs of the view. They are always there: a button in the empty state opens one too. -->
       <slot name="dialogs" />
     </div>

@@ -47,10 +47,15 @@ const draft = computed(() => {
         priority: String(rule.priority),
         counterparty: rule.counterparty ?? '',
         counterparty_iban: rule.counterparty_iban ?? '',
+        direction: rule.direction ?? 'both',
       }
     : undefined
 })
 const selected = ref<Schemas['SortingGroup']>()
+// An approval that was refused needs the version the group has now.
+const proposal = computed(
+  () => page.value?.groups.find((group) => group.id === selected.value?.id) ?? selected.value,
+)
 const busy = computed(() => reviewSorting.isLoading.value || undoSorting.isLoading.value)
 watch(
   space,
@@ -279,7 +284,7 @@ function count(s: (typeof sections)[number]) {
       v-model:open="ruleOpen"
       :space-id="space"
       :draft="draft"
-      :proposal="selected"
+      :proposal="proposal"
       require-preview
       :after-save="returnToList"
     />

@@ -8,6 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
+import { matches, rulesPicture, sorted } from './mock-rules.ts'
 import { amountChange } from '../app/utils/overview.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
@@ -128,6 +129,8 @@ let limited: string | null = null
 let failing = false
 /** While true, the forecast has too little history. */
 let short = false
+/** Saving a rule sorts the transactions again. Most tests keep the categories of the seed. */
+let resort = false
 let answers: 'sentence' | 'no-sentence' | 'limited' | 'failed' = 'sentence'
 const streams = new Set<ServerResponse>()
 
@@ -638,6 +641,7 @@ function act(action: string) {
     limited = null
     failing = false
     short = false
+    resort = false
     sent = null
     answers = 'sentence'
   }
@@ -688,6 +692,10 @@ function act(action: string) {
       a.my_share_percent = '60.00'
       a.unassigned_percent = '0'
     }
+  }
+  if (action === 'rules-picture') {
+    rulesPicture(state)
+    resort = true
   }
   if (action === 'contracts-picture') {
     act('short-history')
@@ -2214,20 +2222,36 @@ createServer(async (request, response) => {
   }
 
   if (resource === 'category-rules') {
-    const matching = () => {
-      const needle = String(body.counterparty ?? '').toLowerCase()
-      return state.transactions.filter((entry) => entry.counterparty_name.toLowerCase().includes(needle))
-    }
     if (item === 'preview') {
-      const hit = matching()
-      const changed = hit.filter((entry) => entry.category_id !== body.category_id)
+      const target = state.categories.find((entry) => entry.id === body.category_id)
+      if (!target) return problem(response, 404, 'not_found')
+      const draft = {
+        ...(body as unknown as Schemas['CategoryRuleInput']),
+        // A new rule is the newest one.
+        id: String(body.rule_id ?? id(counter)),
+        space_id: target.space_id,
+      }
+      const rules = [...state.rules.filter((entry) => entry.id !== draft.id), draft]
+      const items = state.transactions
+        .filter((entry) => matches(draft, entry))
+        .map((transaction) => {
+          const next = sorted(rules, transaction)
+          return {
+            transaction,
+            new_category_id: next.category_id,
+            changed:
+              next.category_id !== transaction.category_id ||
+              next.category_source !== transaction.category_source,
+          }
+        })
+      const start = Number(body.cursor ?? 0)
+      const end = start + Number(body.limit ?? 50)
       return send(response, 200, {
-        matched: hit.length,
-        changed: changed.length,
-        items: hit.slice(0, 50).map((transaction) => ({
-          transaction,
-          changed: transaction.category_id !== body.category_id,
-        })),
+        matched: items.length,
+        changed: items.filter((entry) => entry.changed).length,
+        items: items.slice(start, end),
+        next_cursor: end < items.length ? String(end) : null,
+        version: 'a'.repeat(64),
       })
     }
     if (method === 'GET') return send(response, 200, page(state.rules))
@@ -2243,7 +2267,11 @@ createServer(async (request, response) => {
       space_id: category.space_id,
       category_id: category.id,
     } as Schemas['CategoryRule']
-    state.rules = [...state.rules.filter((entry) => entry.id !== rule.id), rule]
+    state.rules = item
+      ? state.rules.map((entry) => (entry.id === item ? rule : entry))
+      : [...state.rules, rule]
+    if (resort)
+      state.transactions = state.transactions.map((entry) => ({ ...entry, ...sorted(state.rules, entry) }))
     return send(response, item ? 200 : 201, rule)
   }
 

@@ -153,7 +153,7 @@ function suggestion(
 }
 
 const days = (now: number, n: number) => new Date(now + n * 86_400_000).toISOString()
-const day = (now: number, n: number) => days(now, n).slice(0, 10)
+export const day = (now: number, n: number) => days(now, n).slice(0, 10)
 
 function account(
   now: number,

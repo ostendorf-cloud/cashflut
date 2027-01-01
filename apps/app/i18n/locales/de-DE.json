@@ -1286,22 +1286,29 @@
   "rule": {
     "create": "Regel anlegen",
     "edit": "Regel bearbeiten",
-    "save": "Regel speichern",
     "saved": "Die Regel ist gespeichert.",
-    "description": "Ein Umsatz muss jede ausgefüllte Bedingung erfüllen. Von Hand gesetzte Werte bleiben.",
+    "description": "Alle Bedingungen müssen zutreffen",
     "field": {
       "category": "Sortieren in",
       "choose": "Kategorie wählen",
-      "counterparty": "Name der Gegenseite enthält",
-      "iban": "IBAN der Gegenseite",
+      "direction": "Gilt für",
+      "directionHint": "Erstattungen zählen als Einnahme.",
+      "counterparty": "Name enthält",
       "purpose": "Verwendungszweck enthält",
-      "amountMin": "Betrag mindestens",
-      "amountMax": "Betrag höchstens",
-      "amountHint": "Ohne Vorzeichen, zum Beispiel 10,50.",
+      "amountMin": "Betrag ab",
+      "amountMax": "Betrag bis",
+      "any": "egal",
+      "advanced": "IBAN, Branche und Priorität",
+      "iban": "IBAN der Gegenseite",
       "code": "Branchencode (MCC)",
       "codeHint": "Vier Ziffern, die Kartenzahlungen mitbringen, zum Beispiel 5411 für Lebensmittel.",
       "priority": "Priorität",
       "priorityHint": "Von 1 bis 1000. Die kleinste Zahl gewinnt, bei gleichen Zahlen die neueste Regel."
+    },
+    "direction": {
+      "both": "Beides",
+      "cost": "Ausgaben",
+      "income": "Einnahmen"
     },
     "error": {
       "category": "Wähle eine Kategorie.",
@@ -1310,34 +1317,51 @@
       "amount": "Gib einen Betrag wie 10,50 ein.",
       "range": "Gib mindestens den kleinsten Betrag ein.",
       "code": "Gib vier Ziffern ein.",
-      "conditions": "Fülle mindestens eine Bedingung aus."
+      "conditions": "Fülle mindestens eine Bedingung aus.",
+      "target": "Entferne die IBAN. Eine Regel für eine Person sortiert nur Umsätze ohne IBAN."
     },
     "preview": {
       "action": "Vorschau zeigen",
-      "outdated": "Die Vorschau ist veraltet. Zeige sie erneut.",
-      "matched": "Kein Umsatz passt. | {count} Umsatz passt. | {count} Umsätze passen.",
-      "changed": "Speichern ändert keinen Umsatz. | Speichern ändert {count} Umsatz. | Speichern ändert {count} Umsätze.",
+      "incomplete": "Sobald du eine Kategorie gewählt und eine Bedingung ausgefüllt hast, stehen hier die passenden Umsätze.",
+      "loading": "Umsätze werden geprüft",
+      "matched": "Kein Umsatz passt | {count} Umsatz passt | {count} Umsätze passen",
+      "changed": "Nichts ändert sich | {count} ändert sich | {count} ändern sich",
       "list": "Neueste passende Umsätze",
-      "changes": "ändert sich",
-      "stays": "bleibt"
+      "was": "{date} · bisher {category}",
+      "becomes": "wird {category}",
+      "stays": "bleibt",
+      "more": "Weitere Treffer anzeigen"
     }
   },
   "rules": {
     "title": "Regeln",
-    "description": "Regeln sortieren neue und frühere Umsätze, in der hier gezeigten Reihenfolge.",
+    "description": "Sortieren neue und frühere Umsätze von selbst. Die oberste passende Regel gewinnt.",
+    "search": "Name, Kategorie oder Bedingung",
+    "filter": {
+      "label": "Richtung",
+      "both": "Alle {count}",
+      "cost": "Ausgaben {count}",
+      "income": "Einnahmen {count}"
+    },
+    "noMatch": {
+      "title": "Keine Regel gefunden",
+      "text": "Suche nach einem anderen Namen, einer Kategorie oder Bedingung oder zeige alle Regeln.",
+      "reset": "Alle Regeln zeigen"
+    },
     "empty": {
       "title": "Noch keine Regeln",
       "text": "Eine Regel sortiert jeden Umsatz, der ihre Bedingungen erfüllt, zum Beispiel alle Zahlungen an ein Geschäft."
     },
-    "priority": "Priorität {value}",
-    "edit": "Bearbeiten",
     "condition": {
+      "cost": "Ausgabe",
+      "income": "Einnahme",
       "counterparty": "Name enthält „{value}“",
-      "iban": "IBAN ist {value}",
-      "purpose": "Verwendungszweck enthält „{value}“",
-      "amountMin": "Betrag mindestens {value}",
-      "amountMax": "Betrag höchstens {value}",
-      "code": "Branchencode {value}"
+      "iban": "IBAN {value}",
+      "purpose": "Zweck enthält „{value}“",
+      "amountMin": "ab {value}",
+      "amountMax": "bis {value}",
+      "amountRange": "{min} bis {max}",
+      "code": "Branche {value}"
     },
     "delete": {
       "action": "Löschen",
@@ -1345,6 +1369,28 @@
       "text": "Ihre Umsätze werden neu sortiert. Von Hand gesetzte Werte bleiben.",
       "done": "Die Regel ist gelöscht."
     }
+  },
+  "merchantType": {
+    "4111": "Nahverkehr",
+    "4121": "Taxis",
+    "4511": "Fluggesellschaften",
+    "4814": "Telefon und Internet",
+    "4900": "Energie und Wasser",
+    "5311": "Kaufhäuser",
+    "5411": "Supermärkte",
+    "5462": "Bäckereien",
+    "5541": "Tankstellen",
+    "5542": "Tankautomaten",
+    "5651": "Kleidung",
+    "5732": "Elektronik",
+    "5812": "Restaurants",
+    "5814": "Schnellrestaurants",
+    "5912": "Apotheken",
+    "5942": "Buchhandlungen",
+    "7011": "Hotels",
+    "7523": "Parken",
+    "7832": "Kinos",
+    "8011": "Ärzte"
   },
   "categories": {
     "icon": "Symbol",
@@ -2405,7 +2451,7 @@
     "link": "{space} › {category}"
   },
   "starter": {
-    "title": "Beispielregeln",
+    "title": "{count} Beispiel für neue Regeln | {count} Beispiele für neue Regeln",
     "description": "Passe ein Beispiel an und prüfe die Treffer in der Vorschau. Beim Speichern können sich frühere automatische Zuordnungen ändern. Von Hand gewählte Kategorien bleiben erhalten.",
     "open": "Beispiel öffnen",
     "examples": {
