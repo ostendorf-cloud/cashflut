@@ -705,6 +705,19 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  for (const [locale, text] of [
+    ['de-DE', 'Fällig 01.01.2027'],
+    ['en-US', 'Due Jan 1, 2027'],
+  ] as const)
+    test('names the due date in the row and the panel in ' + locale, async ({ page, request }) => {
+      await mock(request, 'recurring-order')
+      await page.goto('/' + locale + '/contracts')
+      const row = page.getByRole('button', { name: 'Dues', exact: true })
+      await expect(page.locator('main').getByText(text, { exact: true }).first()).toBeVisible()
+      await row.click()
+      await expect(page.locator('[data-slot=sheet-content]')).toContainText(text)
+    })
+
   test('returns to the filtered date order and the expanded ended row', async ({ page, request }) => {
     await mock(request, 'recurring-order')
     const list = '/en-US/contracts?sort=next&account_id=' + sampleId(101)
@@ -4777,6 +4790,26 @@ test.describe('notifications', () => {
     await expect(toggle).not.toBeChecked()
     expect(await device(page)).toBeNull()
   })
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    test('draws a line over every settings row in the ' + colorScheme + ' theme', async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.goto('/en-US/settings')
+      const rows = page.locator('[data-layout-settings-row]')
+      await expect(rows).toHaveCount(9)
+      const lines = await rows.evaluateAll((elements) =>
+        elements.map((row) => {
+          const style = getComputedStyle(row)
+          const card = row.closest('[data-slot=card]')!
+          return {
+            line: style.borderTopWidth + ' ' + style.borderTopStyle,
+            color: style.borderTopColor === getComputedStyle(card).borderTopColor,
+            inset: card.clientWidth - row.clientWidth,
+          }
+        }),
+      )
+      expect(lines).toEqual(lines.map(() => ({ line: '1px solid', color: true, inset: 0 })))
+    })
 
   test('keeps a German amount for retry when a blur save fails', async ({ page, allowStatuses }) => {
     allowStatuses.push(503)

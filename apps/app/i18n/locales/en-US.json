@@ -2469,6 +2469,7 @@
     "matches": "{count} matching bookings",
     "renewal": "Next renewal",
     "expected": "Expected",
+    "due": "Due",
     "since": "Since",
     "lastPayment": "Last payment",
     "latest": "Recent payments",
