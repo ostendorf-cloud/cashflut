@@ -20,7 +20,8 @@ const { monthName } = useFormat()
     >
       <ChevronLeft aria-hidden="true" />
     </UiButton>
-    <p class="min-w-0 flex-1 text-center font-medium" role="status">
+    <!-- `aria-live` would stay readable behind an open dialog. The role has no such exception. -->
+    <p class="min-w-0 flex-1 text-center font-medium" role="status" aria-atomic="false">
       <span class="sr-only">{{ t('statistics.filter.month') }}: </span>{{ monthName(month) }}
     </p>
     <UiButton

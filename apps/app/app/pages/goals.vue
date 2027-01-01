@@ -117,6 +117,8 @@ async function remove() {
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('goals.create') }}</UiButton>
     </template>
 
+    <!-- The wrapper keeps the verdicts apart from the goals. The layout check compares the rows of
+         two lists that follow each other. -->
     <div v-if="verdicts.length > 0">
       <ul class="flex flex-col gap-2">
         <li

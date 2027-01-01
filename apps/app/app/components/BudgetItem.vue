@@ -139,7 +139,11 @@ const facts = computed(() => {
         ><StatisticsAmount
           class="relative"
           :to="isSomething(budget.spent) ? list(spending.filter, budget.missing_limit) : null"
-          :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
+          :label="
+            isSomething(budget.spent)
+              ? t('budgets.open', { name: title, amount: amount(budget.spent) })
+              : undefined
+          "
           >{{ amount(budget.spent) }}</StatisticsAmount
         >
         {{ t('budgets.spentOf', { amount: amount(budget.available) }) }}</span

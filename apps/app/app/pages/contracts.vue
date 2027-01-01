@@ -551,12 +551,8 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
           class="flex flex-col gap-3"
         >
           <ul class="divide-y rounded-lg border bg-card">
-            <li
-              v-for="item in rejected"
-              :key="item.id"
-              class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-            >
-              <div class="min-w-0 text-sm">
+            <li v-for="item in rejected" :key="item.id" class="flex flex-wrap items-center gap-3 px-4 py-3">
+              <div class="max-w-[45rem] min-w-0 flex-1 basis-60 text-sm">
                 <p class="break-words">{{ partyName(item) }}</p>
                 <p class="text-muted-foreground tabular-nums">
                   <SignedAmount :amount="item.amount" :currency="item.currency" expense /> ·

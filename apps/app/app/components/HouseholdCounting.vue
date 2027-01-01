@@ -70,7 +70,8 @@ async function choose(mode?: string) {
         </ul>
       </template>
     </CustomChoiceTiles>
-    <div role="status" class="grid gap-3">
+    <!-- `aria-live` would stay readable behind an open dialog. The role has no such exception. -->
+    <div role="status" aria-atomic="false" class="grid gap-3">
       <h3 class="font-semibold">{{ t('counting.effect') }}</h3>
       <p v-if="data.missing_rate" class="text-sm text-muted-foreground">{{ t('rates.incomplete') }}</p>
       <dl

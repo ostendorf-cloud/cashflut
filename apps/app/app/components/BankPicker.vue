@@ -112,7 +112,7 @@ function select(value: unknown) {
   </UiAlert>
   <p v-else-if="status === 'empty'" class="text-sm text-muted-foreground">{{ t('banks.add.none') }}</p>
   <div v-else class="flex flex-col items-start gap-3">
-    <UiField>
+    <UiField class="max-w-[45rem]">
       <UiFieldLabel :for="id">{{ t('banks.add.bank') }}</UiFieldLabel>
       <UiCombobox
         :key="shown"

@@ -270,7 +270,7 @@ onMounted(async () => {
     </template>
     <template #banner>
       <section v-if="repayment" class="grid min-w-0 gap-4 rounded-lg border p-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex max-w-[45rem] flex-wrap items-center justify-between gap-2">
           <h2 ref="heading" tabindex="-1" class="font-semibold">{{ t('repayment.title') }}</h2>
           <UiButton variant="ghost" @click="showRepayment('')">{{ t('dialog.close') }}</UiButton>
         </div>

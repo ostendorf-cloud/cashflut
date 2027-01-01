@@ -66,14 +66,12 @@ async function save(ungroup = false) {
       <SelectField v-model="id" :label="t('recipient.group')" :options="options" />
       <TextField v-model="name" :label="t('recipient.name')" :maxlength="100" required />
       <ul v-if="selected?.aliases.length" class="divide-y">
-        <li
-          v-for="a in selected.aliases"
-          :key="a.id"
-          class="flex flex-wrap items-center justify-between gap-2 py-2"
-        >
-          <span class="min-w-0 wrap-anywhere" :class="{ 'line-through': remove.includes(a.id) }">{{
-            a.value
-          }}</span>
+        <li v-for="a in selected.aliases" :key="a.id" class="flex flex-wrap items-center gap-2 py-2">
+          <span
+            class="max-w-[45rem] min-w-0 flex-1 basis-40 wrap-anywhere"
+            :class="{ 'line-through': remove.includes(a.id) }"
+            >{{ a.value }}</span
+          >
           <UiButton
             v-if="remove.includes(a.id)"
             variant="ghost"
@@ -93,12 +91,8 @@ async function save(ungroup = false) {
         }}</UiButton>
       </div>
       <ul aria-live="polite">
-        <li
-          v-for="(a, i) in add"
-          :key="a.transaction_id + a.kind"
-          class="flex flex-wrap items-center justify-between gap-2"
-        >
-          <span class="min-w-0 wrap-anywhere">{{ a.label }}</span>
+        <li v-for="(a, i) in add" :key="a.transaction_id + a.kind" class="flex flex-wrap items-center gap-2">
+          <span class="max-w-[45rem] min-w-0 flex-1 basis-40 wrap-anywhere">{{ a.label }}</span>
           <UiButton variant="ghost" @click="add.splice(i, 1)">{{ t('recipient.unjoin') }}</UiButton>
         </li>
       </ul>

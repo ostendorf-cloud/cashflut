@@ -3938,6 +3938,19 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL(/figure=spending/)
   })
 
+  test('offers no list for a budget without spending', async ({ page }) => {
+    await page.route('**/v1/budgets?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.items[0].spent = '0.00'
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US/budgets')
+    const amount = page.getByRole('listitem').filter({ hasText: 'Groceries' }).getByRole('link')
+    await expect(amount).toBeDisabled()
+    await expect(amount).toHaveAccessibleName('€0.00')
+  })
+
   test('switches to the budgets of the household', async ({ page }) => {
     await page.goto('/en-US/budgets')
     await page.getByLabel('Budgets of').selectOption({ label: 'Home' })
