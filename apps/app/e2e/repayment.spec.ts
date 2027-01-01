@@ -113,7 +113,7 @@ for (const locale of ['en-US', 'de-DE']) {
                       space_id,
                       amount: '50',
                       booking_date,
-                      source: 'manual',
+                      source: 'automatic',
                     },
                   ]
                 : [],
@@ -136,6 +136,9 @@ for (const locale of ['en-US', 'de-DE']) {
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
     const automatic = page.getByRole('switch', { name: /Work/ })
+    await expect(automatic).toHaveAccessibleName(
+      en ? /Automatic links for Work in .+/ : /Automatische Zuordnung für Work in .+/,
+    )
     await automatic.press('Space')
     await expect(page.getByRole('alert').filter({ hasText: /./ }).first()).toBeVisible()
     await expect(automatic).not.toBeChecked()
@@ -147,6 +150,7 @@ for (const locale of ['en-US', 'de-DE']) {
     const name = en ? 'Undo link' : 'Zuordnung aufheben'
     const undo = page.getByRole('button', { name, exact: true })
     await expect(undo).toBeVisible()
+    await expect(page.getByText(en ? 'Automatic' : 'Automatisch', { exact: true })).toBeVisible()
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
     await undo.press('Enter')

@@ -95,7 +95,7 @@ const euro = 'EUR'
           <span>{{ t('repayment.history', { count: s.confirmations }) }}</span>
           <UiSwitch
             :model-value="s.enabled"
-            :aria-label="t('repayment.automatic', { payer: s.payer, area: area(s.space_id) })"
+            :aria-label="t('repayment.automaticSwitch', { payer: s.payer, area: area(s.space_id) })"
             :disabled="busy || (!s.enabled && s.confirmations < 3)"
             @update:model-value="
               (enabled: boolean) =>
