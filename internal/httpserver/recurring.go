@@ -17,7 +17,7 @@ import (
 )
 
 func toPreferences(p contract.Preferences) gen.OverviewSettings {
-	out := gen.OverviewSettings{Horizon: gen.OverviewSettingsHorizon(p.Horizon), SalaryIncomeId: p.Salary, Choices: []gen.AccountChoice{}}
+	out := gen.OverviewSettings{Horizon: gen.OverviewSettingsHorizon(p.Horizon), SalaryIncomeId: p.Salary, IncludeOpen: p.IncludeOpen, Choices: []gen.AccountChoice{}}
 	for _, c := range p.Choices {
 		out.Choices = append(out.Choices, gen.AccountChoice{AccountId: c.AccountID, Included: c.Included})
 	}
@@ -33,7 +33,7 @@ func (a *api) SetOverviewSettings(ctx context.Context, r gen.SetOverviewSettings
 	if r.Body == nil || r.Body.Choices == nil {
 		return nil, fault.Invalid
 	}
-	p := contract.Preferences{Horizon: string(r.Body.Horizon), Salary: r.Body.SalaryIncomeId}
+	p := contract.Preferences{Horizon: string(r.Body.Horizon), Salary: r.Body.SalaryIncomeId, IncludeOpen: r.Body.IncludeOpen}
 	for _, c := range r.Body.Choices {
 		p.Choices = append(p.Choices, sqlcgen.ListOverviewChoicesRow{AccountID: c.AccountId, Included: c.Included})
 	}

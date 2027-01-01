@@ -3,7 +3,7 @@
 -- name: ListContracts :many
 -- The contracts of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the contracts are followed in.
-SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
+SELECT c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, COALESCE(k.kind,'')::text AS category_kind, c.space_id, c.account_id, s.kind AS space_kind, c.withhold_text, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on, c.notice_count, c.notice_unit,
        COALESCE(c.ends_on::text, '')::text AS ends_on, c.renewal_months, c.price_note, c.is_saving,
        c.counterparty_name, c.counterparty_iban,
@@ -88,7 +88,7 @@ SELECT EXISTS (
            )
        ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, (-t.amount)::text AS amount,
-       t.currency, t.category_id, t.category_name, t.counterparty_name, t.counterparty_iban, t.account_iban,
+       t.currency, t.category_id, t.category_name, COALESCE(t.category_kind, '')::text AS category_kind, t.counterparty_name, t.counterparty_iban, t.account_iban,
        t.saving, t.created_at, t.origin
 FROM page t
 ORDER BY t.booking_date, t.id;
@@ -146,7 +146,7 @@ SELECT (COALESCE(t.category_kind, '') IN ('transfer', 'contribution'))::boolean 
            )
        ELSE false END::boolean AS paired,
        t.id, t.account_id, t.space_id, t.booking_date::text AS booking_date, t.amount::text AS amount,
-       t.currency, t.category_id, t.category_name, t.counterparty_name, t.counterparty_iban, t.account_iban
+       t.currency, t.category_id, t.category_name, COALESCE(t.category_kind, '')::text AS category_kind, t.counterparty_name, t.counterparty_iban, t.account_iban
 FROM page t
 ORDER BY t.booking_date, t.id;
 

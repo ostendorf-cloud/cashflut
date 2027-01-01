@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,7 +18,6 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
-	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
 func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (gen.GetOverviewResponseObject, error) {
@@ -28,10 +28,7 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	}
 	defer leave()
 	now := a.Now().UTC()
-	month, view := now.Format("2006-01"), "person"
-	if r.Params.Month != nil {
-		month = *r.Params.Month
-	}
+	view := "person"
 	if r.Params.View != nil {
 		view = string(*r.Params.View)
 	}
@@ -39,8 +36,14 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 	if reportEUR && !r.Params.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
+	own := r.Params.Period != nil
+	if own && !r.Params.Period.Valid() {
+		return nil, fault.Invalid
+	}
 	today := now.Truncate(24 * time.Hour)
-	outlook, err := a.Contracts.ReportOutlook(ctx, id, contract.Scope(view), today, today.AddDate(1, 0, 0), reportEUR)
+	report, err := overview.Load(ctx, a.Pool, a.Contracts, id, now, overview.Query{
+		View: view, Month: r.Params.Month, Account: r.Params.AccountId, ReportEUR: reportEUR, Own: own, Choices: own,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -58,6 +61,9 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		return nil, err
 	}
 	settings := toPreferences(signals.Preferences)
+	if !own {
+		settings.IncludeOpen = nil
+	}
 	out := gen.GetOverview200JSONResponse{
 		Settings: settings, Fallback: signals.Fallback, Defaults: []gen.AccountChoice{},
 		Upcoming: []gen.OverviewLine{}, Cutoff: signals.Cutoff.Format(time.DateOnly),
@@ -77,29 +83,23 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		}
 		return out
 	}
-	next := lines(overview.Next(outlook, today, r.Params.AccountId))
+	next := lines(overview.Next(report.Outlook, today, r.Params.AccountId))
 	out.Upcoming = lines(signals.Upcoming(until))
-	var booked []statistics.Currency
-	var recent []statistics.Item
-	err = db.InUserReport(ctx, a.Pool, id, func(q *sqlcgen.Queries) error {
-		var err error
-		booked, recent, err = statistics.Month(ctx, q, id, view, month, r.Params.AccountId, reportEUR)
-		if err != nil || !reportEUR {
-			return err
-		}
-		totals, err = overview.Euro(ctx, q, today, totals)
+	if reportEUR {
+		err = db.InUserReport(ctx, a.Pool, id, func(q *sqlcgen.Queries) error {
+			if totals, err = overview.Euro(ctx, q, today, totals); err != nil {
+				return err
+			}
+			return batch.Value(ctx, q)
+		})
 		if err != nil {
-			return err
+			return nil, err
 		}
-		return batch.Value(ctx, q)
-	})
-	if err != nil {
-		return nil, err
 	}
 	monthly := []gen.OverviewMonth{}
-	for _, currency := range booked {
+	for _, currency := range report.Booked {
 		for _, m := range currency.Months {
-			if m.Month != month {
+			if m.Month != report.Chosen.Month {
 				continue
 			}
 			if reportEUR {
@@ -115,8 +115,11 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 			monthly = append(monthly, entry)
 		}
 	}
+	if own {
+		monthly = left((*gen.MoneyOverview)(&out), report, monthly)
+	}
 	latest := []gen.StatisticsTransaction{}
-	for _, item := range recent {
+	for _, item := range report.Recent {
 		latest = append(latest, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted, CountedEur: optional(item.CountedEUR)})
 	}
 	out.Monthly, out.Recent, out.Next = &monthly, &latest, &next
@@ -148,6 +151,57 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		out.Currencies = append(out.Currencies, x)
 	}
 	return out, nil
+}
+
+// left adds the period to the answer and returns the months with what is left. A currency that has
+// only open payments gets a month too.
+func left(out *gen.MoneyOverview, report overview.Report, months []gen.OverviewMonth) []gen.OverviewMonth {
+	out.Period = toPeriod(report.Select)
+	open := make([]gen.OverviewLine, len(report.Open))
+	for i, p := range report.Open {
+		open[i] = overviewLine(p.Payment)
+		switch {
+		case p.Value == nil:
+			open[i].MissingRate = missingRate(true)
+		case p.Code != p.Currency:
+			open[i].OriginalAmount, open[i].OriginalCurrency = open[i].Amount, &p.Currency
+			open[i].Amount, open[i].Currency = optional(p.Value.FloatString(2)), p.Code
+		}
+	}
+	out.Open = &open
+	running := contract.Calendar(report.Periods.Today).Running()
+	out.PeriodChoices = &gen.PeriodChoices{From: running.From.Format(time.DateOnly), To: running.To.Format(time.DateOnly), Salaries: []gen.SalaryChoice{}}
+	for _, s := range report.Salaries {
+		x := gen.SalaryChoice{Id: s.ID, Name: s.Name, Currency: s.Currency, Amount: optional(s.Amount), ReceivedOn: contractDay(s.ReceivedOn)}
+		if s.Running != nil {
+			x.From, x.To = contractDay(s.Running.From), contractDay(s.Running.To)
+		}
+		out.PeriodChoices.Salaries = append(out.PeriodChoices.Salaries, x)
+	}
+	entries := make([]gen.OverviewMonth, 0, len(report.Left))
+	for _, l := range report.Left {
+		i := slices.IndexFunc(months, func(m gen.OverviewMonth) bool { return m.Currency == l.Currency })
+		entry := gen.OverviewMonth{Currency: l.Currency, Income: "0", Spending: "0", Saved: "0", Remainder: "0", Categories: []gen.StatisticsSubcategory{}}
+		if i >= 0 {
+			entry = months[i]
+		}
+		entry.SavingTotal = optional(l.SavingTotal().FloatString(2))
+		if report.CountsOpen {
+			entry.IncomeOpen, entry.IncomeOpenCount = optional(l.IncomeOpen.FloatString(2)), &l.IncomeOpenCount
+			entry.CostsOpen, entry.CostsOpenCount = optional(l.CostsOpen.FloatString(2)), &l.CostsOpenCount
+			entry.SavingOpen = optional(l.SavingOpen.FloatString(2))
+		}
+		if l.Remaining == nil {
+			entry.MissingRate = missingRate(true)
+		} else {
+			entry.Left = optional(l.Remaining.FloatString(2))
+		}
+		if day := l.PerDay(report.Periods.DaysLeft(report.Chosen)); day != nil {
+			entry.PerDay = optional(day.FloatString(2))
+		}
+		entries = append(entries, entry)
+	}
+	return entries
 }
 
 func overviewLine(p contract.Payment) gen.OverviewLine {

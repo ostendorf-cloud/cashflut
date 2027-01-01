@@ -9399,7 +9399,7 @@ export interface components {
              */
             from_day?: string;
             /**
-             * @description Last day of the period, included. Only with period.
+             * @description Last day of the period, included. A yearly budget keeps calendar months, up to the running one. Only with period.
              * @example 2027-01-27
              */
             to_day?: string;

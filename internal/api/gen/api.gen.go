@@ -3847,7 +3847,7 @@ type Budget struct {
 	// Examples: 2026-03
 	To string `json:"to"`
 
-	// ToDay Last day of the period, included. Only with period.
+	// ToDay Last day of the period, included. A yearly budget keeps calendar months, up to the running one. Only with period.
 	//
 	// Examples: 2027-01-27
 	ToDay *string `json:"to_day,omitempty"`

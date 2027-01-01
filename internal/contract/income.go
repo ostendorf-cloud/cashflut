@@ -23,19 +23,21 @@ import (
 type Preferences struct {
 	Horizon string
 	Salary  *uuid.UUID
-	Choices []sqlcgen.ListOverviewChoicesRow
+	// IncludeOpen counts the payments still to come. Nil in a change keeps the stored value.
+	IncludeOpen *bool
+	Choices     []sqlcgen.ListOverviewChoicesRow
 }
 
 // ReadPreferences reads personal overrides under the caller's policies.
 func ReadPreferences(ctx context.Context, q *sqlcgen.Queries, params sqlcgen.GetOverviewSettingsParams) (Preferences, error) {
 	row, err := q.GetOverviewSettings(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
-		row.Horizon = "month_end"
+		row.Horizon, row.IncludeOpen = "month_end", true
 	} else if err != nil {
 		return Preferences{}, err
 	}
 	choices, err := q.ListOverviewChoices(ctx, params.UserID)
-	return Preferences{row.Horizon, row.SalaryIncomeID, choices}, err
+	return Preferences{Horizon: row.Horizon, Salary: row.SalaryIncomeID, IncludeOpen: &row.IncludeOpen, Choices: choices}, err
 }
 
 // Preferences returns the visible personal settings.
@@ -64,7 +66,7 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 				return fault.NotFound
 			}
 		}
-		if err := q.SetOverviewSettings(ctx, sqlcgen.SetOverviewSettingsParams{ID: uuid.Must(uuid.NewV7()), UserID: user, Horizon: p.Horizon, SalaryIncomeID: p.Salary}); err != nil {
+		if err := q.SetOverviewSettings(ctx, sqlcgen.SetOverviewSettingsParams{ID: uuid.Must(uuid.NewV7()), UserID: user, Horizon: p.Horizon, SalaryIncomeID: p.Salary, IncludeOpen: p.IncludeOpen}); err != nil {
 			return err
 		}
 		if err := q.ClearOverviewChoices(ctx, user); err != nil {
@@ -95,7 +97,17 @@ func (s *Service) SetPreferences(ctx context.Context, user uuid.UUID, p Preferen
 	})
 }
 
-func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope, since time.Time) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
+// history says how far back readIncome reads bookings.
+type history bool
+
+const (
+	recentYears history = false
+	// allYears keeps old periods and carried amounts the same as time passes. It leaves out what
+	// the contributions of household people settled.
+	allYears history = true
+)
+
+func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today time.Time, scope Scope, since time.Time, years history) (in input, dismissed []sqlcgen.ListIncomeRejectionsRow, err error) {
 	rows, err := q.ListRecurringIncomes(ctx, sqlcgen.ListRecurringIncomesParams{UserID: user})
 	if err != nil {
 		return in, nil, err
@@ -107,7 +119,7 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 			return in, nil, err
 		}
 		t := Terms{
-			SavedCategory: r.CategoryID, CategoryName: r.CategoryName, AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
+			SavedCategory: r.CategoryID, CategoryName: r.CategoryName, CategoryKind: r.CategoryKind, AccountID: r.AccountID, Name: r.Name, Amount: r.Amount, Currency: r.Currency,
 			Interval: Interval(r.BillingInterval), IntervalUnit: value(r.IntervalUnit),
 			IntervalCount: value(r.IntervalCount), Due: due, Party: Party{
 				Name: r.CounterpartyName,
@@ -139,7 +151,7 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 			from = first
 		}
 	}
-	if len(in.contributions) > 0 {
+	if len(in.contributions) > 0 && years == recentYears {
 		if err := settleContributions(ctx, q, in.contributions, user, today, scope, since); err != nil {
 			return in, nil, err
 		}
@@ -171,6 +183,9 @@ func readIncome(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, today t
 	if err != nil {
 		return in, nil, err
 	}
+	if years == allYears {
+		from = time.Time{}
+	}
 	in.charges, err = incomes(ctx, q, user, from, scope)
 	return in, dismissed, err
 }
@@ -183,7 +198,7 @@ func pending(v view, today time.Time) []*Series {
 
 func (s *Service) matchIncome(ctx context.Context, q *sqlcgen.Queries, user, id uuid.UUID) (sqlcgen.InsertIncomeRejectionParams, error) {
 	var match sqlcgen.InsertIncomeRejectionParams
-	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{})
+	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{}, recentYears)
 	if err != nil {
 		return match, err
 	}

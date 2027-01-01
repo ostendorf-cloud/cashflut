@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
@@ -56,9 +57,9 @@ type Category struct {
 // Currency holds the figures of one currency.
 type Currency struct {
 	Currency string
-	// Months are the chosen month and up to 12 before it, oldest first.
+	// Months are the chosen period and up to 12 before it, oldest first.
 	Months []sqlcgen.ListMonthlySumsRow
-	// AverageMonths is how many full months the averages of the categories cover.
+	// AverageMonths is how many full periods the averages of the categories cover.
 	AverageMonths  int
 	Categories     []Category
 	Recipients     []sqlcgen.TopRecipientsRow
@@ -76,8 +77,10 @@ type Item struct {
 	CountedEUR string
 }
 
-// Filter says which transactions make up a figure. The months are YYYY-MM, both included.
+// Filter says which transactions make up a figure. From and To name periods of Periods, both
+// included. Without Periods they are calendar months.
 type Filter struct {
+	Periods                          contract.Timeline
 	ReportEUR                        bool
 	BudgetID                         *uuid.UUID
 	View, Currency, Figure, From, To string
@@ -135,31 +138,54 @@ func checkView(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view s
 	}
 }
 
-// course reads the balances at the end of the month that starts on day and the preceding 12 months or all history.
-func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string, all, reportEUR bool) ([]sqlcgen.ListBalanceCourseRow, error) {
+// before is how many periods the figures compare the chosen one with.
+const before = 12
+
+// span holds the chosen period and the ones before it as the queries take them.
+type span struct {
+	starts, ends, months []string
+	first, last, month   string
+}
+
+func spanOf(periods []contract.Period) (out span) {
+	for _, p := range periods {
+		out.first, out.last, out.month = p.From.Format(time.DateOnly), p.To.Format(time.DateOnly), p.Month+"-01"
+		out.starts, out.ends, out.months = append(out.starts, out.first), append(out.ends, out.last), append(out.months, out.month)
+	}
+	return out
+}
+
+// Select is the period of a report with the timeline that the periods before it come from.
+type Select struct {
+	Periods contract.Timeline
+	Chosen  contract.Period
+}
+
+func (s Select) span() span { return spanOf(s.Periods.Through(s.Chosen, before)) }
+
+// course reads the balances at the end of the chosen period and the preceding 12 or, for calendar months, all history.
+func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view string, in Select, all, reportEUR bool) ([]sqlcgen.ListBalanceCourseRow, error) {
 	if err := q.LimitBookingRead(ctx); err != nil {
 		return nil, fmt.Errorf("limit the balance read: %w", err)
 	}
-	rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{
-		ReportEur: reportEUR, AllHistory: all, Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
-	})
+	periods := in.span()
+	params := sqlcgen.ListBalanceCourseParams{
+		ReportEur: reportEUR, AllHistory: all, Month: periods.month, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
+	}
+	if in.Periods.Salary != nil {
+		params.PeriodEnds, params.PeriodMonths = periods.ends, periods.months
+	}
+	rows, err := q.ListBalanceCourse(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("add up the balances: %w", err)
 	}
 	return rows, nil
 }
 
-// Get returns the figures of a month, ordered by currency.
-func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string) ([]Currency, error) {
-	return s.Report(ctx, userID, view, month, false)
-}
-
-// Report values each counted booking before combining categories and recipients.
-func (s *Service) Report(ctx context.Context, userID uuid.UUID, view, month string, reportEUR bool) ([]Currency, error) {
-	day, err := firstDay(month)
-	if err != nil {
-		return nil, err
-	}
+// Report returns the figures of a period, ordered by currency. It values each counted booking before
+// combining categories and recipients.
+func (s *Service) Report(ctx context.Context, userID uuid.UUID, view string, in Select, reportEUR bool) ([]Currency, error) {
+	days := in.span()
 	var (
 		months         []sqlcgen.ListMonthlySumsRow
 		categories     []sqlcgen.ListCategorySumsRow
@@ -167,23 +193,23 @@ func (s *Service) Report(ctx context.Context, userID uuid.UUID, view, month stri
 		counterparties []sqlcgen.ListCounterpartySumsRow
 		balances       []sqlcgen.ListBalanceCourseRow
 	)
-	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
+	err := db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}
-		if months, err = q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{ReportEur: reportEUR, Month: day, UserID: userID, View: view}); err != nil {
+		if months, err = q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{ReportEur: reportEUR, Starts: days.starts, LastDay: days.last, Month: days.month, UserID: userID, View: view}); err != nil {
 			return fmt.Errorf("add up the months: %w", err)
 		}
-		if categories, err = q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{ReportEur: reportEUR, Month: day, UserID: userID, View: view}); err != nil {
+		if categories, err = q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{ReportEur: reportEUR, Starts: days.starts, LastDay: days.last, UserID: userID, View: view}); err != nil {
 			return fmt.Errorf("add up the categories: %w", err)
 		}
-		if counterparties, err = q.ListCounterpartySums(ctx, sqlcgen.ListCounterpartySumsParams{ReportEur: reportEUR, UserID: userID, View: view, Month: day}); err != nil {
+		if counterparties, err = q.ListCounterpartySums(ctx, sqlcgen.ListCounterpartySumsParams{ReportEur: reportEUR, UserID: userID, View: view, FirstDay: days.first, LastDay: days.last}); err != nil {
 			return fmt.Errorf("add up the counterparties: %w", err)
 		}
-		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{ReportEur: reportEUR, UserID: userID, View: view, Month: day}); err != nil {
+		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{ReportEur: reportEUR, UserID: userID, View: view, FirstDay: days.first, LastDay: days.last}); err != nil {
 			return err
 		}
-		balances, err = s.course(ctx, q, userID, view, day, false, reportEUR)
+		balances, err = s.course(ctx, q, userID, view, in, false, reportEUR)
 		return err
 	})
 	if err != nil {
@@ -265,14 +291,17 @@ func (f Filter) params(userID uuid.UUID) (p sqlcgen.ListCountedTransactionsParam
 		p.Currency = ""
 		p.BudgetID = f.BudgetID
 	}
-	if p.FromMonth, err = firstDay(f.From); err != nil {
+	from, err := f.Periods.At(f.From)
+	if err != nil {
 		return p, 0, err
 	}
-	if p.ToMonth, err = firstDay(f.To); err != nil {
+	to, err := f.Periods.At(f.To)
+	if err != nil {
 		return p, 0, err
 	}
+	p.FirstDay, p.LastDay = from.From.Format(time.DateOnly), to.To.Format(time.DateOnly)
 	switch {
-	case p.FromMonth > p.ToMonth, !currencyPattern.MatchString(f.Currency), p.Sides == nil,
+	case f.From > f.To, !currencyPattern.MatchString(f.Currency), p.Sides == nil,
 		len(f.CategoryIDs) > maxCategories, len(f.CategoryIDs) > 0 && f.Unsorted:
 		return p, 0, fault.Invalid
 	}
@@ -345,26 +374,23 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 	return items, next, nil
 }
 
-// Month reads the overview and its latest bookings from the same counted shares as the drill-down.
-func Month(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, month string, account *uuid.UUID, reportEUR bool) ([]Currency, []Item, error) {
-	day, err := firstDay(month)
-	if err != nil {
-		return nil, nil, err
-	}
+// Month reads the overview of a period and its latest bookings from the same counted shares as the drill-down.
+func Month(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view string, in Select, account *uuid.UUID, reportEUR bool) ([]Currency, []Item, error) {
+	days := in.span()
 	if err := checkView(ctx, q, userID, view); err != nil {
 		return nil, nil, err
 	}
-	months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
+	months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Starts: days.starts, LastDay: days.last, Month: days.month, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
 	if err != nil {
 		return nil, nil, fmt.Errorf("sum monthly bookings: %w", err)
 	}
-	categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
+	categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Starts: days.starts, LastDay: days.last, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
 	if err != nil {
 		return nil, nil, fmt.Errorf("sum monthly categories: %w", err)
 	}
 	currencies := join(months, categories, nil, nil, nil)
 	const limit = 4
-	rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, ReportEur: reportEUR, AccountID: account, FromMonth: day, ToMonth: day, Sides: sides["after_saving"], MaxRows: limit})
+	rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, ReportEur: reportEUR, AccountID: account, FirstDay: days.first, LastDay: days.last, Sides: sides["after_saving"], MaxRows: limit})
 	if err != nil {
 		return nil, nil, fmt.Errorf("list recent bookings: %w", err)
 	}

@@ -90,9 +90,11 @@ WITH chosen AS (
             (SELECT min(v.as_of) FROM depot_valuations v WHERE v.account_id=o.id AND v.currency=o.currency)))
          FROM own o WHERE o.percent > 0) END AS earliest
 ), days AS (
-    SELECT m.month::date AS month, LEAST((m.month + interval '1 month')::date - 1, chosen.today) AS day
+    SELECT m.month::date AS month, LEAST(COALESCE(
+               CAST(($6::text[])[array_position($7::text[], to_char(m.month, 'YYYY-MM-DD'))] AS date),
+               (m.month + interval '1 month')::date - 1), chosen.today) AS day
     FROM chosen CROSS JOIN bounds CROSS JOIN generate_series(least(chosen.month,coalesce(date_trunc('month',bounds.earliest::timestamp),chosen.month - interval '12 months')), chosen.month, interval '1 month') AS m (month)
-    WHERE m.month <= chosen.today
+    WHERE m.month <= chosen.today OR to_char(m.month, 'YYYY-MM-DD') = ANY ($7::text[])
 ), anchors AS (
     SELECT o.currency, o.id, o.name, o.kind, d.month, d.day, o.percent,
            d.day < o.first_stored AND NOT v.from_depot AS computed,
@@ -155,9 +157,9 @@ WITH chosen AS (
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part
     FROM points
 ), valued AS MATERIALIZED (
-    SELECT CASE WHEN $6::boolean THEN 'EUR' ELSE currency END::text AS currency,
+    SELECT CASE WHEN $8::boolean THEN 'EUR' ELSE currency END::text AS currency,
            month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
-           CASE WHEN $6::boolean THEN cashflut_eur(part,currency,day) ELSE part END AS part
+           CASE WHEN $8::boolean THEN cashflut_eur(part,currency,day) ELSE part END AS part
     FROM parts
 ), counted AS (
     SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale, part,
@@ -203,12 +205,14 @@ LIMIT CASE WHEN $2::boolean THEN NULL ELSE 5000 END
 `
 
 type ListBalanceCourseParams struct {
-	Month      string
-	AllHistory bool
-	Today      string
-	View       string
-	UserID     uuid.UUID
-	ReportEur  bool
+	Month        string
+	AllHistory   bool
+	Today        string
+	View         string
+	UserID       uuid.UUID
+	PeriodEnds   []string
+	PeriodMonths []string
+	ReportEur    bool
 }
 
 type ListBalanceCourseRow struct {
@@ -238,6 +242,7 @@ type ListBalanceCourseRow struct {
 }
 
 // The balance at the end of the chosen month and the preceding 12 months or all history, through today.
+// period_ends, both or neither with period_months, replace the last days of these months.
 // With a stored balance on that day or later, it is the next one minus the transactions in between.
 // Depot links take precedence over stored balances. Keep this calculation in sync with
 // ListDailyBalances in interest.sql and the latest balance in ListAccounts.
@@ -252,6 +257,8 @@ func (q *Queries) ListBalanceCourse(ctx context.Context, arg ListBalanceCoursePa
 		arg.Today,
 		arg.View,
 		arg.UserID,
+		arg.PeriodEnds,
+		arg.PeriodMonths,
 		arg.ReportEur,
 	)
 	if err != nil {
@@ -297,38 +304,40 @@ func (q *Queries) ListBalanceCourse(ctx context.Context, arg ListBalanceCoursePa
 }
 
 const listCategorySums = `-- name: ListCategorySums :many
-WITH chosen AS (
-    SELECT CAST(CAST($1 AS text) AS date) AS month
+WITH periods AS (
+    SELECT CAST(p.start AS date) AS start, p.n::int AS n
+    FROM unnest($1::text[]) WITH ORDINALITY AS p (start, n)
+), chosen AS (
+    SELECT CAST($1::text[] AS date[]) AS starts, cardinality($1::text[]) AS n,
+           CAST(CAST($2 AS text) AS date) AS last_day
 ), counted AS (
-    SELECT CASE WHEN $2::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
-           v.transaction_id, date_trunc('month', v.booking_date)::date AS month, v.side,
-           CASE WHEN $2::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount, v.main_id, v.sub_id,
+    SELECT CASE WHEN $3::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           v.transaction_id, v.booking_date, width_bucket(v.booking_date, chosen.starts) AS period, v.side,
+           CASE WHEN $3::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM counted_transactions v, chosen
-    WHERE v.user_id = $3 AND v.view = $4 AND v.booking_date < chosen.month + interval '1 month'
-      AND ($5::uuid IS NULL OR v.account_id = $5)
+    WHERE v.user_id = $4 AND v.view = $5 AND v.booking_date <= chosen.last_day
+      AND ($6::uuid IS NULL OR v.account_id = $6)
 ), spans AS (
-    -- The month of the oldest transaction is seldom complete, so the average starts after it.
-    SELECT f.currency, f.first_month,
-           LEAST(12, GREATEST(0, (extract(year FROM age(chosen.month, f.first_month)) * 12
-               + extract(month FROM age(chosen.month, f.first_month)))::int - 1)) AS full_months
-    FROM (SELECT currency, min(month) AS first_month FROM counted GROUP BY currency) f, chosen
+    -- The period of the oldest transaction is seldom complete, so the average starts after it.
+    SELECT f.currency, f.first_period,
+           (SELECT LEAST(12, count(*)) FROM periods p WHERE p.n < chosen.n AND p.start > f.oldest) AS full_months
+    FROM (SELECT currency, min(period) AS first_period, min(booking_date) AS oldest FROM counted GROUP BY currency) f, chosen
 ), sums AS (
     SELECT c.currency, c.main, c.sub, GROUPING(c.sub) = 1 AS is_main,
            array_remove(array_agg(DISTINCT c.main_id), NULL) AS main_ids, array_remove(array_agg(DISTINCT c.sub_id), NULL) AS sub_ids,
-           COALESCE(-sum(c.amount) FILTER (WHERE c.month = chosen.month), 0) AS spent,
-           COALESCE(-sum(c.amount) FILTER (WHERE c.month = chosen.month - interval '1 month'), 0) AS previous,
-           COALESCE(-sum(c.amount) FILTER (WHERE c.month = chosen.month - interval '12 months'), 0) AS last_year,
-           COALESCE(-sum(c.amount) FILTER (WHERE c.month < chosen.month
-               AND c.month >= chosen.month - make_interval(months => s.full_months)), 0) AS total
+           COALESCE(-sum(c.amount) FILTER (WHERE c.period = chosen.n), 0) AS spent,
+           COALESCE(-sum(c.amount) FILTER (WHERE c.period = chosen.n - 1), 0) AS previous,
+           COALESCE(-sum(c.amount) FILTER (WHERE c.period = chosen.n - 12), 0) AS last_year,
+           COALESCE(-sum(c.amount) FILTER (WHERE c.period < chosen.n AND c.period >= chosen.n - s.full_months), 0) AS total
     FROM counted c JOIN spans s ON s.currency = c.currency CROSS JOIN chosen
-    WHERE c.side = 'spending' AND c.amount IS NOT NULL AND c.month >= chosen.month - interval '12 months'
+    WHERE c.side = 'spending' AND c.amount IS NOT NULL AND c.period >= 1
     GROUP BY c.currency, c.main, GROUPING SETS ((), (c.sub))
 )
 SELECT x.currency, x.is_main::boolean AS is_main, x.main::text AS main,
        (CASE WHEN x.is_main THEN x.main_ids ELSE x.sub_ids END)::uuid[] AS category_ids, x.spent::text AS spent,
-       COALESCE(CASE WHEN chosen.month - interval '1 month' >= s.first_month THEN x.previous END::text, '')::text AS previous_month,
-       COALESCE(CASE WHEN chosen.month - interval '12 months' >= s.first_month THEN x.last_year END::text, '')::text AS same_month_last_year,
+       COALESCE(CASE WHEN chosen.n - 1 >= s.first_period THEN x.previous END::text, '')::text AS previous_month,
+       COALESCE(CASE WHEN chosen.n - 12 >= s.first_period THEN x.last_year END::text, '')::text AS same_month_last_year,
        COALESCE(CASE WHEN s.full_months > 0 THEN round(x.total / s.full_months, 2) END::text, '')::text AS average
 FROM sums x JOIN spans s ON s.currency = x.currency CROSS JOIN chosen
 WHERE x.is_main OR x.sub IS NOT NULL
@@ -337,7 +346,8 @@ LIMIT 5000
 `
 
 type ListCategorySumsParams struct {
-	Month     string
+	Starts    []string
+	LastDay   string
 	ReportEur bool
 	UserID    uuid.UUID
 	View      string
@@ -355,11 +365,13 @@ type ListCategorySumsRow struct {
 	Average           string
 }
 
-// The spending of the chosen month per category with the periods to compare. A main category has a
-// row with is_main and one per subcategory. Categories of two spaces with the same key are one.
+// The spending of the chosen period per category with the periods to compare, which starts holds as in
+// ListMonthlySums. A main category has a row with is_main and one per subcategory. Categories of two
+// spaces with the same key are one.
 func (q *Queries) ListCategorySums(ctx context.Context, arg ListCategorySumsParams) ([]ListCategorySumsRow, error) {
 	rows, err := q.db.Query(ctx, listCategorySums,
-		arg.Month,
+		arg.Starts,
+		arg.LastDay,
 		arg.ReportEur,
 		arg.UserID,
 		arg.View,
@@ -403,7 +415,7 @@ FROM report_transactions v
 WHERE v.user_id = $6 AND v.view = CASE WHEN $5::uuid IS NOT NULL AND $7::text = 'person' THEN 'scoped' ELSE $7::text END AND ($1::boolean OR $8::text = '' OR v.currency = $8) AND v.side = ANY($9::text[])
   AND ($10::uuid IS NULL OR v.account_id = $10)
   AND v.booking_date >= CAST(CAST($11 AS text) AS date)
-  AND v.booking_date < CAST(CAST($12 AS text) AS date) + interval '1 month'
+  AND v.booking_date <= CAST(CAST($12 AS text) AS date)
   AND ($13::uuid[] IS NULL
        OR v.main_id = ANY($13::uuid[]) OR v.sub_id = ANY($13::uuid[]))
   AND (NOT $14::boolean OR v.main_id IS NULL)
@@ -441,8 +453,8 @@ type ListCountedTransactionsParams struct {
 	Currency     string
 	Sides        []string
 	AccountID    *uuid.UUID
-	FromMonth    string
-	ToMonth      string
+	FirstDay     string
+	LastDay      string
 	CategoryIds  []uuid.UUID
 	Unsorted     bool
 	Counterparty *string
@@ -470,8 +482,8 @@ func (q *Queries) ListCountedTransactions(ctx context.Context, arg ListCountedTr
 		arg.Currency,
 		arg.Sides,
 		arg.AccountID,
-		arg.FromMonth,
-		arg.ToMonth,
+		arg.FirstDay,
+		arg.LastDay,
 		arg.CategoryIds,
 		arg.Unsorted,
 		arg.Counterparty,
@@ -510,7 +522,7 @@ WITH named AS (
     FROM counted_transactions v
     WHERE v.user_id = $2 AND v.view = $3 AND v.side = 'spending' AND v.counterparty_name <> ''
       AND v.booking_date >= CAST(CAST($4 AS text) AS date)
-      AND v.booking_date < CAST(CAST($4 AS text) AS date) + interval '1 month'
+      AND v.booking_date <= CAST(CAST($5 AS text) AS date)
     GROUP BY 1, lower(v.counterparty_name)
 ), ranked AS (
     SELECT currency, key, spent, name, row_number() OVER (PARTITION BY currency ORDER BY spent DESC, key) AS place FROM named WHERE spent > 0
@@ -525,7 +537,8 @@ type ListCounterpartySumsParams struct {
 	ReportEur bool
 	UserID    uuid.UUID
 	View      string
-	Month     string
+	FirstDay  string
+	LastDay   string
 }
 
 type ListCounterpartySumsRow struct {
@@ -534,14 +547,15 @@ type ListCounterpartySumsRow struct {
 	Spent    string
 }
 
-// The 10 counterparties with the most spending in the chosen month, per currency. The case of a name does not
+// The 10 counterparties with the most spending in the chosen days, per currency. The case of a name does not
 // count, and the newest spelling is shown.
 func (q *Queries) ListCounterpartySums(ctx context.Context, arg ListCounterpartySumsParams) ([]ListCounterpartySumsRow, error) {
 	rows, err := q.db.Query(ctx, listCounterpartySums,
 		arg.ReportEur,
 		arg.UserID,
 		arg.View,
-		arg.Month,
+		arg.FirstDay,
+		arg.LastDay,
 	)
 	if err != nil {
 		return nil, err
@@ -563,45 +577,51 @@ func (q *Queries) ListCounterpartySums(ctx context.Context, arg ListCounterparty
 
 const listMonthlySums = `-- name: ListMonthlySums :many
 
-WITH chosen AS (
-    SELECT CAST(CAST($1 AS text) AS date) AS month
+WITH periods AS (
+    SELECT CAST(p.start AS date) AS start, p.n::int AS n
+    FROM unnest($1::text[]) WITH ORDINALITY AS p (start, n)
+), chosen AS (
+    SELECT CAST($1::text[] AS date[]) AS starts, cardinality($1::text[]) AS n,
+           CAST(CAST($2 AS text) AS date) AS last_day, CAST(CAST($3 AS text) AS date) AS month
 ), counted AS (
-    SELECT CASE WHEN $2::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
-           v.transaction_id, date_trunc('month', v.booking_date)::date AS month, v.side,
-           CASE WHEN $2::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount
+    SELECT CASE WHEN $4::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           v.transaction_id, v.booking_date, width_bucket(v.booking_date, chosen.starts) AS period, v.side,
+           CASE WHEN $4::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount
     FROM counted_transactions v, chosen
-    WHERE v.user_id = $3 AND v.view = $4 AND v.booking_date < chosen.month + interval '1 month'
-      AND ($5::uuid IS NULL OR v.account_id = $5)
+    WHERE v.user_id = $5 AND v.view = $6 AND v.booking_date <= chosen.last_day
+      AND ($7::uuid IS NULL OR v.account_id = $7)
 ), currencies AS (
-    -- full_months is how many months the average of ListCategorySums covers: keep both the same.
-    SELECT counted.currency, min(counted.month) AS first_month,
-           LEAST(12, GREATEST(0, (extract(year FROM age(chosen.month, min(counted.month))) * 12
-               + extract(month FROM age(chosen.month, min(counted.month))))::int - 1)) AS full_months
-    FROM counted, chosen
-    GROUP BY counted.currency, chosen.month HAVING max(counted.month) >= chosen.month - interval '12 months'
+    -- full_months is how many periods the average of ListCategorySums covers: keep both the same.
+    SELECT c.currency, c.first_period,
+           (SELECT LEAST(12, count(*)) FROM periods p WHERE p.n < chosen.n AND p.start > c.oldest) AS full_months
+    FROM (SELECT currency, min(period) AS first_period, max(period) AS last_period, min(booking_date) AS oldest
+          FROM counted GROUP BY currency) c, chosen
+    WHERE c.last_period >= 1
 ), sums AS (
-    SELECT u.currency, u.full_months, m.month::date AS month,
+    SELECT u.currency, u.full_months, p.n,
            count(DISTINCT c.transaction_id) FILTER (WHERE c.amount IS NULL) AS excluded,
            count(c.amount) AS valued,
            COALESCE(sum(c.amount) FILTER (WHERE c.side = 'income'), 0) AS income,
            COALESCE(-sum(c.amount) FILTER (WHERE c.side = 'spending'), 0) AS spending,
            COALESCE(-sum(c.amount) FILTER (WHERE c.side = 'saved'), 0) AS saved
-    FROM chosen
-    CROSS JOIN generate_series(chosen.month - interval '12 months', chosen.month, interval '1 month') AS m (month)
-    JOIN currencies u ON u.first_month <= m.month
-    LEFT JOIN counted c ON c.currency = u.currency AND c.month = m.month
-    GROUP BY u.currency, u.full_months, m.month
+    FROM periods p
+    JOIN currencies u ON u.first_period <= p.n
+    LEFT JOIN counted c ON c.currency = u.currency AND c.period = p.n
+    GROUP BY u.currency, u.full_months, p.n
 )
-SELECT currency, excluded::bigint AS excluded, valued::bigint AS valued, to_char(month, 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
+SELECT currency, excluded::bigint AS excluded, valued::bigint AS valued,
+       to_char(chosen.month - make_interval(months => chosen.n - sums.n), 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
        (income - spending)::text AS remaining, saved::text AS saved, (income - spending - saved)::text AS after_saving,
        COALESCE(CASE WHEN income > 0 THEN round((income - spending) * 100 / income, 1) END::text, '')::text AS savings_rate,
        full_months::int AS average_months
-FROM sums
-ORDER BY currency, month
+FROM sums CROSS JOIN chosen
+ORDER BY currency, sums.n
 LIMIT 1000
 `
 
 type ListMonthlySumsParams struct {
+	Starts    []string
+	LastDay   string
 	Month     string
 	ReportEur bool
 	UserID    uuid.UUID
@@ -624,9 +644,13 @@ type ListMonthlySumsRow struct {
 }
 
 // SPDX-License-Identifier: Elastic-2.0
-// The chosen month and the 12 before it, per currency, from the month of the oldest transaction on.
+// The chosen period and the 12 before it, per currency, from the period of the oldest transaction on.
+// starts are the first days, ascending. last_day ends the chosen period, and month is its name. A
+// booking before the first start falls into period 0.
 func (q *Queries) ListMonthlySums(ctx context.Context, arg ListMonthlySumsParams) ([]ListMonthlySumsRow, error) {
 	rows, err := q.db.Query(ctx, listMonthlySums,
+		arg.Starts,
+		arg.LastDay,
 		arg.Month,
 		arg.ReportEur,
 		arg.UserID,
@@ -1259,7 +1283,7 @@ WITH totals AS (
     FROM recipient_payments v
     JOIN transactions t ON t.id=v.transaction_id
     WHERE v.user_id = $2 AND v.view = $3 AND v.side IN ('income','spending') AND v.label<>''
-      AND v.booking_date>=CAST($4::text AS date) AND v.booking_date<CAST($4::text AS date)+interval '1 month'
+      AND v.booking_date>=CAST($4::text AS date) AND v.booking_date<=CAST($5::text AS date)
     GROUP BY 1,v.side,v.identity_key
 ), ranked AS (
     SELECT currency, side, identity_key, payments, total, category_id, label, seed,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals WHERE total IS NOT NULL
@@ -1272,7 +1296,8 @@ type TopRecipientsParams struct {
 	ReportEur bool
 	UserID    uuid.UUID
 	View      string
-	Month     string
+	FirstDay  string
+	LastDay   string
 }
 
 type TopRecipientsRow struct {
@@ -1290,7 +1315,8 @@ func (q *Queries) TopRecipients(ctx context.Context, arg TopRecipientsParams) ([
 		arg.ReportEur,
 		arg.UserID,
 		arg.View,
-		arg.Month,
+		arg.FirstDay,
+		arg.LastDay,
 	)
 	if err != nil {
 		return nil, err

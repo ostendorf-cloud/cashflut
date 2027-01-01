@@ -12,11 +12,13 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/events"
@@ -108,24 +110,29 @@ type Change struct {
 	CarryOver bool
 }
 
-// day is the UTC day of the clock, read once per call so that one change sees one period.
-type day struct{ time.Time }
+// usualPeriods is how many periods before the running one say what is usually spent.
+const usualPeriods = 3
 
-func (s *Service) today() day { return day{s.now().UTC()} }
+// clock holds the periods of monthly budgets, read once per call so that one change sees one period.
+type clock struct{ contract.Timeline }
 
-func (d day) text() string { return d.Format(time.DateOnly) }
-
-// month is the first day of the month.
-func (d day) month() string {
-	return time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+// clock takes the periods of the person, or calendar months without any.
+func (s *Service) clock(periods *contract.Timeline) clock {
+	if periods != nil {
+		return clock{*periods}
+	}
+	return clock{contract.Calendar(s.now())}
 }
 
-// start is the first day of the running period.
-func (d day) start(period string) string {
+// month is the name of the running period as the first day of that month.
+func (c clock) month() string { return c.Running().Month + "-01" }
+
+// start says from when on a limit is valid that is set now.
+func (c clock) start(period string) string {
 	if period == Yearly {
-		return time.Date(d.Year(), time.January, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+		return time.Date(c.Today.Year(), time.January, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 	}
-	return d.month()
+	return c.month()
 }
 
 // check refuses a limit that is no decimal above zero, and a carry over of a yearly budget.
@@ -137,9 +144,18 @@ func check(period, amount string, carryOver bool) error {
 	return nil
 }
 
-func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, spaceID, id *uuid.UUID, reportEUR bool) ([]sqlcgen.ListBudgetsRow, error) {
+func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now clock, spaceID, id *uuid.UUID, reportEUR bool) ([]sqlcgen.ListBudgetsRow, error) {
+	carried, err := q.EarliestCarryOver(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("find the earliest carry over: %w", err)
+	}
+	var starts []string
+	for _, p := range now.Since(strings.TrimSuffix(carried, "-01"), usualPeriods) {
+		starts = append(starts, p.From.Format(time.DateOnly))
+	}
 	rows, err := q.ListBudgets(ctx, sqlcgen.ListBudgetsParams{
-		UserID: userID, Today: today.text(), ReportEur: reportEUR, SpaceID: spaceID, ID: id, MaxRows: maxRows,
+		UserID: userID, Today: now.Today.Format(time.DateOnly), Starts: starts, LastDay: now.Running().To.Format(time.DateOnly), Month: now.month(),
+		ReportEur: reportEUR, SpaceID: spaceID, ID: id, MaxRows: maxRows,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("read the budgets: %w", err)
@@ -147,8 +163,8 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, 
 	return rows, nil
 }
 
-func find(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, today day, id uuid.UUID) (sqlcgen.ListBudgetsRow, error) {
-	rows, err := list(ctx, q, userID, today, nil, &id, false)
+func find(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now clock, id uuid.UUID) (sqlcgen.ListBudgetsRow, error) {
+	rows, err := list(ctx, q, userID, now, nil, &id, false)
 	if err != nil {
 		return sqlcgen.ListBudgetsRow{}, err
 	}
@@ -213,16 +229,13 @@ func setLimit(ctx context.Context, q *sqlcgen.Queries, spaceID, budgetID uuid.UU
 	return nil
 }
 
-// List returns the budgets of the own spaces, or of one of them.
-func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) ([]sqlcgen.ListBudgetsRow, error) {
-	return s.Report(ctx, userID, spaceID, false)
-}
-
-// Report keeps a budget in its entered currency if its current or historical limit lacks a quote.
-func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, reportEUR bool) (rows []sqlcgen.ListBudgetsRow, err error) {
+// Report returns the budgets of the own spaces, or of one of them, over the periods of the person. Nil
+// periods are calendar months. In EUR it keeps a budget in
+// its entered currency if its current or historical limit lacks a quote.
+func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID, periods *contract.Timeline, reportEUR bool) (rows []sqlcgen.ListBudgetsRow, err error) {
 	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		today := s.today()
-		rows, err = list(ctx, q, userID, today, spaceID, nil, reportEUR)
+		now := s.clock(periods)
+		rows, err = list(ctx, q, userID, now, spaceID, nil, reportEUR)
 		if err != nil || !reportEUR {
 			return err
 		}
@@ -232,7 +245,7 @@ func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UU
 				continue
 			}
 			if fallback == nil {
-				native, err := list(ctx, q, userID, today, spaceID, nil, false)
+				native, err := list(ctx, q, userID, now, spaceID, nil, false)
 				if err != nil {
 					return err
 				}
@@ -257,15 +270,15 @@ func (s *Service) Report(ctx context.Context, userID uuid.UUID, spaceID *uuid.UU
 	return rows, nil
 }
 
-// Create adds a budget for a spending category.
-func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out sqlcgen.ListBudgetsRow, err error) {
+// Create adds a budget for a spending category. Its limit starts with the running one of the periods.
+func (s *Service) Create(ctx context.Context, userID uuid.UUID, periods *contract.Timeline, in Input) (out sqlcgen.ListBudgetsRow, err error) {
 	if in.Period != Monthly && in.Period != Yearly || !currencyPattern.MatchString(in.Currency) {
 		return out, fault.Invalid
 	}
 	if err := check(in.Period, in.Amount, in.CarryOver); err != nil {
 		return out, err
 	}
-	id, today := uuid.Must(uuid.NewV7()), s.today()
+	id, now := uuid.Must(uuid.NewV7()), s.clock(periods)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		category, err := findCategory(ctx, q, userID, in.CategoryID)
 		if err != nil {
@@ -289,7 +302,7 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 		}
 		var since *string
 		if in.CarryOver {
-			month := today.month()
+			month := now.month()
 			since = &month
 		}
 		err = q.InsertBudget(ctx, sqlcgen.InsertBudgetParams{
@@ -302,10 +315,10 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 		if err != nil {
 			return fmt.Errorf("store the budget: %w", err)
 		}
-		if err := setLimit(ctx, q, category.SpaceID, id, today.start(in.Period), in.Amount); err != nil {
+		if err := setLimit(ctx, q, category.SpaceID, id, now.start(in.Period), in.Amount); err != nil {
 			return err
 		}
-		if out, err = find(ctx, q, userID, today, id); err != nil {
+		if out, err = find(ctx, q, userID, now, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)
@@ -314,8 +327,8 @@ func (s *Service) Create(ctx context.Context, userID uuid.UUID, in Input) (out s
 }
 
 // Update changes the limit of the running period and the later ones, and the carry over.
-func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Change) (out sqlcgen.ListBudgetsRow, err error) {
-	today := s.today()
+func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, periods *contract.Timeline, in Change) (out sqlcgen.ListBudgetsRow, err error) {
+	now := s.clock(periods)
 	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		row, err := lockBudget(ctx, q, userID, id)
 		if err != nil {
@@ -325,14 +338,14 @@ func (s *Service) Update(ctx context.Context, userID, id uuid.UUID, in Change) (
 			return err
 		}
 		if err := q.SetBudgetCarryOver(ctx, sqlcgen.SetBudgetCarryOverParams{
-			ID: id, SpaceID: row.SpaceID, CarryOver: in.CarryOver, Month: today.month(),
+			ID: id, SpaceID: row.SpaceID, CarryOver: in.CarryOver, Month: now.month(),
 		}); err != nil {
 			return fmt.Errorf("change the carry over: %w", err)
 		}
-		if err := setLimit(ctx, q, row.SpaceID, id, today.start(row.Period), in.Amount); err != nil {
+		if err := setLimit(ctx, q, row.SpaceID, id, now.start(row.Period), in.Amount); err != nil {
 			return err
 		}
-		if out, err = find(ctx, q, userID, today, id); err != nil {
+		if out, err = find(ctx, q, userID, now, id); err != nil {
 			return err
 		}
 		return events.Announce(ctx, q, userID)

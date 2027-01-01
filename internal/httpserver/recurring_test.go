@@ -167,12 +167,12 @@ func TestIncomeMovesWithAccountAndSettingsStayPrivate(t *testing.T) {
 	}
 	member.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: "share"}, 204, nil)
 	id := personal.Groups[0].Items[0].Id
-	settings := gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
+	settings := gen.OverviewSettings{IncludeOpen: new(false), Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: box.Id, Included: true}}}
 	member.do(http.MethodPut, "/v1/overview-settings", settings, 204, nil)
 	var own, other gen.DataExport
 	owner.get("/v1/exports/data", &own)
 	member.get("/v1/exports/data", &other)
-	if own.OverviewSettings.Horizon != "month_end" || len(*own.Accounts[0].RecurringIncomes) != 1 || len(other.Accounts) != 0 || other.OverviewSettings.Horizon != "salary" || len(other.OverviewSettings.Choices) != 1 {
+	if own.OverviewSettings.Horizon != "month_end" || len(*own.Accounts[0].RecurringIncomes) != 1 || len(other.Accounts) != 0 || other.OverviewSettings.Horizon != "salary" || len(other.OverviewSettings.Choices) != 1 || !*own.OverviewSettings.IncludeOpen || *other.OverviewSettings.IncludeOpen {
 		t.Fatal("income and personal choices must export separately")
 	}
 	owner.do(http.MethodPut, "/v1/accounts/"+box.Id.String()+"/assignment", map[string]any{"household_id": nil}, 200, nil)
@@ -222,6 +222,23 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 	member.do(http.MethodPut, "/v1/overview-settings", result.Settings, 204, nil)
 }
 
+// warns proves that the alert announces a cent less than the overview shows, and nothing at the same amount.
+func (p *person) warns(alerts *alert.Service, left string) {
+	p.t.Helper()
+	var overview gen.MoneyOverview
+	p.get("/v1/overview?reporting=EUR&period=own", &overview)
+	if overview.Monthly == nil || len(*overview.Monthly) != 1 || text((*overview.Monthly)[0].Left) != left {
+		p.t.Fatalf("expected %s left, got %+v", left, overview.Monthly)
+	}
+	amount, _ := new(big.Rat).SetString(left)
+	for cents := int64(0); cents <= 1; cents++ {
+		due, err := alerts.Due(p.t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: new(big.Rat).Add(amount, big.NewRat(cents, 100))})
+		if err != nil || len(due) != int(cents) {
+			p.t.Fatal("alert disagrees with overview", err)
+		}
+	}
+}
+
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
 	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
@@ -235,8 +252,9 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	}
 	p.do(http.MethodPost, "/v1/contracts", contractBody(cash.Id, "Rent", "450", "monthly", payday.AddDate(0, 0, -1).Format(time.DateOnly)), 201, nil)
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
-	check := func(want int64) {
+	check := func(want int64, left string) {
 		t.Helper()
+		p.warns(alerts, left)
 		for _, path := range []string{"/v1/overview", "/v1/overview?reporting=EUR"} {
 			var overview gen.MoneyOverview
 			p.get(path, &overview)
@@ -244,14 +262,8 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 				t.Fatalf("expected remainder %d", want)
 			}
 		}
-		for cents := int64(0); cents <= 1; cents++ {
-			due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(100*want+cents, 100)})
-			if err != nil || len(due) != int(cents) {
-				t.Fatal("alert disagrees with overview", err)
-			}
-		}
 	}
-	check(850)
+	check(850, "-150.00")
 	var r gen.RecurringReport
 	p.get("/v1/recurring", &r)
 	item := r.Groups[1].Items[0]
@@ -259,15 +271,15 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	input.SuggestionId = &item.Id
 	input.CounterpartyName = "Employer"
 	p.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
-	check(850)
+	check(850, "-150.00")
 	p.get("/v1/recurring", &r)
 	id := r.Groups[1].Items[0].Id
 	input.SuggestionId = nil
 	input.Amount = "320"
 	p.do(http.MethodPut, "/v1/recurring-incomes/"+id.String(), input, 204, nil)
-	check(870)
+	check(870, "-130.00")
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{}}, 204, nil)
-	check(550)
+	check(550, "-150.00")
 
 	var h gen.Household
 	p.do(http.MethodPost, "/v1/households", map[string]string{"name": "Home"}, 201, &h)
@@ -276,12 +288,12 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	deposit := incomeBody(joint.Id, "100", payday.Format(time.DateOnly))
 	deposit.PersonId = &(*h.People)[0].Id
 	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
-	check(550)
+	check(550, "-150.00")
 	deposit.NextDueOn = payday.AddDate(0, 0, -1).Format(time.DateOnly)
 	p.do(http.MethodPost, "/v1/recurring-incomes", deposit, 204, nil)
-	check(550)
+	check(550, "-150.00")
 	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "salary", SalaryIncomeId: &id, Choices: []gen.AccountChoice{{AccountId: joint.Id, Included: false}}}, 204, nil)
-	check(550)
+	check(550, "-150.00")
 }
 
 func TestIncomeConvertedToContribution(t *testing.T) {
@@ -1559,11 +1571,12 @@ func TestContributionHistory(t *testing.T) {
 
 func TestOverviewEuroAndIncompleteAlert(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
 	p := f.signIn(t, ada)
 	p.manualAccount("Cash", "cash", "100")
 	var usd gen.Account
-	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": today()}, http.StatusCreated, &usd)
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": "2026-06-10"}, http.StatusCreated, &usd)
+	p.book(usd.Id, "2026-06-02", "-12.50", "Shop")
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	check := func(want string, count int) {
 		t.Helper()
@@ -1584,6 +1597,7 @@ func TestOverviewEuroAndIncompleteAlert(t *testing.T) {
 	check("", 0)
 	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
 	check("200.00", 1)
+	p.warns(alerts, "-10.00")
 }
 
 func TestOverviewEuroMonthlyShares(t *testing.T) {
@@ -1689,12 +1703,7 @@ func TestRecurringEuroCents(t *testing.T) {
 		t.Error("expected EUR 8.02 per month in the forecast")
 	}
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
-	for i, cents := range []int64{9198, 9199} {
-		due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(cents, 100)})
-		if err != nil || len(due) != i {
-			t.Errorf("threshold %d got %d alerts, %v", cents, len(due), err)
-		}
-	}
+	p.warns(alerts, "-8.02")
 }
 
 func TestRecurringSubcent(t *testing.T) {

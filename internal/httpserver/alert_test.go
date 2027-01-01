@@ -108,6 +108,8 @@ func TestEveryMemberHearsAboutTheHousehold(t *testing.T) {
 		slices.Sort(paths)
 		return paths
 	}
+	// Without an income the month would be below zero, which has an alert of its own.
+	anna.book(private.Id, today(), "100", "Employer")
 	twice(private, "-3")
 	if diff := cmp.Diff([]string{"/anna"}, received()); diff != "" {
 		t.Fatalf("a private account: %s, log: %s", diff, f.log)

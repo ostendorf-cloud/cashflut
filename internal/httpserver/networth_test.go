@@ -16,6 +16,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/bankstub"
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/parqetstub"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
@@ -247,7 +248,7 @@ func TestNetWorthRefusals(t *testing.T) {
 	}
 	p.refused(http.MethodGet, "/v1/net-worth?view=household&month="+chosen, nil, 404, "not_found")
 	for _, query := range []string{
-		"view=person", "month=" + chosen, "view=all&month=" + chosen, "view=person&month=2025-13", "view=person&month=0000-01",
+		"view=person&period=own&all=true", "view=person&period=month", "month=" + chosen, "view=all&month=" + chosen, "view=person&month=2025-13", "view=person&month=0000-01",
 	} {
 		p.refused(http.MethodGet, "/v1/net-worth?"+query, nil, 400, "invalid_request")
 	}
@@ -426,7 +427,13 @@ func TestNetWorthHistoryTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	service := statistics.New(f.pool, f.clock.Now)
-	_, _, err = service.NetWorth(ctx, p.me.Id, "person", "2025-06", true)
+	line := contract.Calendar(f.clock.Now())
+	june, err := line.At("2025-06")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := statistics.Select{Periods: line, Chosen: june}
+	_, _, err = service.WorthReport(ctx, p.me.Id, "person", in, true, false)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
 		t.Fatalf("expected PostgreSQL to cancel the statement, got %v", err)
@@ -434,7 +441,7 @@ func TestNetWorthHistoryTimeout(t *testing.T) {
 	if err := lock.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := service.NetWorth(ctx, p.me.Id, "person", "2025-06", true); err != nil {
+	if _, _, err := service.WorthReport(ctx, p.me.Id, "person", in, true, false); err != nil {
 		t.Fatal(err)
 	}
 }

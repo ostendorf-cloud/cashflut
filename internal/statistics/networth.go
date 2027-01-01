@@ -34,30 +34,22 @@ type NetWorthCurrency struct {
 	Missing, Stale int32
 }
 
-// NetWorth returns the net worth of a month and of the 12 before it or all history, ordered by currency. A currency
-// without any known balance in these months is in missing, without any figure.
-func (s *Service) NetWorth(ctx context.Context, userID uuid.UUID, view, month string, all bool) (known, missing []NetWorthCurrency, err error) {
-	return s.WorthReport(ctx, userID, view, month, all, false)
-}
-
-// WorthReport reconstructs balances in their account currency before valuing each point.
-func (s *Service) WorthReport(ctx context.Context, userID uuid.UUID, view, month string, all, reportEUR bool) (known, missing []NetWorthCurrency, err error) {
-	day, err := firstDay(month)
-	if err != nil {
-		return nil, nil, err
-	}
+// WorthReport returns the net worth of a period and of the 12 before it or all history, ordered by currency. A currency
+// without any known balance in them is in missing, without any figure. It reconstructs balances in
+// their account currency before valuing each point.
+func (s *Service) WorthReport(ctx context.Context, userID uuid.UUID, view string, in Select, all, reportEUR bool) (known, missing []NetWorthCurrency, err error) {
 	var rows []sqlcgen.ListBalanceCourseRow
 	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}
-		rows, err = s.course(ctx, q, userID, view, day, all, reportEUR)
+		rows, err = s.course(ctx, q, userID, view, in, all, reportEUR)
 		return err
 	})
 	if err != nil {
 		return nil, nil, err
 	}
-	return netWorth(rows, month)
+	return netWorth(rows, in.Chosen.Month)
 }
 
 // netWorth groups the rows by currency. They come ordered by currency and month, and the total of a

@@ -124,7 +124,7 @@ func stored(row sqlcgen.ListContractsRow) (Contract, error) {
 		ID: row.ID, SpaceID: row.SpaceID, Household: row.SpaceKind == "household", WithholdText: row.WithholdText,
 		Share: new(big.Rat).Quo(rat(row.MySharePercent), big.NewRat(100, 1)),
 		Terms: Terms{
-			SavedCategory: row.CategoryID, CategoryName: row.CategoryName, AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,
+			SavedCategory: row.CategoryID, CategoryName: row.CategoryName, CategoryKind: row.CategoryKind, AccountID: row.AccountID, Name: row.Name, Amount: row.Amount, Currency: row.Currency,
 			Interval: Interval(row.BillingInterval), IntervalCount: value(row.IntervalCount), IntervalUnit: value(row.IntervalUnit), NoticeCount: int(value(row.NoticeCount)),
 			NoticeUnit: NoticeUnit(value(row.NoticeUnit)), RenewalMonths: int(value(row.RenewalMonths)),
 			PriceNote: row.PriceNote, Saving: row.IsSaving,
@@ -156,7 +156,7 @@ func charges(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 				return nil, err
 			}
 			out = append(out, &Charge{
-				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
+				CategoryID: row.CategoryID, Category: row.CategoryName, CategoryKind: row.CategoryKind, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
 				HouseholdTransfer: row.HouseholdTransfer, Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban), Saving: row.Saving,
 				Stored: row.CreatedAt, Origin: row.Origin,
 			})

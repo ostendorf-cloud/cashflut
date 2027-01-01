@@ -27,6 +27,9 @@ type Payment struct {
 	AccountID   uuid.UUID
 	Currency    string
 	Due         time.Time
+	// Uncounted says that the statistics of the scope leave out the booking of this payment, such as
+	// a transfer between own accounts.
+	Uncounted bool
 	// Amount is the part that the scope counts.
 	Amount     *big.Rat
 	Saving     bool
@@ -35,6 +38,7 @@ type Payment struct {
 
 // Outlook is what the contracts say about the time ahead and about the past.
 type Outlook struct {
+	Preferences           Preferences
 	Targets               map[uuid.UUID]uuid.UUID
 	Receipts, Suggestions []Payment
 	// Payments are the ones still due, the overdue ones included.
@@ -59,7 +63,7 @@ func (s *Service) ReportOutlook(ctx context.Context, userID uuid.UUID, scope Sco
 	if err != nil {
 		return out, fmt.Errorf("look ahead: %w", err)
 	}
-	out.Targets = v.targets
+	out.Targets, out.Preferences = v.targets, v.Preferences
 	out.Payments = mode.payments(v.States, scope, until)
 	out.Receipts = mode.payments(v.Receipts, scope, until)
 	for _, states := range [][]State{v.States, v.Receipts} {
@@ -78,6 +82,21 @@ func (s *Service) ReportOutlook(ctx context.Context, userID uuid.UUID, scope Sco
 
 func (s State) infrequent() bool {
 	return s.Interval == Quarterly || s.Interval == Yearly || s.Interval == Custom && (s.IntervalUnit == "month" && s.IntervalCount >= 2 || s.IntervalUnit == "week" && s.IntervalCount >= 5)
+}
+
+// uncounted follows the view counted_transactions: transfers never count, and a contribution is no
+// income of the person. A payment to the household counts as spending of the person.
+func (s State) uncounted(scope Scope) bool {
+	if s.HouseholdDestination != nil {
+		return false
+	}
+	kind := ""
+	if s.SavedCategory != nil {
+		kind = s.CategoryKind
+	} else if s.Latest != nil {
+		kind = s.Latest.CategoryKind
+	}
+	return kind == "transfer" || scope == Person && kind == "contribution"
 }
 
 type paymentMode bool
@@ -104,6 +123,7 @@ func (m paymentMode) payments(states []State, scope Scope, until time.Time) (out
 		for _, due := range dues {
 			part := state.dueAmount(due, amount, m)
 			out = append(out, Payment{
+				Uncounted:   state.uncounted(scope),
 				ReceiptOnly: state.HouseholdDestination != nil && state.PersonID != nil,
 				Infrequent:  state.infrequent(), Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: part, Saving: state.Saving,
 			})

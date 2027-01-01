@@ -152,8 +152,9 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 	if err != nil || len(p.Sides) != 1 {
 		return out, fault.Invalid
 	}
-	from, _ := time.Parse(time.DateOnly, p.FromMonth)
-	if p.ToMonth >= from.AddDate(0, 120, 0).Format(time.DateOnly) {
+	from, _ := time.Parse(time.DateOnly, p.FirstDay)
+	to := f.To + "-01"
+	if to >= from.AddDate(0, 120, 0).Format(time.DateOnly) {
 		return out, fault.Invalid
 	}
 	err = db.InUserReport(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
@@ -165,11 +166,11 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 			return e
 		}
 		out.Name, out.Group = row.Label, row.GroupID
-		out.Months, e = q.RecipientCourse(ctx, sqlcgen.RecipientCourseParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, CurrentMonth: s.now().UTC().Format("2006-01") + "-01"})
+		out.Months, e = q.RecipientCourse(ctx, sqlcgen.RecipientCourseParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FirstDay, ToMonth: to, CurrentMonth: s.now().UTC().Format("2006-01") + "-01"})
 		if e != nil {
 			return e
 		}
-		payments, e := q.ListRecipientPayments(ctx, sqlcgen.ListRecipientPaymentsParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, AfterDate: p.AfterDate, AfterID: p.AfterID, MaxRows: p.MaxRows})
+		payments, e := q.ListRecipientPayments(ctx, sqlcgen.ListRecipientPaymentsParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FirstDay, ToMonth: to, AfterDate: p.AfterDate, AfterID: p.AfterID, MaxRows: p.MaxRows})
 		if e != nil {
 			return e
 		}

@@ -104,7 +104,7 @@ func (q *Queries) GetHouseholdMode(ctx context.Context) (string, error) {
 }
 
 const getOverviewSettings = `-- name: GetOverviewSettings :one
-SELECT s.horizon, i.id AS salary_income_id
+SELECT s.horizon, s.include_open, i.id AS salary_income_id
 FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
     AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND (a.enabled OR $1::boolean))
     AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
@@ -119,13 +119,14 @@ type GetOverviewSettingsParams struct {
 
 type GetOverviewSettingsRow struct {
 	Horizon        string
+	IncludeOpen    bool
 	SalaryIncomeID *uuid.UUID
 }
 
 func (q *Queries) GetOverviewSettings(ctx context.Context, arg GetOverviewSettingsParams) (GetOverviewSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getOverviewSettings, arg.IncludeDisabled, arg.UserID)
 	var i GetOverviewSettingsRow
-	err := row.Scan(&i.Horizon, &i.SalaryIncomeID)
+	err := row.Scan(&i.Horizon, &i.IncludeOpen, &i.SalaryIncomeID)
 	return i, err
 }
 
@@ -372,7 +373,7 @@ func (q *Queries) ListOverviewChoices(ctx context.Context, userID uuid.UUID) ([]
 
 const listRecurringIncomes = `-- name: ListRecurringIncomes :many
 
-SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, COALESCE(k.kind,'')::text AS category_kind, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
@@ -398,6 +399,7 @@ type ListRecurringIncomesRow struct {
 	ID               uuid.UUID
 	CategoryID       *uuid.UUID
 	CategoryName     string
+	CategoryKind     string
 	SpaceID          uuid.UUID
 	PersonID         *uuid.UUID
 	MemberID         *uuid.UUID
@@ -433,6 +435,7 @@ func (q *Queries) ListRecurringIncomes(ctx context.Context, arg ListRecurringInc
 			&i.ID,
 			&i.CategoryID,
 			&i.CategoryName,
+			&i.CategoryKind,
 			&i.SpaceID,
 			&i.PersonID,
 			&i.MemberID,
@@ -502,9 +505,10 @@ func (q *Queries) SetLastAmount(ctx context.Context, arg SetLastAmountParams) er
 }
 
 const setOverviewSettings = `-- name: SetOverviewSettings :exec
-INSERT INTO overview_settings (id, user_id, horizon, salary_income_id)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (user_id) DO UPDATE SET horizon = excluded.horizon, salary_income_id = excluded.salary_income_id, updated_at = now()
+INSERT INTO overview_settings (id, user_id, horizon, salary_income_id, include_open)
+VALUES ($1, $2, $3, $4, COALESCE($5::boolean, true))
+ON CONFLICT (user_id) DO UPDATE SET horizon = excluded.horizon, salary_income_id = excluded.salary_income_id,
+    include_open = COALESCE($5::boolean, overview_settings.include_open), updated_at = now()
 `
 
 type SetOverviewSettingsParams struct {
@@ -512,14 +516,17 @@ type SetOverviewSettingsParams struct {
 	UserID         uuid.UUID
 	Horizon        string
 	SalaryIncomeID *uuid.UUID
+	IncludeOpen    *bool
 }
 
+// An older client does not send include_open. Its change keeps the stored value.
 func (q *Queries) SetOverviewSettings(ctx context.Context, arg SetOverviewSettingsParams) error {
 	_, err := q.db.Exec(ctx, setOverviewSettings,
 		arg.ID,
 		arg.UserID,
 		arg.Horizon,
 		arg.SalaryIncomeID,
+		arg.IncludeOpen,
 	)
 	return err
 }
