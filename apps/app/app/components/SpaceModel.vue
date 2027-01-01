@@ -21,15 +21,26 @@ const notify = useNotify()
 const { writeModel, setAiEnabled } = useMutations()
 const status = ref<AiStatus>()
 const automationId = useId()
-const automatic = ref(true)
-const threshold = ref('')
-watchEffect(() => {
-  automatic.value = props.space.auto_apply ?? true
-  threshold.value = String(props.space.auto_apply_threshold ?? 95)
-})
+const storedThreshold = computed(() => String(props.space.auto_apply_threshold ?? 95))
+const automatic = ref(props.space.auto_apply ?? true)
+const threshold = ref(storedThreshold.value)
+const dirty = computed(
+  () => automatic.value !== (props.space.auto_apply ?? true) || threshold.value !== storedThreshold.value,
+)
+watch(
+  () => props.space,
+  (space, previous) => {
+    if (automatic.value === (previous.auto_apply ?? true)) automatic.value = space.auto_apply ?? true
+    if (threshold.value === String(previous.auto_apply_threshold ?? 95))
+      threshold.value = storedThreshold.value
+  },
+)
+const personal = computed(() => props.space.space_id === session.me?.personal_space_id)
+const automationConsent = computed(() => t('settings.ai.consentThreshold', { score: storedThreshold.value }))
+const consent = computed(() => t('settings.ai.text') + ' ' + automationConsent.value)
 const validThreshold = computed(() => /^(?:100|[1-9]?[0-9])$/.test(threshold.value))
 async function saveAutomation() {
-  if (!validThreshold.value || !props.space.enabled) return
+  if (!dirty.value || !validThreshold.value || !props.space.enabled || setAiEnabled.isLoading.value) return
   try {
     await setAiEnabled.mutateAsync({
       spaceId: props.space.space_id,
@@ -42,6 +53,7 @@ async function saveAutomation() {
     notify.failure(error)
   }
 }
+const disclosure = useModelDisclosure()
 const disclosureId = useId()
 const removeOpen = ref(false)
 watch(
@@ -78,7 +90,8 @@ const settings = computed<AiSettings>(() => {
   }
 })
 const labels = computed<AiLabels>(() => ({
-  title: t('settings.model.title'),
+  title: props.label,
+  location: t('settings.model.location'),
   person: t('settings.model.person'),
   organization: t('settings.model.organization'),
   viewer: t('settings.model.viewer'),
@@ -178,27 +191,29 @@ async function send(
 }
 </script>
 <template>
-  <div class="space-y-3 border-t py-4">
-    <h3 class="font-semibold">{{ label }}</h3>
-    <p v-if="space.confirmed && space.pending" role="status">{{ t('settings.ai.pending') }}</p>
-    <p v-if="space.destination" class="break-all">{{ labels.current }} · {{ space.destination }}</p>
+  <div class="space-y-3">
     <CustomAiSettings
+      class="[&_header]:pt-5! [&_dl]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] [&_dl]:gap-y-2 [&_dd]:text-right max-sm:[&_header_section>div]:grid-cols-1 max-sm:[&_h3+div_dl]:grid-cols-1 max-sm:[&_h3+div_dl]:gap-y-0 max-sm:[&_h3+div_dd]:mb-2 max-sm:[&_h3+div_dd]:text-left max-sm:[&_h3+div:has(dl):has(>div+div)]:grid-cols-2 max-sm:[&_div:has(>h4+span)]:flex-wrap max-sm:[&_h4:has(+span)]:order-last max-sm:[&_h4:has(+span)]:basis-full"
+      :class="{
+        '[&_header+p]:hidden [&_[data-layout-frame=models]>div:has(>h3)]:mb-0! [&_[data-layout-frame=models]>div:has(>h3)]:rounded-b-none [&_[data-layout-frame=models]>div:has(>h3)]:border-b-0':
+          space.source === 'own',
+      }"
       :settings="settings"
       :presentation="{
-        purpose: labels.editor,
-        consent: t('settings.ai.text'),
+        purpose: personal
+          ? t('settings.ai.purpose')
+          : space.enabled
+            ? t('settings.ai.unanimous')
+            : labels.editor,
+        consent,
         modelHeading: t('settings.ai.choice'),
         connect: labels.draft,
         edit: labels.draft,
         sharing: {
           heading: t('settings.ai.disclosure'),
-          sent: {
-            label: t('settings.ai.sent'),
-            items: [t('settings.ai.payments'), t('settings.ai.queries')],
-          },
-          replaced: { label: t('settings.ai.masked'), items: [t('settings.ai.identifiers')] },
-          never: { label: t('settings.ai.never'), items: [t('settings.ai.credentials')] },
-          documentation: { href: '#' + disclosureId, label: t('settings.ai.more') },
+          detailsLabel: t('settings.ai.more'),
+          ...disclosure,
+          documentation: { href: '#' + disclosureId, label: t('settings.ai.details') },
         },
       }"
       :policy="{ edit: true, allowOwn: !!space.allow_own, approve: () => true }"
@@ -215,16 +230,76 @@ async function send(
       @test="send('test', $event)"
       @remove="send('remove', $event)"
       @save="send('save', $event)"
-    />
-    <details class="text-sm text-muted-foreground">
-      <summary class="cursor-pointer py-2">{{ t('settings.ai.more') }}</summary>
-      <p :id="disclosureId" tabindex="-1">{{ t('settings.ai.text') }}</p>
-    </details>
-    <details class="text-sm text-muted-foreground">
-      <summary class="cursor-pointer py-2">{{ t('settings.ai.details') }}</summary>
+    >
+      <template v-if="space.confirmed && space.pending" #consent-status
+        ><p role="status">{{ t('settings.ai.pending') }}</p></template
+      >
+      <template #sharing-details>
+        <p>{{ t('settings.ai.text') }}</p>
+      </template>
+      <template #automation>
+        <dl
+          v-if="space.source === 'own' && space.destination"
+          class="grid gap-x-2 rounded-b-xl border border-t-0 bg-card px-5 pb-5 text-sm wrap-anywhere"
+        >
+          <dt class="text-muted-foreground">{{ t('settings.model.name') }}</dt>
+          <dd>{{ space.model }}</dd>
+          <dt class="text-muted-foreground">{{ t('settings.model.endpoint') }}</dt>
+          <dd>{{ space.destination }}</dd>
+          <dt class="text-muted-foreground">{{ labels.location }}</dt>
+          <dd>{{ t('settings.ai.world') }}</dd>
+        </dl>
+        <CustomSettingsCard
+          v-if="space.enabled && space.auto_apply !== undefined"
+          :title="t('settings.ai.automatic')"
+          :description="t('settings.ai.undo')"
+        >
+          <template #action
+            ><UiSwitch
+              v-model="automatic"
+              :disabled="setAiEnabled.isLoading.value"
+              :aria-label="t('settings.ai.automatic')"
+          /></template>
+          <form class="space-y-3" @submit.prevent="saveAutomation">
+            <CustomSettingsRow v-if="automatic">
+              <UiLabel :for="automationId">{{ t('settings.ai.threshold') }}</UiLabel>
+              <p class="text-sm text-muted-foreground">{{ t('settings.ai.below') }}</p>
+              <template #control>
+                <div class="grid w-64 max-w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+                  <input
+                    :id="automationId"
+                    v-model="threshold"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    :disabled="setAiEnabled.isLoading.value"
+                    class="w-full min-w-0 accent-primary"
+                  />
+                  <span class="font-semibold tabular-nums">{{ threshold }} %</span>
+                  <div class="flex justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{{ t('settings.ai.moreAutomatic') }}</span><span class="text-right">{{
+                      t('settings.ai.certain')
+                    }}</span>
+                  </div>
+                </div>
+              </template>
+            </CustomSettingsRow>
+            <UiButton
+              v-if="dirty"
+              class="min-h-11"
+              type="submit"
+              :disabled="!validThreshold || setAiEnabled.isLoading.value"
+              >{{ t('form.save') }}</UiButton
+            >
+          </form>
+        </CustomSettingsCard>
+      </template>
+    </CustomAiSettings>
+    <div :id="disclosureId" tabindex="-1" class="hidden text-sm text-muted-foreground target:block">
       <p>{{ t('settings.ai.identifier', { id: space.space_id }) }}</p>
       <p v-if="space.has_key">{{ t('settings.ai.supplier', { name: supplier }) }}</p>
-    </details>
+    </div>
     <template v-if="space.has_key && space.source !== 'own'">
       <p v-if="space.allow_own">{{ t('settings.ai.unreadable') }}</p>
       <UiButton variant="outline" @click="removeOpen = true">{{ labels.remove }}</UiButton>
@@ -238,6 +313,7 @@ async function send(
     </template>
     <div v-if="space.confirmed && space.automation_pending" class="space-y-2">
       <p>{{ t('settings.ai.automationPending') }}</p>
+      <p v-if="!space.automation_confirmed">{{ automationConsent }}</p>
       <UiButton
         v-if="!space.automation_confirmed"
         class="min-h-11"
@@ -246,26 +322,5 @@ async function send(
         >{{ t('settings.ai.acknowledge') }}</UiButton
       >
     </div>
-    <form
-      v-if="space.enabled && space.auto_apply !== undefined"
-      class="space-y-3"
-      @submit.prevent="saveAutomation"
-    >
-      <div class="flex min-h-11 items-center gap-3">
-        <UiSwitch :id="automationId" v-model="automatic" />
-        <UiLabel :for="automationId">{{ t('settings.ai.automatic') }}</UiLabel>
-      </div>
-      <TextField
-        v-model="threshold"
-        :label="t('settings.ai.threshold')"
-        inputmode="numeric"
-        :maxlength="3"
-        required
-        :error="validThreshold ? undefined : 'settings.ai.range'"
-      />
-      <UiButton class="min-h-11" type="submit" :disabled="!validThreshold || setAiEnabled.isLoading.value">{{
-        t('form.save')
-      }}</UiButton>
-    </form>
   </div>
 </template>

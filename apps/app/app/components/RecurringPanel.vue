@@ -6,7 +6,9 @@ defineEmits<{ edit: []; remove: []; files: [] }>()
 const { t } = useI18n()
 const { money, schedule, day } = useFormat()
 const localePath = useLocalePath()
+const categories = useCategories()
 const cost = computed(() => props.item.contract)
+const latest = computed(() => props.item.last_booking_on || cost.value?.last_charge_on)
 const readOnly = computed(() => props.item.direction === 'cost' && !cost.value)
 const history = props.item.person_id || props.item.user_id ? null : usePayments(() => props.item.id, 3)
 const session = useSessionStore()
@@ -29,7 +31,7 @@ const share = computed(() =>
       money(item.amount, item.currency)
     }}</span>
   </p>
-  <p>
+  <p class="text-sm text-muted-foreground">
     {{ schedule(item) }}
     <template v-if="item.next_due_on">
       · {{ item.direction === 'cost' ? t('recurring.sort.next') : t('recurring.expected') }}
@@ -51,9 +53,34 @@ const share = computed(() =>
   <p v-if="!sameAmount(item.full_amount, item.amount)">
     {{ t('recurring.full') }} · {{ money(item.full_amount, item.currency) }}
   </p>
-  <p v-if="item.starts_on">{{ t('recurring.starts') }} · {{ day(item.starts_on) }}</p>
-  <p v-if="cost?.renews_on">{{ t('recurring.renewal') }} · {{ day(cost.renews_on) }}</p>
-  <p v-else-if="item.ends_on">{{ t('recurring.ends') }} · {{ day(item.ends_on) }}</p>
+  <dl
+    class="divide-y text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-4 [&>div]:py-3 [&_dt]:text-muted-foreground [&_dd]:text-right [&_dd]:wrap-anywhere"
+  >
+    <div v-if="item.account">
+      <dt>{{ t('recurring.account') }}</dt>
+      <dd>{{ item.account }}</dd>
+    </div>
+    <div>
+      <dt>{{ t('recurring.sort.category') }}</dt>
+      <dd>{{ item.category_id ? categories.name(item.category_id) : t('recurring.unsorted') }}</dd>
+    </div>
+    <div v-if="item.starts_on">
+      <dt>{{ t('recurring.since') }}</dt>
+      <dd>{{ day(item.starts_on) }}</dd>
+    </div>
+    <div v-if="latest">
+      <dt>{{ t('recurring.lastPayment') }}</dt>
+      <dd>{{ day(latest) }}</dd>
+    </div>
+    <div v-if="cost?.renews_on">
+      <dt>{{ t('recurring.renewal') }}</dt>
+      <dd>{{ day(cost.renews_on) }}</dd>
+    </div>
+    <div v-else-if="item.ends_on">
+      <dt>{{ t('recurring.ends') }}</dt>
+      <dd>{{ day(item.ends_on) }}</dd>
+    </div>
+  </dl>
   <p v-if="cost?.renewal_months">{{ t('contracts.renews', cost.renewal_months) }}</p>
   <p v-if="cost?.cancel_by">{{ t('contracts.cancelBy', { date: day(cost.cancel_by) }) }}</p>
   <p v-if="cost?.price_note" class="whitespace-pre-line wrap-anywhere">{{ cost.price_note }}</p>
@@ -80,7 +107,7 @@ const share = computed(() =>
     <p
       v-for="row in history.data.value?.pages[0]?.items.slice(0, 3)"
       :key="row.id"
-      class="flex flex-wrap justify-between"
+      class="flex flex-wrap justify-between border-b py-2 text-sm"
     >
       {{ day(row.booking_date) }} <SignedAmount :amount="row.amount" :currency="row.currency" />
     </p>
@@ -88,7 +115,11 @@ const share = computed(() =>
       t('payments.history')
     }}</NuxtLink>
   </section>
-  <UiButton v-if="!readOnly" variant="outline" @click="$emit('remove')"
+  <UiButton
+    v-if="!readOnly"
+    variant="ghost"
+    class="text-destructive hover:text-destructive"
+    @click="$emit('remove')"
     >{{ cost ? t('contracts.delete.action') : t('recurring.remove')
     }}<span class="sr-only">{{ item.name }}</span></UiButton
   >

@@ -30,6 +30,10 @@ func TestFilteredAverages(t *testing.T) {
 		Accounts: []sqlcgen.ListAccountsRow{{ID: id, Name: "Box"}, {ID: other, Name: "Cash"}},
 		States:   []State{last, saving, first},
 	}
+	page := group(Signals{Receipts: []State{first}, Estimates: []State{saving}}, Filter{Scope: Person, Layout: "page"})
+	if len(page.Page) != 0 || len(page.Confirmed) != 1 || page.Confirmed[0].Income.FloatString(2) != "14.08" {
+		t.Fatal("only confirmed household shares contribute to personal page totals")
+	}
 	personal := group(in, Filter{Scope: Person, Sort: "name", Account: &id})
 	if len(personal.Groups) != 1 || personal.Groups[0].Items[0].Name != "A" || personal.Totals[0].Fixed.FloatString(2) != "28.16" {
 		t.Fatal("expected twice the displayed fortnightly share")

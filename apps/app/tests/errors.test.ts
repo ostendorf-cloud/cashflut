@@ -14,6 +14,7 @@ describe('errorMessage', () => {
     ['account_already_in_household', 'errors.code.accountAlreadyInHousehold'],
     ['account_connected', 'errors.code.accountConnected'],
     ['not_manager', 'errors.code.notManager'],
+    ['shares_changed', 'errors.code.sharesChanged'],
     ['shares_exceed', 'errors.code.sharesExceed'],
     ['household_exists', 'errors.code.householdExists'],
     ['application_exists', 'errors.code.applicationExists'],

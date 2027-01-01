@@ -70,6 +70,7 @@ func New(pool, storage *pgxpool.Pool, policy config.AI, key []byte, executor ai.
 
 // Space describes the effective recipient and the current consent of a member.
 type Space struct {
+	household                                            bool
 	AutoApply                                            bool
 	Threshold                                            int
 	AutomationConfirmed, AutomationPending               bool
@@ -130,14 +131,15 @@ func (s *Service) change(ctx context.Context, user, id uuid.UUID, fn operation) 
 			}
 			return fmt.Errorf("lock space: %w", err)
 		}
-		if _, err := q.GetOwnSpace(ctx, sqlcgen.GetOwnSpaceParams{ID: id, UserID: user}); err != nil {
+		membership, err := q.GetOwnSpace(ctx, sqlcgen.GetOwnSpaceParams{ID: id, UserID: user})
+		if err != nil {
 			if db.IsNoRows(err) {
 				return fault.NotFound
 			}
 			return fmt.Errorf("check membership: %w", err)
 		}
-		var err error
 		out, err = s.current(ctx, q, id)
+		out.household = membership.Kind == "household"
 		if err != nil || fn == nil {
 			return err
 		}
@@ -300,16 +302,6 @@ func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool, autoA
 		if on && o.Pending {
 			return unconfirmed
 		}
-		if !on {
-			rev := uuid.Must(uuid.NewV7())
-			d, err := q.ReadDisclosure(ctx, id)
-			if err != nil {
-				return fmt.Errorf("read revision: %w", err)
-			}
-			if err := q.ReplaceDisclosure(ctx, sqlcgen.ReplaceDisclosureParams{ID: uuid.Must(uuid.NewV7()), SpaceID: id, Revision: &rev, Identity: d.DisclosureIdentity}); err != nil {
-				return fmt.Errorf("withdraw consent: %w", err)
-			}
-		}
 		if autoApply != nil || threshold != nil {
 			params := sqlcgen.SetAutomationParams{SpaceID: id, Active: autoApply}
 			if threshold != nil {
@@ -322,6 +314,20 @@ func (s *Service) Switch(ctx context.Context, user, id uuid.UUID, on bool, autoA
 			if err := q.SetAutomation(ctx, params); err != nil {
 				return fmt.Errorf("save automatic sorting settings: %w", err)
 			}
+		}
+		renew := o.household && threshold != nil && *threshold != o.Threshold
+		if !on || renew {
+			rev := uuid.Must(uuid.NewV7())
+			d, err := q.ReadDisclosure(ctx, id)
+			if err != nil {
+				return fmt.Errorf("read revision: %w", err)
+			}
+			if err := q.ReplaceDisclosure(ctx, sqlcgen.ReplaceDisclosureParams{ID: uuid.Must(uuid.NewV7()), SpaceID: id, Revision: &rev, Identity: d.DisclosureIdentity}); err != nil {
+				return fmt.Errorf("renew disclosure: %w", err)
+			}
+		}
+		if on && renew {
+			return nil
 		}
 		return switchModel(ctx, q, id, on)
 	})

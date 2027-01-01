@@ -93,14 +93,15 @@ const euro = 'EUR'
         }}</UiButton>
         <template v-else>
           <span>{{ t('repayment.history', { count: s.confirmations }) }}</span>
-          <UiButton
-            variant="outline"
+          <UiSwitch
+            :model-value="s.enabled"
+            :aria-label="t('repayment.automaticSwitch', { payer: s.payer, area: area(s.space_id) })"
             :disabled="busy || (!s.enabled && s.confirmations < 3)"
-            @click="
-              save({ kind: 'payer', input: { space_id: s.space_id, payer: s.payer, enabled: !s.enabled } })
+            @update:model-value="
+              (enabled: boolean) =>
+                !busy && save({ kind: 'payer', input: { space_id: s.space_id, payer: s.payer, enabled } })
             "
-            >{{ s.enabled ? t('repayment.disable') : t('repayment.enable') }}</UiButton
-          >
+          />
         </template>
       </div>
       <UiButton v-if="settings.hasNextPage.value" variant="outline" @click="settings.loadNextPage()">{{

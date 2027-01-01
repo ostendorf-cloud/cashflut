@@ -151,12 +151,7 @@ const viewOptions = computed(() => [
       </p>
 
       <p v-if="shown.balance !== null && !last">{{ t('forecast.coverage', { count: shown.full_months }) }}</p>
-      <NuxtLink
-        v-if="shown.suggest_income"
-        class="underline"
-        :to="localePath({ path: '/contracts', query: { view, currency, suggestions: 'income' } })"
-        >{{ t('forecast.review') }}</NuxtLink
-      >
+      <ForecastIncomeReview v-if="shown.suggest_income" :currency="currency" :view="view" />
       <template v-if="shown.months.length > 0 && shown.balance !== null">
         <div class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <ForecastCourse

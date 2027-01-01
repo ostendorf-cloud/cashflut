@@ -119,6 +119,7 @@ let receipts: Schemas['RecurringRow'][] = []
 let reports = false
 let state: State = seed(Date.now())
 let claim: { household: NonNullable<State['household']>; invitation: string; target: string } | undefined
+let otherApproval: string | undefined
 let counter = 5000
 let sent: unknown = null
 /** While set, the next syncs answer that the limit is reached. */
@@ -632,6 +633,7 @@ function act(action: string) {
     dismissedIncome = []
     receipts = []
     reports = false
+    otherApproval = undefined
     state = seed(Date.now())
     limited = null
     failing = false
@@ -680,6 +682,59 @@ function act(action: string) {
       },
     ]
   }
+  if (action === 'household-picture') {
+    for (const a of state.accounts.filter((a) => a.space.id === householdSpace.id)) {
+      a.shares.forEach((share, i) => (share.percent = i ? '40.00' : '60.00'))
+      a.my_share_percent = '60.00'
+      a.unassigned_percent = '0'
+    }
+  }
+  if (action === 'contracts-picture') {
+    act('short-history')
+    act('mixed-income')
+    const now = new Date()
+    for (const contract of state.contracts.filter((c) => !c.ended)) {
+      for (let month = 1; month <= 3; month++) {
+        const booking_date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - month, 1))
+          .toISOString()
+          .slice(0, 10)
+        if (month === 1) contract.last_charge_on = booking_date
+        state.transactions.push({
+          ...state.transactions[0]!,
+          id: id(counter++),
+          account_id: contract.account_id,
+          space_id: contract.space_id,
+          booking_date,
+          amount: '-' + contract.amount,
+          recurring_link: {
+            income: false,
+            target_id: contract.id,
+            name: contract.name,
+            explicit: true,
+            active: true,
+            due_on: booking_date,
+          },
+        })
+      }
+    }
+    receipts.push(...receipts.map((row) => ({ ...row, id: id(counter++), estimate: false, name: 'Salary' })))
+    const cost = state.suggestions.pop()!
+    state.rejections.push({ ...cost, suggestion: cost })
+    dismissedIncome = [
+      { ...receipts[0]!, id: id(counter++), name: 'Earlier salary', counterparty_name: 'Earlier employer' },
+    ]
+  }
+  if (action === 'joint-only' || action === 'mixed-income') {
+    const joint = {
+      ...receipts[0]!,
+      id: id(counter++),
+      name: 'Joint rent',
+      account_id: id(103),
+      account: 'Joint account',
+    }
+    receipts = action === 'joint-only' ? [joint] : [...receipts, joint]
+  }
+  if (action === 'contributions') counting = 'contributions'
   if (action === 'shared-income') {
     const account = state.accounts.find((a) => a.id === id(103))!
     const income: Schemas['RecurringRow'] = {
@@ -803,16 +858,29 @@ function act(action: string) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
   }
+  if (action === 'other-member') {
+    const home = state.ai.spaces.find((s) => s.space_id === householdSpace.id)!
+    if (home.confirmed && home.automation_confirmed) otherApproval = home.revision
+    Object.assign(home, { confirmed: false, automation_confirmed: false })
+  }
+  if (action === 'member-approves') {
+    const home = state.ai.spaces.find((s) => s.space_id === householdSpace.id)!
+    if (home.confirmed) Object.assign(home, { pending: false, enabled: true, automation_pending: false })
+  }
   if (action === 'operator-model') {
     state.ai.spaces.forEach((space, index) =>
       Object.assign(space, {
         source: 'operator',
+        auto_apply: true,
+        auto_apply_threshold: 95,
+        destination: 'https://ai.example.com/v1',
         revision: id(810 + index),
         provider: 'openai',
         model: state.ai.model,
         allow_operator: true,
         allow_own: true,
         confirmed: index === 0,
+        pending: index !== 0,
         enabled: index === 0,
       }),
     )
@@ -927,6 +995,19 @@ createServer(async (request, response) => {
       return send(response, 201, state.household)
     }
     if (!state.household || item !== state.household.id) return problem(response, 404, 'not_found')
+    if (action === 'shares') {
+      for (const row of body.accounts as Schemas['AccountSplit'][]) {
+        const account = state.accounts.find((a) => a.id === row.account_id)!
+        account.shares = state.household.members.map((m) => ({
+          ...m,
+          percent: row.shares.find((s) => s.user_id === m.user_id)!.percent,
+        }))
+        account.person_shares = row.person_shares
+        account.my_share_percent = account.shares.find((s) => s.user_id === alex.user_id)!.percent
+        account.unassigned_percent = '0'
+      }
+      return send(response, 204)
+    }
     if (action === 'comparison')
       return send(
         response,
@@ -970,7 +1051,9 @@ createServer(async (request, response) => {
           updated_at: new Date().toISOString(),
         })
       } else if (method === 'PUT') {
-        Object.assign(people.find((p) => p.id === sub) ?? {}, body)
+        const person = people.find((p) => p.id === sub)
+        if (!person || body.updated_at !== person.updated_at) return problem(response, 400, 'invalid_request')
+        Object.assign(person, body, { updated_at: new Date().toISOString() })
         const booking = state.transactions.find((t) => t.id === body.transaction_id)
         if (booking) {
           booking.matched_person_id = sub
@@ -1120,7 +1203,7 @@ createServer(async (request, response) => {
     }
     return send(response, 204)
   }
-  if (resource === 'recurring') {
+  if (resource === 'recurring' || (resource === 'exports' && item === 'recurring')) {
     const q = url.searchParams
     const household = q.get('view') === 'household'
     const demo = state.contracts.some((c) => c.id === id(813))
@@ -1144,6 +1227,7 @@ createServer(async (request, response) => {
         category: '',
         estimate: false,
         full_amount: c.amount,
+        starts_on: state.transactions.findLast((t) => t.recurring_link?.target_id === c.id)?.booking_date,
         amount: household ? c.amount : c.my_amount,
         household_destination_id: c.id === id(813) ? id(103) : undefined,
         monthly: c.id === id(812) ? (household ? '20.00' : '10.00') : household ? c.amount : c.my_amount,
@@ -1207,8 +1291,10 @@ createServer(async (request, response) => {
       ...receipts
         .filter(
           (r) =>
-            !household ||
-            state.accounts.some((a) => a.id === r.account_id && a.space.id === householdSpace.id),
+            (!household && counting !== 'contributions') ||
+            state.accounts.some(
+              (a) => a.id === r.account_id && (a.space.id === householdSpace.id) === household,
+            ),
         )
         .map((r) => ({
           ...r,
@@ -1222,8 +1308,21 @@ createServer(async (request, response) => {
         (!q.get('category') || (row.category_id ?? 'unsorted') === q.get('category')),
     )
     const rows = entries
+      .filter(
+        (row) =>
+          household ||
+          q.get('layout') !== 'page' ||
+          ('household_destination_id' in row && row.household_destination_id) ||
+          !state.accounts.some((a) => a.id === row.account_id && a.space.id === householdSpace.id),
+      )
       .filter((row) => !q.get('direction') || row.direction === q.get('direction'))
       .sort((a, b) => a.direction.localeCompare(b.direction) || a.next_due_on.localeCompare(b.next_due_on))
+    if (resource === 'exports') {
+      response.writeHead(200, { 'Content-Type': 'text/csv' })
+      return response.end(
+        ['direction,name', ...rows.map((row) => [row.direction, row.name].join(','))].join('\n'),
+      )
+    }
     const sum = (direction: string) =>
       entries
         .filter((r) => !r.estimate && r.direction === direction)
@@ -1261,7 +1360,7 @@ createServer(async (request, response) => {
               interval: first.interval,
               amount: first.amount,
               monthly: first.monthly,
-              items: receipts,
+              items: rows.filter((row) => row.direction === 'income'),
             },
           ]
         : [],
@@ -1276,12 +1375,10 @@ createServer(async (request, response) => {
             },
           ]
         : [],
-      dismissed: dismissedIncome,
+      dismissed: dismissedIncome.filter((r) =>
+        state.accounts.some((a) => a.id === r.account_id && (a.space.id === householdSpace.id) === household),
+      ),
     })
-  }
-  if (resource === 'exports' && item === 'recurring') {
-    response.writeHead(200, { 'Content-Type': 'text/csv' })
-    return response.end('direction,name\nincome,Salary')
   }
   if (resource === 'overview') {
     const month = url.searchParams.get('month')!
@@ -1915,7 +2012,14 @@ createServer(async (request, response) => {
     if (short) {
       for (const entry of forecast.currencies) {
         Object.assign(entry, {
-          suggest_income: receipts.some((r) => r.estimate && r.currency === entry.currency),
+          suggest_income: receipts.some(
+            (r) =>
+              r.estimate &&
+              r.currency === entry.currency &&
+              (view === 'household'
+                ? r.account_id === id(103)
+                : counting === 'share' || r.account_id !== id(103)),
+          ),
           schedule: [],
           receipts_per_month: undefined,
           full_months: 1,
@@ -2209,10 +2313,41 @@ createServer(async (request, response) => {
     if (sub === 'model' && method === 'DELETE') {
       return send(response, 200, Object.assign(space, { revision: id(900), has_key: false, source: 'none' }))
     }
-    if (sub === 'confirmation')
-      return send(response, 200, Object.assign(space, { confirmed: true, enabled: !space.pending }))
+    if (sub === 'confirmation') {
+      if (
+        item === householdSpace.id &&
+        otherApproval &&
+        body.revision === otherApproval &&
+        body.acknowledge_automation
+      )
+        Object.assign(space, { pending: false, automation_pending: false })
+      return send(
+        response,
+        200,
+        Object.assign(space, {
+          confirmed: true,
+          automation_confirmed: body.acknowledge_automation === true,
+          enabled: !space.pending,
+        }),
+      )
+    }
     if (body.enabled && !state.ai.available) return problem(response, 409, 'ai_unavailable')
-    space.enabled = Boolean(body.enabled)
+    if (typeof body.auto_apply === 'boolean') space.auto_apply = body.auto_apply
+    if (
+      typeof body.auto_apply_threshold === 'number' &&
+      body.auto_apply_threshold !== space.auto_apply_threshold
+    ) {
+      space.auto_apply_threshold = body.auto_apply_threshold
+      if (item === householdSpace.id)
+        Object.assign(space, {
+          revision: id(counter++),
+          confirmed: false,
+          pending: true,
+          automation_confirmed: false,
+          automation_pending: true,
+        })
+    }
+    space.enabled = Boolean(body.enabled) && !space.pending
     return send(response, 200, space)
   }
   if (resource === 'transactions' && action === 'category-suggestion') {
@@ -2583,7 +2718,18 @@ createServer(async (request, response) => {
     }
     return send(response, 204)
   }
-  if (resource === 'bank-logos' || resource === 'account-pictures') {
+  if (resource === 'household-people' && action === 'picture') {
+    const person = state.household?.people?.find((p) => p.id === item)
+    if (!person) return problem(response, 404, 'not_found')
+    if (method === 'DELETE') delete person.picture_id
+    else person.picture_id = id(counter++)
+    return send(response, 204)
+  }
+  if (
+    resource === 'household-person-pictures' ||
+    resource === 'bank-logos' ||
+    resource === 'account-pictures'
+  ) {
     response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
     return response.end(item === brokenLogo ? 'no picture' : logo)
   }

@@ -16,6 +16,10 @@ const shared = computed(() => props.account.space.kind === 'household')
 const manager = computed(() => props.account.managed_by.user_id === session.me?.id)
 const members = computed(() => household.data.value?.members ?? [])
 
+const accounts = useAccountsQuery()
+const sharedAccounts = computed(
+  () => accounts.data.value?.items.filter((a) => a.space.id === props.account.space.id) ?? [],
+)
 const sharesOpen = ref(false)
 const assignOpen = ref(false)
 const takeBackOpen = ref(false)
@@ -75,10 +79,21 @@ const euro = 'EUR'
           >
         </dl>
         <div class="flex flex-wrap gap-2">
+          <div v-if="accounts.isLoading.value || household.isLoading.value" role="status">
+            <span class="sr-only">{{ t('states.loading') }}</span><UiSkeleton class="h-11 w-36" />
+          </div>
+          <div v-else-if="accounts.error.value || household.error.value" role="alert">
+            <p>{{ t('states.error.title') }}</p>
+            <UiButton
+              variant="outline"
+              @click="accounts.error.value ? accounts.refetch() : household.refetch()"
+              >{{ t('states.error.retry') }}</UiButton
+            >
+          </div>
           <UiButton
-            v-if="session.household"
+            v-else-if="session.household"
             class="max-md:h-11"
-            :disabled="members.length === 0"
+            :disabled="members.length === 0 || !sharedAccounts.length"
             @click="sharesOpen = true"
           >
             {{ t('account.shares.action') }}
@@ -103,11 +118,11 @@ const euro = 'EUR'
 
       <template v-if="session.household">
         <SharesDialog
+          v-if="household.data.value && shared"
           v-model:open="sharesOpen"
-          :account="account"
-          :household-id="session.household.id"
-          :members="members"
-          :people="household.data.value?.people ?? []"
+          :account-id="account.id"
+          :accounts="sharedAccounts"
+          :household="household.data.value"
         />
         <ConfirmDialog
           v-model:open="assignOpen"

@@ -37,11 +37,12 @@ type Entry struct {
 
 // Cadence separates currency and direction as well as the schedule.
 type Cadence struct {
-	Income   bool
-	Currency string
-	Interval Interval
-	Unit     string
-	Count    int32
+	summaryOnly bool
+	Income      bool
+	Currency    string
+	Interval    Interval
+	Unit        string
+	Count       int32
 }
 
 // Group sums displayed amounts within a cadence.
@@ -166,6 +167,9 @@ func group(in Signals, f Filter) Report {
 	confirmed := map[string]*Average{}
 	for _, r := range in.Dismissed {
 		a, ok := accounts[r.AccountID]
+		if f.Layout == "page" && f.Scope == Person && a.SpaceKind == "household" {
+			continue
+		}
 		if f.Direction == "cost" || !ok || (f.Category != "" && (f.Layout != "page" || f.Category != "unsorted")) || f.Scope == Person && rat(a.MySharePercent).Sign() == 0 {
 			continue
 		}
@@ -174,6 +178,8 @@ func group(in Signals, f Filter) Report {
 		}
 	}
 	add := func(state State, income, estimate bool) {
+		// Shared payments still contribute to the personal figures in share mode.
+		sharedOnly := f.Layout == "page" && f.Scope == Person && state.Household && state.HouseholdDestination == nil
 		if state.Ended || f.Account != nil && *f.Account != state.AccountID || f.Scope == Household && !state.Household {
 			return
 		}
@@ -202,7 +208,7 @@ func group(in Signals, f Filter) Report {
 			return
 		}
 		if state.final(state.NextDue()) {
-			if f.Layout == "page" && !income && !estimate && f.Direction != "income" {
+			if !sharedOnly && f.Layout == "page" && !income && !estimate && f.Direction != "income" {
 				out.PaidUpContractIDs = append(out.PaidUpContractIDs, state.ID)
 			}
 			return
@@ -210,13 +216,13 @@ func group(in Signals, f Filter) Report {
 		e.Monthly = round2(new(big.Rat).Quo(new(big.Rat).Mul(part, state.perYear()), big.NewRat(12, 1)))
 		if !estimate {
 			sumEntry(confirmed, e, income)
-		} else if confirmed[state.Currency] == nil {
+		} else if !sharedOnly && confirmed[state.Currency] == nil {
 			confirmed[state.Currency] = &Average{state.Currency, new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
 		}
-		if income && f.Direction == "cost" || !income && f.Direction == "income" {
+		if (sharedOnly && (!f.ReportEUR || estimate)) || income && f.Direction == "cost" || !income && f.Direction == "income" {
 			return
 		}
-		key := Cadence{income, state.Currency, state.Interval, state.IntervalUnit, state.IntervalCount}
+		key := Cadence{summaryOnly: sharedOnly, Income: income, Currency: state.Currency, Interval: state.Interval, Unit: state.IntervalUnit, Count: state.IntervalCount}
 		g := groups[key]
 		if g == nil {
 			g = &Group{Cadence: key, Amount: new(big.Rat), Monthly: new(big.Rat)}
@@ -309,7 +315,9 @@ func (r *Report) value(ctx context.Context, q *sqlcgen.Queries, today time.Time,
 	if err := batch.Value(ctx, q); err != nil {
 		return err
 	}
-	hidden := func(g *Group) bool { return g.Income && direction == "cost" || !g.Income && direction == "income" }
+	hidden := func(g *Group) bool {
+		return g.summaryOnly || g.Income && direction == "cost" || !g.Income && direction == "income"
+	}
 	totals, confirmed := map[string]*Average{}, map[string]*Average{}
 	for _, g := range r.Groups {
 		for _, e := range g.Items {

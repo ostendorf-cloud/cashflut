@@ -44,29 +44,59 @@ const settings = computed(() => query.data.value)
 // The choices hold for every device, so they also show on a browser that cannot receive a message.
 const offered = computed(() => config.status.value !== 'pending' && config.data.value?.public_key !== null)
 
+const groups = [
+  { title: 'settings.notifications.bank', rows: kinds.slice(0, 2) },
+  { title: 'settings.notifications.charges', rows: kinds.slice(2, 5) },
+  { title: 'settings.notifications.deadlines', rows: kinds.slice(5) },
+]
 const amount = ref('')
-const amountError = ref<string>()
+const dirty = ref(false)
+const amountError = ref('')
+const saving = reactive(new Set<Kind>())
 watch(
   () => settings.value?.low_leftover_below,
   (value) => {
-    if (value !== undefined) amount.value = amountInput(locale.value, value)
+    if (value !== undefined && !dirty.value) amount.value = amountInput(locale.value, value)
   },
   { immediate: true },
 )
 
-async function save(change: Schemas['PushSettingsInput'], done?: string) {
+// Blur fires before the adjacent switch click. Queue partial writes without disabling other controls.
+const write = notificationWriter((change) => setPushSettings.mutateAsync(change))
+async function toggle(kind: Kind, value: boolean) {
+  if (saving.has(kind)) return
+  saving.add(kind)
   try {
-    await setPushSettings.mutateAsync(change)
-    if (done) notify.success(t(done))
+    await write({ [kind]: value })
+  } catch (error) {
+    notify.failure(error)
+  } finally {
+    saving.delete(kind)
+  }
+}
+function editAmount() {
+  dirty.value = true
+  amountError.value = ''
+}
+async function saveAmount() {
+  if (!dirty.value) return
+  const input = amount.value
+  const value = parseEnteredAmount(locale.value, input)
+  if (value === null) {
+    amountError.value = t('settings.notifications.kinds.amountError')
+    return
+  }
+  amountError.value = ''
+  try {
+    await write({ low_leftover_below: value })
+    if (amount.value === input) {
+      dirty.value = false
+      amount.value = amountInput(locale.value, value)
+    }
+    notify.success(t('settings.notifications.kinds.saved'))
   } catch (error) {
     notify.failure(error)
   }
-}
-
-async function saveAmount() {
-  const value = parseEnteredAmount(locale.value, amount.value)
-  amountError.value = value === null ? 'settings.notifications.kinds.amountError' : undefined
-  if (value !== null) await save({ low_leftover_below: value }, 'settings.notifications.kinds.saved')
 }
 </script>
 
@@ -74,6 +104,7 @@ async function saveAmount() {
   <CustomSettingsNotifications
     :labels="{
       ...settingsLabels[locale],
+      notifications: t('settings.notifications.device'),
       browser: t('settings.notifications.label'),
       unsupported: line ? t(line, { product }) : t('states.loading'),
       denied: t('settings.notifications.denied', { product }),
@@ -85,58 +116,57 @@ async function saveAmount() {
     :success="t('settings.notifications.text', { product })"
     :error="failed ? t('settings.notifications.failed', { product }) : undefined"
     @update:model-value="set"
+  />
+  <div
+    v-if="offered"
+    role="group"
+    :aria-label="t('settings.notifications.kinds.title')"
+    class="mt-4 grid gap-4"
   >
-    <div v-if="offered" role="group" aria-labelledby="notification-kinds" class="mt-2 flex flex-col gap-3">
-      <h3 id="notification-kinds" class="font-medium">{{ t('settings.notifications.kinds.title') }}</h3>
-      <p class="text-muted-foreground text-sm">{{ t('settings.notifications.kinds.text') }}</p>
-      <div v-if="!settings && query.status.value !== 'error'" role="status">
-        <span class="sr-only">{{ t('states.loading') }}</span>
-        <UiSkeleton class="h-64" />
-      </div>
-      <UiAlert v-else-if="!settings" variant="destructive" role="alert">
-        <UiAlertDescription>
-          <p>{{ t('settings.notifications.kinds.failed') }}</p>
-          <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
-            {{ t('states.error.retry') }}
-          </UiButton>
-        </UiAlertDescription>
-      </UiAlert>
-      <template v-else>
-        <div v-for="entry in kinds" :key="entry.kind" class="flex flex-col gap-2">
-          <div class="flex min-h-11 items-center gap-3">
-            <UiSwitch
-              :id="`notify-${entry.kind}`"
-              :model-value="settings[entry.kind]"
-              :disabled="setPushSettings.isLoading.value"
-              @update:model-value="(value: boolean) => save({ [entry.kind]: value })"
-            />
-            <UiLabel :for="`notify-${entry.kind}`" class="font-normal">{{ t(entry.label) }}</UiLabel>
-          </div>
-          <form
-            v-if="entry.kind === 'low_leftover'"
-            class="flex flex-col items-start gap-2"
-            novalidate
-            @submit.prevent="saveAmount"
-          >
-            <TextField
-              v-model="amount"
-              class="w-full max-w-sm"
-              inputmode="decimal"
-              :label="t('settings.notifications.kinds.amount')"
-              :hint="t('settings.notifications.kinds.amountHint')"
-              :error="amountError"
-            />
-            <UiButton
-              type="submit"
-              variant="outline"
-              class="max-md:h-11"
-              :disabled="setPushSettings.isLoading.value"
-            >
-              {{ t('settings.notifications.kinds.save') }}
-            </UiButton>
-          </form>
-        </div>
-      </template>
+    <div v-if="!settings && query.status.value !== 'error'" role="status">
+      <span class="sr-only">{{ t('states.loading') }}</span>
+      <UiSkeleton class="h-64" />
     </div>
-  </CustomSettingsNotifications>
+    <UiAlert v-else-if="!settings" variant="destructive" role="alert">
+      <UiAlertDescription>
+        <p>{{ t('settings.notifications.kinds.failed') }}</p>
+        <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
+          {{ t('states.error.retry') }}
+        </UiButton>
+      </UiAlertDescription>
+    </UiAlert>
+    <template v-else>
+      <CustomSettingsCard v-for="group in groups" :key="group.title" :title="t(group.title)">
+        <CustomSettingsRow v-for="entry in group.rows" :key="entry.kind">
+          <label class="text-sm font-medium" :for="'notify-' + entry.kind">{{ t(entry.label) }}</label>
+          <p v-if="entry.kind === 'consent_ending'" class="text-sm text-muted-foreground">
+            {{ t('settings.notifications.kinds.advance') }}
+          </p>
+          <template v-if="entry.kind === 'low_leftover'">
+            <label for="threshold" class="block text-sm text-muted-foreground">{{
+              t('settings.notifications.kinds.amount')
+            }}</label>
+            <p class="text-xs text-muted-foreground">{{ t('settings.notifications.kinds.text') }}</p>
+            <p v-if="amountError" role="alert" class="text-sm text-destructive">{{ amountError }}</p>
+          </template>
+          <template #control>
+            <UiInput
+              v-if="entry.kind === 'low_leftover'"
+              id="threshold"
+              v-model="amount"
+              class="w-24 max-w-[calc(100%-3rem)] text-right tabular-nums"
+              inputmode="decimal"
+              :aria-invalid="!!amountError"
+              @update:model-value="editAmount"
+              @blur="saveAmount" />
+            <UiSwitch
+              :id="'notify-' + entry.kind"
+              :model-value="settings[entry.kind]"
+              :disabled="saving.has(entry.kind)"
+              @update:model-value="(value: boolean) => toggle(entry.kind, value)"
+          /></template>
+        </CustomSettingsRow>
+      </CustomSettingsCard>
+    </template>
+  </div>
 </template>

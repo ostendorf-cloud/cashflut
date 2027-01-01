@@ -103,7 +103,7 @@ export function commonShare(accounts: Schemas['Account'][], line: Schemas['House
   const shares = accounts.map((account) =>
     line.user_id
       ? account.shares.find((s) => s.user_id === line.user_id)?.percent
-      : account.person_shares?.find((s) => s.person_id === line.person_id)?.percent,
+      : (account.person_shares?.find((s) => s.person_id === line.person_id)?.percent ?? '0'),
   )
   const first = shares[0]
   return first && shares.every((s) => s && sameAmount(first, s)) ? first : undefined

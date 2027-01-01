@@ -742,6 +742,19 @@ func TestOwnHouseholdModel(t *testing.T) {
 		t.Fatal("wrong sorting defaults")
 	}
 	b.do(http.MethodPut, path, map[string]any{"enabled": true, "auto_apply": false, "auto_apply_threshold": 0}, 200, &saved)
+	if saved.Enabled || !*saved.Pending || *saved.Confirmed || *saved.Revision == confirm["revision"] {
+		t.Fatal("a new household threshold needs fresh consent")
+	}
+	a.refused(http.MethodPut, path+"/confirmation", confirm, 409, "ai_changed")
+	confirm["revision"] = *saved.Revision
+	a.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
+	if saved.Enabled || !*saved.Pending {
+		t.Fatal("one member approved for both")
+	}
+	b.do(http.MethodPut, path+"/confirmation", confirm, 200, &saved)
+	if !saved.Enabled || *saved.Pending {
+		t.Fatal("second approval did not enable the model")
+	}
 	a.do(http.MethodPut, path, map[string]bool{"enabled": true}, 200, &saved)
 	if *saved.AutoApply || *saved.AutoApplyThreshold != 0 {
 		t.Fatal("legacy update reset automation settings")

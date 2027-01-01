@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { groupedPayments, paymentRows, type PaymentRow } from '../app/utils/recurring'
+import {
+  combinedSuggestions,
+  groupedPayments,
+  matchesSpace,
+  paymentRows,
+  type PaymentRow,
+} from '../app/utils/recurring'
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
@@ -271,4 +277,35 @@ describe('grouped household payments', () => {
       { id: 'b', amount_eur: total, monthly_eur: total, parts },
     ])
   })
+})
+
+it('separates active, ended and suggested items independently of counting', () => {
+  const items = ['home', 'own', 'own', 'home']
+  for (const view of ['person', 'household']) {
+    expect(items.filter((id) => matchesSpace(id, 'home', view))).toEqual(
+      view === 'person' ? ['own', 'own'] : ['home', 'home'],
+    )
+  }
+  expect(matchesSpace('own', undefined, 'person')).toBe(true)
+})
+
+it('counts pending and hidden income and costs separately in each space', () => {
+  const costs = [
+    { space: 'own', hidden: false },
+    { space: 'home', hidden: true },
+    { space: 'own', hidden: true },
+  ]
+  const income = [
+    { space: 'home', hidden: false },
+    { space: 'own', hidden: false },
+    { space: 'own', hidden: true },
+  ]
+  const count = (view: string, hidden: boolean) => {
+    const visible = (item: (typeof costs)[number]) =>
+      item.hidden === hidden && matchesSpace(item.space, 'home', view)
+    return combinedSuggestions(costs.filter(visible), income.filter(visible)).length
+  }
+  expect([count('person', false), count('person', true)]).toEqual([2, 2])
+  expect([count('household', false), count('household', true)]).toEqual([1, 1])
+  expect(matchesSpace('own', undefined, 'person')).toBe(true)
 })

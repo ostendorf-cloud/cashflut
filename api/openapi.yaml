@@ -296,6 +296,46 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  "/v1/households/{id}/shares":
+    patch:
+      operationId: "updateHouseholdShares"
+      security:
+        - session: []
+          csrf: []
+      tags: ["households"]
+      summary: "Replace shares on shared accounts"
+      description: "Any member can replace allocations together. Include every member and household person once per account, including zero shares. Totals must equal 100 percent. Include the original shares for each account. If any split has changed, the server returns shares_changed and saves nothing. No account moves."
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          description: "The id."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/HouseholdSharesInput"
+      responses:
+        "204":
+          description: "All allocations were saved."
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
   "/v1/households/{id}/people/{person_id}/remove":
     post:
       operationId: "removeHouseholdPerson"
@@ -8988,7 +9028,7 @@ components:
     ProblemCode:
       type: "string"
       description: "The stable name of an error."
-      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "document_manager_required", "confirm_document_transfer", "documents_changed", "balance_conflict", "arrangement_conflict", "not_manager", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
+      enum: ["invalid_request", "unauthenticated", "forbidden", "not_found", "method_not_allowed", "too_large", "rate_limited", "internal", "unavailable", "household_exists", "account_already_in_household", "account_connected", "document_manager_required", "confirm_document_transfer", "documents_changed", "balance_conflict", "arrangement_conflict", "not_manager", "shares_changed", "shares_exceed", "application_exists", "application_in_use", "application_missing", "application_rejected", "connection_not_active", "sync_limit_reached", "bank_unavailable", "bank_rate_limited", "account_depot_linked", "depot_busy", "depot_part_linked", "depot_part_unavailable", "depot_currency_mismatch", "depot_kind_mismatch", "depot_account_unavailable", "depot_unavailable", "depot_rate_limited", "account_exists", "transaction_not_manual", "preview_changed", "import_balance_conflict", "import_unreadable", "import_wrong_account", "import_too_many_rows", "category_in_use", "category_fixed", "limit_reached", "budget_exists", "goal_account_used", "project_closed", "ai_unavailable", "ai_switched_off", "ai_changed", "ai_forbidden", "ai_limit", "ai_unconfirmed", "question_running", "tax_mark_exists", "tax_kind_exists", "tax_kind_in_use", "file_type_unsupported", "file_storage_unavailable", "interest_term_overlaps"]
     Problem:
       type: "object"
       description: "An error, as application/problem+json."
@@ -10373,6 +10413,54 @@ components:
           description: "The share in percent."
           pattern: "^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$"
           examples: ["50.00"]
+    HouseholdSharesInput:
+      type: "object"
+      description: "One atomic change to shared accounts."
+      required: ["accounts"]
+      properties:
+        accounts:
+          type: "array"
+          minItems: 1
+          description: "Distinct accounts of this household."
+          items:
+            $ref: "#/components/schemas/AccountSplit"
+    OriginalSplit:
+      type: "object"
+      description: "Shares when editing began. Include zero shares. The total may be less than 100 percent."
+      required: ["shares", "person_shares"]
+      properties:
+        shares:
+          type: "array"
+          description: "Every signed-in member."
+          items:
+            $ref: "#/components/schemas/ShareInput"
+        person_shares:
+          type: "array"
+          description: "Every person without sign-in."
+          items:
+            $ref: "#/components/schemas/PersonShare"
+    AccountSplit:
+      type: "object"
+      description: "Complete split for one account."
+      required: ["account_id", "shares", "person_shares", "original"]
+      properties:
+        original:
+          $ref: "#/components/schemas/OriginalSplit"
+        account_id:
+          type: "string"
+          format: "uuid"
+          description: "Shared account."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        shares:
+          type: "array"
+          description: "Every signed-in member."
+          items:
+            $ref: "#/components/schemas/ShareInput"
+        person_shares:
+          type: "array"
+          description: "Every person without sign-in."
+          items:
+            $ref: "#/components/schemas/PersonShare"
     AssignmentInput:
       type: "object"
       description: "Where an account belongs."

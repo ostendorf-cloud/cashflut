@@ -6,7 +6,7 @@ const labels = computed(() => settingsLabels[locale.value])
 const groups = computed(() => [
   {
     id: 'general',
-    label: labels.value.general,
+    label: t('settings.notifications.tab'),
     cards: ['notifications', 'interestTax'],
   },
   { id: 'ai', label: labels.value.ai, cards: ['ai'] },
@@ -16,15 +16,18 @@ useHead({ title: () => t('nav.settings') })
 </script>
 <template>
   <CustomSettingsPage
+    class="[&_a.absolute]:opacity-0 [&_a.absolute:focus-visible]:opacity-100 [&_div[id]:hover>a.absolute]:opacity-100"
     app-only
+    :description="t('settings.description')"
     :labels="labels"
     :groups="groups"
     :card-labels="{ interestTax: t('interestTax.title') }"
   >
     <template #notifications><SettingsNotifications /></template>
     <template #interestTax
-      ><CustomSettingsCard :title="t('interestTax.title')"
-        ><div class="flex flex-col gap-4">
+      ><details class="rounded-xl border bg-card p-5">
+        <summary class="cursor-pointer font-semibold">{{ t('interestTax.title') }}</summary>
+        <div class="flex flex-col gap-4">
           <p class="text-sm">{{ t('interestTax.intro') }}</p>
           <InterestTaxForm
             v-if="session.me"
@@ -35,7 +38,8 @@ useHead({ title: () => t('nav.settings') })
             :key="session.household.id + locale"
             :space="session.household.id"
             household
-          /></div></CustomSettingsCard
+          />
+        </div></details
     ></template>
     <template #ai="{ active }"><SettingsAi :active="active" /></template>
   </CustomSettingsPage>

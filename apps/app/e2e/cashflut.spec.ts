@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFile } from 'node:fs/promises'
 import { alex, id as sampleId, brokenLogo, householdSpace, categoryId, personalSpace } from './data'
 import type { APIRequestContext, Locator, Page, Route } from '@playwright/test'
 import {
@@ -355,10 +356,9 @@ test.describe('signed in', () => {
   test('keeps the payment link until the counting choice loads', async ({ page, request, allowStatuses }) => {
     await mock(request, 'counting-demo')
     await page.goto('/de-DE/contracts')
-    const share = page.getByRole('region', { name: /dein Anteil/ })
-    await expect(share.getByRole('button').first()).toHaveAccessibleName(/Dein Anteil 50\s*%/)
-    await expect(share).toContainText('von 40,00')
-    await expect(share).toContainText('10,00')
+    await expect(page.getByRole('button', { name: 'Phone plan' })).toBeVisible()
+    await expect(page.getByText('Rundfunkbeitrag')).toHaveCount(0)
+    await expect(page.getByText('Home internet')).toHaveCount(0)
     await page.goto('/en-US/household')
     await page.getByRole('radio', { name: /Count my contributions/ }).click()
     await expect(page.getByText(/24,310.00/)).toBeVisible()
@@ -462,8 +462,8 @@ test.describe('signed in', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
   })
   for (const [language, groups] of [
-    ['en-US', ['General', 'AI']],
-    ['de-DE', ['Allgemein', 'KI']],
+    ['en-US', ['Notifications', 'AI']],
+    ['de-DE', ['Mitteilungen', 'KI']],
   ] as const) {
     test('settings groups in ' + language, async ({ page }) => {
       await page.goto('/' + language + '/settings?tab=unknown')
@@ -740,12 +740,68 @@ test.describe('signed in', () => {
     }
   })
 
+  for (const mode of ['share', 'contributions']) {
+    test('reviews estimates and exports each scope in ' + mode, async ({ page, request }) => {
+      if (mode === 'contributions') await mock(request, mode)
+      for (const fixture of ['personal-only', 'joint-only', 'mixed-income']) {
+        await mock(request, 'short-history')
+        if (fixture !== 'personal-only') await mock(request, fixture)
+        await page.goto('/en-US/forecast')
+        await expect(page.getByText('No forecast yet.')).toBeVisible()
+        const links = page.getByRole('link', { name: /Review income suggestions/ })
+        const personal = fixture !== 'joint-only'
+        const shared = mode === 'share' && fixture !== 'personal-only'
+        await expect(links).toHaveCount(Number(personal) + Number(shared))
+        if (personal || shared) {
+          await links.last().click()
+          await expect(
+            page.getByRole('button', { name: shared ? 'Confirm Joint rent' : 'Confirm New salary' }),
+          ).toBeVisible()
+        }
+      }
+      await page.goto('/en-US/contracts')
+      await expect(page.getByRole('heading', { name: '3 suggestions' })).toBeVisible()
+      await page.getByRole('button', { name: 'Dismiss New salary' }).click()
+      await page.getByRole('button', { name: 'Dismiss Bike Insurance' }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Reject' }).click()
+      await expect(page.getByText('Rejected suggestions (2)')).toBeVisible()
+      await expect(page.getByText('Ended contracts (1)')).toBeVisible()
+      for (const scope of ['Household', 'Personal']) {
+        await page.getByRole('button', { name: scope, exact: true }).click()
+        const active = page.getByRole('button', { name: scope, exact: true, pressed: true })
+        await expect(active).toBeVisible()
+        await page.mouse.move(0, 0)
+        await expect
+          .poll(() =>
+            active.evaluate(
+              (el) =>
+                getComputedStyle(el).backgroundColor !==
+                  getComputedStyle(el.parentElement!).backgroundColor &&
+                getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)',
+            ),
+          )
+          .toBe(true)
+        const home = scope === 'Household'
+        const name = home ? 'Home internet' : 'Phone plan'
+        await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+        await expect(page.getByText(/Rejected suggestions/)).toHaveCount(home ? 0 : 1)
+        await page.getByRole('button', { name: 'Expenses', exact: true }).click()
+        await expect(page).toHaveURL(/direction=cost/)
+        const download = page.waitForEvent('download')
+        await page.getByRole('button', { name: 'Download CSV' }).click()
+        expect(await readFile(await (await download).path(), 'utf8')).toBe('direction,name\ncost,' + name)
+        await page.getByRole('button', { name: 'All', exact: true }).click()
+      }
+    })
+  }
+
   test('uses the same row and panel for both directions', async ({ page, request }) => {
     await mock(request, 'short-history')
     await page.goto('/en-US/contracts?sort=next')
     const figures = page.getByRole('region', { name: 'Monthly averages' })
     await expect(figures).toContainText('€0.00')
     await page.getByRole('button', { name: 'Dismiss New salary' }).click()
+    await page.locator('summary').filter({ hasText: 'Rejected suggestions' }).click()
     await page.getByRole('button', { name: 'Restore suggestion' }).click()
     await page.getByRole('button', { name: 'Confirm New salary' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
@@ -778,7 +834,7 @@ test.describe('signed in', () => {
   })
 
   test('keeps the recurring order, downloads income and uses the next salary', async ({ page }) => {
-    await page.goto('/en-US/contracts')
+    await page.goto('/en-US/contracts?view=household')
     await page.getByRole('button', { name: 'Add', exact: true }).press('Enter')
     await page.getByRole('menuitem', { name: 'Add income' }).click()
     const dialog = page.getByRole('dialog')
@@ -788,8 +844,6 @@ test.describe('signed in', () => {
     await dialog.getByLabel('Next due date').fill('2027-01-15')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Filters, suggestions and totals' }).click()
     await page.getByLabel('Sort by', { exact: true }).selectOption('name')
     await expect(page).toHaveURL(/sort=name/)
     await page.reload()
@@ -812,8 +866,7 @@ test.describe('signed in', () => {
         .first(),
     ).toBeVisible()
     const download = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'List options' }).click()
-    await page.getByRole('menuitemradio', { name: 'Download CSV' }).click()
+    await page.getByRole('button', { name: 'Download CSV' }).click()
     expect((await download).suggestedFilename()).toBe('recurring.csv')
     await page.goto('/en-US')
     await page.getByRole('button', { name: 'Dates and accounts' }).click()
@@ -838,7 +891,7 @@ test.describe('signed in', () => {
       await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toContainText(total)
       await expect(page.getByRole('link', { name: /Phone plan/ })).toHaveCount(0)
       await payment.click()
-      await expect(page).toHaveURL(new RegExp('view=' + view))
+      await expect(page).toHaveURL(/view=household/)
       await expect(page.getByRole('dialog')).toContainText('Home internet')
     }
   })
@@ -1049,14 +1102,89 @@ test.describe('signed in', () => {
     await expect(dialog.getByRole('status')).toContainText('at most')
     await expectAccessible(page)
     await dialog.getByLabel('Share of Alex in percent').fill('33.34')
-    await expect(dialog.getByRole('status')).toContainText('unassigned 36.66%')
-    await dialog.getByRole('button', { name: 'Save shares' }).click()
+    const save = dialog.getByRole('button', { name: 'Save shares' })
+    await expect(save).toBeDisabled()
+    await dialog.getByLabel('Share of Sam in percent').fill('66.66')
+    await save.click()
     await expect(dialog).toBeHidden()
-    expect((await sent(request)).shares).toEqual([
-      { user_id: '01970000-0000-7000-8000-000000000001', percent: '33.34' },
-      { user_id: '01970000-0000-7000-8000-000000000002', percent: '30' },
-    ])
-    await expect(page.getByText('36.66%')).toBeVisible()
+    expect(await sent(request)).toMatchObject({
+      accounts: [
+        { account_id: joint, shares: [{ user_id: alex.user_id, percent: '33.34' }, { percent: '66.66' }] },
+      ],
+    })
+    await page.reload()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await expect(dialog.getByLabel('Share of Alex in percent')).toHaveValue('33.34')
+  })
+
+  test('keeps the draft until the member reviews a newer split', async ({ page, request, allowStatuses }) => {
+    allowStatuses.push(409)
+    await page.goto('/en-US/accounts')
+    await page.getByRole('link', { name: 'Joint account' }).click()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    const panel = page.getByRole('dialog')
+    const alexInput = panel.getByLabel('Share of Alex in percent')
+    await alexInput.fill('60')
+    await panel.getByLabel('Share of Sam in percent').fill('40')
+    await page.route(
+      '**/v1/households/*/shares',
+      async (route) => {
+        const body = route.request().postDataJSON()
+        expect(body.accounts[0].original.shares.map((s: { percent: string }) => s.percent)).toEqual([
+          '50',
+          '30',
+        ])
+        body.accounts[0].shares[0].percent = '70'
+        body.accounts[0].shares[1].percent = '30'
+        expect((await route.fetch({ postData: body })).status()).toBe(204)
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/problem+json',
+          json: { title: 'Conflict', code: 'shares_changed', status: 409 },
+        })
+      },
+      { times: 1 },
+    )
+    const save = panel.getByRole('button', { name: 'Save shares' })
+    await save.click()
+    await expect(panel.getByRole('alert')).toContainText('The shares changed')
+    await expect(panel.getByText(/Alex · 70/)).toBeVisible()
+    await expect(alexInput).toHaveValue('60')
+    await expect(save).toBeDisabled()
+    await panel.getByRole('button', { name: 'I reviewed the shares' }).click()
+    await save.click()
+    await expect(panel).toBeHidden()
+    expect((await sent(request)).accounts[0]).toMatchObject({
+      original: { shares: [{ percent: '70' }, { percent: '30' }] },
+      shares: [{ percent: '60' }, { percent: '40' }],
+    })
+  })
+
+  test('shows only contact details for members and saves one split for all accounts', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: /Sam.*sam@example/ }).press('Enter')
+    const panel = page.getByRole('dialog')
+    await expect(panel).toContainText('sam@example.com')
+    await expect(panel.locator('input')).toHaveCount(0)
+    await expect(panel).not.toContainText('IBAN')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await panel.getByRole('button', { name: 'Same for all accounts' }).click()
+    await panel.getByRole('button', { name: 'Split equally' }).click()
+    await panel.getByRole('button', { name: 'Save shares' }).click()
+    await expect(panel).toBeHidden()
+    expect((await sent(request)).accounts).toHaveLength(2)
+    await page.reload()
+    await expect(page.getByText('Shared costs, split 50 to 50')).toBeVisible()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    await expect(panel.getByRole('button', { name: 'Same for all accounts' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(panel.getByRole('button', { name: 'Save shares' })).toBeDisabled()
   })
 
   test('names a member without a name by the address', async ({ page }) => {
@@ -1712,6 +1840,9 @@ test.describe('signed in', () => {
       async ({ page, request }) => {
         await mock(request, 'own-models')
         await page.goto('/' + language + '/settings?tab=ai')
+        await page
+          .getByRole('button', { name: language === 'de-DE' ? 'Haushalt' : 'Household', exact: true })
+          .click()
         await expect(page.getByText(waiting).first()).toBeVisible()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
@@ -1720,6 +1851,106 @@ test.describe('signed in', () => {
       },
     )
   }
+  test('keeps both model choices side by side on phones', async ({ page, request }) => {
+    await mock(request, 'operator-model')
+    await page.goto('/en-US/settings?tab=ai')
+    for (const scope of ['Personal', 'Household']) {
+      await page.getByRole('button', { name: scope, exact: true }).click()
+      const title = scope === 'Personal' ? 'Use AI for my personal area' : 'Use AI for the household Home'
+      await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      for (const width of [360, 390]) {
+        await page.setViewportSize({ width, height: 844 })
+        const operator = page.getByRole('heading', { name: 'Operator model' })
+        const own = page.getByRole('heading', { name: 'Your own model' })
+        await expect(operator).toBeVisible()
+        await expect(own).toBeVisible()
+        const left = await operator.boundingBox()
+        const right = await own.boundingBox()
+        expect(right!.x).toBeGreaterThan(left!.x + left!.width)
+        expect(Math.abs(right!.y - left!.y)).toBeLessThan(12)
+        await expectNoSidewaysScroll(page)
+      }
+    }
+  })
+
+  test('keeps a refused threshold through refetch and renews household consent', async ({
+    page,
+    request,
+    allowStatuses,
+  }) => {
+    await mock(request, 'operator-model')
+    await page.goto('/en-US/settings?tab=ai')
+    const slider = page.getByRole('slider')
+    await expect(slider).toHaveValue('95')
+    await slider.press('ArrowLeft')
+    allowStatuses.push(503)
+    await page.route(
+      '**/v1/spaces/*/ai',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { status: 503, code: 'unavailable' },
+        }),
+      { times: 1 },
+    )
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const refetch = page.waitForResponse((r) => r.url().endsWith('/v1/ai') && r.ok())
+    await save.click()
+    await refetch
+    await expect(slider).toHaveValue('94')
+    await save.click()
+    await expect(save).toBeHidden()
+    await page.reload()
+    await expect(slider).toHaveValue('94')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
+    const approve = async (threshold: string) => {
+      await expect(slider).toBeHidden()
+      await page.getByRole('switch', { name: 'Recipient' }).click()
+      const consent = page.getByRole('dialog')
+      await expect(consent).toContainText(threshold + '%')
+      await consent.getByRole('button', { name: 'Confirm recipient and enable' }).click()
+      await expect(page.getByText('You confirmed. Waiting for the other members.').first()).toBeVisible()
+      await expect(slider).toBeHidden()
+      await mock(request, 'member-approves')
+      await page.reload()
+      await expect(slider).toHaveValue(threshold)
+    }
+    await approve('95')
+    await slider.press('ArrowRight')
+    await save.click()
+    await approve('96')
+    await slider.press('Home')
+    const automatic = page.getByRole('switch', { name: 'Apply categories automatically' })
+    await automatic.click()
+    await expect(slider).toBeHidden()
+    await save.click()
+    await expect(automatic).toBeHidden()
+    for (const member of [1, 2]) {
+      await page.getByRole('switch', { name: 'Recipient' }).click()
+      const consent = page.getByRole('dialog')
+      await expect(consent).toContainText('assign categories automatically at a score of 0% or higher')
+      await consent.getByRole('button', { name: 'Confirm recipient and enable' }).click()
+      if (member === 1) {
+        await expect(page.getByText('You confirmed. Waiting for the other members.').first()).toBeVisible()
+        await expect(automatic).toBeHidden()
+        await mock(request, 'other-member')
+        await page.reload()
+      }
+    }
+    await expect(automatic).toBeVisible()
+    await expect(automatic).not.toBeChecked()
+    await automatic.click()
+    await expect(slider).toHaveValue('0')
+    await save.click()
+    await expect(save).toBeHidden()
+    await page.reload()
+    await expect(slider).toHaveValue('0')
+    await page.getByRole('button', { name: 'Personal', exact: true }).click()
+    await expect(slider).toHaveValue('94')
+    await expectAccessible(page)
+  })
+
   test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
     await mock(request, 'unreadable-key')
     await page.goto('/en-US/settings?tab=ai')
@@ -1729,6 +1960,7 @@ test.describe('signed in', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove model' }).click()
     await expect(page.getByText('Settings updated.').first()).toBeVisible()
     await expect(warning).toHaveCount(0)
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page.getByText('You confirmed. Waiting for the other members.')).toBeVisible()
   })
   test('requires a choice when both areas can answer', async ({ page, request }) => {
@@ -1750,11 +1982,12 @@ test.describe('signed in', () => {
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
     await expect(page.getByText('Model: example-model')).toBeVisible()
     await expect(page.getByText('50,000 of 200,000 tokens used today')).toBeVisible()
+    await personal.click()
+    await expect(personal).toBeChecked()
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(home).toHaveAccessibleDescription(
       'This applies to all members. Questions read the household accounts only while this is on.',
     )
-    await personal.click()
-    await expect(personal).toBeChecked()
     await home.click()
     await expect(home).toBeChecked()
     expect(await sent(request)).toEqual({ enabled: true })
@@ -1767,7 +2000,9 @@ test.describe('signed in', () => {
     await expect(page.getByText('The operator of this installation has set up no model.')).toBeVisible()
     const personal = page.getByRole('switch', { name: 'Use AI for my personal area' })
     const home = page.getByRole('switch', { name: 'Use AI for the household Home' })
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(home).toBeDisabled()
+    await page.getByRole('button', { name: 'Personal', exact: true }).click()
     await expect(page.getByText('tokens used today')).toHaveCount(0)
     await expectAccessible(page)
     await personal.click()
@@ -1956,15 +2191,96 @@ test.describe('signed in', () => {
     await expect(page.getByText('Noch keine Regeln')).toBeVisible()
   })
 
+  test('keeps the original person revision after a picture change in a second session', async ({
+    page,
+    browser,
+    allowStatuses,
+  }) => {
+    allowStatuses.push(400)
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    const name = dialog.getByLabel('Name', { exact: true })
+    await name.fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: /Robin.*without sign-in/i }).click()
+    await name.fill('Local draft')
+    const other = await browser.newContext()
+    try {
+      await signIn(other)
+      const second = await other.newPage()
+      await second.goto(appOrigin + '/en-US/household')
+      await second.getByRole('button', { name: /Robin.*without sign-in/i }).click()
+      const editor = second.getByRole('dialog')
+      await editor.getByLabel('Name', { exact: true }).fill('New name')
+      await editor.getByRole('button', { name: 'Save' }).click()
+      await expect(editor).toBeHidden()
+      await dialog
+        .getByLabel('Upload a picture')
+        .setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: await dialog.screenshot() })
+      await expect(dialog.getByRole('button', { name: /Remove picture/ })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(dialog.getByRole('alert')).toContainText('Check it and try again')
+      await expect(name).toHaveValue('Local draft')
+      await second.reload()
+      await expect(second.getByRole('button', { name: /New name.*without sign-in/i })).toBeVisible()
+    } finally {
+      await other.close()
+    }
+  })
+
+  for (const history of [false, true]) {
+    test(
+      'retries a delayed ' + (history ? 'invitation history' : 'account list for shares'),
+      async ({ page, allowStatuses }) => {
+        allowStatuses.push(503)
+        const hold = Promise.withResolvers<boolean>()
+        await page.route(
+          history ? '**/v1/households/*/invitations*' : '**/v1/accounts?*',
+          async (route) => {
+            await hold.promise
+            await route.fulfill({
+              status: 503,
+              contentType: 'application/problem+json',
+              json: { status: 503, code: 'unavailable' },
+            })
+          },
+          { times: 1 },
+        )
+        await page.goto(history ? '/en-US/household' : '/en-US/accounts/' + joint)
+        if (history) {
+          await page.getByRole('button', { name: 'More', exact: true }).click()
+          await page.getByRole('menuitem', { name: 'Invitations sent' }).click()
+        }
+        const surface = history ? page.getByRole('dialog') : page.getByRole('main')
+        await expect(surface.getByRole('status').filter({ hasText: 'Loading' }).first()).toBeVisible()
+        await expect(surface.getByText(/Nobody is invited/)).toHaveCount(0)
+        hold.resolve(true)
+        const retry = surface.getByRole('button', { name: 'Try again' })
+        await expect(retry).toBeVisible()
+        await expect(surface.getByText(/Nobody is invited/)).toHaveCount(0)
+        await retry.click()
+        if (history) await expect(surface.getByText(/sam@example/)).toBeVisible()
+        else {
+          await surface.getByRole('button', { name: 'Change shares' }).click()
+          await expect(page.getByRole('dialog').getByLabel('Share of Alex in percent')).toBeVisible()
+        }
+      },
+    )
+  }
+
   test('adds and removes a household entry without signing in another user', async ({ page }) => {
     await page.goto('/en-US/household')
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog).toBeHidden()
     await expect(page.getByRole('term').filter({ hasText: 'Robin (without sign-in)' })).toBeVisible()
     await expectAccessible(page)
+    await page.getByRole('button', { name: /Robin.*without sign-in/i }).click()
     await page.getByRole('button', { name: 'Remove person' }).click()
     await dialog.getByRole('button', { name: 'Remove person' }).click()
     await expect(page.getByRole('button', { name: 'Remove person' })).toHaveCount(0)
@@ -1978,21 +2294,15 @@ test.describe('signed in', () => {
         request,
       }) => {
         await page.goto('/' + locale + '/household')
-        await page
-          .locator('summary')
-          .filter({ hasText: german ? 'Mehr' : 'More' })
-          .click()
-        await page.getByRole('button', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
+        await page.getByRole('button', { name: german ? 'Mehr' : 'More', exact: true }).click()
+        await page.getByRole('menuitem', { name: german ? 'Person hinzufügen' : 'Add person' }).click()
         const dialog = page.getByRole('dialog')
         await dialog.getByLabel('Name', { exact: true }).fill('Robin')
         await dialog.getByRole('button', { name: german ? 'Speichern' : 'Save' }).click()
         await expect(dialog).toBeHidden()
         await mock(request, 'allocated-entry')
         await page.reload()
-        await page
-          .locator('summary')
-          .filter({ hasText: german ? 'Mehr' : 'More' })
-          .click()
+        await page.getByRole('button', { name: /Robin/ }).click()
         const remove = german ? 'Person entfernen' : 'Remove person'
         await page.getByRole('button', { name: remove }).click()
         const share = dialog.getByRole('combobox', { name: /Joint account.*20/ })
@@ -2012,8 +2322,8 @@ test.describe('signed in', () => {
     request,
   }) => {
     await page.goto('/en-US/household')
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Name', { exact: true }).fill('Robin')
     await dialog.getByRole('button', { name: 'Save' }).click()
@@ -2061,7 +2371,7 @@ test.describe('signed in', () => {
       .getByRole('listitem')
       .filter({ hasText: 'robin@example.com' })
     await expect(member).toBeVisible()
-    await expect(member.getByRole('paragraph').first()).toContainText('Robin')
+    await expect(member.getByRole('button')).toContainText('Robin')
     await expect(page.getByText('Robin (ohne Anmeldung)')).toHaveCount(0)
   })
 
@@ -2076,8 +2386,8 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Withdraw robin@example.com' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Withdraw' }).click()
     await expect(page.getByRole('button', { name: 'Withdraw robin@example.com' })).toHaveCount(0)
-    await page.locator('summary').filter({ hasText: 'More' }).click()
-    await page.getByRole('button', { name: 'Leave household' }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Leave household' }).click()
     await expect(page.getByRole('alertdialog')).toContainText('the others no longer see them')
     await page.getByRole('alertdialog').getByRole('button', { name: 'Leave household' }).click()
     await expect(page.getByText('You are in no household')).toBeVisible()
@@ -3232,8 +3542,8 @@ test.describe('signed in', () => {
 
   test('confirms, rejects and brings back a suggestion', async ({ page, request }) => {
     await page.goto('/en-US/contracts')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Filters, suggestions and totals' }).click()
+    await page.getByRole('link', { name: /suggestions$/ }).press('Enter')
+    await expect(page.locator('#suggestions')).toBeFocused()
     const suggestions = page.getByRole('region', { name: 'Suggestions', exact: true })
     await expect(suggestions.getByRole('listitem').filter({ hasText: 'Bike Insurance' })).toContainText(
       'Rests on 2 payments only',
@@ -3255,8 +3565,7 @@ test.describe('signed in', () => {
     await ask.getByRole('button', { name: 'Reject' }).click()
     await expect(suggestions).toHaveCount(0)
     await page.reload()
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Filters, suggestions and totals' }).click()
+    await page.locator('summary').filter({ hasText: 'Rejected suggestions' }).click()
     await expect(page.getByRole('region', { name: 'Rejected suggestions' })).toContainText('Bike Insurance')
     await page.getByRole('button', { name: 'Bring back Bike Insurance' }).click()
     await expect(suggestions).toContainText('Bike Insurance')
@@ -3343,6 +3652,7 @@ test.describe('signed in', () => {
     await dialog.getByRole('button', { name: 'Close' }).click()
     await expect(dialog).toHaveCount(0)
 
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
     await page.getByRole('button', { name: 'Home internet' }).click()
     await page.getByRole('button', { name: 'Documents Home internet' }).click()
     const shared = page.getByRole('dialog', { name: 'Home internet' })
@@ -3405,22 +3715,12 @@ test.describe('signed in', () => {
 
   test('sums the own part and the household apart', async ({ page }) => {
     await page.goto('/en-US/contracts')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Filters, suggestions and totals' }).click()
-    await page.locator('summary').filter({ hasText: 'Costs' }).click()
-    const costs = page.getByRole('region', { name: 'Costs' })
-    await expect(costs).toContainText('€395.88')
-    await page.getByRole('button', { name: 'Home internet' }).click()
-    await expect(page.getByRole('dialog')).toContainText('Your part: €20.00')
-    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Phone plan' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Home internet' })).toHaveCount(0)
     await page.locator('summary').filter({ hasText: 'Ended contracts' }).click()
     await expect(page.getByRole('region', { name: 'Ended contracts' })).toContainText('Old gym')
     await page.getByRole('button', { name: 'Household', exact: true }).click()
     await expect(page).toHaveURL('/en-US/contracts?view=household')
-    await page.getByRole('button', { name: 'Add', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Filters, suggestions and totals' }).click()
-    await page.locator('summary').filter({ hasText: 'Costs' }).click()
-    await expect(costs).toContainText('€480.00')
     await page.reload()
     await expect(page.getByRole('region', { name: 'Running contracts' })).toContainText('Home internet')
     await expect(page.getByText('Phone plan')).toHaveCount(0)
@@ -4439,12 +4739,40 @@ test.describe('notifications', () => {
     expect(await device(page)).toBeNull()
   })
 
+  test('keeps a German amount for retry when a blur save fails', async ({ page, allowStatuses }) => {
+    allowStatuses.push(503)
+    await page.goto('/de-DE/settings')
+    const amount = page.locator('#threshold')
+    await expect(amount).toHaveValue('0,00')
+    await page.route(
+      '**/v1/push/settings',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { code: 'unavailable', status: 503 },
+        }),
+      { times: 1 },
+    )
+    await amount.fill('19,25')
+    const failed = page.waitForResponse((r) => r.status() === 503)
+    await amount.blur()
+    await failed
+    await expect(amount).toHaveValue('19,25')
+    await amount.focus()
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
+    await amount.blur()
+    expect((await saved).request().postDataJSON()).toEqual({ low_leftover_below: '19.25' })
+    await page.reload()
+    await expect(amount).toHaveValue('19,25')
+  })
+
   test('keeps what the person hears about', async ({ page }) => {
     await page.goto('/en-US/settings')
     const group = page.getByRole('group', { name: 'What you hear about' })
-    const double = group.getByRole('switch', { name: 'A charge may have been booked twice' })
-    const depositEnding = group.getByRole('switch', { name: 'A fixed-term deposit ends soon' })
-    const offerEnding = group.getByRole('switch', { name: 'An offer interest rate ends soon' })
+    const double = group.getByRole('switch', { name: 'Possible duplicate' })
+    const depositEnding = group.getByRole('switch', { name: 'Fixed-term deposit ends soon' })
+    const offerEnding = group.getByRole('switch', { name: 'Promotional rate ends soon' })
     const amount = group.getByLabel('Warn when less than this amount is left')
     await expect(group.getByRole('switch')).toHaveCount(8)
     await expect(depositEnding).toBeChecked()
@@ -4455,18 +4783,19 @@ test.describe('notifications', () => {
     await depositEnding.click()
     await expect(depositEnding).not.toBeChecked()
     await amount.fill('-1')
-    await group.getByRole('button', { name: 'Save amount' }).click()
+    await amount.blur()
     await expect(group.getByText('Enter an amount of 0 or more, such as 100.')).toBeVisible()
     await amount.fill('250.50')
+    await offerEnding.click()
+    await expect(offerEnding).not.toBeChecked()
     await page.getByRole('link', { name: 'AI', exact: true }).click()
-    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await page.getByRole('link', { name: 'Notifications', exact: true }).click()
     await expect(amount).toHaveValue('250.50')
-    await group.getByRole('button', { name: 'Save amount' }).click()
     await expect(page.getByText('The amount is saved.')).toBeVisible()
     await page.reload()
     await expect(double).not.toBeChecked()
     await expect(depositEnding).not.toBeChecked()
-    await expect(offerEnding).toBeChecked()
+    await expect(offerEnding).not.toBeChecked()
     await expect(amount).toHaveValue('250.50')
     await expectAccessible(page)
   })
@@ -4676,6 +5005,7 @@ test.describe('interest rates', () => {
 
   test('keeps the tax estimate for personal forecasts', async ({ page }) => {
     await page.goto('/en-US/settings')
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     const form = page.locator('form').filter({ has: page.getByRole('switch', { name: 'My share' }) })
     await form.getByRole('switch').click()
     await form.getByLabel(/Combined tax rate/).fill('25')
@@ -4684,17 +5014,20 @@ test.describe('interest rates', () => {
     await form.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
     await page.reload()
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await expect(form.getByLabel(/Unused allowance/)).toHaveValue('20')
     await page.goto('/en-US/forecast')
     await page.getByText('How the monthly surplus works').click()
     await expect(page.getByRole('definition').filter({ hasText: /After estimated tax of/ })).toBeVisible()
 
     await page.goto('/en-US/settings')
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await form.getByLabel(/Combined tax rate/).clear()
     await form.getByRole('switch').click()
     await form.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByText('Interest tax settings saved.')).toBeVisible()
     await page.reload()
+    await page.getByText('Interest tax estimate', { exact: true }).click()
     await expect(form.getByRole('switch')).not.toBeChecked()
     await form.getByRole('switch').click()
     await expect(form.getByLabel(/Combined tax rate/)).toHaveValue('25')

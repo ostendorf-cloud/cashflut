@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { useMutation, useQueryCache } from '@pinia/colada'
-import type { CsvMapping, Language, Schemas } from '@cashflut/api-client'
+import { ApiError, type CsvMapping, type Language, type Schemas } from '@cashflut/api-client'
 
 /** Every change the app makes. A change refreshes the reads it touches. */
 export function useMutations(onSorted?: () => Promise<void>) {
@@ -155,6 +155,16 @@ export function useMutations(onSorted?: () => Promise<void>) {
       void cache.invalidateQueries({ key: ['accounts', 'arrangements'] })
       refresh('transactions', 'pending', 'statistics', 'contracts', 'tax')
     },
+  })
+  const updateShares = useMutation({
+    mutation: async ({ id, accounts }: { id: string; accounts: Schemas['AccountSplit'][] }) => {
+      await $api.PATCH('/v1/households/{id}/shares', { params: { path: { id } }, body: { accounts } })
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.code === 'shares_changed') await reread('accounts', 'household')
+    },
+    onSuccess: () =>
+      reread('accounts', 'household', 'statistics', 'contracts', 'transactions', 'net-worth', 'overview'),
   })
   const assignAccount = useMutation({
     mutation: async (input: { id: string; assignment: Schemas['AssignmentInput'] }) =>
@@ -831,6 +841,7 @@ export function useMutations(onSorted?: () => Promise<void>) {
     uploadPicture,
     removePicture,
     deleteAccount,
+    updateShares,
     assignAccount,
     createAccount,
     setBalance,
