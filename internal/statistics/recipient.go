@@ -156,7 +156,7 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 	if p.ToMonth >= from.AddDate(0, 120, 0).Format(time.DateOnly) {
 		return out, fault.Invalid
 	}
-	err = db.InUserTx(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, user, func(q *sqlcgen.Queries) error {
 		if e := checkView(ctx, q, user, f.View); e != nil {
 			return e
 		}
@@ -165,17 +165,17 @@ func (s *Service) Recipient(ctx context.Context, user, id uuid.UUID, f Filter) (
 			return e
 		}
 		out.Name, out.Group = row.Label, row.GroupID
-		out.Months, e = q.RecipientCourse(ctx, sqlcgen.RecipientCourseParams{UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, CurrentMonth: s.now().UTC().Format("2006-01") + "-01"})
+		out.Months, e = q.RecipientCourse(ctx, sqlcgen.RecipientCourseParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, CurrentMonth: s.now().UTC().Format("2006-01") + "-01"})
 		if e != nil {
 			return e
 		}
-		payments, e := q.ListRecipientPayments(ctx, sqlcgen.ListRecipientPaymentsParams{UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, AfterDate: p.AfterDate, AfterID: p.AfterID, MaxRows: p.MaxRows})
+		payments, e := q.ListRecipientPayments(ctx, sqlcgen.ListRecipientPaymentsParams{ReportEur: f.ReportEUR, UserID: user, View: p.View, Currency: p.Currency, Side: f.Figure, IdentityKey: row.IdentityKey, FromMonth: p.FromMonth, ToMonth: p.ToMonth, AfterDate: p.AfterDate, AfterID: p.AfterID, MaxRows: p.MaxRows})
 		if e != nil {
 			return e
 		}
 		counted := make([]sqlcgen.ListCountedTransactionsRow, len(payments))
 		for i, r := range payments {
-			counted[i] = sqlcgen.ListCountedTransactionsRow(r)
+			counted[i] = sqlcgen.ListCountedTransactionsRow{TransactionID: r.TransactionID, BookingDate: r.BookingDate, CountedAmount: r.CountedAmount, CountedEur: r.CountedEur}
 		}
 		out.Payments, out.Next, e = pageItems(ctx, q, user, counted, limit)
 		return e

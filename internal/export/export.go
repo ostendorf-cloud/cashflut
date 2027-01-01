@@ -21,6 +21,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/importer"
 	"github.com/ostendorf-cloud/cashflut/internal/project"
@@ -32,7 +33,20 @@ import (
 const pageRows = 2000
 
 // Service reads exports.
-type Service struct{ pool *pgxpool.Pool }
+type Service struct {
+	pool      *pgxpool.Pool
+	reportEUR bool
+}
+
+// Reporting keeps the original files unchanged unless the client asks for extra columns.
+func (s Service) Reporting(enabled bool) *Service { s.reportEUR = enabled; return &s }
+
+func (s *Service) columns(row []string, extra ...string) []string {
+	if s.reportEUR {
+		return append(row, extra...)
+	}
+	return row
+}
 
 // New builds a Service.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
@@ -145,8 +159,8 @@ func managed(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]sqlcg
 }
 
 // transactions reads every transaction of the managed accounts, oldest first.
-func transactions(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, each func(sqlcgen.ExportTransactionsRow) error) error {
-	params := sqlcgen.ExportTransactionsParams{ManagedBy: userID, MaxRows: pageRows}
+func transactions(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, reportEUR bool, each func(sqlcgen.ExportTransactionsRow) error) error {
+	params := sqlcgen.ExportTransactionsParams{ReportEur: reportEUR, ManagedBy: userID, MaxRows: pageRows}
 	for {
 		rows, err := q.ExportTransactions(ctx, params)
 		if err != nil {
@@ -191,21 +205,38 @@ func Bytes(buf *bytes.Buffer, w *csv.Writer) ([]byte, error) {
 
 // Accounts is the CSV file of the managed accounts.
 func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	buf, w, err := NewCSV("name", "kind", "currency", "iban", "space", "balance", "balance_date")
+	buf, w, err := NewCSV(s.columns([]string{"name", "kind", "currency", "iban", "space", "balance", "balance_date"}, "balance_eur", "missing_rate")...)
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		rows, err := managed(ctx, q, userID)
 		if err != nil {
 			return err
 		}
-		for _, a := range rows {
+		converted := make([]string, len(rows))
+		if s.reportEUR {
+			var batch euro.Batch
+			for i, a := range rows {
+				if a.Balance == "" {
+					continue
+				}
+				day, err := time.Parse(time.DateOnly, a.BalanceAsOf)
+				if err != nil {
+					return fmt.Errorf("read balance date: %w", err)
+				}
+				batch.Add(a.Balance, a.Currency, day, func(v string) { converted[i] = v })
+			}
+			if err := batch.Value(ctx, q); err != nil {
+				return err
+			}
+		}
+		for i, a := range rows {
 			iban := ""
 			if a.Iban != nil {
 				iban = *a.Iban
 			}
-			if err := w.Write([]string{Cell(a.Name), a.Kind, a.Currency, Cell(iban), Cell(a.SpaceName), a.Balance, a.BalanceAsOf}); err != nil {
+			if err := w.Write(s.columns([]string{Cell(a.Name), a.Kind, a.Currency, Cell(iban), Cell(a.SpaceName), a.Balance, a.BalanceAsOf}, converted[i], strconv.FormatBool(a.Balance != "" && converted[i] == ""))); err != nil {
 				return fmt.Errorf("write the file: %w", err)
 			}
 		}
@@ -219,19 +250,21 @@ func (s *Service) Accounts(ctx context.Context, userID uuid.UUID) ([]byte, error
 
 // Transactions is the CSV file of the transactions of the managed accounts.
 func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	buf, w, err := NewCSV("account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
+	buf, w, err := NewCSV(s.columns([]string{
+		"account", "booking_date", "value_date", "amount", "currency", "counterparty", "iban", "purpose",
 		"bank_code", "merchant_category_code", "source",
-		"category_key", "category_name", "category_source")
+		"category_key", "category_name", "category_source",
+	}, "amount_eur", "missing_rate")...)
 	if err != nil {
 		return nil, fmt.Errorf("write the file: %w", err)
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		return transactions(ctx, q, userID, func(t sqlcgen.ExportTransactionsRow) error {
-			return w.Write([]string{
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		return transactions(ctx, q, userID, s.reportEUR, func(t sqlcgen.ExportTransactionsRow) error {
+			return w.Write(s.columns([]string{
 				Cell(t.AccountName), t.BookingDate, t.ValueDate, t.Amount, t.Currency, Cell(t.CounterpartyName),
 				Cell(t.CounterpartyIban), Cell(t.Purpose), Cell(t.BankCode), Cell(t.MerchantCategoryCode), t.Source,
 				t.CategoryKey, Cell(t.CategoryName), t.CategorySource,
-			})
+			}, t.AmountEur, strconv.FormatBool(t.AmountEur == "")))
 		})
 	})
 	if err != nil {
@@ -242,7 +275,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID) ([]byte, e
 
 // Data is everything of a person.
 func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if out.RecipientGroups, err = q.RecipientGroups(ctx, sqlcgen.RecipientGroupsParams{UserID: userID}); err != nil {
 			return err
 		}
@@ -341,7 +374,7 @@ func (s *Service) Data(ctx context.Context, userID uuid.UUID) (out Data, err err
 		if out.RepaymentSettings, err = q.RepaymentSettings(ctx, sqlcgen.RepaymentSettingsParams{MaxRows: 1000000}); err != nil {
 			return fmt.Errorf("export settings: %w", err)
 		}
-		out.Accounts, err = accounts(ctx, q, userID)
+		out.Accounts, err = accounts(ctx, q, userID, s.reportEUR)
 		return err
 	})
 	return out, err
@@ -450,7 +483,7 @@ func valuations(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Va
 	return out, nil
 }
 
-func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Account, error) {
+func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, reportEUR bool) ([]Account, error) {
 	rows, err := managed(ctx, q, userID)
 	if err != nil {
 		return nil, err
@@ -493,7 +526,7 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 			a.IncomeRejections = append(a.IncomeRejections, r)
 		}
 	}
-	balances, err := q.ExportBalances(ctx, userID)
+	balances, err := q.ExportBalances(ctx, sqlcgen.ExportBalancesParams{ManagedBy: userID, ReportEur: reportEUR})
 	if err != nil {
 		return nil, fmt.Errorf("list the balances: %w", err)
 	}
@@ -567,7 +600,7 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 			a.InterestTerms = append(a.InterestTerms, t)
 		}
 	}
-	err = transactions(ctx, q, userID, func(t sqlcgen.ExportTransactionsRow) error {
+	err = transactions(ctx, q, userID, reportEUR, func(t sqlcgen.ExportTransactionsRow) error {
 		if a := byID[t.AccountID]; a != nil {
 			a.Transactions = append(a.Transactions, t)
 		}
@@ -578,7 +611,11 @@ func accounts(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID) ([]Acco
 
 // Recurring writes the same groups and order as the screen.
 func Recurring(report contract.Report) ([]byte, error) {
-	buf, w, err := NewCSV("direction", "interval", "interval_count", "interval_unit", "currency", "account", "category", "name", "amount", "next_due_on", "monthly", "estimate", "saving")
+	header := []string{"direction", "interval", "interval_count", "interval_unit", "currency", "account", "category", "name", "amount", "next_due_on", "monthly", "estimate", "saving"}
+	if report.ReportEUR {
+		header = append(header, "amount_eur", "monthly_eur", "missing_rate")
+	}
+	buf, w, err := NewCSV(header...)
 	if err != nil {
 		return nil, err
 	}
@@ -596,7 +633,11 @@ func Recurring(report contract.Report) ([]byte, error) {
 			count = strconv.Itoa(int(g.Count))
 		}
 		for _, e := range g.Items {
-			if err := w.Write([]string{direction, string(g.Interval), count, g.Unit, g.Currency, Cell(e.Account), Cell(e.Category), Cell(e.Name), e.Part.FloatString(2), e.NextDue().Format(time.DateOnly), e.Monthly.FloatString(2), strconv.FormatBool(e.Estimate), strconv.FormatBool(e.Saving)}); err != nil {
+			row := []string{direction, string(g.Interval), count, g.Unit, g.Currency, Cell(e.Account), Cell(e.Category), Cell(e.Name), e.Part.FloatString(2), e.NextDue().Format(time.DateOnly), e.Monthly.FloatString(2), strconv.FormatBool(e.Estimate), strconv.FormatBool(e.Saving)}
+			if report.ReportEUR {
+				row = append(row, e.AmountEUR, e.MonthlyEUR, strconv.FormatBool(e.AmountEUR == ""))
+			}
+			if err := w.Write(row); err != nil {
 				return nil, err
 			}
 		}

@@ -40,6 +40,7 @@ export function sumLink(
     query: {
       view: query.view,
       currency,
+      ...(query.excluded_bookings !== undefined ? { reporting: 'EUR' } : {}),
       figure,
       from: compared ? query.compare_from : query.from,
       to: compared ? query.compare_to : query.to,

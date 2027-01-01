@@ -1964,6 +1964,156 @@ func (e ValuationSource) Valid() bool {
 	}
 }
 
+// Defines values for Reporting.
+const (
+	ReportingEUR Reporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the Reporting enum.
+func (e Reporting) Valid() bool {
+	switch e {
+	case ReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAccountsParamsReporting.
+const (
+	ListAccountsParamsReportingEUR ListAccountsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListAccountsParamsReporting enum.
+func (e ListAccountsParamsReporting) Valid() bool {
+	switch e {
+	case ListAccountsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetAccountParamsReporting.
+const (
+	GetAccountParamsReportingEUR GetAccountParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetAccountParamsReporting enum.
+func (e GetAccountParamsReporting) Valid() bool {
+	switch e {
+	case GetAccountParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListBudgetsParamsReporting.
+const (
+	ListBudgetsParamsReportingEUR ListBudgetsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListBudgetsParamsReporting enum.
+func (e ListBudgetsParamsReporting) Valid() bool {
+	switch e {
+	case ListBudgetsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetContractSummaryParamsReporting.
+const (
+	GetContractSummaryParamsReportingEUR GetContractSummaryParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetContractSummaryParamsReporting enum.
+func (e GetContractSummaryParamsReporting) Valid() bool {
+	switch e {
+	case GetContractSummaryParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateConversationParamsReporting.
+const (
+	CreateConversationParamsReportingEUR CreateConversationParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the CreateConversationParamsReporting enum.
+func (e CreateConversationParamsReporting) Valid() bool {
+	switch e {
+	case CreateConversationParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AskQuestionParamsReporting.
+const (
+	AskQuestionParamsReportingEUR AskQuestionParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the AskQuestionParamsReporting enum.
+func (e AskQuestionParamsReporting) Valid() bool {
+	switch e {
+	case AskQuestionParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportAccountsParamsReporting.
+const (
+	ExportAccountsParamsReportingEUR ExportAccountsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ExportAccountsParamsReporting enum.
+func (e ExportAccountsParamsReporting) Valid() bool {
+	switch e {
+	case ExportAccountsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportDataParamsReporting.
+const (
+	ExportDataParamsReportingEUR ExportDataParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ExportDataParamsReporting enum.
+func (e ExportDataParamsReporting) Valid() bool {
+	switch e {
+	case ExportDataParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportRecurringParamsReporting.
+const (
+	ExportRecurringParamsReportingEUR ExportRecurringParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ExportRecurringParamsReporting enum.
+func (e ExportRecurringParamsReporting) Valid() bool {
+	switch e {
+	case ExportRecurringParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportRecurringParamsView.
 const (
 	ExportRecurringParamsViewHousehold ExportRecurringParamsView = "household"
@@ -2060,6 +2210,201 @@ func (e ExportRecurringParamsOrder) Valid() bool {
 	}
 }
 
+// Defines values for ExportTaxYearParamsReporting.
+const (
+	ExportTaxYearParamsReportingEUR ExportTaxYearParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ExportTaxYearParamsReporting enum.
+func (e ExportTaxYearParamsReporting) Valid() bool {
+	switch e {
+	case ExportTaxYearParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportTransactionsParamsReporting.
+const (
+	ExportTransactionsParamsReportingEUR ExportTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ExportTransactionsParamsReporting enum.
+func (e ExportTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ExportTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetForecastParamsReporting.
+const (
+	GetForecastParamsReportingEUR GetForecastParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetForecastParamsReporting enum.
+func (e GetForecastParamsReporting) Valid() bool {
+	switch e {
+	case GetForecastParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListGoalsParamsReporting.
+const (
+	ListGoalsParamsReportingEUR ListGoalsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListGoalsParamsReporting enum.
+func (e ListGoalsParamsReporting) Valid() bool {
+	switch e {
+	case ListGoalsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetHouseholdCountingParamsReporting.
+const (
+	GetHouseholdCountingParamsReportingEUR GetHouseholdCountingParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetHouseholdCountingParamsReporting enum.
+func (e GetHouseholdCountingParamsReporting) Valid() bool {
+	switch e {
+	case GetHouseholdCountingParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CompareHouseholdParamsReporting.
+const (
+	CompareHouseholdParamsReportingEUR CompareHouseholdParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the CompareHouseholdParamsReporting enum.
+func (e CompareHouseholdParamsReporting) Valid() bool {
+	switch e {
+	case CompareHouseholdParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetNetWorthParamsReporting.
+const (
+	GetNetWorthParamsReportingEUR GetNetWorthParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetNetWorthParamsReporting enum.
+func (e GetNetWorthParamsReporting) Valid() bool {
+	switch e {
+	case GetNetWorthParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListOpenPurchasesParamsReporting.
+const (
+	ListOpenPurchasesParamsReportingEUR ListOpenPurchasesParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListOpenPurchasesParamsReporting enum.
+func (e ListOpenPurchasesParamsReporting) Valid() bool {
+	switch e {
+	case ListOpenPurchasesParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetOverviewParamsReporting.
+const (
+	GetOverviewParamsReportingEUR GetOverviewParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetOverviewParamsReporting enum.
+func (e GetOverviewParamsReporting) Valid() bool {
+	switch e {
+	case GetOverviewParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProjectsParamsReporting.
+const (
+	ListProjectsParamsReportingEUR ListProjectsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectsParamsReporting enum.
+func (e ListProjectsParamsReporting) Valid() bool {
+	switch e {
+	case ListProjectsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetProjectParamsReporting.
+const (
+	GetProjectParamsReportingEUR GetProjectParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetProjectParamsReporting enum.
+func (e GetProjectParamsReporting) Valid() bool {
+	switch e {
+	case GetProjectParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListProjectTransactionsParamsReporting.
+const (
+	ListProjectTransactionsParamsReportingEUR ListProjectTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListProjectTransactionsParamsReporting enum.
+func (e ListProjectTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ListProjectTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecipientParamsReporting.
+const (
+	GetRecipientParamsReportingEUR GetRecipientParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetRecipientParamsReporting enum.
+func (e GetRecipientParamsReporting) Valid() bool {
+	switch e {
+	case GetRecipientParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetRecipientParamsSide.
 const (
 	GetRecipientParamsSideIncome   GetRecipientParamsSide = "income"
@@ -2075,6 +2420,21 @@ func (e GetRecipientParamsSide) Valid() bool {
 	case GetRecipientParamsSideSaved:
 		return true
 	case GetRecipientParamsSideSpending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecurringParamsReporting.
+const (
+	GetRecurringParamsReportingEUR GetRecurringParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetRecurringParamsReporting enum.
+func (e GetRecurringParamsReporting) Valid() bool {
+	switch e {
+	case GetRecurringParamsReportingEUR:
 		return true
 	default:
 		return false
@@ -2204,6 +2564,81 @@ func (e GetSortingParamsSection) Valid() bool {
 	}
 }
 
+// Defines values for GetStatisticsParamsReporting.
+const (
+	GetStatisticsParamsReportingEUR GetStatisticsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetStatisticsParamsReporting enum.
+func (e GetStatisticsParamsReporting) Valid() bool {
+	switch e {
+	case GetStatisticsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListStatisticsTransactionsParamsReporting.
+const (
+	ListStatisticsTransactionsParamsReportingEUR ListStatisticsTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListStatisticsTransactionsParamsReporting enum.
+func (e ListStatisticsTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ListStatisticsTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTaxMarksParamsReporting.
+const (
+	ListTaxMarksParamsReportingEUR ListTaxMarksParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListTaxMarksParamsReporting enum.
+func (e ListTaxMarksParamsReporting) Valid() bool {
+	switch e {
+	case ListTaxMarksParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTransactionsParamsReporting.
+const (
+	ListTransactionsParamsReportingEUR ListTransactionsParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the ListTransactionsParamsReporting enum.
+func (e ListTransactionsParamsReporting) Valid() bool {
+	switch e {
+	case ListTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetTransactionParamsReporting.
+const (
+	GetTransactionParamsReportingEUR GetTransactionParamsReporting = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the GetTransactionParamsReporting enum.
+func (e GetTransactionParamsReporting) Valid() bool {
+	switch e {
+	case GetTransactionParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Account A bank account.
 type Account struct {
 	// Balance Null before a balance is known.
@@ -2294,6 +2729,11 @@ type Account struct {
 	// Examples: 617.28
 	MyBalance *string `json:"my_balance"`
 
+	// MyBalanceEur Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	MyBalanceEur *string `json:"my_balance_eur,omitempty"`
+
 	// MySharePercent The own share. A personal account counts 100.
 	//
 	// Examples: 50.00
@@ -2382,6 +2822,11 @@ type AccountBalance struct {
 	//
 	// Examples: 617.28
 	MyBalance *string `json:"my_balance"`
+
+	// MyBalanceEur Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	MyBalanceEur *string `json:"my_balance_eur,omitempty"`
 
 	// State Only shown to the manager of a connected account.
 	State *BalanceState `json:"state,omitempty"`
@@ -2806,6 +3251,11 @@ type Balance struct {
 	// Examples: 1234.56
 	Amount string `json:"amount"`
 
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// AsOf The day of the balance.
 	//
 	// Examples: 2026-01-15
@@ -3152,6 +3602,21 @@ type Budget struct {
 	// Examples: EUR
 	Currency string `json:"currency"`
 
+	// EnteredAmount The editable decimal limit before conversion, in EUR reporting.
+	//
+	// Examples: 125.00
+	EnteredAmount *string `json:"entered_amount,omitempty"`
+
+	// EnteredCurrency Currency of the editable limit in EUR reporting.
+	//
+	// Examples: USD
+	EnteredCurrency *string `json:"entered_currency,omitempty"`
+
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Expected What the period is expected to end at: spent plus the usual rest. Null without enough history.
 	//
 	// Examples: 280.00
@@ -3171,6 +3636,11 @@ type Budget struct {
 	//
 	// Examples: 199.50
 	Left string `json:"left"`
+
+	// MissingLimit No rate covers the limit. The limit and dependent figures remain native and are excluded from summaries.
+	//
+	// Examples: true
+	MissingLimit *bool `json:"missing_limit,omitempty"`
 
 	// Period The calendar month or the calendar year.
 	Period BudgetPeriod `json:"period"`
@@ -3222,6 +3692,11 @@ type BudgetInput struct {
 
 // BudgetList A page of Budget entries.
 type BudgetList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries.
 	Items []Budget `json:"items"`
 
@@ -4179,6 +4654,9 @@ type ContractSummary struct {
 	// Expected The expected payments, by date.
 	Expected []ContractExpected `json:"expected"`
 
+	// MissingRate A planned contribution lacks a rate in EUR reporting.
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// Totals The sums per currency.
 	Totals []ContractTotal `json:"totals"`
 
@@ -4332,10 +4810,16 @@ type ConversationQuery struct {
 	// Contracts The contracts that have not ended.
 	Contracts []QueryContract `json:"contracts"`
 
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// From The first month (YYYY-MM) of sums, or the first day (YYYY-MM-DD) of a search. Empty without one.
 	//
 	// Examples: 2026-06
 	From string `json:"from"`
+
+	// MissingRate A planned contribution lacks a rate in EUR reporting.
+	MissingRate *bool `json:"missing_rate,omitempty"`
 
 	// SearchTotals Over all payments that match a search, not only the listed ones: per currency, with the own shares and without transfers.
 	SearchTotals []QuerySearchTotal `json:"search_totals"`
@@ -4958,6 +5442,11 @@ type ExportBalance struct {
 	//
 	// Examples: 1234.56
 	Amount string `json:"amount"`
+
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
 
 	// AsOf The day of the balance.
 	//
@@ -5717,6 +6206,11 @@ type ExportTransaction struct {
 	// Examples: -12.34
 	Amount string `json:"amount"`
 
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// BankCode The code of the bank.
 	//
 	// Examples: PMNT
@@ -5765,6 +6259,11 @@ type ExportTransaction struct {
 	// Examples: 5411
 	MerchantCategoryCode string `json:"merchant_category_code"`
 
+	// MissingRate The EUR valuation lacks an eligible rate.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// Purpose The purpose text.
 	//
 	// Examples: Invoice 42
@@ -5809,6 +6308,16 @@ type FileStorageState string
 type Forecast struct {
 	// Currencies One entry per currency of the counted accounts.
 	Currencies []ForecastCurrency `json:"currencies"`
+
+	// ExcludedBookings Distinct unvalued bookings in the common EUR history, after scheduled exclusions.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
+	// MissingInputs A balance, planned payment or savings target lacks a rate for EUR reporting.
+	//
+	// Examples: true
+	MissingInputs *bool `json:"missing_inputs,omitempty"`
 
 	// Today The day it starts from, in UTC.
 	//
@@ -6020,6 +6529,11 @@ type Goal struct {
 	// Examples: 1500.00
 	Amount string `json:"amount"`
 
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// Currency ISO 4217.
 	//
 	// Examples: EUR
@@ -6035,6 +6549,11 @@ type Goal struct {
 	// Examples: 0.00
 	EstimatedTax string `json:"estimated_tax"`
 
+	// EstimatedTaxEur Decimal estimated tax in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	EstimatedTaxEur *string `json:"estimated_tax_eur,omitempty"`
+
 	// Id The id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -6045,10 +6564,25 @@ type Goal struct {
 	// Examples: 99.59
 	Interest *string `json:"interest"`
 
+	// InterestEur Decimal interest in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	InterestEur *string `json:"interest_eur,omitempty"`
+
 	// Missing What is still to save, at least zero. Null with saved.
 	//
 	// Examples: 900.0000
 	Missing *string `json:"missing"`
+
+	// MissingEur Decimal missing in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	MissingEur *string `json:"missing_eur,omitempty"`
+
+	// MissingRate The EUR valuation lacks an eligible rate.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
 
 	// Name What it is for.
 	//
@@ -6060,10 +6594,20 @@ type Goal struct {
 	// Examples: 150.00
 	PerMonth *string `json:"per_month"`
 
+	// PerMonthEur Decimal per month in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	PerMonthEur *string `json:"per_month_eur,omitempty"`
+
 	// Saved What is saved. Null when unlinked or unknown.
 	//
 	// Examples: 600.0000
 	Saved *string `json:"saved"`
+
+	// SavedEur Decimal saved in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	SavedEur *string `json:"saved_eur,omitempty"`
 
 	// SpaceId Its space.
 	//
@@ -6198,6 +6742,11 @@ type HouseholdComparison struct {
 	// Examples: 12.00
 	Difference *string `json:"difference,omitempty"`
 
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Paid Contributions in the month.
 	//
 	// Examples: 300.00
@@ -6261,6 +6810,9 @@ type HouseholdCountingMode string
 type HouseholdCountingPreview struct {
 	// Contributions Personal figures counting payments to the household.
 	Contributions []HouseholdFigures `json:"contributions"`
+
+	// MissingRate At least one balance or monthly amount lacks a rate in the EUR comparison.
+	MissingRate *bool `json:"missing_rate,omitempty"`
 
 	// Mode The effective personal choice.
 	//
@@ -7138,7 +7690,7 @@ type MemberRegistration struct {
 
 // MoneyOverview Money left through month end or the day before the next selected salary.
 type MoneyOverview struct {
-	// Currencies One breakdown per selected currency.
+	// Currencies One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder.
 	Currencies []OverviewCurrency `json:"currencies"`
 
 	// Cutoff Last day included.
@@ -7148,6 +7700,11 @@ type MoneyOverview struct {
 
 	// Defaults Default inclusion of each visible account before individual choices.
 	Defaults []AccountChoice `json:"defaults"`
+
+	// ExcludedBookings Number of distinct counted bookings in the selected month without a valuation in EUR reporting.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
 
 	// Fallback A selected salary was unavailable.
 	//
@@ -7332,6 +7889,9 @@ type OpenPurchase struct {
 	// Examples: 40.00
 	Booked string `json:"booked"`
 
+	// BookedEur Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate.
+	BookedEur *string `json:"booked_eur,omitempty"`
+
 	// BookingDate Booking date.
 	//
 	// Examples: 2026-01-15
@@ -7362,6 +7922,9 @@ type OpenPurchase struct {
 	// Examples: 40.00
 	Remaining string `json:"remaining"`
 
+	// RemainingEur Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate.
+	RemainingEur *string `json:"remaining_eur,omitempty"`
+
 	// SpaceId Space id.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
@@ -7370,6 +7933,9 @@ type OpenPurchase struct {
 
 // OpenPurchaseList List purchases awaiting repayment.
 type OpenPurchaseList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items Items.
 	//
 	// Examples: []
@@ -7432,10 +7998,25 @@ type OverviewLine struct {
 	// Examples: true
 	Late *bool `json:"late,omitempty"`
 
+	// MissingRate The balance or occurrence has no eligible quote. Its EUR amount is absent.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// Name Account or recurring item.
 	//
 	// Examples: Rent
 	Name string `json:"name"`
+
+	// OriginalAmount Signed decimal before conversion, for foreign lines in EUR reporting.
+	//
+	// Examples: -45.00
+	OriginalAmount *string `json:"original_amount,omitempty"`
+
+	// OriginalCurrency Currency of the original line before conversion.
+	//
+	// Examples: USD
+	OriginalCurrency *string `json:"original_currency,omitempty"`
 
 	// TargetId Contract or income for this occurrence.
 	//
@@ -7722,6 +8303,11 @@ type Project struct {
 	// Budget The budget, or null without one.
 	Budget *ProjectBudget `json:"budget"`
 
+	// BudgetEur Decimal budget in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	BudgetEur *string `json:"budget_eur,omitempty"`
+
 	// BudgetLeft The budget less the spending in its currency, negative when more is spent. Null without a budget.
 	//
 	// Examples: 79.50
@@ -7736,6 +8322,11 @@ type Project struct {
 	//
 	// Examples: 2026-07-01
 	EndsOn *string `json:"ends_on"`
+
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
 
 	// Id The id.
 	//
@@ -7921,6 +8512,11 @@ type ProjectTransaction struct {
 	//
 	// Examples: -12.34
 	CountedAmount *string `json:"counted_amount"`
+
+	// CountedEur Decimal counted in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	CountedEur *string `json:"counted_eur,omitempty"`
 
 	// Transaction A booked transaction.
 	Transaction Transaction `json:"transaction"`
@@ -8458,12 +9054,17 @@ type RecipientReport struct {
 	// Examples: 2
 	Count int `json:"count"`
 
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// GroupId Personal group when assigned.
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	GroupId *openapi_types.UUID `json:"group_id,omitempty"`
 
-	// Months Monthly course including zero months.
+	// Months Monthly course including inactive months. Months with only unvalued payments are omitted in EUR mode.
 	Months []RecipientMonth `json:"months"`
 
 	// Name Display name or IBAN.
@@ -8474,7 +9075,7 @@ type RecipientReport struct {
 	// Payments A page of StatisticsTransaction entries.
 	Payments StatisticsTransactionList `json:"payments"`
 
-	// Total Signed sum of the counted payments.
+	// Total Signed sum of the counted payments. Empty in EUR mode when every payment lacks a rate.
 	//
 	// Examples: -12.40
 	Total string `json:"total"`
@@ -8606,6 +9207,11 @@ type RecurringReport struct {
 	// Groups Only populated groups.
 	Groups []RecurringGroup `json:"groups"`
 
+	// MissingRate The EUR valuation lacks an eligible rate.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
 	// PaidUpContractIds Contracts in this page scope that have no remaining installments before expiry.
 	PaidUpContractIds *[]openapi_types.UUID `json:"paid_up_contract_ids,omitempty"`
 
@@ -8635,6 +9241,11 @@ type RecurringRow struct {
 
 	// AmountChanges Changes by effective date. Omitted dates keep their terms.
 	AmountChanges *[]IncomeChange `json:"amount_changes,omitempty"`
+
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
 
 	// Arrears Unpaid contributions from earlier months.
 	//
@@ -8738,6 +9349,11 @@ type RecurringRow struct {
 	//
 	// Examples: 120.00
 	Monthly string `json:"monthly"`
+
+	// MonthlyEur Decimal monthly in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	MonthlyEur *string `json:"monthly_eur,omitempty"`
 
 	// MyAmount Personal part of the payment.
 	//
@@ -9381,6 +9997,11 @@ type Statistics struct {
 	// Currencies One entry per currency. Nothing is converted.
 	Currencies []StatisticsCurrency `json:"currencies"`
 
+	// ExcludedBookings Number of bookings without a quote in the monthly EUR series.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Month The chosen month.
 	//
 	// Examples: 2026-01
@@ -9595,12 +10216,22 @@ type StatisticsTransaction struct {
 	// Examples: -6.17
 	CountedAmount string `json:"counted_amount"`
 
+	// CountedEur Signed decimal after attribution, repayment adjustments and conversion at the booking date. Absent without an eligible rate or in native reporting.
+	//
+	// Examples: -36.00
+	CountedEur *string `json:"counted_eur,omitempty"`
+
 	// Transaction A booked transaction.
 	Transaction Transaction `json:"transaction"`
 }
 
 // StatisticsTransactionList A page of StatisticsTransaction entries.
 type StatisticsTransactionList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries of this page.
 	Items []StatisticsTransaction `json:"items"`
 
@@ -9692,6 +10323,11 @@ type TaxMark struct {
 	// Examples: -12.34
 	Amount string `json:"amount"`
 
+	// AmountEur Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// BookingDate The day it was booked.
 	//
 	// Examples: 2026-01-15
@@ -9740,6 +10376,11 @@ type TaxMark struct {
 	// Examples: 6.17
 	Personal *string `json:"personal,omitempty"`
 
+	// PersonalEur Decimal personal in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	PersonalEur *string `json:"personal_eur,omitempty"`
+
 	// Purpose The purpose text, or null without sight.
 	//
 	// Examples: Invoice 42
@@ -9753,10 +10394,20 @@ type TaxMark struct {
 	// Examples: 4.17
 	Remaining *string `json:"remaining,omitempty"`
 
+	// RemainingEur Decimal remaining in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	RemainingEur *string `json:"remaining_eur,omitempty"`
+
 	// Repaid How much of that share was paid back. Omitted for incoming money.
 	//
 	// Examples: 2.00
 	Repaid *string `json:"repaid,omitempty"`
+
+	// RepaidEur Decimal repaid in EUR reporting. Absent without an eligible ECB rate or source amount.
+	//
+	// Examples: 25.00
+	RepaidEur *string `json:"repaid_eur,omitempty"`
 
 	// TaxYear The year the person set, or null to follow the booking date.
 	//
@@ -9828,6 +10479,11 @@ type TaxMarkInput struct {
 
 // TaxMarkList A page of TaxMark entries.
 type TaxMarkList struct {
+	// ExcludedBookings Distinct bookings excluded from EUR reporting because no exchange rate covers their date.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries.
 	Items []TaxMark `json:"items"`
 
@@ -9966,6 +10622,11 @@ type Transaction struct {
 	// Examples: -12.34
 	Amount string `json:"amount"`
 
+	// AmountEur Signed decimal in EUR at the booking date using the last ECB rate on or before that date. Absent without a valuation or outside EUR reporting.
+	//
+	// Examples: -36.00
+	AmountEur *string `json:"amount_eur,omitempty"`
+
 	// BankCode The code of the bank for the kind of booking.
 	//
 	// Examples: PMNT
@@ -10012,6 +10673,11 @@ type Transaction struct {
 	// Examples: -11.60
 	DayTotal *string `json:"day_total,omitempty"`
 
+	// DayTotalEur Sum of valued bookings on this date across all filtered pages, in EUR. Absent if none have a valuation.
+	//
+	// Examples: -32.00
+	DayTotalEur *string `json:"day_total_eur,omitempty"`
+
 	// DayTotals Signed booked sums by currency for this date across all filtered pages, excluding pending entries.
 	//
 	// Examples: {"EUR":"-11.60","USD":"20.00"}
@@ -10041,6 +10707,16 @@ type Transaction struct {
 	//
 	// Examples: 5411
 	MerchantCategoryCode string `json:"merchant_category_code"`
+
+	// OriginalAmount Original decimal amount reported by the bank, when available in EUR reporting. The booked amount determines the valuation.
+	//
+	// Examples: 45.00
+	OriginalAmount *string `json:"original_amount,omitempty"`
+
+	// OriginalCurrency Currency of the bank's original amount in EUR reporting.
+	//
+	// Examples: USD
+	OriginalCurrency *string `json:"original_currency,omitempty"`
 
 	// OwnIban The IBAN of the account when known.
 	//
@@ -10157,6 +10833,11 @@ type TransactionInput struct {
 
 // TransactionList A page of Transaction entries.
 type TransactionList struct {
+	// ExcludedBookings In EUR reporting, the number of matching bookings without a valuation before pagination.
+	//
+	// Examples: 1
+	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
+
 	// Items The entries of this page.
 	Items []Transaction `json:"items"`
 
@@ -10234,8 +10915,14 @@ type Cursor = string
 // Limit defines model for Limit.
 type Limit = int
 
+// Reporting defines model for Reporting.
+type Reporting string
+
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListAccountsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Connections Only accounts you manage through connections, including disabled accounts after removal.
 	Connections *bool `form:"connections,omitempty" json:"connections,omitempty"`
 
@@ -10246,11 +10933,23 @@ type ListAccountsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListAccountsParamsReporting defines parameters for ListAccounts.
+type ListAccountsParamsReporting string
+
 // DeleteAccountParams defines parameters for DeleteAccount.
 type DeleteAccountParams struct {
 	// XDocumentSet Return the document set from the deletion warning. Required when files would be deleted. Refresh the warning on conflict.
 	XDocumentSet *string `json:"X-Document-Set,omitempty"`
 }
+
+// GetAccountParams defines parameters for GetAccount.
+type GetAccountParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetAccountParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetAccountParamsReporting defines parameters for GetAccount.
+type GetAccountParamsReporting string
 
 // SetAccountEnabledJSONBody defines body for SetAccountEnabled for application/json ContentType.
 type SetAccountEnabledJSONBody struct {
@@ -10338,6 +11037,9 @@ type ListBanksParams struct {
 
 // ListBudgetsParams defines parameters for ListBudgets.
 type ListBudgetsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListBudgetsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// SpaceId Only the budgets of this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
@@ -10347,6 +11049,9 @@ type ListBudgetsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListBudgetsParamsReporting defines parameters for ListBudgets.
+type ListBudgetsParamsReporting string
 
 // ListCategoriesParams defines parameters for ListCategories.
 type ListCategoriesParams struct {
@@ -10413,9 +11118,15 @@ type ListContractSuggestionsParams struct {
 
 // GetContractSummaryParams defines parameters for GetContractSummary.
 type GetContractSummaryParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetContractSummaryParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Scope person: the own contracts and the own part of the household ones. household: the household contracts in full.
 	Scope ContractScope `form:"scope" json:"scope"`
 }
+
+// GetContractSummaryParamsReporting defines parameters for GetContractSummary.
+type GetContractSummaryParamsReporting string
 
 // ListContractsParams defines parameters for ListContracts.
 type ListContractsParams struct {
@@ -10447,6 +11158,24 @@ type ListConversationsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// CreateConversationParams defines parameters for CreateConversation.
+type CreateConversationParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *CreateConversationParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// CreateConversationParamsReporting defines parameters for CreateConversation.
+type CreateConversationParamsReporting string
+
+// AskQuestionParams defines parameters for AskQuestion.
+type AskQuestionParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *AskQuestionParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// AskQuestionParamsReporting defines parameters for AskQuestion.
+type AskQuestionParamsReporting string
+
 // ListDepotConnectionsParams defines parameters for ListDepotConnections.
 type ListDepotConnectionsParams struct {
 	// Limit The most entries of a page.
@@ -10465,8 +11194,29 @@ type ListDepotPortfoliosParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ExportAccountsParams defines parameters for ExportAccounts.
+type ExportAccountsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ExportAccountsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// ExportAccountsParamsReporting defines parameters for ExportAccounts.
+type ExportAccountsParamsReporting string
+
+// ExportDataParams defines parameters for ExportData.
+type ExportDataParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ExportDataParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// ExportDataParamsReporting defines parameters for ExportData.
+type ExportDataParamsReporting string
+
 // ExportRecurringParams defines parameters for ExportRecurring.
 type ExportRecurringParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ExportRecurringParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View Personal shares or the full household.
 	View *ExportRecurringParamsView `form:"view,omitempty" json:"view,omitempty"`
 
@@ -10489,6 +11239,9 @@ type ExportRecurringParams struct {
 	Order *ExportRecurringParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 }
 
+// ExportRecurringParamsReporting defines parameters for ExportRecurring.
+type ExportRecurringParamsReporting string
+
 // ExportRecurringParamsView defines parameters for ExportRecurring.
 type ExportRecurringParamsView string
 
@@ -10504,14 +11257,41 @@ type ExportRecurringParamsSort string
 // ExportRecurringParamsOrder defines parameters for ExportRecurring.
 type ExportRecurringParamsOrder string
 
+// ExportTaxYearParams defines parameters for ExportTaxYear.
+type ExportTaxYearParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ExportTaxYearParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// ExportTaxYearParamsReporting defines parameters for ExportTaxYear.
+type ExportTaxYearParamsReporting string
+
+// ExportTransactionsParams defines parameters for ExportTransactions.
+type ExportTransactionsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ExportTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// ExportTransactionsParamsReporting defines parameters for ExportTransactions.
+type ExportTransactionsParamsReporting string
+
 // GetForecastParams defines parameters for GetForecast.
 type GetForecastParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetForecastParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View person: the own accounts and the own part of the household ones. household: the household accounts in full.
 	View StatisticsView `form:"view" json:"view"`
 }
 
+// GetForecastParamsReporting defines parameters for GetForecast.
+type GetForecastParamsReporting string
+
 // ListGoalsParams defines parameters for ListGoals.
 type ListGoalsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListGoalsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// SpaceId Only this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
@@ -10522,11 +11302,29 @@ type ListGoalsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListGoalsParamsReporting defines parameters for ListGoals.
+type ListGoalsParamsReporting string
+
+// GetHouseholdCountingParams defines parameters for GetHouseholdCounting.
+type GetHouseholdCountingParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetHouseholdCountingParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetHouseholdCountingParamsReporting defines parameters for GetHouseholdCounting.
+type GetHouseholdCountingParamsReporting string
+
 // CompareHouseholdParams defines parameters for CompareHousehold.
 type CompareHouseholdParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *CompareHouseholdParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Month The booking month. Defaults to this month in UTC.
 	Month *string `form:"month,omitempty" json:"month,omitempty"`
 }
+
+// CompareHouseholdParamsReporting defines parameters for CompareHousehold.
+type CompareHouseholdParamsReporting string
 
 // ListInvitationsParams defines parameters for ListInvitations.
 type ListInvitationsParams struct {
@@ -10548,6 +11346,9 @@ type ListReceivedInvitationsParams struct {
 
 // GetNetWorthParams defines parameters for GetNetWorth.
 type GetNetWorthParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetNetWorthParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// All Include history from the first record instead of the last thirteen months.
 	All *bool `form:"all,omitempty" json:"all,omitempty"`
 
@@ -10558,8 +11359,14 @@ type GetNetWorthParams struct {
 	Month string `form:"month" json:"month"`
 }
 
+// GetNetWorthParamsReporting defines parameters for GetNetWorth.
+type GetNetWorthParamsReporting string
+
 // ListOpenPurchasesParams defines parameters for ListOpenPurchases.
 type ListOpenPurchasesParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListOpenPurchasesParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -10567,8 +11374,14 @@ type ListOpenPurchasesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListOpenPurchasesParamsReporting defines parameters for ListOpenPurchases.
+type ListOpenPurchasesParamsReporting string
+
 // GetOverviewParams defines parameters for GetOverview.
 type GetOverviewParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetOverviewParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Month UTC calendar month for booked figures, including the first and last day. Defaults to this month.
 	Month *string `form:"month,omitempty" json:"month,omitempty"`
 
@@ -10578,6 +11391,9 @@ type GetOverviewParams struct {
 	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 }
+
+// GetOverviewParamsReporting defines parameters for GetOverview.
+type GetOverviewParamsReporting string
 
 // ListPendingTransactionsParams defines parameters for ListPendingTransactions.
 type ListPendingTransactionsParams struct {
@@ -10605,6 +11421,9 @@ type ListPendingTransactionsParams struct {
 
 // ListProjectsParams defines parameters for ListProjects.
 type ListProjectsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListProjectsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// SpaceId Only this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
@@ -10615,8 +11434,23 @@ type ListProjectsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListProjectsParamsReporting defines parameters for ListProjects.
+type ListProjectsParamsReporting string
+
+// GetProjectParams defines parameters for GetProject.
+type GetProjectParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetProjectParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetProjectParamsReporting defines parameters for GetProject.
+type GetProjectParamsReporting string
+
 // ListProjectTransactionsParams defines parameters for ListProjectTransactions.
 type ListProjectTransactionsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListProjectTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Limit The most entries of a page.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 
@@ -10624,8 +11458,14 @@ type ListProjectTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListProjectTransactionsParamsReporting defines parameters for ListProjectTransactions.
+type ListProjectTransactionsParamsReporting string
+
 // GetRecipientParams defines parameters for GetRecipient.
 type GetRecipientParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetRecipientParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
@@ -10648,11 +11488,17 @@ type GetRecipientParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetRecipientParamsReporting defines parameters for GetRecipient.
+type GetRecipientParamsReporting string
+
 // GetRecipientParamsSide defines parameters for GetRecipient.
 type GetRecipientParamsSide string
 
 // GetRecurringParams defines parameters for GetRecurring.
 type GetRecurringParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetRecurringParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View Personal shares or the full household.
 	View *GetRecurringParamsView `form:"view,omitempty" json:"view,omitempty"`
 
@@ -10674,6 +11520,9 @@ type GetRecurringParams struct {
 	// Order Sort direction.
 	Order *GetRecurringParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 }
+
+// GetRecurringParamsReporting defines parameters for GetRecurring.
+type GetRecurringParamsReporting string
 
 // GetRecurringParamsView defines parameters for GetRecurring.
 type GetRecurringParamsView string
@@ -10767,6 +11616,9 @@ type UndoSortingJSONBody struct {
 
 // GetStatisticsParams defines parameters for GetStatistics.
 type GetStatisticsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetStatisticsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
@@ -10774,8 +11626,17 @@ type GetStatisticsParams struct {
 	Month string `form:"month" json:"month"`
 }
 
+// GetStatisticsParamsReporting defines parameters for GetStatistics.
+type GetStatisticsParamsReporting string
+
 // ListStatisticsTransactionsParams defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParams struct {
+	// BudgetId In EUR reporting, restrict spending to the selected budget. A matching currency takes precedence over the EUR budget for the same space, category and period.
+	BudgetId *openapi_types.UUID `form:"budget_id,omitempty" json:"budget_id,omitempty"`
+
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListStatisticsTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 
@@ -10813,6 +11674,9 @@ type ListStatisticsTransactionsParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ListStatisticsTransactionsParamsReporting defines parameters for ListStatisticsTransactions.
+type ListStatisticsTransactionsParamsReporting string
+
 // ListTaxKindsParams defines parameters for ListTaxKinds.
 type ListTaxKindsParams struct {
 	// Limit The most entries of a page.
@@ -10836,6 +11700,9 @@ type CountTaxMarksParams struct {
 
 // ListTaxMarksParams defines parameters for ListTaxMarks.
 type ListTaxMarksParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListTaxMarksParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// Year The year the marks count for.
 	Year int `form:"year" json:"year"`
 
@@ -10845,6 +11712,9 @@ type ListTaxMarksParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListTaxMarksParamsReporting defines parameters for ListTaxMarks.
+type ListTaxMarksParamsReporting string
 
 // ListTaxYearsParams defines parameters for ListTaxYears.
 type ListTaxYearsParams struct {
@@ -10857,6 +11727,9 @@ type ListTaxYearsParams struct {
 
 // ListTransactionsParams defines parameters for ListTransactions.
 type ListTransactionsParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *ListTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
 	// AccountId Only this account.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
 
@@ -10884,6 +11757,18 @@ type ListTransactionsParams struct {
 	// Cursor The next_cursor of the page before.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListTransactionsParamsReporting defines parameters for ListTransactions.
+type ListTransactionsParamsReporting string
+
+// GetTransactionParams defines parameters for GetTransaction.
+type GetTransactionParams struct {
+	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
+	Reporting *GetTransactionParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+}
+
+// GetTransactionParamsReporting defines parameters for GetTransaction.
+type GetTransactionParamsReporting string
 
 // SetAccountArrangementsJSONRequestBody defines body for SetAccountArrangements for application/json ContentType.
 type SetAccountArrangementsJSONRequestBody = AccountArrangements
@@ -11128,7 +12013,7 @@ type ServerInterface interface {
 	DeleteAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteAccountParams)
 	// GetAccount An account
 	// (GET /v1/accounts/{id})
-	GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetAccountParams)
 	// UpdateAccount Edit an account name or kind
 	// (PATCH /v1/accounts/{id})
 	UpdateAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -11305,7 +12190,7 @@ type ServerInterface interface {
 	ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams)
 	// CreateConversation Ask a question in a new conversation
 	// (POST /v1/conversations)
-	CreateConversation(w http.ResponseWriter, r *http.Request)
+	CreateConversation(w http.ResponseWriter, r *http.Request, params CreateConversationParams)
 	// DeleteConversation Delete a conversation
 	// (DELETE /v1/conversations/{id})
 	DeleteConversation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -11314,7 +12199,7 @@ type ServerInterface interface {
 	GetConversation(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// AskQuestion Ask a further question
 	// (POST /v1/conversations/{id}/questions)
-	AskQuestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	AskQuestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params AskQuestionParams)
 	// ListDepotConnections The own depot connections
 	// (GET /v1/depot-connections)
 	ListDepotConnections(w http.ResponseWriter, r *http.Request, params ListDepotConnectionsParams)
@@ -11343,19 +12228,19 @@ type ServerInterface interface {
 	SyncDepotConnection(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ExportAccounts The accounts as CSV
 	// (GET /v1/exports/accounts)
-	ExportAccounts(w http.ResponseWriter, r *http.Request)
+	ExportAccounts(w http.ResponseWriter, r *http.Request, params ExportAccountsParams)
 	// ExportData The own data as JSON
 	// (GET /v1/exports/data)
-	ExportData(w http.ResponseWriter, r *http.Request)
+	ExportData(w http.ResponseWriter, r *http.Request, params ExportDataParams)
 	// ExportRecurring Download the same filtered rows as UTF-8 CSV
 	// (GET /v1/exports/recurring)
 	ExportRecurring(w http.ResponseWriter, r *http.Request, params ExportRecurringParams)
 	// ExportTaxYear The tax marks of a year as ZIP
 	// (GET /v1/exports/tax-years/{year})
-	ExportTaxYear(w http.ResponseWriter, r *http.Request, year int)
+	ExportTaxYear(w http.ResponseWriter, r *http.Request, year int, params ExportTaxYearParams)
 	// ExportTransactions The transactions as CSV
 	// (GET /v1/exports/transactions)
-	ExportTransactions(w http.ResponseWriter, r *http.Request)
+	ExportTransactions(w http.ResponseWriter, r *http.Request, params ExportTransactionsParams)
 	// GetFileStorage Whether files can be stored
 	// (GET /v1/file-storage)
 	GetFileStorage(w http.ResponseWriter, r *http.Request)
@@ -11376,7 +12261,7 @@ type ServerInterface interface {
 	UpdateGoal(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetHouseholdCounting Read how the household counts in personal reports
 	// (GET /v1/household-counting)
-	GetHouseholdCounting(w http.ResponseWriter, r *http.Request)
+	GetHouseholdCounting(w http.ResponseWriter, r *http.Request, params GetHouseholdCountingParams)
 	// SetHouseholdCounting Set how the household counts in personal reports
 	// (PUT /v1/household-counting)
 	SetHouseholdCounting(w http.ResponseWriter, r *http.Request)
@@ -11472,7 +12357,7 @@ type ServerInterface interface {
 	DeleteProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetProject A project
 	// (GET /v1/projects/{id})
-	GetProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	GetProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetProjectParams)
 	// UpdateProject Change a project
 	// (PUT /v1/projects/{id})
 	UpdateProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -11655,7 +12540,7 @@ type ServerInterface interface {
 	DeleteTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// GetTransaction A transaction
 	// (GET /v1/transactions/{id})
-	GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetTransactionParams)
 	// UpdateTransaction Change a transaction
 	// (PUT /v1/transactions/{id})
 	UpdateTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -11750,6 +12635,19 @@ func (siw *ServerInterfaceWrapper) ListAccounts(w http.ResponseWriter, r *http.R
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAccountsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "connections" -------------
 
@@ -11880,8 +12778,24 @@ func (siw *ServerInterfaceWrapper) GetAccount(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAccountParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetAccount(w, r, id)
+		siw.Handler.GetAccount(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12796,6 +13710,19 @@ func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBudgetsParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "space_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "space_id", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -13497,6 +14424,19 @@ func (siw *ServerInterfaceWrapper) GetContractSummary(w http.ResponseWriter, r *
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetContractSummaryParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "scope" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -13776,8 +14716,27 @@ func (siw *ServerInterfaceWrapper) ListConversations(w http.ResponseWriter, r *h
 // CreateConversation operation middleware
 func (siw *ServerInterfaceWrapper) CreateConversation(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateConversationParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateConversation(w, r)
+		siw.Handler.CreateConversation(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13854,8 +14813,24 @@ func (siw *ServerInterfaceWrapper) AskQuestion(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AskQuestionParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.AskQuestion(w, r, id)
+		siw.Handler.AskQuestion(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14122,8 +15097,27 @@ func (siw *ServerInterfaceWrapper) SyncDepotConnection(w http.ResponseWriter, r 
 // ExportAccounts operation middleware
 func (siw *ServerInterfaceWrapper) ExportAccounts(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportAccountsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportAccounts(w, r)
+		siw.Handler.ExportAccounts(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14136,8 +15130,27 @@ func (siw *ServerInterfaceWrapper) ExportAccounts(w http.ResponseWriter, r *http
 // ExportData operation middleware
 func (siw *ServerInterfaceWrapper) ExportData(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportDataParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportData(w, r)
+		siw.Handler.ExportData(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14155,6 +15168,19 @@ func (siw *ServerInterfaceWrapper) ExportRecurring(w http.ResponseWriter, r *htt
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ExportRecurringParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "view" -------------
 
@@ -14273,8 +15299,24 @@ func (siw *ServerInterfaceWrapper) ExportTaxYear(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTaxYearParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportTaxYear(w, r, year)
+		siw.Handler.ExportTaxYear(w, r, year, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14287,8 +15329,27 @@ func (siw *ServerInterfaceWrapper) ExportTaxYear(w http.ResponseWriter, r *http.
 // ExportTransactions operation middleware
 func (siw *ServerInterfaceWrapper) ExportTransactions(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportTransactionsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ExportTransactions(w, r)
+		siw.Handler.ExportTransactions(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14320,6 +15381,19 @@ func (siw *ServerInterfaceWrapper) GetForecast(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetForecastParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Required query parameter "view" -------------
 
@@ -14353,6 +15427,19 @@ func (siw *ServerInterfaceWrapper) ListGoals(w http.ResponseWriter, r *http.Requ
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListGoalsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "space_id" -------------
 
@@ -14473,8 +15560,27 @@ func (siw *ServerInterfaceWrapper) UpdateGoal(w http.ResponseWriter, r *http.Req
 // GetHouseholdCounting operation middleware
 func (siw *ServerInterfaceWrapper) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHouseholdCountingParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetHouseholdCounting(w, r)
+		siw.Handler.GetHouseholdCounting(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14659,6 +15765,19 @@ func (siw *ServerInterfaceWrapper) CompareHousehold(w http.ResponseWriter, r *ht
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params CompareHouseholdParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "month" -------------
 
@@ -15095,6 +16214,19 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetNetWorthParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "all" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -15154,6 +16286,19 @@ func (siw *ServerInterfaceWrapper) ListOpenPurchases(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListOpenPurchasesParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "limit" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -15199,6 +16344,19 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetOverviewParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "month" -------------
 
@@ -15424,6 +16582,19 @@ func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListProjectsParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "space_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "space_id", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -15529,8 +16700,24 @@ func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetProjectParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetProject(w, r, id)
+		siw.Handler.GetProject(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15687,6 +16874,19 @@ func (siw *ServerInterfaceWrapper) ListProjectTransactions(w http.ResponseWriter
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListProjectTransactionsParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "limit" -------------
 
@@ -15975,6 +17175,19 @@ func (siw *ServerInterfaceWrapper) GetRecipient(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetRecipientParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "view" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -16085,6 +17298,19 @@ func (siw *ServerInterfaceWrapper) GetRecurring(w http.ResponseWriter, r *http.R
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetRecurringParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "view" -------------
 
@@ -16863,6 +18089,19 @@ func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetStatisticsParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "view" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -16908,6 +18147,32 @@ func (siw *ServerInterfaceWrapper) ListStatisticsTransactions(w http.ResponseWri
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListStatisticsTransactionsParams
+
+	// ------------- Optional query parameter "budget_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "budget_id", r.URL.Query(), &params.BudgetId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "budget_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "budget_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "account_id" -------------
 
@@ -17256,6 +18521,19 @@ func (siw *ServerInterfaceWrapper) ListTaxMarks(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListTaxMarksParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "year" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
@@ -17531,6 +18809,19 @@ func (siw *ServerInterfaceWrapper) ListTransactions(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListTransactionsParams
 
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "account_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "account_id", r.URL.Query(), &params.AccountId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -17714,8 +19005,24 @@ func (siw *ServerInterfaceWrapper) GetTransaction(w http.ResponseWriter, r *http
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetTransactionParams
+
+	// ------------- Optional query parameter "reporting" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "reporting", r.URL.Query(), &params.Reporting, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetTransaction(w, r, id)
+		siw.Handler.GetTransaction(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -18761,7 +20068,8 @@ func (response DeleteAccount409ApplicationProblemPlusJSONResponse) VisitDeleteAc
 }
 
 type GetAccountRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params GetAccountParams
 }
 
 type GetAccountResponseObject interface {
@@ -23605,7 +24913,8 @@ func (response ListConversations401ApplicationProblemPlusJSONResponse) VisitList
 }
 
 type CreateConversationRequestObject struct {
-	Body *CreateConversationJSONRequestBody
+	Params CreateConversationParams
+	Body   *CreateConversationJSONRequestBody
 }
 
 type CreateConversationResponseObject interface {
@@ -23853,8 +25162,9 @@ func (response GetConversation404ApplicationProblemPlusJSONResponse) VisitGetCon
 }
 
 type AskQuestionRequestObject struct {
-	Id   openapi_types.UUID `json:"id"`
-	Body *AskQuestionJSONRequestBody
+	Id     openapi_types.UUID `json:"id"`
+	Params AskQuestionParams
+	Body   *AskQuestionJSONRequestBody
 }
 
 type AskQuestionResponseObject interface {
@@ -24622,6 +25932,7 @@ func (response SyncDepotConnection429ApplicationProblemPlusJSONResponse) VisitSy
 }
 
 type ExportAccountsRequestObject struct {
+	Params ExportAccountsParams
 }
 
 type ExportAccountsResponseObject interface {
@@ -24693,6 +26004,7 @@ func (response ExportAccounts429ApplicationProblemPlusJSONResponse) VisitExportA
 }
 
 type ExportDataRequestObject struct {
+	Params ExportDataParams
 }
 
 type ExportDataResponseObject interface {
@@ -24888,7 +26200,8 @@ func (response ExportRecurring429ApplicationProblemPlusJSONResponse) VisitExport
 }
 
 type ExportTaxYearRequestObject struct {
-	Year int `json:"year"`
+	Year   int `json:"year"`
+	Params ExportTaxYearParams
 }
 
 type ExportTaxYearResponseObject interface {
@@ -24988,6 +26301,7 @@ func (response ExportTaxYear503ApplicationProblemPlusJSONResponse) VisitExportTa
 }
 
 type ExportTransactionsRequestObject struct {
+	Params ExportTransactionsParams
 }
 
 type ExportTransactionsResponseObject interface {
@@ -25477,6 +26791,7 @@ func (response UpdateGoal409ApplicationProblemPlusJSONResponse) VisitUpdateGoalR
 }
 
 type GetHouseholdCountingRequestObject struct {
+	Params GetHouseholdCountingParams
 }
 
 type GetHouseholdCountingResponseObject interface {
@@ -28035,7 +29350,8 @@ func (response DeleteProject404ApplicationProblemPlusJSONResponse) VisitDeletePr
 }
 
 type GetProjectRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params GetProjectParams
 }
 
 type GetProjectResponseObject interface {
@@ -33290,7 +34606,8 @@ func (response DeleteTransaction409ApplicationProblemPlusJSONResponse) VisitDele
 }
 
 type GetTransactionRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id     openapi_types.UUID `json:"id"`
+	Params GetTransactionParams
 }
 
 type GetTransactionResponseObject interface {
@@ -34724,10 +36041,11 @@ func (sh *strictHandler) DeleteAccount(w http.ResponseWriter, r *http.Request, i
 }
 
 // GetAccount operation middleware
-func (sh *strictHandler) GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) GetAccount(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetAccountParams) {
 	var request GetAccountRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetAccount(ctx, request.(GetAccountRequestObject))
@@ -36406,8 +37724,10 @@ func (sh *strictHandler) ListConversations(w http.ResponseWriter, r *http.Reques
 }
 
 // CreateConversation operation middleware
-func (sh *strictHandler) CreateConversation(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateConversation(w http.ResponseWriter, r *http.Request, params CreateConversationParams) {
 	var request CreateConversationRequestObject
+
+	request.Params = params
 
 	var body CreateConversationJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -36489,10 +37809,11 @@ func (sh *strictHandler) GetConversation(w http.ResponseWriter, r *http.Request,
 }
 
 // AskQuestion operation middleware
-func (sh *strictHandler) AskQuestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) AskQuestion(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params AskQuestionParams) {
 	var request AskQuestionRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	var body AskQuestionJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -36751,8 +38072,10 @@ func (sh *strictHandler) SyncDepotConnection(w http.ResponseWriter, r *http.Requ
 }
 
 // ExportAccounts operation middleware
-func (sh *strictHandler) ExportAccounts(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ExportAccounts(w http.ResponseWriter, r *http.Request, params ExportAccountsParams) {
 	var request ExportAccountsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportAccounts(ctx, request.(ExportAccountsRequestObject))
@@ -36775,8 +38098,10 @@ func (sh *strictHandler) ExportAccounts(w http.ResponseWriter, r *http.Request) 
 }
 
 // ExportData operation middleware
-func (sh *strictHandler) ExportData(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ExportData(w http.ResponseWriter, r *http.Request, params ExportDataParams) {
 	var request ExportDataRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportData(ctx, request.(ExportDataRequestObject))
@@ -36825,10 +38150,11 @@ func (sh *strictHandler) ExportRecurring(w http.ResponseWriter, r *http.Request,
 }
 
 // ExportTaxYear operation middleware
-func (sh *strictHandler) ExportTaxYear(w http.ResponseWriter, r *http.Request, year int) {
+func (sh *strictHandler) ExportTaxYear(w http.ResponseWriter, r *http.Request, year int, params ExportTaxYearParams) {
 	var request ExportTaxYearRequestObject
 
 	request.Year = year
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportTaxYear(ctx, request.(ExportTaxYearRequestObject))
@@ -36851,8 +38177,10 @@ func (sh *strictHandler) ExportTaxYear(w http.ResponseWriter, r *http.Request, y
 }
 
 // ExportTransactions operation middleware
-func (sh *strictHandler) ExportTransactions(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ExportTransactions(w http.ResponseWriter, r *http.Request, params ExportTransactionsParams) {
 	var request ExportTransactionsRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ExportTransactions(ctx, request.(ExportTransactionsRequestObject))
@@ -37041,8 +38369,10 @@ func (sh *strictHandler) UpdateGoal(w http.ResponseWriter, r *http.Request, id o
 }
 
 // GetHouseholdCounting operation middleware
-func (sh *strictHandler) GetHouseholdCounting(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) GetHouseholdCounting(w http.ResponseWriter, r *http.Request, params GetHouseholdCountingParams) {
 	var request GetHouseholdCountingRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetHouseholdCounting(ctx, request.(GetHouseholdCountingRequestObject))
@@ -37934,10 +39264,11 @@ func (sh *strictHandler) DeleteProject(w http.ResponseWriter, r *http.Request, i
 }
 
 // GetProject operation middleware
-func (sh *strictHandler) GetProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) GetProject(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetProjectParams) {
 	var request GetProjectRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetProject(ctx, request.(GetProjectRequestObject))
@@ -39686,10 +41017,11 @@ func (sh *strictHandler) DeleteTransaction(w http.ResponseWriter, r *http.Reques
 }
 
 // GetTransaction operation middleware
-func (sh *strictHandler) GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) GetTransaction(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params GetTransactionParams) {
 	var request GetTransactionRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.GetTransaction(ctx, request.(GetTransactionRequestObject))

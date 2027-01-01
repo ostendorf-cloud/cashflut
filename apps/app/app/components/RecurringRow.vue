@@ -16,7 +16,12 @@ const monthly = computed(() =>
   props.share && props.item.interval === 'monthly'
     ? t('counting.original', { amount: money(props.item.full_amount, props.item.currency) })
     : props.item.monthly
-      ? t('recurring.average', { amount: money(props.item.monthly, props.item.currency) })
+      ? t('recurring.average', {
+          amount: money(
+            props.item.monthly_eur ?? props.item.monthly,
+            props.item.monthly_eur ? 'EUR' : props.item.currency,
+          ),
+        })
       : undefined,
 )
 const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.sort.next')))
@@ -61,7 +66,12 @@ const subtitle = computed(() => {
                 ...(item.next_due_on ? [{ label: due, value: due + ' ' + day(item.next_due_on) }] : []),
               ]
         "
-        :amount="signedMoney((income ? '' : '-') + item.amount, item.currency)"
+        :amount="
+          signedMoney(
+            (income ? '' : '-') + (item.amount_eur ?? item.amount),
+            item.amount_eur ? 'EUR' : item.currency,
+          )
+        "
         :state="monthly"
       >
         <template #mark>

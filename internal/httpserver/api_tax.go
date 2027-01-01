@@ -133,13 +133,18 @@ func (a *api) ListTaxYears(ctx context.Context, r gen.ListTaxYearsRequestObject)
 }
 
 func (a *api) ListTaxMarks(ctx context.Context, r gen.ListTaxMarksRequestObject) (gen.ListTaxMarksResponseObject, error) {
-	rows, next, err := a.Taxes.Marks(ctx, userFrom(ctx).ID, r.Params.Year, r.Params.Limit, r.Params.Cursor)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	rows, next, excluded, err := a.Taxes.Marks(ctx, userFrom(ctx).ID, r.Params.Year, r.Params.Limit, r.Params.Cursor, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListTaxMarks200JSONResponse{Items: []gen.TaxMark{}, NextCursor: next}
+	out := gen.ListTaxMarks200JSONResponse{Items: []gen.TaxMark{}, NextCursor: next, ExcludedBookings: excluded}
 	for _, m := range rows {
-		out.Items = append(out.Items, toTaxMark(m))
+		item := toTaxMark(m)
+		item.AmountEur, item.PersonalEur, item.RepaidEur, item.RemainingEur = optional(m.AmountEUR), optional(m.PersonalEUR), optional(m.RepaidEUR), optional(m.RemainingEUR)
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -294,6 +299,9 @@ func (x archiveResponse) VisitExportTaxYearResponse(w http.ResponseWriter) error
 }
 
 func (a *api) ExportTaxYear(ctx context.Context, r gen.ExportTaxYearRequestObject) (gen.ExportTaxYearResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	id := userFrom(ctx).ID
 	if r.Year < 1900 || r.Year > 2200 {
 		return nil, fault.Invalid
@@ -307,7 +315,7 @@ func (a *api) ExportTaxYear(ctx context.Context, r gen.ExportTaxYearRequestObjec
 	}
 	// The wait for the turn used time that the file store may need before the first byte.
 	extendDownload(ctx)
-	archive, err := a.Taxes.Archive(ctx, id, r.Year)
+	archive, err := a.Taxes.ReportArchive(ctx, id, r.Year, r.Params.Reporting != nil)
 	if err != nil {
 		leave()
 		return nil, err

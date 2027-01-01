@@ -72,7 +72,7 @@ function keepCopy() {
 }
 const saveLayout = useSaveLayout()
 function sum(rows: Account[]) {
-  const { amounts, incomplete } = totals(rows)
+  const { amounts, incomplete } = totals(rows, true)
   return amounts.length
     ? [
         ...amounts.map((a) => money(a.value, a.currency)),

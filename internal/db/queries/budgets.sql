@@ -9,7 +9,7 @@ WITH chosen AS (
     SELECT d.today, date_trunc('month', d.today)::date AS month, date_trunc('year', d.today)::date AS year,
            extract(day FROM d.today) = extract(day FROM date_trunc('month', d.today) + interval '1 month - 1 day') AS last_day
     FROM (SELECT CAST(CAST(@today AS text) AS date) AS today) d
-), own AS (
+), candidates AS (
     SELECT b.id, b.space_id, b.category_id, b.period, b.currency, b.carry_over_since, s.kind AS space_kind, c.position,
            CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END AS view,
            CASE WHEN b.period = 'monthly' THEN chosen.month ELSE chosen.year END AS start,
@@ -24,31 +24,46 @@ WITH chosen AS (
     CROSS JOIN chosen
     WHERE b.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = @user_id)
       AND (sqlc.narg('space_id')::uuid IS NULL OR b.space_id = sqlc.narg('space_id'))
-      AND (sqlc.narg('id')::uuid IS NULL OR b.id = sqlc.narg('id'))
+ ), own AS (
+    SELECT b.id, b.space_id, b.category_id, b.period, b.currency, b.carry_over_since, b.space_kind,
+           b.position, b.view, b.start, b.category_ids,
+           CASE WHEN @report_eur::boolean THEN 'EUR' ELSE b.currency END AS unit
+    FROM candidates b
+    WHERE sqlc.narg('id')::uuid IS NULL OR b.id = sqlc.narg('id')
 ), bounds AS (
     -- The first day that any budget of a view and currency needs.
-    SELECT o.view, o.currency, LEAST(
+    SELECT o.view, o.unit AS currency, LEAST(
                min(o.carry_over_since),
                min(CASE WHEN o.period = 'monthly' THEN (chosen.month - interval '3 months')::date
                         ELSE (chosen.year - interval '1 year')::date END)) AS since
     FROM own o CROSS JOIN chosen
-    GROUP BY o.view, o.currency
+    GROUP BY o.view, o.unit
 ), counted AS MATERIALIZED (
-    SELECT n.view, n.currency, v.booking_date, v.main_id, v.sub_id, -v.adjusted AS spent
+    SELECT n.view, n.currency, v.booking_date, v.main_id, v.sub_id, v.transaction_id, v.currency AS booked_unit,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(-v.adjusted, v.currency, v.booking_date) ELSE -v.adjusted END AS spent
     FROM bounds n
-    JOIN counted_transactions v ON v.view = n.view AND v.currency = n.currency AND v.booking_date >= n.since
+    JOIN counted_transactions v ON v.view = n.view AND (@report_eur::boolean OR v.currency = n.currency) AND v.booking_date >= n.since
     WHERE v.user_id = @user_id AND v.side = 'spending'
 ), oldest AS (
     SELECT n.view, n.currency, min(v.booking_date) AS day
     FROM bounds n
-    JOIN counted_transactions v ON v.view = n.view AND v.currency = n.currency
+    JOIN counted_transactions v ON v.view = n.view AND (@report_eur::boolean OR v.currency = n.currency)
     WHERE v.user_id = @user_id
     GROUP BY n.view, n.currency
 ), matched AS (
-    SELECT o.id, c.booking_date, c.spent
+    SELECT o.id, c.transaction_id, c.booking_date, c.spent
     FROM own o
-    JOIN counted c ON c.view = o.view AND c.currency = o.currency
+    JOIN counted c ON c.view = o.view AND c.currency = o.unit
         AND (c.main_id = ANY(o.category_ids) OR c.sub_id = ANY(o.category_ids))
+    WHERE c.booked_unit = o.currency OR (@report_eur::boolean AND o.currency = 'EUR' AND NOT EXISTS (
+        SELECT FROM candidates other WHERE other.space_id = o.space_id AND other.category_id = o.category_id
+        AND other.period = o.period AND other.currency = c.booked_unit
+    ))
+), excluded AS (
+    SELECT DISTINCT m.id, m.transaction_id
+    FROM matched m JOIN own o ON o.id = m.id CROSS JOIN chosen
+    WHERE m.spent IS NULL AND m.booking_date >= LEAST(o.carry_over_since, o.start)
+        AND m.booking_date < chosen.month + interval '1 month'
 ), sums AS (
     SELECT o.id,
            COALESCE(sum(m.spent) FILTER (WHERE m.booking_date >= o.start
@@ -69,7 +84,9 @@ WITH chosen AS (
     GROUP BY id, date_trunc('month', booking_date)::date
 ), months AS (
     -- The finished months since the carry over started, also those without a transaction.
-    SELECT o.id, g.month::date AS month, l.amount - COALESCE(m.spent, 0) AS rest
+    SELECT o.id, g.month::date AS month,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(l.amount, o.currency, (g.month + interval '1 month - 1 day')::date)
+                ELSE l.amount END - COALESCE(m.spent, 0) AS rest
     FROM own o
     CROSS JOIN chosen
     CROSS JOIN LATERAL generate_series(o.carry_over_since::timestamp, chosen.month - interval '1 month', interval '1 month') AS g (month)
@@ -79,13 +96,13 @@ WITH chosen AS (
     ) l ON true
     LEFT JOIN by_month m ON m.id = o.id AND m.month = g.month::date
 ), running AS (
-    SELECT id, month, sum(rest) OVER (PARTITION BY id ORDER BY month) AS total FROM months
+    SELECT id, month, sum(rest) OVER (PARTITION BY id ORDER BY month) AS total, bool_or(rest IS NULL) OVER (PARTITION BY id) AS missing FROM months
 ), carried AS (
-    SELECT DISTINCT ON (id) id, total - LEAST(0, min(total) OVER (PARTITION BY id)) AS amount
+    SELECT DISTINCT ON (id) id, missing, total - LEAST(0, min(total) OVER (PARTITION BY id)) AS amount
     FROM running
     ORDER BY id, month DESC
 ), figures AS (
-    SELECT o.id, o.space_id, o.space_kind, o.category_id, o.category_ids, o.position, o.period, o.currency, l.amount,
+    SELECT o.id, o.space_id, o.space_kind, o.category_id, o.category_ids, o.position, o.period, o.currency, l.amount, l.entered, COALESCE(k.missing,false) OR l.amount IS NULL AS missing,
            o.carry_over_since IS NOT NULL AS carry_over, COALESCE(k.amount, 0) AS carried,
            l.amount + COALESCE(k.amount, 0) AS available, x.spent,
            CASE WHEN o.period = 'monthly' AND h.day < chosen.month - interval '3 months' THEN round(x.spent + x.rest / 3, 2)
@@ -96,16 +113,21 @@ WITH chosen AS (
     CROSS JOIN chosen
     JOIN sums x ON x.id = o.id
     JOIN LATERAL (
-        SELECT bl.amount FROM budget_limits bl
+        SELECT bl.amount AS entered, CASE WHEN @report_eur::boolean THEN cashflut_eur(bl.amount,o.currency,chosen.today) ELSE bl.amount END AS amount
+        FROM budget_limits bl
         WHERE bl.budget_id = o.id AND bl.valid_from <= o.start ORDER BY bl.valid_from DESC LIMIT 1
     ) l ON true
     LEFT JOIN carried k ON k.id = o.id
-    LEFT JOIN oldest h ON h.view = o.view AND h.currency = o.currency
+    LEFT JOIN oldest h ON h.view = o.view AND h.currency = o.unit
 )
-SELECT f.id, f.space_id, f.category_id, f.category_ids::uuid[] AS category_ids, f.period, f.currency,
-       f.amount::numeric(23, 4)::text AS amount, f.carry_over::boolean AS carry_over,
-       f.carried::numeric(23, 4)::text AS carried, f.available::numeric(23, 4)::text AS available,
-       f.spent::numeric(23, 4)::text AS spent, (f.available - f.spent)::numeric(23, 4)::text AS remaining,
+SELECT f.id, f.space_id, f.category_id, f.category_ids::uuid[] AS category_ids, f.period,
+       f.currency AS entered_currency, f.entered::text AS entered_amount, f.missing::boolean AS missing_limit,
+       (SELECT count(*) FROM excluded e WHERE e.id = f.id)::bigint AS excluded_bookings,
+       (SELECT count(DISTINCT e.transaction_id) FROM excluded e)::bigint AS total_excluded,
+       CASE WHEN @report_eur::boolean THEN 'EUR' ELSE f.currency END::text AS currency,
+       COALESCE(f.amount::numeric(23, 4)::text, '')::text AS amount, f.carry_over::boolean AS carry_over,
+       f.carried::numeric(23, 4)::text AS carried, COALESCE(f.available::numeric(23, 4)::text, '')::text AS available,
+       f.spent::numeric(23, 4)::text AS spent, COALESCE((f.available - f.spent)::numeric(23, 4)::text, '')::text AS remaining,
        COALESCE(f.expected::text, '')::text AS expected,
        (CASE WHEN f.spent > f.available THEN 'over' WHEN f.expected > f.available THEN 'tight' ELSE 'ok' END)::text AS state,
        to_char(f.start, 'YYYY-MM')::text AS from_month, to_char(chosen.month, 'YYYY-MM')::text AS to_month

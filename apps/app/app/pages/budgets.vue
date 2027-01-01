@@ -9,7 +9,7 @@ const notify = useNotify()
 const counting = useHouseholdCounting()
 const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
-const query = useBudgetsQuery()
+const query = useBudgetsQuery(spaceId)
 const { money, monthOnly, day, percent } = useFormat()
 function used(spent: string, limits: string) {
   const change = percentage(spent, limits)
@@ -102,6 +102,10 @@ async function remove() {
       <UiButton class="max-md:h-11" @click="start(null)">{{ t('budgets.create') }}</UiButton>
     </template>
 
+    <ExcludedBookings :count="query.data.value?.excluded_bookings" />
+    <p v-if="shown.some((item) => item.missing_limit)" class="text-sm text-muted-foreground">
+      {{ t('rates.incomplete') }}
+    </p>
     <div v-for="summary in totals" :key="summary.currency" class="grid gap-2">
       <dl v-if="monthlyPeriod" class="grid grid-cols-2 rounded-xl border bg-card xl:grid-cols-4">
         <div

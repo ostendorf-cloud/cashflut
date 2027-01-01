@@ -242,17 +242,23 @@ func (a *api) DeleteContractRejection(ctx context.Context, r gen.DeleteContractR
 }
 
 func (a *api) GetContractSummary(ctx context.Context, r gen.GetContractSummaryRequestObject) (gen.GetContractSummaryResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	leave, err := a.compute(ctx, userFrom(ctx).ID)
 	if err != nil {
 		return nil, err
 	}
 	defer leave()
-	s, err := a.Contracts.Summary(ctx, userFrom(ctx).ID, contract.Scope(r.Params.Scope))
+	s, err := a.Contracts.Summary(ctx, userFrom(ctx).ID, contract.Scope(r.Params.Scope), r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.GetContractSummary200JSONResponse{
 		Until: s.Until.Format(time.DateOnly), Totals: []gen.ContractTotal{}, Expected: []gen.ContractExpected{},
+	}
+	if r.Params.Reporting != nil {
+		out.MissingRate = &s.MissingRate
 	}
 	for _, t := range s.Totals {
 		out.Totals = append(out.Totals, gen.ContractTotal{

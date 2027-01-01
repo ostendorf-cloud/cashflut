@@ -215,6 +215,28 @@ test.describe('language and color mode', () => {
 test.describe('signed in', () => {
   test.beforeEach(({ context }) => signIn(context))
 
+  for (const locale of ['en-US', 'de-DE']) {
+    test('shows a delayed EUR quote in ' + locale, async ({ page, request }) => {
+      await mock(request, 'euro-demo')
+      await page.goto('/' + locale + '/transactions')
+      const warning = page.getByText(
+        locale === 'en-US' ? /One booking has no exchange rate/ : /Für einen Umsatz fehlt der Wechselkurs/,
+      )
+      const link = page.getByRole('link', { name: 'Demo Market', exact: true }).first()
+      await link.waitFor()
+      await expect(warning).toBeVisible()
+      await mock(request, 'quote')
+      await page.reload()
+      await link.waitFor()
+      await expect(warning).toHaveCount(0)
+      await link.click()
+      const panel = page.getByRole('dialog', { name: 'Demo Market' })
+      await expect(panel).toContainText(/36[.,]00/)
+      await expect(panel).toContainText(/45[.,]00/)
+      await expectNoSidewaysScroll(page)
+    })
+  }
+
   test('shows bank names and omits missing subtitles', async ({ page, request }) => {
     await mock(request, 'portfolio-cash')
     for (const path of ['accounts', 'net-worth']) {
@@ -343,7 +365,7 @@ test.describe('signed in', () => {
     allowStatuses.push(503)
     const hold = Promise.withResolvers<boolean>()
     await page.route(
-      '**/v1/household-counting',
+      '**/v1/household-counting?reporting=EUR',
       async (route) => {
         await hold.promise
         await route.fulfill({
@@ -1111,7 +1133,8 @@ test.describe('signed in', () => {
   test('keeps a converted income removable without linking to unavailable history', async ({ page }) => {
     const path = '/v1/transactions/' + sampleId(1003)
     const target = sampleId(400)
-    await page.route('**' + path, async (route) => {
+    const detail = '**' + path + '?reporting=EUR'
+    await page.route(detail, async (route) => {
       const response = await route.fetch()
       await route.fulfill({
         response,
@@ -1129,7 +1152,9 @@ test.describe('signed in', () => {
         },
       })
     })
+    const loaded = page.waitForResponse(detail)
     await page.goto('/en-US' + path.slice(3))
+    expect((await loaded).ok()).toBe(true)
     await expect(page.getByText('Monthly contribution', { exact: true })).toBeVisible()
     await expect(page.locator('a[href$="/payments/' + target + '"]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Remove assignment' })).toBeEnabled()
@@ -1144,7 +1169,8 @@ test.describe('signed in', () => {
           const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
           const id = sampleId(400)
           let saved = ''
-          await page.route('**' + path, async (route) => {
+          const detail = '**' + path + '?reporting=EUR'
+          await page.route(detail, async (route) => {
             const response = await route.fetch()
             await route.fulfill({
               response,
@@ -1188,7 +1214,7 @@ test.describe('signed in', () => {
           })
           await page.goto('/en-US' + path.slice(3))
           await page.getByRole('button', { name: 'Change assignment' }).click()
-          const refreshed = page.waitForResponse('**' + path)
+          const refreshed = page.waitForResponse(detail)
           await page.getByRole('button', { name: 'Save assignment' }).click()
           const expected =
             kind === 'explicit' ? '2026-05-01' : kind === 'inactive' ? '2026-04-25' : '2026-02-01'
@@ -1358,14 +1384,16 @@ test.describe('signed in', () => {
     await mock(request, 'split-day')
     await page.goto('/en-US/transactions')
     const list = page.getByRole('list', { name: 'Booked' })
+    await list.waitFor()
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(50)
     const header = list.getByRole('heading', { level: 3 }).nth(49)
-    await expect(header).toContainText('€5.00')
-    await expect(header).toContainText('$5.00')
+    await expect(header).toContainText('€9.00')
+    await expect(header).not.toContainText('$5.00')
     const original = await header.textContent()
     await page.getByRole('button', { name: 'Load more' }).click()
     await expect(list.getByRole('heading', { level: 3 })).toHaveCount(59)
     expect(await header.textContent()).toBe(original)
+    await expect(list.getByRole('listitem').nth(50)).toContainText('$5.00')
   })
 
   test('filters the transactions through the address and loads more', async ({ page, request }) => {
@@ -2696,8 +2724,12 @@ test.describe('signed in', () => {
       ['Download all data (JSON)', 'data.json'],
     ] as const) {
       const download = page.waitForEvent('download')
+      const request = page.waitForRequest(
+        (r) => new URL(r.url()).pathname === '/v1/exports/' + name.split('.')[0],
+      )
       await page.getByRole('button', { name: button }).click()
       expect((await download).suggestedFilename()).toBe(name)
+      expect(new URL((await request).url()).searchParams.get('reporting')).toBe('EUR')
     }
     await expectAccessible(page)
   })
@@ -3066,6 +3098,7 @@ test.describe('signed in', () => {
       .click()
     await expect(page.getByRole('heading', { level: 1, name: /^Spending, / })).toBeVisible()
     await expect(page).toHaveURL(/statistics\/transactions\?.*currency=EUR.*figure=spending.*category_id=/)
+    expect(new URL(page.url()).searchParams.get('reporting')).toBe('EUR')
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(5)
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Back to statistics' }).click()
@@ -3456,6 +3489,97 @@ test.describe('signed in', () => {
       await expect(page.getByText('until Feb 1, 2027')).toBeVisible()
     })
   })
+
+  test('keeps an unvalued budget native and scopes warnings to its space', async ({ page }) => {
+    await page.route('**/v1/budgets?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      const space = new URL(route.request().url()).searchParams.get('space_id')
+      if (space === personalSpace.id) {
+        data.excluded_bookings = 1
+        for (const row of data.items)
+          if (row.space_id === space)
+            Object.assign(row, { currency: 'USD', entered_currency: 'USD', missing_limit: true })
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US/budgets')
+    const warning = page.getByText(/One booking has no exchange rate/)
+    await expect(warning).toBeVisible()
+    const link = page.getByRole('link', { name: /\$120.00 spent/ })
+    await expect(link).toHaveAttribute('href', /currency=USD/)
+    await expect(link).not.toHaveAttribute('href', /reporting=/)
+    await page.getByLabel('Budgets of').selectOption({ label: 'Home' })
+    await expect(page.getByRole('listitem').filter({ hasText: '€490.00 left' })).toBeVisible()
+    await expect(warning).toHaveCount(0)
+    await expect(page.getByText(/Some amounts have no exchange rate/)).toHaveCount(0)
+  })
+
+  for (const locale of ['en-US', 'de-DE']) {
+    test('reloads unvalued recipient and project figures in ' + locale, async ({ page }) => {
+      const id = sampleId(1003)
+      const projectId = sampleId(800)
+      let quoted = false
+      await page.route('**/v1/transactions/' + id + '?*', async (route) => {
+        const response = await route.fetch()
+        await route.fulfill({
+          response,
+          json: {
+            ...(await response.json()),
+            amount: '-10.00',
+            currency: 'USD',
+            amount_eur: quoted ? '-8.00' : undefined,
+          },
+        })
+      })
+      await page.route('**/v1/recipients/' + id + '?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const transaction = { ...data.payments.items[0].transaction, amount: '-10.00', currency: 'USD' }
+        await route.fulfill({
+          response,
+          json: {
+            ...data,
+            count: 1,
+            total: quoted ? '-8.00' : '',
+            excluded_bookings: quoted ? 0 : 1,
+            months: [],
+            payments: {
+              items: [{ transaction, counted_amount: '-10.00', counted_eur: quoted ? '-8.00' : undefined }],
+              next_cursor: null,
+            },
+          },
+        })
+      })
+      await page.route('**/v1/projects/' + projectId + '?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        Object.assign(data.project, {
+          budget: { amount: '125.00', currency: 'USD' },
+          budget_eur: quoted ? '100.00' : undefined,
+          budget_left: quoted ? '92.00' : null,
+          spent: quoted ? [{ amount: '8.00', currency: 'EUR' }] : [],
+          excluded_bookings: quoted ? 0 : 1,
+        })
+        await route.fulfill({ response, json: data })
+      })
+      const warning = page.getByText(
+        /One booking has no exchange rate|Für einen Umsatz fehlt der Wechselkurs/,
+      )
+      for (const path of ['transactions/' + id, 'recipients/' + id, 'projects/' + projectId]) {
+        quoted = false
+        await page.goto('/' + locale + '/' + path)
+        await expect(warning).toBeVisible()
+        const main = page.getByRole(path.startsWith('transactions') ? 'dialog' : 'main')
+        await expect(main).toContainText(path.startsWith('projects') ? /125[.,]00/ : /10[.,]00/)
+        await expect(main).not.toContainText(/Nothing spent yet|Noch nichts ausgegeben/)
+        quoted = true
+        await page.reload()
+        await expect(main).toContainText(/8[.,]00/)
+        await expect(warning).toHaveCount(0)
+      }
+    })
+  }
 
   test('shows the budgets and opens the list behind what is spent', async ({ page }) => {
     await page.goto('/en-US/budgets')
@@ -4023,7 +4147,14 @@ test.describe('signed in', () => {
       })
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Project').selectOption({ label: 'Home: Kitchen' })
-      const reread = page.waitForResponse((response) => response.url().endsWith('/v1/projects?limit=200'))
+      const reread = page.waitForResponse((response) => {
+        const url = new URL(response.url())
+        return (
+          url.pathname === '/v1/projects' &&
+          url.searchParams.get('limit') === '200' &&
+          url.searchParams.get('reporting') === 'EUR'
+        )
+      })
       await dialog.getByRole('button', { name: 'Add', exact: true }).click()
       await reread
       await expect(dialog.getByRole('alert')).toBeVisible()

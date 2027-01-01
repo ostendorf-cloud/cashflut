@@ -53,22 +53,29 @@ func (q *Queries) ExportAssignments(ctx context.Context, managedBy uuid.UUID) ([
 }
 
 const exportBalances = `-- name: ExportBalances :many
-SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount
+SELECT b.account_id, b.currency::text AS currency, b.as_of::text AS as_of, b.amount::text AS amount,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(b.amount,b.currency,b.as_of)::text END,'')::text AS amount_eur
 FROM balance_history b
 JOIN accounts a ON a.id = b.account_id
-WHERE a.managed_by = $1
+WHERE a.managed_by = $2
 ORDER BY b.account_id, b.as_of, b.currency
 `
+
+type ExportBalancesParams struct {
+	ReportEur bool
+	ManagedBy uuid.UUID
+}
 
 type ExportBalancesRow struct {
 	AccountID uuid.UUID
 	Currency  string
 	AsOf      string
 	Amount    string
+	AmountEur string
 }
 
-func (q *Queries) ExportBalances(ctx context.Context, managedBy uuid.UUID) ([]ExportBalancesRow, error) {
-	rows, err := q.db.Query(ctx, exportBalances, managedBy)
+func (q *Queries) ExportBalances(ctx context.Context, arg ExportBalancesParams) ([]ExportBalancesRow, error) {
+	rows, err := q.db.Query(ctx, exportBalances, arg.ReportEur, arg.ManagedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +88,7 @@ func (q *Queries) ExportBalances(ctx context.Context, managedBy uuid.UUID) ([]Ex
 			&i.Currency,
 			&i.AsOf,
 			&i.Amount,
+			&i.AmountEur,
 		); err != nil {
 			return nil, err
 		}
@@ -792,6 +800,7 @@ const exportTransactions = `-- name: ExportTransactions :many
 
 SELECT t.id, t.account_id, a.name AS account_name, t.booking_date::text AS booking_date,
        COALESCE(t.value_date::text, '')::text AS value_date, t.amount::text AS amount, t.currency,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(t.amount,t.currency,t.booking_date)::text END,'')::text AS amount_eur,
        t.counterparty_name, t.counterparty_iban, t.purpose, t.bank_code, t.merchant_category_code, t.source,
        COALESCE(c.key, '')::text AS category_key, COALESCE(c.name, '')::text AS category_name,
        COALESCE(t.category_source, '')::text AS category_source,
@@ -801,14 +810,15 @@ FROM transactions t
 JOIN accounts a ON a.id = t.account_id
 LEFT JOIN categories c ON c.space_id = t.space_id AND c.id = t.category_id
 LEFT JOIN categories s ON s.space_id = t.space_id AND s.id = t.suggested_category_id AND t.category_source IS NULL
-WHERE a.managed_by = $1
-  AND ($2::text IS NULL
-       OR (t.booking_date, t.id) > (CAST(CAST($2 AS text) AS date), $3::uuid))
+WHERE a.managed_by = $2
+  AND ($3::text IS NULL
+       OR (t.booking_date, t.id) > (CAST(CAST($3 AS text) AS date), $4::uuid))
 ORDER BY t.booking_date, t.id
-LIMIT $4
+LIMIT $5
 `
 
 type ExportTransactionsParams struct {
+	ReportEur bool
 	ManagedBy uuid.UUID
 	AfterDate *string
 	AfterID   *uuid.UUID
@@ -823,6 +833,7 @@ type ExportTransactionsRow struct {
 	ValueDate             string
 	Amount                string
 	Currency              string
+	AmountEur             string
 	CounterpartyName      string
 	CounterpartyIban      string
 	Purpose               string
@@ -843,6 +854,7 @@ type ExportTransactionsRow struct {
 // A suggestion shows only while nothing sorted the transaction.
 func (q *Queries) ExportTransactions(ctx context.Context, arg ExportTransactionsParams) ([]ExportTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, exportTransactions,
+		arg.ReportEur,
 		arg.ManagedBy,
 		arg.AfterDate,
 		arg.AfterID,
@@ -863,6 +875,7 @@ func (q *Queries) ExportTransactions(ctx context.Context, arg ExportTransactions
 			&i.ValueDate,
 			&i.Amount,
 			&i.Currency,
+			&i.AmountEur,
 			&i.CounterpartyName,
 			&i.CounterpartyIban,
 			&i.Purpose,

@@ -48,7 +48,7 @@ func TestExpectedIncome(t *testing.T) {
 			for _, series := range pending(view{offered: Detect(incoming, today)}, today) {
 				last := series.last()
 				state := State{Contract: Contract{Terms: Terms{AccountID: last.AccountID, Amount: last.Text, Interval: series.Interval}, Share: shares[last.AccountID]}, anchor: suggestion(series).NextDue}
-				for _, p := range expectedPayments([]State{state}, Person, until) {
+				for _, p := range nativePayments.payments([]State{state}, Person, until) {
 					got += p.Due.Format("2006-01-02") + " " + p.Amount.FloatString(2)
 				}
 			}
@@ -102,12 +102,12 @@ func TestIncomeBoundsKeepTheAnchorAndClaims(t *testing.T) {
 	if v.claimed[entries[0].ID] || !v.claimed[entries[1].ID] {
 		t.Fatal("incorrect claims at start")
 	}
-	got := expectedPayments(v.states, Person, date(t, "2026-05-31"))
+	got := nativePayments.payments(v.states, Person, date(t, "2026-05-31"))
 	if len(got) != 2 || got[0].Due != date(t, "2026-03-31") || got[1].Due != c.Ends {
 		t.Fatal("month end anchor or inclusive end lost")
 	}
 	ended := in.resolve(t.Context(), date(t, "2026-05-15"))
-	if !ended.claimed[entries[1].ID] || len(expectedPayments(ended.states, Person, date(t, "2026-07-01"))) != 0 {
+	if !ended.claimed[entries[1].ID] || len(nativePayments.payments(ended.states, Person, date(t, "2026-07-01"))) != 0 {
 		t.Fatal("ended income changed past claims")
 	}
 }

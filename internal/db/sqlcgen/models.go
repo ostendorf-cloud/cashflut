@@ -511,6 +511,15 @@ type EnabledTransaction struct {
 	WithholdText         bool
 }
 
+type ExchangeRate struct {
+	ID          uuid.UUID
+	Currency    string
+	RateDate    string
+	UnitsPerEur pgtype.Numeric
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type FileDeletion struct {
 	ID        uuid.UUID
 	ObjectKey string

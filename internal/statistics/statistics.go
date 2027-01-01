@@ -69,13 +69,17 @@ type Currency struct {
 
 // Item is a transaction behind a figure.
 type Item struct {
+	Excluded    int64
 	Transaction sqlcgen.ListTransactionsRow
 	// Counted is what it counts in the view.
-	Counted string
+	Counted    string
+	CountedEUR string
 }
 
 // Filter says which transactions make up a figure. The months are YYYY-MM, both included.
 type Filter struct {
+	ReportEUR                        bool
+	BudgetID                         *uuid.UUID
 	View, Currency, Figure, From, To string
 	// CategoryIDs takes the subcategories of a main category with it.
 	CategoryIDs []uuid.UUID
@@ -132,12 +136,12 @@ func checkView(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view s
 }
 
 // course reads the balances at the end of the month that starts on day and the preceding 12 months or all history.
-func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string, all bool) ([]sqlcgen.ListBalanceCourseRow, error) {
+func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, day string, all, reportEUR bool) ([]sqlcgen.ListBalanceCourseRow, error) {
 	if err := q.LimitBookingRead(ctx); err != nil {
 		return nil, fmt.Errorf("limit the balance read: %w", err)
 	}
 	rows, err := q.ListBalanceCourse(ctx, sqlcgen.ListBalanceCourseParams{
-		AllHistory: all, Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
+		ReportEur: reportEUR, AllHistory: all, Month: day, Today: s.now().UTC().Format(time.DateOnly), View: view, UserID: userID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("add up the balances: %w", err)
@@ -147,6 +151,11 @@ func (s *Service) course(ctx context.Context, q *sqlcgen.Queries, userID uuid.UU
 
 // Get returns the figures of a month, ordered by currency.
 func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string) ([]Currency, error) {
+	return s.Report(ctx, userID, view, month, false)
+}
+
+// Report values each counted booking before combining categories and recipients.
+func (s *Service) Report(ctx context.Context, userID uuid.UUID, view, month string, reportEUR bool) ([]Currency, error) {
 	day, err := firstDay(month)
 	if err != nil {
 		return nil, err
@@ -158,23 +167,23 @@ func (s *Service) Get(ctx context.Context, userID uuid.UUID, view, month string)
 		counterparties []sqlcgen.ListCounterpartySumsRow
 		balances       []sqlcgen.ListBalanceCourseRow
 	)
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, view); err != nil {
 			return err
 		}
-		if months, err = q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view}); err != nil {
+		if months, err = q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{ReportEur: reportEUR, Month: day, UserID: userID, View: view}); err != nil {
 			return fmt.Errorf("add up the months: %w", err)
 		}
-		if categories, err = q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view}); err != nil {
+		if categories, err = q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{ReportEur: reportEUR, Month: day, UserID: userID, View: view}); err != nil {
 			return fmt.Errorf("add up the categories: %w", err)
 		}
-		if counterparties, err = q.ListCounterpartySums(ctx, sqlcgen.ListCounterpartySumsParams{UserID: userID, View: view, Month: day}); err != nil {
+		if counterparties, err = q.ListCounterpartySums(ctx, sqlcgen.ListCounterpartySumsParams{ReportEur: reportEUR, UserID: userID, View: view, Month: day}); err != nil {
 			return fmt.Errorf("add up the counterparties: %w", err)
 		}
-		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{UserID: userID, View: view, Month: day}); err != nil {
+		if recipients, err = q.TopRecipients(ctx, sqlcgen.TopRecipientsParams{ReportEur: reportEUR, UserID: userID, View: view, Month: day}); err != nil {
 			return err
 		}
-		balances, err = s.course(ctx, q, userID, view, day, false)
+		balances, err = s.course(ctx, q, userID, view, day, false, reportEUR)
 		return err
 	})
 	if err != nil {
@@ -248,6 +257,14 @@ func (f Filter) params(userID uuid.UUID) (p sqlcgen.ListCountedTransactionsParam
 		UserID: userID, View: f.View, Currency: f.Currency, Sides: sides[f.Figure], Unsorted: f.Unsorted, SpaceID: f.SpaceID, AccountID: f.AccountID,
 		MaxRows: int32(limit + 1), //nolint:gosec // At most 201.
 	}
+	if f.BudgetID != nil && !f.ReportEUR {
+		return p, 0, fault.Invalid
+	}
+	if f.ReportEUR {
+		p.ReportEur = true
+		p.Currency = ""
+		p.BudgetID = f.BudgetID
+	}
 	if p.FromMonth, err = firstDay(f.From); err != nil {
 		return p, 0, err
 	}
@@ -285,7 +302,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 	if err != nil {
 		return nil, nil, err
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if err := checkView(ctx, q, userID, f.View); err != nil {
 			return err
 		}
@@ -313,9 +330,9 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 		return items, next, nil
 	}
 	ids := make([]uuid.UUID, len(counted))
-	amounts := make(map[uuid.UUID]string, len(counted))
+	amounts := make(map[uuid.UUID]sqlcgen.ListCountedTransactionsRow, len(counted))
 	for i, row := range counted {
-		ids[i], amounts[row.TransactionID] = row.TransactionID, row.CountedAmount
+		ids[i], amounts[row.TransactionID] = row.TransactionID, row
 	}
 	rows, err := q.ListTransactions(ctx, sqlcgen.ListTransactionsParams{UserID: userID, Ids: ids, MaxRows: int32(len(ids))}) //nolint:gosec // At most 200.
 	if err != nil {
@@ -323,39 +340,34 @@ func pageItems(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, counte
 	}
 	// Both lists are ordered by booking date and ID.
 	for _, t := range rows {
-		items = append(items, Item{Transaction: t, Counted: amounts[t.ID]})
+		items = append(items, Item{Excluded: amounts[t.ID].ExcludedBookings, Transaction: t, Counted: amounts[t.ID].CountedAmount, CountedEUR: amounts[t.ID].CountedEur})
 	}
 	return items, next, nil
 }
 
 // Month reads the overview and its latest bookings from the same counted shares as the drill-down.
-func (s *Service) Month(ctx context.Context, userID uuid.UUID, view, month string, account *uuid.UUID) ([]Currency, []Item, error) {
+func Month(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, view, month string, account *uuid.UUID, reportEUR bool) ([]Currency, []Item, error) {
 	day, err := firstDay(month)
 	if err != nil {
 		return nil, nil, err
 	}
-	var currencies []Currency
-	var recent []Item
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		if err := checkView(ctx, q, userID, view); err != nil {
-			return err
-		}
-		months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view, AccountID: account})
-		if err != nil {
-			return fmt.Errorf("sum monthly bookings: %w", err)
-		}
-		categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view, AccountID: account})
-		if err != nil {
-			return fmt.Errorf("sum monthly categories: %w", err)
-		}
-		currencies = join(months, categories, nil, nil, nil)
-		const limit = 4
-		rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, AccountID: account, FromMonth: day, ToMonth: day, Sides: sides["after_saving"], MaxRows: limit})
-		if err != nil {
-			return fmt.Errorf("list recent bookings: %w", err)
-		}
-		recent, _, err = pageItems(ctx, q, userID, rows, limit)
-		return err
-	})
+	if err := checkView(ctx, q, userID, view); err != nil {
+		return nil, nil, err
+	}
+	months, err := q.ListMonthlySums(ctx, sqlcgen.ListMonthlySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
+	if err != nil {
+		return nil, nil, fmt.Errorf("sum monthly bookings: %w", err)
+	}
+	categories, err := q.ListCategorySums(ctx, sqlcgen.ListCategorySumsParams{Month: day, UserID: userID, View: view, ReportEur: reportEUR, AccountID: account})
+	if err != nil {
+		return nil, nil, fmt.Errorf("sum monthly categories: %w", err)
+	}
+	currencies := join(months, categories, nil, nil, nil)
+	const limit = 4
+	rows, err := q.ListCountedTransactions(ctx, sqlcgen.ListCountedTransactionsParams{UserID: userID, View: view, ReportEur: reportEUR, AccountID: account, FromMonth: day, ToMonth: day, Sides: sides["after_saving"], MaxRows: limit})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list recent bookings: %w", err)
+	}
+	recent, _, err := pageItems(ctx, q, userID, rows, limit)
 	return currencies, recent, err
 }

@@ -27,7 +27,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 // globalTables have no policy: they hold what is read before the person is known.
-var globalTables = []string{"ai_go_version", "ai_operator_totals", "bank_logos", "goose_db_version", "login_attempts", "users", "web_sessions"}
+var globalTables = []string{"ai_go_version", "ai_operator_totals", "bank_logos", "exchange_rates", "goose_db_version", "login_attempts", "users", "web_sessions"}
 
 func connect(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
@@ -970,7 +970,7 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 	for _, view := range []string{"person", "household"} {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		var plan string
-		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT *, cashflut_eur(adjusted, currency, booking_date) FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
@@ -1206,4 +1206,86 @@ func TestRecurringForeignKeys(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReportRateSnapshot(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	ctx := t.Context()
+	user := newPerson()
+	seed(t, owner, user, uuid.Nil)
+	exec(t, owner, "UPDATE additional_bank_balances SET as_of='2025-01-03', amount=-45 WHERE account_id=$1", user.account)
+	const insert = "INSERT INTO exchange_rates(currency, rate_date, units_per_eur) VALUES ('USD', $1, $2)"
+	exec(t, owner, insert, "2025-01-02", "1.25")
+	value := func(q *sqlcgen.Queries, want string) {
+		t.Helper()
+		got, err := q.ValueAmounts(ctx, sqlcgen.ValueAmountsParams{
+			Amounts: []string{"-45"}, Currencies: []string{"USD"}, Days: []string{"2025-01-03"},
+		})
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Error("unexpected report rate", err)
+		}
+		balances, err := q.ExportBalances(ctx, sqlcgen.ExportBalancesParams{ManagedBy: user.id, ReportEur: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(balances, func(b sqlcgen.ExportBalancesRow) bool {
+			return b.Currency == "USD" && b.AmountEur == want
+		}) {
+			t.Error("exported balance differs from the dated valuation")
+		}
+	}
+	if err := db.InUserReport(ctx, app, user.id, func(q *sqlcgen.Queries) error {
+		value(q, "-36.00")
+		exec(t, owner, insert, "2025-01-03", "1.50")
+		value(q, "-36.00")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.InUserReport(ctx, app, user.id, func(q *sqlcgen.Queries) error {
+		value(q, "-30.00")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPopulatedEuroPlans(t *testing.T) {
+	t.Parallel()
+	url := dbtest.NewMigrated(t)
+	owner, app := connect(t, url), connect(t, dbtest.AppURL(t, url))
+	user := newPerson()
+	seed(t, owner, user, uuid.Nil)
+	exec(t, owner, `INSERT INTO exchange_rates(currency,rate_date,units_per_eur)
+	SELECT 'USD',date '2000-01-01'+n,1.25 FROM generate_series(1,10000) n`)
+	exec(t, owner, `INSERT INTO transactions (id, space_id, account_id, source_key, booking_date, amount, currency, raw_payload, key_id)
+	SELECT uuidv7(), $1, $2, n::text, date '2025-01-01'-n%365, -10, 'USD', 'r', 'k'
+	FROM generate_series(1,10000) n`, user.personal, user.account)
+	exec(t, owner, "ANALYZE exchange_rates")
+	exec(t, owner, "ANALYZE transactions")
+	inTx(t, app, user.id, func(tx pgx.Tx) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		plan := func(query string, args ...any) string {
+			t.Helper()
+			var result string
+			if err := tx.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+query, args...).Scan(&result); err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		lookup := plan(`SELECT units_per_eur FROM exchange_rates WHERE currency='USD' AND rate_date<=date '2025-01-01' ORDER BY rate_date DESC LIMIT 1`)
+		if !strings.Contains(lookup, `"Scan Direction": "Backward"`) || !strings.Contains(lookup, `"Index Cond"`) {
+			t.Fatal("quote lookup needs a backward index scan")
+		}
+		const source = " FROM counted_transactions WHERE view='person' AND user_id=$1 AND currency='USD'"
+		for _, query := range []string{"SELECT sum(cashflut_eur(adjusted,currency,booking_date))" + source, "SELECT transaction_id,cashflut_eur(adjusted,currency,booking_date)" + source + " ORDER BY booking_date DESC,transaction_id DESC LIMIT 50"} {
+			result := plan(query, user.id)
+			if !strings.Contains(result, `"Actual Rows": 10000`) || strings.Count(result, `"Relation Name": "transactions"`)-strings.Count(result, `"Alias": "attribution_source"`) != 1 {
+				t.Fatal("unexpected transaction scan in populated report")
+			}
+		}
+	})
 }

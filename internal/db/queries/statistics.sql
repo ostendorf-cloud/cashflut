@@ -5,7 +5,9 @@
 WITH chosen AS (
     SELECT CAST(CAST(@month AS text) AS date) AS month
 ), counted AS (
-    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           v.transaction_id, date_trunc('month', v.booking_date)::date AS month, v.side,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
       AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
@@ -18,6 +20,8 @@ WITH chosen AS (
     GROUP BY counted.currency, chosen.month HAVING max(counted.month) >= chosen.month - interval '12 months'
 ), sums AS (
     SELECT u.currency, u.full_months, m.month::date AS month,
+           count(DISTINCT c.transaction_id) FILTER (WHERE c.amount IS NULL) AS excluded,
+           count(c.amount) AS valued,
            COALESCE(sum(c.amount) FILTER (WHERE c.side = 'income'), 0) AS income,
            COALESCE(-sum(c.amount) FILTER (WHERE c.side = 'spending'), 0) AS spending,
            COALESCE(-sum(c.amount) FILTER (WHERE c.side = 'saved'), 0) AS saved
@@ -27,7 +31,7 @@ WITH chosen AS (
     LEFT JOIN counted c ON c.currency = u.currency AND c.month = m.month
     GROUP BY u.currency, u.full_months, m.month
 )
-SELECT currency, to_char(month, 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
+SELECT currency, excluded::bigint AS excluded, valued::bigint AS valued, to_char(month, 'YYYY-MM')::text AS month, income::text AS income, spending::text AS spending,
        (income - spending)::text AS remaining, saved::text AS saved, (income - spending - saved)::text AS after_saving,
        COALESCE(CASE WHEN income > 0 THEN round((income - spending) * 100 / income, 1) END::text, '')::text AS savings_rate,
        full_months::int AS average_months
@@ -41,7 +45,9 @@ LIMIT 1000;
 WITH chosen AS (
     SELECT CAST(CAST(@month AS text) AS date) AS month
 ), counted AS (
-    SELECT v.currency, date_trunc('month', v.booking_date)::date AS month, v.side, v.adjusted AS amount, v.main_id, v.sub_id,
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           v.transaction_id, date_trunc('month', v.booking_date)::date AS month, v.side,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted, v.currency, v.booking_date) ELSE v.adjusted END AS amount, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM counted_transactions v, chosen
     WHERE v.user_id = @user_id AND v.view = @view AND v.booking_date < chosen.month + interval '1 month'
@@ -61,7 +67,7 @@ WITH chosen AS (
            COALESCE(-sum(c.amount) FILTER (WHERE c.month < chosen.month
                AND c.month >= chosen.month - make_interval(months => s.full_months)), 0) AS total
     FROM counted c JOIN spans s ON s.currency = c.currency CROSS JOIN chosen
-    WHERE c.side = 'spending' AND c.month >= chosen.month - interval '12 months'
+    WHERE c.side = 'spending' AND c.amount IS NOT NULL AND c.month >= chosen.month - interval '12 months'
     GROUP BY c.currency, c.main, GROUPING SETS ((), (c.sub))
 )
 SELECT x.currency, x.is_main::boolean AS is_main, x.main::text AS main,
@@ -78,13 +84,15 @@ LIMIT 5000;
 -- The 10 counterparties with the most spending in the chosen month, per currency. The case of a name does not
 -- count, and the newest spelling is shown.
 WITH named AS (
-    SELECT v.currency, lower(v.counterparty_name) AS key, -sum(v.adjusted) AS spent,
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           lower(v.counterparty_name) AS key,
+           -sum(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS spent,
            (array_agg(v.counterparty_name ORDER BY v.booking_date DESC, v.transaction_id DESC))[1] AS name
     FROM counted_transactions v
     WHERE v.user_id = @user_id AND v.view = @view AND v.side = 'spending' AND v.counterparty_name <> ''
       AND v.booking_date >= CAST(CAST(@month AS text) AS date)
       AND v.booking_date < CAST(CAST(@month AS text) AS date) + interval '1 month'
-    GROUP BY v.currency, lower(v.counterparty_name)
+    GROUP BY 1, lower(v.counterparty_name)
 ), ranked AS (
     SELECT *, row_number() OVER (PARTITION BY currency ORDER BY spent DESC, key) AS place FROM named WHERE spent > 0
 )
@@ -175,7 +183,7 @@ WITH chosen AS (
     GROUP BY id, currency, day
     WINDOW timeline AS (PARTITION BY id, currency ORDER BY day)
 ), points AS (
-    SELECT a.currency, a.month, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
+    SELECT a.currency, a.month, a.day, a.id, a.name, a.kind, a.percent, a.computed, a.from_depot, a.covered,
            a.as_of, a.valuation_id, a.failed, a.stale,
            -- Work back from the next balance with all bookings, forward only with unmatched manual entries.
            a.amount + CASE WHEN a.anchor_day > a.day THEN d.booked - b.booked
@@ -184,13 +192,18 @@ WITH chosen AS (
     JOIN running d ON d.id = a.id AND d.currency = a.currency AND d.day = a.day
     JOIN running b ON b.id = a.id AND b.currency = a.currency AND b.day = a.anchor_day
 ), parts AS (
-    SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
+    SELECT currency, month, day, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
            CASE WHEN percent = 100 THEN balance ELSE round(balance * percent / 100, 2) END AS part
     FROM points
+), valued AS MATERIALIZED (
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE currency END::text AS currency,
+           month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(part,currency,day) ELSE part END AS part
+    FROM parts
 ), counted AS (
     SELECT currency, month, id, name, kind, computed, from_depot, covered, as_of, valuation_id, failed, stale, part,
            CASE WHEN kind = 'loan' THEN -abs(part) ELSE part END AS net
-    FROM parts
+    FROM valued
 ), sums AS (
     SELECT currency, month, id, name, kind, GROUPING(id) = 1 AS is_total,
            sum(part) AS balance, sum(net) AS net,
@@ -231,9 +244,14 @@ LIMIT CASE WHEN @all_history::boolean THEN NULL ELSE 5000 END;
 
 -- name: ListCountedTransactions :many
 -- The transactions behind a figure, newest first, each with what it counts.
-SELECT v.transaction_id, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date::text AS booking_date
+WITH eligible AS NOT MATERIALIZED (
+SELECT v.transaction_id,
+       COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(
+           CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END,
+           v.currency, v.booking_date)::text END, '')::text AS counted_eur,
+       (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)::text AS counted_amount, v.booking_date AS booked
 FROM report_transactions v
-WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END AND (@currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
+WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END AND (@report_eur::boolean OR @currency::text = '' OR v.currency = @currency) AND v.side = ANY(@sides::text[])
   AND (sqlc.narg('account_id')::uuid IS NULL OR v.account_id = sqlc.narg('account_id'))
   AND v.booking_date >= CAST(CAST(@from_month AS text) AS date)
   AND v.booking_date < CAST(CAST(@to_month AS text) AS date) + interval '1 month'
@@ -242,9 +260,24 @@ WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS
   AND (NOT @unsorted::boolean OR v.main_id IS NULL)
   AND (sqlc.narg('space_id')::uuid IS NULL OR v.space_id = sqlc.narg('space_id'))
   AND (sqlc.narg('counterparty')::text IS NULL OR lower(v.counterparty_name) = lower(btrim(sqlc.narg('counterparty')::text)))
-  AND (sqlc.narg('after_date')::text IS NULL
-       OR (v.booking_date, v.transaction_id) < (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
-ORDER BY v.booking_date DESC, v.transaction_id DESC
+  AND (sqlc.narg('budget_id')::uuid IS NULL OR EXISTS (
+      SELECT FROM budgets b JOIN spaces s ON s.id = b.space_id JOIN categories c ON c.id = b.category_id
+      WHERE b.id = sqlc.narg('budget_id') AND v.side = 'spending'
+        AND v.view = CASE WHEN s.kind = 'personal' THEN 'person' ELSE 'household' END
+        AND (b.category_id IN (v.main_id,v.sub_id) OR (s.kind = 'personal' AND EXISTS (
+            SELECT FROM categories h JOIN space_members m ON m.space_id = h.space_id
+            WHERE m.user_id = @user_id AND m.kind = 'household' AND h.key = c.key AND h.id IN (v.main_id,v.sub_id))))
+        AND (b.currency = v.currency OR (b.currency = 'EUR' AND NOT EXISTS (
+            SELECT FROM budgets other WHERE other.space_id = b.space_id AND other.category_id = b.category_id
+            AND other.period = b.period AND other.currency = v.currency)))
+  ))
+)
+SELECT v.transaction_id, v.counted_eur, v.counted_amount, v.booked::text AS booking_date,
+       CASE WHEN @report_eur::boolean THEN (SELECT count(DISTINCT e.transaction_id) FROM eligible e WHERE e.counted_eur = '') ELSE 0 END::bigint AS excluded_bookings
+FROM eligible v
+WHERE (sqlc.narg('after_date')::text IS NULL
+       OR (v.booked, v.transaction_id) < (CAST(CAST(sqlc.narg('after_date') AS text) AS date), sqlc.narg('after_id')::uuid))
+ORDER BY v.booked DESC, v.transaction_id DESC
 LIMIT @max_rows;
 
 -- name: ListPeriodCategorySums :many
@@ -255,8 +288,8 @@ WITH bounds AS (
            CAST(CAST(sqlc.narg('compare_from') AS text) AS date) AS c,
            (CAST(CAST(sqlc.narg('compare_to') AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
-    SELECT v.currency, v.side, COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub,
-           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) ELSE -(CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END AS amount,
+    SELECT v.transaction_id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency, v.side, COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub,
+           v.main_id, v.sub_id, v.space_id, CASE WHEN v.side = 'income' THEN (CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) ELSE -(CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) END AS amount,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM report_transactions v CROSS JOIN bounds
@@ -270,7 +303,7 @@ WITH bounds AS (
            array_remove(array_agg(DISTINCT main_id), NULL) AS main_ids, array_remove(array_agg(DISTINCT sub_id), NULL) AS sub_ids,
            array_agg(DISTINCT space_id) AS space_ids,
            COALESCE(sum(amount) FILTER (WHERE chosen), 0) AS amount, COALESCE(sum(amount) FILTER (WHERE compared), 0) AS compared
-    FROM counted WHERE chosen OR compared
+    FROM counted WHERE (chosen OR compared) AND amount IS NOT NULL
     GROUP BY currency, side, main, GROUPING SETS ((), (sub))
 )
 SELECT currency, side::text AS side, is_main::boolean AS is_main, main::text AS main,
@@ -289,7 +322,7 @@ WITH bounds AS (
            CAST(CAST(sqlc.narg('compare_from') AS text) AS date) AS c,
            (CAST(CAST(sqlc.narg('compare_to') AS text) AS date) + interval '1 month')::date AS d
 ), counted AS (
-    SELECT v.currency, v.side, (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) AS amount, v.space_id,
+    SELECT v.transaction_id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency, v.side, (CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END) AS amount, v.space_id,
            v.booking_date >= bounds.a AND v.booking_date < bounds.b AS chosen,
            COALESCE(v.booking_date >= bounds.c AND v.booking_date < bounds.d, false) AS compared
     FROM report_transactions v CROSS JOIN bounds
@@ -317,7 +350,9 @@ WITH bounds AS (
     UNION ALL
     SELECT currency, space_ids, 'saved'::text AS figure, 4 AS place, (saved)::numeric AS amount, (saved_compared)::numeric AS compared FROM sums
 )
-SELECT currency, figure::text AS figure, space_ids::uuid[] AS space_ids,
+SELECT (SELECT count(DISTINCT transaction_id) FROM counted WHERE (chosen OR compared) AND amount IS NULL)::bigint AS excluded,
+       (SELECT count(*) FROM counted WHERE (chosen OR compared) AND amount IS NOT NULL)::bigint AS valued,
+       currency, figure::text AS figure, space_ids::uuid[] AS space_ids,
        amount::text AS amount, compared::text AS compared, (amount - compared)::text AS difference,
        COALESCE(round((amount - compared) * 100 / NULLIF(abs(compared), 0), 1)::text, '')::text AS change_percent
 FROM figures
@@ -328,10 +363,12 @@ LIMIT 500;
 -- What all payments that a search matches add up to in the selected view
 -- and without transfers. The matching IDs are read once: a join back to transactions would make the
 -- planner read them for each row.
-SELECT v.currency, count(*)::bigint AS payments,
-       COALESCE(-sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
-       COALESCE(sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
-       COALESCE(-sum((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
+SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+       count(DISTINCT v.transaction_id) FILTER (WHERE @report_eur::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded,
+       count(*)::bigint AS payments,
+       COALESCE(-sum((CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'spending'), 0)::text AS spent,
+       COALESCE(sum((CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'income'), 0)::text AS received,
+       COALESCE(-sum((CASE WHEN @report_eur::boolean THEN cashflut_eur((CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END),v.currency,v.booking_date) ELSE (CASE WHEN sqlc.narg('space_id')::uuid IS NULL THEN v.adjusted ELSE v.scoped END) END)) FILTER (WHERE v.side = 'saved'), 0)::text AS saved,
        array_agg(DISTINCT v.space_id)::uuid[] AS space_ids
 FROM report_transactions v
 WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS NOT NULL AND @view::text = 'person' THEN 'scoped' ELSE @view::text END
@@ -343,8 +380,8 @@ WHERE v.user_id = @user_id AND v.view = CASE WHEN sqlc.narg('space_id')::uuid IS
       WHERE t.space_id = sqlc.narg('space_id')::uuid
         AND (t.counterparty_name ILIKE @search::text OR t.purpose ILIKE @search::text
              OR cashflut_title(t.counterparty_name, t.purpose, t.title_fallback, t.title_kind, t.amount) ILIKE @search::text)))
-GROUP BY v.currency
-ORDER BY v.currency
+GROUP BY 1
+ORDER BY 1
 LIMIT 200;
 
 -- name: RecipientSeed :one
@@ -389,7 +426,9 @@ DELETE FROM recipient_aliases WHERE user_id = @user_id AND group_id = @group_id 
 
 -- name: TopRecipients :many
 WITH totals AS (
-    SELECT v.currency,v.side,v.identity_key,count(*)::int AS payments,sum(v.adjusted) AS total,
+    SELECT CASE WHEN @report_eur::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+      v.side,v.identity_key,count(*)::int AS payments,
+      sum(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS total,
       COALESCE(mode() WITHIN GROUP (ORDER BY t.category_id),'00000000-0000-0000-0000-000000000000'::uuid)::uuid AS category_id,
       (array_agg(v.label ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS label,
       (array_agg(v.transaction_id ORDER BY v.booking_date DESC,v.transaction_id DESC))[1] AS seed
@@ -397,9 +436,9 @@ WITH totals AS (
     JOIN transactions t ON t.id=v.transaction_id
     WHERE v.user_id = @user_id AND v.view = @view AND v.side IN ('income','spending') AND v.label<>''
       AND v.booking_date>=CAST(@month::text AS date) AND v.booking_date<CAST(@month::text AS date)+interval '1 month'
-    GROUP BY v.currency,v.side,v.identity_key
+    GROUP BY 1,v.side,v.identity_key
 ), ranked AS (
-    SELECT *,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals
+    SELECT *,row_number() OVER (PARTITION BY currency,side ORDER BY abs(total) DESC,identity_key) AS place FROM totals WHERE total IS NOT NULL
 )
 SELECT currency,side,payments,category_id,total::text AS total,label::text AS name,seed::uuid AS transaction_id
 FROM ranked WHERE place<=10 ORDER BY currency,side,place LIMIT 20000;
@@ -410,27 +449,30 @@ WITH months AS (
     FROM generate_series(CAST(@from_month::text AS date),CAST(@to_month::text AS date),interval '1 month') d
 ), history AS (
     SELECT min(booking_date) AS first_day FROM counted_transactions x
-    WHERE x.user_id = @user_id AND x.view = @view AND x.currency = @currency
+    WHERE x.user_id = @user_id AND x.view = @view AND (@report_eur::boolean OR x.currency = @currency)
 ), sums AS (
-    SELECT date_trunc('month',v.booking_date)::date AS month, sum(v.adjusted) AS total, count(*) AS payments
+    SELECT date_trunc('month',v.booking_date)::date AS month, sum(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS total, count(*) AS payments,
+           count(DISTINCT v.transaction_id) FILTER (WHERE @report_eur::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded
     FROM recipient_payments v
-    WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = @side AND v.identity_key = @identity_key::text
+    WHERE v.user_id = @user_id AND v.view = @view AND (@report_eur::boolean OR v.currency = @currency) AND v.side = @side AND v.identity_key = @identity_key::text
       AND v.booking_date>=CAST(@from_month::text AS date) AND v.booking_date<CAST(@to_month::text AS date)+interval '1 month'
     GROUP BY 1
 ), course AS (
-    SELECT m.month,COALESCE(s.total,0) AS total,COALESCE(s.payments,0) AS payments,
+    SELECT m.month,COALESCE(s.excluded,0) AS excluded,CASE WHEN s.payments IS NULL THEN 0 ELSE s.total END AS total,COALESCE(s.payments,0) AS payments,
       COALESCE(m.month>h.first_day AND m.month<CAST(@current_month::text AS date),false) AS eligible
     FROM months m CROSS JOIN history h LEFT JOIN sums s ON s.month=m.month
 )
-SELECT to_char(month,'YYYY-MM')::text AS month,total::text AS total,eligible::boolean AS eligible,
-       (sum(payments) OVER ())::int AS payments,(sum(total) OVER ())::text AS overall,
+SELECT to_char(month,'YYYY-MM')::text AS month,COALESCE(total::text,'')::text AS total,eligible::boolean AS eligible,
+       (sum(excluded) OVER ())::int AS excluded_bookings,(sum(payments) OVER ())::int AS payments,CASE WHEN sum(payments) OVER () > 0 AND sum(payments) OVER () = sum(excluded) OVER ()
+         THEN '' ELSE (sum(total) OVER ())::text END::text AS overall,
        COALESCE(round(avg(total) FILTER (WHERE eligible) OVER (),2)::text,'')::text AS average
 FROM course ORDER BY month LIMIT 120;
 
 -- name: ListRecipientPayments :many
-SELECT v.transaction_id, v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
+SELECT v.transaction_id, COALESCE(CASE WHEN @report_eur::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date)::text END,'')::text AS counted_eur,
+       v.adjusted::text AS counted_amount, v.booking_date::text AS booking_date
 FROM recipient_payments v
-WHERE v.user_id = @user_id AND v.view = @view AND v.currency = @currency AND v.side = @side AND v.identity_key = @identity_key::text
+WHERE v.user_id = @user_id AND v.view = @view AND (@report_eur::boolean OR v.currency = @currency) AND v.side = @side AND v.identity_key = @identity_key::text
   AND v.booking_date>=CAST(@from_month::text AS date) AND v.booking_date<CAST(@to_month::text AS date)+interval '1 month'
   AND (sqlc.narg('after_date')::text IS NULL
        OR (v.booking_date,v.transaction_id)<(CAST(sqlc.narg('after_date')::text AS date),sqlc.narg('after_id')::uuid))

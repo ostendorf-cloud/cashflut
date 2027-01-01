@@ -5,6 +5,9 @@ package export
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 
 	"github.com/google/uuid"
 
@@ -19,6 +22,7 @@ const (
 
 // TaxMark is a tax mark of a person with its receipts, oldest first.
 type TaxMark struct {
+	AmountEUR, PersonalEUR, RepaidEUR, RemainingEUR string
 	sqlcgen.ListTaxMarksRow
 	Receipts []sqlcgen.ListTaxReceiptsRow
 }
@@ -69,4 +73,22 @@ func TaxMarks(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, year *i
 		last := rows[len(rows)-1]
 		params.AfterDate, params.AfterID = &last.BookingDate, &last.ID
 	}
+}
+
+// ValueTaxMarks adds reporting amounts without changing tax records or receipts.
+func ValueTaxMarks(ctx context.Context, q *sqlcgen.Queries, marks []TaxMark) error {
+	var batch euro.Batch
+	for i := range marks {
+		m := &marks[i]
+		day, err := time.Parse(time.DateOnly, m.BookingDate)
+		if err != nil {
+			return err
+		}
+		for dest, raw := range map[*string]string{&m.AmountEUR: m.Amount, &m.PersonalEUR: m.Personal, &m.RepaidEUR: m.Repaid, &m.RemainingEUR: m.Remaining} {
+			if raw != "" {
+				batch.Add(raw, m.Currency, day, func(value string) { *dest = value })
+			}
+		}
+	}
+	return batch.Value(ctx, q)
 }

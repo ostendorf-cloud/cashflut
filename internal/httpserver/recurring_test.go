@@ -225,10 +225,10 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
 	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	y, m, _ := f.clock.Now().Date()
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
 	joint := p.manualAccount("Joint", "current", "0")
-	y, m, _ := f.clock.Now().Date()
 	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
 	for n := 3; n >= 1; n-- {
 		p.pay(cash.Id, "300", "Employer", payday.AddDate(0, -n, 0).Format(time.DateOnly))
@@ -237,10 +237,12 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	check := func(want int64) {
 		t.Helper()
-		var overview gen.MoneyOverview
-		p.get("/v1/overview", &overview)
-		if len(overview.Currencies) != 1 || overview.Currencies[0].Remaining == nil || *overview.Currencies[0].Remaining != big.NewRat(want, 1).FloatString(2) {
-			t.Fatalf("expected remainder %d", want)
+		for _, path := range []string{"/v1/overview", "/v1/overview?reporting=EUR"} {
+			var overview gen.MoneyOverview
+			p.get(path, &overview)
+			if len(overview.Currencies) != 1 || overview.Currencies[0].Remaining == nil || *overview.Currencies[0].Remaining != big.NewRat(want, 1).FloatString(2) {
+				t.Fatalf("expected remainder %d", want)
+			}
 		}
 		for cents := int64(0); cents <= 1; cents++ {
 			due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(100*want+cents, 100)})
@@ -1552,5 +1554,176 @@ func TestContributionHistory(t *testing.T) {
 	}
 	if len(outlook.Paid) != 40001 {
 		t.Fatalf("expected only current receipts, got %d", len(outlook.Paid))
+	}
+}
+
+func TestOverviewEuroAndIncompleteAlert(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	p.manualAccount("Cash", "cash", "100")
+	var usd gen.Account
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": today()}, http.StatusCreated, &usd)
+	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	check := func(want string, count int) {
+		t.Helper()
+		var report gen.MoneyOverview
+		p.get("/v1/overview?reporting=EUR", &report)
+		if len(report.Currencies) != 1 || report.Currencies[0].Currency != "EUR" {
+			t.Fatal("expected a single EUR breakdown")
+		}
+		remaining := report.Currencies[0].Remaining
+		if want == "" && remaining != nil || want != "" && (remaining == nil || *remaining != want) {
+			t.Fatal("incorrect remainder")
+		}
+		due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(201, 1)})
+		if err != nil || len(due) != count {
+			t.Fatal("unexpected alerts", err)
+		}
+	}
+	check("", 0)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	check("200.00", 1)
+}
+
+func TestOverviewEuroMonthlyShares(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	cash := p.newAccount("Cash", "EUR", giroIBAN)
+	dollars := p.newAccount("Dollars", "USD", "")
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	p.book(cash.Id, "2025-06-01", "100", "Income")
+	p.book(dollars.Id, "2025-06-02", "-45", "Shop", category)
+	p.book(dollars.Id, "2025-06-03", "5", "Shop", category)
+	check := func(excluded int, spent, remaining string) {
+		t.Helper()
+		var report gen.MoneyOverview
+		p.get("/v1/overview?month=2025-06&reporting=EUR", &report)
+		if report.ExcludedBookings == nil || *report.ExcludedBookings != excluded || report.Monthly == nil || len(*report.Monthly) != 1 {
+			t.Fatal("incorrect month coverage")
+		}
+		m := (*report.Monthly)[0]
+		if m.Currency != "EUR" || fixed(t, m.Spending) != spent || fixed(t, m.Remainder) != remaining {
+			t.Fatal("incorrect combined month")
+		}
+	}
+	check(2, "0.00", "100.00")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25)")
+	check(0, "32.00", "68.00")
+}
+
+func TestEuroHouseholdPreview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	owner, member := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, owner, member)
+	box := owner.manualAccount("Box", "cash", "100")
+	input := incomeBody(box.Id, "12.99", ago(-5))
+	owner.do(http.MethodPost, "/v1/recurring-incomes", input, 204, nil)
+	owner.do(http.MethodPut, "/v1/accounts/"+box.Id.String()+"/assignment", assign(&h.Id), 200, nil)
+	var preview gen.HouseholdCountingPreview
+	var foreign gen.Account
+	member.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Card", "kind": "cash", "currency": "USD", "balance": "125", "date": today()}, 201, &foreign)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	member.get("/v1/household-counting?reporting=EUR", &preview)
+	if len(preview.Share) != 1 || len(preview.Contributions) != 1 || text(preview.Share[0].NetWorth) != "150.00" || text(preview.Contributions[0].NetWorth) != "100.00" || preview.Share[0].Monthly.Income != "6.50" {
+		t.Fatal("incorrect combined household preview")
+	}
+}
+
+func TestRecurringEuroCents(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	h := makeHousehold(t, p, f.signIn(t, grace))
+	f.clock.Advance(time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
+	var a gen.Account
+	p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Dollar", "kind": "current", "currency": "USD", "balance": "250", "date": "2026-06-15"}, 201, &a)
+	for _, m := range []string{"01", "02", "03", "04", "05"} {
+		p.book(a.Id, "2026-"+m+"-01", "1", "Deposit")
+	}
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2020-01-01',1.25)")
+	for _, name := range []string{"Rent", "Power"} {
+		body := contractBody(a.Id, name, "10.03", "monthly", "2026-06-20")
+		body["currency"] = "USD"
+		p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	}
+	check := func(item, total string) {
+		t.Helper()
+		var report gen.RecurringReport
+		p.get("/v1/recurring?reporting=EUR", &report)
+		download := p.send(http.MethodGet, "/v1/exports/recurring?reporting=EUR", nil)
+		if download.Code != 200 || strings.Count(download.Body.String(), ","+item+","+item+",false") != 2 {
+			t.Fatal("recurring CSV differs from monthly rows")
+		}
+		var summary gen.ContractSummary
+		p.get("/v1/contract-summary?scope=person&reporting=EUR", &summary)
+		if len(report.Groups) != 1 || len(report.Groups[0].Items) != 2 || text(report.Groups[0].Items[0].MonthlyEur) != item || report.Totals[0].Fixed != total || len(summary.Totals) != 1 || summary.Totals[0].FixedPerMonth != total || summary.Totals[0].Expected != total {
+			t.Fatal("recurring cents disagree")
+		}
+	}
+	check("8.02", "16.04")
+	if p.summary("person").Totals[0].FixedPerMonth != "20.06" {
+		t.Fatal("native total changed")
+	}
+	p.share(a.Id, h.Id, nil)
+	check("4.01", "8.02")
+	var preview gen.HouseholdCountingPreview
+	p.get("/v1/household-counting?reporting=EUR", &preview)
+	if len(preview.Share) != 1 || preview.Share[0].Monthly.Fixed != "8.02" {
+		t.Fatal("household preview uses rounded native shares")
+	}
+
+	if p.summary("person").Totals[0].Expected != "10.04" {
+		t.Fatal("native payments changed")
+	}
+	var overview gen.MoneyOverview
+	p.get("/v1/overview?reporting=EUR", &overview)
+	if len(overview.Currencies) != 1 || text(overview.Currencies[0].Remaining) != "91.98" || len(overview.Upcoming) != 2 || text(overview.Upcoming[0].Amount) != "-4.01" || text(overview.Upcoming[1].Amount) != "-4.01" || text(overview.Upcoming[0].OriginalAmount) != "-5.02" {
+		t.Error("expected EUR 91.98 remaining and two upcoming payments of EUR 4.01")
+	}
+	var forecast gen.Forecast
+	p.get("/v1/forecast?view=person&reporting=EUR", &forecast)
+	if len(forecast.Currencies) != 1 || forecast.Currencies[0].Usual == nil || forecast.Currencies[0].Usual.Contracts != "8.02" {
+		t.Error("expected EUR 8.02 per month in the forecast")
+	}
+	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
+	for i, cents := range []int64{9198, 9199} {
+		due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(cents, 100)})
+		if err != nil || len(due) != i {
+			t.Errorf("threshold %d got %d alerts, %v", cents, len(due), err)
+		}
+	}
+}
+
+func TestRecurringSubcent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p, other := f.signIn(t, ada), f.signIn(t, grace)
+	h := makeHousehold(t, p, other)
+	a := p.newAccount("Pound", "GBP", "")
+	body := contractBody(a.Id, "Power", "0.01", "monthly", today())
+	body["currency"] = "GBP"
+	p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	p.share(a.Id, h.Id, map[uuid.UUID]string{p.me.Id: "40", other.me.Id: "60"})
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('GBP','2020-01-01',0.80)")
+	var summary gen.ContractSummary
+	p.get("/v1/contract-summary?scope=person&reporting=EUR", &summary)
+	if len(summary.Totals) != 1 || summary.Totals[0].Expected != "0.01" || summary.Totals[0].FixedPerMonth != "0.01" {
+		t.Error("subcent share missing from summary")
+	}
+	var report gen.RecurringReport
+	p.get("/v1/recurring?reporting=EUR", &report)
+	if len(report.Totals) != 1 || report.Totals[0].Fixed != "0.01" {
+		t.Error("subcent share missing from list")
+	}
+	var overview gen.MoneyOverview
+	p.get("/v1/overview?reporting=EUR", &overview)
+	if len(overview.Upcoming) != 1 || text(overview.Upcoming[0].Amount) != "-0.01" {
+		t.Error("subcent share missing from upcoming payments")
+	}
+	if len(p.summary("person").Expected) != 0 {
+		t.Error("native schedule changed")
 	}
 }

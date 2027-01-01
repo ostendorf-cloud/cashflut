@@ -15,6 +15,7 @@ import (
 
 // SumsFilter says which sums of whole months to read. The months are YYYY-MM, both included.
 type SumsFilter struct {
+	ReportEUR      bool
 	View, From, To string
 	// CompareFrom and CompareTo are both set or both empty.
 	CompareFrom, CompareTo string
@@ -47,7 +48,7 @@ func period(from, to string) (string, string, error) {
 
 // params checks a filter and returns the parameters of the queries.
 func (f SumsFilter) params(userID uuid.UUID) (p sqlcgen.ListPeriodTotalsParams, err error) {
-	p = sqlcgen.ListPeriodTotalsParams{UserID: userID, View: f.View, SpaceID: f.SpaceID}
+	p = sqlcgen.ListPeriodTotalsParams{ReportEur: f.ReportEUR, UserID: userID, View: f.View, SpaceID: f.SpaceID}
 	if len(f.CategoryIDs) > maxCategories {
 		return p, fault.Invalid
 	}
@@ -74,7 +75,7 @@ func (s *Service) Sums(ctx context.Context, userID uuid.UUID, f SumsFilter) (out
 	if err != nil {
 		return out, err
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) (err error) {
 		if err := checkView(ctx, q, userID, f.View); err != nil {
 			return err
 		}

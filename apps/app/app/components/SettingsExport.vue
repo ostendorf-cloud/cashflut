@@ -45,7 +45,12 @@ async function download(id: string) {
   if (!item || busy.value) return
   busy.value = true
   try {
-    save(body(await $api.GET(item.path, { parseAs: 'blob' })) as unknown as Blob, item.file)
+    save(
+      body(
+        await $api.GET(item.path, { params: { query: { reporting: 'EUR' } }, parseAs: 'blob' }),
+      ) as unknown as Blob,
+      item.file,
+    )
   } catch (error) {
     notify.failure(error)
   } finally {

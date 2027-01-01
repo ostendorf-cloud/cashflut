@@ -4,10 +4,14 @@ package contract
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"math/big"
 	"slices"
 	"time"
+
+	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/euro"
 
 	"github.com/google/uuid"
 )
@@ -40,9 +44,10 @@ type Expected struct {
 
 // Summary is what the contracts cost.
 type Summary struct {
-	Until    time.Time
-	Totals   []Total
-	Expected []Expected
+	MissingRate bool
+	Until       time.Time
+	Totals      []Total
+	Expected    []Expected
 }
 
 // round2 rounds half away from zero to two decimals.
@@ -51,6 +56,10 @@ func round2(r *big.Rat) *big.Rat { return rat(r.FloatString(2)) }
 // Summarize adds up the contracts that have not ended. Each contract is rounded on its own, the
 // sum per month once.
 func Summarize(states []State, scope Scope, today time.Time) Summary {
+	return summarize(states, scope, today, nativePayments)
+}
+
+func summarize(states []State, scope Scope, today time.Time, mode paymentMode) Summary {
 	out := Summary{
 		Until:  time.Date(today.Year(), today.Month()+1, 0, 0, 0, 0, 0, time.UTC),
 		Totals: []Total{}, Expected: []Expected{},
@@ -81,9 +90,9 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 		} else {
 			total.fixed.Add(total.fixed, year)
 		}
-		once, dues := s.expected(scope, out.Until)
+		once, dues := s.expected(scope, out.Until, mode)
 		for _, due := range dues {
-			dueAmount := s.dueAmount(due, once)
+			dueAmount := s.dueAmount(due, once, mode)
 			total.expected.Add(total.expected, dueAmount)
 			out.Expected = append(out.Expected, Expected{
 				ContractID: s.ID, Name: s.Name, Amount: dueAmount.FloatString(2), Currency: s.Currency, Due: due, Saving: s.Saving,
@@ -104,4 +113,67 @@ func Summarize(states []State, scope Scope, today time.Time) Summary {
 		return cmp.Or(a.Due.Compare(b.Due), cmp.Compare(a.Name, b.Name), slices.Compare(a.ContractID[:], b.ContractID[:]))
 	})
 	return out
+}
+
+// EuroSummary values each contract's attributed cost before adding it to the report.
+func (s *Service) EuroSummary(ctx context.Context, states []State, scope Scope) (Summary, error) {
+	today := s.today()
+	out := summarize(states, scope, today, euroPayments)
+	out.Totals = []Total{}
+	var batch euro.Batch
+	var fixed, saving, fixedMonth, savingMonth, expected big.Rat
+	available := false
+	add := func(target *big.Rat) func(string) {
+		return func(amount string) {
+			if amount == "" {
+				out.MissingRate = true
+				return
+			}
+			available = true
+			target.Add(target, rat(amount))
+		}
+	}
+	amounts := make(map[uuid.UUID]State)
+	for _, state := range states {
+		if state.Ended || scope == Household && !state.Household || state.final(state.NextDue()) {
+			continue
+		}
+		part, monthly, annual, day := state.valuation(scope, today)
+		if part.Sign() == 0 {
+			continue
+		}
+		amounts[state.ID] = state
+		month, year := &fixedMonth, &fixed
+		if state.Saving {
+			month, year = &savingMonth, &saving
+		}
+		batch.Add(monthly.FloatString(18), state.Currency, day, add(month))
+		batch.Add(annual.FloatString(18), state.Currency, day, add(year))
+	}
+	for i := range out.Expected {
+		row := &out.Expected[i]
+		day := row.Due
+		if day.After(today) {
+			day = today
+		}
+		amount := row.Amount
+		if state, ok := amounts[row.ContractID]; ok {
+			part, _, _, _ := state.valuation(scope, today)
+			amount = state.dueAmount(row.Due, part, euroPayments).FloatString(18)
+		}
+		batch.Add(amount, row.Currency, day, func(value string) {
+			add(&expected)(value)
+			if value != "" {
+				row.Amount = value
+				row.Currency = "EUR"
+			}
+		})
+	}
+	if err := batch.Value(ctx, sqlcgen.New(s.pool)); err != nil {
+		return Summary{}, err
+	}
+	if available {
+		out.Totals = append(out.Totals, Total{Currency: "EUR", FixedPerMonth: fixedMonth.FloatString(2), SavingPerMonth: savingMonth.FloatString(2), FixedPerYear: fixed.FloatString(2), SavingPerYear: saving.FloatString(2), Expected: expected.FloatString(2)})
+	}
+	return out, nil
 }

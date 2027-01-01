@@ -9,9 +9,13 @@ import (
 )
 
 func leftover(in Input, below *big.Rat) ([]string, error) {
-	totals, err := overview.Calculate(in.Accounts, in.Availability, in.Signals)
-	if err != nil {
-		return nil, err
+	totals := in.projected
+	if totals == nil {
+		var err error
+		totals, err = overview.Calculate(in.Accounts, in.Availability, in.Signals)
+		if err != nil {
+			return nil, err
+		}
 	}
 	var out []string
 	for _, c := range totals {

@@ -65,13 +65,8 @@ const { groups, accounts, preferences } = useAccountOrder()
 const currencies = computed(() => netWorth.data.value?.currencies ?? [])
 // Without a known balance there is no figure, not even zero. These accounts stand apart.
 const missing = computed(() => netWorth.data.value?.missing_currencies ?? [])
-const shown = computed(
-  () => currencies.value.find((item) => item.currency === choice.value.currency) ?? currencies.value[0],
-)
-const currency = computed({
-  get: () => shown.value?.currency ?? '',
-  set: (value: string) => change({ currency: value }),
-})
+const shown = computed(() => currencies.value[0])
+const currency = computed(() => shown.value?.currency ?? 'EUR')
 const kinds = computed(() => {
   const parts = shown.value?.composition ?? []
   const accounts = shown.value?.accounts ?? []
@@ -119,9 +114,6 @@ const viewOptions = computed(() => [
   { value: 'person', label: t('statistics.filter.person') },
   { value: 'household', label: t('statistics.filter.household') },
 ])
-const currencyOptions = computed(() =>
-  currencies.value.map((item) => ({ value: item.currency, label: item.currency })),
-)
 </script>
 
 <template>
@@ -144,13 +136,6 @@ const currencyOptions = computed(() =>
           :options="viewOptions"
         />
         <MonthPicker :month="choice.month" :running="running" @change="change({ month: $event })" />
-        <SelectField
-          v-if="currencyOptions.length > 1"
-          v-model="currency"
-          class="w-28 [&_label]:sr-only"
-          :label="t('statistics.filter.currency')"
-          :options="currencyOptions"
-        />
       </div>
     </template>
     <template #empty-action>

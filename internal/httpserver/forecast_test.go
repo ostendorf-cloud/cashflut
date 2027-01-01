@@ -557,3 +557,30 @@ func TestForecastScheduleBreakdown(t *testing.T) {
 		t.Error(diff)
 	}
 }
+
+func TestForecastEuroCommonHistory(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.clock.Advance(time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC).Sub(f.clock.Now()))
+	p := f.signIn(t, ada)
+	var eur, usd gen.Account
+	for unit, a := range map[string]*gen.Account{"EUR": &eur, "USD": &usd} {
+		p.do(http.MethodPost, "/v1/accounts", map[string]any{"name": unit, "kind": "current", "currency": unit, "balance": "125", "date": "2026-06-15"}, 201, a)
+	}
+	for _, m := range []string{"01", "02", "03", "04", "05"} {
+		p.book(eur.Id, "2026-"+m+"-01", "100", "Income")
+		if m != "01" {
+			p.book(usd.Id, "2026-"+m+"-02", "-45", "Shop")
+		}
+	}
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-01-01',1.25)")
+	var report gen.Forecast
+	p.get("/v1/forecast?view=person&reporting=EUR", &report)
+	if len(report.Currencies) != 1 {
+		t.Fatal("expected combined forecast")
+	}
+	c := report.Currencies[0]
+	if c.Currency != "EUR" || c.FullMonths != 3 || text(c.Balance) != "225.00" || text(c.LeftPerMonth) != "64.00" {
+		t.Fatal("unexpected combined forecast")
+	}
+}

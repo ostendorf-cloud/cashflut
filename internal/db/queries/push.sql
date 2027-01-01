@@ -98,7 +98,12 @@ WHERE user_id = sqlc.arg(user_id)
 
 -- name: ClaimNotices :many
 INSERT INTO notification_marks (id, user_id, kind, subject)
-SELECT unnest(@ids::uuid[]), @user_id, @kind, unnest(@subjects::text[])
+SELECT n.id, @user_id, @kind, n.subject
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@subjects::text[]) AS subject) n
+WHERE @kind::text <> 'low_leftover' OR NOT EXISTS (
+    SELECT FROM notification_marks m WHERE m.user_id = @user_id AND m.kind = @kind
+      AND right(m.subject, 8) = right(n.subject, 8)
+)
 ON CONFLICT (user_id, kind, subject) DO NOTHING
 RETURNING subject;
 

@@ -463,6 +463,7 @@ onMounted(async () => {
           </UiButton>
         </template>
       </div>
+      <ExcludedBookings :count="transactions.data.value?.pages[0]?.excluded_bookings" />
       <TransactionRows
         v-model:selected="selected"
         grouped

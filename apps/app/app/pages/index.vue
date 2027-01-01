@@ -98,6 +98,7 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
         :data="overview.data.value"
     /></template>
     <template v-if="overview.data.value">
+      <ExcludedBookings :count="overview.data.value.excluded_bookings" />
       <OverviewCards :report="report" :data="overview.data.value" />
       <div v-if="!overview.data.value.defaults.length">
         <h2>{{ t('overview.empty') }}</h2>
@@ -131,15 +132,20 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
           }}
         </p>
         <OverviewWarning
-          v-for="line in group.lines.filter((item) => !item.amount && item.kind !== 'expired')"
+          v-for="line in group.lines.filter(
+            (item) => !item.missing_rate && !item.amount && item.kind !== 'expired',
+          )"
           :key="line.account_id"
           :line="line"
         />
-        <details v-if="group.lines.some((item) => item.amount)">
+        <p v-if="group.lines.some((item) => item.missing_rate)" class="text-sm text-muted-foreground">
+          {{ t('rates.incomplete') }}
+        </p>
+        <details v-if="group.lines.some((item) => item.amount || item.original_amount)">
           <summary class="cursor-pointer py-3 font-medium">{{ t('overview.breakdown') }}</summary>
           <ul class="divide-y">
             <li
-              v-for="(line, index) in group.lines.filter((item) => item.amount)"
+              v-for="(line, index) in group.lines.filter((item) => item.amount || item.original_amount)"
               :key="index"
               class="flex flex-wrap justify-between gap-2 py-3"
             >
@@ -160,7 +166,14 @@ const status = useViewState(overview, () => (overview.data.value ? 1 : 0))
                   <strong v-if="line.late">{{ t('people.late') }}</strong>
                 </p>
               </div>
-              <span v-if="line.amount" class="tabular-nums">{{ money(line.amount, group.currency) }}</span>
+              <span class="tabular-nums"
+                ><span v-if="line.amount">{{ money(line.amount, group.currency) }}</span>
+                <span
+                  v-if="line.original_amount && line.original_currency"
+                  :class="line.amount && 'block text-xs text-muted-foreground'"
+                  >{{ money(line.original_amount, line.original_currency) }}</span
+                ></span
+              >
             </li>
           </ul>
         </details>

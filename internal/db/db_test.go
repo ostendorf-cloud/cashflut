@@ -3,6 +3,7 @@
 package db_test
 
 import (
+	"context"
 	"database/sql"
 	"log/slog"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	ai "github.com/ostendorf-cloud/ai-go"
 
@@ -559,6 +561,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if strings.HasSuffix(source.Path, "_interest_tax_settings.sql") {
 			checkInterestTaxMigration(t, conn, provider, source.Version)
+		}
+		if strings.HasSuffix(source.Path, "_exchange_rates.sql") {
+			checkExchangeRates(t, conn, provider, source.Version)
 		}
 		if strings.HasSuffix(source.Path, "_interest_terms.sql") {
 			checkInterestTermsMigration(t, conn, provider, source.Version)
@@ -1156,5 +1161,68 @@ func checkContributionUpgrade(t *testing.T, conn *sql.DB) {
  WHERE a.name='joint'`).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("wrong contribution categories or personal figures after upgrade: %v", err)
+	}
+}
+
+func checkExchangeRates(t *testing.T, conn *sql.DB, provider *goose.Provider, version int64) {
+	t.Helper()
+	ctx := t.Context()
+	const insert = "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ($1,$2,$3)"
+	for _, row := range [][]any{{"EUR", "2026-03-01", "1"}, {"usd", "2026-03-01", "1"}, {"USD", "infinity", "1"}, {"USD", "2026-03-01", "0"}, {"USD", "2026-03-01", "NaN"}, {"USD", "2026-03-01", "Infinity"}} {
+		if _, err := conn.ExecContext(ctx, insert, row...); err == nil || !strings.Contains(err.Error(), "check constraint") {
+			t.Fatal("expected invalid rate refusal", err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, insert, "USD", "2026-03-01", "1.25"); err != nil {
+		t.Fatal(err)
+	}
+	rollback := make(chan error, 1)
+	go func() {
+		_, err := provider.ApplyVersion(ctx, version, false)
+		rollback <- err
+	}()
+	for {
+		var waiting bool
+		if err := tx.QueryRowContext(ctx, `
+ SELECT EXISTS (SELECT FROM pg_locks WHERE relation='exchange_rates'::regclass
+ AND mode='AccessExclusiveLock' AND NOT granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-rollback:
+			t.Fatal("rollback finished before the first import committed", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-rollback; err == nil || !strings.Contains(err.Error(), "Cannot remove exchange rate history") {
+		t.Fatal("expected rollback refusal", err)
+	}
+	var ok bool
+	if err := conn.QueryRowContext(ctx, `
+ SELECT cashflut_eur(-0.005,'EUR',current_date)=-0.01
+ AND cashflut_eur(-45,'USD','2026-03-01')+cashflut_eur(5,'USD','2026-03-03')=-32
+ AND cashflut_eur(125,'USD','2026-03-01')=100
+ AND cashflut_eur(0,'USD','2026-02-28') IS NULL
+ AND cashflut_eur(1,'XXX',current_date) IS NULL
+ AND NOT has_table_privilege('cashflut_app','exchange_rates','DELETE')
+ AND NOT has_column_privilege('cashflut_app','exchange_rates','units_per_eur','UPDATE')
+ AND NOT has_table_privilege('cashflut_accounts','exchange_rates','SELECT')`).Scan(&ok); err != nil || !ok {
+		t.Fatal("invalid valuation or grants", err)
+	}
+	if _, err := conn.ExecContext(ctx, "DELETE FROM exchange_rates"); err != nil {
+		t.Fatal(err)
 	}
 }

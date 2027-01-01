@@ -344,6 +344,27 @@ func TestTransactionsAreFilteredAndPaged(t *testing.T) {
 	p.refused(http.MethodGet, "/v1/transactions?limit=1000", nil, 400, "invalid_request")
 }
 
+func TestEmptyEuroCursorRetainsExclusions(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.newAccount("Dollar", "USD", "")
+	p.book(a.Id, "2026-01-02", "1", "Store")
+	p.book(a.Id, "2026-01-01", "1", "Store")
+	p.book(a.Id, "2026-01-01", "1", "Other")
+	const path = "/v1/transactions?q=Store&limit=1&reporting=EUR"
+	var first, last gen.TransactionList
+	p.get(path, &first)
+	if first.NextCursor == nil || first.ExcludedBookings == nil || *first.ExcludedBookings != 2 {
+		t.Fatal("expected two excluded bookings before paging")
+	}
+	f.exec(t, "UPDATE transactions SET counterparty_name='Other' WHERE account_id=$1 AND booking_date='2026-01-01'", a.Id)
+	p.get(path+"&cursor="+*first.NextCursor, &last)
+	if len(last.Items) != 0 || last.NextCursor != nil || last.ExcludedBookings == nil || *last.ExcludedBookings != 1 {
+		t.Fatal("empty page lost the filtered exclusion count")
+	}
+}
+
 func TestDayTotalBeforeCursor(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -360,6 +381,24 @@ func TestDayTotalBeforeCursor(t *testing.T) {
 	f.exec(t, "UPDATE transactions SET currency='USD',purpose='splitday' WHERE id=$1", rows[2].Id)
 	var multi gen.TransactionList
 	p.get("/v1/transactions?q=splitday&limit=1", &multi)
+	if multi.ExcludedBookings != nil || multi.Items[0].AmountEur != nil {
+		t.Fatal("unexpected valuation in native mode")
+	}
+	checkReport := func(excluded int, total string) {
+		t.Helper()
+		var result gen.TransactionList
+		p.get("/v1/transactions?q=splitday&limit=1&reporting=EUR", &result)
+		if result.ExcludedBookings == nil || *result.ExcludedBookings != excluded || len(result.Items) != 1 || result.Items[0].DayTotalEur == nil || *result.Items[0].DayTotalEur != total {
+			t.Fatal("incorrect EUR total or exclusions")
+		}
+	}
+	checkReport(1, "-11.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-12-02',4)")
+	checkReport(1, "-11.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-11-30',2)")
+	checkReport(0, "-1.60")
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-12-01',1.25)")
+	checkReport(0, "4.40")
 	sums := multi.Items[0].DayTotals
 	if sums == nil || strings.TrimRight((*sums)["EUR"], "0") != "-11.6" || strings.TrimRight((*sums)["USD"], "0") != "20." {
 		t.Fatal("missing currency before pagination")

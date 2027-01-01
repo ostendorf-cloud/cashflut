@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { paymentRows } from '../app/utils/recurring'
+import { groupedPayments, paymentRows, type PaymentRow } from '../app/utils/recurring'
 import { describe, expect, it } from 'vitest'
 import type { Contract, ContractSuggestion } from '@cashflut/api-client'
 import {
@@ -248,4 +248,27 @@ it('keeps scheduled contributions without a private contract read-only', () => {
   const rows = paymentRows(report, [], {}, () => 'Joint')
   expect(rows).toEqual([entry])
   expect(rows[0]?.contract).toBeUndefined()
+})
+
+describe('grouped household payments', () => {
+  it.each([
+    ['EUR', '20.00', '30.00'],
+    ['USD', '16.00', '26.00'],
+    ['USD', undefined, '10.00'],
+  ])('adds valued parts with %s and %s EUR', (currency, value, total) => {
+    const parts = [
+      {
+        id: 'a',
+        currency: 'EUR',
+        amount: '10.00',
+        monthly: '10.00',
+        amount_eur: '10.00',
+        monthly_eur: '10.00',
+      },
+      { id: 'b', currency, amount: '20.00', monthly: '20.00', amount_eur: value, monthly_eur: value },
+    ].map((row) => ({ ...row, household_destination_id: 'home', interval: 'monthly' }) as PaymentRow)
+    expect(groupedPayments(parts, 'b')).toMatchObject([
+      { id: 'b', amount_eur: total, monthly_eur: total, parts },
+    ])
+  })
 })

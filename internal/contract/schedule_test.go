@@ -31,7 +31,7 @@ func TestCustomSchedule(t *testing.T) {
 			if total.FixedPerMonth != tc.month || total.FixedPerYear != tc.year {
 				t.Errorf("totals %+v", total)
 			}
-			dues := expectedPayments(states, Person, day.AddDate(0, 7, 0))
+			dues := nativePayments.payments(states, Person, day.AddDate(0, 7, 0))
 			if len(dues) < 2 || dues[1].Due.Format(time.DateOnly) != tc.next {
 				t.Errorf("payments %+v", dues)
 			}

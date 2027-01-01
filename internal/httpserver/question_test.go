@@ -1036,3 +1036,30 @@ func TestFormattedHouseholdDataInModelRequests(t *testing.T) {
 		}
 	}
 }
+
+func TestEuroQuestionFollowsDatedQuote(t *testing.T) {
+	t.Parallel()
+	f, model, p, _, _, private, _ := shared(t)
+	dollars := p.newAccount("Dollars", "USD", "")
+	category := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	p.book(private.Id, "2026-06-01", "-10", "Shop", category)
+	p.book(dollars.Id, "2026-06-02", "-45", "Shop", category)
+	ask := func(want string, missing int) {
+		t.Helper()
+		model.script(tool("category_sums", `{"view":"person","from":"2026-06","to":"2026-06","categories":["living / groceries"]}`), says("You spent {{v4}}."))
+		var c gen.ConversationDetail
+		p.do(http.MethodPost, "/v1/conversations?reporting=EUR", map[string]any{"question": "How much did groceries cost?"}, http.StatusCreated, &c)
+		got := p.finished(c.Id)
+		if len(got.Queries) != 1 {
+			t.Fatal("missing query")
+		}
+		q := got.Queries[0]
+		if q.ExcludedBookings == nil || *q.ExcludedBookings != missing || len(q.Totals) != 1 || q.Totals[0].Currency != "EUR" {
+			t.Fatal("incorrect reporting scope")
+		}
+		equalAmounts(t, q.Totals[0].Spending.Amount, want)
+	}
+	ask("10", 1)
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2026-06-02',1.25)")
+	ask("46", 0)
+}

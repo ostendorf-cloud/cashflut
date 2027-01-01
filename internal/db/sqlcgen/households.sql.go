@@ -79,18 +79,21 @@ WITH people AS (
     SELECT a.account_id, a.user_id AS target, a.percent FROM account_shares a WHERE a.space_id = $1::uuid
     UNION ALL SELECT s.account_id, s.person_id, s.percent FROM household_person_shares s WHERE s.space_id = $1::uuid
 ), bookings AS (
-    SELECT v.transaction_id, v.currency, v.account_id, v.main_key, v.side, v.adjusted,
-        date_trunc('month',v.booking_date)::date = CAST($2::text AS date) AS chosen
+    SELECT v.transaction_id, CASE WHEN $2::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+        v.currency AS unit, v.booking_date, v.adjusted AS native, v.account_id, v.main_key, v.side,
+        CASE WHEN $2::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END AS adjusted,
+        date_trunc('month',v.booking_date)::date = CAST($3::text AS date) AS chosen
     FROM counted_transactions v
-    WHERE v.space_id = $1::uuid AND v.user_id = $3::uuid AND v.view='household'
+    WHERE v.space_id = $1::uuid AND v.user_id = $4::uuid AND v.view='household'
 ), units AS (
-    SELECT u.currency FROM account_currencies u JOIN accounts a ON a.id=u.account_id WHERE a.space_id = $1::uuid AND a.enabled
+    SELECT CASE WHEN $2::boolean THEN 'EUR' ELSE u.currency END AS currency FROM account_currencies u JOIN accounts a ON a.id=u.account_id WHERE a.space_id = $1::uuid AND a.enabled
     UNION SELECT b.currency FROM bookings b
 ), items AS (
     SELECT b.currency, b.chosen, COALESCE(m.user_id,m.person_id) AS target, b.adjusted AS paid, 0::numeric AS cost
     FROM bookings b JOIN contribution_matches m ON m.transaction_id=b.transaction_id WHERE b.main_key='contributions'
     UNION ALL
-    SELECT b.currency, b.chosen, s.target, 0::numeric, -round(b.adjusted*s.percent/100,2)
+    SELECT b.currency, b.chosen, s.target, 0::numeric, CASE WHEN $2::boolean THEN cashflut_eur(-round(b.native*s.percent/100,2),b.unit,b.booking_date)
+        ELSE -round(b.adjusted*s.percent/100,2) END
     FROM bookings b JOIN shares s ON s.account_id=b.account_id WHERE b.side='spending'
 ), totals AS (
     SELECT b.currency,
@@ -100,7 +103,9 @@ WITH people AS (
         sum(b.adjusted) FILTER (WHERE b.main_key='contributions') AS all_contributions
     FROM bookings b GROUP BY b.currency
 )
-SELECT p.target::uuid AS target, p.signed_in::boolean AS signed_in, u.currency::text AS currency,
+SELECT (SELECT count(DISTINCT b.transaction_id) FROM bookings b
+        WHERE b.adjusted IS NULL AND (b.side='spending' OR b.main_key='contributions'))::bigint AS excluded_bookings,
+    p.target::uuid AS target, p.signed_in::boolean AS signed_in, u.currency::text AS currency,
     COALESCE(sum(i.paid-i.cost) FILTER (WHERE i.chosen),0)::text AS difference,
     COALESCE(sum(i.paid-i.cost),0)::text AS total_difference,
     COALESCE(t.shared,0)::text AS shared_cost, COALESCE(t.lifetime,0)::text AS total_shared_cost,
@@ -115,29 +120,36 @@ GROUP BY p.target,p.signed_in,u.currency,t.shared,t.lifetime,t.contributions,t.a
 `
 
 type CompareHouseholdParams struct {
-	SpaceID uuid.UUID
-	Month   string
-	UserID  uuid.UUID
+	SpaceID   uuid.UUID
+	ReportEur bool
+	Month     string
+	UserID    uuid.UUID
 }
 
 type CompareHouseholdRow struct {
-	Target          uuid.UUID
-	SignedIn        bool
-	Currency        string
-	Difference      string
-	TotalDifference string
-	SharedCost      string
-	TotalSharedCost string
-	Balance         string
-	TotalBalance    string
-	Paid            string
-	Cost            string
-	TotalPaid       string
-	TotalCost       string
+	ExcludedBookings int64
+	Target           uuid.UUID
+	SignedIn         bool
+	Currency         string
+	Difference       string
+	TotalDifference  string
+	SharedCost       string
+	TotalSharedCost  string
+	Balance          string
+	TotalBalance     string
+	Paid             string
+	Cost             string
+	TotalPaid        string
+	TotalCost        string
 }
 
 func (q *Queries) CompareHousehold(ctx context.Context, arg CompareHouseholdParams) ([]CompareHouseholdRow, error) {
-	rows, err := q.db.Query(ctx, compareHousehold, arg.SpaceID, arg.Month, arg.UserID)
+	rows, err := q.db.Query(ctx, compareHousehold,
+		arg.SpaceID,
+		arg.ReportEur,
+		arg.Month,
+		arg.UserID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +158,7 @@ func (q *Queries) CompareHousehold(ctx context.Context, arg CompareHouseholdPara
 	for rows.Next() {
 		var i CompareHouseholdRow
 		if err := rows.Scan(
+			&i.ExcludedBookings,
 			&i.Target,
 			&i.SignedIn,
 			&i.Currency,

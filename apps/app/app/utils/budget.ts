@@ -29,8 +29,8 @@ export function budgetForm(locale: string, budget: Budget): BudgetForm {
   return {
     category_id: budget.category_id,
     period: budget.period,
-    amount: amountInput(locale, budget.amount),
-    currency: budget.currency,
+    amount: amountInput(locale, budget.entered_amount ?? budget.amount),
+    currency: budget.entered_currency ?? budget.currency,
     carry_over: budget.carry_over,
   }
 }
@@ -82,7 +82,13 @@ export function budgetSpending(
       currency: budget.currency,
       compare: 'previous',
     },
-    filter: figureFilter('spending', budget.from, { to: budget.to, category_id: budget.category_ids }),
+    filter: figureFilter('spending', budget.from, {
+      ...(budget.entered_currency && !budget.missing_limit
+        ? { reporting: 'EUR' as const, budget_id: budget.id }
+        : {}),
+      to: budget.to,
+      category_id: budget.category_ids,
+    }),
   }
 }
 

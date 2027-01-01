@@ -110,23 +110,28 @@ func (q *Queries) ClaimFailureNotices(ctx context.Context, arg ClaimFailureNotic
 
 const claimNotices = `-- name: ClaimNotices :many
 INSERT INTO notification_marks (id, user_id, kind, subject)
-SELECT unnest($1::uuid[]), $2, $3, unnest($4::text[])
+SELECT n.id, $1, $2, n.subject
+FROM (SELECT unnest($3::uuid[]) AS id, unnest($4::text[]) AS subject) n
+WHERE $2::text <> 'low_leftover' OR NOT EXISTS (
+    SELECT FROM notification_marks m WHERE m.user_id = $1 AND m.kind = $2
+      AND right(m.subject, 8) = right(n.subject, 8)
+)
 ON CONFLICT (user_id, kind, subject) DO NOTHING
 RETURNING subject
 `
 
 type ClaimNoticesParams struct {
-	Ids      []uuid.UUID
 	UserID   uuid.UUID
 	Kind     string
+	Ids      []uuid.UUID
 	Subjects []string
 }
 
 func (q *Queries) ClaimNotices(ctx context.Context, arg ClaimNoticesParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, claimNotices,
-		arg.Ids,
 		arg.UserID,
 		arg.Kind,
+		arg.Ids,
 		arg.Subjects,
 	)
 	if err != nil {

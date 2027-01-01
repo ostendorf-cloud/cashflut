@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/export"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 )
 
 // attachment tells the browser to save the answer under this name.
@@ -24,13 +25,16 @@ func attachment(name string) *string {
 	return &v
 }
 
-func (a *api) ExportAccounts(ctx context.Context, _ gen.ExportAccountsRequestObject) (gen.ExportAccountsResponseObject, error) {
+func (a *api) ExportAccounts(ctx context.Context, r gen.ExportAccountsRequestObject) (gen.ExportAccountsResponseObject, error) {
 	id := userFrom(ctx).ID
 	if err := a.limited(a.limits.export, id); err != nil {
 		return nil, err
 	}
 	// The file is built before the first byte, so a failure is an error and not a cut file.
-	data, err := a.Exports.Accounts(ctx, id)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	data, err := a.Exports.Reporting(r.Params.Reporting != nil).Accounts(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -40,12 +44,15 @@ func (a *api) ExportAccounts(ctx context.Context, _ gen.ExportAccountsRequestObj
 	}, nil
 }
 
-func (a *api) ExportTransactions(ctx context.Context, _ gen.ExportTransactionsRequestObject) (gen.ExportTransactionsResponseObject, error) {
+func (a *api) ExportTransactions(ctx context.Context, r gen.ExportTransactionsRequestObject) (gen.ExportTransactionsResponseObject, error) {
 	id := userFrom(ctx).ID
 	if err := a.limited(a.limits.export, id); err != nil {
 		return nil, err
 	}
-	data, err := a.Exports.Transactions(ctx, id)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	data, err := a.Exports.Reporting(r.Params.Reporting != nil).Transactions(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -55,16 +62,29 @@ func (a *api) ExportTransactions(ctx context.Context, _ gen.ExportTransactionsRe
 	}, nil
 }
 
-func (a *api) ExportData(ctx context.Context, _ gen.ExportDataRequestObject) (gen.ExportDataResponseObject, error) {
+func (a *api) ExportData(ctx context.Context, r gen.ExportDataRequestObject) (gen.ExportDataResponseObject, error) {
 	u := userFrom(ctx)
 	if err := a.limited(a.limits.export, u.ID); err != nil {
 		return nil, err
 	}
-	data, err := a.Exports.Data(ctx, u.ID)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	data, err := a.Exports.Reporting(r.Params.Reporting != nil).Data(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
 	out := toDataExport(data)
+	if r.Params.Reporting != nil {
+		for i := range out.Accounts {
+			acc := &out.Accounts[i]
+			for j := range acc.Transactions {
+				t := &acc.Transactions[j]
+				missing := t.AmountEur == nil
+				t.MissingRate = &missing
+			}
+		}
+	}
 	for _, c := range data.Conversations {
 		conversation, err := convert[gen.ConversationDetail](c)
 		if err != nil {
@@ -282,11 +302,11 @@ func toDataExport(data export.Data) gen.DataExport {
 			})
 		}
 		for _, b := range x.Balances {
-			acc.Balances = append(acc.Balances, gen.ExportBalance{Currency: b.Currency, Amount: b.Amount, AsOf: b.AsOf})
+			acc.Balances = append(acc.Balances, gen.ExportBalance{Currency: b.Currency, Amount: b.Amount, AsOf: b.AsOf, AmountEur: optional(b.AmountEur)})
 		}
 		for _, t := range x.Transactions {
 			acc.Transactions = append(acc.Transactions, gen.ExportTransaction{
-				Id: t.ID, BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency,
+				Id: t.ID, BookingDate: t.BookingDate, ValueDate: optional(t.ValueDate), Amount: t.Amount, Currency: t.Currency, AmountEur: optional(t.AmountEur),
 				CounterpartyName: t.CounterpartyName, CounterpartyIban: t.CounterpartyIban, Purpose: t.Purpose,
 				BankCode: t.BankCode, MerchantCategoryCode: t.MerchantCategoryCode, Source: gen.TransactionSource(t.Source),
 				CategoryKey: optional(t.CategoryKey), CategoryName: optional(t.CategoryName),

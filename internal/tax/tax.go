@@ -203,24 +203,24 @@ func (s *Service) Years(ctx context.Context, userID uuid.UUID) (out []Year, err 
 }
 
 // Marks is a page of the marks of a year, the newest booking first, and the cursor of the next one.
-func (s *Service) Marks(ctx context.Context, userID uuid.UUID, year int, limit *int, cursor *string) (out []Mark, next *string, err error) {
+func (s *Service) Marks(ctx context.Context, userID uuid.UUID, year int, limit *int, cursor *string, reportEUR bool) (out []Mark, next *string, excluded *int, err error) {
 	n, err := page.Limit(limit)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if year < 1900 || year > 2200 {
-		return nil, nil, fault.Invalid
+		return nil, nil, nil, fault.Invalid
 	}
 	y := int32(year)                                                                      //nolint:gosec // Bounded above.
 	params := sqlcgen.ListTaxMarksParams{UserID: userID, Year: &y, MaxRows: int32(n) + 1} //nolint:gosec // At most page.MaxLimit.
 	if cursor != nil && *cursor != "" {
 		date, id, err := page.ParseDated(*cursor)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		params.AfterDate, params.AfterID = &date, &id
 	}
-	err = s.read(ctx, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		rows, err := q.ListTaxMarks(ctx, params)
 		if err != nil {
 			return fmt.Errorf("list the marks: %w", err)
@@ -231,9 +231,18 @@ func (s *Service) Marks(ctx context.Context, userID uuid.UUID, year int, limit *
 			next = &c
 		}
 		out, err = export.TaxReceipts(ctx, q, userID, rows)
-		return err
+		if err != nil || !reportEUR {
+			return err
+		}
+		count, err := q.CountExcludedTaxMarks(ctx, sqlcgen.CountExcludedTaxMarksParams{UserID: userID, Year: &y})
+		if err != nil {
+			return err
+		}
+		n := int(count)
+		excluded = &n
+		return export.ValueTaxMarks(ctx, q, out)
 	})
-	return out, next, err
+	return out, next, excluded, err
 }
 
 func find(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Mark, error) {

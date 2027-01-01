@@ -112,34 +112,40 @@ func (q *Queries) DeleteRepaymentRule(ctx context.Context, arg DeleteRepaymentRu
 }
 
 const listOpenPurchases = `-- name: ListOpenPurchases :many
-SELECT o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
+SELECT CASE WHEN $1::boolean THEN COALESCE(cashflut_eur(o.booked,o.currency,o.booking_date)::text,'') ELSE '' END::text AS booked_eur,
+       CASE WHEN $1::boolean THEN COALESCE(cashflut_eur(o.available,o.currency,o.booking_date)::text,'') ELSE '' END::text AS remaining_eur,
+       o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
        left(o.counterparty_name,200) AS recipient,o.currency,o.booked::text AS booked,o.available::text AS remaining,o.payer::text AS payer
-FROM open_purchases o WHERE o.user_id = $1
-AND (o.booking_date,o.id) > (CAST($2::text AS date),$3::uuid)
-ORDER BY o.booking_date,o.id LIMIT $4
+FROM open_purchases o WHERE o.user_id = $2
+AND (o.booking_date,o.id) > (CAST($3::text AS date),$4::uuid)
+ORDER BY o.booking_date,o.id LIMIT $5
 `
 
 type ListOpenPurchasesParams struct {
-	Person  uuid.UUID
-	Day     string
-	AfterID uuid.UUID
-	MaxRows int32
+	ReportEur bool
+	Person    uuid.UUID
+	Day       string
+	AfterID   uuid.UUID
+	MaxRows   int32
 }
 
 type ListOpenPurchasesRow struct {
-	ID          uuid.UUID
-	SpaceID     uuid.UUID
-	BookingDate string
-	AgeDays     int32
-	Recipient   string
-	Currency    string
-	Booked      string
-	Remaining   string
-	Payer       string
+	BookedEur    string
+	RemainingEur string
+	ID           uuid.UUID
+	SpaceID      uuid.UUID
+	BookingDate  string
+	AgeDays      int32
+	Recipient    string
+	Currency     string
+	Booked       string
+	Remaining    string
+	Payer        string
 }
 
 func (q *Queries) ListOpenPurchases(ctx context.Context, arg ListOpenPurchasesParams) ([]ListOpenPurchasesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenPurchases,
+		arg.ReportEur,
 		arg.Person,
 		arg.Day,
 		arg.AfterID,
@@ -153,6 +159,8 @@ func (q *Queries) ListOpenPurchases(ctx context.Context, arg ListOpenPurchasesPa
 	for rows.Next() {
 		var i ListOpenPurchasesRow
 		if err := rows.Scan(
+			&i.BookedEur,
+			&i.RemainingEur,
 			&i.ID,
 			&i.SpaceID,
 			&i.BookingDate,
@@ -226,17 +234,29 @@ func (q *Queries) LockRepaymentSpaces(ctx context.Context) ([]uuid.UUID, error) 
 }
 
 const outstandingTotals = `-- name: OutstandingTotals :many
-SELECT o.currency,sum(o.available)::text AS amount FROM open_purchases o
-WHERE o.user_id = $1 GROUP BY o.currency ORDER BY o.currency LIMIT 17576
+WITH valued AS (
+    SELECT o.id, CASE WHEN $1::boolean THEN 'EUR' ELSE o.currency END::text AS currency,
+           CASE WHEN $1::boolean THEN cashflut_eur(o.available,o.currency,o.booking_date) ELSE o.available END AS amount
+    FROM open_purchases o WHERE o.user_id = $2
+)
+SELECT currency, COALESCE(sum(amount)::text,'')::text AS amount,
+       count(DISTINCT id) FILTER (WHERE amount IS NULL) AS excluded
+FROM valued GROUP BY currency ORDER BY currency LIMIT 17576
 `
+
+type OutstandingTotalsParams struct {
+	ReportEur bool
+	Person    uuid.UUID
+}
 
 type OutstandingTotalsRow struct {
 	Currency string
 	Amount   string
+	Excluded int64
 }
 
-func (q *Queries) OutstandingTotals(ctx context.Context, person uuid.UUID) ([]OutstandingTotalsRow, error) {
-	rows, err := q.db.Query(ctx, outstandingTotals, person)
+func (q *Queries) OutstandingTotals(ctx context.Context, arg OutstandingTotalsParams) ([]OutstandingTotalsRow, error) {
+	rows, err := q.db.Query(ctx, outstandingTotals, arg.ReportEur, arg.Person)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +264,7 @@ func (q *Queries) OutstandingTotals(ctx context.Context, person uuid.UUID) ([]Ou
 	items := []OutstandingTotalsRow{}
 	for rows.Next() {
 		var i OutstandingTotalsRow
-		if err := rows.Scan(&i.Currency, &i.Amount); err != nil {
+		if err := rows.Scan(&i.Currency, &i.Amount, &i.Excluded); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

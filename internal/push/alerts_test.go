@@ -289,3 +289,11 @@ func TestDepositAndOfferEndingNotifications(t *testing.T) {
 		})
 	}
 }
+
+func TestLegacyMonthlyMarkCoversEuroAlert(t *testing.T) {
+	t.Parallel()
+	m := newMoney(t)
+	m.exec(t, "INSERT INTO notification_marks(id,user_id,kind,subject) VALUES (uuidv7(),$1,'low_leftover','USD:' || to_char(now() AT TIME ZONE 'UTC','YYYY-MM'))", m.user)
+	m.once(t)
+	m.want(t, push.KindDoubleCharge, push.KindNoticeDate, push.KindUnusualCharge)
+}

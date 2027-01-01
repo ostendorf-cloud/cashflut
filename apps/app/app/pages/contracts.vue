@@ -128,19 +128,9 @@ const showOptions = computed(
 )
 function visibleRows(items: PaymentRow[], key: string) {
   if (key !== 'receipts' && key !== 'payments') return items
-  const byParty = new Map<string, PaymentRow[]>()
-  for (const row of items) {
-    const id =
-      row.interval !== 'monthly'
-        ? row.id
-        : (row.household_destination_id ?? row.user_id ?? row.person_id ?? row.id) + row.currency
-    const list = byParty.get(id) ?? []
-    list.push(row)
-    byParty.set(id, list)
-  }
-  return [...byParty.values()].map((parts) => {
-    if (key === 'payments' && parts.length === 1) return parts[0]!
-    const first = parts.find((r) => r.id === route.query.payment) ?? parts[0]!
+  return groupedPayments(items, route.query.payment).map((first) => {
+    const parts = first.parts ?? [first]
+    if (key === 'payments' && parts.length === 1) return first
     const data = householdInfo.data.value
     const participant = first.user_id
       ? data?.members.find((m) => m.user_id === first.user_id)
@@ -150,8 +140,6 @@ function visibleRows(items: PaymentRow[], key: string) {
       parts,
       name: key === 'payments' ? first.name : participant?.name || first.name,
       account: new Intl.ListFormat(locale.value).format([...new Set(parts.map((r) => r.account))]),
-      amount: reportSum(...parts.map((r) => r.amount)),
-      monthly: reportSum(...parts.map((r) => r.monthly)),
     }
   })
 }
@@ -177,10 +165,10 @@ const sections = computed(() => {
       return row.direction === key
     })
     if (!items.length) return []
-    const totals = [...new Set(items.filter((r) => r.monthly).map((r) => r.currency))].map((currency) => ({
-      currency,
-      amount: reportSum(...items.filter((r) => r.currency === currency && r.monthly).map((r) => r.monthly)),
-    }))
+    const valued = items.flatMap((r) =>
+      r.monthly_eur ? [r.monthly_eur] : r.currency === 'EUR' && r.monthly ? [r.monthly] : [],
+    )
+    const totals = valued.length ? [{ currency: 'EUR', amount: reportSum(...valued) }] : []
     return [{ key, title, items: visibleRows(items, key), totals }]
   })
 })
@@ -387,6 +375,12 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         >
       </div>
     </template>
+    <p
+      v-if="recurring.data.value?.missing_rate || summary.data.value?.missing_rate"
+      class="text-sm text-muted-foreground"
+    >
+      {{ t('rates.incomplete') }}
+    </p>
     <section
       v-for="total in recurring.data.value?.confirmed"
       :key="total.currency"

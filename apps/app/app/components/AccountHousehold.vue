@@ -28,6 +28,7 @@ async function assign(householdId: string | null) {
     notify.failure(error)
   }
 }
+const euro = 'EUR'
 </script>
 
 <template>
@@ -62,7 +63,14 @@ async function assign(householdId: string | null) {
           <template v-for="entry in account.balances" :key="entry.currency">
             <template v-if="entry.my_balance !== null">
               <dt class="font-medium">{{ t('account.household.ownPart') }}</dt>
-              <dd class="text-right font-medium">{{ money(entry.my_balance, entry.currency) }}</dd>
+              <dd class="text-right font-medium">
+                {{
+                  money(
+                    entry.my_balance_eur ?? entry.my_balance,
+                    entry.my_balance_eur ? euro : entry.currency,
+                  )
+                }}
+              </dd>
             </template></template
           >
         </dl>

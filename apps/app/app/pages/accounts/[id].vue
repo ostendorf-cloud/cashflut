@@ -155,6 +155,7 @@ async function remove() {
     notify.failure(error)
   }
 }
+const euro = 'EUR'
 </script>
 
 <template>
@@ -220,7 +221,17 @@ async function remove() {
             <template v-for="unit in account.balances" :key="unit.currency">
               <div v-if="unit.balance">
                 <p class="text-2xl font-semibold tabular-nums">
-                  {{ money(unit.balance.amount, unit.currency) }}
+                  {{
+                    money(
+                      unit.balance.amount_eur ?? unit.balance.amount,
+                      unit.balance.amount_eur ? euro : unit.currency,
+                    )
+                  }}
+                  <span
+                    v-if="unit.balance.amount_eur && unit.currency !== euro"
+                    class="block text-xs text-muted-foreground"
+                    >{{ money(unit.balance.amount, unit.currency) }}</span
+                  >
                 </p>
                 <p class="text-sm text-muted-foreground">
                   {{ t('accounts.asOf', { date: day(unit.balance.as_of) }) }}
@@ -313,6 +324,7 @@ async function remove() {
         <p v-if="rowStatus === 'empty' && pendingRows.length === 0" class="text-sm text-muted-foreground">
           {{ t('account.noTransactions') }}
         </p>
+        <ExcludedBookings :count="transactions.data.value?.pages[0]?.excluded_bookings" />
         <TransactionRows
           v-if="rowStatus === 'content'"
           :items="rows"

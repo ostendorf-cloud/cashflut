@@ -10,6 +10,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const countExcludedTaxMarks = `-- name: CountExcludedTaxMarks :one
+SELECT count(DISTINCT m.transaction_id)
+FROM tax_marks m
+LEFT JOIN transactions t ON t.id = m.transaction_id
+     AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = $1)
+LEFT JOIN accounts a ON a.id = t.account_id
+WHERE m.user_id = $1 AND (t.id IS NULL OR a.enabled)
+  AND ($2::integer IS NULL
+       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = $2)
+  AND cashflut_eur(COALESCE(t.amount,m.amount),COALESCE(t.currency,m.currency),COALESCE(t.booking_date,m.booking_date)) IS NULL
+`
+
+type CountExcludedTaxMarksParams struct {
+	UserID uuid.UUID
+	Year   *int32
+}
+
+func (q *Queries) CountExcludedTaxMarks(ctx context.Context, arg CountExcludedTaxMarksParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countExcludedTaxMarks, arg.UserID, arg.Year)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countTaxKinds = `-- name: CountTaxKinds :one
 SELECT count(*) FROM tax_kinds WHERE user_id = $1
 `

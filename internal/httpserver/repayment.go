@@ -166,12 +166,15 @@ func (a *api) ListRepaymentSettings(ctx context.Context, r gen.ListRepaymentSett
 }
 
 func (a *api) ListOpenPurchases(ctx context.Context, r gen.ListOpenPurchasesRequestObject) (gen.ListOpenPurchasesResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	n, err := page.Limit(r.Params.Limit)
 	if err != nil || n < 1 || n > page.MaxLimit {
 		return nil, fault.Invalid
 	}
 	user := userFrom(ctx).ID
-	args := sqlcgen.ListOpenPurchasesParams{Person: user, Day: "0001-01-01", MaxRows: int32(n + 1)}
+	args := sqlcgen.ListOpenPurchasesParams{ReportEur: r.Params.Reporting != nil, Person: user, Day: "0001-01-01", MaxRows: int32(n + 1)}
 	if r.Params.Cursor != nil {
 		args.Day, args.AfterID, err = page.ParseDated(*r.Params.Cursor)
 		if err != nil {
@@ -179,7 +182,7 @@ func (a *api) ListOpenPurchases(ctx context.Context, r gen.ListOpenPurchasesRequ
 		}
 	}
 	out := gen.ListOpenPurchases200JSONResponse{Items: []gen.OpenPurchase{}, Totals: []gen.RepaymentTotal{}}
-	err = db.InUserTx(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, a.Pool, user, func(q *sqlcgen.Queries) error {
 		rows, err := q.ListOpenPurchases(ctx, args)
 		if err != nil {
 			return fmt.Errorf("list open purchases: %w", err)
@@ -189,13 +192,23 @@ func (a *api) ListOpenPurchases(ctx context.Context, r gen.ListOpenPurchasesRequ
 			rows = rows[:n]
 		}
 		for _, v := range rows {
-			out.Items = append(out.Items, gen.OpenPurchase{Id: v.ID, SpaceId: v.SpaceID, BookingDate: v.BookingDate, AgeDays: int(v.AgeDays), Currency: v.Currency, Booked: v.Booked, Remaining: v.Remaining, Recipient: v.Recipient, Payer: v.Payer})
+			out.Items = append(out.Items, gen.OpenPurchase{BookedEur: optional(v.BookedEur), RemainingEur: optional(v.RemainingEur), Id: v.ID, SpaceId: v.SpaceID, BookingDate: v.BookingDate, AgeDays: int(v.AgeDays), Currency: v.Currency, Booked: v.Booked, Remaining: v.Remaining, Recipient: v.Recipient, Payer: v.Payer})
 		}
-		totals, err := q.OutstandingTotals(ctx, user)
+		totals, err := q.OutstandingTotals(ctx, sqlcgen.OutstandingTotalsParams{Person: user, ReportEur: r.Params.Reporting != nil})
 		if err != nil {
 			return fmt.Errorf("sum purchases: %w", err)
 		}
+		if r.Params.Reporting != nil {
+			n := 0
+			out.ExcludedBookings = &n
+		}
 		for _, v := range totals {
+			if out.ExcludedBookings != nil {
+				*out.ExcludedBookings += int(v.Excluded)
+			}
+			if v.Amount == "" {
+				continue
+			}
 			out.Totals = append(out.Totals, gen.RepaymentTotal{Currency: v.Currency, Amount: v.Amount})
 		}
 		return nil

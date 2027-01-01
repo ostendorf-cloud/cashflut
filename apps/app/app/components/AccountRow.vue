@@ -19,6 +19,7 @@ const subtitle = computed(() =>
 const broken = computed(
   () => props.account.connection_state === 'expired' || props.account.connection_state === 'revoked',
 )
+const euro = 'EUR'
 </script>
 
 <template>
@@ -54,6 +55,14 @@ const broken = computed(
         <p v-if="entry.currency === 'XXX'">{{ t('arrange.missing') }}</p>
         <template v-else-if="entry.balance">
           <p class="font-semibold">
+            {{
+              money(
+                signedBalance(account, entry.balance.amount_eur ?? entry.balance.amount),
+                entry.balance.amount_eur ? euro : entry.currency,
+              )
+            }}
+          </p>
+          <p v-if="entry.balance.amount_eur && entry.currency !== euro" class="text-xs text-muted-foreground">
             {{ money(signedBalance(account, entry.balance.amount), entry.currency) }}
           </p>
           <p v-if="!compact" class="text-xs text-muted-foreground">
@@ -77,7 +86,10 @@ const broken = computed(
               ·
               {{
                 t('accounts.ownPart', {
-                  amount: money(signedBalance(account, entry.my_balance), entry.currency),
+                  amount: money(
+                    signedBalance(account, entry.my_balance_eur ?? entry.my_balance),
+                    entry.my_balance_eur ? euro : entry.currency,
+                  ),
                 })
               }}
             </template>

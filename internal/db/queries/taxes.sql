@@ -47,6 +47,17 @@ JOIN recipient_balances b ON b.id = t.id AND b.user_id = sqlc.arg(user_id)
 WHERE t.id = sqlc.arg(transaction_id)
   AND t.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = sqlc.arg(user_id)) FOR SHARE OF a;
 
+-- name: CountExcludedTaxMarks :one
+SELECT count(DISTINCT m.transaction_id)
+FROM tax_marks m
+LEFT JOIN transactions t ON t.id = m.transaction_id
+     AND t.space_id IN (SELECT s.space_id FROM space_members s WHERE s.user_id = sqlc.arg(user_id))
+LEFT JOIN accounts a ON a.id = t.account_id
+WHERE m.user_id = sqlc.arg(user_id) AND (t.id IS NULL OR a.enabled)
+  AND (sqlc.narg('year')::integer IS NULL
+       OR COALESCE(m.tax_year, EXTRACT(YEAR FROM COALESCE(t.booking_date, m.booking_date))::integer) = sqlc.narg('year'))
+  AND cashflut_eur(COALESCE(t.amount,m.amount),COALESCE(t.currency,m.currency),COALESCE(t.booking_date,m.booking_date)) IS NULL;
+
 -- name: ListTaxMarks :many
 -- A transaction that the person sees gives its current values, else the copy of the mark counts.
 SELECT m.id, m.transaction_id, (t.id IS NOT NULL)::boolean AS transaction_visible,

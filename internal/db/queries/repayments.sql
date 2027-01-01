@@ -68,15 +68,23 @@ WHERE @booking IN (r.payment_id,r.purchase_id) AND r.ended_at IS NULL
 ORDER BY t.booking_date, r.id LIMIT 1000;
 
 -- name: ListOpenPurchases :many
-SELECT o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
+SELECT CASE WHEN @report_eur::boolean THEN COALESCE(cashflut_eur(o.booked,o.currency,o.booking_date)::text,'') ELSE '' END::text AS booked_eur,
+       CASE WHEN @report_eur::boolean THEN COALESCE(cashflut_eur(o.available,o.currency,o.booking_date)::text,'') ELSE '' END::text AS remaining_eur,
+       o.id,o.space_id,o.booking_date::text AS booking_date, (current_date-o.booking_date)::integer AS age_days,
        left(o.counterparty_name,200) AS recipient,o.currency,o.booked::text AS booked,o.available::text AS remaining,o.payer::text AS payer
 FROM open_purchases o WHERE o.user_id = @person
 AND (o.booking_date,o.id) > (CAST(@day::text AS date),@after_id::uuid)
 ORDER BY o.booking_date,o.id LIMIT sqlc.arg(max_rows);
 
 -- name: OutstandingTotals :many
-SELECT o.currency,sum(o.available)::text AS amount FROM open_purchases o
-WHERE o.user_id = @person GROUP BY o.currency ORDER BY o.currency LIMIT 17576;
+WITH valued AS (
+    SELECT o.id, CASE WHEN @report_eur::boolean THEN 'EUR' ELSE o.currency END::text AS currency,
+           CASE WHEN @report_eur::boolean THEN cashflut_eur(o.available,o.currency,o.booking_date) ELSE o.available END AS amount
+    FROM open_purchases o WHERE o.user_id = @person
+)
+SELECT currency, COALESCE(sum(amount)::text,'')::text AS amount,
+       count(DISTINCT id) FILTER (WHERE amount IS NULL) AS excluded
+FROM valued GROUP BY currency ORDER BY currency LIMIT 17576;
 
 -- name: RepaymentSettings :many
 SELECT id,space_id,payer::text AS payer,enabled::boolean AS enabled,confirmations::integer AS confirmations,

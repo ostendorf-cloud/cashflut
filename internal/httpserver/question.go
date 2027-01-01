@@ -41,6 +41,9 @@ func (a *api) ListConversations(ctx context.Context, r gen.ListConversationsRequ
 }
 
 func (a *api) CreateConversation(ctx context.Context, r gen.CreateConversationRequestObject) (gen.CreateConversationResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	id := userFrom(ctx).ID
 	if r.Body == nil {
 		return nil, fault.Invalid
@@ -48,7 +51,7 @@ func (a *api) CreateConversation(ctx context.Context, r gen.CreateConversationRe
 	if err := a.limited(a.limits.question, id); err != nil {
 		return nil, err
 	}
-	c, err := a.Questions.Create(ctx, id, r.Body.Question, r.Body.SpaceId)
+	c, err := a.Questions.Create(ctx, id, r.Body.Question, r.Body.SpaceId, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +82,9 @@ func (a *api) DeleteConversation(ctx context.Context, r gen.DeleteConversationRe
 }
 
 func (a *api) AskQuestion(ctx context.Context, r gen.AskQuestionRequestObject) (gen.AskQuestionResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	id := userFrom(ctx).ID
 	if r.Body == nil {
 		return nil, fault.Invalid
@@ -86,7 +92,7 @@ func (a *api) AskQuestion(ctx context.Context, r gen.AskQuestionRequestObject) (
 	if err := a.limited(a.limits.question, id); err != nil {
 		return nil, err
 	}
-	asked, err := a.Questions.Ask(ctx, id, r.Id, r.Body.Question, r.Body.SpaceId)
+	asked, err := a.Questions.Ask(ctx, id, r.Id, r.Body.Question, r.Body.SpaceId, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}

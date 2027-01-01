@@ -1502,6 +1502,24 @@ func TestBookingDetailsStayOffTheList(t *testing.T) {
 	if !incoming || !outgoing {
 		t.Fatal("need both booking directions")
 	}
+	id := booked(t, p)[0].Id
+	sealed, key, err := f.cipher.SealBytes([]byte(`{"original_amount":{"amount":"45.00","currency":"USD"},"note":"private"}`), "transaction:"+id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE transactions SET amount=-34,currency='EUR',raw_payload=$2,key_id=$3,purpose='foreignpurchase' WHERE id=$1", id, sealed, key)
+	var list gen.TransactionList
+	p.get("/v1/transactions?q=foreignpurchase&reporting=EUR", &list)
+	if len(list.Items) != 1 || list.Items[0].BankDetails != nil {
+		t.Fatal("unexpected list details")
+	}
+	var detail gen.Transaction
+	p.get("/v1/transactions/"+id.String()+"?reporting=EUR", &detail)
+	for _, entry := range []gen.Transaction{list.Items[0], detail} {
+		if entry.AmountEur == nil || *entry.AmountEur != "-34.00" || entry.OriginalAmount == nil || *entry.OriginalAmount != "45.00" || entry.OriginalCurrency == nil || *entry.OriginalCurrency != "USD" {
+			t.Fatal("booked valuation or original pair differs")
+		}
+	}
 }
 
 func TestSeparateBankAccesses(t *testing.T) {

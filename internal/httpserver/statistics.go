@@ -10,6 +10,7 @@ import (
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
@@ -73,12 +74,28 @@ func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObjec
 	}
 	defer leave()
 	p := r.Params
-	currencies, err := a.Statistics.Get(ctx, userFrom(ctx).ID, string(p.View), p.Month)
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.GetStatistics200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.StatisticsCurrency{}}
+	if p.Reporting != nil {
+		out.ExcludedBookings = new(int)
+	}
 	for _, c := range currencies {
+		if p.Reporting != nil {
+			kept := c.Months[:0]
+			for _, m := range c.Months {
+				*out.ExcludedBookings += int(m.Excluded)
+				if m.Valued != 0 || m.Excluded == 0 {
+					kept = append(kept, m)
+				}
+			}
+			c.Months = kept
+		}
 		out.Currencies = append(out.Currencies, toCurrency(c))
 	}
 	return out, nil
@@ -91,7 +108,11 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 	}
 	defer leave()
 	p := r.Params
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	f := statistics.Filter{
+		ReportEUR: p.Reporting != nil, BudgetID: p.BudgetId,
 		View: string(p.View), Currency: p.Currency, Figure: string(p.Figure), From: p.From, To: p.To,
 		Unsorted: p.Unsorted != nil && *p.Unsorted, Counterparty: p.Counterparty, SpaceID: p.SpaceId, AccountID: p.AccountId, Limit: p.Limit, Cursor: p.Cursor,
 	}
@@ -103,8 +124,15 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 		return nil, err
 	}
 	out := gen.ListStatisticsTransactions200JSONResponse{Items: []gen.StatisticsTransaction{}, NextCursor: next}
+	if f.ReportEUR {
+		n := 0
+		if len(items) > 0 {
+			n = int(items[0].Excluded)
+		}
+		out.ExcludedBookings = &n
+	}
 	for _, item := range items {
-		out.Items = append(out.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted})
+		out.Items = append(out.Items, gen.StatisticsTransaction{Transaction: toTransaction(item.Transaction), CountedAmount: item.Counted, CountedEur: optional(item.CountedEUR)})
 	}
 	return out, nil
 }
@@ -170,7 +198,10 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	}
 	defer leave()
 	p := r.Params
-	currencies, unknown, err := a.Statistics.NetWorth(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All)
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All, p.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}

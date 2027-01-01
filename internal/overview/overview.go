@@ -24,10 +24,14 @@ type Availability map[goal.AccountKey]sqlcgen.ListOverviewAccountsRow
 
 // Line is a signed contribution or an explanation for a missing balance.
 type Line struct {
-	Late               bool
-	AccountID          uuid.UUID
-	Name, Kind, Amount string
-	Due                time.Time
+	OriginalAmount, OriginalCurrency string
+	MissingRate                      bool
+	raw                              string
+	balanceDate                      string
+	Late                             bool
+	AccountID                        uuid.UUID
+	Name, Kind, Amount               string
+	Due                              time.Time
 }
 
 // Currency holds the breakdown even when no reliable total is available.
@@ -41,6 +45,7 @@ type Currency struct {
 var errNumber = errors.New("a stored number does not read")
 
 func (c *Currency) add(line Line, amount *big.Rat) {
+	line.raw = amount.FloatString(18)
 	line.Amount = amount.FloatString(2)
 	rounded, _ := new(big.Rat).SetString(line.Amount)
 	if c.Remaining == nil {
@@ -103,6 +108,7 @@ func Calculate(accounts map[goal.AccountKey]sqlcgen.ListAccountsRow, status Avai
 			return nil, errNumber
 		}
 		line.Kind = "balance"
+		line.balanceDate = a.BalanceAsOf
 		c.add(line, balance)
 		counted[key] = a.Name
 	}

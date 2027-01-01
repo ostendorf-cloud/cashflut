@@ -119,6 +119,7 @@ paths:
       summary: "Compare contributions and costs"
       description: "Only members see signed contributions and costs for the selected month and all time in each currency. Shared repayments reduce both sides. Invalid months return invalid_request."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -1205,6 +1206,7 @@ paths:
       summary: "The accounts"
       description: "The own accounts and those of the household."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "connections"
           in: "query"
           description: "Only accounts you manage through connections, including disabled accounts after removal."
@@ -1306,6 +1308,7 @@ paths:
       summary: "An account"
       description: "An account of another person answers 404."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -2095,6 +2098,7 @@ paths:
       summary: "List purchases awaiting repayment"
       description: "Only includes records visible to the signed-in person."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -2391,6 +2395,7 @@ paths:
       summary: "The transactions"
       description: "Newest first."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "account_id"
           in: "query"
           required: false
@@ -2688,6 +2693,7 @@ paths:
       summary: "A transaction"
       description: "A transaction of another person answers 404."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -3637,6 +3643,8 @@ paths:
   "/v1/household-counting":
     get:
       operationId: "getHouseholdCounting"
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       tags: ["households"]
       summary: "Read how the household counts in personal reports"
       description: "The choice belongs to the signed-in person. Without a choice, personal reports use shares."
@@ -3745,6 +3753,7 @@ paths:
       summary: "Group active costs and income after filtering"
       description: "Group active costs and income after filtering."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: false
@@ -3813,6 +3822,7 @@ paths:
       summary: "Download the same filtered rows as UTF-8 CSV"
       description: "Download the same filtered rows as UTF-8 CSV."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: false
@@ -4035,6 +4045,7 @@ paths:
       summary: "Monthly bookings and available money"
       description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "month"
           in: "query"
           description: "UTC calendar month for booked figures, including the first and last day. Defaults to this month."
@@ -4512,6 +4523,7 @@ paths:
       summary: "Fixed costs and expected payments"
       description: "The fixed costs per month and year and the payments expected until the end of the month, per currency. Ended contracts and suggestions do not count. 404 for household without one."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "scope"
           in: "query"
           required: true
@@ -4541,6 +4553,7 @@ paths:
       summary: "The savings goals"
       description: "The goals of the own spaces, those of the personal space first, then by date. What is saved is read from the linked account or the amount entered by hand."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "space_id"
           in: "query"
           required: false
@@ -4667,6 +4680,7 @@ paths:
       summary: "The projects"
       description: "The projects of the own spaces, those of the personal space first, open before closed, then the newest. What a project costs is added up on each read, per currency."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "space_id"
           in: "query"
           required: false
@@ -4730,6 +4744,7 @@ paths:
       summary: "A project"
       description: "The project with what it costs per currency and category."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -4892,6 +4907,7 @@ paths:
       summary: "The transactions of a project"
       description: "Newest first, each with what it counts."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -5085,6 +5101,7 @@ paths:
       summary: "The forecast of the liquid money"
       description: "Per currency the balance of the current, savings, cash and card accounts, an estimate of it for the end of this month and of the 12 months after it with a range, and whether what is usually left is enough for the savings goals. It needs 3 full months of transactions. 404 for household without one."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: true
@@ -5113,6 +5130,8 @@ paths:
       tags: ["exports"]
       summary: "The accounts as CSV"
       description: "The accounts the person manages."
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       responses:
         "200":
           description: "The answer."
@@ -5137,6 +5156,8 @@ paths:
       tags: ["exports"]
       summary: "The transactions as CSV"
       description: "Every transaction of the accounts the person manages."
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       responses:
         "200":
           description: "The answer."
@@ -5161,6 +5182,8 @@ paths:
       tags: ["exports"]
       summary: "The own data as JSON"
       description: "The person, the bank access, the managed accounts with their rows and the own shares. No key and no session."
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       responses:
         "200":
           description: "The answer."
@@ -5323,6 +5346,7 @@ paths:
       summary: "The tax marks of a year"
       description: "The own marks, the newest booking first. Nobody else sees them."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "year"
           in: "query"
           required: true
@@ -5656,6 +5680,7 @@ paths:
       summary: "The tax marks of a year as ZIP"
       description: "A CSV file of the own marks and their receipts."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "year"
           in: "path"
           required: true
@@ -7411,6 +7436,7 @@ paths:
       summary: "Show a recipient from a booking over up to 120 months"
       description: "Show a recipient from a booking over up to 120 months. Groups belong only to the signed-in person. Aliases require a visible booking."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -7607,6 +7633,7 @@ paths:
       summary: "The statistics of a month"
       description: "Income, spending, categories, counterparties and balances of the chosen month and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "view"
           in: "query"
           required: true
@@ -7644,6 +7671,7 @@ paths:
       summary: "The net worth over 13 months"
       description: "What is owned and owed at the end of the chosen month and of the 12 before it, today for the running month, per currency. Nothing is converted. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full. A loan always counts as a minus."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "all"
           in: "query"
           description: "Include history from the first record instead of the last thirteen months."
@@ -7686,6 +7714,14 @@ paths:
       summary: "The transactions behind a figure"
       description: "Newest first, each with what it counts in the view."
       parameters:
+        - name: "budget_id"
+          in: "query"
+          description: "In EUR reporting, restrict spending to the selected budget. A matching currency takes precedence over the EUR budget for the same space, category and period."
+          schema:
+            type: "string"
+            format: "uuid"
+          example: "01970000-0000-7000-8000-000000000001"
+        - $ref: "#/components/parameters/Reporting"
         - name: "account_id"
           in: "query"
           description: "Only bookings on this visible account. Omit for all accounts in the view."
@@ -7789,6 +7825,7 @@ paths:
       summary: "List budgets"
       description: "The budgets of the own spaces, or of one of them, with what is spent in the running month or year. Those of the person come first."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "space_id"
           in: "query"
           required: false
@@ -7942,6 +7979,8 @@ paths:
       tags: ["questions"]
       summary: "Ask a question in a new conversation"
       description: "Stores the question and answers it in the background with the model of the operator. The live events tell when it is done. Needs the AI switch of the personal area. Accounts of the household are read only while the switch of the household is on."
+      parameters:
+        - $ref: "#/components/parameters/Reporting"
       requestBody:
         required: true
         content:
@@ -8033,6 +8072,7 @@ paths:
       summary: "Ask a further question"
       description: "In an existing conversation. The model also gets the last five questions of the conversation and the queries they ran, not their answers."
       parameters:
+        - $ref: "#/components/parameters/Reporting"
         - name: "id"
           in: "path"
           required: true
@@ -8096,6 +8136,14 @@ components:
       name: "__Host-cashflut_passkey"
       description: "Binds a passkey request to the browser."
   parameters:
+    Reporting:
+      name: "reporting"
+      in: "query"
+      required: false
+      description: "Request EUR valuations across all matching currencies. Omit for native amounts only."
+      schema:
+        type: "string"
+        enum: ["EUR"]
     AuthOrigin:
       description: "Exact trusted HTTPS origin without a trailing slash."
       name: "Origin"
@@ -9180,6 +9228,10 @@ components:
       description: "Amounts for one user or one entry, at current shares rounded per booking."
       required: ["currency", "paid", "cost", "total_paid", "total_cost"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
+          examples: [1]
         difference: { type: "string", description: "Paid minus assigned cost this month.", examples: ["12.00"] }
         total_difference: { type: "string", description: "Paid minus assigned cost since the beginning.", examples: ["12.00"] }
         shared_cost: { type: "string", description: "All shared spending this month before allocation.", examples: ["12.00"] }
@@ -10026,6 +10078,10 @@ components:
       description: "The latest balance of an account."
       required: ["amount", "as_of"]
       properties:
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         amount:
           type: "string"
           description: "The balance."
@@ -10044,6 +10100,10 @@ components:
       description: "A dated balance in its stored currency."
       required: ["amount", "as_of", "currency"]
       properties:
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         currency:
           type: "string"
           description: "The currency of this balance."
@@ -10064,6 +10124,10 @@ components:
       description: "The balance and own share in one currency."
       required: ["currency", "balance", "my_balance"]
       properties:
+        my_balance_eur:
+          type: "string"
+          description: "Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         currency:
           type: "string"
           description: "The currency of this balance."
@@ -10091,6 +10155,10 @@ components:
       description: "A bank account."
       required: ["id", "name", "kind", "currency", "iban", "space", "managed_by", "shares", "my_share_percent", "unassigned_percent", "balances", "balance", "my_balance", "connected", "connection_state", "synced_at", "institution", "logo_id", "picture_id"]
       properties:
+        my_balance_eur:
+          type: "string"
+          description: "Decimal my balance in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         connection_id:
           type: "string"
           format: "uuid"
@@ -10385,6 +10453,12 @@ components:
       description: "An expected repayment."
       required: ["id", "space_id", "booking_date", "age_days", "recipient", "payer", "currency", "booked", "remaining"]
       properties:
+        remaining_eur:
+          type: "string"
+          description: "Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate."
+        booked_eur:
+          type: "string"
+          description: "Decimal amount at the booking date in EUR reporting. Absent without an eligible ECB rate."
         id:
           description: "Id."
           type: "string"
@@ -10578,6 +10652,9 @@ components:
       description: "List purchases awaiting repayment."
       required: ["items", "next_cursor", "totals"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
         items:
           description: "Items."
           type: "array"
@@ -10914,6 +10991,22 @@ components:
       description: "A booked transaction."
       required: ["id", "account_id", "account_name", "space_id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_id", "category_source", "suggestion", "project_ids", "tax_mark_id"]
       properties:
+        original_amount:
+          type: "string"
+          description: "Original decimal amount reported by the bank, when available in EUR reporting. The booked amount determines the valuation."
+          examples: ["45.00"]
+        original_currency:
+          type: "string"
+          description: "Currency of the bank's original amount in EUR reporting."
+          examples: ["USD"]
+        amount_eur:
+          type: "string"
+          description: "Signed decimal in EUR at the booking date using the last ECB rate on or before that date. Absent without a valuation or outside EUR reporting."
+          examples: ["-36.00"]
+        day_total_eur:
+          type: "string"
+          description: "Sum of valued bookings on this date across all filtered pages, in EUR. Absent if none have a valuation."
+          examples: ["-32.00"]
         day_totals:
           type: "object"
           description: "Signed booked sums by currency for this date across all filtered pages, excluding pending entries."
@@ -11298,6 +11391,11 @@ components:
       description: "A page of Transaction entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "In EUR reporting, the number of matching bookings without a valuation before pagination."
+          examples: [1]
         items:
           type: "array"
           description: "The entries of this page."
@@ -11879,6 +11977,14 @@ components:
       description: "A transaction of a managed account."
       required: ["id", "booking_date", "value_date", "amount", "currency", "counterparty_name", "counterparty_iban", "purpose", "bank_code", "merchant_category_code", "source", "category_key", "category_name", "category_source", "suggested_category_key", "suggested_category_name", "suggestion_source"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "The EUR valuation lacks an eligible rate."
+          examples: [true]
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         id:
           type: "string"
           description: "The id."
@@ -12287,6 +12393,9 @@ components:
       description: "The saved choice and both personal calculations for the signed-in member."
       required: ["mode", "share", "contributions"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "At least one balance or monthly amount lacks a rate in the EUR comparison."
         mode:
           type: "string"
           description: "The effective personal choice."
@@ -12353,6 +12462,14 @@ components:
       description: "An active cost or receipt. Amounts include the selected share."
       required: ["account_id", "amount", "currency", "interval", "counterparty_name", "counterparty_iban", "name", "next_due_on", "id", "account", "category", "monthly", "estimate", "saving", "full_amount"]
       properties:
+        monthly_eur:
+          type: "string"
+          description: "Decimal monthly in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         household_destination_id:
           type: "string"
           format: "uuid"
@@ -12551,6 +12668,10 @@ components:
       description: "Active schedules and dismissed receipts."
       required: ["groups", "totals", "dismissed"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "The EUR valuation lacks an eligible rate."
+          examples: [true]
         confirmed:
           type: "array"
           description: "Monthly totals excluding estimates across both directions."
@@ -12620,6 +12741,11 @@ components:
       description: "Money left through month end or the day before the next selected salary."
       required: ["cutoff", "currencies", "settings", "fallback", "upcoming", "defaults"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Number of distinct counted bookings in the selected month without a valuation in EUR reporting."
+          examples: [1]
         monthly:
           type: "array"
           description: "Booked amounts by currency in the requested month and view. Excludes pending entries and transfers. Repayments reduce the original purchase before filtering."
@@ -12657,7 +12783,7 @@ components:
           examples: ["2026-06-30"]
         currencies:
           type: "array"
-          description: "One breakdown per selected currency."
+          description: "One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder."
           items:
             $ref: "#/components/schemas/OverviewCurrency"
     OverviewCurrency:
@@ -12683,6 +12809,18 @@ components:
       description: "A balance, occurrence or excluded account."
       required: ["account_id", "name", "kind", "currency"]
       properties:
+        original_amount:
+          type: "string"
+          description: "Signed decimal before conversion, for foreign lines in EUR reporting."
+          examples: ["-45.00"]
+        original_currency:
+          type: "string"
+          description: "Currency of the original line before conversion."
+          examples: ["USD"]
+        missing_rate:
+          type: "boolean"
+          description: "The balance or occurrence has no eligible quote. Its EUR amount is absent."
+          examples: [true]
         target_id: { type: "string", format: "uuid", description: "Contract or income for this occurrence.", examples: ["01970000-0000-7000-8000-000000000001"] }
         late:
           type: "boolean"
@@ -13262,6 +13400,9 @@ components:
       description: "Fixed costs and expected payments."
       required: ["until", "totals", "expected"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "A planned contribution lacks a rate in EUR reporting."
         until:
           type: "string"
           description: "The last day of the month."
@@ -13875,6 +14016,23 @@ components:
       description: "A limit for a spending category and what of it is spent in the running period."
       required: ["id", "space_id", "category_id", "category_ids", "period", "currency", "amount", "carry_over", "carried", "available", "spent", "left", "expected", "state", "from", "to"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
+        entered_amount:
+          type: "string"
+          description: "The editable decimal limit before conversion, in EUR reporting."
+          examples: ["125.00"]
+        entered_currency:
+          type: "string"
+          description: "Currency of the editable limit in EUR reporting."
+          examples: ["USD"]
+        missing_limit:
+          type: "boolean"
+          description: "No rate covers the limit. The limit and dependent figures remain native and are excluded from summaries."
+          examples: [true]
         id:
           type: "string"
           description: "The id."
@@ -13967,6 +14125,11 @@ components:
       description: "A page of Budget entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
         monthly:
           type: "array"
           description: "Monthly budgets across all pages by space and currency."
@@ -14158,6 +14321,34 @@ components:
       description: "A savings goal with what of it is saved."
       required: ["id", "space_id", "name", "amount", "currency", "due_on", "account_id", "saved", "missing", "per_month", "interest", "state", "after_tax", "estimated_tax"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "The EUR valuation lacks an eligible rate."
+          examples: [true]
+        estimated_tax_eur:
+          type: "string"
+          description: "Decimal estimated tax in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        interest_eur:
+          type: "string"
+          description: "Decimal interest in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        per_month_eur:
+          type: "string"
+          description: "Decimal per month in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        missing_eur:
+          type: "string"
+          description: "Decimal missing in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        saved_eur:
+          type: "string"
+          description: "Decimal saved in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         after_tax:
           type: "boolean"
           description: "Whether interest includes the estimated deduction."
@@ -14243,6 +14434,15 @@ components:
       description: "The forecast of the liquid money of a view."
       required: ["view", "today", "currencies"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct unvalued bookings in the common EUR history, after scheduled exclusions."
+          examples: [1]
+        missing_inputs:
+          type: "boolean"
+          description: "A balance, planned payment or savings target lacks a rate for EUR reporting."
+          examples: [true]
         view:
           $ref: "#/components/schemas/StatisticsView"
         today:
@@ -14669,6 +14869,22 @@ components:
       description: "A transaction a person marked for their tax return."
       required: ["id", "transaction_id", "transaction_visible", "booking_date", "amount", "currency", "counterparty_name", "account_name", "purpose", "kind_key", "kind_id", "kind_name", "note", "tax_year", "year", "receipts"]
       properties:
+        remaining_eur:
+          type: "string"
+          description: "Decimal remaining in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        repaid_eur:
+          type: "string"
+          description: "Decimal repaid in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        personal_eur:
+          type: "string"
+          description: "Decimal personal in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
+        amount_eur:
+          type: "string"
+          description: "Decimal amount in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         own_transfer:
           type: "boolean"
           description: "The counterparty account belongs to the same area or is visible from a personal account."
@@ -14774,6 +14990,10 @@ components:
       description: "A page of TaxMark entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
+          examples: [1]
         items:
           type: "array"
           description: "The entries."
@@ -15064,6 +15284,14 @@ components:
       description: "A project with what it costs."
       required: ["id", "space_id", "name", "starts_on", "ends_on", "budget", "budget_left", "closed_at", "transactions", "spent"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
+          examples: [1]
+        budget_eur:
+          type: "string"
+          description: "Decimal budget in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         id:
           type: "string"
           description: "The id."
@@ -15202,6 +15430,10 @@ components:
       description: "A transaction of a project."
       required: ["transaction", "counted_amount"]
       properties:
+        counted_eur:
+          type: "string"
+          description: "Decimal counted in EUR reporting. Absent without an eligible ECB rate or source amount."
+          examples: ["25.00"]
         transaction:
           $ref: "#/components/schemas/Transaction"
         counted_amount:
@@ -15887,6 +16119,11 @@ components:
       description: "The figures of a month, per currency."
       required: ["view", "month", "currencies"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Number of bookings without a quote in the monthly EUR series."
+          examples: [1]
         view:
           $ref: "#/components/schemas/StatisticsView"
         month:
@@ -15966,14 +16203,18 @@ components:
       description: "Signed amounts for one recipient in the selected view and period."
       required: ["name", "count", "total", "average_months", "months", "payments"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
+          examples: [1]
         name: { description: "Display name or IBAN.", type: "string", examples: ["Bakery"] }
         group_id: { description: "Personal group when assigned.", type: "string", format: "uuid", examples: ["01970000-0000-7000-8000-000000000001"] }
         count: { description: "Number of payments.", type: "integer", minimum: 0, examples: [2] }
-        total: { description: "Signed sum of the counted payments.", type: "string", examples: ["-12.40"] }
+        total: { description: "Signed sum of the counted payments. Empty in EUR mode when every payment lacks a rate.", type: "string", examples: ["-12.40"] }
         average: { description: "Signed average over eligible months.", type: "string", examples: ["-12.40"] }
         average_months: { description: "Complete months after the first month of history.", type: "integer", minimum: 0, examples: [2] }
         months:
-          description: "Monthly course including zero months."
+          description: "Monthly course including inactive months. Months with only unvalued payments are omitted in EUR mode."
           type: "array"
           items:
             $ref: "#/components/schemas/RecipientMonth"
@@ -16358,6 +16599,10 @@ components:
       description: "A transaction behind a figure."
       required: ["transaction", "counted_amount"]
       properties:
+        counted_eur:
+          type: "string"
+          description: "Signed decimal after attribution, repayment adjustments and conversion at the booking date. Absent without an eligible rate or in native reporting."
+          examples: ["-36.00"]
         transaction:
           $ref: "#/components/schemas/Transaction"
         counted_amount:
@@ -16370,6 +16615,11 @@ components:
       description: "A page of StatisticsTransaction entries."
       required: ["items", "next_cursor"]
       properties:
+        excluded_bookings:
+          type: "integer"
+          minimum: 0
+          description: "Distinct bookings excluded from EUR reporting because no quote covers their date, before pagination."
+          examples: [1]
         items:
           type: "array"
           description: "The entries of this page."
@@ -16566,6 +16816,12 @@ components:
       description: "A query that ran for a question, with its result. A list is empty when the query has no such result."
       required: ["tool", "view", "from", "to", "compare_from", "compare_to", "category_ids", "text", "space_id", "truncated", "totals", "categories", "contracts", "contract_totals", "transactions", "search_totals"]
       properties:
+        missing_rate:
+          type: "boolean"
+          description: "A planned contribution lacks a rate in EUR reporting."
+        excluded_bookings:
+          type: "integer"
+          description: "Distinct bookings excluded from EUR reporting because no exchange rate covers their date."
         tool:
           type: "string"
           description: "The query."

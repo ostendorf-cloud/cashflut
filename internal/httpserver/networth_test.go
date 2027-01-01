@@ -111,6 +111,11 @@ func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {
 			map[string]string{"Joint": "100.01", "Joint loan": "-50.01"},
 		},
 	} {
+		// Manual balances are stored as of yesterday. On the first day
+		// the previous month therefore has the same known balance.
+		if f.clock.Now().Day() == 1 {
+			c.want.Change = new("0")
+		}
 		got := only(c.who, c.view)
 		if diff := cmp.Diff(c.want, got.Months[len(got.Months)-1], cmpAmounts()); diff != "" {
 			t.Errorf("%s: %s", c.name, diff)
@@ -456,5 +461,45 @@ func TestNetWorthSparseHistory(t *testing.T) {
 	}
 	for i, want := range []string{"100", "110", "140", "195", "195", "196"} {
 		equalAmounts(t, months[1500+i].Amount, want)
+	}
+}
+
+func TestEuroNetWorthUsesMonthEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	eur := p.newAccount("Current", "EUR", giroIBAN)
+	usd := p.newAccount("Dollars", "USD", "")
+	store := f.storedOnly(t)
+	store(usd.Id, "2025-05-01", "125")
+	const path = "/v1/net-worth?view=person&month=2025-06&reporting=EUR"
+	var unknown gen.NetWorth
+	p.get(path, &unknown)
+	if len(unknown.Currencies) != 0 || unknown.MissingCurrencies == nil || len(*unknown.MissingCurrencies) != 1 || (*unknown.MissingCurrencies)[0].AccountsMissing != 2 {
+		t.Fatal("unknown balances must not create a zero point")
+	}
+	store(eur.Id, "2025-05-01", "10")
+	var partial gen.NetWorth
+	p.get(path, &partial)
+	if len(partial.Currencies) != 1 || len(partial.Currencies[0].Months) != 2 {
+		t.Fatal("expected the known portion of the course")
+	}
+	last := partial.Currencies[0].Months[1]
+	if fixed(t, last.Amount) != "10.00" || last.AccountsMissing != 1 || last.Change != nil {
+		t.Fatal("a missing rate must suppress the change")
+	}
+	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-05-01',1.25),('USD','2025-06-30',2.50),('USD','2025-07-01',5)")
+	var out gen.NetWorth
+	p.get(path, &out)
+	if len(out.Currencies) != 1 || out.Currencies[0].Currency != "EUR" {
+		t.Fatal("expected a single EUR series")
+	}
+	months := out.Currencies[0].Months
+	if len(months) < 2 || fixed(t, months[len(months)-2].Amount) != "110.00" || fixed(t, months[len(months)-1].Amount) != "60.00" {
+		t.Fatal("unexpected course")
+	}
+	june := months[len(months)-1]
+	if june.AccountsMissing != 0 || june.Change == nil || fixed(t, *june.Change) != "-50.00" {
+		t.Fatal("dated quotes must restore the change")
 	}
 }

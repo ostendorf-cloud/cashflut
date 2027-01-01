@@ -10,7 +10,7 @@ const emit = defineEmits<{ change: []; remove: [] }>()
 const { t } = useI18n()
 const { money, day, percent } = useFormat()
 
-const amount = (value: string) => money(value, props.goal.currency)
+const amount = (value: string, eur?: string) => money(eur ?? value, eur ? 'EUR' : props.goal.currency)
 const accounts = useAccountsQuery()
 const linked = computed(() => accounts.data.value?.items.find((a) => a.id === props.goal.account_id))
 const source = computed(() => {
@@ -62,18 +62,23 @@ const nameId = useId()
               <div
                 v-for="row in [
                   [t('reports.linked'), goal.state === 'unlinked' ? t('goals.accountGone') : source],
-                  [t('reports.target'), amount(goal.amount)],
-                  [t('statistics.figure.saved'), goal.saved ? amount(goal.saved) : t('goals.balanceUnknown')],
+                  [t('reports.target'), amount(goal.amount, goal.amount_eur)],
+                  [
+                    t('statistics.figure.saved'),
+                    goal.saved ? amount(goal.saved, goal.saved_eur) : t('goals.balanceUnknown'),
+                  ],
                   [
                     goal.after_tax ? t('interestTax.goal') : t('goals.interest'),
-                    goal.interest !== null ? amount(goal.interest) : null,
+                    goal.interest !== null ? amount(goal.interest, goal.interest_eur) : null,
                   ],
                   [
                     t('reports.tax'),
-                    goal.interest !== null && goal.after_tax ? amount(goal.estimated_tax) : null,
+                    goal.interest !== null && goal.after_tax
+                      ? amount(goal.estimated_tax, goal.estimated_tax_eur)
+                      : null,
                   ],
                   [t('reports.date'), goal.due_on ? day(goal.due_on) : null],
-                  [t('reports.monthly'), goal.per_month ? amount(goal.per_month) : null],
+                  [t('reports.monthly'), goal.per_month ? amount(goal.per_month, goal.per_month_eur) : null],
                 ].filter((v) => v[1])"
                 :key="row[0] ?? ''"
                 class="flex justify-between gap-3 py-3"
@@ -115,6 +120,9 @@ const nameId = useId()
           </template>
         </CustomDetailPanel>
       </h2>
+      <span v-if="goal.amount_eur && goal.currency !== 'EUR'" class="text-xs text-muted-foreground">{{
+        money(goal.amount, goal.currency)
+      }}</span>
       <strong v-if="goal.saved !== null" class="shrink-0">{{ percent(savedPercent(goal)) }}</strong>
     </div>
     <StatisticsBar
@@ -124,9 +132,9 @@ const nameId = useId()
     />
     <div class="flex justify-between gap-2 text-xs text-muted-foreground">
       <span v-if="goal.saved !== null"
-        ><strong class="text-foreground">{{ amount(goal.saved) }}</strong>
-        {{ t('goals.savedOf', { amount: amount(goal.amount) }) }}</span
-      ><span v-else>{{ t('goals.target', { amount: amount(goal.amount) }) }}</span>
+        ><strong class="text-foreground">{{ amount(goal.saved, goal.saved_eur) }}</strong>
+        {{ t('goals.savedOf', { amount: amount(goal.amount, goal.amount_eur) }) }}</span
+      ><span v-else>{{ t('goals.target', { amount: amount(goal.amount, goal.amount_eur) }) }}</span>
       <span
         class="text-right"
         :class="{
@@ -135,7 +143,7 @@ const nameId = useId()
         }"
         >{{
           goal.state === 'open' && goal.per_month
-            ? t('goals.perMonth', { amount: amount(goal.per_month) })
+            ? t('goals.perMonth', { amount: amount(goal.per_month, goal.per_month_eur) })
             : goal.state === 'unlinked'
               ? t('goals.chooseAgain')
               : t(goalStateKey(goal.state))

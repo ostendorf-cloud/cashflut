@@ -20,6 +20,7 @@ function discard(s: Schemas['RepaymentSetting']) {
   remove.value = { space_id: s.space_id, recipient: s.recipient, payer: null }
   confirming.value = true
 }
+const euro = 'EUR'
 </script>
 <template>
   <div class="grid min-w-0 gap-3">
@@ -30,6 +31,7 @@ function discard(s: Schemas['RepaymentSetting']) {
     <template v-else>
       <p v-if="failure" role="alert">{{ failure }} {{ t('repayment.retry') }}</p>
       <h3 class="font-semibold">{{ t('repayment.open') }}</h3>
+      <ExcludedBookings :count="open.data.value?.pages[0]?.excluded_bookings" />
       <p v-if="!purchases.length">{{ t('repayment.empty') }}</p>
       <p v-for="total in open.data.value?.pages[0]?.totals" :key="total.currency">
         {{ money(total.amount, total.currency) }}
@@ -44,10 +46,16 @@ function discard(s: Schemas['RepaymentSetting']) {
             t('repayment.due', {
               payer: item.payer,
               days: item.age_days,
-              remaining: money(item.remaining, item.currency),
-              booked: money(item.booked, item.currency),
+              remaining: money(
+                item.remaining_eur ?? item.remaining,
+                item.remaining_eur ? euro : item.currency,
+              ),
+              booked: money(item.booked_eur ?? item.booked, item.booked_eur ? euro : item.currency),
             })
           }}
+        </p>
+        <p v-if="item.booked_eur && item.currency !== euro" class="text-sm text-muted-foreground">
+          {{ money(item.booked, item.currency) }}
         </p>
       </div>
       <UiButton v-if="open.hasNextPage.value" variant="outline" @click="open.loadNextPage()">{{

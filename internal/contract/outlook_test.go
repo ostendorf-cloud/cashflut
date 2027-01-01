@@ -140,7 +140,7 @@ func TestExpected(t *testing.T) {
 				tc.change(&c)
 			}
 			states, _, _ := follow(t, today, nil, c)
-			amount, dues := states[0].expected(tc.scope, date(t, until))
+			amount, dues := states[0].expected(tc.scope, date(t, until), nativePayments)
 			first, last := "", ""
 			if len(dues) > 0 {
 				first, last = dayText(dues[0]), dayText(dues[len(dues)-1])
@@ -319,7 +319,7 @@ func TestReceiptCadenceAtTheDueDate(t *testing.T) {
 		patterns: map[uuid.UUID][]pattern{c.ID: {old}},
 	}
 	v := in.resolve(t.Context(), date(t, "2026-01-10"))
-	got := expectedPayments(v.states, Person, in.through)
+	got := nativePayments.payments(v.states, Person, in.through)
 	want := []string{"2026-01-15", "2026-02-15", "2026-03-15", "2026-06-15"}
 	if len(got) != len(want) {
 		t.Fatalf("got %d receipts, want %d", len(got), len(want))

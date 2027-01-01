@@ -438,6 +438,9 @@ func toAccount(x account.Account) gen.Account {
 }
 
 func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject) (gen.ListAccountsResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	management := r.Params.Connections != nil && *r.Params.Connections
 	read := a.Accounts.List
 	if management {
@@ -465,15 +468,29 @@ func (a *api) ListAccounts(ctx context.Context, r gen.ListAccountsRequestObject)
 		}
 		out.Items = append(out.Items, item)
 	}
+	if r.Params.Reporting != nil {
+		if err := a.valueAccounts(ctx, out.Items); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
 func (a *api) GetAccount(ctx context.Context, r gen.GetAccountRequestObject) (gen.GetAccountResponseObject, error) {
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
 	x, err := a.Accounts.Get(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetAccount200JSONResponse(toAccount(x)), nil
+	items := []gen.Account{toAccount(x)}
+	if r.Params.Reporting != nil {
+		if err := a.valueAccounts(ctx, items); err != nil {
+			return nil, err
+		}
+	}
+	return gen.GetAccount200JSONResponse(items[0]), nil
 }
 
 func (a *api) UpdateAccount(ctx context.Context, r gen.UpdateAccountRequestObject) (gen.UpdateAccountResponseObject, error) {
@@ -582,7 +599,10 @@ func toTransaction(t sqlcgen.ListTransactionsRow) gen.Transaction {
 
 func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsRequestObject) (gen.ListTransactionsResponseObject, error) {
 	p := r.Params
-	f := account.Filter{AccountID: p.AccountId, SpaceID: p.SpaceId, Search: p.Q, Limit: p.Limit, Cursor: p.Cursor, CategoryID: p.CategoryId}
+	if p.Reporting != nil && !p.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	f := account.Filter{ReportEUR: p.Reporting != nil, AccountID: p.AccountId, SpaceID: p.SpaceId, Search: p.Q, Limit: p.Limit, Cursor: p.Cursor, CategoryID: p.CategoryId}
 	f.Unsorted = p.Unsorted != nil && *p.Unsorted
 	if p.From != nil {
 		from := p.From.Format(time.DateOnly)
@@ -597,13 +617,20 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		return nil, err
 	}
 	defer leave()
-	rows, next, err := a.Accounts.Transactions(ctx, userFrom(ctx).ID, f)
+	rows, next, excluded, err := a.Accounts.TransactionPage(ctx, userFrom(ctx).ID, f)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListTransactions200JSONResponse{Items: []gen.Transaction{}, NextCursor: next}
+	if f.ReportEUR {
+		out.ExcludedBookings = &excluded
+	}
 	for _, t := range rows {
 		item := toTransaction(t)
+		original, unit := a.Accounts.OriginalMoney(t, a.Connections)
+		item.OriginalAmount, item.OriginalCurrency = optional(original), optional(unit)
+		item.AmountEur = optional(t.AmountEur)
+		item.DayTotalEur = optional(t.DayEur)
 		count := int(t.FilteredCount)
 		item.FilteredCount = &count
 		item.DayTotal = &t.DayTotal
@@ -621,11 +648,18 @@ func (a *api) GetTransaction(ctx context.Context, r gen.GetTransactionRequestObj
 		return nil, err
 	}
 	defer leave()
-	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, a.Connections)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	t, d, err := a.Accounts.Transaction(ctx, userFrom(ctx).ID, r.Id, r.Params.Reporting != nil, a.Connections)
 	if err != nil {
 		return nil, err
 	}
 	out := toTransaction(t)
+	if r.Params.Reporting != nil {
+		out.AmountEur = optional(t.AmountEur)
+		out.OriginalAmount, out.OriginalCurrency = optional(d.OriginalAmount), optional(d.OriginalCurrency)
+	}
 	link, err := a.Contracts.PaymentLink(ctx, userFrom(ctx).ID, r.Id)
 	if err != nil {
 		return nil, err
@@ -721,7 +755,10 @@ func (a *api) RemoveHouseholdPerson(ctx context.Context, r gen.RemoveHouseholdPe
 }
 
 func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdRequestObject) (gen.CompareHouseholdResponseObject, error) {
-	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month)
+	if r.Params.Reporting != nil && !r.Params.Reporting.Valid() {
+		return nil, fault.Invalid
+	}
+	rows, err := a.Households.Compare(ctx, userFrom(ctx).ID, r.Id, r.Params.Month, r.Params.Reporting != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -730,6 +767,10 @@ func (a *api) CompareHousehold(ctx context.Context, r gen.CompareHouseholdReques
 		item := gen.HouseholdComparison{
 			Difference: &row.Difference, TotalDifference: &row.TotalDifference, SharedCost: &row.SharedCost, TotalSharedCost: &row.TotalSharedCost, Balance: &row.Balance, TotalBalance: &row.TotalBalance,
 			Currency: row.Currency, Paid: row.Paid, Cost: row.Cost, TotalPaid: row.TotalPaid, TotalCost: row.TotalCost,
+		}
+		if r.Params.Reporting != nil {
+			count := int(row.ExcludedBookings)
+			item.ExcludedBookings = &count
 		}
 		if row.SignedIn {
 			item.UserId = &row.Target

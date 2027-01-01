@@ -20,6 +20,7 @@ const minIncomes = 3
 
 // Signals is what the notifications of a person are computed from.
 type Signals struct {
+	mode         paymentMode
 	claimed      []*Charge
 	targets      map[uuid.UUID]uuid.UUID
 	Preferences  Preferences
@@ -159,23 +160,33 @@ func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Sco
 			break
 		}
 	}
-	out.Payments = expectedPayments(out.States, Person, out.Cutoff)
-	out.Income = out.receiptsUntil(out.Cutoff)
-	return out, nil
+	return out.withPayments(nativePayments), nil
+}
+
+// EuroPayments keeps the attributed amounts until their dated conversion.
+func (in Signals) EuroPayments() Signals {
+	return in.withPayments(euroPayments)
+}
+
+func (in Signals) withPayments(mode paymentMode) Signals {
+	in.mode = mode
+	in.Payments = mode.payments(in.States, Person, in.Cutoff)
+	in.Income = in.receiptsUntil(in.Cutoff)
+	return in
 }
 
 func (in Signals) receiptsUntil(until time.Time) []Payment {
 	var receipts []Payment
 	for _, s := range in.Receipts {
 		if s.PersonID == nil {
-			receipts = append(receipts, expectedPayments([]State{s}, Person, until)...)
+			receipts = append(receipts, in.mode.payments([]State{s}, Person, until)...)
 			continue
 		}
 		if s.Outstanding.Sign() > 0 && s.Share.Sign() > 0 && !s.NextDue().After(until) {
-			receipts = append(receipts, Payment{Name: s.Name, AccountID: s.AccountID, Currency: s.Currency, Due: s.NextDue(), Amount: round2(new(big.Rat).Mul(s.Outstanding, s.Share)), Late: s.Late})
+			receipts = append(receipts, Payment{Name: s.Name, AccountID: s.AccountID, Currency: s.Currency, Due: s.NextDue(), Amount: in.mode.amount(new(big.Rat).Mul(s.Outstanding, s.Share)), Late: s.Late})
 		}
 	}
-	estimates := expectedPayments(in.Estimates, Person, until)
+	estimates := in.mode.payments(in.Estimates, Person, until)
 	for i := range estimates {
 		estimates[i].Estimate = true
 	}
@@ -184,7 +195,7 @@ func (in Signals) receiptsUntil(until time.Time) []Payment {
 
 // Upcoming lists signed occurrences through calendar month end, independent of preferences.
 func (in Signals) Upcoming(until time.Time) []Payment {
-	out := expectedPayments(in.States, Person, until)
+	out := in.mode.payments(in.States, Person, until)
 	for i := range out {
 		out[i].Amount = new(big.Rat).Neg(out[i].Amount)
 	}

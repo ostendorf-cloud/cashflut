@@ -27,7 +27,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person keeps a depot by hand and enters its total value, or connects their own private integration at Parqet and lets Cashflut create accounts for securities and cash. Cashflut reads the positions and values on connection and once a day.
 - Each connection owns its accounts. Existing portfolio links stay in place. Possible duplicates count separately until the manager switches one account off. Switching it on restores its history.
 - Cashflut suggests subscriptions and contracts from recurring outgoing payments, and a person confirms, rejects or adds them.
-- Overview opens after sign-in. It shows personal money left by currency through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
+- Overview opens after sign-in. It shows personal money left in euros through month end or the day before the next salary. Low-money notifications use the same accounts and cutoff.
 - Members assign a booking to a contract or recurring income in the same space. They can cover one due date or change future terms from the booking date. The record has its own optional category and a payment history.
 - People add, confirm, correct or dismiss recurring income. Active estimates count once. The Contracts page compares monthly income, fixed costs and savings and exports the filtered rows as CSV.
 - Cashflut shows the payments expected until the end of the month and the fixed costs per month and year, for a person and for the household.
@@ -40,7 +40,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person switches push on per device. A message goes out when a consent ends within 14 days, when the last 3 syncs of a connection failed and none succeeded for 24 hours, when a charge is more than twice the usual ones or may be booked twice, when little money is left for the month, when the last day to cancel a contract is at most 14 days away, and when a fixed-term deposit or an offer interest rate ends within 14 days without a follow-up term.
 - A person switches each kind of message off for all their devices.
 - Every booked transaction has one category or is unsorted. Rules, transfer detection and confirmed automatic sorting can set it, and a value a person sets is never overwritten.
-- An account belongs to a person or to the household. Members can add people without giving them access. Each household account has percentage shares. Members compare payments and costs by currency and see outstanding monthly contributions. Joining through a linked invitation keeps the allocation.
+- An account belongs to a person or to the household. Members can add people without giving them access. Each household account has percentage shares. Members compare payments and costs in euros and see outstanding monthly contributions. Joining through a linked invitation keeps the allocation.
 - Members see the accounts of the household with all transactions, and never the private accounts of each other.
 - A person or household chooses an allowed operator model or its own provider and key. Sending starts only after every current member confirms the recipient.
 - After all members confirm automatic sorting, the server can apply an existing category at or above the area’s adjusted score threshold. Other suggestions wait for a person. Each conversation uses one area. The server runs the queries and links the answers to transactions.
@@ -48,10 +48,10 @@ The people the operator admits by email address: the operator, their partner, a 
 - A person can group names and IBANs across visible accounts for their own statistics. A recipient page shows the counted payments, monthly totals and an average over complete months.
 - People link repayments to purchases. Each purchase costs less in its original month. Links across spaces stay private. A payer can match automatically within one space after three confirmations and explicit consent.
 - A person and a household set monthly or yearly limits per spending category and see what is spent, what is left, what the period is expected to end at and which limit gets tight.
-- A person and a household see their net worth per currency over 13 months.
+- A person and a household see their net worth in euros over 13 months.
 - A person and a household save toward goals, from the balance of an account or an amount entered by hand, and see what each needs per month, lowered by expected interest on linked accounts, and whether what is usually left is enough.
 - A person and a household group spending into projects with an optional period and budget, and see what each costs in total and per category.
-- A person and a household see a forecast of their liquid money per currency over 12 months, with confirmed income and costs on their due dates, a range, expected interest and fixed-term deposits returning when their term ends.
+- A person and a household see a forecast of their liquid money in euros over 12 months, with confirmed income and costs on their due dates, a range, expected interest and fixed-term deposits returning when their term ends.
 
 ## What it does not do
 
@@ -61,7 +61,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - Cashflut gives no tax advice. The interest estimate uses entered values and stays separate from private marks and receipts. Cashflut does not check what counts for a tax return.
 - No prices of its own and no direct access to a broker: the values of a depot come from Parqet or from the person.
 - No refresh of a broker: the person starts it in Parqet.
-- No currency conversion: it needs historical exchange rates.
+- No currency trading.
 - No combined answers across areas. Each area controls who receives its data.
 - A model never writes a figure. The only change its answer can trigger is a reversible assignment to an existing category.
 - No visitor statistics: nobody needs them for a private tool.
@@ -75,7 +75,7 @@ The people the operator admits by email address: the operator, their partner, a 
 - PostgreSQL row-level security enforces who sees which row, behind the filters of the queries.
 - Banks and depots are reached through two separate provider interfaces. Enable Banking is the first for banks, Parqet the first for depots.
 - An account has one source of its value at a time. A linked depot value counts once, and the months before the link stay.
-- Amounts are exact decimals.
+- Amounts are exact decimals. Reports use dated ECB rates to add up euros. A missing rate leaves the original amount visible and excludes the booking from totals. A delayed rate corrects the dates it covers.
 - A bank entry stands for an imported row with the same day, amount and currency, so the booking is stored once. A row of a file that only resembles a stored one is imported when the person selects it.
 - An imported file is read and not kept.
 - A push names no amount, bank or counterparty, and the app keeps no bank data on the device.

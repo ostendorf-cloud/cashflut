@@ -229,6 +229,7 @@ async function changePicture(id: string, file?: File) {
         t('states.error.retry')
       }}</UiButton>
       <p v-else-if="!comparisons.length">{{ t('people.empty') }}</p>
+      <ExcludedBookings :count="comparison.data.value?.[0]?.excluded_bookings" />
       <template v-for="{ currency, lines, first, settlement, split } in comparisons" :key="currency">
         <dl class="flex flex-col gap-2 tabular-nums">
           <div v-if="first.shared_cost" class="flex flex-col-reverse">

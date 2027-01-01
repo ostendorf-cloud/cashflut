@@ -107,6 +107,8 @@ const nothing = computed(() => {
       <h3 class="font-medium">{{ t(`questions.query.tool.${query.tool}`) }}</h3>
       <p class="text-sm break-words text-muted-foreground">{{ about }}</p>
     </div>
+    <ExcludedBookings :count="query.excluded_bookings" />
+    <p v-if="query.missing_rate" class="text-sm text-muted-foreground">{{ t('rates.incomplete') }}</p>
     <p v-if="nothing" class="text-sm">{{ t('questions.query.nothing') }}</p>
 
     <template v-if="sums">

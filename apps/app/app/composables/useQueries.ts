@@ -22,7 +22,9 @@ export function useAccountsQuery() {
     key: () => ['accounts', 'list'],
     query: ({ signal }) =>
       collectCatalog(async (cursor) =>
-        body(await $api.GET('/v1/accounts', { params: { query: { limit, cursor } }, signal })),
+        body(
+          await $api.GET('/v1/accounts', { params: { query: { reporting: 'EUR', limit, cursor } }, signal }),
+        ),
       ),
   })
 }
@@ -32,7 +34,12 @@ export function useAccountQuery(id: MaybeRefOrGetter<string>) {
   return useQuery({
     key: () => ['accounts', 'one', toValue(id)],
     query: async ({ signal }) =>
-      body(await $api.GET('/v1/accounts/{id}', { params: { path: { id: toValue(id) } }, signal })),
+      body(
+        await $api.GET('/v1/accounts/{id}', {
+          params: { query: { reporting: 'EUR' }, path: { id: toValue(id) } },
+          signal,
+        }),
+      ),
   })
 }
 
@@ -75,7 +82,12 @@ export function useTransactionsQuery(filters: MaybeRefOrGetter<TransactionFilter
       body(
         await $api.GET('/v1/transactions', {
           params: {
-            query: { ...apiFilters(toValue(filters)), limit: 50, cursor: pageParam || undefined },
+            query: {
+              ...apiFilters(toValue(filters)),
+              reporting: 'EUR',
+              limit: 50,
+              cursor: pageParam || undefined,
+            },
           },
           signal,
         }),
@@ -116,18 +128,27 @@ export function useCategoriesQuery() {
 }
 
 /** The budgets of every space of the person with what is spent of them. */
-export function useBudgetsQuery() {
+export function useBudgetsQuery(space?: MaybeRefOrGetter<string>) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['budgets'],
+    key: () => ['budgets', toValue(space) || 'all'],
     query: async ({ signal }) => {
       let monthly: Schemas['BudgetSummary'][] = []
+      let excluded_bookings = 0
       const result = await collect(async (cursor) => {
-        const page = body(await $api.GET('/v1/budgets', { params: { query: { limit, cursor } }, signal }))
-        if (!cursor) monthly = page.monthly ?? []
+        const page = body(
+          await $api.GET('/v1/budgets', {
+            params: { query: { reporting: 'EUR', space_id: toValue(space) || undefined, limit, cursor } },
+            signal,
+          }),
+        )
+        if (!cursor) {
+          monthly = page.monthly ?? []
+          excluded_bookings = page.excluded_bookings ?? 0
+        }
         return page
       })
-      return { ...result, monthly }
+      return { ...result, monthly, excluded_bookings }
     },
   })
 }
@@ -139,7 +160,7 @@ export function useGoalsQuery() {
     key: () => ['goals'],
     query: ({ signal }) =>
       collect(async (cursor) =>
-        body(await $api.GET('/v1/goals', { params: { query: { limit, cursor } }, signal })),
+        body(await $api.GET('/v1/goals', { params: { query: { reporting: 'EUR', limit, cursor } }, signal })),
       ),
   })
 }
@@ -149,7 +170,12 @@ export function useForecastQuery(view: MaybeRefOrGetter<StatisticsView>) {
   return useQuery({
     key: () => ['forecast', toValue(view)],
     query: async ({ signal }) =>
-      body(await $api.GET('/v1/forecast', { params: { query: { view: toValue(view) } }, signal })),
+      body(
+        await $api.GET('/v1/forecast', {
+          params: { query: { view: toValue(view), reporting: 'EUR' } },
+          signal,
+        }),
+      ),
   })
 }
 
@@ -324,7 +350,9 @@ export function useStatisticsQuery(
     enabled: () => toValue(enabled),
     query: async ({ signal }) => {
       const { view, month } = toValue(choice)
-      return body(await $api.GET('/v1/statistics', { params: { query: { view, month } }, signal }))
+      return body(
+        await $api.GET('/v1/statistics', { params: { query: { view, month, reporting: 'EUR' } }, signal }),
+      )
     },
   })
 }
@@ -341,7 +369,7 @@ export function useNetWorthQuery(
       const { view, month } = toValue(choice)
       return body(
         await $api.GET('/v1/net-worth', {
-          params: { query: { view, month, all: toValue(all) || undefined } },
+          params: { query: { view, month, reporting: 'EUR', all: toValue(all) || undefined } },
           signal,
         }),
       )
@@ -360,6 +388,8 @@ export function useStatisticsTransactionsQuery(
       view,
       currency,
       figure: filter.figure,
+      reporting: filter.reporting,
+      budget_id: filter.budget_id,
       from: filter.from,
       to: filter.to,
       category_id: filter.category_id.length > 0 ? filter.category_id : undefined,
@@ -427,7 +457,7 @@ export function useContractSummaryQuery(scope: MaybeRefOrGetter<'person' | 'hous
     query: async ({ signal }) =>
       body(
         await $api.GET('/v1/contract-summary', {
-          params: { query: { scope: toValue(scope) } },
+          params: { query: { reporting: 'EUR', scope: toValue(scope) } },
           signal,
         }),
       ),
@@ -492,7 +522,9 @@ export function useProjectsQuery(enabled: MaybeRefOrGetter<boolean> = true) {
     enabled: () => toValue(enabled),
     query: ({ signal }) =>
       collect(async (cursor) =>
-        body(await $api.GET('/v1/projects', { params: { query: { limit, cursor } }, signal })),
+        body(
+          await $api.GET('/v1/projects', { params: { query: { reporting: 'EUR', limit, cursor } }, signal }),
+        ),
       ),
   })
 }
@@ -502,7 +534,12 @@ export function useProjectQuery(id: MaybeRefOrGetter<string>) {
   return useQuery({
     key: () => ['projects', 'one', toValue(id)],
     query: async ({ signal }) =>
-      body(await $api.GET('/v1/projects/{id}', { params: { path: { id: toValue(id) } }, signal })),
+      body(
+        await $api.GET('/v1/projects/{id}', {
+          params: { query: { reporting: 'EUR' }, path: { id: toValue(id) } },
+          signal,
+        }),
+      ),
   })
 }
 
@@ -515,7 +552,10 @@ export function useProjectTransactionsQuery(id: MaybeRefOrGetter<string>) {
     query: async ({ pageParam, signal }) =>
       body(
         await $api.GET('/v1/projects/{id}/transactions', {
-          params: { path: { id: toValue(id) }, query: { limit: 50, cursor: pageParam || undefined } },
+          params: {
+            path: { id: toValue(id) },
+            query: { reporting: 'EUR', limit: 50, cursor: pageParam || undefined },
+          },
           signal,
         }),
       ),
@@ -545,7 +585,7 @@ export function useTaxMarksQuery(year: MaybeRefOrGetter<number>) {
       collect(async (cursor) =>
         body(
           await $api.GET('/v1/tax-marks', {
-            params: { query: { year: toValue(year), limit, cursor } },
+            params: { query: { reporting: 'EUR', year: toValue(year), limit, cursor } },
             signal,
           }),
         ),
@@ -650,7 +690,12 @@ export function useOverviewQuery(
   return useQuery({
     key: () => ['overview', toValue(report)],
     query: async ({ signal }) =>
-      body(await $api.GET('/v1/overview', { params: { query: toValue(report) }, signal })),
+      body(
+        await $api.GET('/v1/overview', {
+          params: { query: { ...toValue(report), reporting: 'EUR' } },
+          signal,
+        }),
+      ),
   })
 }
 
@@ -663,7 +708,12 @@ export function useRecurringQuery(filter: MaybeRefOrGetter<RecurringFilter> = {}
   return useQuery({
     key: () => ['contracts', 'recurring', toValue(filter)],
     query: async ({ signal }) =>
-      body(await $api.GET('/v1/recurring', { params: { query: toValue(filter) }, signal })),
+      body(
+        await $api.GET('/v1/recurring', {
+          params: { query: { ...toValue(filter), reporting: 'EUR' } },
+          signal,
+        }),
+      ),
   })
 }
 
@@ -672,7 +722,12 @@ export function useRecurringDownload() {
   const save = useSaveFile()
   return async (query: RecurringFilter) =>
     save(
-      body(await $api.GET('/v1/exports/recurring', { params: { query }, parseAs: 'blob' })),
+      body(
+        await $api.GET('/v1/exports/recurring', {
+          params: { query: { ...query, reporting: 'EUR' } },
+          parseAs: 'blob',
+        }),
+      ),
       'recurring.csv',
     )
 }
@@ -722,7 +777,12 @@ export function useTransactionDetail(id: string, pending: boolean) {
     query: async ({ signal }) => {
       const options = { params: { path: { id } }, signal }
       if (pending) return body(await $api.GET('/v1/pending-transactions/{id}', options))
-      return body(await $api.GET('/v1/transactions/{id}', options))
+      return body(
+        await $api.GET('/v1/transactions/{id}', {
+          params: { path: { id }, query: { reporting: 'EUR' } },
+          signal,
+        }),
+      )
     },
   })
 }
@@ -766,7 +826,7 @@ export function useRecipient(id: MaybeRefOrGetter<string>, filter: MaybeRefOrGet
         await $api.GET('/v1/recipients/{id}', {
           params: {
             path: { id: toValue(id) },
-            query: { ...toValue(filter)!, limit: 30, cursor: pageParam || undefined },
+            query: { reporting: 'EUR', ...toValue(filter)!, limit: 30, cursor: pageParam || undefined },
           },
           signal,
         }),
@@ -798,6 +858,7 @@ export function useHouseholdCounting() {
   return useQuery({
     key: () => ['household', session.household?.id ?? '', 'counting', session.me?.id ?? ''],
     enabled: () => !!session.household,
-    query: async ({ signal }) => body(await $api.GET('/v1/household-counting', { signal })),
+    query: async ({ signal }) =>
+      body(await $api.GET('/v1/household-counting', { params: { query: { reporting: 'EUR' } }, signal })),
   })
 }

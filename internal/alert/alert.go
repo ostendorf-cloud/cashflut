@@ -71,6 +71,7 @@ type Alert struct {
 
 // Input is what the rules are computed from.
 type Input struct {
+	projected    []overview.Currency
 	Availability overview.Availability
 	Signals      contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
@@ -180,6 +181,14 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	if wanted.LeftoverBelow != nil {
 		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
 		in.Availability = overview.Status(in.Signals)
+		native, err := overview.Calculate(in.Accounts, in.Availability, in.Signals.EuroPayments())
+		if err != nil {
+			return nil, err
+		}
+		in.projected, err = overview.Euro(ctx, sqlcgen.New(s.pool), in.Today, native)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if wanted.DepositEnding || wanted.OfferEnding {
 		err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {

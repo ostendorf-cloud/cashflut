@@ -102,7 +102,7 @@ type Detail struct {
 type Item struct {
 	Transaction sqlcgen.ListTransactionsRow
 	// Counted is what it counts, empty when it is no spending in the view of the project.
-	Counted string
+	Counted, CountedEUR string
 }
 
 // Skipped are the transactions of a selection that one reason kept out.
@@ -119,8 +119,18 @@ type Result struct {
 }
 
 // Service reads and changes projects.
+// Service uses a reporting date only for opted-in reads.
 type Service struct {
-	pool *pgxpool.Pool
+	reportingDay string
+	pool         *pgxpool.Pool
+}
+
+// Reporting returns a request-local copy for EUR figures.
+func (s Service) Reporting(today time.Time, enabled bool) *Service {
+	if enabled {
+		s.reportingDay = today.UTC().Format(time.DateOnly)
+	}
+	return &s
 }
 
 // New builds a Service.
@@ -171,9 +181,9 @@ func (in Input) budget() (amount, currency *string) {
 }
 
 // sums reads what projects cost: of all of the person, of one space or one project.
-func sums(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id *uuid.UUID, totalsOnly bool) ([]sqlcgen.ListProjectSumsRow, error) {
+func sums(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id *uuid.UUID, totalsOnly, reportEUR bool) ([]sqlcgen.ListProjectSumsRow, error) {
 	rows, err := q.ListProjectSums(ctx, sqlcgen.ListProjectSumsParams{
-		UserID: userID, SpaceID: spaceID, ID: id, TotalsOnly: totalsOnly, MaxRows: maxSums,
+		UserID: userID, SpaceID: spaceID, ID: id, ReportEur: reportEUR, TotalsOnly: totalsOnly, MaxRows: maxSums,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("add up the projects: %w", err)
@@ -225,8 +235,8 @@ func split(rows []sqlcgen.ListProjectSumsRow) []Currency {
 	return out
 }
 
-func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id *uuid.UUID) ([]sqlcgen.ListProjectsRow, error) {
-	rows, err := q.ListProjects(ctx, sqlcgen.ListProjectsParams{UserID: userID, SpaceID: spaceID, ID: id, MaxRows: MaxRows})
+func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id *uuid.UUID, day string) ([]sqlcgen.ListProjectsRow, error) {
+	rows, err := q.ListProjects(ctx, sqlcgen.ListProjectsParams{ReportEur: day != "", Today: day, UserID: userID, SpaceID: spaceID, ID: id, MaxRows: MaxRows})
 	if err != nil {
 		return nil, fmt.Errorf("read the projects: %w", err)
 	}
@@ -235,14 +245,14 @@ func list(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, spaceID, id
 
 // find returns one project with its totals.
 func find(ctx context.Context, q *sqlcgen.Queries, userID, id uuid.UUID) (Project, error) {
-	rows, err := list(ctx, q, userID, nil, &id)
+	rows, err := list(ctx, q, userID, nil, &id, "")
 	if err != nil {
 		return Project{}, err
 	}
 	if len(rows) == 0 {
 		return Project{}, fault.NotFound
 	}
-	totals, err := sums(ctx, q, userID, nil, &id, true)
+	totals, err := sums(ctx, q, userID, nil, &id, true, false)
 	if err != nil {
 		return Project{}, err
 	}
@@ -302,12 +312,12 @@ func (s *Service) write(ctx context.Context, userID uuid.UUID, change func(*sqlc
 
 // List returns the projects of the own spaces, or of one of them.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID) (out []Project, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err := list(ctx, q, userID, spaceID, nil)
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		rows, err := list(ctx, q, userID, spaceID, nil, s.reportingDay)
 		if err != nil {
 			return err
 		}
-		totals, err := sums(ctx, q, userID, spaceID, nil, true)
+		totals, err := sums(ctx, q, userID, spaceID, nil, true, s.reportingDay != "")
 		if err != nil {
 			return err
 		}
@@ -322,15 +332,15 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID, spaceID *uuid.UUID
 
 // Get returns a project with its spending per currency and category.
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID) (out Detail, err error) {
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
-		rows, err := list(ctx, q, userID, nil, &id)
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+		rows, err := list(ctx, q, userID, nil, &id, s.reportingDay)
 		if err != nil {
 			return err
 		}
 		if len(rows) == 0 {
 			return fault.NotFound
 		}
-		all, err := sums(ctx, q, userID, nil, &id, false)
+		all, err := sums(ctx, q, userID, nil, &id, false, s.reportingDay != "")
 		if err != nil {
 			return err
 		}
@@ -439,7 +449,7 @@ func (s *Service) Transactions(ctx context.Context, userID, id uuid.UUID, limit 
 	if err != nil {
 		return nil, nil, fault.Invalid
 	}
-	params := sqlcgen.ListProjectTransactionsParams{UserID: userID, ProjectID: id, MaxRows: int32(size + 1)} //nolint:gosec // At most 201.
+	params := sqlcgen.ListProjectTransactionsParams{ReportEur: s.reportingDay != "", UserID: userID, ProjectID: id, MaxRows: int32(size + 1)} //nolint:gosec // At most 201.
 	if cursor != nil && *cursor != "" {
 		date, after, err := page.ParseDated(*cursor)
 		if err != nil {
@@ -465,9 +475,9 @@ func (s *Service) Transactions(ctx context.Context, userID, id uuid.UUID, limit 
 			return nil
 		}
 		ids := make([]uuid.UUID, len(links))
-		counted := make(map[uuid.UUID]string, len(links))
+		counted := make(map[uuid.UUID]sqlcgen.ListProjectTransactionsRow, len(links))
 		for i, l := range links {
-			ids[i], counted[l.TransactionID] = l.TransactionID, l.CountedAmount
+			ids[i], counted[l.TransactionID] = l.TransactionID, l
 		}
 		rows, err := transactions(ctx, q, userID, ids)
 		if err != nil {
@@ -475,7 +485,7 @@ func (s *Service) Transactions(ctx context.Context, userID, id uuid.UUID, limit 
 		}
 		// Both lists are ordered by booking date and ID.
 		for _, t := range rows {
-			items = append(items, Item{Transaction: t, Counted: counted[t.ID]})
+			items = append(items, Item{Transaction: t, Counted: counted[t.ID].CountedAmount, CountedEUR: counted[t.ID].CountedEur})
 		}
 		return nil
 	})

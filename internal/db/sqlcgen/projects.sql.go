@@ -139,7 +139,8 @@ WITH links AS MATERIALIZED (
       AND ($4::uuid IS NULL OR x.space_id = $4)
       AND ($5::uuid IS NULL OR x.project_id = $5)
 ), counted AS (
-    SELECT l.project_id, v.currency, -v.adjusted AS spent, v.main_id, v.sub_id,
+    SELECT l.project_id, CASE WHEN $6::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           CASE WHEN $6::boolean THEN cashflut_eur(-v.adjusted,v.currency,v.booking_date) ELSE -v.adjusted END AS spent, v.main_id, v.sub_id,
            COALESCE(v.main_key, v.main_id::text, '') AS main, COALESCE(v.sub_key, v.sub_id::text) AS sub
     FROM links l
     JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $3
@@ -149,6 +150,7 @@ WITH links AS MATERIALIZED (
            array_remove(array_agg(DISTINCT main_id), NULL) AS main_ids, array_remove(array_agg(DISTINCT sub_id), NULL) AS sub_ids,
            sum(spent) AS spent
     FROM counted
+    WHERE spent IS NOT NULL
     GROUP BY project_id, currency, GROUPING SETS ((), (main), (main, sub))
 )
 SELECT project_id, currency, is_total::boolean AS is_total, is_main::boolean AS is_main, COALESCE(main, '')::text AS main,
@@ -166,6 +168,7 @@ type ListProjectSumsParams struct {
 	UserID     uuid.UUID
 	SpaceID    *uuid.UUID
 	ID         *uuid.UUID
+	ReportEur  bool
 }
 
 type ListProjectSumsRow struct {
@@ -188,6 +191,7 @@ func (q *Queries) ListProjectSums(ctx context.Context, arg ListProjectSumsParams
 		arg.UserID,
 		arg.SpaceID,
 		arg.ID,
+		arg.ReportEur,
 	)
 	if err != nil {
 		return nil, err
@@ -221,20 +225,22 @@ WITH links AS MATERIALIZED (
     FROM project_transactions x
     JOIN spaces s ON s.id = x.space_id
     JOIN enabled_transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
-    WHERE x.project_id = $2
-      AND x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-      AND ($3::text IS NULL
-           OR (t.booking_date, t.id) < (CAST(CAST($3 AS text) AS date), $4::uuid))
+    WHERE x.project_id = $3
+      AND x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $2)
+      AND ($4::text IS NULL
+           OR (t.booking_date, t.id) < (CAST(CAST($4 AS text) AS date), $5::uuid))
     ORDER BY t.booking_date DESC, t.id DESC
-    LIMIT $5
+    LIMIT $6
 )
-SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.adjusted::text, '')::text AS counted_amount
+SELECT l.transaction_id, l.booking_date::text AS booking_date, COALESCE(v.adjusted::text, '')::text AS counted_amount,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date)::text END,'')::text AS counted_eur
 FROM links l
-LEFT JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $1 AND v.side = 'spending'
+LEFT JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $2 AND v.side = 'spending'
 ORDER BY l.booking_date DESC, l.transaction_id DESC
 `
 
 type ListProjectTransactionsParams struct {
+	ReportEur bool
 	UserID    uuid.UUID
 	ProjectID uuid.UUID
 	AfterDate *string
@@ -246,12 +252,14 @@ type ListProjectTransactionsRow struct {
 	TransactionID uuid.UUID
 	BookingDate   string
 	CountedAmount string
+	CountedEur    string
 }
 
 // The transactions of a project, newest first, each with what it counts, empty when it is no
 // spending in the view of the project.
 func (q *Queries) ListProjectTransactions(ctx context.Context, arg ListProjectTransactionsParams) ([]ListProjectTransactionsRow, error) {
 	rows, err := q.db.Query(ctx, listProjectTransactions,
+		arg.ReportEur,
 		arg.UserID,
 		arg.ProjectID,
 		arg.AfterDate,
@@ -265,7 +273,12 @@ func (q *Queries) ListProjectTransactions(ctx context.Context, arg ListProjectTr
 	items := []ListProjectTransactionsRow{}
 	for rows.Next() {
 		var i ListProjectTransactionsRow
-		if err := rows.Scan(&i.TransactionID, &i.BookingDate, &i.CountedAmount); err != nil {
+		if err := rows.Scan(
+			&i.TransactionID,
+			&i.BookingDate,
+			&i.CountedAmount,
+			&i.CountedEur,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -283,53 +296,62 @@ WITH links AS MATERIALIZED (
     FROM project_transactions x
     JOIN spaces s ON s.id = x.space_id
     JOIN enabled_transactions t ON t.id = x.transaction_id AND (s.kind = 'personal' OR t.space_id = x.space_id)
-    WHERE x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-      AND ($3::uuid IS NULL OR x.project_id = $3)
+    WHERE x.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $3)
+      AND ($5::uuid IS NULL OR x.project_id = $5)
 ), held AS (
     SELECT l.project_id, count(*) AS transactions FROM links l GROUP BY l.project_id
 ), spent AS (
-    SELECT l.project_id, v.currency, -sum(v.adjusted) AS amount
+    SELECT l.project_id, CASE WHEN $1::boolean THEN 'EUR' ELSE v.currency END::text AS currency,
+           -sum(CASE WHEN $1::boolean THEN cashflut_eur(v.adjusted,v.currency,v.booking_date) ELSE v.adjusted END) AS amount,
+           count(DISTINCT v.transaction_id) FILTER (WHERE $1::boolean AND cashflut_eur(v.adjusted,v.currency,v.booking_date) IS NULL) AS excluded
     FROM links l
-    JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $1
+    JOIN counted_transactions v ON v.transaction_id = l.transaction_id AND v.view = l.view AND v.user_id = $3
     WHERE v.side = 'spending'
-    GROUP BY l.project_id, v.currency
+    GROUP BY l.project_id, 2
 )
 SELECT p.id, p.space_id, s.kind AS space_kind, s.name AS space_name, p.name,
        COALESCE(p.starts_on::text, '')::text AS starts_on, COALESCE(p.ends_on::text, '')::text AS ends_on,
        COALESCE(p.budget_amount::text, '')::text AS budget_amount, COALESCE(p.budget_currency, '')::text AS budget_currency,
-       COALESCE((p.budget_amount - COALESCE(b.amount, 0))::numeric(23, 4)::text, '')::text AS budget_left,
+       COALESCE(b.excluded,0)::bigint AS excluded_bookings,
+       COALESCE(CASE WHEN $1::boolean THEN cashflut_eur(p.budget_amount,p.budget_currency,LEAST(p.ends_on,CAST($2::text AS date)))::text END,'')::text AS budget_eur,
+       COALESCE((CASE WHEN $1::boolean THEN cashflut_eur(p.budget_amount,p.budget_currency,LEAST(p.ends_on,CAST($2::text AS date)))
+                 ELSE p.budget_amount END - COALESCE(b.amount, 0))::numeric(23, 4)::text, '')::text AS budget_left,
        p.closed_at, COALESCE(h.transactions, 0)::bigint AS transactions
 FROM projects p
 JOIN spaces s ON s.id = p.space_id
 LEFT JOIN held h ON h.project_id = p.id
-LEFT JOIN spent b ON b.project_id = p.id AND b.currency = p.budget_currency
-WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $1)
-  AND ($2::uuid IS NULL OR p.space_id = $2)
-  AND ($3::uuid IS NULL OR p.id = $3)
+LEFT JOIN spent b ON b.project_id = p.id AND ($1::boolean OR b.currency = p.budget_currency)
+WHERE p.space_id IN (SELECT m.space_id FROM space_members m WHERE m.user_id = $3)
+  AND ($4::uuid IS NULL OR p.space_id = $4)
+  AND ($5::uuid IS NULL OR p.id = $5)
 ORDER BY s.kind DESC, p.closed_at IS NOT NULL, COALESCE(p.starts_on, p.created_at::date) DESC, p.id DESC
-LIMIT $4
+LIMIT $6
 `
 
 type ListProjectsParams struct {
-	UserID  uuid.UUID
-	SpaceID *uuid.UUID
-	ID      *uuid.UUID
-	MaxRows int32
+	ReportEur bool
+	Today     string
+	UserID    uuid.UUID
+	SpaceID   *uuid.UUID
+	ID        *uuid.UUID
+	MaxRows   int32
 }
 
 type ListProjectsRow struct {
-	ID             uuid.UUID
-	SpaceID        uuid.UUID
-	SpaceKind      string
-	SpaceName      string
-	Name           string
-	StartsOn       string
-	EndsOn         string
-	BudgetAmount   string
-	BudgetCurrency string
-	BudgetLeft     string
-	ClosedAt       *time.Time
-	Transactions   int64
+	ID               uuid.UUID
+	SpaceID          uuid.UUID
+	SpaceKind        string
+	SpaceName        string
+	Name             string
+	StartsOn         string
+	EndsOn           string
+	BudgetAmount     string
+	BudgetCurrency   string
+	ExcludedBookings int64
+	BudgetEur        string
+	BudgetLeft       string
+	ClosedAt         *time.Time
+	Transactions     int64
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -337,6 +359,8 @@ type ListProjectsRow struct {
 // of the budget: those of the personal space first, open before closed, then the newest.
 func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]ListProjectsRow, error) {
 	rows, err := q.db.Query(ctx, listProjects,
+		arg.ReportEur,
+		arg.Today,
 		arg.UserID,
 		arg.SpaceID,
 		arg.ID,
@@ -359,6 +383,8 @@ func (q *Queries) ListProjects(ctx context.Context, arg ListProjectsParams) ([]L
 			&i.EndsOn,
 			&i.BudgetAmount,
 			&i.BudgetCurrency,
+			&i.ExcludedBookings,
+			&i.BudgetEur,
 			&i.BudgetLeft,
 			&i.ClosedAt,
 			&i.Transactions,

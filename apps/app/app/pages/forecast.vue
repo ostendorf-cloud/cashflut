@@ -30,13 +30,8 @@ const view = computed({
 
 const forecast = useForecastQuery(view)
 const currencies = computed(() => forecast.data.value?.currencies ?? [])
-const shown = computed(
-  () => currencies.value.find((item) => item.currency === choice.value.currency) ?? currencies.value[0],
-)
-const currency = computed({
-  get: () => shown.value?.currency ?? '',
-  set: (value: string) => change({ currency: value }),
-})
+const shown = computed(() => currencies.value[0])
+const currency = computed(() => shown.value?.currency ?? 'EUR')
 const status = useViewState(forecast, () => currencies.value.length)
 
 const amount = (value: string | null) =>
@@ -117,9 +112,6 @@ const viewOptions = computed(() => [
   { value: 'person', label: t('statistics.filter.person') },
   { value: 'household', label: t('statistics.filter.household') },
 ])
-const currencyOptions = computed(() =>
-  currencies.value.map((item) => ({ value: item.currency, label: item.currency })),
-)
 </script>
 
 <template>
@@ -141,13 +133,6 @@ const currencyOptions = computed(() =>
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
-        <SelectField
-          v-if="currencyOptions.length > 1"
-          v-model="currency"
-          class="w-28 [&_label]:sr-only"
-          :label="t('statistics.filter.currency')"
-          :options="currencyOptions"
-        />
       </div>
     </template>
     <template #empty-action>
@@ -156,6 +141,10 @@ const currencyOptions = computed(() =>
       </UiButton>
     </template>
 
+    <ExcludedBookings :count="forecast.data.value?.excluded_bookings" />
+    <p v-if="forecast.data.value?.missing_inputs" class="text-sm text-muted-foreground">
+      {{ t('rates.incomplete') }}
+    </p>
     <template v-if="shown">
       <p v-if="shown.accounts_missing > 0" class="text-sm text-muted-foreground">
         {{ t('forecast.missing', shown.accounts_missing) }}

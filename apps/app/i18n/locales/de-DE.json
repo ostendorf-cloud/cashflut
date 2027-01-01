@@ -1,4 +1,8 @@
 {
+  "rates": {
+    "excluded": "Für einen Umsatz fehlt der Wechselkurs. Er fehlt in den Summen. | Für {count} Umsätze fehlt der Wechselkurs. Diese Umsätze fehlen in den Summen.",
+    "incomplete": "Für einige Beträge fehlt der Wechselkurs. Du siehst weiterhin die ursprünglichen Beträge."
+  },
   "arrange": {
     "keepCopy": "Änderungen als neue Anordnung behalten",
     "kind": "Kontoart",
@@ -993,7 +997,7 @@
       "failed": "Die Mitteilungen dieses Geräts ließen sich nicht lesen oder ändern. Prüfe deine Verbindung und lade die Seite neu.",
       "kinds": {
         "title": "Worüber du Mitteilungen bekommst",
-        "text": "Diese Auswahl gilt für dich auf allen deinen Geräten. Der Betrag gilt für jede Währung.",
+        "text": "Diese Auswahl gilt für dich auf allen deinen Geräten. Gib den Betrag in Euro ein.",
         "consent_ending": "Eine Bank-Zustimmung endet bald",
         "sync_failing": "Ein Bankabruf schlägt wiederholt fehl",
         "unusual_charge": "Eine Abbuchung ist viel höher als sonst",
@@ -1537,7 +1541,6 @@
       "month": "Monat",
       "previousMonth": "Voriger Monat",
       "nextMonth": "Nächster Monat",
-      "currency": "Währung",
       "compare": "Vergleichen mit"
     },
     "running": "Dieser Monat ist noch nicht vorbei.",

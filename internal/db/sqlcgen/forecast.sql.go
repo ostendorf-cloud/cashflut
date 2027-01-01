@@ -14,14 +14,14 @@ const listUsualFlows = `-- name: ListUsualFlows :many
 WITH chosen AS (
     SELECT d.today, date_trunc('month', d.today)::date AS month,
            extract(day FROM d.today) = extract(day FROM date_trunc('month', d.today) + interval '1 month - 1 day') AS last_day
-    FROM (SELECT CAST(CAST($1 AS text) AS date) AS today) d
+    FROM (SELECT CAST(CAST($2 AS text) AS date) AS today) d
 ), own AS (
     SELECT a.id, units.currency,
-           CASE WHEN $2::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent
+           CASE WHEN $3::text = 'household' OR s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END AS percent
     FROM accounts a JOIN account_currencies units ON units.account_id = a.id AND a.enabled
     JOIN spaces s ON s.id = a.space_id
-    LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $3
-    WHERE a.id::text || '/' || units.currency = ANY($4::text[])
+    LEFT JOIN account_shares sh ON sh.account_id = a.id AND sh.user_id = $4
+    WHERE a.id::text || '/' || units.currency = ANY($5::text[])
 ), activity AS (
     SELECT o.id, o.currency, date_trunc('month', t.booking_date)::date AS booked_month
     FROM own o JOIN transactions t ON t.account_id = o.id AND t.currency = o.currency
@@ -38,33 +38,38 @@ WITH chosen AS (
         AND b.booked_month = chosen.month - make_interval(months => g.n)
     GROUP BY a.currency, a.id
 ), spans AS (
-    SELECT currency, min(covered)::int AS full_months FROM coverage GROUP BY currency
+    SELECT CASE WHEN $1::boolean THEN 'EUR' ELSE currency END::text AS currency,
+           min(covered)::int AS full_months FROM coverage GROUP BY 1
 ), selected AS MATERIALIZED (
     SELECT v.transaction_id, v.booking_date, v.currency, v.amount, v.side,
            o.id IS NULL AS receipt
     FROM counted_transactions v
     LEFT JOIN own o ON o.id = v.account_id AND o.currency = v.currency
     CROSS JOIN chosen
-    WHERE v.user_id = $3 AND v.view = $2 AND v.transaction_id <> ALL($5::uuid[])
+    WHERE v.user_id = $4 AND v.view = $3 AND v.transaction_id <> ALL($6::uuid[])
       AND v.booking_date >= chosen.month - interval '12 months' AND v.booking_date < chosen.month
-      AND (o.id IS NOT NULL OR ($2 = 'person' AND EXISTS (
-          SELECT FROM spaces s JOIN overview_settings pref ON pref.user_id = $3
+      AND (o.id IS NOT NULL OR ($3 = 'person' AND EXISTS (
+          SELECT FROM spaces s JOIN overview_settings pref ON pref.user_id = $4
           WHERE s.id = v.space_id AND s.kind = 'household' AND pref.household_mode = 'contributions'
       )))
 ), flows AS (
-    SELECT t.currency, t.booking_date,
-           CASE WHEN $2 = 'household' THEN t.amount ELSE sign(t.amount) * t.personal END AS amount
+    SELECT t.id AS transaction_id, t.currency, t.booking_date,
+           CASE WHEN $3 = 'household' THEN t.amount ELSE sign(t.amount) * t.personal END AS amount
     FROM own o CROSS JOIN chosen
     JOIN report_balances t ON t.account_id = o.id AND t.currency = o.currency
         AND t.booking_date >= chosen.month - interval '12 months' AND t.booking_date < chosen.month
-    WHERE t.user_id = $3 AND t.id <> ALL($5::uuid[])
+    WHERE t.user_id = $4 AND t.id <> ALL($6::uuid[])
     UNION ALL
-    SELECT currency, booking_date, amount FROM selected WHERE receipt
+    SELECT transaction_id, currency, booking_date, amount FROM selected WHERE receipt
+), valued AS MATERIALIZED (
+    SELECT transaction_id, CASE WHEN $1::boolean THEN 'EUR' ELSE currency END::text AS currency, booking_date,
+           CASE WHEN $1::boolean THEN cashflut_eur(amount,currency,booking_date) ELSE amount END AS amount
+    FROM flows
 ), booked AS (
     SELECT t.currency, date_trunc('month', t.booking_date)::date AS month,
            sum(t.amount) AS net, sum(t.amount)
                FILTER (WHERE NOT chosen.last_day AND extract(day FROM t.booking_date) > extract(day FROM chosen.today)) AS rest
-    FROM flows t CROSS JOIN chosen
+    FROM valued t CROSS JOIN chosen
     GROUP BY t.currency, date_trunc('month', t.booking_date)::date
 ), months AS (
     -- Also the months without a booking.
@@ -78,7 +83,11 @@ WITH chosen AS (
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'spending'), 0) / p.full_months AS spending,
            COALESCE(-sum(v.amount) FILTER (WHERE v.side = 'saved'), 0) / p.full_months AS saved
     FROM spans p CROSS JOIN chosen
-    JOIN selected v ON v.currency = p.currency
+    JOIN (
+        SELECT CASE WHEN $1::boolean THEN 'EUR' ELSE currency END::text AS currency, booking_date, side,
+               CASE WHEN $1::boolean THEN cashflut_eur(amount,currency,booking_date) ELSE amount END AS amount
+        FROM selected
+    ) v ON v.currency = p.currency
         AND v.booking_date >= chosen.month - make_interval(months => p.full_months)
     WHERE p.full_months > 0
     GROUP BY p.currency, p.full_months
@@ -86,7 +95,9 @@ WITH chosen AS (
     SELECT currency, full_months, avg(net) AS net, avg(rest) AS rest, COALESCE(var_samp(net), 0) AS variance
     FROM months GROUP BY currency, full_months
 )
-SELECT s.currency, s.full_months::int AS full_months, s.net::text AS net, s.rest::text AS rest, s.variance::text AS variance,
+SELECT s.currency, s.full_months::int AS full_months,
+       (SELECT count(DISTINCT v.transaction_id) FROM valued v CROSS JOIN chosen
+        WHERE $1::boolean AND v.amount IS NULL AND v.booking_date >= chosen.month - make_interval(months => s.full_months))::bigint AS excluded_bookings, s.net::text AS net, s.rest::text AS rest, s.variance::text AS variance,
        COALESCE(c.income, 0)::text AS income, COALESCE(c.spending, 0)::text AS spending, COALESCE(c.saved, 0)::text AS saved,
        (s.net - COALESCE(c.income - c.spending - c.saved, 0))::text AS moved
 FROM sums s LEFT JOIN counted c ON c.currency = s.currency
@@ -95,6 +106,7 @@ LIMIT 500
 `
 
 type ListUsualFlowsParams struct {
+	ReportEur    bool
 	Today        string
 	View         string
 	UserID       uuid.UUID
@@ -103,15 +115,16 @@ type ListUsualFlowsParams struct {
 }
 
 type ListUsualFlowsRow struct {
-	Currency   string
-	FullMonths int32
-	Net        string
-	Rest       string
-	Variance   string
-	Income     string
-	Spending   string
-	Saved      string
-	Moved      string
+	Currency         string
+	FullMonths       int32
+	ExcludedBookings int64
+	Net              string
+	Rest             string
+	Variance         string
+	Income           string
+	Spending         string
+	Saved            string
+	Moved            string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -123,6 +136,7 @@ type ListUsualFlowsRow struct {
 // of net between the months.
 func (q *Queries) ListUsualFlows(ctx context.Context, arg ListUsualFlowsParams) ([]ListUsualFlowsRow, error) {
 	rows, err := q.db.Query(ctx, listUsualFlows,
+		arg.ReportEur,
 		arg.Today,
 		arg.View,
 		arg.UserID,
@@ -139,6 +153,7 @@ func (q *Queries) ListUsualFlows(ctx context.Context, arg ListUsualFlowsParams) 
 		if err := rows.Scan(
 			&i.Currency,
 			&i.FullMonths,
+			&i.ExcludedBookings,
 			&i.Net,
 			&i.Rest,
 			&i.Variance,
