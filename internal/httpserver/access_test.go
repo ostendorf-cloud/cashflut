@@ -213,7 +213,8 @@ func TestRoutesOfAnotherPerson(t *testing.T) {
 		"POST /v1/bank-connections/{id}/authorize": map[string]any{"locale": "en-US"}, "PATCH /v1/households/{id}": map[string]any{"name": "x"},
 		"PATCH /v1/households/{id}/shares": gen.HouseholdSharesInput{Accounts: []gen.AccountSplit{{
 			AccountId: private.Id, PersonShares: []gen.PersonShare{},
-			Shares: []gen.ShareInput{{UserId: anna.me.Id, Percent: "50"}, {UserId: member.me.Id, Percent: "50"}},
+			Original: gen.OriginalSplit{Shares: []gen.ShareInput{{UserId: anna.me.Id, Percent: "50"}, {UserId: member.me.Id, Percent: "50"}}, PersonShares: []gen.PersonShare{}},
+			Shares:   []gen.ShareInput{{UserId: anna.me.Id, Percent: "50"}, {UserId: member.me.Id, Percent: "50"}},
 		}}},
 		"POST /v1/households/{id}/people":                    map[string]any{"name": "Alex"},
 		"PUT /v1/households/{id}/people/{person_id}":         map[string]any{"name": "Alex", "ibans": []string{}, "updated_at": "2026-01-01T00:00:00Z"},
