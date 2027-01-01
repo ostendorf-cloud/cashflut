@@ -365,7 +365,7 @@ test.describe('signed in', () => {
     allowStatuses.push(503)
     const hold = Promise.withResolvers<boolean>()
     await page.route(
-      '**/v1/household-counting',
+      '**/v1/household-counting?reporting=EUR',
       async (route) => {
         await hold.promise
         await route.fulfill({
@@ -2718,8 +2718,12 @@ test.describe('signed in', () => {
       ['Download all data (JSON)', 'data.json'],
     ] as const) {
       const download = page.waitForEvent('download')
+      const request = page.waitForRequest(
+        (r) => new URL(r.url()).pathname === '/v1/exports/' + name.split('.')[0],
+      )
       await page.getByRole('button', { name: button }).click()
       expect((await download).suggestedFilename()).toBe(name)
+      expect(new URL((await request).url()).searchParams.get('reporting')).toBe('EUR')
     }
     await expectAccessible(page)
   })
@@ -3088,6 +3092,7 @@ test.describe('signed in', () => {
       .click()
     await expect(page.getByRole('heading', { level: 1, name: /^Spending, / })).toBeVisible()
     await expect(page).toHaveURL(/statistics\/transactions\?.*currency=EUR.*figure=spending.*category_id=/)
+    expect(new URL(page.url()).searchParams.get('reporting')).toBe('EUR')
     await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(5)
     await expectAccessible(page)
     await page.getByRole('link', { name: 'Back to statistics' }).click()
@@ -4045,7 +4050,14 @@ test.describe('signed in', () => {
       })
       const dialog = page.getByRole('dialog')
       await dialog.getByLabel('Project').selectOption({ label: 'Home: Kitchen' })
-      const reread = page.waitForResponse((response) => response.url().endsWith('/v1/projects?limit=200'))
+      const reread = page.waitForResponse((response) => {
+        const url = new URL(response.url())
+        return (
+          url.pathname === '/v1/projects' &&
+          url.searchParams.get('limit') === '200' &&
+          url.searchParams.get('reporting') === 'EUR'
+        )
+      })
       await dialog.getByRole('button', { name: 'Add', exact: true }).click()
       await reread
       await expect(dialog.getByRole('alert')).toBeVisible()
