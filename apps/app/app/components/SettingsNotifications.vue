@@ -139,24 +139,24 @@ async function saveAmount() {
       <CustomSettingsCard v-for="group in groups" :key="group.title" :title="t(group.title)">
         <CustomSettingsRow v-for="entry in group.rows" :key="entry.kind">
           <label :for="'notify-' + entry.kind">{{ t(entry.label) }}</label>
-          <div
-            v-if="entry.kind === 'low_leftover'"
-            class="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
-          >
-            <label for="threshold">{{ t('settings.notifications.kinds.amount') }}</label>
+          <template v-if="entry.kind === 'low_leftover'">
+            <label for="threshold" class="block text-sm text-muted-foreground">{{
+              t('settings.notifications.kinds.amount')
+            }}</label>
+            <p class="text-xs text-muted-foreground">{{ t('settings.notifications.kinds.text') }}</p>
+            <p v-if="amountError" role="alert" class="text-sm text-destructive">{{ amountError }}</p>
+          </template>
+          <template #control>
             <UiInput
+              v-if="entry.kind === 'low_leftover'"
               id="threshold"
               v-model="amount"
-              class="max-w-28"
+              class="w-24 max-w-[calc(100%-3rem)] text-right tabular-nums"
               inputmode="decimal"
               :aria-invalid="!!amountError"
               @update:model-value="editAmount"
-              @blur="saveAmount"
-            />
-            <p v-if="amountError" role="alert" class="text-destructive">{{ amountError }}</p>
-          </div>
-          <template #control
-            ><UiSwitch
+              @blur="saveAmount" />
+            <UiSwitch
               :id="'notify-' + entry.kind"
               :model-value="settings[entry.kind]"
               :disabled="saving.has(entry.kind)"

@@ -680,6 +680,14 @@ function act(action: string) {
       },
     ]
   }
+  if (action === 'contracts-picture') {
+    act('short-history')
+    const cost = state.suggestions.pop()!
+    state.rejections.push({ ...cost, suggestion: cost })
+    dismissedIncome = [
+      { ...receipts[0]!, id: id(counter++), name: 'Earlier salary', counterparty_name: 'Earlier employer' },
+    ]
+  }
   if (action === 'joint-only' || action === 'mixed-income') {
     const joint = {
       ...receipts[0]!,
@@ -814,6 +822,10 @@ function act(action: string) {
       entry.suggestion = { category_id: categoryId(entry.space_id, 3), source: 'ai' }
     }
   }
+  if (action === 'member-approves') {
+    const home = state.ai.spaces.find((s) => s.space_id === householdSpace.id)!
+    if (home.confirmed) Object.assign(home, { pending: false, enabled: true, automation_pending: false })
+  }
   if (action === 'operator-model') {
     state.ai.spaces.forEach((space, index) =>
       Object.assign(space, {
@@ -827,6 +839,7 @@ function act(action: string) {
         allow_operator: true,
         allow_own: true,
         confirmed: index === 0,
+        pending: index !== 0,
         enabled: index === 0,
       }),
     )
@@ -2259,9 +2272,32 @@ createServer(async (request, response) => {
       return send(response, 200, Object.assign(space, { revision: id(900), has_key: false, source: 'none' }))
     }
     if (sub === 'confirmation')
-      return send(response, 200, Object.assign(space, { confirmed: true, enabled: !space.pending }))
+      return send(
+        response,
+        200,
+        Object.assign(space, {
+          confirmed: true,
+          automation_confirmed: body.acknowledge_automation === true,
+          enabled: !space.pending,
+        }),
+      )
     if (body.enabled && !state.ai.available) return problem(response, 409, 'ai_unavailable')
-    space.enabled = Boolean(body.enabled)
+    if (typeof body.auto_apply === 'boolean') space.auto_apply = body.auto_apply
+    if (
+      typeof body.auto_apply_threshold === 'number' &&
+      body.auto_apply_threshold !== space.auto_apply_threshold
+    ) {
+      space.auto_apply_threshold = body.auto_apply_threshold
+      if (item === householdSpace.id)
+        Object.assign(space, {
+          revision: id(counter++),
+          confirmed: false,
+          pending: true,
+          automation_confirmed: false,
+          automation_pending: true,
+        })
+    }
+    space.enabled = Boolean(body.enabled) && !space.pending
     return send(response, 200, space)
   }
   if (resource === 'transactions' && action === 'category-suggestion') {

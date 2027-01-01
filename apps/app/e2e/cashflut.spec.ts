@@ -1789,6 +1789,58 @@ test.describe('signed in', () => {
       },
     )
   }
+  test('keeps a refused threshold through refetch and renews household consent', async ({
+    page,
+    request,
+    allowStatuses,
+  }) => {
+    await mock(request, 'operator-model')
+    await page.goto('/en-US/settings?tab=ai')
+    const slider = page.getByRole('slider')
+    await expect(slider).toHaveValue('95')
+    await slider.press('ArrowLeft')
+    allowStatuses.push(503)
+    await page.route(
+      '**/v1/spaces/*/ai',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { status: 503, code: 'unavailable' },
+        }),
+      { times: 1 },
+    )
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const refetch = page.waitForResponse((r) => r.url().endsWith('/v1/ai') && r.ok())
+    await save.click()
+    await refetch
+    await expect(slider).toHaveValue('94')
+    await save.click()
+    await expect(save).toBeHidden()
+    await page.reload()
+    await expect(slider).toHaveValue('94')
+    await page.getByRole('button', { name: 'Household', exact: true }).click()
+    const approve = async (threshold: string) => {
+      await expect(slider).toBeHidden()
+      await page.getByRole('switch', { name: 'Recipient' }).click()
+      const consent = page.getByRole('dialog')
+      await expect(consent).toContainText(threshold + '%')
+      await consent.getByRole('button', { name: 'Confirm recipient and enable' }).click()
+      await expect(page.getByText('You confirmed. Waiting for the other members.').first()).toBeVisible()
+      await expect(slider).toBeHidden()
+      await mock(request, 'member-approves')
+      await page.reload()
+      await expect(slider).toHaveValue(threshold)
+    }
+    await approve('95')
+    await slider.press('ArrowRight')
+    await save.click()
+    await approve('96')
+    await page.getByRole('button', { name: 'Personal', exact: true }).click()
+    await expect(slider).toHaveValue('94')
+    await expectAccessible(page)
+  })
+
   test('can remove an unreadable key while the other area remains available', async ({ page, request }) => {
     await mock(request, 'unreadable-key')
     await page.goto('/en-US/settings?tab=ai')

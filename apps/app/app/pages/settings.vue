@@ -17,7 +17,7 @@ useHead({ title: () => t('nav.settings') })
 <template>
   <CustomSettingsPage
     app-only
-    :description="t('settings.notifications.kinds.text')"
+    :description="t('settings.description')"
     :labels="labels"
     :groups="groups"
     :card-labels="{ interestTax: t('interestTax.title') }"

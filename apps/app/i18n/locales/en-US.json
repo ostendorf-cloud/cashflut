@@ -995,7 +995,7 @@
       "failed": "The notifications of this device could not be read or changed. Check your connection and reload the page.",
       "kinds": {
         "title": "What you hear about",
-        "text": "These choices hold for you on all your devices. Enter the amount in euros.",
+        "text": "Amount in euros",
         "consent_ending": "A bank consent ends soon",
         "sync_failing": "A bank sync keeps failing",
         "unusual_charge": "A charge is much higher than usual",
@@ -1018,7 +1018,7 @@
     "ai": {
       "text": "Suggestions send one payment with counterparty and purpose or else its title, amount, currency, merchant code and category names. Questions send your text, up to five earlier questions with queries, categories and results including totals, contracts and matching payments. Cashflut masks known names, IBANs, card numbers and long numbers. Other names and details can remain. Your own provider may process data worldwide under the key supplier’s contract. Once all members agree, Cashflut can apply an existing category to similar payments to the same recipient without another click.",
       "automatic": "Apply categories automatically",
-      "threshold": "Minimum adjusted score (0 to 100)",
+      "threshold": "How confident must the model be?",
       "automationPending": "Automatic sorting waits for every member to confirm.",
       "acknowledge": "Allow automatic sorting",
       "model": "Model: {model}",
@@ -1044,10 +1044,16 @@
       "identifier": "Space ID for operator access: {id}",
       "unreadable": "Cashflut cannot read the saved key. Sending is off. Enter a new key or remove the model.",
       "supplier": "Key supplied by {name}. Sending stops if this person leaves.",
-      "pending": "You confirmed. Waiting for the other members."
+      "pending": "You confirmed. Waiting for the other members.",
+      "below": "Below this score, you only get a suggestion.",
+      "moreAutomatic": "More automatic",
+      "certain": "Highest score only",
+      "undo": "You can undo each assignment.",
+      "purpose": "AI suggests categories and answers questions about your money.",
+      "unanimous": "Everyone has agreed. Cashflut asks everyone again after a change.",
+      "consentThreshold": "Cashflut may assign categories automatically at a score of {score}% or higher."
     },
     "model": {
-      "title": "Model settings",
       "person": "Personal area",
       "organization": "Household",
       "viewer": "View settings",
@@ -1105,8 +1111,10 @@
       "budget": "Check the daily allowance.",
       "inconclusive": "The test was inconclusive. Check the model and try again.",
       "failed": "Check the settings and try again.",
-      "updated": "Settings updated."
-    }
+      "updated": "Settings updated.",
+      "location": "Location"
+    },
+    "description": "Applies to all your devices"
   },
   "errors": {
     "network": "The server cannot be reached. Check your connection and try again.",

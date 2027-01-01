@@ -359,7 +359,10 @@ async function designPictures(browser: Browser, drafts: string) {
   for (const colorScheme of ['light', 'dark'] as const) {
     await fetch(api + '/__mock/reset', { method: 'POST' })
     const context = await browser.newContext({ colorScheme, reducedMotion: 'reduce', locale: 'de-DE' })
-    await context.addCookies([{ name: 'cashflut_account', value: '1', url: api }])
+    await context.addCookies([
+      { name: 'cashflut_account', value: '1', url: api },
+      { name: 'cashflut_csrf', value: csrfValue, url: app },
+    ])
     const page = await context.newPage()
     const capture = async (name: string) => {
       for (const width of [1440, 360, 390, 1920, 2560]) {
@@ -385,12 +388,13 @@ async function designPictures(browser: Browser, drafts: string) {
       await page.goto('file://' + drafts + '/' + draft + '.html', { waitUntil: 'domcontentloaded' })
       await capture('draft-' + draft)
     }
+    await fetch(api + '/__mock/contracts-picture', { method: 'POST' })
     for (const view of ['person', 'household']) {
       await page.goto(app + '/de-DE/contracts?view=' + view, { waitUntil: 'networkidle' })
       await capture('contracts-' + view)
       await page
         .getByRole('button', { name: view === 'person' ? 'Phone plan' : 'Home internet', exact: true })
-        .click({ timeout: 4000 })
+        .click()
       await page.getByRole('dialog').waitFor()
       await capture('contracts-' + view + '-open')
     }
@@ -399,6 +403,7 @@ async function designPictures(browser: Browser, drafts: string) {
     }
     const button = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: typeof name === 'string' })
+    await fetch(api + '/__mock/reset', { method: 'POST' })
     await context.request.post(api + '/v1/households/' + id(11) + '/people', {
       headers: { 'X-CSRF-Token': csrfValue },
       data: { name: 'Mia' },
@@ -451,7 +456,23 @@ async function designPictures(browser: Browser, drafts: string) {
     await visit('settings?tab=ai')
     await capture('ai-settings')
     await button('Haushalt').click()
+    await capture('ai-settings-disabled')
+    await page.getByRole('switch', { name: 'Empfänger' }).click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /bestätigen und einschalten/i })
+      .click()
+    await page
+      .getByText(/Du hast zugestimmt/)
+      .first()
+      .waitFor()
+    await fetch(api + '/__mock/member-approves', { method: 'POST' })
+    await visit('settings?tab=ai&scope=household')
+    await page.getByRole('slider').waitFor()
     await capture('ai-settings-household')
+    await button('Modell verbinden').click()
+    await page.getByRole('dialog').waitFor()
+    await capture('ai-settings-setup')
     await fetch(api + '/__mock/own-models', { method: 'POST' })
     await visit('settings?tab=ai&scope=household')
     await capture('ai-settings-pending')

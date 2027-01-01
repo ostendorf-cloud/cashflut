@@ -995,7 +995,7 @@
       "failed": "Die Mitteilungen dieses Geräts ließen sich nicht lesen oder ändern. Prüfe deine Verbindung und lade die Seite neu.",
       "kinds": {
         "title": "Worüber du Mitteilungen bekommst",
-        "text": "Diese Auswahl gilt für dich auf allen deinen Geräten. Gib den Betrag in Euro ein.",
+        "text": "Betrag in Euro",
         "consent_ending": "Eine Bank-Zustimmung endet bald",
         "sync_failing": "Ein Bankabruf schlägt wiederholt fehl",
         "unusual_charge": "Eine Abbuchung ist viel höher als sonst",
@@ -1018,7 +1018,7 @@
     "ai": {
       "text": "Für Vorschläge erhält das Modell einen Umsatz mit Gegenpartei und Zweck oder ersatzweise seinem Titel, mit Betrag, Währung, Händlercode und Kategorienamen. Für Fragen erhält es deinen Text, bis zu fünf frühere Fragen mit Abfragen, Kategorien und Ergebnisse mit Summen, Verträgen und passenden Umsätzen. Cashflut ersetzt bekannte Namen, IBANs, Kartennummern und lange Zahlen. Andere Namen und Details können bleiben. Ein eigener Anbieter kann die Daten weltweit verarbeiten. Es gilt der Vertrag der Person, die den Schlüssel hinterlegt hat. Wenn alle zustimmen, kann Cashflut ähnliche Umsätze beim selben Empfänger ohne weiteren Klick einer vorhandenen Kategorie zuordnen.",
       "automatic": "Kategorien automatisch zuordnen",
-      "threshold": "Mindestwert nach Korrektur (0 bis 100)",
+      "threshold": "Wie sicher muss die KI sein?",
       "automationPending": "Die automatische Zuordnung wartet auf die Zustimmung aller Mitglieder.",
       "acknowledge": "Automatische Zuordnung erlauben",
       "model": "Modell: {model}",
@@ -1044,10 +1044,16 @@
       "identifier": "Bereichs-ID für die Freigabe durch den Betreiber: {id}",
       "unreadable": "Cashflut kann den gespeicherten Schlüssel nicht lesen. Der Versand ist aus. Gib einen neuen Schlüssel ein oder entferne das Modell.",
       "supplier": "Schlüssel von {name}. Verlässt diese Person den Haushalt, endet der Versand.",
-      "pending": "Du hast zugestimmt. Die Zustimmung der anderen Mitglieder fehlt noch."
+      "pending": "Du hast zugestimmt. Die Zustimmung der anderen Mitglieder fehlt noch.",
+      "below": "Darunter bekommst du nur einen Vorschlag.",
+      "moreAutomatic": "Mehr automatisch",
+      "certain": "Nur ganz sicher",
+      "undo": "Du kannst jede Zuordnung rückgängig machen.",
+      "purpose": "Die KI schlägt Kategorien vor und beantwortet Fragen zu deinem Geld.",
+      "unanimous": "Alle haben zugestimmt. Nach einer Änderung fragt Cashflut alle noch einmal.",
+      "consentThreshold": "Ab einem Wert von {score} % darf Cashflut Kategorien automatisch zuordnen."
     },
     "model": {
-      "title": "Modelleinstellungen",
       "person": "Persönlicher Bereich",
       "organization": "Haushalt",
       "viewer": "Einstellungen ansehen",
@@ -1105,8 +1111,10 @@
       "budget": "Prüfe das Tageslimit.",
       "inconclusive": "Der Test war nicht eindeutig. Prüfe das Modell und versuche es erneut.",
       "failed": "Prüfe die Einstellungen und versuche es erneut.",
-      "updated": "Einstellungen gespeichert."
-    }
+      "updated": "Einstellungen gespeichert.",
+      "location": "Standort"
+    },
+    "description": "Gilt für dich auf allen Geräten"
   },
   "errors": {
     "network": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",

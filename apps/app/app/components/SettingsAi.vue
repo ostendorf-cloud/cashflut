@@ -119,7 +119,11 @@ async function set(spaceId: string, enabled: boolean) {
           />
           <UiLabel :for="`ai-${entry.id}`" class="font-normal">{{ entry.label }}</UiLabel>
         </div>
-        <p v-if="entry.note" :id="`ai-${entry.id}-note`" class="text-sm text-muted-foreground">
+        <p
+          v-if="entry.note && !entry.space?.revision"
+          :id="`ai-${entry.id}-note`"
+          class="text-sm text-muted-foreground"
+        >
           {{ entry.note }}
         </p>
       </div>
