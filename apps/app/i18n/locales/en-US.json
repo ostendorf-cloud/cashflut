@@ -1286,22 +1286,29 @@
   "rule": {
     "create": "Create rule",
     "edit": "Edit rule",
-    "save": "Save rule",
     "saved": "The rule is saved.",
-    "description": "A transaction needs to meet every filled condition. Values set by hand stay as they are.",
+    "description": "All conditions must match",
     "field": {
       "category": "Sort into",
       "choose": "Choose a category",
-      "counterparty": "Name of the other side contains",
-      "iban": "IBAN of the other side",
+      "direction": "Applies to",
+      "directionHint": "Refunds count as income.",
+      "counterparty": "Name contains",
       "purpose": "Purpose contains",
-      "amountMin": "Amount at least",
-      "amountMax": "Amount at most",
-      "amountHint": "Without a sign, for example 10.50.",
+      "amountMin": "Amount from",
+      "amountMax": "Amount up to",
+      "any": "any",
+      "advanced": "IBAN, merchant type and priority",
+      "iban": "IBAN of the other side",
       "code": "Merchant category code",
       "codeHint": "Four digits that card payments carry, for example 5411 for groceries.",
       "priority": "Priority",
       "priorityHint": "From 1 to 1000. The lowest number wins, at equal numbers the newest rule."
+    },
+    "direction": {
+      "both": "Both",
+      "cost": "Expenses",
+      "income": "Income"
     },
     "error": {
       "category": "Choose a category.",
@@ -1310,34 +1317,51 @@
       "amount": "Enter an amount such as 10.50.",
       "range": "Enter at least the smallest amount.",
       "code": "Enter four digits.",
-      "conditions": "Fill in at least one condition."
+      "conditions": "Fill in at least one condition.",
+      "target": "Remove the IBAN. A rule for a person only sorts transactions without one."
     },
     "preview": {
       "action": "Show preview",
-      "outdated": "The preview is outdated. Show it again.",
-      "matched": "No transaction matches. | {count} transaction matches. | {count} transactions match.",
-      "changed": "Saving changes no transaction. | Saving changes {count} transaction. | Saving changes {count} transactions.",
+      "incomplete": "Choose a category and fill in a condition. The matching transactions then appear here.",
+      "loading": "Checking transactions",
+      "matched": "No transaction matches | {count} transaction matches | {count} transactions match",
+      "changed": "Nothing changes | {count} changes | {count} change",
       "list": "Newest matching transactions",
-      "changes": "changes",
-      "stays": "stays"
+      "was": "{date} · previously {category}",
+      "becomes": "becomes {category}",
+      "stays": "stays",
+      "more": "Show more matches"
     }
   },
   "rules": {
     "title": "Rules",
-    "description": "Rules sort new and earlier transactions, in the order shown here.",
+    "description": "Sort new and earlier transactions automatically. The first matching rule wins.",
+    "search": "Name, category or condition",
+    "filter": {
+      "label": "Direction",
+      "both": "All {count}",
+      "cost": "Expenses {count}",
+      "income": "Income {count}"
+    },
+    "noMatch": {
+      "title": "No rule found",
+      "text": "Search for another name, category or condition, or show all rules.",
+      "reset": "Show all rules"
+    },
     "empty": {
       "title": "No rules yet",
       "text": "A rule sorts every transaction that meets its conditions, for example all payments to one shop."
     },
-    "priority": "Priority {value}",
-    "edit": "Edit",
     "condition": {
+      "cost": "Expense",
+      "income": "Income",
       "counterparty": "Name contains “{value}”",
-      "iban": "IBAN is {value}",
+      "iban": "IBAN {value}",
       "purpose": "Purpose contains “{value}”",
-      "amountMin": "Amount at least {value}",
-      "amountMax": "Amount at most {value}",
-      "code": "Merchant category code {value}"
+      "amountMin": "from {value}",
+      "amountMax": "up to {value}",
+      "amountRange": "{min} to {max}",
+      "code": "Merchant type {value}"
     },
     "delete": {
       "action": "Delete",
@@ -1345,6 +1369,28 @@
       "text": "Its transactions are sorted again. Values set by hand stay.",
       "done": "The rule is deleted."
     }
+  },
+  "merchantType": {
+    "4111": "Local transport",
+    "4121": "Taxis",
+    "4511": "Airlines",
+    "4814": "Phone and internet",
+    "4900": "Utilities",
+    "5311": "Department stores",
+    "5411": "Supermarkets",
+    "5462": "Bakeries",
+    "5541": "Gas stations",
+    "5542": "Fuel pumps",
+    "5651": "Clothing",
+    "5732": "Electronics",
+    "5812": "Restaurants",
+    "5814": "Fast food",
+    "5912": "Pharmacies",
+    "5942": "Bookstores",
+    "7011": "Hotels",
+    "7523": "Parking",
+    "7832": "Cinemas",
+    "8011": "Doctors"
   },
   "categories": {
     "icon": "Icon",
@@ -2405,7 +2451,7 @@
     "link": "{space} › {category}"
   },
   "starter": {
-    "title": "Rule examples",
+    "title": "{count} example for new rules | {count} examples for new rules",
     "description": "Edit an example and preview the matches. Saving can change earlier automatic assignments. Categories you set by hand stay in place.",
     "open": "Try example",
     "examples": {

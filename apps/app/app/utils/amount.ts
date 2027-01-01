@@ -22,13 +22,13 @@ function exact(value: string): Intl.StringNumericLiteral {
 
 /**
  * An amount with its currency. `signed` also marks money that came in with a plus. A value or a
- * currency that cannot be read is shown as it came.
+ * currency that cannot be read is shown as it came. `short` leaves out the decimals of a whole amount.
  */
 export function formatAmount(
   locale: string,
   value: string,
   currency: string,
-  options: { signed?: boolean } = {},
+  options: { signed?: boolean; short?: boolean } = {},
 ): string {
   const plain = `${value} ${currency}`
   if (!decimal.test(value)) return plain
@@ -40,6 +40,7 @@ export function formatAmount(
       // None of the decimals is rounded away. A price can have more than four.
       maximumFractionDigits: Math.max(digits, fractionDigits(value)),
       signDisplay: options.signed ? 'exceptZero' : 'auto',
+      trailingZeroDisplay: options.short ? 'stripIfInteger' : 'auto',
     }).format(exact(value))
   } catch {
     return plain

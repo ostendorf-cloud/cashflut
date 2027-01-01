@@ -18,6 +18,16 @@ export function useFormat() {
     )
   }
 
+  /** A day of this year without the year, another day with it. */
+  function shortDay(value: string): string {
+    if (value.slice(0, 4) !== new Date().toISOString().slice(0, 4)) return day(value)
+    return new Intl.DateTimeFormat(locale.value, {
+      day: '2-digit',
+      month: '2-digit',
+      timeZone: 'UTC',
+    }).format(new Date(`${value}T00:00:00Z`))
+  }
+
   function nearby(value: string) {
     const today = new Date().toISOString().slice(0, 10)
     const days = (Date.parse(value) - Date.parse(today)) / 86400000
@@ -73,6 +83,7 @@ export function useFormat() {
     shares,
     decimal,
     day,
+    shortDay,
     nearby,
     dateTime,
     country,

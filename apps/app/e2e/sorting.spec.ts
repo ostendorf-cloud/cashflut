@@ -37,7 +37,12 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     test('returns to proposals after saving a rule from detail', async ({ page, context }) => {
       await signIn(context)
       const id = categoryId(personalSpace.id, 4)
-      const rule = { category_id: categoryId(personalSpace.id, 3), priority: 100, counterparty: 'Shop' }
+      const rule = {
+        category_id: categoryId(personalSpace.id, 3),
+        priority: 100,
+        counterparty: 'Shop',
+        direction: 'cost',
+      }
       const version = 'a'.repeat(64)
       let pending = true
       await page.route('**/v1/category-rules/preview', (route) =>
@@ -51,7 +56,8 @@ for (const locale of ['en-US', 'de-DE'] as const) {
             body.id === id &&
             body.action === 'approve' &&
             body.preview_version === version &&
-            body.rule.counterparty === 'Shop'
+            body.rule.counterparty === 'Shop' &&
+            body.rule.direction === 'cost'
           )
             pending = false
           return route.fulfill({ status: 204 })
@@ -76,11 +82,14 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         })
       })
       await page.goto('/' + locale + '/sorting?section=proposals&reference=' + id)
-      const preview = { name: de ? 'Vorschau zeigen' : 'Show preview' }
-      await page.getByRole('button', preview).click()
+      await page.getByRole('button', { name: de ? 'Vorschau zeigen' : 'Show preview' }).click()
       const dialog = page.getByRole('dialog')
-      await dialog.getByRole('button', preview).click()
-      await dialog.getByRole('button', { name: de ? 'Regel speichern' : 'Save rule' }).click()
+      await expect(dialog.getByRole('button', { name: de ? 'Ausgaben' : 'Expenses' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await expect(dialog.getByRole('status')).toContainText(de ? '2 ändern sich' : '2 change')
+      await dialog.getByRole('button', { name: de ? 'Speichern' : 'Save' }).click()
       await expect.poll(() => pending).toBe(false)
       await expect(page).not.toHaveURL(/reference=/)
       await expect(page).toHaveURL(/section=proposals/)
