@@ -16004,9 +16004,14 @@ components:
           description: "A name of 1 to 100 characters, or null for the translated name."
           maxLength: 100
           examples: ["Garden"]
+    CategoryRuleDirection:
+      type: "string"
+      description: "both: every booking, also one of zero. cost: money that leaves the account. income: money that arrives, also a refund. The sign of the booked amount decides, and the amount conditions still compare without it."
+      enum: ["both", "cost", "income"]
+      examples: ["cost"]
     CategoryRuleInput:
       type: "object"
-      description: "A rule with at least one condition. All conditions must hold."
+      description: "A rule with at least one condition besides its direction. All conditions must hold."
       required: ["category_id", "priority"]
       properties:
         person_id:
@@ -16060,6 +16065,9 @@ components:
           description: "The merchant category code."
           pattern: "^[0-9]{4}$"
           examples: ["5411"]
+        direction:
+          description: "Which bookings the rule may sort. Without it, a new rule or its preview takes both, and a change or its preview keeps the stored value."
+          $ref: "#/components/schemas/CategoryRuleDirection"
     CategoryRulePreviewInput:
       description: "A rule to try."
       allOf:
@@ -16139,6 +16147,9 @@ components:
           description: "The merchant category code."
           pattern: "^[0-9]{4}$"
           examples: ["5411"]
+        direction:
+          description: "Which bookings the rule may sort. Every answer and the export carry it."
+          $ref: "#/components/schemas/CategoryRuleDirection"
     CategoryRuleList:
       type: "object"
       description: "A page of CategoryRule entries."

@@ -177,7 +177,12 @@ func sortingView(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, p gen
 				g.Kind = &proposal.Kind
 				g.CategoryId = proposal.TargetCategoryID
 				if rule := g.draft.Rule; rule != nil {
-					g.Rule = &gen.CategoryRuleInput{CategoryId: rule.CategoryID, Priority: rule.Priority, Counterparty: rule.Counterparty, CounterpartyIban: rule.CounterpartyIBAN}
+					// A draft from before rules had a direction names none.
+					direction := gen.CategoryRuleDirection(category.DirectionBoth)
+					if rule.Direction != nil {
+						direction = gen.CategoryRuleDirection(*rule.Direction)
+					}
+					g.Rule = &gen.CategoryRuleInput{CategoryId: rule.CategoryID, Priority: rule.Priority, Counterparty: rule.Counterparty, CounterpartyIban: rule.CounterpartyIBAN, Direction: &direction}
 				} else {
 					g.Label = g.draft.Name
 					kind := gen.SortingGroupCategoryKind(g.draft.Kind)

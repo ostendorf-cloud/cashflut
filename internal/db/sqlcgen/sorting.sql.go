@@ -61,7 +61,8 @@ WHERE p.space_id = $1 AND p.state='pending' AND ($2::boolean
     AND r.category_id=p.target_category_id AND r.purpose IS NULL AND r.amount_min IS NULL
     AND r.amount_max IS NULL AND r.merchant_category_code IS NULL
     AND lower(btrim(r.counterparty)) IS NOT DISTINCT FROM lower(btrim(p.draft->'Rule'->>'Counterparty'))
-    AND r.counterparty_iban IS NOT DISTINCT FROM p.draft->'Rule'->>'CounterpartyIBAN')) )
+    AND r.counterparty_iban IS NOT DISTINCT FROM p.draft->'Rule'->>'CounterpartyIBAN'
+    AND r.direction IN ('both', COALESCE(p.draft->'Rule'->>'Direction', 'both')))) )
 RETURNING p.id, p.space_id
 )
 UPDATE transactions t SET proposal_id=NULL, updated_at=now()
@@ -151,7 +152,8 @@ SELECT t.id, t.updated_at,
       AND t.merchant_category_code = r.merchant_category_code
       AND lower(btrim(t.purpose)) = lower(btrim(r.purpose))
       AND t.title_fallback IS NOT DISTINCT FROM r.title_fallback
-      AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible
+      AND t.title_kind IS NOT DISTINCT FROM r.title_kind)::boolean AS compatible,
+    sign(t.amount)::integer AS sign
 FROM enabled_transactions r JOIN enabled_transactions t ON t.space_id = r.space_id
 WHERE r.space_id = $1 AND r.id = $2
   AND r.updated_at = $3::timestamptz AND r.category_source IS NULL AND r.suggestion_source IS NULL
@@ -174,6 +176,7 @@ type RecipientPageRow struct {
 	ID         uuid.UUID
 	UpdatedAt  time.Time
 	Compatible bool
+	Sign       int32
 }
 
 // Only the newest representative leaves the server. An empty identity matches just itself.
@@ -191,7 +194,12 @@ func (q *Queries) RecipientPage(ctx context.Context, arg RecipientPageParams) ([
 	items := []RecipientPageRow{}
 	for rows.Next() {
 		var i RecipientPageRow
-		if err := rows.Scan(&i.ID, &i.UpdatedAt, &i.Compatible); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.UpdatedAt,
+			&i.Compatible,
+			&i.Sign,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

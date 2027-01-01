@@ -124,6 +124,10 @@ func (d Proposal) validCategory(ctx context.Context, q *sqlcgen.Queries, space u
 
 func ruleKey(in RuleInput) string {
 	key := in.CategoryID.String()
+	// A draft for both directions keeps the key it had before rules had one.
+	if d := in.direction(); d != DirectionBoth {
+		key += "/" + d
+	}
 	if in.CounterpartyIBAN != nil {
 		return key + "/iban/" + *in.CounterpartyIBAN
 	}
@@ -195,6 +199,9 @@ func (d Proposal) Approve(ctx context.Context, q *sqlcgen.Queries, user, space, 
 			return nil, e
 		} else if duplicate {
 			return nil, fault.PreviewChanged
+		}
+		if in, err = in.resolve(ctx, q, user, nil); err != nil {
+			return nil, err
 		}
 		actual, err := previewVersion(ctx, q, space, nil, in)
 		if err != nil {
@@ -306,7 +313,7 @@ var defaultNames = map[string][2]string{
 }
 
 func existingRule(ctx context.Context, q *sqlcgen.Queries, space uuid.UUID, in RuleInput) (bool, error) {
-	found, err := q.EquivalentRule(ctx, sqlcgen.EquivalentRuleParams{SpaceID: space, CategoryID: in.CategoryID, Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose, AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode})
+	found, err := q.EquivalentRule(ctx, sqlcgen.EquivalentRuleParams{SpaceID: space, CategoryID: in.CategoryID, Counterparty: in.Counterparty, CounterpartyIban: in.CounterpartyIBAN, Purpose: in.Purpose, AmountMin: in.AmountMin, AmountMax: in.AmountMax, MerchantCategoryCode: in.MerchantCategoryCode, Direction: in.direction()})
 	if err != nil {
 		return false, fmt.Errorf("check existing rule: %w", err)
 	}

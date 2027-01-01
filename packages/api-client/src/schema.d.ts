@@ -11044,7 +11044,13 @@ export interface components {
              */
             name: string | null;
         };
-        /** @description A rule with at least one condition. All conditions must hold. */
+        /**
+         * @description both: every booking, also one of zero. cost: money that leaves the account. income: money that arrives, also a refund. The sign of the booked amount decides, and the amount conditions still compare without it.
+         * @example cost
+         * @enum {string}
+         */
+        CategoryRuleDirection: "both" | "cost" | "income";
+        /** @description A rule with at least one condition besides its direction. All conditions must hold. */
         CategoryRuleInput: {
             /**
              * Format: uuid
@@ -11099,6 +11105,8 @@ export interface components {
              * @example 5411
              */
             merchant_category_code?: string | null;
+            /** @description Which bookings the rule may sort. Without it, a new rule or its preview takes both, and a change or its preview keeps the stored value. */
+            direction?: components["schemas"]["CategoryRuleDirection"];
         };
         /** @description A rule to try. */
         CategoryRulePreviewInput: components["schemas"]["CategoryRuleInput"] & {
@@ -11183,6 +11191,8 @@ export interface components {
              * @example 5411
              */
             merchant_category_code: string | null;
+            /** @description Which bookings the rule may sort. Every answer and the export carry it. */
+            direction?: components["schemas"]["CategoryRuleDirection"];
         };
         /** @description A page of CategoryRule entries. */
         CategoryRuleList: {
