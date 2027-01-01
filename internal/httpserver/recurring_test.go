@@ -1162,10 +1162,11 @@ func TestOverviewReportDoesNotMoveCutoff(t *testing.T) {
 
 func TestOverviewSkipsSettledReceipt(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
+	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	day := f.clock.Now().Format(time.DateOnly)
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
-	in := incomeBody(cash.Id, "2000", today())
+	in := incomeBody(cash.Id, "2000", day)
 	in.CounterpartyName = "Employer"
 	p.do(http.MethodPost, "/v1/recurring-incomes", in, 204, nil)
 	first := func() gen.OverviewLine {
@@ -1178,9 +1179,9 @@ func TestOverviewSkipsSettledReceipt(t *testing.T) {
 		return (*result.Next)[0]
 	}
 	before := first()
-	p.pay(cash.Id, "2000", "Employer", today())
+	p.pay(cash.Id, "2000", "Employer", day)
 	after := first()
-	if before.Due == nil || *before.Due != today() || after.Due == nil || *after.Due <= today() ||
+	if before.Due == nil || *before.Due != day || after.Due == nil || *after.Due <= day ||
 		before.TargetId == nil || after.TargetId == nil || *after.TargetId != *before.TargetId {
 		t.Fatal("settlement did not advance to the next occurrence")
 	}
