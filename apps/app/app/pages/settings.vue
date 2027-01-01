@@ -44,3 +44,15 @@ useHead({ title: () => t('nav.settings') })
     <template #ai="{ active }"><SettingsAi :active="active" /></template>
   </CustomSettingsPage>
 </template>
+
+<style scoped>
+/* A line over each row, from edge to edge of its card. The padding of the last row ends the card. */
+:deep([data-slot='card-content'] [data-layout-settings-row]) {
+  margin: 0 -1.25rem;
+  border-top: 1px solid var(--border);
+  padding: 0.875rem 1.25rem;
+}
+:deep([data-slot='card-content'] [data-layout-settings-row]:last-child) {
+  margin-bottom: -1.25rem;
+}
+</style>

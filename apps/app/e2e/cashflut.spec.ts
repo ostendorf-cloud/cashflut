@@ -4778,6 +4778,26 @@ test.describe('notifications', () => {
     expect(await device(page)).toBeNull()
   })
 
+  for (const colorScheme of ['light', 'dark'] as const)
+    test('draws a line over every settings row in the ' + colorScheme + ' theme', async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await page.goto('/en-US/settings')
+      const rows = page.locator('[data-layout-settings-row]')
+      await expect(rows).toHaveCount(9)
+      const lines = await rows.evaluateAll((elements) =>
+        elements.map((row) => {
+          const style = getComputedStyle(row)
+          const card = row.closest('[data-slot=card]')!
+          return {
+            line: style.borderTopWidth + ' ' + style.borderTopStyle,
+            color: style.borderTopColor === getComputedStyle(card).borderTopColor,
+            inset: card.clientWidth - row.clientWidth,
+          }
+        }),
+      )
+      expect(lines).toEqual(lines.map(() => ({ line: '1px solid', color: true, inset: 0 })))
+    })
+
   test('keeps a German amount for retry when a blur save fails', async ({ page, allowStatuses }) => {
     allowStatuses.push(503)
     await page.goto('/de-DE/settings')
