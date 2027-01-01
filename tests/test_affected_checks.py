@@ -55,6 +55,37 @@ class Affected(unittest.TestCase):
             self.assertIn("chart-install", jobs)
             self.assertIn("image-run", jobs)
 
+    def test_browser_tests_run_for_what_they_or_the_static_build_can_see(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        for path, expected in (
+            ("apps/app/app/pages/budgets.vue", True),
+            ("apps/app/e2e/layout-pages.ts", True),
+            ("apps/app/playwright.config.ts", True),
+            ("packages/theme/theme.css", True),
+            ("packages/api-client/src/index.ts", True),
+            ("packages/new/index.ts", True),
+            ("api/openapi.yaml", True),
+            ("package.json", True),
+            ("pnpm-lock.yaml", True),
+            ("pnpm-workspace.yaml", True),
+            ("build/app/build.env", True),
+            ("Taskfile.yaml", True),
+            ("mise.toml", True),
+            (".github/workflows/check.yaml", True),
+            (".github/affected-checks.json", True),
+            ("internal/httpserver/server.go", False),
+            ("internal/db/migrations/0001_init.sql", False),
+            ("cmd/cashflut/main.go", False),
+            ("docs/index.md", False),
+            ("docs/de/index.md", False),
+            ("README.md", False),
+            ("apps/landing/app/app.vue", False),
+            ("charts/cashflut/values.yaml", False),
+        ):
+            with self.subTest(path=path):
+                jobs = affected_checks.affected(checks, [path])
+                self.assertEqual("web-e2e" in jobs, expected)
+
     def test_no_changed_list_means_every_check(self):
         self.assertEqual(affected_checks.affected(CHECKS, None), ["docs", "lint", "site"])
 
