@@ -274,7 +274,7 @@ async function leave() {
           <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
           <div class="min-w-0 flex-1 basis-32">
             <p class="truncate text-sm font-semibold" :title="item.email">{{ item.email }}</p>
-            <p class="whitespace-nowrap text-sm text-muted-foreground">
+            <p class="text-sm text-muted-foreground">
               {{
                 t('household.invitations.invitedUntil', {
                   date: invitationDate.format(new Date(item.expires_at)),
