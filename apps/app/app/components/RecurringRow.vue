@@ -24,7 +24,7 @@ const monthly = computed(() =>
         })
       : undefined,
 )
-const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.sort.next')))
+const due = computed(() => (income.value ? t('recurring.expected') : t('recurring.due')))
 const percentage = computed(() =>
   props.share ? t('counting.percentage', { percent: props.share }) : undefined,
 )

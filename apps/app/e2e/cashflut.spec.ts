@@ -705,6 +705,19 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
+  for (const [locale, text] of [
+    ['de-DE', 'Fällig 01.01.2027'],
+    ['en-US', 'Due Jan 1, 2027'],
+  ] as const)
+    test('names the due date in the row and the panel in ' + locale, async ({ page, request }) => {
+      await mock(request, 'recurring-order')
+      await page.goto('/' + locale + '/contracts')
+      const row = page.getByRole('button', { name: 'Dues', exact: true })
+      await expect(page.locator('main').getByText(text, { exact: true }).first()).toBeVisible()
+      await row.click()
+      await expect(page.locator('[data-slot=sheet-content]')).toContainText(text)
+    })
+
   test('returns to the filtered date order and the expanded ended row', async ({ page, request }) => {
     await mock(request, 'recurring-order')
     const list = '/en-US/contracts?sort=next&account_id=' + sampleId(101)

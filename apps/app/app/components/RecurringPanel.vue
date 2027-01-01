@@ -34,7 +34,7 @@ const share = computed(() =>
   <p class="text-sm text-muted-foreground">
     {{ schedule(item) }}
     <template v-if="item.next_due_on">
-      · {{ item.direction === 'cost' ? t('recurring.sort.next') : t('recurring.expected') }}
+      · {{ item.direction === 'cost' ? t('recurring.due') : t('recurring.expected') }}
       {{ day(item.next_due_on) }}</template
     >
   </p>

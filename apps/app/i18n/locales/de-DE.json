@@ -2469,6 +2469,7 @@
     "matches": "{count} passende Buchungen",
     "renewal": "Nächste Verlängerung",
     "expected": "Erwartet",
+    "due": "Fällig",
     "since": "Seit",
     "lastPayment": "Zuletzt",
     "latest": "Letzte Zahlungen",
