@@ -617,16 +617,12 @@ func (a *api) ListTransactions(ctx context.Context, r gen.ListTransactionsReques
 		return nil, err
 	}
 	defer leave()
-	rows, next, err := a.Accounts.Transactions(ctx, userFrom(ctx).ID, f)
+	rows, next, excluded, err := a.Accounts.TransactionPage(ctx, userFrom(ctx).ID, f)
 	if err != nil {
 		return nil, err
 	}
 	out := gen.ListTransactions200JSONResponse{Items: []gen.Transaction{}, NextCursor: next}
 	if f.ReportEUR {
-		excluded := 0
-		if len(rows) > 0 {
-			excluded = int(rows[0].ExcludedBookings)
-		}
 		out.ExcludedBookings = &excluded
 	}
 	for _, t := range rows {

@@ -695,9 +695,15 @@ type bookingCount struct {
 
 // Transactions returns one page, newest first, and the cursor of the next page or nil.
 func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) (rows []sqlcgen.ListTransactionsRow, next *string, err error) {
+	rows, next, _, err = s.TransactionPage(ctx, userID, f)
+	return rows, next, err
+}
+
+// TransactionPage also reports exclusions across all matching bookings before pagination.
+func (s *Service) TransactionPage(ctx context.Context, userID uuid.UUID, f Filter) (rows []sqlcgen.ListTransactionsRow, next *string, excluded int, err error) {
 	limit, err := page.Limit(f.Limit)
 	if err != nil {
-		return nil, nil, fault.Invalid
+		return nil, nil, 0, fault.Invalid
 	}
 	params := sqlcgen.ListTransactionsParams{
 		UserID: userID, AccountID: f.AccountID, SpaceID: f.SpaceID, FromDate: f.From, ToDate: f.To,
@@ -705,36 +711,51 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 		WithTotals: true, ReportEur: f.ReportEUR,
 	}
 	if f.CategoryID != nil && f.Unsorted {
-		return nil, nil, fault.Invalid
+		return nil, nil, 0, fault.Invalid
 	}
 	if params.Search, err = SearchPattern(f.Search); err != nil {
-		return nil, nil, err
+		return nil, nil, 0, err
 	}
 	raw, err := json.Marshal(params)
 	if err != nil {
-		return nil, nil, fmt.Errorf("encode booking filters: %w", err)
+		return nil, nil, 0, fmt.Errorf("encode booking filters: %w", err)
 	}
 	key := sha256.Sum256(raw)
 	params.MaxRows = int32(limit + 1) //nolint:gosec // At most 201.
 	if f.Cursor != nil && *f.Cursor != "" {
 		date, id, err := page.ParseDated(*f.Cursor)
 		if err != nil {
-			return nil, nil, fault.Invalid
+			return nil, nil, 0, fault.Invalid
 		}
 		params.AfterDate, params.AfterID = &date, &id
 		if prev := s.lastCount.Load(); prev != nil && prev.filter == key {
 			params.PreviousSnapshot, params.PreviousCount = prev.snapshot, prev.total
 		}
 	}
-	err = db.InUserTx(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
+	err = db.InUserReport(ctx, s.pool, userID, func(q *sqlcgen.Queries) error {
 		if err := q.LimitBookingRead(ctx); err != nil {
 			return err
 		}
 		rows, err = q.ListTransactions(ctx, params)
-		return err
+		if err != nil || !f.ReportEUR {
+			return err
+		}
+		countRows := rows
+		if len(rows) == 0 && params.AfterDate != nil {
+			// A later page can disappear between requests. Read one row from the same snapshot for its window count.
+			params.AfterDate, params.AfterID, params.MaxRows = nil, nil, 1
+			countRows, err = q.ListTransactions(ctx, params)
+			if err != nil {
+				return err
+			}
+		}
+		if len(countRows) > 0 {
+			excluded = int(countRows[0].ExcludedBookings)
+		}
+		return nil
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("list the transactions: %w", err)
+		return nil, nil, 0, fmt.Errorf("list the transactions: %w", err)
 	}
 	if len(rows) > limit {
 		s.lastCount.Store(&bookingCount{filter: key, snapshot: rows[0].CountSnapshot, total: rows[0].FilteredCount})
@@ -742,7 +763,7 @@ func (s *Service) Transactions(ctx context.Context, userID uuid.UUID, f Filter) 
 		c := page.Dated(rows[limit-1].BookingDate, rows[limit-1].ID)
 		next = &c
 	}
-	return rows, next, nil
+	return rows, next, excluded, nil
 }
 
 // PendingTransaction finds one entry in the current pending snapshot.

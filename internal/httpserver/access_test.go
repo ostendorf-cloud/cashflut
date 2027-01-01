@@ -344,6 +344,27 @@ func TestTransactionsAreFilteredAndPaged(t *testing.T) {
 	p.refused(http.MethodGet, "/v1/transactions?limit=1000", nil, 400, "invalid_request")
 }
 
+func TestEmptyEuroCursorRetainsExclusions(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.signIn(t, ada)
+	a := p.newAccount("Dollar", "USD", "")
+	p.book(a.Id, "2026-01-02", "1", "Store")
+	p.book(a.Id, "2026-01-01", "1", "Store")
+	p.book(a.Id, "2026-01-01", "1", "Other")
+	const path = "/v1/transactions?q=Store&limit=1&reporting=EUR"
+	var first, last gen.TransactionList
+	p.get(path, &first)
+	if first.NextCursor == nil || first.ExcludedBookings == nil || *first.ExcludedBookings != 2 {
+		t.Fatal("expected two excluded bookings before paging")
+	}
+	f.exec(t, "UPDATE transactions SET counterparty_name='Other' WHERE account_id=$1 AND booking_date='2026-01-01'", a.Id)
+	p.get(path+"&cursor="+*first.NextCursor, &last)
+	if len(last.Items) != 0 || last.NextCursor != nil || last.ExcludedBookings == nil || *last.ExcludedBookings != 1 {
+		t.Fatal("empty page lost the filtered exclusion count")
+	}
+}
+
 func TestDayTotalBeforeCursor(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
