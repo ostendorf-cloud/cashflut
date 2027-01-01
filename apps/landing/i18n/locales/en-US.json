@@ -62,7 +62,7 @@
     },
     "contracts": {
       "title": "Contracts and subscriptions",
-      "text": "{product} shows what is left until month end or payday. Confirm recurring income and costs, compare monthly averages and download the figures as CSV. Link one payment or change the schedule from that day."
+      "text": "{product} shows what is left until month end or payday. Confirm recurring income and costs and compare the monthly totals. Filter the list and download those rows as a CSV. Link one payment or change the schedule from that day."
     },
     "plans": {
       "title": "Budgets, savings goals, projects",

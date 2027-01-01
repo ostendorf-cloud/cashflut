@@ -62,7 +62,7 @@
     },
     "contracts": {
       "title": "Verträge und Abos",
-      "text": "{product} zeigt, was bis Monatsende oder bis zum Gehalt bleibt. Bestätige regelmäßige Einnahmen und Kosten, vergleiche Monatsdurchschnitte und lade die Zahlen als CSV herunter. Ordne eine Zahlung einzeln zu oder ändere ab diesem Tag den Zahlungsplan."
+      "text": "{product} zeigt, was bis Monatsende oder bis zum Gehalt bleibt. Bestätige regelmäßige Einnahmen und Kosten und vergleiche die Monatssummen. Du kannst die Liste filtern und die angezeigten Einträge als CSV herunterladen. Ordne eine Zahlung einzeln zu oder ändere ab diesem Tag den Zahlungsplan."
     },
     "plans": {
       "title": "Budgets, Sparziele, Projekte",

@@ -18,6 +18,12 @@ const { closeProject, reopenProject, deleteProject, removeProjectTransaction } =
 const project = computed(() => query.data.value?.project)
 const currencies = computed(() => query.data.value?.currencies ?? [])
 const household = computed(() => !!session.household && project.value?.space_id === session.household.id)
+const projectsPath = computed(() =>
+  localePath({
+    path: '/projects',
+    query: household.value ? { space: project.value?.space_id } : {},
+  }),
+)
 const { name, mark } = useStatisticsCategoryName(() => (household.value ? 'household' : 'person'))
 const open = computed(() => project.value?.closed_at === null)
 const title = computed(() => project.value?.name ?? t('projects.title'))
@@ -94,10 +100,11 @@ async function takeOut(transactionId: string) {
 const changeOpen = ref(false)
 const deleteOpen = ref(false)
 async function remove() {
+  const destination = projectsPath.value
   try {
     await deleteProject.mutateAsync(id.value)
     notify.success(t('projects.delete.done'))
-    await navigateTo(localePath('/projects'))
+    await navigateTo(destination)
   } catch (error) {
     notify.failure(error)
   }
@@ -116,7 +123,7 @@ async function remove() {
     <template #back>
       <p>
         <NuxtLink
-          :to="localePath('/projects')"
+          :to="projectsPath"
           class="inline-flex min-h-6 items-center gap-1.5 text-sm underline-offset-4 hover:underline max-md:min-h-11"
         >
           <ArrowLeft class="size-4" aria-hidden="true" />
