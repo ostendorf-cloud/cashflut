@@ -65,38 +65,40 @@ for (const locale of ['en-US', 'de-DE']) {
         },
       })
     })
-    await page.route('**/v1/transactions/' + id, (route) =>
-      route.fulfill({
-        json: {
-          id,
-          space_id: householdSpace.id,
-          account_name: 'Joint',
-          booking_date,
-          amount: '-100',
-          counterparty_name: 'Rail',
-          currency,
-          purpose: '',
-          repayment: {
-            booked: '100',
-            allocated: '0',
-            available: '100',
-            personal_available: linked ? '0' : '50',
-            payer: 'Work',
-            links: linked
-              ? [
-                  {
-                    id: link,
-                    transaction_id: payment,
-                    space_id,
-                    amount: '50',
-                    booking_date,
-                    source: 'manual',
-                  },
-                ]
-              : [],
+    await page.route(
+      (url) => url.pathname === '/v1/transactions/' + id,
+      (route) =>
+        route.fulfill({
+          json: {
+            id,
+            space_id: householdSpace.id,
+            account_name: 'Joint',
+            booking_date,
+            amount: '-100',
+            counterparty_name: 'Rail',
+            currency,
+            purpose: '',
+            repayment: {
+              booked: '100',
+              allocated: '0',
+              available: '100',
+              personal_available: linked ? '0' : '50',
+              payer: 'Work',
+              links: linked
+                ? [
+                    {
+                      id: link,
+                      transaction_id: payment,
+                      space_id,
+                      amount: '50',
+                      booking_date,
+                      source: 'manual',
+                    },
+                  ]
+                : [],
+            },
           },
-        },
-      }),
+        }),
     )
     await page.route('**/v1/repayments/' + link, (route) => {
       linked = false

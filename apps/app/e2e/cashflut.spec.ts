@@ -1133,7 +1133,8 @@ test.describe('signed in', () => {
   test('keeps a converted income removable without linking to unavailable history', async ({ page }) => {
     const path = '/v1/transactions/' + sampleId(1003)
     const target = sampleId(400)
-    await page.route('**' + path, async (route) => {
+    const detail = '**' + path + '?reporting=EUR'
+    await page.route(detail, async (route) => {
       const response = await route.fetch()
       await route.fulfill({
         response,
@@ -1151,7 +1152,9 @@ test.describe('signed in', () => {
         },
       })
     })
+    const loaded = page.waitForResponse(detail)
     await page.goto('/en-US' + path.slice(3))
+    expect((await loaded).ok()).toBe(true)
     await expect(page.getByText('Monthly contribution', { exact: true })).toBeVisible()
     await expect(page.locator('a[href$="/payments/' + target + '"]')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Remove assignment' })).toBeEnabled()
@@ -1166,7 +1169,8 @@ test.describe('signed in', () => {
           const path = '/v1/transactions/' + sampleId(income ? 1003 : 1000)
           const id = sampleId(400)
           let saved = ''
-          await page.route('**' + path, async (route) => {
+          const detail = '**' + path + '?reporting=EUR'
+          await page.route(detail, async (route) => {
             const response = await route.fetch()
             await route.fulfill({
               response,
@@ -1210,7 +1214,7 @@ test.describe('signed in', () => {
           })
           await page.goto('/en-US' + path.slice(3))
           await page.getByRole('button', { name: 'Change assignment' }).click()
-          const refreshed = page.waitForResponse('**' + path)
+          const refreshed = page.waitForResponse(detail)
           await page.getByRole('button', { name: 'Save assignment' }).click()
           const expected =
             kind === 'explicit' ? '2026-05-01' : kind === 'inactive' ? '2026-04-25' : '2026-02-01'
