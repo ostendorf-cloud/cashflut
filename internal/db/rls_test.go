@@ -970,7 +970,7 @@ func TestCountedTransactionsReadsTransactionsOncePerView(t *testing.T) {
 	for _, view := range []string{"person", "household"} {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		var plan string
-		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
+		err := app.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT *, cashflut_eur(adjusted, currency, booking_date) FROM counted_transactions WHERE view = '"+view+"'").Scan(&plan)
 		cancel()
 		if err != nil {
 			t.Fatal(err)
