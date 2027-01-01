@@ -111,6 +111,11 @@ func TestNetWorthOfAPersonAndAHousehold(t *testing.T) {
 			map[string]string{"Joint": "100.01", "Joint loan": "-50.01"},
 		},
 	} {
+		// Manual balances are stored as of yesterday. On the first day
+		// the previous month therefore has the same known balance.
+		if f.clock.Now().Day() == 1 {
+			c.want.Change = new("0")
+		}
 		got := only(c.who, c.view)
 		if diff := cmp.Diff(c.want, got.Months[len(got.Months)-1], cmpAmounts()); diff != "" {
 			t.Errorf("%s: %s", c.name, diff)

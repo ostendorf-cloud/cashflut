@@ -225,10 +225,10 @@ func TestOverviewSalaryWithoutShare(t *testing.T) {
 func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	t.Parallel()
 	f := newFixtureAt(t, time.Date(2026, time.June, 10, 12, 0, 0, 0, time.UTC))
+	y, m, _ := f.clock.Now().Date()
 	p := f.signIn(t, ada)
 	cash := p.manualAccount("Cash", "cash", "1000")
 	joint := p.manualAccount("Joint", "current", "0")
-	y, m, _ := f.clock.Now().Date()
 	payday := time.Date(y, m, 25, 0, 0, 0, 0, time.UTC)
 	for n := 3; n >= 1; n-- {
 		p.pay(cash.Id, "300", "Employer", payday.AddDate(0, -n, 0).Format(time.DateOnly))
@@ -237,10 +237,12 @@ func TestOverviewAndAlertsUseTheSameLines(t *testing.T) {
 	alerts := alert.New(f.pool, contract.New(f.pool, f.clock.Now), f.clock.Now)
 	check := func(want int64) {
 		t.Helper()
-		var overview gen.MoneyOverview
-		p.get("/v1/overview", &overview)
-		if len(overview.Currencies) != 1 || overview.Currencies[0].Remaining == nil || *overview.Currencies[0].Remaining != big.NewRat(want, 1).FloatString(2) {
-			t.Fatalf("expected remainder %d", want)
+		for _, path := range []string{"/v1/overview", "/v1/overview?reporting=EUR"} {
+			var overview gen.MoneyOverview
+			p.get(path, &overview)
+			if len(overview.Currencies) != 1 || overview.Currencies[0].Remaining == nil || *overview.Currencies[0].Remaining != big.NewRat(want, 1).FloatString(2) {
+				t.Fatalf("expected remainder %d", want)
+			}
 		}
 		for cents := int64(0); cents <= 1; cents++ {
 			due, err := alerts.Due(t.Context(), p.me.Id, alert.Wanted{LeftoverBelow: big.NewRat(100*want+cents, 100)})
