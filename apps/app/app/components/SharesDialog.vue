@@ -96,15 +96,19 @@ async function save() {
           :label="t('recurring.account')"
           :options="accounts.map((a) => ({ value: a.id, label: a.name }))"
         />
-        <div v-for="p in people" :key="p.id" class="flex items-center gap-3">
-          <CustomMark class="rounded-full!" :initials="p.name.slice(0, 1)" :color-key="p.id" />
-          <label class="min-w-0 flex-1 wrap-anywhere" :for="'split-' + p.id">{{ p.name }}</label>
+        <div v-for="p in people" :key="p.id" class="flex items-center gap-2 border-b pb-3">
+          <HouseholdMark
+            :identity="p.id.replace('person:', '')"
+            :name="p.name"
+            :person="household.people?.find((person) => 'person:' + person.id === p.id)"
+          />
+          <label class="min-w-0 basis-1/5 wrap-anywhere" :for="'split-' + p.id">{{ p.name }}</label>
           <input
             type="range"
             min="0"
             max="10000"
             step="1"
-            class="w-1/4 min-w-0 accent-primary"
+            class="min-w-0 flex-1 accent-primary"
             :aria-label="p.name"
             :aria-valuetext="percent(percentString(parsePercent(inputs[p.id] ?? '') ?? 0))"
             :value="parsePercent(inputs[p.id] ?? '') ?? 0"
@@ -114,7 +118,7 @@ async function save() {
             :id="'split-' + p.id"
             v-model="inputs[p.id]"
             :aria-label="t('account.shares.field', { name: p.name })"
-            class="max-w-24 text-right"
+            class="w-20 max-w-[25%] text-right"
             inputmode="decimal"
             :maxlength="6"
             :aria-invalid="check.invalid.includes(p.id)"
@@ -122,11 +126,16 @@ async function save() {
           %
         </div>
         <p v-if="check.invalid.length" role="alert">{{ t('account.shares.invalid') }}</p>
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-          <p role="status" :class="check.total !== whole ? 'text-destructive' : ''">
-            {{
-              check.exceeds ? t('account.shares.exceeds', { total }) : t('account.shares.total', { total })
-            }}
+        <div class="grid justify-items-start gap-4">
+          <p
+            role="status"
+            class="flex w-full justify-between font-semibold"
+            :class="check.total !== whole ? 'text-destructive' : ''"
+          >
+            <template v-if="check.exceeds">{{ t('account.shares.exceeds', { total }) }}</template>
+            <template v-else
+              >{{ t('account.shares.total') }} <span>{{ total }}</span></template
+            >
           </p>
           <UiButton
             type="button"
@@ -151,7 +160,7 @@ async function save() {
         </section>
       </fieldset>
       <p v-if="failure" role="alert">{{ errorText(failure) }}</p>
-      <div class="flex flex-wrap justify-end gap-2">
+      <div class="grid grid-cols-2 gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal">
         <UiButton type="button" variant="outline" @click="open = false">{{
           t('dialog.cancel')
         }}</UiButton><UiButton type="submit" :disabled="!changes || updateShares.isLoading.value">{{

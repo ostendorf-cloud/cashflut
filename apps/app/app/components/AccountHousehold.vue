@@ -79,8 +79,19 @@ const euro = 'EUR'
           >
         </dl>
         <div class="flex flex-wrap gap-2">
+          <div v-if="accounts.isLoading.value || household.isLoading.value" role="status">
+            <span class="sr-only">{{ t('states.loading') }}</span><UiSkeleton class="h-11 w-36" />
+          </div>
+          <div v-else-if="accounts.error.value || household.error.value" role="alert">
+            <p>{{ t('states.error.title') }}</p>
+            <UiButton
+              variant="outline"
+              @click="accounts.error.value ? accounts.refetch() : household.refetch()"
+              >{{ t('states.error.retry') }}</UiButton
+            >
+          </div>
           <UiButton
-            v-if="session.household"
+            v-else-if="session.household"
             class="max-md:h-11"
             :disabled="members.length === 0 || !sharedAccounts.length"
             @click="sharesOpen = true"

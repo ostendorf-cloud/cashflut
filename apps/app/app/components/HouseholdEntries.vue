@@ -76,6 +76,8 @@ const comparisons = computed(() => {
   })
 })
 const selected = ref<Entry>()
+const portrait = computed(() => props.household.people?.find((p) => p.id === selected.value?.id))
+const pictureInput = useId()
 const open = ref(false)
 const showNumbers = ref(false)
 const errorText = useErrorText()
@@ -159,11 +161,15 @@ function askPicture(p: Entry) {
   deleting.value = p
   confirm.value = true
 }
+function upload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file && selected.value) void changePicture(selected.value.id, file)
+  input.value = ''
+}
 async function changePicture(id: string, file?: File) {
   try {
     await picture.mutateAsync({ id, file })
-    if (selected.value?.id === id)
-      selected.value = props.household.people?.find((person) => person.id === id) ?? selected.value
     notify.success(t('people.saved'))
     confirm.value = false
   } catch (error) {
@@ -186,9 +192,13 @@ async function changePicture(id: string, file?: File) {
           @change="month = $event"
         />
       </div>
-      <UiButton v-if="sharedAccounts.length" variant="outline" class="self-end" @click="sharesOpen = true">{{
-        t('account.shares.action')
-      }}</UiButton>
+      <UiButton
+        v-if="sharedAccounts.length && !comparisons[0]?.first.shared_cost"
+        variant="link"
+        class="h-auto p-0"
+        @click="sharesOpen = true"
+        >{{ t('account.shares.action') }}</UiButton
+      >
       <SharesDialog v-model:open="sharesOpen" :household="household" :accounts="sharedAccounts" />
       <UiSkeleton v-if="comparison.isLoading.value" class="h-16" />
       <UiButton v-else-if="comparison.error.value" @click="comparison.refetch()">{{
@@ -199,7 +209,16 @@ async function changePicture(id: string, file?: File) {
       <template v-for="{ currency, lines, first, settlement, split } in comparisons" :key="currency">
         <dl class="flex flex-col gap-2 tabular-nums">
           <div v-if="first.shared_cost" class="flex flex-col-reverse">
-            <dt class="text-sm text-muted-foreground">{{ t('reports.sharedCosts') }} {{ split }}</dt>
+            <dt class="text-sm text-muted-foreground">
+              {{ t('reports.sharedCosts') }} {{ split }}
+              <UiButton
+                v-if="sharedAccounts.length && currency === comparisons[0]?.currency"
+                variant="link"
+                class="h-auto p-0"
+                @click="sharesOpen = true"
+                >{{ t('account.shares.action') }}</UiButton
+              >
+            </dt>
             <dd class="text-3xl font-semibold">{{ money(first.shared_cost, currency) }}</dd>
           </div>
           <div
@@ -209,12 +228,12 @@ async function changePicture(id: string, file?: File) {
             :class="{ 'pl-12': line.name }"
           >
             <dt class="flex min-h-6 items-center gap-2 font-medium">
-              <CustomMark
+              <HouseholdMark
                 v-if="line.name"
-                class="absolute top-[calc(50%+0.25rem)] left-0 -translate-y-1/2 rounded-full!"
-                :tone="line.tone"
-                :color-key="line.user_id ?? entryPrefix + line.person_id"
-                :initials="line.name.slice(0, 1)"
+                class="absolute top-[calc(50%+0.25rem)] left-0 -translate-y-1/2"
+                :identity="line.user_id ?? line.person_id!"
+                :name="line.name"
+                :person="household.people?.find((p) => p.id === line.person_id)"
               />
               {{ line.name }}
               <span class="ml-auto text-right text-sm text-muted-foreground">
@@ -268,7 +287,10 @@ async function changePicture(id: string, file?: File) {
       :description="removing ? t('people.loss') : t('people.hint')"
       :close-label="t('dialog.close')"
     >
-      <form class="grid gap-4" @submit.prevent="save">
+      <template v-if="selected" #mark
+        ><HouseholdMark :identity="selected.id" :name="selected.name" :person="portrait"
+      /></template>
+      <form class="grid min-w-0 gap-4" @submit.prevent="save">
         <p v-if="failure" role="alert">{{ errorText(failure) }}</p>
         <template v-if="removing">
           <UiButton v-if="accounts.error.value" type="button" @click="accounts.refetch()">{{
@@ -288,28 +310,32 @@ async function changePicture(id: string, file?: File) {
         </template>
         <template v-else>
           <template v-if="selected">
-            <img
-              v-if="selected.picture_id"
-              class="size-14 rounded-full object-cover"
-              alt=""
-              :src="'/v1/household-person-pictures/' + selected.picture_id + '/content'"
-            />
-            <CustomMark
-              v-else
-              class="rounded-full!"
-              :initials="selected.name.slice(0, 1)"
-              :color-key="selected.id"
-            />
-            <FileField
-              v-if="storage.data.value?.state === 'ready'"
-              :label="t('account.logo.picture.add')"
-              :hint="t('people.picture')"
-              :accept="pictureTypes"
-              :required="false"
-              @select="(file) => file && selected && changePicture(selected.id, file)"
-            />
+            <div
+              v-if="storage.data.value?.state === 'ready' || portrait?.picture_id"
+              class="flex flex-wrap items-center gap-3"
+            >
+              <HouseholdMark :identity="selected.id" :name="selected.name" :person="portrait" />
+              <template v-if="storage.data.value?.state === 'ready'">
+                <label
+                  class="relative cursor-pointer rounded-md border px-3 py-2 text-sm focus-within:ring-2"
+                >
+                  {{ t('account.logo.picture.add') }}
+                  <input
+                    type="file"
+                    class="absolute inset-0 w-full cursor-pointer opacity-0"
+                    :aria-describedby="pictureInput"
+                    :accept="pictureTypes"
+                    :disabled="busy"
+                    @change="upload"
+                  />
+                </label>
+                <span :id="pictureInput" class="flex-1 basis-24 text-xs text-muted-foreground">{{
+                  t('people.picture')
+                }}</span>
+              </template>
+            </div>
             <UiButton
-              v-if="selected.picture_id"
+              v-if="portrait?.picture_id"
               type="button"
               variant="outline"
               @click="askPicture(selected)"
@@ -322,18 +348,23 @@ async function changePicture(id: string, file?: File) {
               t('people.addNumber')
             }}</UiButton>
             <TextField v-else v-model="numbers" :label="t('people.numbers')" :hint="t('people.numberHint')" />
-            <SelectField
-              v-model="color"
-              :label="t('people.color')"
-              :options="[
-                { value: '', label: t('people.none') },
-                ...colors.map((c) => ({ value: c, label: colorNames[c] })),
-              ]"
-            />
+            <details class="text-sm text-muted-foreground">
+              <summary class="cursor-pointer">{{ t('people.color') }} · {{ t('legal.privacy') }}</summary>
+              <SelectField
+                v-model="color"
+                :label="t('people.color')"
+                :options="[
+                  { value: '', label: t('people.none') },
+                  ...colors.map((c) => ({ value: c, label: colorNames[c] })),
+                ]"
+              />
+              <p>{{ t('people.privacy') }}</p>
+            </details>
           </template>
         </template>
-        <p v-if="selected" class="text-sm">{{ t('people.privacy') }}</p>
-        <div class="flex flex-wrap justify-end gap-2">
+        <div
+          class="grid grid-cols-2 gap-2 [&_button]:h-auto [&_button]:min-h-11 [&_button]:whitespace-normal"
+        >
           <UiButton type="button" variant="outline" @click="open = false">{{ t('dialog.cancel') }}</UiButton>
           <UiButton
             type="submit"
@@ -346,7 +377,7 @@ async function changePicture(id: string, file?: File) {
           v-if="selected && !removing"
           type="button"
           variant="ghost"
-          class="text-destructive"
+          class="justify-self-start text-destructive"
           @click="start(selected, true)"
           >{{ t('people.remove') }}</UiButton
         >

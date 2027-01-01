@@ -997,7 +997,9 @@ createServer(async (request, response) => {
           updated_at: new Date().toISOString(),
         })
       } else if (method === 'PUT') {
-        Object.assign(people.find((p) => p.id === sub) ?? {}, body)
+        const person = people.find((p) => p.id === sub)
+        if (!person || body.updated_at !== person.updated_at) return problem(response, 400, 'invalid_request')
+        Object.assign(person, body, { updated_at: new Date().toISOString() })
         const booking = state.transactions.find((t) => t.id === body.transaction_id)
         if (booking) {
           booking.matched_person_id = sub
@@ -2630,7 +2632,18 @@ createServer(async (request, response) => {
     }
     return send(response, 204)
   }
-  if (resource === 'bank-logos' || resource === 'account-pictures') {
+  if (resource === 'household-people' && action === 'picture') {
+    const person = state.household?.people?.find((p) => p.id === item)
+    if (!person) return problem(response, 404, 'not_found')
+    if (method === 'DELETE') delete person.picture_id
+    else person.picture_id = id(counter++)
+    return send(response, 204)
+  }
+  if (
+    resource === 'household-person-pictures' ||
+    resource === 'bank-logos' ||
+    resource === 'account-pictures'
+  ) {
     response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' })
     return response.end(item === brokenLogo ? 'no picture' : logo)
   }

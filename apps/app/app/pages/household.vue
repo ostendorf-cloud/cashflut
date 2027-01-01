@@ -152,7 +152,15 @@ async function leave() {
         :title="t('household.invitations.title')"
         :close-label="t('dialog.close')"
       >
-        <p v-if="!invitationRows.some((row) => row.state !== 'open')">
+        <div v-if="invitations.isLoading.value" role="status">
+          <span class="sr-only">{{ t('states.loading') }}</span
+          ><UiSkeleton class="h-16" />
+        </div>
+        <div v-else-if="invitations.error.value" role="alert">
+          <p>{{ t('household.invitations.failed') }}</p>
+          <UiButton variant="outline" @click="invitations.refetch()">{{ t('states.error.retry') }}</UiButton>
+        </div>
+        <p v-else-if="!invitationRows.some((row) => row.state !== 'open')">
           {{ t('household.invitations.empty') }}
         </p>
         <p v-for="row in invitationRows.filter((row) => row.state !== 'open')" :key="row.id">
@@ -218,7 +226,7 @@ async function leave() {
           </UiButton>
         </UiAlertDescription>
       </UiAlert>
-      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" :aria-label="t('household.members.label')">
+      <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-4" :aria-label="t('household.members.label')">
         <li v-for="member in data.members" :key="member.user_id">
           <CustomDetailPanel :title="member.name || member.email" :close-label="t('dialog.close')">
             <template #trigger
@@ -226,11 +234,7 @@ async function leave() {
                 type="button"
                 class="flex h-full w-full items-center gap-3 rounded-xl border bg-card p-4 text-left hover:bg-muted"
               >
-                <CustomMark
-                  class="rounded-full!"
-                  :color-key="member.user_id"
-                  :initials="(member.name || member.email).slice(0, 1)"
-                />
+                <HouseholdMark :identity="member.user_id" :name="member.name || member.email" />
                 <span class="min-w-0 flex-1 wrap-anywhere"
                   >{{ member.name || member.email }}
                   {{ member.user_id === session.me?.id ? t('household.members.you') : '' }}
@@ -240,10 +244,7 @@ async function leave() {
                 ><ChevronRight class="size-4" /></button
             ></template>
             <template #mark
-              ><CustomMark
-                class="rounded-full!"
-                :color-key="member.user_id"
-                :initials="(member.name || member.email).slice(0, 1)"
+              ><HouseholdMark :identity="member.user_id" :name="member.name || member.email"
             /></template>
             <p v-if="member.name && member.email" class="break-all">{{ member.email }}</p>
           </CustomDetailPanel>
@@ -254,18 +255,7 @@ async function leave() {
             class="flex h-full w-full items-center gap-3 rounded-xl border bg-card p-4 text-left hover:bg-muted"
             @click="entries?.start(person)"
           >
-            <img
-              v-if="person.picture_id"
-              class="size-10 rounded-full object-cover"
-              alt=""
-              :src="'/v1/household-person-pictures/' + person.picture_id + '/content'"
-            />
-            <CustomMark
-              v-else
-              class="rounded-full!"
-              :color-key="person.id"
-              :initials="person.name.slice(0, 1)"
-            />
+            <HouseholdMark :identity="person.id" :name="person.name" :person="person" />
             <span class="min-w-0 flex-1 wrap-anywhere"
               >{{ person.name
               }}<span class="block text-sm text-muted-foreground">{{ t('people.offline') }}</span></span
@@ -278,7 +268,7 @@ async function leave() {
           class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
         >
           <CustomMark class="rounded-full!" :color-key="item.id" :initials="item.email.slice(0, 1)" />
-          <div class="min-w-0 flex-auto basis-48">
+          <div class="min-w-0 flex-1 wrap-anywhere">
             <p class="text-sm font-semibold wrap-anywhere">{{ item.email }}</p>
             <p class="text-sm text-muted-foreground">
               {{ t(`invitationState.${item.state}`) }}
@@ -291,7 +281,7 @@ async function leave() {
             v-if="item.state === 'open'"
             variant="outline"
             size="sm"
-            class="max-md:h-11 max-md:w-full"
+            class="max-md:h-11"
             @click="askWithdraw(item)"
           >
             {{ t('household.invitations.withdraw') }}

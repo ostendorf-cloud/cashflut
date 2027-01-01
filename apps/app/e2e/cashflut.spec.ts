@@ -2029,6 +2029,85 @@ test.describe('signed in', () => {
     await expect(page.getByText('Noch keine Regeln')).toBeVisible()
   })
 
+  test('keeps the original person revision after a picture change in a second session', async ({
+    page,
+    browser,
+    allowStatuses,
+  }) => {
+    allowStatuses.push(400)
+    await page.goto('/en-US/household')
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Add person' }).click()
+    const dialog = page.getByRole('dialog')
+    const name = dialog.getByLabel('Name', { exact: true })
+    await name.fill('Robin')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await page.getByRole('button', { name: /Robin.*without sign-in/i }).click()
+    await name.fill('Local draft')
+    const other = await browser.newContext()
+    try {
+      await signIn(other)
+      const second = await other.newPage()
+      await second.goto(appOrigin + '/en-US/household')
+      await second.getByRole('button', { name: /Robin.*without sign-in/i }).click()
+      const editor = second.getByRole('dialog')
+      await editor.getByLabel('Name', { exact: true }).fill('New name')
+      await editor.getByRole('button', { name: 'Save' }).click()
+      await expect(editor).toBeHidden()
+      await dialog
+        .getByLabel('Upload a picture')
+        .setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: await dialog.screenshot() })
+      await expect(dialog.getByRole('button', { name: /Remove picture/ })).toBeVisible()
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(dialog.getByRole('alert')).toContainText('Check it and try again')
+      await expect(name).toHaveValue('Local draft')
+      await second.reload()
+      await expect(second.getByRole('button', { name: /New name.*without sign-in/i })).toBeVisible()
+    } finally {
+      await other.close()
+    }
+  })
+
+  for (const history of [false, true]) {
+    test(
+      'retries a delayed ' + (history ? 'invitation history' : 'account list for shares'),
+      async ({ page, allowStatuses }) => {
+        allowStatuses.push(503)
+        const hold = Promise.withResolvers<boolean>()
+        await page.route(
+          history ? '**/v1/households/*/invitations*' : '**/v1/accounts?*',
+          async (route) => {
+            await hold.promise
+            await route.fulfill({
+              status: 503,
+              contentType: 'application/problem+json',
+              json: { status: 503, code: 'unavailable' },
+            })
+          },
+          { times: 1 },
+        )
+        await page.goto(history ? '/en-US/household' : '/en-US/accounts/' + joint)
+        if (history) {
+          await page.getByRole('button', { name: 'More', exact: true }).click()
+          await page.getByRole('menuitem', { name: 'Invitations sent' }).click()
+        }
+        const surface = history ? page.getByRole('dialog') : page.getByRole('main')
+        await expect(surface.getByRole('status').filter({ hasText: 'Loading' }).first()).toBeVisible()
+        await expect(surface.getByText(/Nobody is invited/)).toHaveCount(0)
+        hold.resolve(true)
+        const retry = surface.getByRole('button', { name: 'Try again' })
+        await expect(retry).toBeVisible()
+        await expect(surface.getByText(/Nobody is invited/)).toHaveCount(0)
+        await retry.click()
+        if (history) await expect(surface.getByText(/sam@example/)).toBeVisible()
+        else {
+          await surface.getByRole('button', { name: 'Change shares' }).click()
+          await expect(page.getByRole('dialog').getByLabel('Share of Alex in percent')).toBeVisible()
+        }
+      },
+    )
+  }
+
   test('adds and removes a household entry without signing in another user', async ({ page }) => {
     await page.goto('/en-US/household')
     await page.getByRole('button', { name: 'More', exact: true }).click()
