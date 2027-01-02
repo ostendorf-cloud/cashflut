@@ -70,7 +70,7 @@ function findBookings() {
 }
 </script>
 <template>
-  <div class="grid min-w-0 gap-4">
+  <div class="grid min-w-0 gap-4 [&>button]:justify-self-start">
     <UiButton v-if="booking.error.value" variant="outline" @click="booking.refetch()">{{
       t('states.error.retry')
     }}</UiButton>
@@ -125,7 +125,11 @@ function findBookings() {
       </template>
       <template v-if="!sameAmount(details.available, '0')">
         <p>{{ t('repayment.privateHint') }}</p>
-        <form v-if="!purchase || rows.length === 0" class="grid gap-2" @submit.prevent="findBookings">
+        <form
+          v-if="!purchase || rows.length === 0"
+          class="grid gap-2 [&>button]:justify-self-start"
+          @submit.prevent="findBookings"
+        >
           <TextField
             v-model="query"
             type="search"
@@ -155,7 +159,11 @@ function findBookings() {
             t('repayment.add')
           }}</UiButton>
         </form>
-        <div v-for="(row, index) in rows" :key="row.other.id" class="grid gap-2">
+        <div
+          v-for="(row, index) in rows"
+          :key="row.other.id"
+          class="grid gap-2 [&>button]:justify-self-start"
+        >
           <TextField
             v-model="row.amount"
             :label="label(row.other)"
