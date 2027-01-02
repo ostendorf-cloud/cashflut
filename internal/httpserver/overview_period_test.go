@@ -175,6 +175,12 @@ func TestOverviewFromSalaryToSalary(t *testing.T) {
 			t.Error(diff)
 		}
 	})
+	t.Run("a transfer counts neither before nor after its booking", func(t *testing.T) {
+		p.book(p.giro, "2027-01-08", "-55", "Own reserve", category("transfers"))
+		if diff := cmp.Diff(sums{"2900.00", "65.00", "932.90", "890.00", "300.00", "842.10", "42.10"}, p.sums(p.own(""))); diff != "" {
+			t.Error(diff)
+		}
+	})
 	t.Run("one account", func(t *testing.T) {
 		if diff := cmp.Diff(sums{"0.00", "0.00", "104.00", "0.00", "0.00", "-104.00", ""}, p.sums(p.own("&account_id="+card.String()))); diff != "" {
 			t.Error(diff)
@@ -303,8 +309,17 @@ func TestPeriodsOfTwoMembers(t *testing.T) {
 	joint := a.manualAccount("Joint", "current", "100").Id
 	a.share(joint, h.Id, nil)
 	a.choose(t, nil)
-	a.book(joint, "2026-12-29", "-10", "Shop")
-	a.book(joint, "2027-01-02", "-5", "Shop")
+	groceries := a.category(h.Id, "living.groceries").Id
+	a.book(joint, "2026-12-29", "-10", "Shop", groceries)
+	a.book(joint, "2027-01-02", "-5", "Shop", groceries)
+	a.do(http.MethodPost, "/v1/budgets", map[string]any{"category_id": groceries, "period": "monthly", "currency": "EUR", "amount": "100"}, 201, nil)
+	for who, want := range map[*person]string{a.person: "15.00", b: "5.00"} {
+		var list gen.BudgetList
+		who.get("/v1/budgets?period=own", &list)
+		if len(list.Items) != 1 || fixed(t, list.Items[0].Spent) != want {
+			t.Errorf("shared budget %+v, want %s spent", list.Items, want)
+		}
+	}
 	for _, view := range []string{"person", "household"} {
 		mine, theirs := a.own("&view="+view), b.own("&view="+view)
 		if mine.Period.Kind != "salary" || theirs.Period.Kind != "month" || theirs.Period.From != "2027-01-01" || len(theirs.PeriodChoices.Salaries) != 0 {
@@ -403,5 +418,10 @@ func TestBudgetsFromSalaryToSalary(t *testing.T) {
 	p.book(p.giro, "2027-01-28", "2900", "Example Ltd")
 	p.book(p.giro, "2027-01-29", "-1", "Shop", groceries)
 	yearly.spent = "11.00"
-	same("next salary", read("?period=own"), map[gen.BudgetPeriod]row{"monthly": {"2027-01-28", "2027-02-27", "1.00", "60.00", "160.00"}, "yearly": yearly})
+	salary := map[gen.BudgetPeriod]row{"monthly": {"2027-01-28", "2027-02-27", "1.00", "60.00", "160.00"}, "yearly": yearly}
+	same("next salary", read("?period=own"), salary)
+	p.do(http.MethodPut, "/v1/overview-settings", gen.OverviewSettings{Horizon: "month_end", Choices: []gen.AccountChoice{}}, 204, nil)
+	same("back to calendar months", read("?period=own"), map[gen.BudgetPeriod]row{"monthly": {"2027-02-01", "2027-02-28", "0.00", "89.00", "189.00"}, "yearly": yearly})
+	p.choose(t, nil)
+	same("back to the salary", read("?period=own"), salary)
 }
