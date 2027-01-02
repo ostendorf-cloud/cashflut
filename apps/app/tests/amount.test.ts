@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   amountInput,
+  amountSize,
   formatAmount,
   formatPercent,
   formatShares,
@@ -11,6 +12,18 @@ import {
 } from '../app/utils/amount'
 
 const plain = (text: string) => text.replace(/\s/g, ' ')
+
+describe('amountSize', () => {
+  it('makes an amount smaller on a phone when it has more than 12 characters', () => {
+    const large = 'text-3xl min-[901px]:text-4xl'
+    expect(amountSize('€0.00')).toBe(large)
+    expect(amountSize('€12,345.67')).toBe(large)
+    expect(amountSize(formatAmount('de-DE', '123456.78', 'EUR'))).toBe(large)
+    const small = 'text-xl sm:text-3xl min-[901px]:text-4xl'
+    expect(amountSize(formatAmount('de-DE', '-123456.78', 'EUR'))).toBe(small)
+    expect(amountSize(formatAmount('de-DE', '1234591662.94', 'EUR'))).toBe(small)
+  })
+})
 
 describe('formatAmount', () => {
   it('formats with the currency and the language', () => {

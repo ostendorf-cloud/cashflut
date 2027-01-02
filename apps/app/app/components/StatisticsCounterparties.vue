@@ -64,7 +64,9 @@ const rows = computed(() => {
             }}<span v-if="r.count" class="block text-sm font-normal text-muted-foreground">{{
               t('reports.payments', r.count)
             }}</span></span
-          ><strong>{{ money(r.total.replace(/^-/, ''), currency) }}</strong>
+          ><strong class="shrink-0 whitespace-nowrap">{{
+            money(r.total.replace(/^-/, ''), currency)
+          }}</strong>
         </NuxtLink>
       </li>
     </ul>

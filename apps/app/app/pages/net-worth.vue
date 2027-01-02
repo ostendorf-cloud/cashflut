@@ -168,7 +168,10 @@ const viewOptions = computed(() => [
               <dl v-if="figures[0]" class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
                 <div class="w-full">
                   <dt>{{ figures[0].name }}</dt>
-                  <dd class="text-3xl font-semibold text-foreground min-[901px]:text-4xl">
+                  <dd
+                    class="font-semibold text-foreground"
+                    :class="amountSize(money(figures[0].value, currency))"
+                  >
                     {{ money(figures[0].value, currency) }}
                   </dd>
                 </div>

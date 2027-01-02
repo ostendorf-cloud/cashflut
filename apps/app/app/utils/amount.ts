@@ -52,6 +52,11 @@ function fractionDigits(value: string): number {
   return Math.min((value.split('.')[1] ?? '').replace(/0+$/, '').length, 20)
 }
 
+/** The size of a headline amount. A long one is smaller on a phone, so that its number stays whole. */
+export function amountSize(text: string): string {
+  return `${text.length > 12 ? 'text-xl sm:text-3xl' : 'text-3xl'} min-[901px]:text-4xl`
+}
+
 /** A number of shares with all of its decimals. */
 export function formatShares(locale: string, value: string): string {
   if (!decimal.test(value)) return value

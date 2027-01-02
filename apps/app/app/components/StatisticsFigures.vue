@@ -69,7 +69,7 @@ const items = computed(() => {
         >
           {{ item.text }}
         </StatisticsAmount>
-        <span v-else class="text-sm font-normal">{{ item.text }}</span>
+        <span v-else class="inline-flex min-h-6 items-center max-md:min-h-11">{{ item.text }}</span>
       </dd>
       <dd class="text-sm text-muted-foreground">{{ item.note }}</dd>
     </div>
