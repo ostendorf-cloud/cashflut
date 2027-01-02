@@ -305,6 +305,7 @@
     "saved": "Saved.",
     "empty": "Nothing here",
     "emptyText": "Choose another section to see more payments.",
+    "emptyAll": "When a payment needs a category, you find it here.",
     "back": "Back to groups",
     "unknown": "Unknown recipient",
     "count": "{count} payment | {count} payments",

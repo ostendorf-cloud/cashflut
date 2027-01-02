@@ -305,6 +305,7 @@
     "saved": "Gespeichert.",
     "empty": "Keine Einträge",
     "emptyText": "Wähle einen anderen Abschnitt, um weitere Umsätze zu sehen.",
+    "emptyAll": "Wenn ein Umsatz eine Kategorie braucht, findest du ihn hier.",
     "back": "Zurück zu den Gruppen",
     "unknown": "Unbekannter Empfänger",
     "count": "{count} Umsatz | {count} Umsätze",
