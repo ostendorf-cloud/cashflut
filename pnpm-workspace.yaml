@@ -21,4 +21,4 @@ minimumReleaseAgeExclude:
   # Shared account pages and grouped navigation.
   - '@ostendorf-cloud/ui@0.18.0'
   - '@ostendorf-cloud/ui@0.19.0'
-  - '@ostendorf-cloud/ui@0.20.0'
+  - '@ostendorf-cloud/ui@0.21.1'
