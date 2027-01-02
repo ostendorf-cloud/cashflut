@@ -201,7 +201,11 @@ function count(s: (typeof sections)[number]) {
           <CategoryMark :mark="mark(g.category_id)" />
           {{ g.category_id ? name(g.category_id) : t('sorting.top') }}
         </p>
-        <p v-else-if="g.category_id"><CategoryMark :mark="mark(g.category_id)" />{{ name(g.category_id) }}</p>
+        <p v-else-if="g.category_id" class="flex items-center gap-2">
+          <CategoryMark :mark="mark(g.category_id)" /><span class="min-w-0 wrap-anywhere">{{
+            name(g.category_id)
+          }}</span>
+        </p>
         <div class="flex flex-wrap items-end gap-2">
           <UiButton
             v-if="!param('reference')"

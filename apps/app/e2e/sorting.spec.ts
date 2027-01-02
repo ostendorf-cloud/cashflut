@@ -326,3 +326,39 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     })
   }
 }
+
+test('keeps a distance between the icon and the name of a suggested category', async ({ page, context }) => {
+  await signIn(context)
+  await page.route('**/v1/spaces/*/sorting**', (route) =>
+    route.fulfill({
+      json: {
+        since: '1970-01-01T00:00:00Z',
+        through: '2026-01-02T00:00:00Z',
+        unsorted: 0,
+        suggested: 2,
+        recent: 0,
+        proposals: 0,
+        items: [],
+        groups: [
+          {
+            id: categoryId(personalSpace.id, 4),
+            label: 'Green Grocer',
+            category_id: categoryId(personalSpace.id, 3),
+            count: 2,
+            version: 'a'.repeat(64),
+          },
+        ],
+      },
+    }),
+  )
+  await page.goto('/en-US/sorting?section=suggested')
+  const icon = page.getByRole('article').locator('[data-category-icon]')
+  await expect(icon).toBeVisible()
+  const gap = await icon.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element.parentElement!)
+    range.setStartAfter(element)
+    return range.getBoundingClientRect().left - element.getBoundingClientRect().right
+  })
+  expect(gap).toBeGreaterThanOrEqual(4)
+})
