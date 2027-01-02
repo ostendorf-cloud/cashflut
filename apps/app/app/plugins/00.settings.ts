@@ -8,11 +8,11 @@ export default defineNuxtPlugin({
   name: 'cashflut-settings',
   async setup(nuxtApp) {
     let settings: RuntimeSettings
+    let split: boolean
     try {
       settings = await loadSettings(fetch, useRuntimeConfig().app.baseURL)
-      // The cookies of the sign-in belong to one host, so the API has to answer on the one of the app.
-      if (new URL(settings.api_url).origin !== location.origin)
-        throw new SettingsError('api_url in config.json must have the origin of the app')
+      settings.api_url ||= location.origin
+      split = splitOrigin(settings.api_url, location.origin)
     } catch (error) {
       throw createError({
         fatal: true,
@@ -32,12 +32,17 @@ export default defineNuxtPlugin({
         void navigateTo(`/${locale}/sign-in`)
       })
     }
+    const mount = '/v1/auth'
+    const transport = split ? apiTransport(settings.api_url, location.origin, mount) : undefined
     const accounts: AccountConfig = {
-      mount: '/v1/auth',
-      csrfCookie: location.protocol === 'https:' ? '__Host-cashflut_csrf' : 'cashflut_csrf',
+      mount,
+      csrfCookie:
+        transport?.csrfCookie ?? (location.protocol === 'https:' ? '__Host-cashflut_csrf' : 'cashflut_csrf'),
       providerReturnPath: returnPage,
+      ...(transport ? { fetch: transport.account } : {}),
     }
     const api = createApiClient(settings.api_url, {
+      ...(transport ? { fetch: transport.send } : {}),
       csrfToken: () => cookieValue(document.cookie, accounts.csrfCookie),
       onUnauthenticated,
     })

@@ -25,11 +25,17 @@ describe('parseSettings', () => {
     expect(settings.privacy_url).toBeNull()
   })
 
+  it.each([{}, { api_url: '' }, { api_url: null }])(
+    'keeps the API on the origin of the app for %j',
+    (value) => {
+      expect(parseSettings(value).api_url).toBe('')
+    },
+  )
+
   it.each([
     null,
     'text',
-    {},
-    { api_url: '' },
+    { api_url: ' ' },
     { api_url: 'not a url' },
     { api_url: 'ftp://x.test' },
     { api_url: 'https://api.example.com', imprint_url: 'javascript:alert(1)' },

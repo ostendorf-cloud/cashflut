@@ -2,8 +2,9 @@
 mode: spa
 
 variables:
-  # The origin of the app, where the API answers below /v1. The app loads it from /config.json.
-  api_url: {type: url, required: true}
+  # The origin of the API, which answers below /v1. Without it, the API is on the origin of the app.
+  # The app loads it from /config.json.
+  api_url: {type: url}
   # The legal pages of the operator. Without an address the app shows no link.
   imprint_url: {type: url}
   privacy_url: {type: url}
@@ -13,7 +14,7 @@ runtime_config:
   variables: [api_url, imprint_url, privacy_url]
 
 csp:
-  # The calls of the app to the API.
+  # The calls of the app to the API and its event stream.
   connect: ["${api_url}"]
   # The logos of banks and the pictures of accounts, which the API serves.
   img: ["${api_url}"]

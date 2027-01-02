@@ -3,6 +3,7 @@
 import type { Schemas } from '@cashflut/api-client'
 
 defineProps<{ identity: string; name: string; person?: Schemas['HouseholdPerson'] }>()
+const { $settings } = useNuxtApp()
 </script>
 <template>
   <CustomMark
@@ -10,6 +11,10 @@ defineProps<{ identity: string; name: string; person?: Schemas['HouseholdPerson'
     :initials="name.slice(0, 1)"
     :color-key="identity"
     :tone="person?.color === 'orange' ? 'amber' : (person?.color ?? reportTone(identity))"
-    :logo="person?.picture_id ? '/v1/household-person-pictures/' + person.picture_id + '/content' : undefined"
+    :logo="
+      person?.picture_id
+        ? `${$settings.api_url}/v1/household-person-pictures/${person.picture_id}/content`
+        : undefined
+    "
   />
 </template>

@@ -148,7 +148,7 @@ test.describe('language and color mode', () => {
       test.use({ allowErrors: ['NUXT_E1005'] })
 
       test('shows the error page in German', async ({ page }) => {
-        await page.route('**/config.json', (route) => route.fulfill({ json: {} }))
+        await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: 'none' } }))
         await page.goto('/')
         await expect(page).toHaveURL('/de-DE')
         await expect(

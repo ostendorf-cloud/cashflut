@@ -6,7 +6,13 @@ import { computed, ref } from 'vue'
 import { ApiError, type Me } from '@cashflut/api-client'
 import { accountClient } from '#ui/accounts'
 
-type Account = { id: string; email: string; displayName?: string; pictureVersion?: string }
+type Account = {
+  id: string
+  email: string
+  displayName?: string
+  pictureVersion?: string
+  pictureUrl?: string
+}
 
 // The session of the person, filled from GET /v1/me.
 export const useSessionStore = defineStore('session', () => {
@@ -19,9 +25,24 @@ export const useSessionStore = defineStore('session', () => {
   const loaded = ref(false)
   let pending: Promise<Me | null> | null = null
 
-  function showPicture(id: string, version?: string | null) {
-    const { mount } = useNuxtApp().$accounts
-    picture.value = { id, url: version ? `${mount}/v1/accounts/${id}/pictures/${version}` : undefined }
+  let shown = 0
+
+  async function showPicture(id: string, version?: string | null, inline?: string) {
+    const turn = ++shown
+    const { $accounts } = useNuxtApp()
+    if (!version) picture.value = { id }
+    else if (!$accounts.fetch)
+      picture.value = { id, url: `${$accounts.mount}/v1/accounts/${id}/pictures/${version}` }
+    else if (inline) picture.value = { id, url: inline }
+    else {
+      const { data } = await accountClient($accounts).GET(
+        '/v1/accounts/{account_id}/pictures/{picture_version}',
+        { params: { path: { account_id: id, picture_version: version } }, parseAs: 'blob' },
+      )
+      const url = await inlinePicture(data)
+      // The person changed the picture or signed out meanwhile.
+      if (turn === shown) picture.value = { id, url }
+    }
   }
 
   /** Asks for the picture. Without an answer the app shows the initials. */
@@ -29,7 +50,7 @@ export const useSessionStore = defineStore('session', () => {
     const nuxtApp = useNuxtApp()
     try {
       const { data } = await accountClient(nuxtApp.$accounts).GET('/v1/accounts/current/profile')
-      nuxtApp.runWithContext(() => showPicture(data!.account_id, data!.picture_version))
+      await nuxtApp.runWithContext(() => showPicture(data!.account_id, data!.picture_version))
     } catch {
       // The picture is an ornament.
     }
@@ -73,13 +94,14 @@ export const useSessionStore = defineStore('session', () => {
   function update(account: Account) {
     if (me.value?.id !== account.id) return
     me.value = { ...me.value, email: account.email, name: account.displayName ?? '' }
-    showPicture(account.id, account.pictureVersion)
+    showPicture(account.id, account.pictureVersion, account.pictureUrl).catch(() => {})
   }
 
   /** Forgets the session and the data that was read with it. The next page asks the API again. */
   function clear() {
     returnRow.value = undefined
     me.value = null
+    shown++
     picture.value = null
     loaded.value = false
     const cache = useQueryCache()

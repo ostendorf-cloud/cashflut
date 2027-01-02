@@ -286,11 +286,11 @@ test.describe('the own account', () => {
 
 test('has cookies that belong to the host alone with HTTPS, and signs out', async ({ request }) => {
   await request.post(`${apiOrigin}/__mock/reset`)
-  await secureApp(async (page, origin) => {
+  await secureApp(async ({ page, app, visits }) => {
     await page.goto('/en-US/sign-in')
     await button(page, 'Sign in with Example ID').click()
     await expect(home(page)).toBeVisible()
-    const cookies = await page.context().cookies(origin)
+    const cookies = await page.context().cookies(app)
     expect(cookies.map(({ name, secure, httpOnly }) => ({ name, secure, httpOnly }))).toEqual([
       { name: '__Host-cashflut_account', secure: true, httpOnly: true },
       { name: '__Host-cashflut_csrf', secure: true, httpOnly: false },
@@ -298,7 +298,11 @@ test('has cookies that belong to the host alone with HTTPS, and signs out', asyn
     await page.getByRole('button', { name: /^Alex/ }).click()
     await page.getByRole('menuitem', { name: 'Sign out' }).click()
     await expect(page).toHaveURL('/en-US/sign-in')
-    expect(await page.context().cookies(origin)).toEqual([])
+    expect(await page.context().cookies(app)).toEqual([])
+    // The API answers on the host of the app, without a question of the browser before a request.
+    expect(visits.some(({ path }) => path === '/v1/me')).toBe(true)
+    expect(new Set(visits.map(({ host }) => host))).toEqual(new Set([new URL(app).hostname]))
+    expect(visits.filter(({ method }) => method === 'OPTIONS')).toEqual([])
   })
 })
 

@@ -2,7 +2,7 @@
 
 /** Settings that differ per deployment. They load at start from `/config.json`. */
 export interface RuntimeSettings {
-  /** Address of the API, for example `https://api.example.com`. No trailing slash. */
+  /** Address of the API, for example `https://api.example.com`. Empty means the origin of the app. */
   api_url: string
   /** The legal pages of the operator. Null shows no link. */
   imprint_url: string | null
@@ -35,18 +35,15 @@ export function parseSettings(value: unknown): RuntimeSettings {
     throw new SettingsError('config.json must be a JSON object')
   }
   const fields = value as Record<string, unknown>
-  if (typeof fields.api_url !== 'string' || fields.api_url.trim() === '') {
-    throw new SettingsError('config.json needs the field api_url')
-  }
-  const api = webUrl(fields.api_url, 'api_url')
   const optional = (name: string) => {
     const field = fields[name]
-    return field === undefined || field === null || field === '' ? null : webUrl(field, name).href
+    return field === undefined || field === null || field === '' ? null : webUrl(field, name)
   }
+  const api = optional('api_url')
   return {
-    api_url: api.origin + api.pathname.replace(/\/+$/, ''),
-    imprint_url: optional('imprint_url'),
-    privacy_url: optional('privacy_url'),
+    api_url: api ? api.origin + api.pathname.replace(/\/+$/, '') : '',
+    imprint_url: optional('imprint_url')?.href ?? null,
+    privacy_url: optional('privacy_url')?.href ?? null,
   }
 }
 
