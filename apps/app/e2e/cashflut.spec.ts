@@ -2978,6 +2978,24 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL('/en-US/connections')
   })
 
+  test('shows the accesses to Enable Banking once there is one or the bank is chosen', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, 'no-application')
+    await page.goto('/en-US/connections')
+    const heading = page.getByRole('heading', { name: 'Enable Banking accesses' })
+    await expect(page.getByRole('heading', { name: 'Add', exact: true })).toBeVisible()
+    await expect(heading).toHaveCount(0)
+    const tile = page.getByRole('button', { name: /Bank account/ })
+    await tile.click()
+    await expect(heading).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Enable Banking application' })).toBeVisible()
+    await expectAccessible(page)
+    await tile.click()
+    await expect(heading).toHaveCount(0)
+  })
+
   test.describe('when Parqet does not answer', () => {
     test.use({ allowStatuses: [401, 502, 500] })
     test('keeps the banks and offers a retry', async ({ page }) => {
