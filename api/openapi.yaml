@@ -3,12 +3,15 @@ openapi: "3.1.0"
 info:
   title: "Cashflut API"
   version: "0.0.0"
-  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nFinancial operations require the session cookie. For writes, set Origin to the web app origin and send the CSRF cookie value in X-CSRF-Token. Sign-in requests follow the requirements of each operation under /v1/auth. The bank and depot callbacks redirect browsers without a session to sign-in.\n\nThe operations below /v1/auth are those of accounts-go: sign-in, credentials, profile and the deletion of the account. Their problems have codes of their own. A bank account is below /v1/accounts. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
+  description: "Cashflut shows the bank accounts of admitted people and of their household.\n\nFinancial operations require the session cookie. The cookies belong to the host of the API. For writes, set Origin to the exact origin of the web app and send the CSRF cookie value in X-CSRF-Token. Sign-in requests follow the requirements of each operation under /v1/auth. The bank and depot callbacks redirect browsers without a session to sign-in.\n\nThe API has a host of its own or shares the one of the web app. The paths are the same. On its own host it answers CORS requests with credentials for the exact origin of the web app and refuses every other origin. The web app cannot read the CSRF cookie there, so an answer with Cache-Control no-store has the current value in the response header X-CSRF-Token. The value is new after a sign-in or a rotation and empty after a sign-out or without a session. GET /v1/me gives it back after a redirect or a reload. On a shared host there are no CORS headers and no X-CSRF-Token in an answer.\n\nThe operations below /v1/auth are those of accounts-go: sign-in, credentials, profile and the deletion of the account. Their problems have codes of their own. A bank account is below /v1/accounts. An object of another person answers 404, the same as one that does not exist.\n\nAmounts and percentages are decimal strings."
   license:
     name: "Elastic-2.0"
     identifier: "Elastic-2.0"
 servers:
+  - url: "https://api.example.com"
+    description: "The API on its own host. The web app is on another host of the same site."
   - url: "https://app.example.com"
+    description: "One host for the web app and the API."
 security:
   - session: []
 tags:
@@ -72,7 +75,7 @@ paths:
       operationId: "getMe"
       tags: ["account"]
       summary: "The signed-in person"
-      description: "Who the session belongs to, with the household."
+      description: "Who the session belongs to, with the household. On a host of its own, the API gives the web app the CSRF value in the response header X-CSRF-Token, which is empty without a session."
       responses:
         "200":
           description: "The answer."
@@ -8162,17 +8165,17 @@ components:
       type: "apiKey"
       in: "cookie"
       name: "__Host-cashflut_account"
-      description: "The cookie of a signed-in person. Its name has no prefix on a loopback address."
+      description: "The cookie of a signed-in person, for the host of the API alone. Its name has no prefix on a loopback address."
     csrf:
       type: "apiKey"
       in: "header"
       name: "X-CSRF-Token"
-      description: "The value of the CSRF cookie. Every writing request of a signed-in person sends it."
+      description: "The value of the CSRF cookie. Every writing request of a signed-in person sends it. The web app reads the value from the cookie on a shared host, else from the response header of the same name."
     csrfCookie:
       type: "apiKey"
       in: "cookie"
       name: "__Host-cashflut_csrf"
-      description: "The CSRF value, which the web app reads and sends in the header."
+      description: "The CSRF value of the session. The browser sends this cookie to the host of the API, and a writing request needs it beside the header."
     providerAttempt:
       type: "apiKey"
       in: "cookie"

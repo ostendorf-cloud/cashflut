@@ -227,7 +227,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	signIn, err = auth.New(auth.Options{
 		Mail: delivery.New(ctx, service.SMTP, service.AppURL, logger),
 		Pool: pool, AccountPool: accountPool, Issuer: service.OIDCIssuer, ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		AllowedEmails: service.AllowedEmails, Origin: service.AppURL, EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
+		AllowedEmails: service.AllowedEmails, Origin: service.AppURL, PublicURL: service.PublicURL, EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
 		Erase: erasure.New(pool, connections, households), TrustedProxyHeader: service.TrustedProxyHeader, Logger: logger,
 	})
 	if err != nil {
@@ -271,7 +271,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		Households: households, Accounts: account.New(pool, cipher, nil), Interests: interest.New(pool, nil), Connections: connections, Depots: depots, Categories: category.New(pool), Contracts: contracts, Budgets: budget.New(pool, nil), Goals: goal.New(pool, nil), Projects: project.New(pool), Forecasts: forecast.New(pool, contracts, nil), Statistics: figures, Events: bus,
 		Statements: statement.New(pool, cipher), Exports: export.New(pool), Push: notifications, Models: models, Suggestions: suggestions, Questions: questions,
 		Taxes: tax.New(pool, files), Documents: document.New(pool, files), Logos: logos, Files: files,
-		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
+		AppURL: service.AppURL, PublicURL: service.PublicURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 
 	api, err := httpserver.Listen(ctx, httpserver.NewServer(cfg.ListenAddr, handler))

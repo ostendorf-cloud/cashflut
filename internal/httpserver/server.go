@@ -111,6 +111,8 @@ type Options struct {
 
 	// AppURL is the address of the web app, which is also the allowed origin.
 	AppURL string
+	// PublicURL is the address of the API. Empty or equal to AppURL means one origin for both.
+	PublicURL string
 	// AllowedHosts are the values of the Host header that are answered, besides the probes.
 	AllowedHosts       []string
 	TrustedProxyHeader string
@@ -121,8 +123,12 @@ type server struct {
 	limits limits
 }
 
+// split reports whether the web app calls the API on another origin.
+func (s *server) split() bool { return s.PublicURL != "" && s.PublicURL != s.AppURL }
+
 // New builds the handler of the API with its middleware: telemetry, request ID, request log,
-// recovery from a panic, security headers, the check of the host and a limit on the body.
+// recovery from a panic, security headers, the check of the host, CORS for a web app on another
+// host and a limit on the body.
 // Every route needs a session unless access.go says otherwise.
 func New(opts Options) http.Handler {
 	if opts.Logger == nil {
@@ -177,6 +183,10 @@ func New(opts Options) http.Handler {
 		return "unmatched"
 	}
 
+	cors := func(next http.Handler) http.Handler { return next }
+	if s.split() {
+		cors = corsMiddleware(opts.AppURL, opts.Auth)
+	}
 	return chain(router,
 		telemetryMiddleware(opts.MeterProvider),
 		requestIDMiddleware(opts.Logger, opts.NewID),
@@ -184,6 +194,7 @@ func New(opts Options) http.Handler {
 		recoverMiddleware(),
 		securityHeadersMiddleware(),
 		hostMiddleware(opts.AllowedHosts),
+		cors,
 		oldCookieMiddleware(opts.Auth),
 		bodyLimitMiddleware(route),
 	)

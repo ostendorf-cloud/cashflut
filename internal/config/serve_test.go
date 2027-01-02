@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,13 +37,12 @@ func TestLoadService(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	for name, change := range map[string]map[string]string{
-		"ENABLEBANKING_URL": {"CASHFLUT_ENABLEBANKING_URL": "http://bank.example.com"},
-		"PUBLIC_URL":        {"CASHFLUT_PUBLIC_URL": "http://app.example.com"},
-		// The browser keeps the session for one origin.
-		"PUBLIC_URL: must equal CASHFLUT_APP_URL": {"CASHFLUT_PUBLIC_URL": "https://api.example.com"},
-		"ACCOUNTS_DATABASE_URL":                   {"CASHFLUT_ACCOUNTS_DATABASE_URL": ""},
-		"ALLOWED_EMAILS":                          {"CASHFLUT_ALLOWED_EMAILS": ""},
-		"DATABASE_URL":                            {"CASHFLUT_DATABASE_URL": ""},
+		"ENABLEBANKING_URL":     {"CASHFLUT_ENABLEBANKING_URL": "http://bank.example.com"},
+		"PUBLIC_URL":            {"CASHFLUT_PUBLIC_URL": "http://app.example.com"},
+		"APP_URL: is required":  {"CASHFLUT_APP_URL": "", "CASHFLUT_PUBLIC_URL": ""},
+		"ACCOUNTS_DATABASE_URL": {"CASHFLUT_ACCOUNTS_DATABASE_URL": ""},
+		"ALLOWED_EMAILS":        {"CASHFLUT_ALLOWED_EMAILS": ""},
+		"DATABASE_URL":          {"CASHFLUT_DATABASE_URL": ""},
 	} {
 		if _, err := config.LoadService(environment(change)); err == nil || !strings.Contains(err.Error(), "CASHFLUT_"+name) {
 			t.Errorf("%s: %v", name, err)
@@ -162,5 +162,53 @@ func TestSMTP(t *testing.T) {
 		if _, err := config.LoadService(environment(bad)); err == nil || !strings.Contains(err.Error(), "SMTP") {
 			t.Errorf("accepted invalid %s", k)
 		}
+	}
+}
+
+func TestAPIAddress(t *testing.T) {
+	t.Parallel()
+	const site = "needs the scheme and the registrable domain of CASHFLUT_APP_URL"
+	for name, tc := range map[string]struct{ app, public, want, host, refused string }{
+		"empty":                     {app: "https://app.example.com", want: "https://app.example.com", host: "app.example.com"},
+		"equal":                     {app: "https://app.example.com", public: "https://app.example.com/", want: "https://app.example.com", host: "app.example.com"},
+		"equal in another spelling": {app: "https://app.example.com", public: "https://App.Example.com:443", want: "https://app.example.com", host: "app.example.com"},
+		"a sibling":                 {app: "https://app.example.com", public: "https://api.example.com", want: "https://api.example.com", host: "api.example.com"},
+		"a sibling with a port":     {app: "https://app.example.com", public: "https://api.example.com:8443", want: "https://api.example.com:8443", host: "api.example.com:8443"},
+		"the parent":                {app: "https://app.example.co.uk", public: "https://example.co.uk", want: "https://example.co.uk", host: "example.co.uk"},
+		"a port of this machine":    {app: "http://localhost:3000", public: "http://localhost:8080", want: "http://localhost:8080", host: "localhost:8080"},
+		"a port of an address":      {app: "http://[::1]:3000", public: "http://[::1]:8080", want: "http://[::1]:8080", host: "[::1]:8080"},
+		"another site":              {app: "https://app.example.com", public: "https://api.example.org", refused: site},
+		"a shared public suffix":    {app: "https://app.co.uk", public: "https://api.co.uk", refused: site},
+		"a shared private suffix":   {app: "https://app.github.io", public: "https://api.github.io", refused: site},
+		"another loopback name":     {app: "http://localhost:3000", public: "http://127.0.0.1:8080", refused: site},
+		"another address":           {app: "https://192.0.2.1", public: "https://192.0.2.2", refused: site},
+		"another scheme":            {app: "https://app.example.com", public: "http://api.example.com", refused: site},
+		"plain HTTP":                {app: "http://app.example.com", public: "http://api.example.com", refused: "needs https"},
+		"a path":                    {app: "https://app.example.com", public: "https://api.example.com/v1", refused: "want an address"},
+		"a query":                   {app: "https://app.example.com", public: "https://api.example.com?", refused: "want an address"},
+		"a fragment":                {app: "https://app.example.com", public: "https://api.example.com#", refused: "want an address"},
+		"a person":                  {app: "https://app.example.com", public: "https://a@api.example.com", refused: "want an address"},
+		"no scheme":                 {app: "https://app.example.com", public: "api.example.com", refused: "want an address"},
+		"no host":                   {app: "https://app.example.com", public: "https://:443", refused: "want an address"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s, err := config.LoadService(environment(map[string]string{"CASHFLUT_APP_URL": tc.app, "CASHFLUT_PUBLIC_URL": tc.public, "CASHFLUT_ALLOWED_HOSTS": "cashflut.internal"}))
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), "CASHFLUT_PUBLIC_URL: "+tc.refused) {
+					t.Fatalf("error = %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.PublicURL != tc.want || s.AppURL != tc.app {
+				t.Errorf("API %s, app %s", s.PublicURL, s.AppURL)
+			}
+			if !slices.Equal(s.AllowedHosts, []string{tc.host, "cashflut.internal"}) {
+				t.Errorf("hosts = %v", s.AllowedHosts)
+			}
+		})
 	}
 }

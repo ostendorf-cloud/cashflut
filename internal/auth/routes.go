@@ -182,7 +182,7 @@ func (s *Service) start(kind string) func(http.ResponseWriter, *http.Request, in
 		now := s.o.Now().UTC()
 		attempt := accounts.OIDCAttempt{
 			State: hash(state), Nonce: hash(nonce), Browser: hash(browser), Config: s.binding(), Kind: kind,
-			Provider: providerID, Issuer: s.o.Issuer, ClientID: s.o.ClientID, RedirectURI: s.o.Origin + CallbackPath,
+			Provider: providerID, Issuer: s.o.Issuer, ClientID: s.o.ClientID, RedirectURI: s.redirectURI(),
 			Method: "S256", Verifier: &verifier, CreatedAt: now, ExpiresAt: now.Add(attemptTTL),
 		}
 		back := accounts.OIDCReturn{ID: id, Path: returnPath, Phase: "pending"}

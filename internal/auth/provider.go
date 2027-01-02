@@ -48,10 +48,13 @@ func (s *Service) discover(ctx context.Context) (*oidc.Provider, error) {
 	return p, nil
 }
 
+// redirectURI is the address that the provider leads back to.
+func (s *Service) redirectURI() string { return s.o.PublicURL + CallbackPath }
+
 func (s *Service) oauth(p *oidc.Provider) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID: s.o.ClientID, ClientSecret: s.o.ClientSecret.Reveal(), Endpoint: p.Endpoint(),
-		RedirectURL: s.o.Origin + CallbackPath, Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
+		RedirectURL: s.redirectURI(), Scopes: []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 }
 
@@ -68,7 +71,7 @@ func (s *Service) providerName() string {
 
 // binding ties an attempt to the configuration it started with.
 func (s *Service) binding() [32]byte {
-	return sha256.Sum256([]byte(strings.Join([]string{s.o.Issuer, s.o.ClientID, s.o.Origin + CallbackPath, returnPath}, "\x00")))
+	return sha256.Sum256([]byte(strings.Join([]string{s.o.Issuer, s.o.ClientID, s.redirectURI(), returnPath}, "\x00")))
 }
 
 type identity struct {

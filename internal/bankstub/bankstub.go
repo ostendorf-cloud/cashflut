@@ -54,6 +54,7 @@ type Server struct {
 	untypedBalances            []stubBalance
 	omitSavingsIBAN            bool
 	sparse                     bool
+	requiredHeaders            []string
 	reported                   [2][]Balance
 	codes                      map[string]consent
 	sessions                   map[string]*session
@@ -147,6 +148,13 @@ func (s *Server) SetWaits(manual, background time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.manualWait, s.backgroundWait = manual, background
+}
+
+// SetRequiredHeaders names the headers about the person that every bank asks for in an attended read.
+func (s *Server) SetRequiredHeaders(names ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requiredHeaders = names
 }
 
 // SetRateLimited lets every call for account data answer that the bank limits the requests.
@@ -335,7 +343,7 @@ func catalog() []bankRef {
 
 func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	fails := s.listFails
+	fails, required := s.listFails, s.requiredHeaders
 	s.mu.Unlock()
 	if fails {
 		fail(w, http.StatusInternalServerError, codeServerError)
@@ -352,6 +360,9 @@ func (s *Server) banks(w http.ResponseWriter, r *http.Request) {
 		item := map[string]any{"name": b.Name, "country": b.Country, "psu_types": []string{"personal"}}
 		if b.Country == BankCountry {
 			item["maximum_consent_validity"] = consentSeconds
+		}
+		if len(required) > 0 {
+			item["required_psu_headers"] = required
 		}
 		if b.Name == BankName {
 			item["bic"] = "STUBDEFF"

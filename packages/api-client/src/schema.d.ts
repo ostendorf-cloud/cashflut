@@ -10,7 +10,7 @@ export interface paths {
         };
         /**
          * The signed-in person
-         * @description Who the session belongs to, with the household.
+         * @description Who the session belongs to, with the household. On a host of its own, the API gives the web app the CSRF value in the response header X-CSRF-Token, which is empty without a session.
          */
         get: operations["getMe"];
         put?: never;

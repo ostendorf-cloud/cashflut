@@ -75,7 +75,10 @@ func requestData(r *http.Request, proxy, appURL string) bank.RequestData {
 	if addr := auth.ClientAddress(r, proxy); addr.IsValid() {
 		d.IP = addr.String()
 	}
-	if ref := field("Referer"); ref != "" {
+	if len(r.Header.Values("Referer")) == 0 {
+		// The web app sends no Referer to another host. The guard has checked its origin.
+		d.Referer = appURL + "/"
+	} else if ref := field("Referer"); ref != "" {
 		if u, err := url.Parse(ref); err == nil && u.Scheme+"://"+u.Host == appURL && u.User == nil && u.RawQuery == "" && u.Fragment == "" {
 			d.Referer = ref
 		}
@@ -112,12 +115,15 @@ func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" && origin != s.AppURL {
+		if origin != "" && origin != s.AppURL || len(r.Header.Values("Origin")) > 1 {
 			writeForbidden(w, "This origin is not allowed.")
 			return
 		}
 		user, err := s.Auth.Authenticate(r.Context(), r)
 		if errors.Is(err, auth.ErrUnauthenticated) {
+			if s.split() {
+				w.Header().Set(auth.CSRFHeader, "")
+			}
 			writeUnauthenticated(w)
 			return
 		}

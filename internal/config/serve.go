@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/ostendorf-cloud/cashflut/internal/seal"
 	"github.com/ostendorf-cloud/cashflut/internal/secret"
 )
@@ -35,7 +37,7 @@ type Service struct {
 	Database Database
 	// AccountsDatabase is the same database with the role of the sign-in.
 	AccountsDatabase Database
-	// PublicURL is the address of the API, without a path or a final slash. It equals AppURL.
+	// PublicURL is the origin of the API. It equals AppURL when both share a host.
 	PublicURL string
 	// AppURL is the address of the web app, which is also the allowed origin.
 	AppURL string
@@ -141,18 +143,42 @@ func loopback(host string) bool {
 	return err == nil && addr.IsLoopback()
 }
 
-// web reads an address of a web server: scheme and host, nothing else.
-func (r *reader) web(name string) *url.URL {
-	v := r.required(name)
-	if v == "" {
+// web reads an address of a web server: scheme and host, nothing else. The result is spelled like
+// the Origin header of a browser.
+func (r *reader) web(name, value string) *url.URL {
+	if value == "" {
 		return &url.URL{}
 	}
-	u, err := url.Parse(strings.TrimSuffix(v, "/"))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil || u.Fragment != "" {
+	u, err := url.Parse(strings.TrimSuffix(value, "/"))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.User != nil || strings.Contains(value, "#") {
 		r.fail(name, "want an address such as https://api.example.com")
 		return &url.URL{}
 	}
-	return u
+	host := strings.ToLower(u.Host)
+	host = strings.TrimSuffix(host, map[string]string{"http": ":80", "https": ":443"}[u.Scheme])
+	return &url.URL{Scheme: u.Scheme, Host: strings.TrimSuffix(host, ":")}
+}
+
+// sameSite reports whether a browser sends the cookies of one address with the requests of a page
+// of the other one. The port does not matter.
+func sameSite(a, b *url.URL) bool {
+	if a.Scheme != b.Scheme {
+		return false
+	}
+	if a.Hostname() == b.Hostname() {
+		return true
+	}
+	site := func(u *url.URL) string {
+		if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+			return ""
+		}
+		domain, err := publicsuffix.EffectiveTLDPlusOne(u.Hostname())
+		if err != nil {
+			return ""
+		}
+		return domain
+	}
+	return site(a) != "" && site(a) == site(b)
 }
 
 // LoadService reads the settings of the server. The error lists every problem and holds no secret.
@@ -171,19 +197,23 @@ func LoadService(getenv Getenv) (Service, error) {
 	s.VAPID = r.vapid()
 	s.AI = r.ai()
 	s.Files = r.files()
-	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
+	app := r.web("APP_URL", r.required("APP_URL"))
+	public := app
+	if v := r.value("PUBLIC_URL"); v != "" {
+		public = r.web("PUBLIC_URL", v)
+	}
 	s.PublicURL, s.AppURL = public.String(), app.String()
 	s.SMTP = r.smtp(s.AppURL)
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
 	local := public.Scheme == "http" && loopback(public.Hostname())
-	// The browser keeps the session and the passkeys for one origin.
-	if s.PublicURL != "" && s.AppURL != "" && s.PublicURL != s.AppURL {
-		r.fail("PUBLIC_URL", "must equal %sAPP_URL: the proxy sends the path /v1 of the web app to the API", Prefix)
+	if s.PublicURL != "" && s.AppURL != "" && !sameSite(public, app) {
+		r.fail("PUBLIC_URL", "needs the scheme and the registrable domain of %sAPP_URL: a browser sends the session to the same site only", Prefix)
 	}
-	for name, u := range map[string]*url.URL{"PUBLIC_URL": public, "APP_URL": app} {
-		if u.Scheme == "http" && !loopback(u.Hostname()) {
-			r.fail(name, "needs https, except on a loopback address")
-		}
+	if app.Scheme == "http" && !loopback(app.Hostname()) {
+		r.fail("APP_URL", "needs https, except on a loopback address")
+	}
+	if public != app && public.Scheme == "http" && !loopback(public.Hostname()) {
+		r.fail("PUBLIC_URL", "needs https, except on a loopback address")
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
 		r.fail("OIDC_ISSUER", "needs https, except while %sPUBLIC_URL is a loopback address", Prefix)

@@ -69,8 +69,10 @@ type Options struct {
 	ClientSecret               secret.String
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
-	// Origin is the address of the web app and of the API.
+	// Origin is the address of the web app. It sends every writing request and has the passkeys.
 	Origin string
+	// PublicURL is the address of the API, where the provider leads back to. Empty means Origin.
+	PublicURL string
 	// EncryptionKey is the key of the installation. The key of the second factors comes from it.
 	EncryptionKey []byte
 	SessionTTL    time.Duration
@@ -124,6 +126,9 @@ func New(o Options) (*Service, error) {
 			// A redirect of the token endpoint would carry the client secret to another host.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}
+	}
+	if o.PublicURL == "" {
+		o.PublicURL = o.Origin
 	}
 	if o.Erase == nil {
 		return nil, errors.New("the accounts need a way to erase a person")
@@ -281,6 +286,28 @@ func (s *Service) cookieName(name string) string {
 func (s *Service) SessionCookieName() string { return s.cookieName("account") }
 
 func (s *Service) csrfCookieName() string { return s.cookieName("csrf") }
+
+// PresentedCSRF is the CSRF value that the browser keeps for the API, empty without a usable one.
+func (s *Service) PresentedCSRF(r *http.Request) string {
+	if _, ok := digest(r, s.csrfCookieName()); !ok {
+		return ""
+	}
+	return value(r, s.csrfCookieName())
+}
+
+// IssuedCSRF is the CSRF value that an answer stores in the browser. It is empty when the answer
+// removes the value, and ok is false when the answer leaves it alone.
+func (s *Service) IssuedCSRF(answer http.Header) (issued string, ok bool) {
+	for _, c := range (&http.Response{Header: answer}).Cookies() {
+		if c.Name == s.csrfCookieName() {
+			issued, ok = c.Value, true
+			if c.MaxAge < 0 {
+				issued = ""
+			}
+		}
+	}
+	return issued, ok
+}
 
 // cookie builds a cookie with the attributes every cookie of the service has. A maxAge of zero or
 // less removes the cookie.
