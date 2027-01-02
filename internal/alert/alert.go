@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // Package alert holds the rules of the notifications about money: a charge far above the usual
-// ones, a charge that may be booked twice, little money left for the month and a contract whose
+// ones, a charge that may be booked twice, little money left in the period and a contract whose
 // last day for notice is near. Every threshold is a constant of this file.
 //
 // The rules compute subjects, which hold only IDs, dates and currencies. No error of this package
@@ -24,6 +24,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/interest"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
+	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
 // The kinds of an alert. They are also the kinds of the messages and of the stored marks.
@@ -56,8 +57,7 @@ type Wanted struct {
 	// Unusual and Double are nil when the kind is off, else only charges stored after that moment
 	// are announced.
 	Unusual, Double *time.Time
-	// LeftoverBelow is nil when the kind is off, else less than this amount left is announced, in
-	// each currency.
+	// LeftoverBelow is nil when the kind is off, else less than this amount left is announced.
 	LeftoverBelow              *big.Rat
 	Notice                     bool
 	DepositEnding, OfferEnding bool
@@ -71,7 +71,8 @@ type Alert struct {
 
 // Input is what the rules are computed from.
 type Input struct {
-	projected    []overview.Currency
+	// Overview is the running period of the person in euros. Only the leftover reads it.
+	Overview     overview.Report
 	Availability overview.Availability
 	Signals      contract.Signals
 	// Accounts are the ones the person sees. Only the leftover reads them.
@@ -117,9 +118,8 @@ func Evaluate(ctx context.Context, in Input, wanted Wanted) ([]Alert, error) {
 			if wanted.LeftoverBelow == nil {
 				return nil
 			}
-			subjects, err := leftover(in, wanted.LeftoverBelow)
-			add(LowLeftover, subjects)
-			return err
+			add(LowLeftover, leftover(in, wanted.LeftoverBelow))
+			return nil
 		},
 		func() error {
 			if wanted.Notice {
@@ -181,13 +181,11 @@ func (s *Service) Due(ctx context.Context, userID uuid.UUID, wanted Wanted) ([]A
 	if wanted.LeftoverBelow != nil {
 		in.Accounts = goal.IndexAccounts(in.Signals.Accounts)
 		in.Availability = overview.Status(in.Signals)
-		native, err := overview.Calculate(in.Accounts, in.Availability, in.Signals.EuroPayments())
+		// The same day for every rule, even when the clock passes midnight.
+		contracts := contract.New(s.pool, func() time.Time { return in.Today })
+		in.Overview, err = overview.Load(ctx, s.pool, contracts, userID, in.Today, overview.Query{View: statistics.Person, ReportEUR: true, Own: true})
 		if err != nil {
-			return nil, err
-		}
-		in.projected, err = overview.Euro(ctx, sqlcgen.New(s.pool), in.Today, native)
-		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read what is left: %w", err)
 		}
 	}
 	if wanted.DepositEnding || wanted.OfferEnding {

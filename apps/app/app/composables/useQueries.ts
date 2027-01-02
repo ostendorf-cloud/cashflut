@@ -131,24 +131,34 @@ export function useCategoriesQuery() {
 export function useBudgetsQuery(space?: MaybeRefOrGetter<string>) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['budgets', toValue(space) || 'all'],
+    key: () => ['budgets', 'own', toValue(space) || 'all'],
     query: async ({ signal }) => {
       let monthly: Schemas['BudgetSummary'][] = []
+      let period: Schemas['ReportPeriod'] | undefined
       let excluded_bookings = 0
       const result = await collect(async (cursor) => {
         const page = body(
           await $api.GET('/v1/budgets', {
-            params: { query: { reporting: 'EUR', space_id: toValue(space) || undefined, limit, cursor } },
+            params: {
+              query: {
+                period: 'own',
+                reporting: 'EUR',
+                space_id: toValue(space) || undefined,
+                limit,
+                cursor,
+              },
+            },
             signal,
           }),
         )
         if (!cursor) {
           monthly = page.monthly ?? []
+          period = page.period
           excluded_bookings = page.excluded_bookings ?? 0
         }
         return page
       })
-      return { ...result, monthly, excluded_bookings }
+      return { ...result, monthly, period, excluded_bookings }
     },
   })
 }
@@ -339,37 +349,59 @@ export function useBanksQuery(registration: string, country: MaybeRefOrGetter<st
   })
 }
 
-/** The figures of a month, per currency. */
+/** The figures of a period of the person, per currency. Without a month it is the running one. */
 export function useStatisticsQuery(
   choice: MaybeRefOrGetter<{ view: StatisticsView; month: string }>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['statistics', 'figures', toValue(choice).view, toValue(choice).month],
+    key: () => ['statistics', 'figures', 'own', toValue(choice).view, toValue(choice).month],
     enabled: () => toValue(enabled),
     query: async ({ signal }) => {
       const { view, month } = toValue(choice)
       return body(
-        await $api.GET('/v1/statistics', { params: { query: { view, month, reporting: 'EUR' } }, signal }),
+        await $api.GET('/v1/statistics', {
+          params: { query: { view, month: month || undefined, period: 'own', reporting: 'EUR' } },
+          signal,
+        }),
       )
     },
   })
 }
 
-/** What is owned and owed, per currency. The key starts like those of the statistics: what changes one changes the other. */
+/**
+ * What is owned and owed, per currency. `own` takes the periods of the person. The key starts like those of the statistics: what changes one changes the
+ * other.
+ */
 export function useNetWorthQuery(
   choice: MaybeRefOrGetter<{ view: StatisticsView; month: string }>,
   all: MaybeRefOrGetter<boolean> = false,
+  own = false,
 ) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['statistics', 'net-worth', toValue(choice).view, toValue(choice).month, toValue(all)],
+    key: () => [
+      'statistics',
+      'net-worth',
+      own ? 'own' : 'month',
+      toValue(choice).view,
+      toValue(choice).month,
+      toValue(all),
+    ],
     query: async ({ signal }) => {
       const { view, month } = toValue(choice)
       return body(
         await $api.GET('/v1/net-worth', {
-          params: { query: { view, month, reporting: 'EUR', all: toValue(all) || undefined } },
+          params: {
+            query: {
+              view,
+              month: month || undefined,
+              period: own ? 'own' : undefined,
+              reporting: 'EUR',
+              all: toValue(all) || undefined,
+            },
+          },
           signal,
         }),
       )
@@ -390,6 +422,7 @@ export function useStatisticsTransactionsQuery(
       figure: filter.figure,
       reporting: filter.reporting,
       budget_id: filter.budget_id,
+      period: filter.period,
       from: filter.from,
       to: filter.to,
       category_id: filter.category_id.length > 0 ? filter.category_id : undefined,
@@ -683,16 +716,24 @@ export function useCategoryReviewQuery() {
   })
 }
 
+/** What is left of a period of the person. Without a month it is the running one. */
 export function useOverviewQuery(
   report: MaybeRefOrGetter<{ month: string; view: StatisticsView; account_id?: string }>,
 ) {
   const { $api } = useNuxtApp()
   return useQuery({
-    key: () => ['overview', toValue(report)],
+    key: () => ['overview', 'own', toValue(report)],
     query: async ({ signal }) =>
       body(
         await $api.GET('/v1/overview', {
-          params: { query: { ...toValue(report), reporting: 'EUR' } },
+          params: {
+            query: {
+              ...toValue(report),
+              month: toValue(report).month || undefined,
+              period: 'own',
+              reporting: 'EUR',
+            },
+          },
           signal,
         }),
       ),

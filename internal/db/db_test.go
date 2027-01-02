@@ -263,6 +263,21 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if strings.HasSuffix(source.Path, "_overview_open.sql") {
+			var open bool
+			if err := conn.QueryRowContext(t.Context(), "INSERT INTO overview_settings(id,user_id) SELECT uuidv7(),id FROM users LIMIT 1 RETURNING include_open").Scan(&open); err != nil || !open {
+				t.Fatal("open payments must count by default", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "UPDATE overview_settings SET include_open=false"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := provider.ApplyVersion(t.Context(), source.Version, false); err == nil || !strings.Contains(err.Error(), "choice about open payments") {
+				t.Fatal("expected protection for the choice about open payments", err)
+			}
+			if _, err := conn.ExecContext(t.Context(), "DELETE FROM overview_settings"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if strings.HasSuffix(source.Path, "_account_arrangements.sql") {
 			if _, err := conn.ExecContext(t.Context(), `INSERT INTO account_arrangement_settings(user_id,revision,settings) SELECT id,1,'{"arrangements":[]}' FROM users LIMIT 1`); err != nil {
 				t.Fatal(err)

@@ -107,12 +107,17 @@ describe('the service worker', () => {
       'transactions',
       'Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.',
     ],
-    ['low_leftover', 'en-US', '', 'Little money is left for this month. See what is still due in Cashflut.'],
+    [
+      'low_leftover',
+      'en-US',
+      '',
+      'Little money is left until the end of your period. See what is still due in Cashflut.',
+    ],
     [
       'low_leftover',
       'de-DE',
       '',
-      'Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.',
+      'Bis zum Ende deines Zeitraums bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.',
     ],
     [
       'notice_date',

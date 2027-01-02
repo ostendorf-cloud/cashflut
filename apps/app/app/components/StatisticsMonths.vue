@@ -20,6 +20,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { money, monthName, tick } = useFormat()
+const { periodName } = usePeriodNames()
 const { list } = useStatisticsLinks(() => props.choice)
 
 const config = computed<ChartConfig>(() => ({
@@ -40,7 +41,7 @@ const points = computed<Point[]>(() =>
     income: Number(item.income),
     spending: Number(item.spending),
     text: {
-      period: monthName(item.month),
+      period: periodName(item),
       income: money(item.income, props.currency),
       spending: money(item.spending, props.currency),
     },
@@ -62,19 +63,20 @@ const render = componentToString(config.value, ChartTooltipContent, {
 })
 const tooltip = (point: Point, at: number | Date) => render?.(point.text, at) ?? ''
 
-const cell = (figure: Figure, month: string, amount: string) => ({
-  to: sameAmount(amount, '0') ? null : list(figureFilter(figure, month)),
+const cell = (figure: Figure, item: Schemas['StatisticsMonth'], amount: string) => ({
+  to: sameAmount(amount, '0') ? null : list(figureFilter(figure, item.month)),
   text: money(amount, props.currency),
   label: t('statistics.open', {
     name: t(`statistics.figure.${figure}`),
-    month: monthName(month),
+    month: periodName(item),
     amount: money(amount, props.currency),
   }),
 })
 const rows = computed(() =>
   props.months.map((item) => ({
     month: item.month,
-    cells: [cell('income', item.month, item.income), cell('spending', item.month, item.spending)],
+    name: periodName(item),
+    cells: [cell('income', item, item.income), cell('spending', item, item.spending)],
   })),
 )
 const tableOpen = ref(false)
@@ -143,7 +145,7 @@ const tableOpen = ref(false)
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b">
-              <th scope="col" class="p-2 text-left font-medium">{{ t('statistics.month') }}</th>
+              <th scope="col" class="p-2 text-left font-medium">{{ t('reports.period') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('statistics.figure.income') }}</th>
               <th scope="col" class="p-2 text-right font-medium">{{ t('statistics.figure.spending') }}</th>
             </tr>
@@ -151,7 +153,7 @@ const tableOpen = ref(false)
           <tbody>
             <tr v-for="row in rows" :key="row.month" class="border-b">
               <th scope="row" class="p-2 text-left font-normal whitespace-nowrap">
-                {{ monthName(row.month) }}
+                {{ row.name }}
               </th>
               <td v-for="(entry, series) in row.cells" :key="series" class="p-2 text-right whitespace-nowrap">
                 <StatisticsAmount :to="entry.to" :label="entry.label">{{ entry.text }}</StatisticsAmount>

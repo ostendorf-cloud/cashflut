@@ -9,27 +9,30 @@ const props = defineProps<{
   categories: Schemas['StatisticsCategory'][]
   currency: string
   averageMonths: number
+  /** The chosen period and those before it, for their names. */
+  periods: PeriodDays[]
   choice: StatisticsChoice
 }>()
 const emit = defineEmits<{ compare: [value: string] }>()
 const { t } = useI18n()
-const { money, monthName, percent } = useFormat()
+const { money, percent } = useFormat()
+const names = usePeriodNames(() => props.periods)
+const months = computed(() => props.periods.every(isCalendarMonth))
 const { list } = useStatisticsLinks(() => props.choice)
 const { name, mark } = useStatisticsCategoryName(() => props.choice.view)
 
 const options = computed(() => [
-  { value: 'previous', label: t('statistics.categories.previous') },
+  {
+    value: 'previous',
+    label: t(months.value ? 'statistics.categories.previous' : 'statistics.categories.previousPeriod'),
+  },
   { value: 'last_year', label: t('statistics.categories.lastYear') },
   { value: 'average', label: t('statistics.categories.average') },
 ])
 const compare = computed({ get: () => props.choice.compare, set: (value) => emit('compare', value) })
 
 const span = computed(() => comparedMonths(props.choice.month, props.choice.compare, props.averageMonths))
-const spanName = computed(() => {
-  if (!span.value) return ''
-  const { from, to } = span.value
-  return from === to ? monthName(from) : t('statistics.span', { from: monthName(from), to: monthName(to) })
-})
+const spanName = computed(() => (span.value ? names.span(span.value.from, span.value.to) : ''))
 
 const fields = { previous: 'previous_month', last_year: 'same_month_last_year', average: 'average' } as const
 
@@ -48,7 +51,7 @@ function row(item: Schemas['StatisticsSubcategory']) {
     name: title,
     mark: mark(item.category_ids),
     change: before === null || !span.value ? null : spendingChange(item.spent, before),
-    spent: link(month, month, monthName(month), item.spent),
+    spent: link(month, month, names.name(month), item.spent),
     before:
       before === null || !span.value ? null : link(span.value.from, span.value.to, spanName.value, before),
   }
@@ -68,7 +71,7 @@ function description(change: string | null) {
   if (change === null) return t('statistics.categories.noValue')
   if (change === '0')
     return compare.value === 'previous'
-      ? t('reports.sameMonth')
+      ? t(months.value ? 'reports.sameMonth' : 'reports.samePeriod')
       : compare.value === 'average'
         ? t('reports.sameAverage')
         : t('reports.sameYear')
@@ -84,7 +87,7 @@ const expanded = ref(false)
     class="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4"
     aria-labelledby="statistics-categories"
   >
-    <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
       <h2 id="statistics-categories" class="font-semibold max-md:text-sm">
         <span class="max-md:sr-only">{{ t('statistics.categories.title') }}</span><span
           class="md:hidden"
@@ -94,7 +97,7 @@ const expanded = ref(false)
       </h2>
       <SelectField
         v-model="compare"
-        class="ml-auto w-fit! max-w-full [&_label]:sr-only [&_select]:w-fit! [&_select]:max-w-full [&_select]:border-0! [&_select]:bg-transparent! [&_select]:shadow-none! [&_select]:pl-0! [&_select]:text-xs!"
+        class="ml-auto w-fit! max-w-full [&_label]:sr-only [&_select]:w-fit! [&_select]:max-w-full [&_select]:border-0! [&_select]:bg-transparent! [&_select]:shadow-none! [&_select]:pr-7! [&_select]:pl-0! [&_select]:text-xs!"
         :label="t('statistics.filter.compare')"
         :options="options"
       />
@@ -125,7 +128,7 @@ const expanded = ref(false)
         <thead>
           <tr>
             <th class="text-left">{{ t('statistics.categories.title') }}</th>
-            <th class="text-right">{{ monthName(choice.month) }}</th>
+            <th class="text-right">{{ names.name(choice.month) }}</th>
             <th class="text-right">{{ spanName }}</th>
           </tr>
         </thead>

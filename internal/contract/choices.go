@@ -198,7 +198,7 @@ func (in input) resolve(ctx context.Context, today time.Time) view {
 				old := history[i]
 				previous.Terms, previous.Share = old.terms, old.share
 				previous.Starts, previous.Ends, previous.Changes = c.Starts, c.Ends, c.Changes
-				previous.Name, previous.SavedCategory, previous.CategoryName = c.Name, c.SavedCategory, c.CategoryName
+				previous.Name, previous.SavedCategory, previous.CategoryName, previous.CategoryKind = c.Name, c.SavedCategory, c.CategoryName, c.CategoryKind
 				f.end = old.until
 				if !in.income {
 					asOf = old.until.AddDate(0, 0, -1)
@@ -348,7 +348,7 @@ func (s *Service) paymentInput(ctx context.Context, q *sqlcgen.Queries, user uui
 	if !income {
 		return s.fetch(ctx, q, user, Person)
 	}
-	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{})
+	in, _, err := readIncome(ctx, q, user, s.today(), Person, time.Time{}, recentYears)
 	return in, err
 }
 

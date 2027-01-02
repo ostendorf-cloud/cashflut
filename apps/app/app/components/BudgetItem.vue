@@ -4,7 +4,7 @@ import type { Schemas } from '@cashflut/api-client'
 import { budgetSpending, budgetStateKey, isSomething, spentLength, withoutSign } from '~/utils/budget'
 
 // One budget with what is spent of it, in the list of its period.
-const props = defineProps<{ budget: Schemas['Budget'] }>()
+const props = defineProps<{ budget: Schemas['Budget']; salary?: boolean }>()
 const emit = defineEmits<{ change: []; remove: [] }>()
 const { t } = useI18n()
 const { money } = useFormat()
@@ -25,15 +25,18 @@ const barColor = computed(() =>
 )
 const facts = computed(() => {
   const b = props.budget
+  const end = b.period === 'monthly' && props.salary ? 'salary' : b.period
   return [
     { label: t('reports.limit'), value: amount(b.amount) },
-    ...(isSomething(b.carried) ? [{ label: t('budgets.carried'), value: amount(b.carried) }] : []),
+    ...(isSomething(b.carried)
+      ? [{ label: t(props.salary ? 'budgets.carriedPeriods' : 'budgets.carried'), value: amount(b.carried) }]
+      : []),
     { label: t('reports.available'), value: amount(b.available) },
     { label: t('reports.spent'), value: amount(b.spent) },
     { label: t('reports.remaining'), value: amount(b.left) },
     {
-      label: t(`budgets.expected.${b.period}`),
-      value: b.expected === null ? t(`budgets.noExpectation.${b.period}`) : amount(b.expected),
+      label: t(`budgets.expected.${end}`),
+      value: b.expected === null ? t(`budgets.noExpectation.${end}`) : amount(b.expected),
     },
   ]
 })
@@ -75,7 +78,7 @@ const facts = computed(() => {
             </dl>
             <StatisticsBar :fill="barColor" :length="spentLength(budget)" /><StatisticsAmount
               v-if="isSomething(budget.spent)"
-              :to="list(spending.filter, budget.missing_limit)"
+              :to="list(spending.filter, budget.missing_limit, budget.period === 'yearly')"
               :label="t('budgets.open', { name: title, amount: amount(budget.spent) })"
               >{{ t('reports.showBookings') }}</StatisticsAmount
             >
@@ -138,7 +141,11 @@ const facts = computed(() => {
       <span
         ><StatisticsAmount
           class="relative"
-          :to="isSomething(budget.spent) ? list(spending.filter, budget.missing_limit) : null"
+          :to="
+            isSomething(budget.spent)
+              ? list(spending.filter, budget.missing_limit, budget.period === 'yearly')
+              : null
+          "
           :label="
             isSomething(budget.spent)
               ? t('budgets.open', { name: title, amount: amount(budget.spent) })

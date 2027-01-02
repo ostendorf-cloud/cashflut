@@ -70,7 +70,10 @@ export function budgetStateKey(state: Schemas['BudgetState']): string {
   return stateKeys[state]
 }
 
-/** The view and the list behind what is spent. */
+/**
+ * The view and the list behind what is spent. A monthly budget counts the periods of the person, a
+ * yearly one the months of the calendar.
+ */
 export function budgetSpending(
   budget: Budget,
   householdId: string | undefined,
@@ -86,6 +89,7 @@ export function budgetSpending(
       ...(budget.entered_currency && !budget.missing_limit
         ? { reporting: 'EUR' as const, budget_id: budget.id }
         : {}),
+      ...(budget.period === 'monthly' ? { period: 'own' as const } : {}),
       to: budget.to,
       category_id: budget.category_ids,
     }),

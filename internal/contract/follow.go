@@ -37,10 +37,12 @@ type Terms struct {
 	StartEdit, EndEdit *string
 	SavedCategory      *uuid.UUID
 	CategoryName       string
-	ClearCategory      bool
-	Booking            *uuid.UUID
-	AccountID          uuid.UUID
-	Name               string
+	// CategoryKind is the kind of SavedCategory.
+	CategoryKind  string
+	ClearCategory bool
+	Booking       *uuid.UUID
+	AccountID     uuid.UUID
+	Name          string
 	// Amount is a decimal string above zero.
 	Amount        string
 	Currency      string

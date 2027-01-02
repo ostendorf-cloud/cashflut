@@ -43,7 +43,7 @@ var intervalRules = map[Interval]intervalRule{
 type Charge struct {
 	Restricted, Paired, HouseholdTransfer bool
 	CategoryID                            *uuid.UUID
-	Category                              string
+	Category, CategoryKind                string
 	ID, AccountID, SpaceID                uuid.UUID
 	Date                                  time.Time
 	// Amount is above zero, and Text is the same as a decimal string.

@@ -721,6 +721,7 @@ type OverviewSetting struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	HouseholdMode  string
+	IncludeOpen    bool
 }
 
 type PaymentAssignment struct {

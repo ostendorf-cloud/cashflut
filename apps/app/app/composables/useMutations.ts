@@ -582,14 +582,15 @@ export function useMutations(onSorted?: () => Promise<void>) {
   })
 
   const createBudget = useMutation({
-    mutation: async (input: Schemas['BudgetInput']) => body(await $api.POST('/v1/budgets', { body: input })),
+    mutation: async (input: Schemas['BudgetInput']) =>
+      body(await $api.POST('/v1/budgets', { params: { query: { period: 'own' } }, body: input })),
     onSettled: () => refresh('budgets'),
   })
   const updateBudget = useMutation({
     mutation: async (input: { id: string; budget: Schemas['BudgetUpdate'] }) =>
       body(
         await $api.PUT('/v1/budgets/{id}', {
-          params: { path: { id: input.id } },
+          params: { path: { id: input.id }, query: { period: 'own' } },
           body: input.budget,
         }),
       ),
@@ -790,7 +791,8 @@ export function useMutations(onSorted?: () => Promise<void>) {
     mutation: async (settings: Schemas['OverviewSettings']) => {
       await $api.PUT('/v1/overview-settings', { body: settings })
     },
-    onSuccess: () => reread('overview'),
+    // The period applies to the statistics and to the budgets too.
+    onSuccess: () => reread('overview', 'statistics'),
   })
   const changeRecipient = useMutation({
     mutation: async ({ id, input }: { id?: string; input?: Schemas['RecipientGroupInput'] }) => {

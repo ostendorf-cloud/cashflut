@@ -3,7 +3,7 @@
 -- name: ListRecurringIncomes :many
 -- The recurring_incomes of the spaces of a person, each with the own share of its account. A personal
 -- account counts in full. The order is the one the recurring_incomes are followed in.
-SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
+SELECT COALESCE(c.starts_on::text,'')::text AS starts_on, COALESCE(c.ends_on::text,'')::text AS ends_on, c.id, c.category_id, COALESCE(k.name,k.key,'')::text AS category_name, COALESCE(k.kind,'')::text AS category_kind, c.space_id, c.person_id, hp.user_id AS member_id, c.account_id, s.kind AS space_kind, c.name, c.amount::text AS amount, c.currency,
        c.billing_interval, c.interval_count, c.interval_unit, c.due_on::text AS due_on,
        c.counterparty_name, c.counterparty_iban,
        (CASE WHEN s.kind = 'personal' THEN 100 ELSE COALESCE(sh.percent, 0) END)::numeric(5, 2)::text AS my_share_percent
@@ -59,7 +59,7 @@ VALUES (@id, @space_id, @account_id, sqlc.narg(income_id), @counterparty_name,
 DELETE FROM income_rejections WHERE id = @id AND income_id IS NULL;
 
 -- name: GetOverviewSettings :one
-SELECT s.horizon, i.id AS salary_income_id
+SELECT s.horizon, s.include_open, i.id AS salary_income_id
 FROM overview_settings s LEFT JOIN recurring_incomes i ON i.id = s.salary_income_id
     AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = i.account_id AND (a.enabled OR sqlc.arg(include_disabled)::boolean))
     AND (EXISTS (SELECT FROM spaces sp WHERE sp.id = i.space_id AND sp.kind = 'personal')
@@ -72,9 +72,11 @@ JOIN accounts a ON a.id = c.account_id WHERE c.user_id = @user_id
 ORDER BY c.account_id LIMIT 5000;
 
 -- name: SetOverviewSettings :exec
-INSERT INTO overview_settings (id, user_id, horizon, salary_income_id)
-VALUES (@id, @user_id, @horizon, sqlc.narg(salary_income_id))
-ON CONFLICT (user_id) DO UPDATE SET horizon = excluded.horizon, salary_income_id = excluded.salary_income_id, updated_at = now();
+-- An older client does not send include_open. Its change keeps the stored value.
+INSERT INTO overview_settings (id, user_id, horizon, salary_income_id, include_open)
+VALUES (@id, @user_id, @horizon, sqlc.narg(salary_income_id), COALESCE(sqlc.narg(include_open)::boolean, true))
+ON CONFLICT (user_id) DO UPDATE SET horizon = excluded.horizon, salary_income_id = excluded.salary_income_id,
+    include_open = COALESCE(sqlc.narg(include_open)::boolean, overview_settings.include_open), updated_at = now();
 
 -- name: ClearOverviewChoices :exec
 DELETE FROM overview_account_choices WHERE user_id = @user_id;

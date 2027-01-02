@@ -51,7 +51,7 @@ func (f *fixture) budgetsOn(t *testing.T, day string) *budget.Service {
 
 func (p *person) budgetOn(day string, category uuid.UUID, period, currency, amount string, carryOver bool) sqlcgen.ListBudgetsRow {
 	p.t.Helper()
-	b, err := p.f.budgetsOn(p.t, day).Create(p.t.Context(), p.me.Id, budget.Input{
+	b, err := p.f.budgetsOn(p.t, day).Create(p.t.Context(), p.me.Id, nil, budget.Input{
 		CategoryID: category, Period: period, Currency: currency, Amount: amount, CarryOver: carryOver,
 	})
 	if err != nil {
@@ -62,7 +62,7 @@ func (p *person) budgetOn(day string, category uuid.UUID, period, currency, amou
 
 func (p *person) readBudget(day string, id uuid.UUID) sqlcgen.ListBudgetsRow {
 	p.t.Helper()
-	rows, err := p.f.budgetsOn(p.t, day).List(p.t.Context(), p.me.Id, nil)
+	rows, err := p.f.budgetsOn(p.t, day).Report(p.t.Context(), p.me.Id, nil, nil, false)
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestBudgetsCountWhatTheListShows(t *testing.T) {
 	}
 
 	// The household sees its budget and none of the personal ones, and the figures are the same.
-	rows, err := f.budgetsOn(t, "2025-06-15").List(t.Context(), ben.me.Id, nil)
+	rows, err := f.budgetsOn(t, "2025-06-15").Report(t.Context(), ben.me.Id, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestBudgetCarryOver(t *testing.T) {
 	}
 	update := func(day, amount string, carryOver bool) {
 		t.Helper()
-		if _, err := f.budgetsOn(t, day).Update(t.Context(), p.me.Id, id, budget.Change{Amount: amount, CarryOver: carryOver}); err != nil {
+		if _, err := f.budgetsOn(t, day).Update(t.Context(), p.me.Id, id, nil, budget.Change{Amount: amount, CarryOver: carryOver}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -341,7 +341,7 @@ func TestBudgetsRefuse(t *testing.T) {
 	// The service holds the limit of a space.
 	service := budget.New(f.pool, f.clock.Now)
 	add := func(currency string) error {
-		_, err := service.Create(context.WithoutCancel(t.Context()), anna.me.Id, budget.Input{
+		_, err := service.Create(context.WithoutCancel(t.Context()), anna.me.Id, nil, budget.Input{
 			CategoryID: groceries, Period: budget.Monthly, Currency: currency, Amount: "1",
 		})
 		return err
@@ -539,7 +539,7 @@ func TestEuroBudgetPrecedence(t *testing.T) {
 		var rows []sqlcgen.ListBudgetsRow
 		err := db.InUserReport(t.Context(), f.pool, p.me.Id, func(q *sqlcgen.Queries) error {
 			var err error
-			rows, err = q.ListBudgets(t.Context(), sqlcgen.ListBudgetsParams{UserID: p.me.Id, Today: day, ID: &id, ReportEur: true, MaxRows: 2})
+			rows, err = q.ListBudgets(t.Context(), sqlcgen.ListBudgetsParams{UserID: p.me.Id, Today: day, Month: "2025-06-01", LastDay: "2025-06-30", Starts: []string{"2025-03-01", "2025-04-01", "2025-05-01", "2025-06-01"}, ID: &id, ReportEur: true, MaxRows: 2})
 			return err
 		})
 		if err != nil {
@@ -584,7 +584,7 @@ func TestEuroBudgetDrillDownAndCarry(t *testing.T) {
 	f.exec(t, "INSERT INTO exchange_rates(currency,rate_date,units_per_eur) VALUES ('USD','2025-06-01',1.25), ('USD','2025-07-01',2.5)")
 	report := func(date string) []sqlcgen.ListBudgetsRow {
 		t.Helper()
-		rows, err := f.budgetsOn(t, date).Report(t.Context(), p.me.Id, nil, true)
+		rows, err := f.budgetsOn(t, date).Report(t.Context(), p.me.Id, nil, nil, true)
 		if err != nil || len(rows) != 2 {
 			t.Fatal("budget report", err)
 		}

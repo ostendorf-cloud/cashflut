@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { Info, Table2, ChartLine } from '@lucide/vue'
 import type { Schemas } from '@cashflut/api-client'
-import { VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
+import { VisArea, VisAxis, VisLine, VisScatter, VisXYContainer } from '@unovis/vue'
 import {
   ChartContainer,
   ChartCrosshair,
@@ -14,7 +14,8 @@ import {
 
 // The balances at the end of each month as a line. What is computed back from the transactions is a
 // dashed line of its own. Balances open no list: they come from the bank. The net worth draws its
-// course with it too, under its own names.
+// course with it too, under its own names. The compact chart of the overview shows only the course:
+// the net worth page says which part is computed back.
 const props = defineProps<{
   compact?: boolean
   view?: StatisticsView
@@ -28,6 +29,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const localePath = useLocalePath()
 const { money, monthName, tick } = useFormat()
+const { periodName } = usePeriodNames()
 const heading = useId()
 const title = computed(() => props.title ?? t('statistics.balances.title'))
 const chartLabel = computed(() => props.chartLabel ?? t('statistics.balances.chart'))
@@ -67,13 +69,22 @@ const points = computed<Point[]>(() => {
       amount,
       stored: item?.computed ? undefined : amount,
       computed: dashed ? amount : undefined,
-      text: item ? { period: monthName(month), balance: money(item.amount, props.currency) } : null,
+      text: item ? { period: periodName(item), balance: money(item.amount, props.currency) } : null,
     }
   })
 })
 
 const endpoint = (point: Point) =>
   point.index === points.value.length - 1 ? (point.text?.balance ?? '') : ''
+// The compact chart marks only the last balance. Its area starts a little below the lowest balance,
+// and its height is counted from there.
+const endDot = (point: Point) => (point.index === points.value.length - 1 ? 8 : 0)
+const floor = computed(() => {
+  const amounts = points.value.flatMap((point) => point.amount ?? [])
+  const low = Math.min(...amounts)
+  return low - (Math.max(...amounts) - low) * 0.35
+})
+const above = (point: Point) => (point.amount === undefined ? undefined : point.amount - floor.value)
 const x = (point: Point) => point.index
 const all = (point: Point) => point.amount
 const stored = (point: Point) => point.stored
@@ -98,7 +109,8 @@ const tableOpen = ref(false)
 
 <template>
   <section
-    class="relative flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4"
+    class="relative flex min-w-0 flex-col gap-3"
+    :class="!compact && 'rounded-xl border bg-card p-4'"
     :aria-labelledby="heading"
   >
     <slot name="summary" />
@@ -109,7 +121,7 @@ const tableOpen = ref(false)
       {{ t('statistics.balances.empty') }}
     </p>
     <template v-else>
-      <ul v-if="hasComputed" class="flex flex-wrap gap-4 text-sm">
+      <ul v-if="hasComputed && !compact" class="flex flex-wrap gap-4 text-sm">
         <li class="flex items-center gap-1.5">
           <svg class="h-2 w-6" aria-hidden="true">
             <line x1="0" y1="4" x2="24" y2="4" stroke="var(--chart-1)" stroke-width="2" />
@@ -135,13 +147,29 @@ const tableOpen = ref(false)
         v-if="!tableOpen"
         :config="config"
         class="aspect-auto"
-        :class="compact ? 'h-32' : range ? 'min-h-48 flex-1' : 'h-50'"
+        :class="compact ? 'mt-3 h-36' : range ? 'min-h-48 flex-1' : 'h-50'"
         role="img"
         :aria-label="chartLabel"
       >
         <VisXYContainer :data="points" :duration="0">
-          <VisLine :x="x" :y="stored" color="var(--chart-1)" :line-width="2" curve-type="linear" />
+          <VisArea
+            v-if="compact"
+            :x="x"
+            :y="above"
+            :baseline="floor"
+            color="var(--chart-1)"
+            :opacity="0.1"
+            curve-type="linear"
+          />
           <VisLine
+            :x="x"
+            :y="compact ? all : stored"
+            color="var(--chart-1)"
+            :line-width="2"
+            curve-type="linear"
+          />
+          <VisLine
+            v-if="!compact"
             :x="x"
             :y="computedPart"
             color="var(--chart-1)"
@@ -150,20 +178,22 @@ const tableOpen = ref(false)
             :line-dash-array="[4, 4]"
           />
           <VisScatter
-            :label="endpoint"
+            :label="compact ? undefined : endpoint"
             label-position="right"
             label-color="var(--foreground)"
             :label-hide-overlapping="false"
             :x="x"
             :y="all"
             color="var(--chart-1)"
-            :size="compact ? 4 : 8"
+            :size="compact ? endDot : 8"
           />
           <VisAxis
             type="x"
             :tick-format="monthTick"
             :tick-values="compact ? [...new Set([0, points.length - 1])] : points.map(x)"
             :grid-line="false"
+            :domain-line="!compact"
+            :tick-line="!compact"
             :tick-text-hide-overlapping="true"
           />
           <VisAxis
@@ -179,7 +209,10 @@ const tableOpen = ref(false)
         </VisXYContainer>
       </ChartContainer>
 
-      <details v-if="hasComputed || hasMissing || hasStale" class="contents text-sm text-muted-foreground">
+      <details
+        v-if="!compact && (hasComputed || hasMissing || hasStale)"
+        class="contents text-sm text-muted-foreground"
+      >
         <summary
           class="flex absolute top-2 right-12 max-md:right-14 size-9 max-md:size-11 cursor-pointer items-center justify-center rounded-md hover:bg-muted"
         >
@@ -202,6 +235,7 @@ const tableOpen = ref(false)
         <p v-if="hasStale">{{ t('reports.stale') }}</p>
       </details>
       <details
+        v-if="!compact"
         class="order-last self-end"
         :class="tableOpen && 'w-full'"
         @toggle="tableOpen = ($event.target as HTMLDetailsElement).open"
@@ -218,7 +252,7 @@ const tableOpen = ref(false)
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b">
-                <th scope="col" class="p-2 text-left font-medium">{{ t('statistics.month') }}</th>
+                <th scope="col" class="p-2 text-left font-medium">{{ t('reports.period') }}</th>
                 <th scope="col" class="p-2 text-right font-medium">{{ seriesName }}</th>
                 <th scope="col" class="p-2 text-left font-medium">{{ t('statistics.balances.details') }}</th>
               </tr>
@@ -232,9 +266,9 @@ const tableOpen = ref(false)
                     :to="
                       localePath({ path: '/net-worth', query: { month: item.month, currency, view, range } })
                     "
-                    >{{ monthName(item.month) }}</NuxtLink
+                    >{{ periodName(item) }}</NuxtLink
                   >
-                  <span v-else>{{ monthName(item.month) }}</span>
+                  <span v-else>{{ periodName(item) }}</span>
                 </th>
                 <td class="p-2 text-right whitespace-nowrap tabular-nums">
                   {{ money(item.amount, currency) }}

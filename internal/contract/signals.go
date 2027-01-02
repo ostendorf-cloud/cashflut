@@ -76,7 +76,7 @@ func (s *Service) loadRecurring(ctx context.Context, userID uuid.UUID, scope Sco
 		if in, err = fixed.fetch(ctx, q, userID, scope); err != nil {
 			return err
 		}
-		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope, since); err != nil {
+		if incoming, out.Dismissed, err = readIncome(ctx, q, userID, today, scope, since, recentYears); err != nil {
 			return err
 		}
 		if out.Accounts, err = db.ListAccounts(ctx, q, sqlcgen.ListAccountsParams{UserID: userID}); err != nil {
@@ -183,7 +183,7 @@ func (in Signals) receiptsUntil(until time.Time) []Payment {
 			continue
 		}
 		if s.Outstanding.Sign() > 0 && s.Share.Sign() > 0 && !s.NextDue().After(until) {
-			receipts = append(receipts, Payment{Name: s.Name, AccountID: s.AccountID, Currency: s.Currency, Due: s.NextDue(), Amount: in.mode.amount(new(big.Rat).Mul(s.Outstanding, s.Share)), Late: s.Late})
+			receipts = append(receipts, Payment{Uncounted: s.uncounted(Person), Name: s.Name, AccountID: s.AccountID, Currency: s.Currency, Due: s.NextDue(), Amount: in.mode.amount(new(big.Rat).Mul(s.Outstanding, s.Share)), Late: s.Late})
 		}
 	}
 	estimates := in.mode.payments(in.Estimates, Person, until)
@@ -219,7 +219,7 @@ func incomes(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, from tim
 				return nil, err
 			}
 			out = append(out, &Charge{
-				CategoryID: row.CategoryID, Category: row.CategoryName, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
+				CategoryID: row.CategoryID, Category: row.CategoryName, CategoryKind: row.CategoryKind, ID: row.ID, AccountID: row.AccountID, SpaceID: row.SpaceID, Date: day, Amount: rat(row.Amount), Text: row.Amount,
 				Restricted: row.Restricted, Paired: row.Paired, Currency: row.Currency, Party: NewParty(row.CounterpartyName, row.CounterpartyIban, row.AccountIban),
 			})
 		}

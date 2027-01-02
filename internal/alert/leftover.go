@@ -4,24 +4,29 @@ package alert
 
 import (
 	"math/big"
+	"slices"
 
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
 )
 
-func leftover(in Input, below *big.Rat) ([]string, error) {
-	totals := in.projected
-	if totals == nil {
-		var err error
-		totals, err = overview.Calculate(in.Accounts, in.Availability, in.Signals)
-		if err != nil {
-			return nil, err
+// outdated are the states of an account whose latest bookings may be missing. An income that was not
+// read yet would cause a false alert.
+var outdated = []string{"expired", "disconnected", "never_synced", "stale", "incomplete"}
+
+// leftover compares what the card of the overview shows. The mark names the currency and the month
+// name of the period, so each period is announced once.
+func leftover(in Input, below *big.Rat) (out []string) {
+	for key, a := range in.Accounts {
+		share, ok := new(big.Rat).SetString(a.MySharePercent)
+		state := in.Availability[key]
+		if overview.Default(a, state) && ok && share.Sign() > 0 && (a.DepotFailed || slices.Contains(outdated, state.Availability)) {
+			return nil
 		}
 	}
-	var out []string
-	for _, c := range totals {
-		if c.Remaining != nil && c.Remaining.Cmp(below) < 0 {
-			out = append(out, c.Code+":"+in.Today.Format("2006-01"))
+	for _, l := range in.Overview.Left {
+		if l.Remaining != nil && !l.Excluded && l.Remaining.Cmp(below) < 0 {
+			out = append(out, l.Currency+":"+in.Overview.Chosen.Month)
 		}
 	}
-	return out, nil
+	return out
 }

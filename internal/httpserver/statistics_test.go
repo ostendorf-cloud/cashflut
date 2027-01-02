@@ -432,7 +432,7 @@ func TestStatisticsRefusals(t *testing.T) {
 	p.refused(http.MethodGet, strings.Replace(list, "person", "household", 1), nil, 404, "not_found")
 	eleven := strings.Repeat("&category_id="+uuid.NewString(), 11)
 	for _, path := range []string{
-		"/v1/statistics?view=person", "/v1/statistics?month=" + chosen, "/v1/statistics?view=all&month=" + chosen,
+		"/v1/statistics?view=person&period=month", "/v1/statistics?month=" + chosen, "/v1/statistics?view=all&month=" + chosen,
 		"/v1/statistics?view=person&month=2025-13", "/v1/statistics?view=person&month=2025-6",
 		"/v1/statistics?view=person&month=0000-01",
 		"/v1/statistics/transactions?view=person&currency=EUR&figure=spending&from=2025-06",

@@ -10,6 +10,7 @@ import { deflateSync, crc32 } from 'node:zlib'
 import { sameAmount } from '../app/utils/amount.ts'
 import { matches, rulesPicture, sorted } from './mock-rules.ts'
 import { amountChange } from '../app/utils/overview.ts'
+import { monthDays, nextDay } from '../app/utils/period.ts'
 import type { Schemas } from '../../../packages/api-client/src/index.ts'
 import {
   accounts,
@@ -164,6 +165,60 @@ async function read(request: IncomingMessage): Promise<Record<string, unknown>> 
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
+const before = (day: string) => new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10)
+
+/** The days of a named period. A salary comes on the 28th and pays for the month after it. */
+function daysOf(month: string) {
+  if (settings.horizon !== 'salary') return monthDays(month)
+  return { from: `${before(`${month}-01`).slice(0, 7)}-28`, to: before(`${month}-28`) }
+}
+
+function periodOf(chosen: string | null): Schemas['ReportPeriod'] {
+  const calendar = today().slice(0, 7)
+  const running = today() > daysOf(calendar).to ? nextDay(monthDays(calendar).to).slice(0, 7) : calendar
+  const month = chosen && chosen < running ? chosen : running
+  const days = daysOf(month)
+  return {
+    kind: settings.horizon === 'salary' ? 'salary' : 'month',
+    month,
+    running_month: running,
+    ...days,
+    fallback: false,
+    late: false,
+    ...(month === running
+      ? { days_left: Math.round((Date.parse(nextDay(days.to)) - Date.parse(today())) / 86400000) }
+      : {}),
+  }
+}
+
+/** The saved income as the panel of the period offers it. */
+function salaries(): Schemas['SalaryChoice'][] {
+  const kept = settings
+  settings = { ...kept, horizon: 'salary' }
+  const { from, to } = periodOf(null)
+  settings = kept
+  return receipts
+    .filter((row) => !row.estimate)
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      currency: 'EUR',
+      amount: row.amount,
+      received_on: from,
+      from,
+      to,
+    }))
+}
+
+/** What is still to come in the demo data. */
+function openPayments(account_id: string, due: string) {
+  return [
+    { kind: 'income', name: 'Refund', amount: '65.00' },
+    { kind: 'payment', name: 'Rent', amount: '-450.00' },
+    { kind: 'payment', name: 'Electricity', amount: '-84.00' },
+    { kind: 'saving', name: 'Fund', amount: '-50.00' },
+  ].map((line, index) => ({ ...line, account_id, target_id: id(410 + index), currency: 'EUR', due }))
+}
 
 /** The preview of a CSV file: the date format is left for the person to choose. */
 function previewOf(body: Record<string, unknown>) {
@@ -217,11 +272,12 @@ function previewOf(body: Record<string, unknown>) {
   }
 }
 
-function recipientPayments(name: string, view: string, month: string) {
+function recipientPayments(name: string, view: string, days: { from: string; to: string }) {
   const payments = state.transactions.filter(
     (t) =>
       t.counterparty_name === name &&
-      t.booking_date.startsWith(month) &&
+      t.booking_date >= days.from &&
+      t.booking_date <= days.to &&
       t.currency === 'EUR' &&
       t.amount.startsWith('-') &&
       state.accounts.some(
@@ -746,6 +802,29 @@ function act(action: string) {
     receipts = action === 'joint-only' ? [joint] : [...receipts, joint]
   }
   if (action === 'contributions') counting = 'contributions'
+  if (action === 'salary') {
+    const account = state.accounts[0]!
+    receipts = [
+      {
+        id: id(753),
+        account_id: account.id,
+        account: account.name,
+        category: '',
+        name: 'Example Employer',
+        currency: 'EUR',
+        amount: '2900.00',
+        monthly: '2900.00',
+        full_amount: '2900.00',
+        interval: 'monthly',
+        next_due_on: nextDay(daysOf(today().slice(0, 7)).to),
+        estimate: false,
+        saving: false,
+        counterparty_name: 'Example Employer',
+        counterparty_iban: '',
+      },
+    ]
+  }
+  if (action === 'by-salary') settings = { horizon: 'salary', salary_income_id: id(753), choices: [] }
   if (action === 'shared-income') {
     const account = state.accounts.find((a) => a.id === id(103))!
     const income: Schemas['RecurringRow'] = {
@@ -1392,7 +1471,8 @@ createServer(async (request, response) => {
     })
   }
   if (resource === 'overview') {
-    const month = url.searchParams.get('month')!
+    const period = periodOf(url.searchParams.get('month'))
+    const month = period.month
     const view = url.searchParams.get('view') === 'household' ? 'household' : 'person'
     const accountId = url.searchParams.get('account_id')
     const figures = statisticsOf(view, month).currencies[0]
@@ -1400,7 +1480,7 @@ createServer(async (request, response) => {
       (!accountId || id === accountId) &&
       state.accounts.some((a) => a.id === id && (view === 'person' || a.space.id === householdSpace.id))
     const rows = state.transactions.filter(
-      (row) => visible(row.account_id) && row.booking_date.startsWith(month),
+      (row) => visible(row.account_id) && row.booking_date >= period.from && row.booking_date <= period.to,
     )
     const next = [
       ...state.contracts
@@ -1423,7 +1503,7 @@ createServer(async (request, response) => {
       .sort((a, b) => a.next_due_on.localeCompare(b.next_due_on))
       .slice(0, 4)
       .map((r) => ({ ...r, target_id: r.id, due: r.next_due_on }))
-    const example = !accountId && view === 'person' && month === today().slice(0, 7)
+    const example = !accountId && view === 'person' && month === period.running_month
     const income = example
       ? '2965.00'
       : rows
@@ -1434,7 +1514,27 @@ createServer(async (request, response) => {
       : rows.filter((r) => r.amount.startsWith('-')).reduce((n, r) => amountChange(n, r.amount), '0.00')
     const saved = example ? '300.00' : '0.00'
     const account = state.accounts[0]
+    const open = month === period.running_month && (settings.include_open ?? true)
+    const lines = example && open && account ? openPayments(account.id, period.to) : []
+    const due = (kinds: string[]) => lines.filter((line) => kinds.includes(line.kind))
+    const add = (rows: { amount: string }[], start = '0.00') =>
+      rows.reduce((sum, row) => amountChange(sum, row.amount), start)
+    const incomeOpen = add(due(['income'])).replace('-', '')
+    const costsOpen = add(due(['payment']))
+    const savingOpen = add(due(['saving']))
+    const savingTotal = amountChange(saved, '-' + savingOpen)
+    const left = [spending, costsOpen, savingTotal].reduce(
+      amountChange,
+      amountChange(income, '-' + incomeOpen),
+    )
     return send(response, 200, {
+      period,
+      open: lines,
+      period_choices: {
+        from: monthDays(today().slice(0, 7)).from,
+        to: monthDays(today().slice(0, 7)).to,
+        salaries: salaries(),
+      },
       settings,
       monthly:
         account && (example || rows.length)
@@ -1445,6 +1545,20 @@ createServer(async (request, response) => {
                 spending,
                 saved,
                 remainder: amountChange(amountChange(income, spending), saved),
+                ...(open
+                  ? {
+                      income_open: incomeOpen,
+                      income_open_count: due(['income']).length,
+                      costs_open: costsOpen,
+                      costs_open_count: due(['payment']).length,
+                      saving_open: savingOpen,
+                    }
+                  : {}),
+                saving_total: savingTotal,
+                left,
+                ...(period.days_left && !left.startsWith('-')
+                  ? { per_day: (Math.floor((Number(left) * 100) / period.days_left) / 100).toFixed(2) }
+                  : {}),
                 categories: example ? (figures?.categories ?? []) : [],
               },
             ]
@@ -1725,16 +1839,15 @@ createServer(async (request, response) => {
     const view = url.searchParams.get('view') as 'person' | 'household'
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
-    return send(
-      response,
-      200,
-      netWorthOf(
+    return send(response, 200, {
+      ...netWorthOf(
         view,
-        url.searchParams.get('month')!,
+        url.searchParams.get('month') ?? periodOf(null).month,
         state.accounts,
         url.searchParams.get('all') === 'true',
       ),
-    )
+      ...(url.searchParams.has('period') ? { period: periodOf(url.searchParams.get('month')) } : {}),
+    })
   }
 
   if (resource === 'recipient-groups') {
@@ -1757,9 +1870,13 @@ createServer(async (request, response) => {
     if (!transaction) return problem(response, 404, 'not_found')
     const group = personalGroups[0]
     const month = url.searchParams.get('to')!
+    const from = url.searchParams.get('from')!
     const { items, total: native } =
-      url.searchParams.get('from') === month && url.searchParams.get('side') === 'spending'
-        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, month)
+      from >= before(`${month}-01`).slice(0, 7) && url.searchParams.get('side') === 'spending'
+        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, {
+            from: monthDays(from).from,
+            to: monthDays(month).to,
+          })
         : { items: [{ transaction, counted_amount: transaction.amount }], total: transaction.amount }
     const total =
       url.searchParams.get('reporting') === 'EUR' && 'amount_eur' in transaction
@@ -1781,15 +1898,25 @@ createServer(async (request, response) => {
     if (view === 'household' && !state.household) return problem(response, 404, 'not_found')
     if (failing) return problem(response, 500, 'internal')
     if (!item) {
-      const month = query.get('month')!
-      if (reports) return send(response, 200, reportStatistics(state, view, month))
-      const figures = statisticsOf(view, month)
+      const period = periodOf(query.get('month'))
+      const month = period.month
+      const named = <T extends Schemas['Statistics']>(report: T) => ({
+        ...report,
+        period,
+        currencies: report.currencies.map((entry) => ({
+          ...entry,
+          months: entry.months.map((row) => ({ ...row, ...daysOf(row.month) })),
+          balances: entry.balances.map((row) => ({ ...row, ...daysOf(row.month) })),
+        })),
+      })
+      if (reports) return send(response, 200, named(reportStatistics(state, view, month)))
+      const figures = named(statisticsOf(view, month))
       const name = 'Green Grocer'
-      const { items, total } = recipientPayments(name, view, month)
+      const { items, total } = recipientPayments(name, view, daysOf(month))
       const currency = figures.currencies[0]!
       currency.counterparties = ['Green Grocer', 'City Utilities', 'Corner Bakery']
         .flatMap((name) => {
-          const group = recipientPayments(name, view, month)
+          const group = recipientPayments(name, view, daysOf(month))
           return group.items.length ? [{ name, spent: group.total.slice(1) }] : []
         })
         .sort((a, b) => b.spent.localeCompare(a.spent, 'en', { numeric: true }))
@@ -1802,8 +1929,10 @@ createServer(async (request, response) => {
     }
     if (reports) return send(response, 200, page(reportList(state, view, query)))
     const name = query.get('counterparty')
-    if (name && query.get('from') === query.get('to'))
-      return send(response, 200, page(recipientPayments(name, view, query.get('from')!).items))
+    if (name && query.get('from') === query.get('to')) {
+      const days = (query.has('period') ? daysOf : monthDays)(query.get('from')!)
+      return send(response, 200, page(recipientPayments(name, view, days).items))
+    }
     // A few of the stored transactions stand for those behind any figure: money out for spending.
     const spent = query.get('figure') === 'spending'
     const unsorted = query.get('unsorted') === 'true'
@@ -2157,6 +2286,7 @@ createServer(async (request, response) => {
       if (failing) return problem(response, 500, 'internal')
       return send(response, 200, {
         ...page(state.budgets),
+        period: periodOf(null),
         monthly: [personalSpace, householdSpace].flatMap((space) => {
           const entries = state.budgets.filter((b) => b.space_id === space.id && b.period === 'monthly')
           const sum = (field: 'amount' | 'available' | 'spent' | 'left') =>

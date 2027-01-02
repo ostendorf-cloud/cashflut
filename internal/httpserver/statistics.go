@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/api/gen"
+	"github.com/ostendorf-cloud/cashflut/internal/contract"
 	"github.com/ostendorf-cloud/cashflut/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/cashflut/internal/fault"
 	"github.com/ostendorf-cloud/cashflut/internal/statistics"
@@ -67,6 +68,25 @@ func toCurrency(c statistics.Currency) gen.StatisticsCurrency {
 	return out
 }
 
+// nameDays adds the days of each period to the courses.
+func nameDays(currencies []gen.StatisticsCurrency, line contract.Timeline) {
+	days := func(month string) (from, to *string) {
+		p, err := line.At(month)
+		if err != nil {
+			return nil, nil
+		}
+		return contractDay(p.From), contractDay(p.To)
+	}
+	for _, c := range currencies {
+		for i := range c.Months {
+			c.Months[i].From, c.Months[i].To = days(c.Months[i].Month)
+		}
+		for i := range c.Balances {
+			c.Balances[i].From, c.Balances[i].To = days(c.Balances[i].Month)
+		}
+	}
+}
+
 func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObject) (gen.GetStatisticsResponseObject, error) {
 	leave, err := a.turn(ctx, a.limits.statistics, userFrom(ctx).ID)
 	if err != nil {
@@ -77,11 +97,19 @@ func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObjec
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.Reporting != nil)
+	own, err := periods(ctx, a, p.Period)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetStatistics200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.StatisticsCurrency{}}
+	in, err := a.choose(own, p.Month)
+	if err != nil {
+		return nil, err
+	}
+	currencies, err := a.Statistics.Report(ctx, userFrom(ctx).ID, string(p.View), in, p.Reporting != nil)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.GetStatistics200JSONResponse{View: p.View, Month: in.Chosen.Month, Currencies: []gen.StatisticsCurrency{}}
 	if p.Reporting != nil {
 		out.ExcludedBookings = new(int)
 	}
@@ -98,6 +126,10 @@ func (a *api) GetStatistics(ctx context.Context, r gen.GetStatisticsRequestObjec
 		}
 		out.Currencies = append(out.Currencies, toCurrency(c))
 	}
+	if own != nil {
+		out.Period = toPeriod(in)
+		nameDays(out.Currencies, in.Periods)
+	}
 	return out, nil
 }
 
@@ -111,10 +143,17 @@ func (a *api) ListStatisticsTransactions(ctx context.Context, r gen.ListStatisti
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
+	own, err := periods(ctx, a, p.Period)
+	if err != nil {
+		return nil, err
+	}
 	f := statistics.Filter{
 		ReportEUR: p.Reporting != nil, BudgetID: p.BudgetId,
 		View: string(p.View), Currency: p.Currency, Figure: string(p.Figure), From: p.From, To: p.To,
 		Unsorted: p.Unsorted != nil && *p.Unsorted, Counterparty: p.Counterparty, SpaceID: p.SpaceId, AccountID: p.AccountId, Limit: p.Limit, Cursor: p.Cursor,
+	}
+	if own != nil {
+		f.Periods = *own
 	}
 	if p.CategoryId != nil {
 		f.CategoryIDs = *p.CategoryId
@@ -201,11 +240,26 @@ func (a *api) GetNetWorth(ctx context.Context, r gen.GetNetWorthRequestObject) (
 	if p.Reporting != nil && !p.Reporting.Valid() {
 		return nil, fault.Invalid
 	}
-	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), p.Month, p.All != nil && *p.All, p.Reporting != nil)
+	all := p.All != nil && *p.All
+	if all && p.Period != nil {
+		return nil, fault.Invalid
+	}
+	own, err := periods(ctx, a, p.Period)
 	if err != nil {
 		return nil, err
 	}
-	out := gen.GetNetWorth200JSONResponse{View: p.View, Month: p.Month, Currencies: []gen.NetWorthCurrency{}}
+	in, err := a.choose(own, p.Month)
+	if err != nil {
+		return nil, err
+	}
+	currencies, unknown, err := a.Statistics.WorthReport(ctx, userFrom(ctx).ID, string(p.View), in, all, p.Reporting != nil)
+	if err != nil {
+		return nil, err
+	}
+	out := gen.GetNetWorth200JSONResponse{View: p.View, Month: in.Chosen.Month, Currencies: []gen.NetWorthCurrency{}}
+	if own != nil {
+		out.Period = toPeriod(in)
+	}
 	for _, c := range currencies {
 		out.Currencies = append(out.Currencies, toNetWorthCurrency(c))
 	}

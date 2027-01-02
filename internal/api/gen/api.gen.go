@@ -1144,16 +1144,16 @@ func (e OverviewLineKind) Valid() bool {
 
 // Defines values for OverviewSettingsHorizon.
 const (
-	MonthEnd OverviewSettingsHorizon = "month_end"
-	Salary   OverviewSettingsHorizon = "salary"
+	OverviewSettingsHorizonMonthEnd OverviewSettingsHorizon = "month_end"
+	OverviewSettingsHorizonSalary   OverviewSettingsHorizon = "salary"
 )
 
 // Valid indicates whether the value is a known member of the OverviewSettingsHorizon enum.
 func (e OverviewSettingsHorizon) Valid() bool {
 	switch e {
-	case MonthEnd:
+	case OverviewSettingsHorizonMonthEnd:
 		return true
-	case Salary:
+	case OverviewSettingsHorizonSalary:
 		return true
 	default:
 		return false
@@ -1625,6 +1625,24 @@ func (e RecurringRowIntervalUnit) Valid() bool {
 	}
 }
 
+// Defines values for ReportPeriodKind.
+const (
+	ReportPeriodKindMonth  ReportPeriodKind = "month"
+	ReportPeriodKindSalary ReportPeriodKind = "salary"
+)
+
+// Valid indicates whether the value is a known member of the ReportPeriodKind enum.
+func (e ReportPeriodKind) Valid() bool {
+	switch e {
+	case ReportPeriodKindMonth:
+		return true
+	case ReportPeriodKindSalary:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SavedIncomeIntervalUnit.
 const (
 	SavedIncomeIntervalUnitMonth SavedIncomeIntervalUnit = "month"
@@ -1988,6 +2006,21 @@ func (e ValuationSource) Valid() bool {
 	}
 }
 
+// Defines values for Period.
+const (
+	PeriodOwn Period = "own"
+)
+
+// Valid indicates whether the value is a known member of the Period enum.
+func (e Period) Valid() bool {
+	switch e {
+	case PeriodOwn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Reporting.
 const (
 	ReportingEUR Reporting = "EUR"
@@ -2042,6 +2075,51 @@ const (
 func (e ListBudgetsParamsReporting) Valid() bool {
 	switch e {
 	case ListBudgetsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListBudgetsParamsPeriod.
+const (
+	ListBudgetsParamsPeriodOwn ListBudgetsParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the ListBudgetsParamsPeriod enum.
+func (e ListBudgetsParamsPeriod) Valid() bool {
+	switch e {
+	case ListBudgetsParamsPeriodOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateBudgetParamsPeriod.
+const (
+	CreateBudgetParamsPeriodOwn CreateBudgetParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the CreateBudgetParamsPeriod enum.
+func (e CreateBudgetParamsPeriod) Valid() bool {
+	switch e {
+	case CreateBudgetParamsPeriodOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateBudgetParamsPeriod.
+const (
+	UpdateBudgetParamsPeriodOwn UpdateBudgetParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the UpdateBudgetParamsPeriod enum.
+func (e UpdateBudgetParamsPeriod) Valid() bool {
+	switch e {
+	case UpdateBudgetParamsPeriodOwn:
 		return true
 	default:
 		return false
@@ -2339,6 +2417,21 @@ func (e GetNetWorthParamsReporting) Valid() bool {
 	}
 }
 
+// Defines values for GetNetWorthParamsPeriod.
+const (
+	GetNetWorthParamsPeriodOwn GetNetWorthParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the GetNetWorthParamsPeriod enum.
+func (e GetNetWorthParamsPeriod) Valid() bool {
+	switch e {
+	case GetNetWorthParamsPeriodOwn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListOpenPurchasesParamsReporting.
 const (
 	ListOpenPurchasesParamsReportingEUR ListOpenPurchasesParamsReporting = "EUR"
@@ -2363,6 +2456,21 @@ const (
 func (e GetOverviewParamsReporting) Valid() bool {
 	switch e {
 	case GetOverviewParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetOverviewParamsPeriod.
+const (
+	GetOverviewParamsPeriodOwn GetOverviewParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the GetOverviewParamsPeriod enum.
+func (e GetOverviewParamsPeriod) Valid() bool {
+	switch e {
+	case GetOverviewParamsPeriodOwn:
 		return true
 	default:
 		return false
@@ -2603,6 +2711,21 @@ func (e GetStatisticsParamsReporting) Valid() bool {
 	}
 }
 
+// Defines values for GetStatisticsParamsPeriod.
+const (
+	GetStatisticsParamsPeriodOwn GetStatisticsParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the GetStatisticsParamsPeriod enum.
+func (e GetStatisticsParamsPeriod) Valid() bool {
+	switch e {
+	case GetStatisticsParamsPeriodOwn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListStatisticsTransactionsParamsReporting.
 const (
 	ListStatisticsTransactionsParamsReportingEUR ListStatisticsTransactionsParamsReporting = "EUR"
@@ -2612,6 +2735,21 @@ const (
 func (e ListStatisticsTransactionsParamsReporting) Valid() bool {
 	switch e {
 	case ListStatisticsTransactionsParamsReportingEUR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListStatisticsTransactionsParamsPeriod.
+const (
+	ListStatisticsTransactionsParamsPeriodOwn ListStatisticsTransactionsParamsPeriod = "own"
+)
+
+// Valid indicates whether the value is a known member of the ListStatisticsTransactionsParamsPeriod enum.
+func (e ListStatisticsTransactionsParamsPeriod) Valid() bool {
+	switch e {
+	case ListStatisticsTransactionsParamsPeriodOwn:
 		return true
 	default:
 		return false
@@ -3663,10 +3801,15 @@ type Budget struct {
 	// Examples: 280.00
 	Expected *string `json:"expected"`
 
-	// From The first month of the running period.
+	// From The first month of the running period, or the month name of the running one with period.
 	//
 	// Examples: 2026-01
 	From string `json:"from"`
+
+	// FromDay First day of the period. Only with period.
+	//
+	// Examples: 2026-12-28
+	FromDay *string `json:"from_day,omitempty"`
 
 	// Id The id.
 	//
@@ -3703,6 +3846,11 @@ type Budget struct {
 	//
 	// Examples: 2026-03
 	To string `json:"to"`
+
+	// ToDay Last day of the period, included. A yearly budget keeps calendar months, up to the running one. Only with period.
+	//
+	// Examples: 2027-01-27
+	ToDay *string `json:"to_day,omitempty"`
 }
 
 // BudgetInput A budget to add.
@@ -3748,6 +3896,9 @@ type BudgetList struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	NextCursor *string `json:"next_cursor"`
+
+	// Period The days that a report covers, and the month name that stands for them.
+	Period *ReportPeriod `json:"period,omitempty"`
 }
 
 // BudgetPeriod The calendar month or the calendar year.
@@ -5074,7 +5225,7 @@ type DataExport struct {
 	// NotificationSettings What a person hears about.
 	NotificationSettings PushSettings `json:"notification_settings"`
 
-	// OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+	// OverviewSettings How a person counts, and the accounts of the available money. New liquid accounts count unless linked to a goal.
 	OverviewSettings *OverviewSettings `json:"overview_settings,omitempty"`
 
 	// PaymentAssignments Payment choices on managed accounts.
@@ -7760,7 +7911,7 @@ type MemberRegistration struct {
 	UserId openapi_types.UUID `json:"user_id"`
 }
 
-// MoneyOverview Money left through month end or the day before the next selected salary.
+// MoneyOverview Booked figures of a month or period with what is left of it, and the available money of the chosen accounts through the cutoff.
 type MoneyOverview struct {
 	// Currencies One breakdown per selected currency, or one combined breakdown in EUR reporting. Missing rates withhold the remainder.
 	Currencies []OverviewCurrency `json:"currencies"`
@@ -7773,7 +7924,7 @@ type MoneyOverview struct {
 	// Defaults Default inclusion of each visible account before individual choices.
 	Defaults []AccountChoice `json:"defaults"`
 
-	// ExcludedBookings Number of distinct counted bookings in the selected month without a valuation in EUR reporting.
+	// ExcludedBookings Number of distinct counted bookings in the selected month or period without a valuation in EUR reporting.
 	//
 	// Examples: 1
 	ExcludedBookings *int `json:"excluded_bookings,omitempty"`
@@ -7789,10 +7940,19 @@ type MoneyOverview struct {
 	// Next Up to four open payments and receipts from today through the next year for the requested view and account.
 	Next *[]OverviewLine `json:"next,omitempty"`
 
+	// Open The payments behind income_open, costs_open and saving_open, by due date. Only with period.
+	Open *[]OverviewLine `json:"open,omitempty"`
+
+	// Period The days that a report covers, and the month name that stands for them.
+	Period *ReportPeriod `json:"period,omitempty"`
+
+	// PeriodChoices The periods a person can choose between.
+	PeriodChoices *PeriodChoices `json:"period_choices,omitempty"`
+
 	// Recent The four latest counted bookings in the requested month, view and account.
 	Recent *[]StatisticsTransaction `json:"recent,omitempty"`
 
-	// Settings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+	// Settings How a person counts, and the accounts of the available money. New liquid accounts count unless linked to a goal.
 	Settings OverviewSettings `json:"settings"`
 
 	// Upcoming Personal occurrences still due this UTC month regardless of the horizon and account choices.
@@ -7811,6 +7971,9 @@ type NetWorth struct {
 	//
 	// Examples: 2026-01
 	Month string `json:"month"`
+
+	// Period The days that a report covers, and the month name that stands for them.
+	Period *ReportPeriod `json:"period,omitempty"`
 
 	// View Whose figures.
 	View StatisticsView `json:"view"`
@@ -8061,6 +8224,11 @@ type OverviewLine struct {
 	// Examples: -450.00
 	Amount *string `json:"amount,omitempty"`
 
+	// CategoryId Saved category of the contract or income, else the one of its latest booking. Only with `period=own`.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
 	// Currency ISO 4217.
 	//
 	// Examples: EUR
@@ -8113,6 +8281,16 @@ type OverviewMonth struct {
 	// Categories Spending by main category for the same month and accounts.
 	Categories []StatisticsSubcategory `json:"categories"`
 
+	// CostsOpen Contracts still to come until the end of the period, overdue ones included. Absent when nothing open counts.
+	//
+	// Examples: 1018.50
+	CostsOpen *string `json:"costs_open,omitempty"`
+
+	// CostsOpenCount How many payments costs_open holds.
+	//
+	// Examples: 6
+	CostsOpenCount *int `json:"costs_open_count,omitempty"`
+
 	// Currency ISO 4217.
 	//
 	// Examples: EUR
@@ -8122,6 +8300,31 @@ type OverviewMonth struct {
 	//
 	// Examples: 2500.00
 	Income string `json:"income"`
+
+	// IncomeOpen Income still to come until the end of the period, estimates included. Absent when nothing open counts.
+	//
+	// Examples: 65.00
+	IncomeOpen *string `json:"income_open,omitempty"`
+
+	// IncomeOpenCount How many payments income_open holds.
+	//
+	// Examples: 1
+	IncomeOpenCount *int `json:"income_open_count,omitempty"`
+
+	// Left Income and income_open minus spending, costs_open and saving_total, each rounded to cents. Absent when a payment has no rate.
+	//
+	// Examples: 842.10
+	Left *string `json:"left,omitempty"`
+
+	// MissingRate A payment or every booking lacks a rate, so left is absent.
+	//
+	// Examples: true
+	MissingRate *bool `json:"missing_rate,omitempty"`
+
+	// PerDay left per remaining day, cut to cents. Absent in a past or late period and when nothing is left.
+	//
+	// Examples: 42.10
+	PerDay *string `json:"per_day,omitempty"`
 
 	// Remainder Income minus spending minus net savings.
 	//
@@ -8133,21 +8336,36 @@ type OverviewMonth struct {
 	// Examples: 200.00
 	Saved string `json:"saved"`
 
+	// SavingOpen Planned savings until the end of the period. Absent when nothing open counts.
+	//
+	// Examples: 100.00
+	SavingOpen *string `json:"saving_open,omitempty"`
+
+	// SavingTotal saved plus saving_open.
+	//
+	// Examples: 300.00
+	SavingTotal *string `json:"saving_total,omitempty"`
+
 	// Spending What was spent.
 	//
 	// Examples: 1800.00
 	Spending string `json:"spending"`
 }
 
-// OverviewSettings Personal horizon and overrides. New liquid accounts count unless linked to a goal.
+// OverviewSettings How a person counts, and the accounts of the available money. New liquid accounts count unless linked to a goal.
 type OverviewSettings struct {
 	// Choices Only overrides.
 	Choices []AccountChoice `json:"choices"`
 
-	// Horizon Salary stops before the next future receipt, falling back to month end.
+	// Horizon salary counts the overview, statistics and budgets from one salary to the next and ends the available money before the next receipt. month_end counts calendar months. Without a usable salary, calendar months apply.
 	//
 	// Examples: month_end
 	Horizon OverviewSettingsHorizon `json:"horizon"`
+
+	// IncludeOpen Count income, contracts and savings still to come. On when never set. A change without it keeps the stored value.
+	//
+	// Examples: true
+	IncludeOpen *bool `json:"include_open,omitempty"`
 
 	// SalaryIncomeId Visible saved income.
 	//
@@ -8155,7 +8373,7 @@ type OverviewSettings struct {
 	SalaryIncomeId *openapi_types.UUID `json:"salary_income_id,omitempty"`
 }
 
-// OverviewSettingsHorizon Salary stops before the next future receipt, falling back to month end.
+// OverviewSettingsHorizon salary counts the overview, statistics and budgets from one salary to the next and ends the available money before the next receipt. month_end counts calendar months. Without a usable salary, calendar months apply.
 //
 // Examples: month_end
 type OverviewSettingsHorizon string
@@ -8317,6 +8535,22 @@ type PendingTransactionList struct {
 	//
 	// Examples: 01970000-0000-7000-8000-000000000001
 	NextCursor *string `json:"next_cursor"`
+}
+
+// PeriodChoices The periods a person can choose between.
+type PeriodChoices struct {
+	// From First day of the running calendar month.
+	//
+	// Examples: 2027-01-01
+	From string `json:"from"`
+
+	// Salaries Monthly income with a share above zero, largest amount in euros first, income without a rate last. The first one is the suggestion.
+	Salaries []SalaryChoice `json:"salaries"`
+
+	// To Last day of the running calendar month.
+	//
+	// Examples: 2027-01-31
+	To string `json:"to"`
 }
 
 // Person A member of a household.
@@ -9796,6 +10030,54 @@ type RepaymentTotal struct {
 	Currency string `json:"currency"`
 }
 
+// ReportPeriod The days that a report covers, and the month name that stands for them.
+type ReportPeriod struct {
+	// DaysLeft Days until the end with today. Absent in a past or late period.
+	//
+	// Examples: 20
+	DaysLeft *int `json:"days_left,omitempty"`
+
+	// Fallback The person counts by salary, but no usable salary is known, so calendar months apply.
+	//
+	// Examples: false
+	Fallback bool `json:"fallback"`
+
+	// From First day, included.
+	//
+	// Examples: 2026-12-28
+	From string `json:"from"`
+
+	// Kind salary counts from one salary to the next. Calendar months before the first known salary are part of it.
+	//
+	// Examples: salary
+	Kind ReportPeriodKind `json:"kind"`
+
+	// Late This is the running period, and its next salary is due but not booked.
+	//
+	// Examples: false
+	Late bool `json:"late"`
+
+	// Month The name of this period.
+	//
+	// Examples: 2027-01
+	Month string `json:"month"`
+
+	// RunningMonth The name of the running period. It can be one month ahead of the calendar.
+	//
+	// Examples: 2027-01
+	RunningMonth string `json:"running_month"`
+
+	// To Last day, included. The day before the next salary for the running period, today when that salary is late.
+	//
+	// Examples: 2027-01-27
+	To string `json:"to"`
+}
+
+// ReportPeriodKind salary counts from one salary to the next. Calendar months before the first known salary are part of it.
+//
+// Examples: salary
+type ReportPeriodKind string
+
 // ReviewedAllocation One incoming payment.
 type ReviewedAllocation struct {
 	// Parts The purchases covered by the payment.
@@ -9835,6 +10117,44 @@ type ReviewedPart struct {
 	//
 	// Examples: Rail
 	Recipient string `json:"recipient"`
+}
+
+// SalaryChoice Income that can start a period.
+type SalaryChoice struct {
+	// Amount Amount of the last booking. Absent without one.
+	//
+	// Examples: 2900.00
+	Amount *string `json:"amount,omitempty"`
+
+	// Currency ISO 4217.
+	//
+	// Examples: EUR
+	Currency string `json:"currency"`
+
+	// From First day of the running period with this income. Absent when it starts no period.
+	//
+	// Examples: 2026-12-28
+	From *string `json:"from,omitempty"`
+
+	// Id The recurring income.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name.
+	//
+	// Examples: Example Ltd
+	Name string `json:"name"`
+
+	// ReceivedOn Day of the last booking. Absent without one.
+	//
+	// Examples: 2026-12-28
+	ReceivedOn *string `json:"received_on,omitempty"`
+
+	// To Last day of the running period with this income. Absent when it starts no period.
+	//
+	// Examples: 2027-01-27
+	To *string `json:"to,omitempty"`
 }
 
 // SavedIncome Original entries before following bookings.
@@ -10088,6 +10408,9 @@ type Statistics struct {
 	// Examples: 2026-01
 	Month string `json:"month"`
 
+	// Period The days that a report covers, and the month name that stands for them.
+	Period *ReportPeriod `json:"period,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `json:"view"`
 }
@@ -10114,10 +10437,20 @@ type StatisticsBalance struct {
 	// Examples: false
 	Computed bool `json:"computed"`
 
+	// From First day of the period. Only with period.
+	//
+	// Examples: 2026-12-28
+	From *string `json:"from,omitempty"`
+
 	// Month The month.
 	//
 	// Examples: 2026-01
 	Month string `json:"month"`
+
+	// To Last day of the period, included. Only with period.
+	//
+	// Examples: 2027-01-27
+	To *string `json:"to,omitempty"`
 }
 
 // StatisticsCategory The spending of a main category.
@@ -10195,6 +10528,11 @@ type StatisticsFigure string
 
 // StatisticsMonth The figures of one month.
 type StatisticsMonth struct {
+	// From First day of the period. Only with period.
+	//
+	// Examples: 2026-12-28
+	From *string `json:"from,omitempty"`
+
 	// Income What came in.
 	//
 	// Examples: 2500.00
@@ -10224,6 +10562,11 @@ type StatisticsMonth struct {
 	//
 	// Examples: 1800.00
 	Spending string `json:"spending"`
+
+	// To Last day of the period, included. Only with period.
+	//
+	// Examples: 2027-01-27
+	To *string `json:"to,omitempty"`
 }
 
 // StatisticsRecipient One of the largest recipients on either side.
@@ -10996,6 +11339,9 @@ type Cursor = string
 // Limit defines model for Limit.
 type Limit = int
 
+// Period defines model for Period.
+type Period string
+
 // Reporting defines model for Reporting.
 type Reporting string
 
@@ -11121,6 +11467,9 @@ type ListBudgetsParams struct {
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
 	Reporting *ListBudgetsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
 
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *ListBudgetsParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+
 	// SpaceId Only the budgets of this space.
 	SpaceId *openapi_types.UUID `form:"space_id,omitempty" json:"space_id,omitempty"`
 
@@ -11133,6 +11482,27 @@ type ListBudgetsParams struct {
 
 // ListBudgetsParamsReporting defines parameters for ListBudgets.
 type ListBudgetsParamsReporting string
+
+// ListBudgetsParamsPeriod defines parameters for ListBudgets.
+type ListBudgetsParamsPeriod string
+
+// CreateBudgetParams defines parameters for CreateBudget.
+type CreateBudgetParams struct {
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *CreateBudgetParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+}
+
+// CreateBudgetParamsPeriod defines parameters for CreateBudget.
+type CreateBudgetParamsPeriod string
+
+// UpdateBudgetParams defines parameters for UpdateBudget.
+type UpdateBudgetParams struct {
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *UpdateBudgetParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+}
+
+// UpdateBudgetParamsPeriod defines parameters for UpdateBudget.
+type UpdateBudgetParamsPeriod string
 
 // ListCategoriesParams defines parameters for ListCategories.
 type ListCategoriesParams struct {
@@ -11430,18 +11800,24 @@ type GetNetWorthParams struct {
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
 	Reporting *GetNetWorthParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
 
-	// All Include history from the first record instead of the last thirteen months.
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *GetNetWorthParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+
+	// All Include history from the first record instead of the last thirteen months. Not together with period.
 	All *bool `form:"all,omitempty" json:"all,omitempty"`
 
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
-	// Month The chosen month.
-	Month string `form:"month" json:"month"`
+	// Month The chosen month. Defaults to the running period.
+	Month *string `form:"month,omitempty" json:"month,omitempty"`
 }
 
 // GetNetWorthParamsReporting defines parameters for GetNetWorth.
 type GetNetWorthParamsReporting string
+
+// GetNetWorthParamsPeriod defines parameters for GetNetWorth.
+type GetNetWorthParamsPeriod string
 
 // ListOpenPurchasesParams defines parameters for ListOpenPurchases.
 type ListOpenPurchasesParams struct {
@@ -11463,7 +11839,10 @@ type GetOverviewParams struct {
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
 	Reporting *GetOverviewParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
 
-	// Month UTC calendar month for booked figures, including the first and last day. Defaults to this month.
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *GetOverviewParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+
+	// Month Month of the booked figures, including the first and last day. Defaults to the running period.
 	Month *string `form:"month,omitempty" json:"month,omitempty"`
 
 	// View Personal shares by default, or full household amounts.
@@ -11475,6 +11854,9 @@ type GetOverviewParams struct {
 
 // GetOverviewParamsReporting defines parameters for GetOverview.
 type GetOverviewParamsReporting string
+
+// GetOverviewParamsPeriod defines parameters for GetOverview.
+type GetOverviewParamsPeriod string
 
 // ListPendingTransactionsParams defines parameters for ListPendingTransactions.
 type ListPendingTransactionsParams struct {
@@ -11700,15 +12082,21 @@ type GetStatisticsParams struct {
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
 	Reporting *GetStatisticsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
 
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *GetStatisticsParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
+
 	// View Whose figures.
 	View StatisticsView `form:"view" json:"view"`
 
-	// Month The chosen month.
-	Month string `form:"month" json:"month"`
+	// Month The chosen month. Defaults to the running period.
+	Month *string `form:"month,omitempty" json:"month,omitempty"`
 }
 
 // GetStatisticsParamsReporting defines parameters for GetStatistics.
 type GetStatisticsParamsReporting string
+
+// GetStatisticsParamsPeriod defines parameters for GetStatistics.
+type GetStatisticsParamsPeriod string
 
 // ListStatisticsTransactionsParams defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParams struct {
@@ -11717,6 +12105,9 @@ type ListStatisticsTransactionsParams struct {
 
 	// Reporting Request EUR valuations across all matching currencies. Omit for native amounts only.
 	Reporting *ListStatisticsTransactionsParamsReporting `form:"reporting,omitempty" json:"reporting,omitempty"`
+
+	// Period Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months.
+	Period *ListStatisticsTransactionsParamsPeriod `form:"period,omitempty" json:"period,omitempty"`
 
 	// AccountId Only bookings on this visible account. Omit for all accounts in the view.
 	AccountId *openapi_types.UUID `form:"account_id,omitempty" json:"account_id,omitempty"`
@@ -11757,6 +12148,9 @@ type ListStatisticsTransactionsParams struct {
 
 // ListStatisticsTransactionsParamsReporting defines parameters for ListStatisticsTransactions.
 type ListStatisticsTransactionsParamsReporting string
+
+// ListStatisticsTransactionsParamsPeriod defines parameters for ListStatisticsTransactions.
+type ListStatisticsTransactionsParamsPeriod string
 
 // ListTaxKindsParams defines parameters for ListTaxKinds.
 type ListTaxKindsParams struct {
@@ -12187,13 +12581,13 @@ type ServerInterface interface {
 	ListBudgets(w http.ResponseWriter, r *http.Request, params ListBudgetsParams)
 	// CreateBudget Add a budget
 	// (POST /v1/budgets)
-	CreateBudget(w http.ResponseWriter, r *http.Request)
+	CreateBudget(w http.ResponseWriter, r *http.Request, params CreateBudgetParams)
 	// DeleteBudget Delete a budget
 	// (DELETE /v1/budgets/{id})
 	DeleteBudget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// UpdateBudget Change a budget
 	// (PUT /v1/budgets/{id})
-	UpdateBudget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	UpdateBudget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateBudgetParams)
 	// ListCategories The categories
 	// (GET /v1/categories)
 	ListCategories(w http.ResponseWriter, r *http.Request, params ListCategoriesParams)
@@ -13810,6 +14204,19 @@ func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "space_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "space_id", r.URL.Query(), &params.SpaceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -13863,8 +14270,27 @@ func (siw *ServerInterfaceWrapper) ListBudgets(w http.ResponseWriter, r *http.Re
 // CreateBudget operation middleware
 func (siw *ServerInterfaceWrapper) CreateBudget(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateBudgetParams
+
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CreateBudget(w, r)
+		siw.Handler.CreateBudget(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13915,8 +14341,24 @@ func (siw *ServerInterfaceWrapper) UpdateBudget(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateBudgetParams
+
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.UpdateBudget(w, r, id)
+		siw.Handler.UpdateBudget(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16340,6 +16782,19 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "all" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
@@ -16366,9 +16821,9 @@ func (siw *ServerInterfaceWrapper) GetNetWorth(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// ------------- Required query parameter "month" -------------
+	// ------------- Optional query parameter "month" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -16467,6 +16922,19 @@ func (siw *ServerInterfaceWrapper) GetOverview(w http.ResponseWriter, r *http.Re
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
 		}
 		return
 	}
@@ -18215,6 +18683,19 @@ func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
+		}
+		return
+	}
+
 	// ------------- Required query parameter "view" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, true, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
@@ -18228,9 +18709,9 @@ func (siw *ServerInterfaceWrapper) GetStatistics(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// ------------- Required query parameter "month" -------------
+	// ------------- Optional query parameter "month" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "month", r.URL.Query(), &params.Month, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
@@ -18283,6 +18764,19 @@ func (siw *ServerInterfaceWrapper) ListStatisticsTransactions(w http.ResponseWri
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "reporting"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "reporting", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "period" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period", r.URL.Query(), &params.Period, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period", Err: err})
 		}
 		return
 	}
@@ -22738,7 +23232,8 @@ func (response ListBudgets429ApplicationProblemPlusJSONResponse) VisitListBudget
 }
 
 type CreateBudgetRequestObject struct {
-	Body *CreateBudgetJSONRequestBody
+	Params CreateBudgetParams
+	Body   *CreateBudgetJSONRequestBody
 }
 
 type CreateBudgetResponseObject interface {
@@ -22920,8 +23415,9 @@ func (response DeleteBudget429ApplicationProblemPlusJSONResponse) VisitDeleteBud
 }
 
 type UpdateBudgetRequestObject struct {
-	Id   openapi_types.UUID `json:"id"`
-	Body *UpdateBudgetJSONRequestBody
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateBudgetParams
+	Body   *UpdateBudgetJSONRequestBody
 }
 
 type UpdateBudgetResponseObject interface {
@@ -37132,8 +37628,10 @@ func (sh *strictHandler) ListBudgets(w http.ResponseWriter, r *http.Request, par
 }
 
 // CreateBudget operation middleware
-func (sh *strictHandler) CreateBudget(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) CreateBudget(w http.ResponseWriter, r *http.Request, params CreateBudgetParams) {
 	var request CreateBudgetRequestObject
+
+	request.Params = params
 
 	var body CreateBudgetJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -37189,10 +37687,11 @@ func (sh *strictHandler) DeleteBudget(w http.ResponseWriter, r *http.Request, id
 }
 
 // UpdateBudget operation middleware
-func (sh *strictHandler) UpdateBudget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) UpdateBudget(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateBudgetParams) {
 	var request UpdateBudgetRequestObject
 
 	request.Id = id
+	request.Params = params
 
 	var body UpdateBudgetJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {

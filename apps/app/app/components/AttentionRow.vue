@@ -5,8 +5,9 @@ import type { Category } from '@cashflut/api-client'
 defineProps<{ mark?: Pick<Category, 'icon' | 'color'>; title: string; detail: string }>()
 </script>
 <template>
-  <span class="flex items-center gap-3 border-b py-3">
-    <CategoryMark :mark="mark ?? {}" /><span class="min-w-0 flex-1 wrap-anywhere"
+  <span class="flex items-center gap-3 py-3">
+    <slot name="mark"><CategoryMark large :mark="mark ?? {}" /></slot
+    ><span class="min-w-0 flex-1 wrap-anywhere"
       ><span class="block font-medium">{{ title }}</span>
       <span class="block text-sm text-muted-foreground">{{ detail }}</span></span
     ><ChevronRight aria-hidden="true" class="size-4 text-muted-foreground" />

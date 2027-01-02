@@ -3,13 +3,14 @@
 package alert_test
 
 import (
+	"cmp"
 	"fmt"
 	"math/big"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/go-cmp/cmp"
+	gocmp "github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/cashflut/internal/alert"
@@ -18,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/cashflut/internal/goal"
 	"github.com/ostendorf-cloud/cashflut/internal/interest"
 	"github.com/ostendorf-cloud/cashflut/internal/overview"
+	"github.com/ostendorf-cloud/cashflut/internal/statistics"
 )
 
 const today = "2026-06-20"
@@ -131,7 +133,7 @@ func TestUnusualCharge(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if diff := cmp.Diff(tc.want, due(t, tc.rows, alert.Wanted{Unusual: &before})); diff != "" {
+			if diff := gocmp.Diff(tc.want, due(t, tc.rows, alert.Wanted{Unusual: &before})); diff != "" {
 				t.Error(diff)
 			}
 		})
@@ -180,57 +182,54 @@ func TestDoubleCharge(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if diff := cmp.Diff(tc.want, due(t, tc.rows, alert.Wanted{Double: &before})); diff != "" {
+			if diff := gocmp.Diff(tc.want, due(t, tc.rows, alert.Wanted{Double: &before})); diff != "" {
 				t.Error(diff)
 			}
 		})
 	}
 }
 
-// account has the balance and the share of the person.
-func account(kind, currency, balance, share string) sqlcgen.ListAccountsRow {
-	return sqlcgen.ListAccountsRow{Kind: kind, Currency: currency, MyBalance: balance, MySharePercent: share}
-}
-
-func payment(account int, amount string) contract.Payment {
-	return contract.Payment{AccountID: id(account), Currency: "EUR", Amount: rat(amount)}
-}
-
 func TestLowLeftover(t *testing.T) {
 	t.Parallel()
-	euro := []string{"EUR:2026-06"}
+	month := contract.Period{Month: "2026-07", From: day("2026-06-28"), To: day("2026-07-27")}
+	eur := func(amount string) overview.Left { return overview.Left{Currency: "EUR", Remaining: rat(amount)} }
 	for name, tc := range map[string]struct {
-		accounts         []sqlcgen.ListAccountsRow
-		income, payments []contract.Payment
-		below            string
-		want             []string
+		left                []overview.Left
+		kind, share, status string
+		earmarked, failed   bool
+		below               string
+		want                []string
 	}{
-		"exactly the amount":                             {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "100", "100")}, below: "100"},
-		"a cent less":                                    {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "99.99", "100")}, below: "100", want: euro},
-		"payments and income":                            {accounts: []sqlcgen.ListAccountsRow{account("card", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150.01")}, below: "0", want: euro},
-		"income keeps it at 0":                           {accounts: []sqlcgen.ListAccountsRow{account("cash", "EUR", "50", "100")}, income: []contract.Payment{payment(0, "100")}, payments: []contract.Payment{payment(0, "150")}, below: "0"},
-		"savings do not count":                           {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("savings", "EUR", "1000", "100")}, payments: []contract.Payment{payment(0, "2"), payment(1, "0")}, income: []contract.Payment{payment(1, "1000")}, below: "0", want: euro},
-		"fixed term excludes income and balance":         {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("fixed_term", "EUR", "100", "100")}, income: []contract.Payment{payment(1, "100")}, below: "2", want: euro},
-		"fixed term excludes payments":                   {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("fixed_term", "EUR", "0", "100")}, payments: []contract.Payment{payment(1, "100")}, below: "0"},
-		"a share of nothing":                             {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "", "0")}, below: "100"},
-		"a missing balance":                              {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "1", "100"), account("card", "EUR", "", "50"), account("current", "USD", "1", "100")}, below: "100", want: []string{"USD:2026-06"}},
-		"payment in another currency of another account": {accounts: []sqlcgen.ListAccountsRow{account("current", "USD", "50", "100"), account("current", "EUR", "5", "100")}, payments: []contract.Payment{payment(0, "10")}, below: "0"},
-		"two currencies, one below":                      {accounts: []sqlcgen.ListAccountsRow{account("current", "EUR", "500", "100"), account("current", "USD", "50", "100")}, below: "100", want: []string{"USD:2026-06"}},
+		"exactly the amount":      {left: []overview.Left{eur("100")}, below: "100"},
+		"a cent less":             {left: []overview.Left{eur("99.99")}, below: "100", want: []string{"EUR:2026-07"}},
+		"below zero":              {left: []overview.Left{eur("-1")}, below: "0", want: []string{"EUR:2026-07"}},
+		"nothing booked or open":  {below: "100"},
+		"a payment without rate":  {left: []overview.Left{{Currency: "EUR"}}, below: "100"},
+		"a booking without rate":  {left: []overview.Left{{Currency: "EUR", Remaining: rat("1"), Excluded: true}}, below: "100"},
+		"expired":                 {left: []overview.Left{eur("1")}, status: "expired", below: "100"},
+		"disconnected":            {left: []overview.Left{eur("1")}, status: "disconnected", below: "100"},
+		"never synced":            {left: []overview.Left{eur("1")}, status: "never_synced", below: "100"},
+		"stale":                   {left: []overview.Left{eur("1")}, status: "stale", below: "100"},
+		"incomplete":              {left: []overview.Left{eur("1")}, status: "incomplete", below: "100"},
+		"a depot that failed":     {left: []overview.Left{eur("1")}, failed: true, below: "100"},
+		"stale savings":           {left: []overview.Left{eur("1")}, kind: "savings", status: "stale", below: "100", want: []string{"EUR:2026-07"}},
+		"stale earmarked account": {left: []overview.Left{eur("1")}, status: "stale", earmarked: true, below: "100", want: []string{"EUR:2026-07"}},
+		"stale without a share":   {left: []overview.Left{eur("1")}, status: "stale", share: "0", below: "100", want: []string{"EUR:2026-07"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			in := alert.Input{Accounts: map[goal.AccountKey]sqlcgen.ListAccountsRow{}, Signals: contract.Signals{Income: tc.income, Payments: tc.payments}}
-			in.Availability = overview.Availability{}
-			for i, a := range tc.accounts {
-				key := goal.AccountKey{ID: id(i), Currency: a.Currency}
-				in.Accounts[key] = a
-				in.Availability[key] = sqlcgen.ListOverviewAccountsRow{Availability: "manual"}
+			key := goal.AccountKey{ID: id(1), Currency: "EUR"}
+			// A missing balance alone keeps no alert back.
+			in := alert.Input{
+				Accounts:     map[goal.AccountKey]sqlcgen.ListAccountsRow{key: {Kind: cmp.Or(tc.kind, "current"), MySharePercent: cmp.Or(tc.share, "100"), DepotFailed: tc.failed}},
+				Availability: overview.Availability{key: {Availability: cmp.Or(tc.status, "current"), Earmarked: tc.earmarked}},
+				Overview:     overview.Report{Left: tc.left, Select: statistics.Select{Chosen: month}},
 			}
 			var got []string
 			for _, a := range evaluate(t, in, alert.Wanted{LeftoverBelow: rat(tc.below)}) {
 				got = append(got, a.Subjects...)
 			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
+			if diff := gocmp.Diff(tc.want, got); diff != "" {
 				t.Error(diff)
 			}
 		})
@@ -264,7 +263,7 @@ func TestNoticeDate(t *testing.T) {
 			if tc.want {
 				want = []alert.Alert{{Kind: alert.NoticeDate, Subjects: []string{id(7).String() + ":" + tc.cancelBy}}}
 			}
-			if diff := cmp.Diff(want, got); diff != "" {
+			if diff := gocmp.Diff(want, got); diff != "" {
 				t.Error(diff)
 			}
 		})
@@ -320,7 +319,7 @@ func TestDepositAndOfferEnding(t *testing.T) {
 			if tc.wantOffer {
 				want = append(want, alert.Alert{Kind: alert.OfferEnding, Subjects: []string{termID.String() + ":" + tc.endsOn}})
 			}
-			if diff := cmp.Diff(want, got); diff != "" {
+			if diff := gocmp.Diff(want, got); diff != "" {
 				t.Error(diff)
 			}
 			// Each switch alone only emits its own kind.

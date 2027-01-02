@@ -8,9 +8,8 @@ const session = useSessionStore()
 useHead({ title: () => t('statistics.title') })
 
 // The choice lives in the address, so a reload and the way back from a list show the same figures.
-const { monthName } = useFormat()
-const running = today().slice(0, 7)
-const choice = computed(() => parseChoice(route.query, running, !!session.me?.household))
+// Without a month it means the running period, which the server knows.
+const choice = computed(() => parseChoice(route.query, '', !!session.me?.household))
 function change(part: Partial<StatisticsChoice>) {
   void router.replace({ query: choiceQuery({ ...choice.value, ...part }) })
 }
@@ -20,12 +19,20 @@ const view = computed({
 })
 
 const statistics = useStatisticsQuery(choice)
+const period = usePeriod(
+  () => choice.value.month,
+  () => statistics.data.value?.period,
+)
 const currencies = computed(() => statistics.data.value?.currencies ?? [])
 const shown = computed(() => currencies.value[0])
 const currency = computed(() => shown.value?.currency ?? 'EUR')
 // The lists behind the figures need the currency that is shown.
-const linked = computed(() => ({ ...choice.value, currency: currency.value }))
-const figures = computed(() => shown.value?.months.find((item) => item.month === choice.value.month))
+const linked = computed(() => ({
+  ...choice.value,
+  month: period.shown.value,
+  currency: currency.value,
+}))
+const figures = computed(() => shown.value?.months.find((item) => item.month === period.shown.value))
 const status = useViewState(statistics, () => currencies.value.length)
 
 const viewOptions = computed(() => [
@@ -38,7 +45,13 @@ const viewOptions = computed(() => [
   <ViewFrame
     report-actions
     :title="t('statistics.title')"
-    :description="choice.month === running ? t('statistics.running') : monthName(choice.month)"
+    :description="
+      period.shown.value !== period.running.value
+        ? period.name.value
+        : statistics.data.value?.period?.kind === 'salary'
+          ? t('statistics.runningPeriod')
+          : t('statistics.running')
+    "
     :status="status"
     :error="statistics.error.value"
     :empty-title="t('statistics.empty.title')"
@@ -53,7 +66,12 @@ const viewOptions = computed(() => [
           :label="t('statistics.filter.view')"
           :options="viewOptions"
         />
-        <MonthPicker :month="choice.month" :running="running" @change="change({ month: $event })" />
+        <MonthPicker
+          :month="period.shown.value"
+          :running="period.running.value"
+          :text="period.span.value"
+          @change="change({ month: period.address($event) })"
+        />
       </div>
     </template>
     <template #empty-action>
@@ -67,7 +85,7 @@ const viewOptions = computed(() => [
       <StatisticsFigures
         v-if="figures"
         :figures="figures"
-        :previous="shown.months.find((m) => m.month === addMonths(choice.month, -1))"
+        :previous="shown.months.find((m) => m.month === addMonths(period.shown.value, -1))"
         :currency="currency"
         :choice="linked"
       />
@@ -83,6 +101,7 @@ const viewOptions = computed(() => [
           :categories="shown.categories"
           :currency="currency"
           :average-months="shown.average_months"
+          :periods="shown.months"
           :choice="linked"
           @compare="change({ compare: $event as Comparison })"
         />
@@ -96,6 +115,7 @@ const viewOptions = computed(() => [
           <StatisticsCounterparties
             :recipients="shown.recipients"
             :counterparties="shown.counterparties"
+            :periods="shown.months"
             :currency="currency"
             :choice="linked"
           />

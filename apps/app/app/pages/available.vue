@@ -1,0 +1,118 @@
+<!-- SPDX-License-Identifier: Elastic-2.0 -->
+<script setup lang="ts">
+import { ArrowLeft } from '@lucide/vue'
+
+// What the balances leave until the end of the period. It reads the balances of the chosen accounts,
+// while the overview counts what was booked.
+const { t } = useI18n()
+const localePath = useLocalePath()
+const { money, day } = useFormat()
+useHead({ title: () => t('overview.available') })
+const overview = useOverviewQuery({ view: 'person', month: '' })
+const options = ref(false)
+const currencies = computed(() => overview.data.value?.currencies ?? [])
+const status = useViewState(overview, () => overview.data.value?.defaults.length ?? 0)
+</script>
+
+<template>
+  <ViewFrame
+    :title="t('overview.available')"
+    :description="t('overview.availableHint')"
+    :status="status"
+    :error="overview.error.value"
+    :empty-title="t('overview.empty')"
+    :empty-text="t('overview.choose')"
+    @retry="overview.refetch()"
+  >
+    <template #back>
+      <p>
+        <NuxtLink
+          :to="localePath('/')"
+          class="inline-flex min-h-6 items-center gap-1.5 text-sm underline-offset-4 hover:underline max-md:min-h-11"
+        >
+          <ArrowLeft class="size-4" aria-hidden="true" />
+          {{ t('overview.back') }}
+        </NuxtLink>
+      </p>
+    </template>
+    <template #actions>
+      <UiButton
+        v-if="overview.data.value?.defaults.length"
+        variant="outline"
+        class="max-md:h-11"
+        @click="options = true"
+        >{{ t('overview.options') }}</UiButton
+      >
+    </template>
+    <template #empty-action>
+      <UiButton as-child class="max-md:h-11">
+        <NuxtLink :to="localePath('/accounts')">{{ t('nav.accounts') }}</NuxtLink>
+      </UiButton>
+    </template>
+    <template #dialogs
+      ><OverviewOptions
+        v-if="options && overview.data.value"
+        v-model:open="options"
+        :data="overview.data.value"
+    /></template>
+    <p v-if="!currencies.length">{{ t('overview.noneSelected') }}</p>
+    <p v-else>{{ t('overview.through', { date: day(overview.data.value!.cutoff) }) }}</p>
+    <p v-if="currencies.length && overview.data.value?.fallback">{{ t('overview.fallback') }}</p>
+    <div v-for="group in currencies" :key="group.currency" class="rounded-lg border bg-card p-4 space-y-3">
+      <p class="text-3xl font-semibold tabular-nums wrap-anywhere">
+        {{
+          group.remaining
+            ? money(group.remaining, group.currency)
+            : t('overview.unavailable', { currency: group.currency })
+        }}
+      </p>
+      <OverviewWarning
+        v-for="line in group.lines.filter(
+          (item) => !item.missing_rate && !item.amount && item.kind !== 'expired',
+        )"
+        :key="line.account_id"
+        :line="line"
+      />
+      <p v-if="group.lines.some((item) => item.missing_rate)" class="text-sm text-muted-foreground">
+        {{ t('rates.incomplete') }}
+      </p>
+      <details v-if="group.lines.some((item) => item.amount || item.original_amount)">
+        <summary class="cursor-pointer py-3 font-medium">{{ t('overview.breakdown') }}</summary>
+        <ul class="divide-y">
+          <li
+            v-for="(line, index) in group.lines.filter((item) => item.amount || item.original_amount)"
+            :key="index"
+            :data-layout-record="[line.kind, line.account_id, line.name, line.due].join(' ')"
+            class="flex flex-wrap justify-between gap-2 py-3"
+          >
+            <div class="min-w-0 wrap-anywhere">
+              <NuxtLink
+                class="underline"
+                :to="
+                  localePath(
+                    line.kind === 'balance'
+                      ? `/accounts/${line.account_id}`
+                      : { path: '/contracts', query: { account_id: line.account_id } },
+                  )
+                "
+                >{{ line.name }}</NuxtLink
+              >
+              <p class="text-sm text-muted-foreground">
+                {{ t(`overview.kind.${line.kind}`) }} {{ line.due && day(line.due) }}
+                <strong v-if="line.late">{{ t('people.late') }}</strong>
+              </p>
+            </div>
+            <span class="tabular-nums"
+              ><span v-if="line.amount">{{ money(line.amount, group.currency) }}</span>
+              <span
+                v-if="line.original_amount && line.original_currency"
+                :class="line.amount && 'block text-xs text-muted-foreground'"
+                >{{ money(line.original_amount, line.original_currency) }}</span
+              ></span
+            >
+          </li>
+        </ul>
+      </details>
+    </div>
+  </ViewFrame>
+</template>

@@ -4083,12 +4083,13 @@ paths:
       operationId: "getOverview"
       tags: ["contracts"]
       summary: "Monthly bookings and available money"
-      description: "Personal shares by currency through the inclusive UTC cutoff. An unknown source excludes the account and its payments. Other unavailable balances withhold the currency total. Report filters leave the personal projection, cutoff and alerts unchanged."
+      description: "monthly holds the bookings of the month and, with period, what is left until the end of the period. currencies holds the available money: personal balances by currency through the inclusive UTC cutoff. There an unknown source excludes the account and its payments, and other unavailable balances withhold the currency total. Report filters leave the available money, its cutoff and the alerts unchanged."
       parameters:
         - $ref: "#/components/parameters/Reporting"
+        - $ref: "#/components/parameters/Period"
         - name: "month"
           in: "query"
-          description: "UTC calendar month for booked figures, including the first and last day. Defaults to this month."
+          description: "Month of the booked figures, including the first and last day. Defaults to the running period."
           schema:
             type: "string"
             pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
@@ -7671,9 +7672,10 @@ paths:
       operationId: "getStatistics"
       tags: ["statistics"]
       summary: "The statistics of a month"
-      description: "Income, spending, categories, counterparties and balances of the chosen month and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full."
+      description: "Income, spending, categories, counterparties and balances of the chosen month or period and the 12 before it, per currency. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full."
       parameters:
         - $ref: "#/components/parameters/Reporting"
+        - $ref: "#/components/parameters/Period"
         - name: "view"
           in: "query"
           required: true
@@ -7683,8 +7685,8 @@ paths:
           example: "person"
         - name: "month"
           in: "query"
-          required: true
-          description: "The chosen month."
+          required: false
+          description: "The chosen month. Defaults to the running period."
           schema:
             type: "string"
             pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
@@ -7712,9 +7714,10 @@ paths:
       description: "What is owned and owed at the end of the chosen month and of the 12 before it, today for the running month, per currency. Nothing is converted. The view person has the own accounts in full and the own share of household accounts, household the accounts of the household in full. A loan always counts as a minus."
       parameters:
         - $ref: "#/components/parameters/Reporting"
+        - $ref: "#/components/parameters/Period"
         - name: "all"
           in: "query"
-          description: "Include history from the first record instead of the last thirteen months."
+          description: "Include history from the first record instead of the last thirteen months. Not together with period."
           schema: { type: "boolean", default: false }
           example: true
         - name: "view"
@@ -7726,8 +7729,8 @@ paths:
           example: "person"
         - name: "month"
           in: "query"
-          required: true
-          description: "The chosen month."
+          required: false
+          description: "The chosen month. Defaults to the running period."
           schema:
             type: "string"
             pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
@@ -7762,6 +7765,7 @@ paths:
             format: "uuid"
           example: "01970000-0000-7000-8000-000000000001"
         - $ref: "#/components/parameters/Reporting"
+        - $ref: "#/components/parameters/Period"
         - name: "account_id"
           in: "query"
           description: "Only bookings on this visible account. Omit for all accounts in the view."
@@ -7866,6 +7870,7 @@ paths:
       description: "The budgets of the own spaces, or of one of them, with what is spent in the running month or year. Those of the person come first."
       parameters:
         - $ref: "#/components/parameters/Reporting"
+        - $ref: "#/components/parameters/Period"
         - name: "space_id"
           in: "query"
           required: false
@@ -7897,6 +7902,8 @@ paths:
       tags: ["budgets"]
       summary: "Add a budget"
       description: "Belongs to the space of its category, which is a spending category. A category has one budget per period and currency. A space holds at most 100."
+      parameters:
+        - $ref: "#/components/parameters/Period"
       requestBody:
         required: true
         content:
@@ -7932,6 +7939,7 @@ paths:
       summary: "Change a budget"
       description: "The limit applies to the running period and the later ones. Category, period and currency stay."
       parameters:
+        - $ref: "#/components/parameters/Period"
         - name: "id"
           in: "path"
           required: true
@@ -8184,6 +8192,14 @@ components:
       schema:
         type: "string"
         enum: ["EUR"]
+    Period:
+      name: "period"
+      in: "query"
+      required: false
+      description: "Count by the periods of the signed-in person: from salary to salary when they chose so, else calendar months. Months in the request and the answer are then the month names of these periods, and a month after the running period means the running one. Omit for calendar months."
+      schema:
+        type: "string"
+        enum: ["own"]
     AuthOrigin:
       description: "Exact trusted HTTPS origin without a trailing slash."
       name: "Origin"
@@ -12527,12 +12543,12 @@ components:
           examples: ["share"]
     OverviewSettings:
       type: "object"
-      description: "Personal horizon and overrides. New liquid accounts count unless linked to a goal."
+      description: "How a person counts, and the accounts of the available money. New liquid accounts count unless linked to a goal."
       required: ["horizon", "choices"]
       properties:
         horizon:
           type: "string"
-          description: "Salary stops before the next future receipt, falling back to month end."
+          description: "salary counts the overview, statistics and budgets from one salary to the next and ends the available money before the next receipt. month_end counts calendar months. Without a usable salary, calendar months apply."
           examples: ["month_end"]
           enum: ["month_end", "salary"]
         salary_income_id:
@@ -12540,6 +12556,10 @@ components:
           description: "Visible saved income."
           examples: ["01970000-0000-7000-8000-000000000001"]
           format: "uuid"
+        include_open:
+          type: "boolean"
+          description: "Count income, contracts and savings still to come. On when never set. A change without it keeps the stored value."
+          examples: [true]
         choices:
           type: "array"
           description: "Only overrides."
@@ -12819,20 +12839,165 @@ components:
           type: "string"
           description: "Income minus spending minus net savings."
           examples: ["716.60"]
+        income_open:
+          type: "string"
+          description: "Income still to come until the end of the period, estimates included. Absent when nothing open counts."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["65.00"]
+        income_open_count:
+          type: "integer"
+          minimum: 0
+          description: "How many payments income_open holds."
+          examples: [1]
+        costs_open:
+          type: "string"
+          description: "Contracts still to come until the end of the period, overdue ones included. Absent when nothing open counts."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["1018.50"]
+        costs_open_count:
+          type: "integer"
+          minimum: 0
+          description: "How many payments costs_open holds."
+          examples: [6]
+        saving_open:
+          type: "string"
+          description: "Planned savings until the end of the period. Absent when nothing open counts."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["100.00"]
+        saving_total:
+          type: "string"
+          description: "saved plus saving_open."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["300.00"]
+        left:
+          type: "string"
+          description: "Income and income_open minus spending, costs_open and saving_total, each rounded to cents. Absent when a payment has no rate."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["842.10"]
+        per_day:
+          type: "string"
+          description: "left per remaining day, cut to cents. Absent in a past or late period and when nothing is left."
+          pattern: "^-?[0-9]{1,15}(\\.[0-9]{1,4})?$"
+          examples: ["42.10"]
+        missing_rate:
+          type: "boolean"
+          description: "A payment or every booking lacks a rate, so left is absent."
+          examples: [true]
         categories:
           type: "array"
           description: "Spending by main category for the same month and accounts."
           items:
             $ref: "#/components/schemas/StatisticsSubcategory"
+    ReportPeriod:
+      type: "object"
+      description: "The days that a report covers, and the month name that stands for them."
+      required: ["kind", "month", "running_month", "from", "to", "fallback", "late"]
+      properties:
+        kind:
+          type: "string"
+          description: "salary counts from one salary to the next. Calendar months before the first known salary are part of it."
+          enum: ["month", "salary"]
+          examples: ["salary"]
+        month:
+          type: "string"
+          description: "The name of this period."
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          examples: ["2027-01"]
+        running_month:
+          type: "string"
+          description: "The name of the running period. It can be one month ahead of the calendar."
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          examples: ["2027-01"]
+        from:
+          type: "string"
+          description: "First day, included."
+          examples: ["2026-12-28"]
+        to:
+          type: "string"
+          description: "Last day, included. The day before the next salary for the running period, today when that salary is late."
+          examples: ["2027-01-27"]
+        fallback:
+          type: "boolean"
+          description: "The person counts by salary, but no usable salary is known, so calendar months apply."
+          examples: [false]
+        late:
+          type: "boolean"
+          description: "This is the running period, and its next salary is due but not booked."
+          examples: [false]
+        days_left:
+          type: "integer"
+          description: "Days until the end with today. Absent in a past or late period."
+          examples: [20]
+    PeriodChoices:
+      type: "object"
+      description: "The periods a person can choose between."
+      required: ["from", "to", "salaries"]
+      properties:
+        from:
+          type: "string"
+          description: "First day of the running calendar month."
+          examples: ["2027-01-01"]
+        to:
+          type: "string"
+          description: "Last day of the running calendar month."
+          examples: ["2027-01-31"]
+        salaries:
+          type: "array"
+          description: "Monthly income with a share above zero, largest amount in euros first, income without a rate last. The first one is the suggestion."
+          items:
+            $ref: "#/components/schemas/SalaryChoice"
+    SalaryChoice:
+      type: "object"
+      description: "Income that can start a period."
+      required: ["id", "name", "currency"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+          description: "The recurring income."
+          examples: ["01970000-0000-7000-8000-000000000001"]
+        name:
+          type: "string"
+          description: "Its name."
+          examples: ["Example Ltd"]
+        currency:
+          type: "string"
+          description: "ISO 4217."
+          examples: ["EUR"]
+        amount:
+          type: "string"
+          description: "Amount of the last booking. Absent without one."
+          examples: ["2900.00"]
+        received_on:
+          type: "string"
+          description: "Day of the last booking. Absent without one."
+          examples: ["2026-12-28"]
+        from:
+          type: "string"
+          description: "First day of the running period with this income. Absent when it starts no period."
+          examples: ["2026-12-28"]
+        to:
+          type: "string"
+          description: "Last day of the running period with this income. Absent when it starts no period."
+          examples: ["2027-01-27"]
     MoneyOverview:
       type: "object"
-      description: "Money left through month end or the day before the next selected salary."
+      description: "Booked figures of a month or period with what is left of it, and the available money of the chosen accounts through the cutoff."
       required: ["cutoff", "currencies", "settings", "fallback", "upcoming", "defaults"]
       properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
+        open:
+          type: "array"
+          description: "The payments behind income_open, costs_open and saving_open, by due date. Only with period."
+          items:
+            $ref: "#/components/schemas/OverviewLine"
+        period_choices:
+          $ref: "#/components/schemas/PeriodChoices"
         excluded_bookings:
           type: "integer"
           minimum: 0
-          description: "Number of distinct counted bookings in the selected month without a valuation in EUR reporting."
+          description: "Number of distinct counted bookings in the selected month or period without a valuation in EUR reporting."
           examples: [1]
         monthly:
           type: "array"
@@ -12939,6 +13104,11 @@ components:
           type: "string"
           description: "UTC due date of an occurrence."
           examples: ["2026-06-15"]
+        category_id:
+          type: "string"
+          format: "uuid"
+          description: "Saved category of the contract or income, else the one of its latest booking. Only with `period=own`."
+          examples: ["01970000-0000-7000-8000-000000000001"]
     ContractInput:
       type: "object"
       description: "A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar."
@@ -14104,6 +14274,14 @@ components:
       description: "A limit for a spending category and what of it is spent in the running period."
       required: ["id", "space_id", "category_id", "category_ids", "period", "currency", "amount", "carry_over", "carried", "available", "spent", "left", "expected", "state", "from", "to"]
       properties:
+        from_day:
+          type: "string"
+          description: "First day of the period. Only with period."
+          examples: ["2026-12-28"]
+        to_day:
+          type: "string"
+          description: "Last day of the period, included. A yearly budget keeps calendar months, up to the running one. Only with period."
+          examples: ["2027-01-27"]
         excluded_bookings:
           type: "integer"
           minimum: 0
@@ -14187,7 +14365,7 @@ components:
           $ref: "#/components/schemas/BudgetState"
         from:
           type: "string"
-          description: "The first month of the running period."
+          description: "The first month of the running period, or the month name of the running one with period."
           pattern: "^[0-9]{4}-[0-9]{2}$"
           examples: ["2026-01"]
         to:
@@ -14213,6 +14391,8 @@ components:
       description: "A page of Budget entries."
       required: ["items", "next_cursor"]
       properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
         excluded_bookings:
           type: "integer"
           minimum: 0
@@ -16223,6 +16403,8 @@ components:
       description: "The figures of a month, per currency."
       required: ["view", "month", "currencies"]
       properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
         excluded_bookings:
           type: "integer"
           minimum: 0
@@ -16410,6 +16592,14 @@ components:
       description: "The figures of one month."
       required: ["month", "income", "spending", "remaining", "saved", "savings_rate"]
       properties:
+        from:
+          type: "string"
+          description: "First day of the period. Only with period."
+          examples: ["2026-12-28"]
+        to:
+          type: "string"
+          description: "Last day of the period, included. Only with period."
+          examples: ["2027-01-27"]
         month:
           type: "string"
           description: "The month."
@@ -16526,6 +16716,14 @@ components:
       description: "The balance at the end of a month, or today for the running one."
       required: ["month", "amount", "computed", "accounts_missing"]
       properties:
+        from:
+          type: "string"
+          description: "First day of the period. Only with period."
+          examples: ["2026-12-28"]
+        to:
+          type: "string"
+          description: "Last day of the period, included. Only with period."
+          examples: ["2027-01-27"]
         month:
           type: "string"
           description: "The month."
@@ -16553,6 +16751,8 @@ components:
       description: "What is owned and owed, per currency."
       required: ["view", "month", "currencies"]
       properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
         view:
           $ref: "#/components/schemas/StatisticsView"
         month:

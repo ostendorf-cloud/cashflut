@@ -65,7 +65,7 @@ test.describe('sign-in', () => {
       await expect(
         page.getByRole('heading', {
           level: 2,
-          name: locale === 'en-US' ? 'Left this month' : 'Diesen Monat noch übrig',
+          name: locale === 'en-US' ? 'Left until the end of the month' : 'Noch übrig bis zum Monatsende',
         }),
       ).toBeVisible()
       await expectVersion(page, locale)
@@ -697,7 +697,13 @@ test.describe('signed in', () => {
   test('explains the remainder on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 720 })
     await page.goto('/en-US')
-    await expect(page.getByText('€716.60').first()).toBeInViewport()
+    await expect(page.getByText('€197.60').first()).toBeInViewport()
+    await expect(page.getByText(/That is €[\d.]+ a day, \d+ days? to go/)).toBeVisible()
+    await page.getByRole('button', { name: /^Contracts still to come/ }).click()
+    await expect(page.getByRole('dialog').getByRole('link', { name: /Rent/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+    await expectAccessible(page)
+    await page.goto('/en-US/available')
     await expect(page.getByText('€850.00')).toBeVisible()
     await page.getByText('How is this calculated?').press('Enter')
     await expect(page.getByText(/Estimated income/)).toBeVisible()
@@ -882,11 +888,13 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Download CSV' }).click()
     expect((await download).suggestedFilename()).toBe('recurring.csv')
     await page.goto('/en-US')
-    await page.getByRole('button', { name: 'Dates and accounts' }).click()
-    await dialog.getByLabel('Count through').selectOption({ label: 'Day before Salary on Joint account' })
+    await page.getByRole('button', { name: 'Period', exact: true }).click()
+    await dialog.getByRole('radio', { name: /From salary to salary/ }).check()
+    await expect(dialog.getByLabel('Your salary')).toContainText('Salary · last €320.00')
     await dialog.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await page.reload()
+    await expect(page.getByText('Left until your next salary')).toBeVisible()
+    await page.goto('/en-US/available')
     await expect(page.getByText('Through Jun 24, 2026')).toBeVisible()
   })
 
@@ -901,7 +909,6 @@ test.describe('signed in', () => {
         view === 'person' ? '€50.00' : '€100.00',
       )
       await expect(page.getByRole('link', { name: /Settled income/ })).toHaveCount(0)
-      await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toContainText(total)
       await expect(page.getByRole('link', { name: /Phone plan/ })).toHaveCount(0)
       await payment.click()
       await expect(page).toHaveURL(/view=household/)
@@ -911,7 +918,7 @@ test.describe('signed in', () => {
 
   test.describe('overview retries', () => {
     test.use({ allowStatuses: [401, 503] })
-    for (const endpoint of ['spaces/*/sorting', 'budgets', 'bank-connections', 'recurring', 'overview']) {
+    for (const endpoint of ['spaces/*/sorting', 'budgets', 'bank-connections', 'net-worth', 'overview']) {
       test('retries ' + endpoint, async ({ page }) => {
         let fail = true
         await page.route('**/v1/spaces/*/sorting*', async (route) => {
@@ -934,9 +941,9 @@ test.describe('signed in', () => {
         await expect(retry).toBeHidden()
         await expect(renewal).toHaveCount(1)
         await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toContainText(
-          '6 booked transactions',
+          '6 transactions without a category',
         )
-        await expect(page.getByRole('link', { name: /Fixed costs per month/ })).toBeVisible()
+        await expect(page.getByRole('main').getByText('€12,299.37').first()).toBeVisible()
       })
     }
   })
@@ -961,18 +968,16 @@ test.describe('signed in', () => {
       .toBe('var(--category-violet)')
   })
 
-  test('keeps the personal cutoff when switching the report month', async ({ page }) => {
+  test('opens an earlier month and returns to the running one', async ({ page }) => {
     await page.goto('/en-US')
-    await expect(page.getByText('€716.60').first()).toBeVisible()
-    await expect(page.getByRole('main').getByRole('link', { name: /Sort transactions/ })).toHaveCount(0)
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    await expect(page.getByRole('main').locator('a[href$="/sorting"]')).toHaveCount(0)
     await page.goto('/en-US?month=2025-12')
-    await expect(page.getByText('€716.60')).toHaveCount(0)
-    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
-    await page.getByRole('button', { name: /December 2025/ }).click()
+    await expect(page.getByText('€197.60')).toHaveCount(0)
+    await expect(page.getByText('Left: December 2025')).toBeVisible()
     await page.getByRole('button', { name: 'Previous month' }).click()
     await expect(page).toHaveURL(/month=2025-11/)
-    await page.keyboard.press('Escape')
-    await expect(page.getByText('Through Jun 30, 2026')).toBeVisible()
+    await expect(page.getByText('Left: November 2025')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Renew consent Sample Savings Bank' })).toHaveCount(1)
   })
 
@@ -988,14 +993,17 @@ test.describe('signed in', () => {
       })
       await route.fulfill({ response, json: data })
     })
-    await page.goto('/en-US')
+    await page.goto('/en-US/available')
     await expect(page.getByText('€850.00')).toBeVisible()
     await expect(page.getByText(/source is unknown/)).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Joint account', exact: true }).click()
     await expect(page).toHaveURL('/en-US/accounts/' + joint)
   })
 
-  test('offers a fresh balance and refreshes Overview after a booking', async ({ page, request }) => {
+  test('offers a fresh balance and refreshes the available money after a booking', async ({
+    page,
+    request,
+  }) => {
     let restored = false
     await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
@@ -1008,7 +1016,7 @@ test.describe('signed in', () => {
       }
       await route.fulfill({ response, json: data })
     })
-    await page.goto('/en-US')
+    await page.goto('/en-US/available')
     await expect(page.getByText('No total for EUR')).toBeVisible()
     await page.getByRole('button', { name: 'Set balance' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -1063,11 +1071,10 @@ test.describe('signed in', () => {
     await expectAccessible(page)
   })
 
-  test('keeps upcoming payments visible when no accounts are selected', async ({ page }) => {
+  test('offers the accounts when none is selected', async ({ page }) => {
     await page.route('**/v1/overview*', async (route) => {
       const response = await route.fetch()
       const data = await response.json()
-      data.upcoming = [data.currencies[0].lines[2]]
       data.currencies = []
       data.settings.choices = data.defaults.map(({ account_id }: { account_id: string }) => ({
         account_id,
@@ -1075,20 +1082,137 @@ test.describe('signed in', () => {
       }))
       await route.fulfill({ response, json: data })
     })
-    await page.goto('/en-US')
+    await page.goto('/en-US/available')
     await expect(page.getByText(/No accounts selected/)).toBeVisible()
-    await page.getByText('Personal payments still due this month', { exact: true }).press('Enter')
-    await expect(page.locator('details').getByRole('link', { name: /Rent/ })).toBeVisible()
     await expect(page.getByText('No accounts to show')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Dates and accounts' }).click()
+    await page.getByRole('button', { name: 'Choose accounts' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   })
+
+  test('counts from salary to salary and lists what is still to come', async ({ page, request }) => {
+    await mock(request, 'salary')
+    await page.goto('/en-US')
+    await expect(page.getByText('Left until the end of the month')).toBeVisible()
+    await page.getByRole('button', { name: 'Period', exact: true }).click()
+    const panel = page.getByRole('dialog')
+    await expectAccessible(page)
+    await panel.getByRole('radio', { name: /From salary to salary/ }).check()
+    await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(panel).toBeHidden()
+    expect(await sent(request)).toMatchObject({ horizon: 'salary', include_open: true })
+    await expect(page.getByText('Left until your next salary')).toBeVisible()
+
+    await page.getByRole('button', { name: /^Income still to come/ }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(1)
+    await expect(panel.getByRole('link', { name: /Refund/ })).toContainText('€65.00')
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Contracts still to come/ }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(2)
+    await expect(panel.getByRole('link', { name: /Rent/ })).toContainText('€450.00')
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^Saved/ }).click()
+    await expect(panel.getByRole('link', { name: /Already booked/ })).toContainText('€300.00')
+    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: /^Already spent/ }).click()
+    await expect(page).toHaveURL(/statistics\/transactions\?.*figure=spending.*period=own/)
+
+    // Statistics and budgets follow the same choice. An earlier period is named by its days.
+    await page.goto('/en-US/statistics')
+    await expect(page.getByText('This period is not over yet.')).toBeVisible()
+    await page.getByRole('button', { name: 'Previous period' }).click()
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/ 28.* to .* 27/)
+        .first(),
+    ).toBeVisible()
+    await page.goto('/en-US/budgets')
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/ 28.* to .* 27/)
+        .first(),
+    ).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  test('filters by account and leads to the available money from the panel', async ({ page }) => {
+    await page.goto('/en-US')
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    const period = page.getByRole('button', { name: 'Period', exact: true })
+    const panel = page.getByRole('dialog')
+    const account = panel.getByLabel('Account', { exact: true })
+    await period.click()
+    await account.selectOption({ label: 'Joint account' })
+    // The filter applies at once, without saving, and the address keeps it.
+    await expect(page).toHaveURL(new RegExp('account_id=' + joint))
+    await page.reload()
+    await expect(page.getByText('Joint account only')).toBeVisible()
+    await expect(page.getByText('€197.60')).toHaveCount(0)
+    await period.click()
+    await expect(account).toHaveValue(joint)
+    await account.selectOption({ label: 'All accounts' })
+    await expect(page).not.toHaveURL(/account_id=/)
+    await page.reload()
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    await expect(page.getByText('Joint account only')).toHaveCount(0)
+
+    await period.click()
+    await panel.getByRole('link', { name: 'Available money' }).click()
+    await expect(page).toHaveURL('/en-US/available')
+    await expect(page.getByRole('heading', { level: 1, name: 'Available money' })).toBeVisible()
+    await expect(page.getByText('€850.00')).toBeVisible()
+  })
+
+  test('keeps the name of a period that is one month ahead of the clock', async ({ page }) => {
+    const now = new Date()
+    const ahead = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString().slice(0, 7)
+    const query = `month=${ahead}&figure=spending&from=${ahead}&to=${ahead}&reporting=EUR&period=own`
+    await page.goto('/en-US/statistics/transactions?currency=EUR&' + query)
+    await expect(page.getByRole('link', { name: 'Back to statistics' })).toHaveAttribute(
+      'href',
+      new RegExp('month=' + ahead),
+    )
+  })
+
+  test('leaves out what is to come when the person turns it off', async ({ page }) => {
+    await page.goto('/en-US')
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Period', exact: true }).click()
+    const panel = page.getByRole('dialog')
+    await panel.getByRole('switch').click()
+    await panel.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(page.getByText('€716.60').first()).toBeVisible()
+    await expect(page.getByText('Contracts still to come')).toHaveCount(0)
+  })
+
+  for (const [state, text] of [
+    ['late', 'Your next salary is due but not booked yet.'],
+    ['fallback', 'No current salary is known, so the calendar month counts.'],
+    ['rate', 'An exchange rate is missing, so there is no total.'],
+  ] as const) {
+    test('says why the overview has no amount a day: ' + state, async ({ page }) => {
+      await page.route('**/v1/overview?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        delete data.monthly[0].per_day
+        if (state === 'late') Object.assign(data.period, { kind: 'salary', late: true })
+        if (state === 'fallback') data.period.fallback = true
+        if (state === 'rate') delete data.monthly[0].left
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto('/en-US')
+      await expect(page.getByText(text)).toBeVisible()
+      await expect(page.getByText(/a day, /)).toHaveCount(0)
+    })
+  }
 
   test('leads from an empty start page to the bank access', async ({ page, request }) => {
     await mock(request, 'empty')
     await page.goto('/en-US')
     await expect(page.getByText('No accounts to show')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Dates and accounts' })).toHaveCount(0)
     await page.getByRole('link', { name: 'Connect a bank' }).click()
     await expect(page).toHaveURL('/en-US/connections')
     await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeFocused()
@@ -3273,6 +3397,47 @@ test.describe('signed in', () => {
     })
   }
 
+  for (const [period, actions] of [
+    ['a calendar month', []],
+    ['a salary period', ['salary', 'by-salary']],
+  ] as const) {
+    test('opens the recipients of ' + period + ' in the months it covers', async ({ page, request }) => {
+      for (const action of actions) await mock(request, action)
+      const monthsAgo = (n: number) => {
+        const now = new Date()
+        return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7)
+      }
+      // The salary period with the name of last month starts on the 28th of the month before.
+      const from = monthsAgo(actions.length ? 2 : 1)
+      const to = monthsAgo(1)
+      await page.route('**/v1/statistics?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const [first] = data.currencies[0].recipients
+        data.currencies[0].recipients.push({ ...first, name: 'Example Employer', side: 'income' })
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto('/en-US/statistics?month=' + to)
+      const spending = page.getByRole('link', { name: /Green Grocer.*payments/ })
+      const count = Number(/(\d+) payments/.exec(await spending.innerText())![1])
+      await page.getByText('More', { exact: true }).click()
+      const months = new RegExp('/recipients/.*from=' + from + '&to=' + to)
+      await expect(page.getByRole('link', { name: /Example Employer.*payments/ })).toHaveAttribute(
+        'href',
+        months,
+      )
+      await spending.click()
+      await expect(page).toHaveURL(months)
+      await expect(page.getByLabel('From', { exact: true })).toHaveValue(from)
+      await expect(page.getByLabel('To', { exact: true })).toHaveValue(to)
+      const rows = page.locator('main a[href*="/transactions/"]').filter({ hasText: 'Green Grocer' })
+      await expect(rows.first()).toBeVisible()
+      // The months of a salary period hold each of its payments, and can hold others.
+      if (actions.length) expect(await rows.count()).toBeGreaterThanOrEqual(count)
+      else expect(await rows.count()).toBe(count)
+    })
+  }
+
   for (const width of [360, 1440]) {
     test('labels the descending balance after a gap at ' + width, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -3481,7 +3646,7 @@ test.describe('signed in', () => {
   test('leads from empty statistics to the bank access', async ({ page, request }) => {
     await mock(request, 'empty')
     await page.goto('/en-US/statistics')
-    await expect(page.getByText('No figures for this month')).toBeVisible()
+    await expect(page.getByText('No figures for this period')).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Connect a bank' }).click()
     await expect(page).toHaveURL('/en-US/connections')
   })
@@ -3814,6 +3979,7 @@ test.describe('signed in', () => {
         for (const budget of data.items) {
           if (budget.period === 'monthly') Object.assign(budget, { from: month, to: month })
         }
+        Object.assign(data.period, { month, running_month: month, from: `${month}-01`, to: `${month}-31` })
         await route.fulfill({ response, json: data })
       })
       await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+01:00'))
