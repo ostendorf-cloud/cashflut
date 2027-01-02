@@ -3364,6 +3364,47 @@ test.describe('signed in', () => {
     })
   }
 
+  for (const [period, actions] of [
+    ['a calendar month', []],
+    ['a salary period', ['salary', 'by-salary']],
+  ] as const) {
+    test('opens the recipients of ' + period + ' in the months it covers', async ({ page, request }) => {
+      for (const action of actions) await mock(request, action)
+      const monthsAgo = (n: number) => {
+        const now = new Date()
+        return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - n, 1)).toISOString().slice(0, 7)
+      }
+      // The salary period with the name of last month starts on the 28th of the month before.
+      const from = monthsAgo(actions.length ? 2 : 1)
+      const to = monthsAgo(1)
+      await page.route('**/v1/statistics?*', async (route) => {
+        const response = await route.fetch()
+        const data = await response.json()
+        const [first] = data.currencies[0].recipients
+        data.currencies[0].recipients.push({ ...first, name: 'Example Employer', side: 'income' })
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto('/en-US/statistics?month=' + to)
+      const spending = page.getByRole('link', { name: /Green Grocer.*payments/ })
+      const count = Number(/(\d+) payments/.exec(await spending.innerText())![1])
+      await page.getByText('More', { exact: true }).click()
+      const months = new RegExp('/recipients/.*from=' + from + '&to=' + to)
+      await expect(page.getByRole('link', { name: /Example Employer.*payments/ })).toHaveAttribute(
+        'href',
+        months,
+      )
+      await spending.click()
+      await expect(page).toHaveURL(months)
+      await expect(page.getByLabel('From', { exact: true })).toHaveValue(from)
+      await expect(page.getByLabel('To', { exact: true })).toHaveValue(to)
+      const rows = page.locator('main a[href*="/transactions/"]').filter({ hasText: 'Green Grocer' })
+      await expect(rows.first()).toBeVisible()
+      // The months of a salary period hold each of its payments, and can hold others.
+      if (actions.length) expect(await rows.count()).toBeGreaterThanOrEqual(count)
+      else expect(await rows.count()).toBe(count)
+    })
+  }
+
   for (const width of [360, 1440]) {
     test('labels the descending balance after a gap at ' + width, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })

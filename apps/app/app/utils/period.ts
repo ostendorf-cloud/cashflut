@@ -21,6 +21,11 @@ export function isCalendarMonth(period: PeriodDays): boolean {
   return period.from === days.from && period.to === days.to
 }
 
+/** The calendar months that hold all days of a period, for a page that knows only calendar months. */
+export function calendarMonths(period: PeriodDays): { from: string; to: string } {
+  return { from: (period.from ?? period.month).slice(0, 7), to: (period.to ?? period.month).slice(0, 7) }
+}
+
 /** The day after a day. */
 export function nextDay(day: string): string {
   const next = new Date(`${day}T00:00:00Z`)

@@ -18,6 +18,17 @@ const { money } = useFormat()
 const names = usePeriodNames(() => props.periods)
 const { list } = useStatisticsLinks(() => props.choice)
 
+// The page of a recipient reads calendar months, and a salary period touches two of them.
+const months = computed(() =>
+  calendarMonths(
+    props.periods.find((item) => item.month === props.choice.month) ?? { month: props.choice.month },
+  ),
+)
+const recipient = (row: Schemas['StatisticsRecipient']) => ({
+  path: localePath('/recipients/' + row.transaction_id),
+  query: { view: props.choice.view, ...months.value, side: row.side, currency: props.currency },
+})
+
 const rows = computed(() => {
   const lengths = barLengths(props.counterparties.map((item) => item.spent))
   return props.counterparties.map((item, index) => {
@@ -43,13 +54,7 @@ const rows = computed(() => {
         v-for="r in recipients?.filter((row) => row.side === 'spending').slice(0, 3)"
         :key="r.transaction_id"
       >
-        <NuxtLink
-          class="flex items-center gap-3 py-3 hover:bg-muted"
-          :to="{
-            path: localePath('/recipients/' + r.transaction_id),
-            query: { view: choice.view, from: choice.month, to: choice.month, side: r.side, currency },
-          }"
-        >
+        <NuxtLink class="flex items-center gap-3 py-3 hover:bg-muted" :to="recipient(r)">
           <CategoryMark v-if="mark(r.category_id)" :mark="mark(r.category_id)" /><ReportMark
             v-else
             tone="slate"
@@ -75,13 +80,7 @@ const rows = computed(() => {
                 v-for="r in recipients.filter((row) => row.side === side).slice(side === 'spending' ? 3 : 0)"
                 :key="r.transaction_id"
               >
-                <NuxtLink
-                  class="flex flex-wrap justify-between gap-2 p-4"
-                  :to="{
-                    path: localePath('/recipients/' + r.transaction_id),
-                    query: { view: choice.view, from: choice.month, to: choice.month, side, currency },
-                  }"
-                >
+                <NuxtLink class="flex flex-wrap justify-between gap-2 p-4" :to="recipient(r)">
                   <span class="min-w-0 flex items-center gap-2 wrap-anywhere"
                     ><CategoryMark v-if="mark(r.category_id)" :mark="mark(r.category_id)" /><ReportMark
                       v-else

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { describe, expect, it } from 'vitest'
-import { isCalendarMonth, monthDays, nextDay, spanOfDays } from '../app/utils/period'
+import { calendarMonths, isCalendarMonth, monthDays, nextDay, spanOfDays } from '../app/utils/period'
 
 describe('the days of a month', () => {
   it('ends on the last day, also in February', () => {
@@ -22,6 +22,23 @@ describe('isCalendarMonth', () => {
     expect(isCalendarMonth({ month: '2027-01', from: '2027-01-01', to: '2027-01-31' })).toBe(true)
     expect(isCalendarMonth({ month: '2027-01', from: '2026-12-28', to: '2027-01-27' })).toBe(false)
     expect(isCalendarMonth({ month: '2027-01', from: '2027-01-01', to: '2027-01-27' })).toBe(false)
+  })
+})
+
+describe('calendarMonths', () => {
+  it('takes the months of the first and the last day', () => {
+    const one = { from: '2027-01', to: '2027-01' }
+    expect(calendarMonths({ month: '2027-01' })).toEqual(one)
+    expect(calendarMonths({ month: '2027-01', from: '2027-01-01', to: '2027-01-31' })).toEqual(one)
+    expect(calendarMonths({ month: '2027-01', from: '2026-12-28', to: '2027-01-27' })).toEqual({
+      from: '2026-12',
+      to: '2027-01',
+    })
+    // The last calendar month before the first salary can run into the next month.
+    expect(calendarMonths({ month: '2026-08', from: '2026-08-01', to: '2026-09-09' })).toEqual({
+      from: '2026-08',
+      to: '2026-09',
+    })
   })
 })
 

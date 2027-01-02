@@ -272,11 +272,12 @@ function previewOf(body: Record<string, unknown>) {
   }
 }
 
-function recipientPayments(name: string, view: string, month: string) {
+function recipientPayments(name: string, view: string, days: { from: string; to: string }) {
   const payments = state.transactions.filter(
     (t) =>
       t.counterparty_name === name &&
-      t.booking_date.startsWith(month) &&
+      t.booking_date >= days.from &&
+      t.booking_date <= days.to &&
       t.currency === 'EUR' &&
       t.amount.startsWith('-') &&
       state.accounts.some(
@@ -1869,9 +1870,13 @@ createServer(async (request, response) => {
     if (!transaction) return problem(response, 404, 'not_found')
     const group = personalGroups[0]
     const month = url.searchParams.get('to')!
+    const from = url.searchParams.get('from')!
     const { items, total: native } =
-      url.searchParams.get('from') === month && url.searchParams.get('side') === 'spending'
-        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, month)
+      from >= before(`${month}-01`).slice(0, 7) && url.searchParams.get('side') === 'spending'
+        ? recipientPayments(transaction.counterparty_name, url.searchParams.get('view')!, {
+            from: monthDays(from).from,
+            to: monthDays(month).to,
+          })
         : { items: [{ transaction, counted_amount: transaction.amount }], total: transaction.amount }
     const total =
       url.searchParams.get('reporting') === 'EUR' && 'amount_eur' in transaction
@@ -1907,11 +1912,11 @@ createServer(async (request, response) => {
       if (reports) return send(response, 200, named(reportStatistics(state, view, month)))
       const figures = named(statisticsOf(view, month))
       const name = 'Green Grocer'
-      const { items, total } = recipientPayments(name, view, month)
+      const { items, total } = recipientPayments(name, view, daysOf(month))
       const currency = figures.currencies[0]!
       currency.counterparties = ['Green Grocer', 'City Utilities', 'Corner Bakery']
         .flatMap((name) => {
-          const group = recipientPayments(name, view, month)
+          const group = recipientPayments(name, view, daysOf(month))
           return group.items.length ? [{ name, spent: group.total.slice(1) }] : []
         })
         .sort((a, b) => b.spent.localeCompare(a.spent, 'en', { numeric: true }))
@@ -1924,8 +1929,10 @@ createServer(async (request, response) => {
     }
     if (reports) return send(response, 200, page(reportList(state, view, query)))
     const name = query.get('counterparty')
-    if (name && query.get('from') === query.get('to'))
-      return send(response, 200, page(recipientPayments(name, view, query.get('from')!).items))
+    if (name && query.get('from') === query.get('to')) {
+      const days = (query.has('period') ? daysOf : monthDays)(query.get('from')!)
+      return send(response, 200, page(recipientPayments(name, view, days).items))
+    }
     // A few of the stored transactions stand for those behind any figure: money out for spending.
     const spent = query.get('figure') === 'spending'
     const unsorted = query.get('unsorted') === 'true'
