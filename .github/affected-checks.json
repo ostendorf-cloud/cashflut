@@ -254,6 +254,7 @@
     "ruff.toml"
   ],
   "scripts-test": [
+    "compose.yaml",
     "CONTRIBUTING.md",
     ".github/workflows/codeql.yaml",
     ".github/workflows/release.yaml",
