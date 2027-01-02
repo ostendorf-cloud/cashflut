@@ -5056,14 +5056,15 @@ test.describe('logos', () => {
     const box = await field.boundingBox()
     return [box?.width, box?.height]
   }
-  /** A field shows a picture that has loaded, or the icon. */
-  async function expectLogo(row: Locator, kind: 'picture' | 'icon') {
+  /** A field shows a picture that has loaded, the icon, or these two letters. */
+  async function expectLogo(row: Locator, kind: 'picture' | 'icon' | { letters: string }) {
     const field = logoOf(row)
     await field.scrollIntoViewIfNeeded()
     if (kind === 'picture') await expect(field.locator('img')).toHaveCSS('opacity', '1')
     else await expect(field.locator('img')).toHaveCount(0)
-    await expect(field.locator('svg')).toHaveCount(kind === 'picture' ? 0 : 1)
-    expect(await size(field)).toEqual([80, 40])
+    await expect(field.locator('svg')).toHaveCount(kind === 'icon' ? 1 : 0)
+    await expect(field).toHaveText(typeof kind === 'string' ? '' : kind.letters)
+    expect(await size(field)).toEqual([40, 40])
   }
 
   for (const locale of ['en-US', 'de-DE'] as const) {
@@ -5079,13 +5080,13 @@ test.describe('logos', () => {
       await expectLogo(shown, 'picture')
       const expected = await height(shown)
       // Without a logo, and then with one that is no picture.
-      await expectLogo(other, 'icon')
+      await expectLogo(other, { letters: 'HO' })
       expect(await height(other)).toBe(expected)
       await mock(request, 'broken-logo')
       const answered = page.waitForResponse(`**/v1/bank-logos/${brokenLogo}/content`)
       await page.reload()
       await answered
-      await expectLogo(other, 'icon')
+      await expectLogo(other, { letters: 'HO' })
       expect(await height(other)).toBe(expected)
       await expectAccessible(page)
       await page.setViewportSize({ width: 360, height: 800 })
@@ -5097,7 +5098,9 @@ test.describe('logos', () => {
       await expectNoSidewaysScroll(page)
       await page.goto(`/${locale}/connections`)
       await expectLogo(page.getByRole('article').filter({ hasText: 'Demo Bank' }), 'picture')
-      await expectLogo(page.getByRole('article').filter({ hasText: 'Sample Savings Bank' }), 'icon')
+      await expectLogo(page.getByRole('article').filter({ hasText: 'Sample Savings Bank' }), {
+        letters: 'SA',
+      })
       await expectNoSidewaysScroll(page)
       expect([...origins]).toEqual([appOrigin])
     })
@@ -5140,7 +5143,7 @@ test.describe('logos', () => {
       test('come from a bank or a picture', async ({ page, request }) => {
         await page.setViewportSize({ width: 360, height: 800 })
         await page.goto(`/${locale}/accounts/${savings}`)
-        await expectLogo(page.getByRole('main'), 'icon')
+        await expectLogo(page.getByRole('main'), { letters: 'HO' })
         await page.getByRole('button', { name: texts.open }).click()
         const dialog = page.getByRole('dialog', { name: texts.open })
         await dialog.getByRole('button', { name: texts.save }).click()
@@ -5184,7 +5187,7 @@ test.describe('logos', () => {
         expect(await sent(request)).toEqual({ clear_institution: true })
         await page.keyboard.press('Escape')
         await expect(dialog).toBeHidden()
-        await expectLogo(page.getByRole('main'), 'icon')
+        await expectLogo(page.getByRole('main'), { letters: 'HO' })
 
         await page.getByRole('button', { name: texts.open }).click()
         await dialog.getByRole('button', { name: texts.save }).click()
