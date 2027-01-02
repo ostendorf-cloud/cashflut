@@ -836,6 +836,15 @@ test.describe('signed in', () => {
     })
   }
 
+  test('keeps a distance between the rejected suggestions', async ({ page, request }) => {
+    await mock(request, 'contracts-picture')
+    await page.goto('/en-US/contracts')
+    await page.locator('summary').filter({ hasText: 'Rejected suggestions' }).click()
+    const income = (await page.getByRole('button', { name: 'Restore suggestion' }).boundingBox())!
+    const costs = page.getByRole('region', { name: 'Rejected suggestions' }).getByRole('list')
+    expect((await costs.boundingBox())!.y - (income.y + income.height)).toBeGreaterThanOrEqual(8)
+  })
+
   test('uses the same row and panel for both directions', async ({ page, request }) => {
     await mock(request, 'short-history')
     await page.goto('/en-US/contracts?sort=next')

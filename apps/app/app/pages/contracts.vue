@@ -536,7 +536,7 @@ const partyName = (item: { counterparty_name: string; counterparty_iban: string 
         <div
           v-for="item in recurring.data.value?.dismissed"
           :key="item.id"
-          class="flex flex-wrap items-center gap-3"
+          class="flex flex-wrap items-center gap-3 py-2"
         >
           <span
             >{{ item.counterparty_name || item.counterparty_iban }} ·
