@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.9.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.8.0...v0.9.0) (2027-01-02)
+
+### Features
+
+- count from salary to salary and include what is still to come ([#106](https://github.com/ostendorf-cloud/cashflut/pull/106))
+
+### Bug Fixes
+
+- **app:** wrap switches and wait for transitions at 200 % text size ([#108](https://github.com/ostendorf-cloud/cashflut/pull/108))
+- **deps:** use @ostendorf-cloud/ui 0.21.1 for Cloudflare privacy text ([#107](https://github.com/ostendorf-cloud/cashflut/pull/107))
+- **app:** separate settings rows and correct the word for a due date ([#104](https://github.com/ostendorf-cloud/cashflut/pull/104))
+
 ## [v0.8.0](https://github.com/ostendorf-cloud/cashflut/compare/v0.7.0...v0.8.0) (2027-01-01)
 
 ### Features
