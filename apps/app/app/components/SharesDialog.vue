@@ -185,10 +185,7 @@ async function save() {
         <section v-if="affected.length" class="grid gap-2">
           <h3 class="font-semibold">{{ t('account.shares.affects') }}</h3>
           <div v-for="a in affected" :key="a.id" class="flex items-center gap-3">
-            <CustomMark :color-key="a.id" :initials="a.name.slice(0, 2)" /><span
-              class="min-w-0 flex-1 wrap-anywhere"
-              >{{ a.name }}</span
-            >
+            <BankLogo :account="a" /><span class="min-w-0 flex-1 wrap-anywhere">{{ a.name }}</span>
             <span class="max-w-1/2 wrap-anywhere">{{
               Object.values(common ? together : (individual[a.id] ?? {}))
                 .map((v) => v || '0')

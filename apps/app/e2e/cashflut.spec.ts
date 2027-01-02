@@ -5348,6 +5348,16 @@ test.describe('logos', () => {
     })
   }
 
+  test('show in the panel of the shares', async ({ page }) => {
+    await page.goto('/en-US/accounts')
+    await page.getByRole('link', { name: 'Joint account' }).click()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Share of Alex in percent').fill('40')
+    await expect(dialog.getByRole('heading', { name: 'Applies to' })).toBeVisible()
+    await expectLogo(dialog, { letters: 'JO' })
+  })
+
   test('say what is missing without an application and a file store', async ({ page, request }) => {
     await mock(request, 'no-application')
     await mock(request, 'no-files')
