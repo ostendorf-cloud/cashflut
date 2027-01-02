@@ -49,7 +49,7 @@ const euro = 'EUR'
     </div>
     <div
       :class="compact && 'shrink-0 max-w-[48%]'"
-      class="flex flex-col items-end gap-1 text-right tabular-nums"
+      class="ml-auto flex flex-col items-end gap-1 text-right tabular-nums"
     >
       <template v-for="entry in account.balances" :key="entry.currency">
         <p v-if="entry.currency === 'XXX'">{{ t('arrange.missing') }}</p>

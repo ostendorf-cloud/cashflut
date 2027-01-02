@@ -1039,16 +1039,29 @@ test.describe('signed in', () => {
       await page.goto('/en-US/accounts')
       const daily = page.getByRole('region', { name: 'Daily accounts' })
       await expect(daily).toBeVisible()
-      for (const width of [1920, 2560]) {
+      for (const width of [1280, 1440, 1920, 2560]) {
         await page.setViewportSize({ width, height: 1080 })
         const first = (await daily.boundingBox())!
         const last = (await page.getByRole('region', { name: 'Savings' }).boundingBox())!
         expect(last.y).toBe(first.y)
-        expect(last.x + last.width - first.x).toBe(1280)
+        // The page is at most this wide, and a narrower window leaves it less.
+        if (width >= 1920) expect(last.x + last.width - first.x).toBe(1280)
         await expectNoSidewaysScroll(page)
       }
     })
   }
+
+  test('keeps a balance below a long name at the right edge', async ({ page }) => {
+    await page.goto('/de-DE/accounts')
+    const row = page.getByRole('listitem').filter({ hasText: 'Shared card' })
+    for (const width of [360, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const box = (await row.boundingBox())!
+      const balance = (await row.getByText('-120,40').boundingBox())!
+      // The padding of the row is left.
+      expect(box.x + box.width - (balance.x + balance.width)).toBeCloseTo(16, 0)
+    }
+  })
 
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US/accounts')
