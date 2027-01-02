@@ -9,7 +9,7 @@ defineEmits<{ 'update:modelValue': [value: T] }>()
     role="group"
     :aria-label="label"
     class="max-w-full rounded-xl bg-muted p-1"
-    :class="fill ? 'grid auto-cols-fr grid-flow-col' : 'inline-flex w-fit'"
+    :class="fill ? 'grid auto-cols-fr grid-flow-col' : 'inline-flex w-fit flex-wrap'"
   >
     <UiButton
       v-for="option in options"
