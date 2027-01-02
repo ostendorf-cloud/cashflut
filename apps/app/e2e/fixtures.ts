@@ -69,6 +69,12 @@ export async function expectAccessible(page: Page) {
 
 /** The page does not scroll sideways. */
 export async function expectNoSidewaysScroll(page: Page) {
+  // A button that still grows hides its final width. Skeletons and spinners move without an end.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity),
+  )
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width)
 }

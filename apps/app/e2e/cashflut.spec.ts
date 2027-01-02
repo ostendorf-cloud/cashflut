@@ -4756,7 +4756,7 @@ test.describe('signed in', () => {
     })
     for (const locale of ['en-US', 'de-DE']) {
       test(`no page scrolls sideways in ${locale}`, async ({ page }) => {
-        // This visits 32 pages and runs axe in both color modes on ten of them.
+        // This loads many pages one after the other.
         test.setTimeout(180_000)
         for (const path of [
           '',
@@ -4790,13 +4790,11 @@ test.describe('signed in', () => {
           else await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
           await page.waitForLoadState('load')
           await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
+          await expect(page.locator('[data-slot=skeleton]').filter({ visible: true })).toHaveCount(0)
           await expectNoSidewaysScroll(page)
           await page.evaluate(async () => {
             document.documentElement.style.fontSize = '200%'
             await document.fonts.ready
-            await new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-            )
           })
           await test.step(`check ${path || '/'} at 200% text size`, async () => {
             await expectNoSidewaysScroll(page)
