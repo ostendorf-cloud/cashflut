@@ -77,6 +77,9 @@ func (a *api) GetOverview(ctx context.Context, r gen.GetOverviewRequestObject) (
 		out := make([]gen.OverviewLine, len(payments))
 		for i, p := range payments {
 			out[i] = overviewLine(p)
+			if own {
+				out[i].CategoryId = p.CategoryID
+			}
 			if reportEUR && p.Currency != "EUR" {
 				valueOverviewLine(&batch, &out[i], p, today)
 			}
@@ -160,6 +163,7 @@ func left(out *gen.MoneyOverview, report overview.Report, months []gen.OverviewM
 	open := make([]gen.OverviewLine, len(report.Open))
 	for i, p := range report.Open {
 		open[i] = overviewLine(p.Payment)
+		open[i].CategoryId = p.CategoryID
 		switch {
 		case p.Value == nil:
 			open[i].MissingRate = missingRate(true)

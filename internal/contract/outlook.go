@@ -30,6 +30,8 @@ type Payment struct {
 	// Uncounted says that the statistics of the scope leave out the booking of this payment, such as
 	// a transfer between own accounts.
 	Uncounted bool
+	// CategoryID is the effective category of the contract or income.
+	CategoryID *uuid.UUID
 	// Amount is the part that the scope counts.
 	Amount     *big.Rat
 	Saving     bool
@@ -120,10 +122,12 @@ func (m paymentMode) payments(states []State, scope Scope, until time.Time) (out
 			continue
 		}
 		amount, dues := state.expected(scope, until, m)
+		category, _ := state.EffectiveCategory()
 		for _, due := range dues {
 			part := state.dueAmount(due, amount, m)
 			out = append(out, Payment{
 				Uncounted:   state.uncounted(scope),
+				CategoryID:  category,
 				ReceiptOnly: state.HouseholdDestination != nil && state.PersonID != nil,
 				Infrequent:  state.infrequent(), Target: state.ID, Name: state.Name, AccountID: state.AccountID, Currency: state.Currency, Due: due, Amount: part, Saving: state.Saving,
 			})

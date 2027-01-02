@@ -8224,6 +8224,11 @@ type OverviewLine struct {
 	// Examples: -450.00
 	Amount *string `json:"amount,omitempty"`
 
+	// CategoryId Saved category of the contract or income, else the one of its latest booking. Only with `period=own`.
+	//
+	// Examples: 01970000-0000-7000-8000-000000000001
+	CategoryId *openapi_types.UUID `json:"category_id,omitempty"`
+
 	// Currency ISO 4217.
 	//
 	// Examples: EUR

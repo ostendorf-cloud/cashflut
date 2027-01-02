@@ -13104,6 +13104,11 @@ components:
           type: "string"
           description: "UTC due date of an occurrence."
           examples: ["2026-06-15"]
+        category_id:
+          type: "string"
+          format: "uuid"
+          description: "Saved category of the contract or income, else the one of its latest booking. Only with `period=own`."
+          examples: ["01970000-0000-7000-8000-000000000001"]
     ContractInput:
       type: "object"
       description: "A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar."

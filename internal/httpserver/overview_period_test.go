@@ -5,6 +5,7 @@ package httpserver_test
 import (
 	"math/big"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +141,9 @@ func TestOverviewFromSalaryToSalary(t *testing.T) {
 		p.do(http.MethodPost, "/v1/contracts", body, 201, nil)
 	}
 	contract("Rent", "890", "2027-01-27", nil)
-	contract("Power", "128.50", "2027-01-15", func(b map[string]any) { b["counterparty_name"] = "Power" })
+	contract("Power", "128.50", "2027-01-15", func(b map[string]any) {
+		b["counterparty_name"], b["category_id"] = "Power", category("living.groceries")
+	})
 	contract("Next period", "77", "2027-01-28", nil)
 	contract("Fund", "100", "2027-01-20", func(b map[string]any) { b["saving"] = true })
 	contract("Own reserve", "55", "2027-01-20", func(b map[string]any) { b["category_id"] = category("transfers") })
@@ -155,6 +158,11 @@ func TestOverviewFromSalaryToSalary(t *testing.T) {
 	}
 	if diff := cmp.Diff(sums{"2900.00", "65.00", "804.40", "1018.50", "300.00", "842.10", "42.10"}, p.sums(out)); diff != "" {
 		t.Error(diff)
+	}
+	for _, line := range *out.Open {
+		if want := line.Name == "Power"; (line.CategoryId != nil) != want || want && *line.CategoryId != category("living.groceries") {
+			t.Errorf("category of %s: %v", line.Name, line.CategoryId)
+		}
 	}
 	choices := *out.PeriodChoices
 	if choices.From != "2027-01-01" || choices.To != "2027-01-31" || len(choices.Salaries) != 2 || choices.Salaries[0].Id != p.salary || text(choices.Salaries[0].ReceivedOn) != "2026-12-28" || text(choices.Salaries[0].From) != "2026-12-28" || text(choices.Salaries[0].To) != "2027-01-27" || choices.Salaries[1].From != nil {
@@ -216,6 +224,11 @@ func TestOverviewFromSalaryToSalary(t *testing.T) {
 			if strings.Contains(raw, name) {
 				t.Errorf("holds %s", name)
 			}
+		}
+		var old gen.MoneyOverview
+		p.do(http.MethodGet, "/v1/overview?reporting=EUR", nil, 200, &old)
+		if slices.ContainsFunc(*old.Next, func(line gen.OverviewLine) bool { return line.CategoryId != nil }) {
+			t.Error("a payment holds its category")
 		}
 	})
 }

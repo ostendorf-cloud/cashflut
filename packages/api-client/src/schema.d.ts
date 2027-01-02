@@ -8298,6 +8298,12 @@ export interface components {
              * @example 2026-06-15
              */
             due?: string;
+            /**
+             * Format: uuid
+             * @description Saved category of the contract or income, else the one of its latest booking. Only with `period=own`.
+             * @example 01970000-0000-7000-8000-000000000001
+             */
+            category_id?: string;
         };
         /** @description A contract. The counterparty may be empty: then no payment is recognized and the due date moves by the calendar. */
         ContractInput: {
