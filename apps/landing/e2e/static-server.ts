@@ -19,7 +19,7 @@ const bare = process.env.E2E_LANDING_BARE === '1'
 
 // A third one has the operator and none of the features of the web app.
 const plain = process.env.E2E_LANDING_PLAIN === '1'
-const features = ['privacy_file_store', 'privacy_push']
+const features = ['privacy_cloudflare', 'privacy_file_store', 'privacy_push']
 
 const values: Record<string, string> = bare
   ? {}
@@ -29,6 +29,7 @@ const values: Record<string, string> = bare
       repository_url: 'https://git.example.com/cashflut',
       imprint_url: 'https://example.com/imprint',
       privacy_url: 'https://example.com/privacy',
+      privacy_cloudflare: 'on',
       privacy_self_hosting: 'on',
       privacy_hetzner_database_backup_days: '30',
       privacy_hetzner_file_backup_days: '40',

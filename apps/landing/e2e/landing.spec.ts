@@ -75,6 +75,8 @@ const languages = [
     imprint: 'Imprint',
     disputes: 'dispute resolution proceedings',
     privacy: 'Privacy',
+    cloudflareContract:
+      /data processing agreement.*EU-US Data Privacy Framework.*standard contractual clauses/,
     missing: 'No details about the operator are set for this website.',
     docs: 'Read the documentation',
     license: 'Source available under the Elastic License 2.0',
@@ -95,6 +97,8 @@ const languages = [
     imprint: 'Impressum',
     disputes: 'Streitbeilegungsverfahren',
     privacy: 'Datenschutz',
+    cloudflareContract:
+      /Vertrag über Auftragsverarbeitung.*EU-US Data Privacy Framework.*Standardvertragsklauseln/,
     missing: 'Für diese Website sind keine Angaben zum Betreiber hinterlegt.',
     docs: 'Dokumentation lesen',
     license: 'Quellcode verfügbar unter der Elastic License 2.0',
@@ -274,6 +278,20 @@ for (const language of languages) {
       await expect(copies).toHaveCount(1)
       await expect(copies.getByRole('heading', { level: 2 })).toHaveText(language.copies)
       for (const text of language.copiesText) await expect(copies).toContainText(text)
+    })
+
+    test('shows the Cloudflare contract and transfer basis only when enabled', async ({ page }) => {
+      const cloudflare = page.locator('#cloudflare')
+      await page.goto(`/${locale}/privacy/`)
+      await expect(cloudflare.locator('p').filter({ hasText: language.cloudflareContract })).toBeVisible()
+
+      await page.goto(`${plain}/${locale}/privacy/`)
+      await page
+        .getByRole('banner')
+        .getByRole('button', { name: /English|Deutsch/ })
+        .click()
+      await expect(page.getByRole('menuitemradio', { name: 'Deutsch' })).toBeVisible()
+      await expect(cloudflare).toHaveCount(0)
     })
 
     test('describes the web app with what the installation switches on', async ({ page }) => {
