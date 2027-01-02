@@ -301,6 +301,105 @@ func TestStatisticsFromSalaryToSalary(t *testing.T) {
 	}
 }
 
+func TestComparisonsFromSalaryToSalary(t *testing.T) {
+	t.Parallel()
+	f := january(t)
+	p := f.signIn(t, ada)
+	giro := p.manualAccount("Giro", "current", "5000").Id
+	for month := time.Date(2025, time.December, 28, 0, 0, 0, 0, time.UTC); month.Year() < 2027; month = month.AddDate(0, 1, 0) {
+		p.book(giro, month.Format(time.DateOnly), "2900", "Example Ltd")
+	}
+	income := incomeBody(giro, "2900", "2025-12-28")
+	income.CounterpartyName = "Example Ltd"
+	p.do(http.MethodPost, "/v1/recurring-incomes", income, 204, nil)
+	var r gen.RecurringReport
+	p.get("/v1/recurring", &r)
+	earner{person: p, salary: r.Groups[0].Items[0].Id}.choose(t, nil)
+	groceries := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	// Each pair of days lies on both sides of a border.
+	for _, b := range []booking{
+		{"2025-12-27", "-1000"},
+		{"2025-12-28", "-1"},
+		{"2026-01-27", "-2"},
+		{"2026-01-28", "-4"},
+		{"2026-11-27", "-8"},
+		{"2026-11-28", "-16"},
+		{"2026-12-27", "-32"},
+		{"2026-12-28", "-64"},
+		{"2027-01-08", "-128"},
+	} {
+		p.book(giro, b.date, b.amount, "Shop", groceries)
+	}
+	p.book(giro, "2026-12-27", "-500", "Bakery")
+	p.book(giro, "2026-12-28", "-7", "Bakery")
+
+	type comparison struct {
+		spent, previous, lastYear, average string
+		averageMonths                      int
+	}
+	type recipient struct {
+		name, side, total string
+		count             int
+	}
+	for _, tc := range []struct {
+		month          string
+		want           comparison
+		counterparties []string
+		recipients     []recipient
+	}{
+		// The average is (3 + 4 + 8 + 48) / 12.
+		{
+			"2027-01",
+			comparison{"192.00", "48.00", "3.00", "5.25", 12},
+			[]string{"Shop 192.00", "Bakery 7.00"},
+			[]recipient{{"Example Ltd", "income", "2900.00", 1}, {"Shop", "spending", "-192.00", 2}, {"Bakery", "spending", "-7.00", 1}},
+		},
+		// Before the first salary, 2025-12 runs from 1 to 27 December. It holds the oldest booking, so
+		// the average of (3 + 4 + 8) / 11 leaves it out.
+		{
+			"2026-12",
+			comparison{"48.00", "8.00", "1000.00", "1.36", 11},
+			[]string{"Bakery 500.00", "Shop 48.00"},
+			[]recipient{{"Example Ltd", "income", "2900.00", 1}, {"Bakery", "spending", "-500.00", 1}, {"Shop", "spending", "-48.00", 2}},
+		},
+	} {
+		t.Run(tc.month, func(t *testing.T) {
+			var out gen.Statistics
+			p.get("/v1/statistics?view=person&reporting=EUR&period=own&month="+tc.month, &out)
+			c := out.Currencies[0]
+			i := slices.IndexFunc(c.Categories, func(c gen.StatisticsCategory) bool {
+				return slices.ContainsFunc(c.Subcategories, func(s gen.StatisticsSubcategory) bool { return slices.Contains(s.CategoryIds, groceries) })
+			})
+			if i < 0 {
+				t.Fatalf("no groceries in %+v", c.Categories)
+			}
+			main := c.Categories[i]
+			got := comparison{fixed(t, main.Spent), rounded(t, main.PreviousMonth), rounded(t, main.SameMonthLastYear), rounded(t, main.Average), c.AverageMonths}
+			if diff := cmp.Diff(tc.want, got, cmp.AllowUnexported(comparison{})); diff != "" {
+				t.Error(diff)
+			}
+			sub := main.Subcategories[0]
+			if got := (comparison{fixed(t, sub.Spent), rounded(t, sub.PreviousMonth), rounded(t, sub.SameMonthLastYear), rounded(t, sub.Average), c.AverageMonths}); got != tc.want {
+				t.Errorf("subcategory %+v, want %+v", got, tc.want)
+			}
+			var counterparties []string
+			for _, x := range c.Counterparties {
+				counterparties = append(counterparties, x.Name+" "+fixed(t, x.Spent))
+			}
+			if diff := cmp.Diff(tc.counterparties, counterparties); diff != "" {
+				t.Error(diff)
+			}
+			var recipients []recipient
+			for _, x := range *c.Recipients {
+				recipients = append(recipients, recipient{x.Name, string(x.Side), fixed(t, x.Total), *x.Count})
+			}
+			if diff := cmp.Diff(tc.recipients, recipients, cmp.AllowUnexported(recipient{})); diff != "" {
+				t.Error(diff)
+			}
+		})
+	}
+}
+
 func TestPeriodsOfTwoMembers(t *testing.T) {
 	t.Parallel()
 	f := january(t)
@@ -351,6 +450,46 @@ func TestHouseholdPaymentIsStillToCome(t *testing.T) {
 			t.Errorf("%s: %s to come for the household", mode, got)
 		}
 	}
+}
+
+func TestPaymentToTheHouseholdCountsOnce(t *testing.T) {
+	t.Parallel()
+	f := january(t)
+	a, b := newEarner(t, f), f.signIn(t, grace)
+	h := makeHousehold(t, a.person, b)
+	var joint gen.Account
+	a.do(http.MethodPost, "/v1/accounts", map[string]any{"name": "Joint", "kind": "current", "currency": "EUR", "balance": "0", "date": "2027-01-08", "iban": jointIBAN}, 201, &joint)
+	a.share(joint.Id, h.Id, nil)
+	a.choose(t, nil)
+	pay := func(day string) {
+		t.Helper()
+		paid := a.book(a.giro, day, "-300", "Home")
+		// Only a booking of the bank holds an IBAN.
+		f.exec(t, "UPDATE transactions SET source='bank', counterparty_iban=$1 WHERE id=$2", jointIBAN, paid.Id)
+		a.resort(a.me.PersonalSpaceId)
+	}
+	// The payment before is sorted as a transfer, and the next one still counts for the person.
+	pay("2026-12-08")
+	body := contractBody(a.giro, "Home", "300", "monthly", "2026-12-08")
+	body["counterparty_iban"] = jointIBAN
+	a.do(http.MethodPost, "/v1/contracts", body, 201, nil)
+	check := func(step string, want map[gen.HouseholdCountingMode]sums) {
+		t.Helper()
+		for mode, want := range want {
+			a.do(http.MethodPut, "/v1/household-counting", gen.HouseholdCounting{Mode: mode}, 204, nil)
+			if diff := cmp.Diff(want, a.sums(a.own(""))); diff != "" {
+				t.Errorf("%s, %s: %s", step, mode, diff)
+			}
+		}
+	}
+	share := sums{"2900.00", "0.00", "0.00", "0.00", "0.00", "2900.00", "145.00"}
+	check("before the booking", map[gen.HouseholdCountingMode]sums{
+		"contributions": {"2900.00", "0.00", "0.00", "300.00", "0.00", "2600.00", "130.00"}, "share": share,
+	})
+	pay("2027-01-08")
+	check("after the booking", map[gen.HouseholdCountingMode]sums{
+		"contributions": {"2900.00", "0.00", "300.00", "0.00", "0.00", "2600.00", "130.00"}, "share": share,
+	})
 }
 
 func TestLateSalaryAndFallback(t *testing.T) {
@@ -424,4 +563,60 @@ func TestBudgetsFromSalaryToSalary(t *testing.T) {
 	same("back to calendar months", read("?period=own"), map[gen.BudgetPeriod]row{"monthly": {"2027-02-01", "2027-02-28", "0.00", "89.00", "189.00"}, "yearly": yearly})
 	p.choose(t, nil)
 	same("back to the salary", read("?period=own"), salary)
+}
+
+func TestBudgetLimitsFromSalaryToSalary(t *testing.T) {
+	t.Parallel()
+	f := newFixtureAt(t, time.Date(2026, time.December, 30, 12, 0, 0, 0, time.UTC))
+	p := newEarner(t, f)
+	p.choose(t, nil)
+	groceries := p.category(p.me.PersonalSpaceId, "living.groceries").Id
+	// On the third day of the period, the usual rest starts on the fourth day of the periods before:
+	// 1 to 31 October, 1 to 27 November and from 28 November on.
+	for _, b := range []booking{
+		{"2026-09-30", "-1"},
+		{"2026-10-03", "-500"},
+		{"2026-10-04", "-30"},
+		{"2026-11-27", "-60"},
+		{"2026-11-30", "-700"},
+		{"2026-12-01", "-15"},
+		{"2026-12-28", "-20"},
+	} {
+		p.book(p.giro, b.date, b.amount, "Shop", groceries)
+	}
+	var created gen.Budget
+	p.do(http.MethodPost, "/v1/budgets?period=own", map[string]any{"category_id": groceries, "period": "monthly", "currency": "EUR", "amount": "100", "carry_over": true}, 201, &created)
+	type row struct{ month, amount, spent, carried, available, expected string }
+	check := func(step, query string, want row) {
+		t.Helper()
+		var list gen.BudgetList
+		p.get("/v1/budgets"+query, &list)
+		if len(list.Items) != 1 {
+			t.Fatalf("%s%s: %d budgets", step, query, len(list.Items))
+		}
+		b := list.Items[0]
+		got := row{b.From, fixed(t, b.Amount), fixed(t, b.Spent), fixed(t, b.Carried), fixed(t, b.Available), rounded(t, b.Expected)}
+		if diff := cmp.Diff(want, got, cmp.AllowUnexported(row{})); diff != "" {
+			t.Errorf("%s%s: %s", step, query, diff)
+		}
+	}
+	// The budget starts in 2027-01, which has not begun on the calendar. Its limit applies there too.
+	check("created", "?period=own", row{"2027-01", "100.00", "20.00", "0.00", "100.00", "55.00"})
+	check("created", "", row{"2026-12", "100.00", "35.00", "0.00", "100.00", "null"})
+
+	p.book(p.giro, "2026-12-30", "-10", "Shop", groceries)
+	f.clock.Advance(30 * 24 * time.Hour)
+	p.person = f.signIn(t, ada)
+	p.book(p.giro, "2027-01-28", "2900", "Example Ltd")
+	p.do(http.MethodPut, "/v1/budgets/"+created.Id.String()+"?period=own", map[string]any{"amount": "250", "carry_over": true}, 200, nil)
+	// The period that ended keeps its limit of 100, and so does the calendar month that still runs. The
+	// usual rests are (60 + 700 + 15 + 10) / 3 and, for the last days of a month, (700 + 10) / 3.
+	check("new limit", "?period=own", row{"2027-02", "250.00", "0.00", "70.00", "320.00", "261.67"})
+	check("new limit", "", row{"2027-01", "100.00", "0.00", "0.00", "100.00", "236.67"})
+
+	p.book(p.giro, "2027-01-29", "-5", "Shop", groceries)
+	f.clock.Advance(31 * 24 * time.Hour)
+	p.person = f.signIn(t, ada)
+	p.book(p.giro, "2027-02-28", "2900", "Example Ltd")
+	check("one period later", "?period=own", row{"2027-03", "250.00", "0.00", "315.00", "565.00", "241.67"})
 }
