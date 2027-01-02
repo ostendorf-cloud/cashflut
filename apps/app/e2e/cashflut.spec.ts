@@ -2028,6 +2028,9 @@ test.describe('signed in', () => {
           .getByRole('button', { name: language === 'de-DE' ? 'Haushalt' : 'Household', exact: true })
           .click()
         await expect(page.getByText(waiting).first()).toBeVisible()
+        await expect(
+          page.getByRole('link', { name: language === 'de-DE' ? 'Link zu KI' : 'Link to AI', exact: true }),
+        ).toBeAttached()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
         await expect(page.getByText(success)).toBeVisible()
