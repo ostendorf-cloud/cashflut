@@ -30,7 +30,7 @@ const errorText = computed(() => textOf(props.error))
         <slot name="back" />
         <header
           class="flex justify-between"
-          :class="compactHeader ? 'flex-wrap items-start gap-1' : 'flex-wrap items-end gap-4'"
+          :class="compactHeader ? 'flex-wrap items-start gap-x-1 gap-y-3' : 'flex-wrap items-end gap-4'"
         >
           <div
             class="flex max-w-2xl min-w-0 flex-col gap-1"
@@ -45,7 +45,7 @@ const errorText = computed(() => textOf(props.error))
             v-if="$slots.actions"
             class="flex flex-wrap items-center gap-2"
             :class="[
-              compactHeader && 'shrink-0',
+              compactHeader && 'md:shrink-0',
               reportActions &&
                 'max-md:w-full max-md:[&>*]:grow max-md:[&>[role=group]]:flex-wrap max-md:[&>[role=group]>*]:grow max-md:[&_[aria-pressed]]:grow',
             ]"

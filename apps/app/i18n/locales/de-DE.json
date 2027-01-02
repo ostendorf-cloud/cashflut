@@ -211,15 +211,15 @@
     "skip": "Zum Inhalt springen"
   },
   "overview": {
-    "report": "Monat und Konto",
-    "leftIn": "Übrig im {month}",
+    "leftIn": "Übrig: {period}",
     "available": "Verfügbares Geld",
-    "attention": "Braucht Aufmerksamkeit",
-    "recent": "Letzte Umsätze",
-    "next": "Anstehende Zahlungen und Einnahmen",
+    "attention": "Braucht dich",
+    "unsorted": "Ein Umsatz ohne Kategorie | {count} Umsätze ohne Kategorie",
+    "sortingTime": "Dauert etwa eine Minute | Dauert etwa {minutes} Minuten",
+    "recent": "Zuletzt",
+    "next": "Als Nächstes",
     "noNext": "Im nächsten Jahr stehen keine Zahlungen oder Einnahmen an.",
-    "change": "Seit dem Vormonat {amount}",
-    "left": "Diesen Monat noch übrig",
+    "left": "Noch übrig bis zum nächsten Gehalt",
     "through": "Bis einschließlich {date}",
     "unavailable": "Keine Summe für {currency}",
     "breakdown": "Wie setzt sich der Betrag zusammen?",
@@ -240,18 +240,60 @@
       "incomplete": "Der Abruf ist unvollständig.",
       "missing": "Der Kontostand fehlt."
     },
-    "monthEnd": "Monatsende",
-    "before": "Bis zum Tag vor {name} auf {account}",
-    "options": "Zeitraum und Konten",
-    "defaults": "Girokonten, Karten und Bargeld zählen automatisch. Konten für Sparziele bleiben außen vor. Als Gehalt kannst du eine gespeicherte Einnahme wählen.",
-    "horizon": "Rechnen bis",
+    "options": "Konten auswählen",
+    "defaults": "Girokonten, Karten und Bargeld zählen automatisch. Konten für Sparziele bleiben außen vor.",
     "defaultYes": "Automatisch einbeziehen",
     "defaultNo": "Automatisch auslassen",
     "yes": "Immer einbeziehen",
     "no": "Immer auslassen",
     "saved": "Übersicht gespeichert",
     "fallback": "Kein nächster Gehaltstermin bekannt. Die Übersicht reicht bis zum Monatsende.",
-    "upcoming": "Meine fälligen Zahlungen in diesem Monat"
+    "leftMonth": "Noch übrig bis zum Monatsende",
+    "perDay": "Das sind {amount} am Tag, noch {days} Tag | Das sind {amount} am Tag, noch {days} Tage",
+    "daysLeft": "Noch {days} Tag | Noch {days} Tage",
+    "noSalary": "Kein laufendes Gehalt bekannt. Deshalb zählt der Kalendermonat.",
+    "lateSalary": "Das nächste Gehalt ist fällig, aber noch nicht gebucht.",
+    "noRate": "Für eine Währung fehlt der Wechselkurs. Deshalb gibt es keine Summe.",
+    "nothing": "In diesem Zeitraum ist noch nichts gebucht.",
+    "line": {
+      "salary": "Gehalt und Einnahmen",
+      "income": "Einnahmen",
+      "since": "seit {date}",
+      "incomeOpen": "Einnahmen, die noch kommen",
+      "spent": "Schon ausgegeben",
+      "costsOpen": "Verträge, die noch abgehen",
+      "saving": "Gespart",
+      "savedBooked": "Schon gebucht",
+      "left": "Übrig"
+    },
+    "openHint": "Bis zum Ende des Zeitraums",
+    "filtered": "Nur {account}",
+    "noRecent": "In diesem Zeitraum gibt es keine Umsätze.",
+    "budgetOver": "Budget {name} ist überschritten",
+    "budgetTight": "Budget {name} wird knapp",
+    "spentSince": "Ausgaben seit {date}",
+    "spentIn": "Ausgaben: {period}",
+    "all": "Alle",
+    "allCategories": "Alle Ausgaben nach Kategorie",
+    "noSpending": "In diesem Zeitraum gibt es keine Ausgaben.",
+    "changeSince": "{amount} seit {date}",
+    "changeIn": "{amount} im Zeitraum {period}",
+    "availableHint": "Was auf den ausgewählten Konten bleibt, wenn alles Fällige bezahlt ist.",
+    "back": "Zurück zur Übersicht"
+  },
+  "period": {
+    "title": "Zeitraum",
+    "description": "Gilt für Übersicht, Auswertungen und Budgets",
+    "month": "Kalendermonat",
+    "salary": "Von Gehalt zu Gehalt",
+    "noSalary": "Dafür brauchst du eine monatliche Einnahme.",
+    "addSalary": "Einnahme unter Verträge anlegen",
+    "noBooking": "Beginnt, sobald das Gehalt gebucht ist",
+    "yourSalary": "Dein Gehalt",
+    "last": "{name} · zuletzt {amount} am {date}",
+    "includeOpen": "Kommende Verträge und Einnahmen mitrechnen",
+    "includeOpenHint": "Zieht ab, was bis zum Ende noch abgeht",
+    "accountHint": "Die Übersicht zeigt dann nur dieses Konto."
   },
   "sorting": {
     "top": "Oberste Ebene",
@@ -998,7 +1040,7 @@
         "sync_failing": "Bankabruf schlägt wiederholt fehl",
         "unusual_charge": "Viel höher als sonst",
         "double_charge": "Vielleicht doppelt",
-        "low_leftover": "Für den Monat bleibt wenig Geld",
+        "low_leftover": "Bis zum Ende deines Zeitraums bleibt wenig Geld",
         "notice_date": "Letzter Tag zum Kündigen ist nah",
         "deposit_ending": "Festgeld läuft bald aus",
         "offer_ending": "Aktionszins läuft bald aus",
@@ -1553,7 +1595,7 @@
       "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in {product} nach.",
       "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in {product}.",
       "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in {product}.",
-      "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in {product}, was noch fällig ist.",
+      "low_leftover": "Bis zum Ende deines Zeitraums bleibt wenig Geld übrig. Sieh in {product}, was noch fällig ist.",
       "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in {product}, welchen.",
       "deposit_ending": "Ein Festgeld läuft bald aus. Sieh in {product} nach.",
       "offer_ending": "Ein Aktionszins läuft bald aus. Sieh in {product} nach."
@@ -1594,9 +1636,12 @@
       "month": "Monat",
       "previousMonth": "Voriger Monat",
       "nextMonth": "Nächster Monat",
+      "previousPeriod": "Voriger Zeitraum",
+      "nextPeriod": "Nächster Zeitraum",
       "compare": "Vergleichen mit"
     },
     "running": "Dieser Monat ist noch nicht vorbei.",
+    "runningPeriod": "Dieser Zeitraum ist noch nicht vorbei.",
     "figure": {
       "after_saving": "Nach dem Sparen übrig",
       "income": "Einnahmen",
@@ -1616,9 +1661,10 @@
     },
     "categories": {
       "title": "Ausgaben nach Kategorie",
-      "empty": "In diesem Monat und den Monaten davor gab es keine Ausgaben.",
+      "empty": "In diesem Zeitraum und in den Zeiträumen davor gab es keine Ausgaben.",
       "noValue": "Kein Wert",
       "previous": "zum Vormonat",
+      "previousPeriod": "zum Vorzeitraum",
       "lastYear": "zum Vorjahr",
       "average": "zum Schnitt",
       "averageOver": "Für einen Durchschnitt fehlt noch ein voller Monat. | Durchschnitt über {count} Monat | Durchschnitt über {count} Monate",
@@ -1639,11 +1685,11 @@
     },
     "counterparties": {
       "title": "Größte Empfänger",
-      "empty": "In diesem Monat gibt es keine Ausgabe mit Namen.",
+      "empty": "In diesem Zeitraum gibt es keine Ausgabe mit Namen.",
       "note": "Umsätze ohne Namen stehen nicht in dieser Liste."
     },
     "empty": {
-      "title": "Keine Zahlen für diesen Monat",
+      "title": "Keine Zahlen für diesen Zeitraum",
       "text": "Hier stehen Einnahmen, Ausgaben und Kontostände, sobald eine Bank, ein Import oder ein Eintrag von Hand Umsätze liefert.",
       "action": "Bank verbinden"
     },
@@ -1653,7 +1699,7 @@
       "all": "Einnahmen und Ausgaben",
       "empty": {
         "title": "Hier zählt kein Umsatz",
-        "text": "In diesen Monaten trägt kein Umsatz zu dieser Zahl bei. Geh zurück und wähle eine andere."
+        "text": "In diesem Zeitraum trägt kein Umsatz zu dieser Zahl bei. Geh zurück und wähle eine andere."
       },
       "personalOnly": "Nur persönliche Konten"
     },
@@ -1819,13 +1865,16 @@
     "left": "{amount} übrig",
     "overBy": "{amount} darüber",
     "carried": "Übertrag aus Vormonaten",
+    "carriedPeriods": "Übertrag aus früheren Zeiträumen",
     "expected": {
       "monthly": "Zum Monatsende erwartet",
-      "yearly": "Zum Jahresende erwartet"
+      "yearly": "Zum Jahresende erwartet",
+      "salary": "Zum Ende des Zeitraums erwartet"
     },
     "noExpectation": {
       "monthly": "Noch keine Prognose. Dafür sind 3 volle Monate an Umsätzen nötig.",
-      "yearly": "Noch keine Prognose. Dafür müssen die Umsätze bis zum heutigen Tag des Vorjahres zurückreichen."
+      "yearly": "Noch keine Prognose. Dafür müssen die Umsätze bis zum heutigen Tag des Vorjahres zurückreichen.",
+      "salary": "Noch keine Prognose. Dafür sind Umsätze aus den 3 Zeiträumen davor nötig."
     },
     "open": "{name}: {amount} ausgegeben. Umsätze zeigen.",
     "change": "Ändern",
@@ -2572,6 +2621,10 @@
     "moreThan": "{amount} mehr als im {month}",
     "lessThan": "{amount} weniger als im {month}",
     "sameMonth": "wie im Vormonat",
+    "samePeriod": "wie davor",
+    "moreThanPeriod": "{amount} mehr als davor",
+    "lessThanPeriod": "{amount} weniger als davor",
+    "periodLimit": "Limit {period}",
     "sameYear": "wie im Vorjahr",
     "sameAverage": "wie im Durchschnitt",
     "increase": "{amount} mehr",

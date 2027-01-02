@@ -15,7 +15,7 @@ export type Figure = (typeof figures)[number]
 
 export interface StatisticsChoice {
   view: StatisticsView
-  /** `YYYY-MM` */
+  /** `YYYY-MM`, or empty for the running period where the server says which one it is. */
   month: string
   /** Empty for the first currency there is. */
   currency: string
@@ -26,6 +26,8 @@ export interface StatisticsChoice {
 export interface FigureFilter {
   reporting?: 'EUR'
   budget_id?: string
+  /** Months name the periods of the person, not those of the calendar. */
+  period?: 'own'
   figure: Figure
   from: string
   to: string
@@ -65,7 +67,7 @@ export function addMonths(month: string, n: number): string {
 /**
  * The choice of an address. A value that is not valid falls back: the view person, the running
  * month, the first currency and the previous month. Without a household there is only the view
- * person.
+ * person. An empty `running` leaves it to the server which period runs.
  */
 export function parseChoice(
   query: Record<string, unknown>,
@@ -75,7 +77,7 @@ export function parseChoice(
   const month = first(query.month)
   return {
     view: hasHousehold ? oneOf(query.view, views, 'person') : 'person',
-    month: isMonth(month) && month <= running ? month : running,
+    month: isMonth(month) && (!running || month <= running) ? month : running,
     currency: /^[A-Z]{3}$/.test(first(query.currency)) ? first(query.currency) : '',
     compare: oneOf(query.compare, comparisons, 'previous'),
   }
@@ -101,6 +103,7 @@ export function parseFigure(query: Record<string, unknown>, month: string): Figu
     unsorted: category_id.length === 0 && first(query.unsorted) === 'true',
     counterparty: first(query.counterparty).slice(0, 1000),
     ...(first(query.reporting) === 'EUR' ? { reporting: 'EUR' as const } : {}),
+    ...(first(query.period) === 'own' ? { period: 'own' as const } : {}),
     ...(uuid.test(first(query.budget_id)) && first(query.reporting) === 'EUR'
       ? { budget_id: first(query.budget_id) }
       : {}),
@@ -120,6 +123,7 @@ export function figureQuery(filter: FigureFilter): Record<string, string | strin
     ...(filter.counterparty ? { counterparty: filter.counterparty } : {}),
     ...(filter.space_id ? { space_id: filter.space_id } : {}),
     ...(filter.reporting ? { reporting: filter.reporting } : {}),
+    ...(filter.period ? { period: filter.period } : {}),
     ...(filter.budget_id ? { budget_id: filter.budget_id } : {}),
     ...(filter.account_id ? { account_id: filter.account_id } : {}),
   }

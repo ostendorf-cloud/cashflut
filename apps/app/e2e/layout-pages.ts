@@ -405,15 +405,27 @@ export const entries: LayoutEntry[] = [
   {
     file: 'index.vue',
     cases: [
-      shown('overview', '', heading('Available money')),
-      shown('overview household', '', heading('Available money'), { steps: ['Household'] }),
-      shown('overview calculation', '', link('Everyday account'), {
+      shown('overview', '', heading('Up next')),
+      shown('overview household', '', heading('Up next'), { steps: ['Household'] }),
+      shown('overview salary', '', text('Left until your next salary'), {
+        mock: ['salary', 'by-salary'],
+      }),
+      panel('overview period', '', ['Period'], field('Account'), { mock: ['salary', 'by-salary'] }),
+      panel('overview contracts to come', '', [/^Contracts still to come/], text('Electricity')),
+    ],
+  },
+  {
+    file: 'available.vue',
+    cases: [
+      shown('available money', '/available', button('Choose accounts')),
+      shown('available calculation', '/available', link('Everyday account'), {
         steps: [click(summary('How is this calculated?'))],
       }),
-      panel('overview report', '', [/^Month and account/], field('Account')),
-      panel('overview accounts', '', ['Dates and accounts'], text('Everyday account')),
-      shown('overview missing balance', '', button('Set balance'), { prepare: missingBalance }),
-      panel('overview set balance', '', ['Set balance'], button('Save'), { prepare: missingBalance }),
+      panel('available accounts', '/available', ['Choose accounts'], text('Everyday account')),
+      shown('available missing balance', '/available', button('Set balance'), { prepare: missingBalance }),
+      panel('available set balance', '/available', ['Set balance'], button('Save'), {
+        prepare: missingBalance,
+      }),
     ],
   },
   {

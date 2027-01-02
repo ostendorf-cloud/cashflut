@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { product } from '../../shared/product'
 
-import { TriangleAlert } from '@lucide/vue'
+import { Clock, TriangleAlert } from '@lucide/vue'
 
 // Names the own banks whose consent ends soon or has ended. It cannot be dismissed. The page Bank
 // access says it on the cards, so the banner is not there.
@@ -44,15 +44,17 @@ watchEffect(() => {
         :disabled="consent.busy.value"
         @click="consent.start(connection.id)"
       >
-        <AttentionRow
-          :mark="{ icon: 'landmark', color: 'pink' }"
-          :title="t('banks.connections.renew')"
-          :detail="connection.bank_name"
-        />
+        <AttentionRow :title="t('banks.connections.renew')" :detail="connection.bank_name">
+          <template #mark
+            ><span
+              class="inline-flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-destructive/18 text-destructive"
+              aria-hidden="true"
+              ><Clock class="size-[18px]" /></span
+          ></template>
+        </AttentionRow>
       </button>
-      <NuxtLink v-else :to="localePath('/connections')"
+      <NuxtLink v-else class="block" :to="localePath('/connections')"
         ><AttentionRow
-          :mark="{ icon: 'landmark', color: 'amber' }"
           :title="t('banks.consent.action')"
           :detail="
             t('banks.consent.ending', {
@@ -60,7 +62,14 @@ watchEffect(() => {
               time: dateTime(connection.consent_expires_at!),
             })
           "
-      /></NuxtLink>
+        >
+          <template #mark
+            ><span
+              class="inline-flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-(--category-amber-background) text-(--category-amber)"
+              aria-hidden="true"
+              ><Clock class="size-[18px]" /></span
+          ></template> </AttentionRow
+      ></NuxtLink>
     </template>
   </template>
   <section v-else-if="notices.length > 0" class="mb-6" :aria-label="t('banks.consent.label')">

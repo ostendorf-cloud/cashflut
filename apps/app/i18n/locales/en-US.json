@@ -211,20 +211,20 @@
     "skip": "Skip to the content"
   },
   "overview": {
-    "report": "Month and account",
-    "leftIn": "Left in {month}",
+    "leftIn": "Left: {period}",
     "available": "Available money",
-    "attention": "Needs attention",
-    "recent": "Recent transactions",
-    "next": "Upcoming payments and income",
+    "attention": "Needs you",
+    "unsorted": "One transaction without a category | {count} transactions without a category",
+    "sortingTime": "Takes about a minute | Takes about {minutes} minutes",
+    "recent": "Latest",
+    "next": "Up next",
     "noNext": "No payments or income due in the next year.",
-    "change": "Change since last month {amount}",
-    "left": "Left this month",
+    "left": "Left until your next salary",
     "through": "Through {date}",
     "unavailable": "No total for {currency}",
     "breakdown": "How is this calculated?",
     "empty": "No accounts to show",
-    "noneSelected": "No accounts selected. Choose which accounts to include under Dates and accounts.",
+    "noneSelected": "No accounts selected. Choose which accounts count.",
     "choose": "Add an account with money available.",
     "kind": {
       "balance": "Balance",
@@ -240,18 +240,60 @@
       "incomplete": "The sync is incomplete.",
       "missing": "The balance is missing."
     },
-    "monthEnd": "Month end",
-    "before": "Day before {name} on {account}",
-    "options": "Dates and accounts",
-    "defaults": "Current accounts, cards and cash count by default. Accounts linked to goals are excluded. You can choose a saved income as your salary.",
-    "horizon": "Count through",
+    "options": "Choose accounts",
+    "defaults": "Current accounts, cards and cash count by default. Accounts linked to goals are excluded.",
     "defaultYes": "Included by default",
     "defaultNo": "Excluded by default",
     "yes": "Always include",
     "no": "Always exclude",
     "saved": "Overview saved",
     "fallback": "No next payday is available. The cutoff is month end.",
-    "upcoming": "Personal payments still due this month"
+    "leftMonth": "Left until the end of the month",
+    "perDay": "That is {amount} a day, {days} day to go | That is {amount} a day, {days} days to go",
+    "daysLeft": "{days} day to go | {days} days to go",
+    "noSalary": "No current salary is known, so the calendar month counts.",
+    "lateSalary": "Your next salary is due but not booked yet.",
+    "noRate": "An exchange rate is missing, so there is no total.",
+    "nothing": "Nothing is booked in this period yet.",
+    "line": {
+      "salary": "Salary and income",
+      "income": "Income",
+      "since": "since {date}",
+      "incomeOpen": "Income still to come",
+      "spent": "Already spent",
+      "costsOpen": "Contracts still to come",
+      "saving": "Saved",
+      "savedBooked": "Already booked",
+      "left": "Left"
+    },
+    "openHint": "Until the end of the period",
+    "filtered": "{account} only",
+    "noRecent": "This period has no transactions.",
+    "budgetOver": "The budget {name} is exceeded",
+    "budgetTight": "The budget {name} is running low",
+    "spentSince": "Spending since {date}",
+    "spentIn": "Spending: {period}",
+    "all": "All",
+    "allCategories": "All spending by category",
+    "noSpending": "Nothing was spent in this period.",
+    "changeSince": "{amount} since {date}",
+    "changeIn": "{amount} in the period {period}",
+    "availableHint": "What stays in the chosen accounts once everything due is paid.",
+    "back": "Back to the overview"
+  },
+  "period": {
+    "title": "Period",
+    "description": "Applies to the overview, statistics and budgets",
+    "month": "Calendar month",
+    "salary": "From salary to salary",
+    "noSalary": "This needs a monthly income.",
+    "addSalary": "Add an income under Contracts",
+    "noBooking": "Starts once the salary is booked",
+    "yourSalary": "Your salary",
+    "last": "{name} · last {amount} on {date}",
+    "includeOpen": "Count contracts and income still to come",
+    "includeOpenHint": "Takes off what is still due until the end",
+    "accountHint": "The overview then shows only this account."
   },
   "sorting": {
     "top": "Top level",
@@ -998,7 +1040,7 @@
         "sync_failing": "Bank sync keeps failing",
         "unusual_charge": "Much higher than usual",
         "double_charge": "Possible duplicate",
-        "low_leftover": "Little left for the month",
+        "low_leftover": "Little left until the end of your period",
         "notice_date": "Cancellation deadline approaching",
         "deposit_ending": "Fixed-term deposit ends soon",
         "offer_ending": "Promotional rate ends soon",
@@ -1553,7 +1595,7 @@
       "sync_failing": "A bank sync keeps failing. See what is wrong in {product}.",
       "unusual_charge": "A charge is much higher than usual. Check it in {product}.",
       "double_charge": "A charge may have been booked twice. Check it in {product}.",
-      "low_leftover": "Little money is left for this month. See what is still due in {product}.",
+      "low_leftover": "Little money is left until the end of your period. See what is still due in {product}.",
       "notice_date": "You can cancel a contract only for a short time. See which one in {product}.",
       "deposit_ending": "A fixed-term deposit ends soon. Check it in {product}.",
       "offer_ending": "An offer interest rate ends soon. Check it in {product}."
@@ -1594,9 +1636,12 @@
       "month": "Month",
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
+      "previousPeriod": "Previous period",
+      "nextPeriod": "Next period",
       "compare": "Compare with"
     },
     "running": "This month is not over yet.",
+    "runningPeriod": "This period is not over yet.",
     "figure": {
       "after_saving": "Left after saving",
       "income": "Income",
@@ -1616,9 +1661,10 @@
     },
     "categories": {
       "title": "Spending by category",
-      "empty": "Nothing was spent in this month or in the months before.",
+      "empty": "Nothing was spent in this period or in the periods before.",
       "noValue": "No value",
       "previous": "Last month",
+      "previousPeriod": "Period before",
       "lastYear": "Last year",
       "average": "Average",
       "averageOver": "No full month to average yet. | Average over {count} month | Average over {count} months",
@@ -1639,11 +1685,11 @@
     },
     "counterparties": {
       "title": "Largest counterparties",
-      "empty": "No spending with a name in this month.",
+      "empty": "No spending with a name in this period.",
       "note": "Transactions without a name are not in this list."
     },
     "empty": {
-      "title": "No figures for this month",
+      "title": "No figures for this period",
       "text": "Income, spending and balances show here once a bank, an import or an entry by hand brings in transactions.",
       "action": "Connect a bank"
     },
@@ -1653,7 +1699,7 @@
       "all": "Income and spending",
       "empty": {
         "title": "No transaction counts here",
-        "text": "Nothing in these months adds to this figure. Go back and choose another one."
+        "text": "Nothing in this period adds to this figure. Go back and choose another one."
       },
       "personalOnly": "Personal accounts only"
     },
@@ -1819,13 +1865,16 @@
     "left": "{amount} left",
     "overBy": "{amount} over",
     "carried": "Carried over from earlier months",
+    "carriedPeriods": "Carried over from earlier periods",
     "expected": {
       "monthly": "Expected by month end",
-      "yearly": "Expected by year end"
+      "yearly": "Expected by year end",
+      "salary": "Expected by the end of the period"
     },
     "noExpectation": {
       "monthly": "No expected end yet. It needs 3 full months of history.",
-      "yearly": "No expected end yet. It needs history that reaches back to this day last year."
+      "yearly": "No expected end yet. It needs history that reaches back to this day last year.",
+      "salary": "No expected end yet. It needs transactions from the 3 periods before."
     },
     "open": "{name}: {amount} spent. Show the transactions.",
     "change": "Change",
@@ -2572,6 +2621,10 @@
     "moreThan": "{amount} more than in {month}",
     "lessThan": "{amount} less than in {month}",
     "sameMonth": "same as last month",
+    "samePeriod": "same as before",
+    "moreThanPeriod": "{amount} more than before",
+    "lessThanPeriod": "{amount} less than before",
+    "periodLimit": "Limit {period}",
     "sameYear": "same as last year",
     "sameAverage": "same as the average",
     "increase": "{amount} more",

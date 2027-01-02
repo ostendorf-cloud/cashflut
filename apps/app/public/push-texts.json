@@ -4,7 +4,7 @@
     "sync_failing": "Ein Bankabruf schlägt wiederholt fehl. Sieh in Cashflut nach.",
     "unusual_charge": "Eine Abbuchung ist viel höher als sonst. Prüfe sie in Cashflut.",
     "double_charge": "Eine Abbuchung kam vielleicht doppelt. Prüfe sie in Cashflut.",
-    "low_leftover": "Für diesen Monat bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.",
+    "low_leftover": "Bis zum Ende deines Zeitraums bleibt wenig Geld übrig. Sieh in Cashflut, was noch fällig ist.",
     "notice_date": "Einen Vertrag kannst du nur noch kurze Zeit kündigen. Sieh in Cashflut, welchen.",
     "deposit_ending": "Ein Festgeld läuft bald aus. Sieh in Cashflut nach.",
     "offer_ending": "Ein Aktionszins läuft bald aus. Sieh in Cashflut nach."
@@ -14,7 +14,7 @@
     "sync_failing": "A bank sync keeps failing. See what is wrong in Cashflut.",
     "unusual_charge": "A charge is much higher than usual. Check it in Cashflut.",
     "double_charge": "A charge may have been booked twice. Check it in Cashflut.",
-    "low_leftover": "Little money is left for this month. See what is still due in Cashflut.",
+    "low_leftover": "Little money is left until the end of your period. See what is still due in Cashflut.",
     "notice_date": "You can cancel a contract only for a short time. See which one in Cashflut.",
     "deposit_ending": "A fixed-term deposit ends soon. Check it in Cashflut.",
     "offer_ending": "An offer interest rate ends soon. Check it in Cashflut."

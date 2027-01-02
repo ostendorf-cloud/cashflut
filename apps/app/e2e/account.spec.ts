@@ -44,7 +44,7 @@ async function signInWithPassword(page: Page, password = mockPassword) {
   await button(page, 'Sign in').click()
 }
 
-const home = (page: Page) => page.getByRole('heading', { level: 2, name: 'Left this month' })
+const home = (page: Page) => page.getByRole('heading', { level: 2, name: 'Left until the end of the month' })
 
 test.describe('a sign-in at the provider', () => {
   test.use({ allowStatuses: [401, 403, 410] })

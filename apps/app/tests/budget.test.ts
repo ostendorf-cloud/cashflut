@@ -71,6 +71,7 @@ describe('budgetSpending', () => {
       choice: { view: 'person', month: '2026-06', currency: 'EUR', compare: 'previous' },
       filter: {
         figure: 'spending',
+        period: 'own',
         from: '2026-06',
         to: '2026-06',
         category_id: ['own', 'shared'],
@@ -80,6 +81,11 @@ describe('budgetSpending', () => {
       },
     })
     expect(budgetSpending({ ...budget, space_id: 'household' }, 'household').choice.view).toBe('household')
+  })
+
+  it('keeps the list of a yearly budget on the months of the calendar', () => {
+    const yearly = { ...budget, period: 'yearly' as const, from: '2026-01', to: '2026-12' }
+    expect(budgetSpending(yearly, 'household').filter).not.toHaveProperty('period')
   })
 })
 

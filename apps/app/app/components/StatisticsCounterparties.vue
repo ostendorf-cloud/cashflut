@@ -9,11 +9,13 @@ const props = defineProps<{
   counterparties: Schemas['StatisticsCounterparty'][]
   currency: string
   choice: StatisticsChoice
+  periods: PeriodDays[]
 }>()
 const { mark } = useCategories()
 const localePath = useLocalePath()
 const { t } = useI18n()
-const { money, monthName } = useFormat()
+const { money } = useFormat()
+const names = usePeriodNames(() => props.periods)
 const { list } = useStatisticsLinks(() => props.choice)
 
 const rows = computed(() => {
@@ -27,7 +29,7 @@ const rows = computed(() => {
       to: sameAmount(item.spent, '0')
         ? null
         : list(figureFilter('spending', props.choice.month, { counterparty: item.name })),
-      label: t('statistics.open', { name: item.name, month: monthName(props.choice.month), amount: text }),
+      label: t('statistics.open', { name: item.name, month: names.name(props.choice.month), amount: text }),
     }
   })
 })

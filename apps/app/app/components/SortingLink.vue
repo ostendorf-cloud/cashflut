@@ -10,9 +10,12 @@ const shared = useSortingQuery(() => session.household?.id ?? '')
 const queries = computed(() => (session.household ? [personal, shared] : [personal]))
 const failed = computed(() => queries.value.filter((q) => q.error.value))
 const ready = computed(() => queries.value.every((q) => q.status.value === 'success'))
+const { count: number } = useFormat()
 const badge = computed(() =>
   sortingBadge(personal.data.value, session.household ? shared.data.value : undefined),
 )
+// Ten decisions take about a minute.
+const minutes = computed(() => Math.ceil(badge.value / 10))
 watchEffect(() => {
   count.value = ready.value && badge.value > 0 ? 1 : 0
 })
@@ -22,8 +25,8 @@ watchEffect(() => {
     <NuxtLink v-if="overview && ready" class="w-full" :to="localePath('/sorting')"
       ><AttentionRow
         :mark="{ icon: 'tag', color: 'amber' }"
-        :title="t('nav.sorting')"
-        :detail="t('transactions.matching', badge)"
+        :title="t('overview.unsorted', { count: number(badge) }, badge)"
+        :detail="t('overview.sortingTime', { minutes: number(minutes) }, minutes)"
     /></NuxtLink>
     <UiButton v-else variant="outline" as-child
       ><NuxtLink :to="localePath('/sorting')"

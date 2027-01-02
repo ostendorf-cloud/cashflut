@@ -6,14 +6,19 @@ import { ArrowLeft } from '@lucide/vue'
 const { t } = useI18n()
 const route = useRoute()
 const session = useSessionStore()
-const { monthName } = useFormat()
-
 const running = today().slice(0, 7)
-const choice = computed(() => parseChoice(route.query, running, !!session.me?.household))
-const filter = computed(() => parseFigure(route.query, choice.value.month))
+// The name of an own period can be one month ahead of the clock, so only the server can judge it.
+const choice = computed(() =>
+  parseChoice(route.query, route.query.period === 'own' ? '' : running, !!session.me?.household),
+)
+const filter = computed(() => parseFigure(route.query, choice.value.month || running))
 
-// An address without a currency means the first one there is.
-const statistics = useStatisticsQuery(choice, () => choice.value.currency === '')
+// An address without a currency means the first one there is. The days of own periods come from the
+// statistics too, which hold the last 12 periods before the chosen one.
+const statistics = useStatisticsQuery(
+  () => ({ view: choice.value.view, month: filter.value.to }),
+  () => choice.value.currency === '' || filter.value.period === 'own',
+)
 const currency = computed(
   () => choice.value.currency || (statistics.data.value?.currencies[0]?.currency ?? ''),
 )
@@ -40,12 +45,15 @@ const status = computed(() => {
   return pickViewStatus(statistics.status.value, 0)
 })
 
+const names = usePeriodNames(() =>
+  filter.value.period === 'own' ? (statistics.data.value?.currencies[0]?.months ?? []) : [],
+)
 const { name } = useStatisticsCategoryName(() => choice.value.view)
 const title = computed(() => {
   const { figure, from, to } = filter.value
   return t('statistics.list.title', {
     figure: figure === 'remaining' ? t('statistics.list.all') : t(`statistics.figure.${figure}`),
-    when: from === to ? monthName(from) : t('statistics.span', { from: monthName(from), to: monthName(to) }),
+    when: names.span(from, to),
   })
 })
 const subject = computed(() => {

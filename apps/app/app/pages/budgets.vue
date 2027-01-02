@@ -11,6 +11,7 @@ const { spaceId, options: spaces } = useSpaceChoice()
 const { name } = useCategories()
 const query = useBudgetsQuery(spaceId)
 const { money, monthOnly, day, percent } = useFormat()
+const { periodName } = usePeriodNames()
 function used(spent: string, limits: string) {
   const change = percentage(spent, limits)
   return change === null ? null : percent(change)
@@ -25,12 +26,15 @@ const shown = computed(() =>
   (query.data.value?.items ?? []).filter((item) => item.space_id === spaceId.value),
 )
 const monthlyPeriod = computed(() => {
-  const month = shown.value.find((budget) => budget.period === 'monthly')?.to
-  if (!month) return null
-  const next = addMonths(month, 1) + '-01'
+  const period = query.data.value?.period
+  if (!period || !shown.value.some((budget) => budget.period === 'monthly')) return null
+  const next = nextDay(period.to)
   const todayUTC = new Date().toISOString().slice(0, 10)
   const tomorrow = Date.parse(next) - Date.parse(todayUTC) === 86400000
-  return { month, next, tomorrow }
+  const limit = isCalendarMonth(period)
+    ? t('reports.monthLimit', { month: monthOnly(period.month) })
+    : t('reports.periodLimit', { period: periodName(period) })
+  return { limit, next, tomorrow }
 })
 const sections = computed(() =>
   periods
@@ -116,7 +120,7 @@ async function remove() {
           <dt class="text-sm text-muted-foreground">
             {{
               field === 'limits'
-                ? t('reports.monthLimit', { month: monthOnly(monthlyPeriod.month) })
+                ? monthlyPeriod.limit
                 : field === 'remaining'
                   ? t('reports.free')
                   : t('reports.spent')
@@ -180,6 +184,7 @@ async function remove() {
             v-for="budget in section.items"
             :key="budget.id"
             :budget="budget"
+            :salary="query.data.value?.period?.kind === 'salary'"
             @change="start(budget)"
             @remove="startDelete(budget)"
           />

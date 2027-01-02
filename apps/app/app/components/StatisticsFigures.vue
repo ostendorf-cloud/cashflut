@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import type { Schemas } from '@cashflut/api-client'
 
-// The figures of the chosen month. Each one opens its list, with the savings rate under the remainder.
+// The figures of the chosen period. Each one opens its list, with the savings rate under the remainder.
 const props = defineProps<{
   previous?: Schemas['StatisticsMonth']
   figures: Schemas['StatisticsMonth']
@@ -10,16 +10,21 @@ const props = defineProps<{
   choice: StatisticsChoice
 }>()
 const { t } = useI18n()
-const { money, monthOnly, percent, monthName } = useFormat()
+const { money, monthOnly, percent } = useFormat()
+const { periodName } = usePeriodNames()
 const { list } = useStatisticsLinks(() => props.choice)
 
-function comparison(value: string, previous: string, month: string) {
+function comparison(value: string, previous: string, before: Schemas['StatisticsMonth']) {
   const change = reportSum(value, opposite(previous))
+  const amount = money(withoutSign(change), props.currency)
+  const less = change.startsWith('-')
+  // Two periods with a salary have no month of their own that a comparison could name.
+  if (!isCalendarMonth(props.figures) || !isCalendarMonth(before)) {
+    if (sameAmount(change, '0')) return t('reports.samePeriod')
+    return t(less ? 'reports.lessThanPeriod' : 'reports.moreThanPeriod', { amount })
+  }
   if (sameAmount(change, '0')) return t('reports.sameMonth')
-  return t(change.startsWith('-') ? 'reports.lessThan' : 'reports.moreThan', {
-    amount: money(withoutSign(change), props.currency),
-    month: monthOnly(month),
-  })
+  return t(less ? 'reports.lessThan' : 'reports.moreThan', { amount, month: monthOnly(before.month) })
 }
 const items = computed(() => {
   const month = props.figures.month
@@ -33,7 +38,7 @@ const items = computed(() => {
           ' ' +
           (props.figures.savings_rate === null ? t('statistics.noRate') : percent(props.figures.savings_rate))
         : props.previous
-          ? comparison(value, props.previous[figure], props.previous.month)
+          ? comparison(value, props.previous[figure], props.previous)
           : t('statistics.categories.noValue'),
   })
   const amount = (figure: 'income' | 'saved' | 'spending' | 'remaining', value: string) =>
@@ -60,9 +65,7 @@ const items = computed(() => {
           v-if="item.to"
           class="after:absolute after:inset-0"
           :to="item.to"
-          :label="
-            t('statistics.open', { name: item.name, month: monthName(figures.month), amount: item.text })
-          "
+          :label="t('statistics.open', { name: item.name, month: periodName(figures), amount: item.text })"
         >
           {{ item.text }}
         </StatisticsAmount>

@@ -7,21 +7,9 @@ const { t } = useI18n()
 const notify = useNotify()
 const { saveOverview } = useMutations()
 const accounts = useAccountsQuery()
-const recurring = useRecurringQuery()
-const salary = ref(props.data.settings.salary_income_id ?? '')
 const choices = ref(
   Object.fromEntries(props.data.settings.choices.map((c) => [c.account_id, c.included ? 'yes' : 'no'])),
 )
-const options = computed(() => [
-  { value: '', label: t('overview.monthEnd') },
-  ...(recurring.data.value?.groups ?? [])
-    .filter((g) => g.direction === 'income')
-    .flatMap((g) =>
-      g.items
-        .filter((i) => !i.estimate)
-        .map((i) => ({ value: i.id, label: t('overview.before', { name: i.name, account: i.account }) })),
-    ),
-])
 const rows = computed(() =>
   props.data.defaults.map((d) => ({
     id: d.account_id,
@@ -37,8 +25,8 @@ const failure = ref<unknown>()
 async function save() {
   try {
     await saveOverview.mutateAsync({
-      horizon: salary.value ? 'salary' : 'month_end',
-      salary_income_id: salary.value || undefined,
+      // The period has its own panel on the overview. Saving the accounts keeps it.
+      ...props.data.settings,
       choices: Object.entries(choices.value)
         .filter(([, v]) => v)
         .map(([account_id, v]) => ({ account_id, included: v === 'yes' })),
@@ -56,15 +44,10 @@ async function save() {
     :title="t('overview.options')"
     :description="t('overview.defaults')"
     :submit-label="t('form.save')"
-    :busy="
-      saveOverview.isLoading.value ||
-      accounts.status.value !== 'success' ||
-      recurring.status.value !== 'success'
-    "
-    :failure="failure || accounts.error.value || recurring.error.value"
+    :busy="saveOverview.isLoading.value || accounts.status.value !== 'success'"
+    :failure="failure || accounts.error.value"
     @submit="save"
   >
-    <SelectField v-model="salary" :label="t('overview.horizon')" :options="options" />
     <template v-for="row in rows" :key="row.id">
       <SelectField
         v-if="row.name"

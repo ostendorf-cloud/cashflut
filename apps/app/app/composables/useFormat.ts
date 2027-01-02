@@ -28,13 +28,26 @@ export function useFormat() {
     }).format(new Date(`${value}T00:00:00Z`))
   }
 
-  function nearby(value: string) {
+  /** A day with its month in words, and the year only when it is more than half a year away. */
+  function dayMonth(value: string): string {
+    return new Intl.DateTimeFormat(locale.value, {
+      day: 'numeric',
+      month: 'long',
+      ...(Math.abs(Date.parse(value) - Date.now()) < 183 * 86400000 ? {} : { year: 'numeric' }),
+      timeZone: 'UTC',
+    }).format(new Date(`${value}T00:00:00Z`))
+  }
+
+  /** A day close to today in words, another one as `other` writes it. */
+  function closeTo(value: string, other: (value: string) => string) {
     const today = new Date().toISOString().slice(0, 10)
     const days = (Date.parse(value) - Date.parse(today)) / 86400000
     return days >= -1 && days <= 2
       ? new Intl.RelativeTimeFormat(locale.value, { numeric: 'auto' }).format(days, 'day')
-      : day(value)
+      : other(value)
   }
+  const nearby = (value: string) => closeTo(value, day)
+  const nearbyInWords = (value: string) => closeTo(value, dayMonth)
 
   function dateTime(value: string): string {
     return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -85,6 +98,8 @@ export function useFormat() {
     day,
     shortDay,
     nearby,
+    nearbyInWords,
+    dayMonth,
     dateTime,
     country,
     monthOnly: (month: string) =>
