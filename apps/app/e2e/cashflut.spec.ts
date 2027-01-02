@@ -1102,6 +1102,11 @@ test.describe('signed in', () => {
     expect(await sent(request)).toMatchObject({ horizon: 'salary', include_open: true })
     await expect(page.getByText('Left until your next salary')).toBeVisible()
 
+    await page.getByRole('button', { name: /^Income still to come/ }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(1)
+    await expect(panel.getByRole('link', { name: /Refund/ })).toContainText('€65.00')
+    await expectAccessible(page)
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: /^Contracts still to come/ }).click()
     await expect(panel.getByRole('listitem')).toHaveCount(2)
     await expect(panel.getByRole('link', { name: /Rent/ })).toContainText('€450.00')
@@ -1131,6 +1136,34 @@ test.describe('signed in', () => {
         .first(),
     ).toBeVisible()
     await expectAccessible(page)
+  })
+
+  test('filters by account and leads to the available money from the panel', async ({ page }) => {
+    await page.goto('/en-US')
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    const period = page.getByRole('button', { name: 'Period', exact: true })
+    const panel = page.getByRole('dialog')
+    const account = panel.getByLabel('Account', { exact: true })
+    await period.click()
+    await account.selectOption({ label: 'Joint account' })
+    // The filter applies at once, without saving, and the address keeps it.
+    await expect(page).toHaveURL(new RegExp('account_id=' + joint))
+    await page.reload()
+    await expect(page.getByText('Joint account only')).toBeVisible()
+    await expect(page.getByText('€197.60')).toHaveCount(0)
+    await period.click()
+    await expect(account).toHaveValue(joint)
+    await account.selectOption({ label: 'All accounts' })
+    await expect(page).not.toHaveURL(/account_id=/)
+    await page.reload()
+    await expect(page.getByText('€197.60').first()).toBeVisible()
+    await expect(page.getByText('Joint account only')).toHaveCount(0)
+
+    await period.click()
+    await panel.getByRole('link', { name: 'Available money' }).click()
+    await expect(page).toHaveURL('/en-US/available')
+    await expect(page.getByRole('heading', { level: 1, name: 'Available money' })).toBeVisible()
+    await expect(page.getByText('€850.00')).toBeVisible()
   })
 
   test('keeps the name of a period that is one month ahead of the clock', async ({ page }) => {
