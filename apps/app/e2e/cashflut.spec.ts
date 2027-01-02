@@ -20,6 +20,32 @@ const savings = '01970000-0000-7000-8000-000000000102'
 const mock = (request: APIRequestContext, action: string) => request.post(`${apiOrigin}/__mock/${action}`)
 const sent = async (request: APIRequestContext) => (await request.get(`${apiOrigin}/__mock/sent`)).json()
 
+/** No number in the visible text stands on two lines. Text only a screen reader gets is left out. */
+async function expectWholeNumbers(page: Page) {
+  const broken = await page.getByRole('main').evaluate((main) => {
+    const found: string[] = []
+    const unseen = (element: Element | null): boolean => {
+      if (!element || element === main) return false
+      // A closed section is not rendered, and a text for screen readers is cut to one pixel.
+      if (!element.checkVisibility({ visibilityProperty: true })) return true
+      const clipped = getComputedStyle(element).overflow === 'hidden' && element.clientWidth <= 1
+      return clipped || unseen(element.parentElement)
+    }
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const match of node.textContent!.matchAll(/\d[\d.,]*\d/g)) {
+        const range = document.createRange()
+        range.setStart(node, match.index)
+        range.setEnd(node, match.index + match[0].length)
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        if (lines.size > 1 && !unseen(node.parentElement)) found.push(match[0])
+      }
+    }
+    return found
+  })
+  expect(broken, 'numbers on two lines').toEqual([])
+}
+
 async function expectVersion(page: Page, locale: string) {
   const name = locale === 'de-DE' ? 'Rechtliches' : 'Legal'
   const row = page.getByRole('navigation', { name, exact: true })
@@ -810,6 +836,15 @@ test.describe('signed in', () => {
     })
   }
 
+  test('keeps a distance between the rejected suggestions', async ({ page, request }) => {
+    await mock(request, 'contracts-picture')
+    await page.goto('/en-US/contracts')
+    await page.locator('summary').filter({ hasText: 'Rejected suggestions' }).click()
+    const income = (await page.getByRole('button', { name: 'Restore suggestion' }).boundingBox())!
+    const costs = page.getByRole('region', { name: 'Rejected suggestions' }).getByRole('list')
+    expect((await costs.boundingBox())!.y - (income.y + income.height)).toBeGreaterThanOrEqual(8)
+  })
+
   test('uses the same row and panel for both directions', async ({ page, request }) => {
     await mock(request, 'short-history')
     await page.goto('/en-US/contracts?sort=next')
@@ -1039,16 +1074,29 @@ test.describe('signed in', () => {
       await page.goto('/en-US/accounts')
       const daily = page.getByRole('region', { name: 'Daily accounts' })
       await expect(daily).toBeVisible()
-      for (const width of [1920, 2560]) {
+      for (const width of [1280, 1440, 1920, 2560]) {
         await page.setViewportSize({ width, height: 1080 })
         const first = (await daily.boundingBox())!
         const last = (await page.getByRole('region', { name: 'Savings' }).boundingBox())!
         expect(last.y).toBe(first.y)
-        expect(last.x + last.width - first.x).toBe(1280)
+        // The page is at most this wide, and a narrower window leaves it less.
+        if (width >= 1920) expect(last.x + last.width - first.x).toBe(1280)
         await expectNoSidewaysScroll(page)
       }
     })
   }
+
+  test('keeps a balance below a long name at the right edge', async ({ page }) => {
+    await page.goto('/de-DE/accounts')
+    const row = page.getByRole('listitem').filter({ hasText: 'Shared card' })
+    for (const width of [360, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 })
+      const box = (await row.boundingBox())!
+      const balance = (await row.getByText('-120,40').boundingBox())!
+      // The padding of the row is left.
+      expect(box.x + box.width - (balance.x + balance.width)).toBeCloseTo(16, 0)
+    }
+  })
 
   test('shows the accounts in two groups with the own part', async ({ page }) => {
     await page.goto('/en-US/accounts')
@@ -1980,6 +2028,9 @@ test.describe('signed in', () => {
           .getByRole('button', { name: language === 'de-DE' ? 'Haushalt' : 'Household', exact: true })
           .click()
         await expect(page.getByText(waiting).first()).toBeVisible()
+        await expect(
+          page.getByRole('link', { name: language === 'de-DE' ? 'Link zu KI' : 'Link to AI', exact: true }),
+        ).toBeAttached()
         await expect(page.getByText('https://ai.example.com/v1', { exact: false }).first()).toBeVisible()
         await page.getByRole('button', { name: label }).first().click()
         await expect(page.getByText(success)).toBeVisible()
@@ -2965,6 +3016,24 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL('/en-US/connections')
   })
 
+  test('shows the accesses to Enable Banking once there is one or the bank is chosen', async ({
+    page,
+    request,
+  }) => {
+    await mock(request, 'no-application')
+    await page.goto('/en-US/connections')
+    const heading = page.getByRole('heading', { name: 'Enable Banking accesses' })
+    await expect(page.getByRole('heading', { name: 'Add', exact: true })).toBeVisible()
+    await expect(heading).toHaveCount(0)
+    const tile = page.getByRole('button', { name: /Bank account/ })
+    await tile.click()
+    await expect(heading).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Enable Banking application' })).toBeVisible()
+    await expectAccessible(page)
+    await tile.click()
+    await expect(heading).toHaveCount(0)
+  })
+
   test.describe('when Parqet does not answer', () => {
     test.use({ allowStatuses: [401, 502, 500] })
     test('keeps the banks and offers a retry', async ({ page }) => {
@@ -3725,6 +3794,91 @@ test.describe('signed in', () => {
     await expect(page.getByText('No net worth for these months')).toBeVisible()
     await page.getByRole('main').getByRole('link', { name: 'Open accounts' }).click()
     await expect(page).toHaveURL('/en-US/accounts')
+  })
+
+  const largest = '1234591662.94'
+  // The data of the mock is short, so the answers get a long name and an amount over a billion.
+  type Currency = { months: object[]; recipients: object[] }
+  const largeAmounts: Record<string, { widths: number[]; change: (currency: Currency) => void }> = {
+    statistics: {
+      widths: [390, 1280, 1920],
+      change(currency) {
+        const name = 'Stadtwerke Beispielhausen Versorgungs- und Verkehrsgesellschaft'
+        const [recipient] = currency.recipients
+        currency.recipients = ['', ' Nord', ' West'].map((part, n) => ({
+          ...recipient,
+          transaction_id: sampleId(900 + n),
+          name: name + part,
+          total: `-${largest}`,
+        }))
+      },
+    },
+    'net-worth': {
+      widths: [360, 390],
+      // The last month is the figure above the chart.
+      change(currency) {
+        Object.assign(currency.months.at(-1)!, { amount: largest, assets: largest, debts: '0.00' })
+      },
+    },
+    forecast: {
+      widths: [360, 390],
+      change(currency) {
+        const range = { low: '1233591662.94', high: '1235591662.94' }
+        Object.assign(currency.months.at(-1)!, { amount: largest, ...range })
+      },
+    },
+  }
+  for (const locale of ['en-US', 'de-DE'] as const) {
+    for (const [path, { widths, change }] of Object.entries(largeAmounts)) {
+      test(`keeps each large number on one line on ${path} in ${locale}`, async ({ page }) => {
+        await page.route(`**/v1/${path}?*`, async (route) => {
+          const response = await route.fetch()
+          const data = await response.json()
+          change(data.currencies[0])
+          await route.fulfill({ response, json: data })
+        })
+        const shown = locale === 'de-DE' ? /1\.234\.591\.662,94/ : /1,234,591,662\.94/
+        await page.goto(`/${locale}/${path}`)
+        for (const width of widths) {
+          await test.step(`at ${width} pixels`, async () => {
+            await page.setViewportSize({ width, height: 900 })
+            await expect(page.getByRole('main').getByText(shown).first()).toBeVisible()
+            await expectWholeNumbers(page)
+            await expectNoSidewaysScroll(page)
+          })
+        }
+      })
+    }
+  }
+
+  test('shows a figure of zero as large as the others', async ({ page }) => {
+    await page.route('**/v1/statistics?*', async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      data.currencies[0].months.at(-1).saved = '0.00'
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto('/en-US/statistics')
+    const main = page.getByRole('main')
+    const size = (text: Locator) => text.evaluate((element) => getComputedStyle(element).fontSize)
+    const income = main.getByRole('definition').getByRole('link', { name: /^Income/ })
+    expect(await size(main.getByText('€0.00', { exact: true }))).toBe(await size(income))
+  })
+
+  test('keeps the table button of the categories in the corner', async ({ page }) => {
+    // The German texts need the most room.
+    await page.goto('/de-DE/statistics')
+    const card = page.getByRole('region', { name: 'Ausgaben nach Kategorie' })
+    for (const width of [360, 1280, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 900 })
+      const title = (await card.getByRole('heading', { level: 2 }).boundingBox())!
+      const button = (await card.getByRole('button', { name: 'Als Tabelle zeigen' }).boundingBox())!
+      const box = (await card.boundingBox())!
+      expect(button.y).toBeLessThan(title.y + title.height)
+      expect(button.y + button.height).toBeGreaterThan(title.y)
+      // The border and the padding of the card are left.
+      expect(box.x + box.width - (button.x + button.width)).toBe(17)
+    }
   })
 
   test.describe('when the net worth does not load', () => {
@@ -5056,14 +5210,15 @@ test.describe('logos', () => {
     const box = await field.boundingBox()
     return [box?.width, box?.height]
   }
-  /** A field shows a picture that has loaded, or the icon. */
-  async function expectLogo(row: Locator, kind: 'picture' | 'icon') {
+  /** A field shows a picture that has loaded, the icon, or these two letters. */
+  async function expectLogo(row: Locator, kind: 'picture' | 'icon' | { letters: string }) {
     const field = logoOf(row)
     await field.scrollIntoViewIfNeeded()
     if (kind === 'picture') await expect(field.locator('img')).toHaveCSS('opacity', '1')
     else await expect(field.locator('img')).toHaveCount(0)
-    await expect(field.locator('svg')).toHaveCount(kind === 'picture' ? 0 : 1)
-    expect(await size(field)).toEqual([80, 40])
+    await expect(field.locator('svg')).toHaveCount(kind === 'icon' ? 1 : 0)
+    await expect(field).toHaveText(typeof kind === 'string' ? '' : kind.letters)
+    expect(await size(field)).toEqual([40, 40])
   }
 
   for (const locale of ['en-US', 'de-DE'] as const) {
@@ -5079,13 +5234,13 @@ test.describe('logos', () => {
       await expectLogo(shown, 'picture')
       const expected = await height(shown)
       // Without a logo, and then with one that is no picture.
-      await expectLogo(other, 'icon')
+      await expectLogo(other, { letters: 'HO' })
       expect(await height(other)).toBe(expected)
       await mock(request, 'broken-logo')
       const answered = page.waitForResponse(`**/v1/bank-logos/${brokenLogo}/content`)
       await page.reload()
       await answered
-      await expectLogo(other, 'icon')
+      await expectLogo(other, { letters: 'HO' })
       expect(await height(other)).toBe(expected)
       await expectAccessible(page)
       await page.setViewportSize({ width: 360, height: 800 })
@@ -5097,7 +5252,9 @@ test.describe('logos', () => {
       await expectNoSidewaysScroll(page)
       await page.goto(`/${locale}/connections`)
       await expectLogo(page.getByRole('article').filter({ hasText: 'Demo Bank' }), 'picture')
-      await expectLogo(page.getByRole('article').filter({ hasText: 'Sample Savings Bank' }), 'icon')
+      await expectLogo(page.getByRole('article').filter({ hasText: 'Sample Savings Bank' }), {
+        letters: 'SA',
+      })
       await expectNoSidewaysScroll(page)
       expect([...origins]).toEqual([appOrigin])
     })
@@ -5140,7 +5297,7 @@ test.describe('logos', () => {
       test('come from a bank or a picture', async ({ page, request }) => {
         await page.setViewportSize({ width: 360, height: 800 })
         await page.goto(`/${locale}/accounts/${savings}`)
-        await expectLogo(page.getByRole('main'), 'icon')
+        await expectLogo(page.getByRole('main'), { letters: 'HO' })
         await page.getByRole('button', { name: texts.open }).click()
         const dialog = page.getByRole('dialog', { name: texts.open })
         await dialog.getByRole('button', { name: texts.save }).click()
@@ -5184,7 +5341,7 @@ test.describe('logos', () => {
         expect(await sent(request)).toEqual({ clear_institution: true })
         await page.keyboard.press('Escape')
         await expect(dialog).toBeHidden()
-        await expectLogo(page.getByRole('main'), 'icon')
+        await expectLogo(page.getByRole('main'), { letters: 'HO' })
 
         await page.getByRole('button', { name: texts.open }).click()
         await dialog.getByRole('button', { name: texts.save }).click()
@@ -5193,6 +5350,16 @@ test.describe('logos', () => {
       })
     })
   }
+
+  test('show in the panel of the shares', async ({ page }) => {
+    await page.goto('/en-US/accounts')
+    await page.getByRole('link', { name: 'Joint account' }).click()
+    await page.getByRole('button', { name: 'Change shares' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Share of Alex in percent').fill('40')
+    await expect(dialog.getByRole('heading', { name: 'Applies to' })).toBeVisible()
+    await expectLogo(dialog, { letters: 'JO' })
+  })
 
   test('say what is missing without an application and a file store', async ({ page, request }) => {
     await mock(request, 'no-application')

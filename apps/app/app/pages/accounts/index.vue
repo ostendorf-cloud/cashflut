@@ -302,7 +302,7 @@ const managerName = (account: Account) =>
     </template>
 
     <ArrangementEditor v-if="draft && !renamed" ref="editor" v-model="draft" :busy="saving" :items="items" />
-    <div v-else class="grid items-start gap-6" :class="{ '@6xl/page-frame:grid-cols-2': shown.length > 1 }">
+    <div v-else class="grid items-start gap-6" :class="{ '@4xl/page-frame:grid-cols-2': shown.length > 1 }">
       <section
         v-for="group in shown"
         :key="group.id"

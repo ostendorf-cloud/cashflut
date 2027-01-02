@@ -28,7 +28,7 @@ const euro = 'EUR'
     class="relative flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4 hover:bg-accent/50"
   >
     <div class="flex min-w-0 gap-3" :class="compact ? 'items-center' : 'items-start'">
-      <BankLogo :compact="compact" :account="account" />
+      <BankLogo :account="account" />
       <div class="flex min-w-0 flex-col gap-1">
         <h3 class="font-medium break-words">
           <!-- The link covers the row. -->
@@ -49,7 +49,7 @@ const euro = 'EUR'
     </div>
     <div
       :class="compact && 'shrink-0 max-w-[48%]'"
-      class="flex flex-col items-end gap-1 text-right tabular-nums"
+      class="ml-auto flex flex-col items-end gap-1 text-right tabular-nums"
     >
       <template v-for="entry in account.balances" :key="entry.currency">
         <p v-if="entry.currency === 'XXX'">{{ t('arrange.missing') }}</p>

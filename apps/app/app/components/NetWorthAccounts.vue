@@ -53,7 +53,7 @@ const heading = useId()
             :key="account.id"
             class="relative flex break-inside-avoid flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3 hover:bg-accent/50"
           >
-            <BankLogo compact :account="byId.get(account.id)" />
+            <BankLogo :account="byId.get(account.id)" />
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <h3 class="font-medium break-words">
                 <!-- The link covers the row. -->

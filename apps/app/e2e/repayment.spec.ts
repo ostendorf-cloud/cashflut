@@ -151,6 +151,13 @@ for (const locale of ['en-US', 'de-DE']) {
     const undo = page.getByRole('button', { name, exact: true })
     await expect(undo).toBeVisible()
     await expect(page.getByText(en ? 'Automatic' : 'Automatisch', { exact: true })).toBeVisible()
+    // A button is as wide as its text, not as the card.
+    const field = page.getByLabel(en ? 'Search incoming payments' : 'Eingänge suchen')
+    const width = (await field.boundingBox())!.width
+    for (const text of en ? ['Search', 'Expect repayment'] : ['Suchen', 'Erstattung erwarten']) {
+      const wide = page.getByRole('button', { name: text, exact: true })
+      expect((await wide.boundingBox())!.width).toBeLessThan(width * 0.75)
+    }
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
     await undo.press('Enter')

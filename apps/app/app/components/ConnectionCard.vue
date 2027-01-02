@@ -61,7 +61,7 @@ async function remove() {
       :action="expired ? t('banks.connections.renew') : undefined"
       @renew="consent.start(connection.id)"
     >
-      <template #mark><BankLogo :bank="connection" /></template>
+      <template #mark><BankLogo :bank="connection" :bank-name="connection.bank_name" /></template>
       <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[9rem_1fr]">
         <dt class="text-muted-foreground">{{ t('banks.connections.consentEnds') }}</dt>
         <dd>

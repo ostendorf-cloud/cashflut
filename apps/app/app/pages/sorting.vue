@@ -145,6 +145,8 @@ function confirmRun(group: Schemas['SortingGroup']) {
   selected.value = group
   confirming.value = true
 }
+// Without an entry in any section there is none to send the reader to.
+const waiting = computed(() => sections.some((s) => s !== 'runs' && page.value?.[s]))
 function count(s: (typeof sections)[number]) {
   return s === 'runs' ? '' : (page.value?.[s] ?? '')
 }
@@ -156,7 +158,7 @@ function count(s: (typeof sections)[number]) {
       :status="status"
       :error="query.error.value"
       :empty-title="t('sorting.empty')"
-      :empty-text="t('sorting.emptyText')"
+      :empty-text="t(waiting ? 'sorting.emptyText' : 'sorting.emptyAll')"
       @retry="query.refetch()"
     >
       <template #filters>
@@ -199,7 +201,11 @@ function count(s: (typeof sections)[number]) {
           <CategoryMark :mark="mark(g.category_id)" />
           {{ g.category_id ? name(g.category_id) : t('sorting.top') }}
         </p>
-        <p v-else-if="g.category_id"><CategoryMark :mark="mark(g.category_id)" />{{ name(g.category_id) }}</p>
+        <p v-else-if="g.category_id" class="flex items-center gap-2">
+          <CategoryMark :mark="mark(g.category_id)" /><span class="min-w-0 wrap-anywhere">{{
+            name(g.category_id)
+          }}</span>
+        </p>
         <div class="flex flex-wrap items-end gap-2">
           <UiButton
             v-if="!param('reference')"

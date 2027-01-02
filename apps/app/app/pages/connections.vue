@@ -138,7 +138,7 @@ function dismiss() {
         <p>{{ t('banks.connections.restricted') }}</p>
         <p>{{ t('banks.connections.manual') }}</p>
       </section>
-      <section class="space-y-3">
+      <section v-if="accesses.length || adding || flow === 'bank'" class="space-y-3">
         <h2 class="font-semibold">{{ t('links.accesses') }}</h2>
         <div
           v-for="access in accesses"

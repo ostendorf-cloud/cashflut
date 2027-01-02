@@ -21,7 +21,7 @@ useHead({ title: () => t('nav.settings') })
     :description="t('settings.description')"
     :labels="labels"
     :groups="groups"
-    :card-labels="{ interestTax: t('interestTax.title') }"
+    :card-labels="{ interestTax: t('interestTax.title'), ai: labels.ai }"
   >
     <template #notifications><SettingsNotifications /></template>
     <template #interestTax
