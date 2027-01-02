@@ -72,6 +72,7 @@ const languages = [
     locale: 'en-US',
     composeNote: 'Try Compose on your own machine. It uses stubs for sign-in and banking.',
     heading: 'The accounts of your household, on your own server',
+    screenshot: 'The overview in Cashflut with the amount left until the end of the month and example data',
     imprint: 'Imprint',
     disputes: 'dispute resolution proceedings',
     privacy: 'Privacy',
@@ -94,6 +95,7 @@ const languages = [
     composeNote:
       'Probiere Compose auf deinem Rechner aus. Dabei ersetzen Attrappen die Anmeldung und die Bank.',
     heading: 'Die Konten deines Haushalts, auf deinem eigenen Server',
+    screenshot: 'Die Übersicht in Cashflut mit dem Betrag, der bis zum Monatsende bleibt, und Beispieldaten',
     imprint: 'Impressum',
     disputes: 'Streitbeilegungsverfahren',
     privacy: 'Datenschutz',
@@ -242,6 +244,7 @@ for (const language of languages) {
         const shot = page.locator(`img[src$="app-${locale}-${mode}.png"]`)
         await shot.scrollIntoViewIfNeeded()
         await expect(shot).toBeVisible()
+        await expect(shot).toHaveAttribute('alt', language.screenshot)
         await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1920)
       }
     })

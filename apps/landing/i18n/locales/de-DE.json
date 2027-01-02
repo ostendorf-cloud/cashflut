@@ -29,7 +29,7 @@
     "source": "Auf GitHub ansehen",
     "appLink": "Zur App",
     "appNote": "Anmelden kann sich dort nur, wen der Betreiber zulässt.",
-    "screenshot": "Die Seite Konten in {product} mit den Salden und Beispieldaten"
+    "screenshot": "Die Übersicht in {product} mit dem Betrag, der bis zum Monatsende bleibt, und Beispieldaten"
   },
   "run": {
     "label": "Art der Installation",

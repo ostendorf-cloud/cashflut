@@ -29,7 +29,7 @@
     "source": "View on GitHub",
     "appLink": "Open the app",
     "appNote": "Only people whom the operator admits can sign in there.",
-    "screenshot": "The page Accounts in {product} with balances and example data"
+    "screenshot": "The overview in {product} with the amount left until the end of the month and example data"
   },
   "run": {
     "label": "Way to run it",
