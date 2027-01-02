@@ -6,10 +6,11 @@
 #
 # The stubs stand for the sign-in provider and for Enable Banking, so no outside account is needed.
 #
-# The browser needs one origin for the web app and the API. The service `proxy` is that origin here.
+# The web app and the API have an origin each, as with two hosts of one site. With APP_URL alone both
+# share that address, and a proxy of your own sends /v1 to the port of the API.
 #
-# Ports are bound to 127.0.0.1: web app with the API below /v1 3000, metrics 9090, sign-in stub 8090,
-# bank stub 8091, documentation 3100, landing page 3200, PostgreSQL 5432.
+# Ports are bound to 127.0.0.1: web app 3000, API 8080, metrics 9090, sign-in stub 8090, bank stub
+# 8091, documentation 3100, landing page 3200, PostgreSQL 5432.
 
 x-api-build: &api-build
   context: .
@@ -27,7 +28,7 @@ x-api-environment: &api-environment
   CASHFLUT_LISTEN_ADDR: ":8080"
   CASHFLUT_METRICS_ADDR: ":9090"
   CASHFLUT_LOG_LEVEL: info
-  CASHFLUT_PUBLIC_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
+  CASHFLUT_PUBLIC_URL: ${API_URL:-${APP_URL:-http://localhost:${API_PORT:-8080}}}
   CASHFLUT_APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
   CASHFLUT_ALLOWED_HOSTS: 127.0.0.1
   # The server reads this address, the browser is sent to STUB_BROWSER_URL.
@@ -104,7 +105,8 @@ services:
     environment:
       STUB_ISSUER: ${STUB_ISSUER:-http://oidc-stub:8090}
       STUB_BROWSER_URL: http://localhost:${STUB_PORT:-8090}
-      STUB_REDIRECT_URLS: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}/v1/auth/callback
+      # The second address is the one of `task dev`, where the web app hands /v1 on to the server.
+      STUB_REDIRECT_URLS: ${API_URL:-${APP_URL:-http://localhost:${API_PORT:-8080}}}/v1/auth/callback,http://localhost:3000/v1/auth/callback
       STUB_EMAIL: ${STUB_EMAIL:-user@example.com}
       STUB_NAME: ${STUB_NAME:-Local User}
     ports:
@@ -143,6 +145,7 @@ services:
     volumes:
       - files:/files
     ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
       - "127.0.0.1:${METRICS_PORT:-9090}:9090"
     healthcheck:
       test: ["CMD", "/cashflut", "healthcheck"]
@@ -166,9 +169,11 @@ services:
       dockerfile: build/app/Containerfile
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
-      STATIC_SERVER_VAR_API_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3000}}
+      STATIC_SERVER_VAR_API_URL: ${API_URL:-${APP_URL:-http://localhost:${API_PORT:-8080}}}
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-https://simon-ostendorf.de/imprint}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:8080"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s
@@ -176,21 +181,6 @@ services:
       retries: 10
     depends_on:
       api:
-        condition: service_healthy
-
-  proxy:
-    <<: *hardening
-    profiles: [app]
-    # The image that builds the web app.
-    image: node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
-    user: node
-    command: ["node", "/local-proxy.mjs"]
-    volumes:
-      - ./build/app/local-proxy.mjs:/local-proxy.mjs:ro
-    ports:
-      - "127.0.0.1:${WEB_PORT:-3000}:3000"
-    depends_on:
-      app:
         condition: service_healthy
 
   docs:

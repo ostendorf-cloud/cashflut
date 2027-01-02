@@ -3,6 +3,12 @@
 import { expect, test } from '@playwright/test'
 
 test('Stub returns through the directory redirect and keeps the session', async ({ page }) => {
+  // The API of the image has an origin of its own, so no request of the app stays on this one.
+  const calls: string[] = []
+  page.on('request', (sent) => {
+    const url = new URL(sent.url())
+    if (url.pathname.startsWith('/v1/')) calls.push(url.origin)
+  })
   await page.goto('/en-US/sign-in')
   const redirect = page.waitForResponse((response) => {
     const url = new URL(response.url())
@@ -19,6 +25,11 @@ test('Stub returns through the directory redirect and keeps the session', async 
   await expect(overview).toBeVisible()
   await page.reload()
   await expect(overview).toBeVisible()
+  // A write needs the copy of the CSRF value on the host of the app.
+  await page.getByRole('button', { name: /^Local User/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in\/?$/)
+  expect(new Set(calls)).toEqual(new Set(['http://localhost:8080']))
 })
 
 for (const slash of ['', '/']) {

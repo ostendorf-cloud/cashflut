@@ -12,7 +12,7 @@ task setup
 
 ## Develop with reload
 
-Run `task dev` to start PostgreSQL and the stubs through Compose and the server on your machine. For Docker, use `COMPOSE="docker compose" task dev`. In another terminal, run `task dev:web` to start the web app. Open <http://localhost:3000>. The web app forwards `/v1` to the server on `127.0.0.1:8080`. Both reload when you change a file.
+Run `task dev` to start PostgreSQL and the stubs through Compose and the server on your machine. For Docker, use `COMPOSE="docker compose" task dev`. In another terminal, run `task dev:web` to start the web app. Open <http://localhost:3000>. The web app forwards `/v1` to the server on `127.0.0.1:8080`, so both share one origin. `task up` runs the built images with an origin each, as with two hosts. Both reload when you change a file.
 
 ## Checks
 

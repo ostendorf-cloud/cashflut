@@ -463,7 +463,7 @@ jobs:
         run: docker compose --profile app up --build --detach
       - name: Check the web app and API
         run: |
-          for url in http://localhost:3000/ http://localhost:3000/v1/auth/v1/sign-in-methods; do
+          for url in http://localhost:3000/ http://localhost:8080/v1/auth/v1/sign-in-methods; do
             echo "Checking $url"
             status=$(curl --silent --show-error --fail --max-time 5 --retry 20 --retry-delay 2 \
               --retry-all-errors --output "$RUNNER_TEMP/response" --write-out '%{http_code}' "$url")

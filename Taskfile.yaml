@@ -376,13 +376,13 @@ tasks:
       - air
 
   up:
-    desc: Build the images and run the whole application through Compose, the web app on http://localhost:3000, the landing page on http://localhost:3200
+    desc: Build the images and run the whole application through Compose, the web app on http://localhost:3000, the API on http://localhost:8080, the landing page on http://localhost:3200
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     env:
       VERSION: '{{.VERSION | default "dev"}}'
     cmds:
-      - "{{.COMPOSE}} --profile app up --build --detach"
+      - "{{.COMPOSE}} --profile app up --build --detach --remove-orphans"
 
   down:
     desc: Stop the Compose services
