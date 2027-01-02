@@ -39,6 +39,16 @@ tests:
     asserts:
       - failedTemplate: { errorMessage: "docs.ingressHost must differ from the host of the API, the web app and the landing page, or docs.ingressPath must be a path of its own" }
 
+  - it: refuses the host of publicUrl
+    template: templates/deployment-docs.yaml
+    set:
+      appUrl: https://app.example.com
+      publicUrl: https://api.example.com
+      docs.enabled: true
+      docs.ingressHost: api.example.com
+    asserts:
+      - failedTemplate: { errorMessage: "docs.ingressHost must differ from the host of the API, the web app and the landing page, or docs.ingressPath must be a path of its own" }
+
   - it: refuses the root of the host of the web app
     template: templates/deployment-docs.yaml
     set:

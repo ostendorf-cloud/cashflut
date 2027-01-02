@@ -18,9 +18,9 @@ networkPolicyIngressFrom: []
 # -- Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it.
 networkPolicyMetricsFrom: []
 
-# -- Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`). It must be `appUrl`, because the cookies of the sign-in belong to one host. Empty means `appUrl`.
+# -- Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), for example `https://api.example.com`, without a path. It has the scheme and the registrable domain of `appUrl`. The redirect URIs of the sign-in, the bank and the depot provider are on it. Empty means `appUrl`, so the web app and the API share one host.
 publicUrl: ""
-# -- Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. The API answers on it below `/v1`. Passkeys are bound to its host name.
+# -- Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. Passkeys are bound to its host name.
 appUrl: ""
 
 # The API server.
@@ -49,7 +49,7 @@ api:
   trustedProxyHeader: ""
   # -- Issuer of the OpenID Connect provider, with `https` (`CASHFLUT_OIDC_ISSUER`). Required.
   oidcIssuer: ""
-  # -- Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`.
+  # -- Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. Without `publicUrl`, it is `appUrl` plus that path.
   oidcClientId: ""
   # -- SMTP server. Leave the mail settings empty to disable delivery.
   smtpHost: ""
@@ -167,9 +167,9 @@ api:
   ingressEnabled: false
   # -- Class of the Ingress. Empty uses the default class of the cluster.
   ingressClassName: ""
-  # -- Host name of the Ingress and the HTTPRoute.
+  # -- Host name of the Ingress and the HTTPRoute: the host of `publicUrl`, or the one of `appUrl` when `publicUrl` is empty.
   ingressHost: ""
-  # -- Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, and the host is the one of the web app.
+  # -- Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, so the API can share the host of the web app.
   ingressPath: "/v1"
   # -- Annotations of the Ingress, for example the ones of the certificate issuer. The Ingress has to let request bodies of 11 MiB through, so raise a lower limit of your controller here.
   ingressAnnotations: {}

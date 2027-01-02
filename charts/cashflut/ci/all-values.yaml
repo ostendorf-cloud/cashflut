@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
-# Every option on.
+# Every option on, with the API on a host of its own.
 imagePullSecrets:
   - name: registry-pull
 additionalLabels:
@@ -15,6 +15,7 @@ networkPolicyMetricsFrom:
   - namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: monitoring
+publicUrl: "https://api.example.com"
 appUrl: "https://app.example.com"
 api:
   imageTag: "1.2.3"
@@ -67,9 +68,9 @@ api:
     example.com/role: "api"
   ingressEnabled: true
   ingressClassName: "nginx"
-  ingressHost: "app.example.com"
+  ingressHost: "api.example.com"
   ingressPath: "/v1"
-  ingressTlsSecret: "app-tls"
+  ingressTlsSecret: "api-tls"
   ingressAnnotations:
     example.com/issuer: "letsencrypt"
   httpRouteEnabled: true

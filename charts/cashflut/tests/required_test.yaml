@@ -8,10 +8,12 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
-  - it: fails deployment-api with an API on another host
+  - it: fails deployment-api with a route of the API to another host
     template: templates/deployment-api.yaml
     set:
       publicUrl: https://api.example.com
+      api.ingressEnabled: true
+      api.ingressHost: app.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
@@ -22,7 +24,7 @@ tests:
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
     asserts:
-      - failedTemplate: { errorMessage: "publicUrl must be appUrl: the API answers on the host of the web app, below /v1" }
+      - failedTemplate: { errorMessage: "api.ingressHost must be the host of publicUrl" }
 
   - it: fails deployment-api without appUrl
     template: templates/deployment-api.yaml
@@ -248,10 +250,12 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
-  - it: fails deployment-app with an API on another host
+  - it: fails deployment-app with a route of the API to another host
     template: templates/deployment-app.yaml
     set:
       publicUrl: https://api.example.com
+      api.httpRouteEnabled: true
+      api.ingressHost: app.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: cashflut
@@ -262,7 +266,7 @@ tests:
       api.encryptionKeySecretName: key
       migrate.databaseUrlSecretName: owner
     asserts:
-      - failedTemplate: { errorMessage: "publicUrl must be appUrl: the API answers on the host of the web app, below /v1" }
+      - failedTemplate: { errorMessage: "api.ingressHost must be the host of publicUrl" }
 
   - it: fails deployment-app without appUrl
     template: templates/deployment-app.yaml

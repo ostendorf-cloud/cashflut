@@ -130,6 +130,52 @@ tests:
       - equal: { path: 'spec.hostnames[0]', value: cashflut.example.com }
       - equal: { path: 'spec.rules[0].matches[0].path.value', value: / }
 
+  - it: gives each a host, with the ingress of api on /v1
+    template: templates/ingress-api.yaml
+    set:
+      publicUrl: https://api.example.com
+      api.ingressEnabled: true
+      api.ingressHost: api.example.com
+      app.ingressHost: app.example.com
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: api.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /v1 }
+
+  - it: gives each a host, with the httproute of api on /v1
+    template: templates/httproute-api.yaml
+    set:
+      publicUrl: https://api.example.com
+      api.httpRouteEnabled: true
+      api.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+      api.ingressHost: api.example.com
+      app.ingressHost: app.example.com
+    asserts:
+      - equal: { path: 'spec.hostnames[0]', value: api.example.com }
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /v1 }
+
+  - it: gives each a host, with the ingress of app on /
+    template: templates/ingress-app.yaml
+    set:
+      publicUrl: https://api.example.com
+      app.ingressEnabled: true
+      api.ingressHost: api.example.com
+      app.ingressHost: app.example.com
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: app.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: / }
+
+  - it: gives each a host, with the httproute of app on /
+    template: templates/httproute-app.yaml
+    set:
+      publicUrl: https://api.example.com
+      app.httpRouteEnabled: true
+      app.httpRouteParentRefs: [{ name: gateway, namespace: infra }]
+      api.ingressHost: api.example.com
+      app.ingressHost: app.example.com
+    asserts:
+      - equal: { path: 'spec.hostnames[0]', value: app.example.com }
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: / }
+
   - it: limits the API to the test pod and any source of the HTTP port
     template: templates/networkpolicy-api.yaml
     set: { networkPolicyEnabled: true }

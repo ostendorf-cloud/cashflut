@@ -39,6 +39,16 @@ tests:
     asserts:
       - failedTemplate: { errorMessage: landing.ingressHost must differ from the host of the API and of the web app }
 
+  - it: refuses the host of publicUrl
+    template: templates/deployment-landing.yaml
+    set:
+      appUrl: https://app.example.com
+      publicUrl: https://api.example.com
+      landing.enabled: true
+      landing.ingressHost: api.example.com
+    asserts:
+      - failedTemplate: { errorMessage: landing.ingressHost must differ from the host of the API and of the web app }
+
   - it: refuses the host of the web app
     template: templates/deployment-landing.yaml
     set:

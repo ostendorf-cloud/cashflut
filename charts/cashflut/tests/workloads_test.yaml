@@ -82,6 +82,32 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_PUBLIC_URL, value: "https://app.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_APP_URL, value: "https://app.example.com" } }
 
+  - it: gives both Deployments one address of the API with a host of its own
+    templates: [templates/deployment-api.yaml, templates/deployment-app.yaml]
+    set: { publicUrl: "https://api.example.com/" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_PUBLIC_URL, value: "https://api.example.com" } }
+        template: templates/deployment-api.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_APP_URL, value: "https://app.example.com" } }
+        template: templates/deployment-api.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+        template: templates/deployment-app.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://app.example.com" } }
+        template: templates/deployment-app.yaml
+
+  - it: gives both Deployments one address of the API with the address of the web app
+    templates: [templates/deployment-api.yaml, templates/deployment-app.yaml]
+    set: { publicUrl: "https://app.example.com/" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_PUBLIC_URL, value: "https://app.example.com" } }
+        template: templates/deployment-api.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: CASHFLUT_APP_URL, value: "https://app.example.com" } }
+        template: templates/deployment-api.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://app.example.com" } }
+        template: templates/deployment-app.yaml
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_PUBLIC_URL, value: "https://app.example.com" } }
+        template: templates/deployment-app.yaml
+
   - it: gives the web app its own address, which is the one of the API
     template: templates/deployment-app.yaml
     asserts:

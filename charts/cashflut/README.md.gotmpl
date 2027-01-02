@@ -34,7 +34,22 @@ The API answers on port 8080 and serves its metrics on port 9090, which the Serv
 
 An Ingress, gateway or proxy in front of the API has to let request bodies of 11 MiB through. Many controllers have a lower limit by default.
 
-The web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. The cookies of the sign-in belong to that host. An upgrade from a version with a host for the API, or without the accounts of accounts-go, follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md). Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
+By default, the web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. [The example values for one host](ci/one-host-values.yaml) show it. To give the API a host of its own, set `publicUrl` and `api.ingressHost`:
+
+```yaml
+appUrl: "https://app.example.com"
+publicUrl: "https://api.example.com"
+api:
+  ingressEnabled: true
+  ingressHost: "api.example.com"
+app:
+  ingressEnabled: true
+  ingressHost: "app.example.com"
+```
+
+Both addresses need the same scheme and the same registrable domain, and both hosts need DNS and a TLS certificate. Before you change the host of an installation, follow the [steps to move the API](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/6.api-host.md): the redirect URIs change, and everybody signs in again. An upgrade from a version without the accounts of accounts-go follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md).
+
+Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
 
 {{ template "chart.sourcesSection" . }}
 

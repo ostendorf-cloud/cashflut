@@ -32,7 +32,22 @@ The API answers on port 8080 and serves its metrics on port 9090, which the Serv
 
 An Ingress, gateway or proxy in front of the API has to let request bodies of 11 MiB through. Many controllers have a lower limit by default.
 
-The web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. The cookies of the sign-in belong to that host. An upgrade from a version with a host for the API, or without the accounts of accounts-go, follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md). Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
+By default, the web app and the API share one host, the one of `appUrl`: the API takes `/v1`, the web app takes the rest. [The example values for one host](ci/one-host-values.yaml) show it. To give the API a host of its own, set `publicUrl` and `api.ingressHost`:
+
+```yaml
+appUrl: "https://app.example.com"
+publicUrl: "https://api.example.com"
+api:
+  ingressEnabled: true
+  ingressHost: "api.example.com"
+app:
+  ingressEnabled: true
+  ingressHost: "app.example.com"
+```
+
+Both addresses need the same scheme and the same registrable domain, and both hosts need DNS and a TLS certificate. Before you change the host of an installation, follow the [steps to move the API](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/6.api-host.md): the redirect URIs change, and everybody signs in again. An upgrade from a version without the accounts of accounts-go follows the [steps for the switch](https://github.com/ostendorf-cloud/cashflut/blob/main/docs/05.operations/4.switch-to-shared-accounts.md).
+
+Settings without a value of their own, such as the `OTEL_*` variables of OpenTelemetry, go into `api.extraEnv`.
 
 ## Source Code
 
@@ -80,8 +95,8 @@ Kubernetes: `>=1.30.0-0`
 | api.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. The Ingress has to let request bodies of 11 MiB through, so raise a lower limit of your controller here. |
 | api.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
 | api.ingressEnabled | bool | `false` | Create an Ingress. It needs `api.ingressHost`. |
-| api.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
-| api.ingressPath | string | `"/v1"` | Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, and the host is the one of the web app. |
+| api.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute: the host of `publicUrl`, or the one of `appUrl` when `publicUrl` is empty. |
+| api.ingressPath | string | `"/v1"` | Path of the Ingress and the HTTPRoute. Everything a browser calls on the server is below `/v1`, so the API can share the host of the web app. |
 | api.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`CASHFLUT_LOG_LEVEL`). The migration uses it too. |
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
@@ -91,7 +106,7 @@ Kubernetes: `>=1.30.0-0`
 | api.objectStoreRegion | string | `""` | Region of the store (`CASHFLUT_OBJECT_STORE_REGION`). Empty uses the default of the server, `us-east-1`. |
 | api.objectStoreSecretKeySecretKey | string | `"secretKey"` | Key of the secret key in that Secret. |
 | api.objectStoreSecretName | string | `""` | Name of the existing Secret that holds the access key and the secret key of the store (`CASHFLUT_OBJECT_STORE_ACCESS_KEY`, `CASHFLUT_OBJECT_STORE_SECRET_KEY`). Required with `api.objectStoreEndpoint`. |
-| api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/v1/auth/callback`. |
+| api.oidcClientId | string | `""` | Client ID at the provider (`CASHFLUT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. Without `publicUrl`, it is `appUrl` plus that path. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret that holds the client secret of the provider (`CASHFLUT_OIDC_CLIENT_SECRET`). Required. |
 | api.oidcIcon | string | `""` | Set to keycloak for a Keycloak issuer. |
@@ -163,7 +178,7 @@ Kubernetes: `>=1.30.0-0`
 | app.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | app.tolerations | list | `[]` | Tolerations of the pod. |
 | app.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
-| appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. The API answers on it below `/v1`. Passkeys are bound to its host name. |
+| appUrl | string | `""` | Address of the web app (`CASHFLUT_APP_URL`), with `https` and without a path. Empty means `https://` plus `app.ingressHost`. Passkeys are bound to its host name. |
 | docs.affinity | object | `{}` | Affinity of the pod. |
 | docs.behindTlsProxy | bool | `true` | A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | docs.enabled | bool | `false` | Install the documentation site. It needs `docs.publicUrl` or `docs.ingressHost`. |
@@ -280,4 +295,4 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for the API, the web app and each enabled site (landing page and documentation). The policies limit ingress only. |
 | networkPolicyIngressFrom | list | `[]` | Peers that may reach the HTTP port, in the form of `NetworkPolicy` `from` entries. Empty allows every source. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
-| publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`). It must be `appUrl`, because the cookies of the sign-in belong to one host. Empty means `appUrl`. |
+| publicUrl | string | `""` | Address of the API as browsers reach it (`CASHFLUT_PUBLIC_URL`), for example `https://api.example.com`, without a path. It has the scheme and the registrable domain of `appUrl`. The redirect URIs of the sign-in, the bank and the depot provider are on it. Empty means `appUrl`, so the web app and the API share one host. |
